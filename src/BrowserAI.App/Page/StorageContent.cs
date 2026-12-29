@@ -7,37 +7,16 @@ using System.Text;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page behind the home's <i>Storage</i> card: every session folder BrowserAI knows of,
-/// largest first, with its size and whether it is open now.
+/// The storage page: every session folder BrowserAI knows of, largest first, with its size and
+/// whether it is open now. The page deletes nothing; only the agent that made a session deletes it.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>43 b, the first of the three facts the page may show</b>: each session folder's size
-/// and the session folders not open now. The background finds them in its session index and
-/// in what it holds, and weighs each; the page asks for a measurement when it is drawn and
-/// when the sessions held change, and says when the one it shows was taken.
-/// </para>
-/// <para>
-/// <b>41 a: the page deletes nothing.</b> Each folder has an <i>Open folder</i> button, and
-/// the page says that only the agent that made a session deletes it.
-/// </para>
-/// <para>
-/// <b>A folder not open now says what it is on its row</b>, since 2026-10-12, when the session
-/// page that said it was dropped; a session open now leads to the conversations page with that
-/// session chosen.
-/// </para>
-/// </remarks>
 internal static class StorageContent
 {
-    /// <summary>When the sizes were measured, and how old that is once it is not fresh (80 c, 2026-10-12).</summary>
-    /// <remarks>
-    /// <b>The page's script counts the age on</b>, since 2026-12-28, as it counts a countdown down
-    /// (previously the page went on saying the age it was drawn with): the element carries the
-    /// moment, what is fresh, and the words before the age.
-    /// </remarks>
-    /// <param name="at">When they were measured.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The HTML.</returns>
+    /// <summary>
+    /// When the sizes were measured, and how long ago once that is not fresh. The element carries the
+    /// moment, how long it is fresh and the words before the age, because the page's script counts the
+    /// age on.
+    /// </summary>
     private static string MeasuredAt(DateTimeOffset at, DateTimeOffset now)
     {
         var fresh = BrowserAI.Sessions.SessionTimes.FolderSizesFreshFor;
@@ -48,9 +27,6 @@ internal static class StorageContent
             + PageContent.Text(age > fresh ? $"{words}, {PageWords.Minutes(age)} ago." : words + ".") + "</span>";
     }
 
-    /// <summary>The storage page's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view)
     {
         ArgumentNullException.ThrowIfNull(view);

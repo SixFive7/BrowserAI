@@ -13,59 +13,37 @@ namespace BrowserAI.Coordination;
 /// <summary>How a background ended cleanly, as its record says.</summary>
 internal enum BackgroundEnd
 {
-    /// <summary>It was asked through its pipe to close every session and end: the uninstall hook, or the suite.</summary>
+    /// <summary>It was asked through its pipe to close every session and end, by the uninstall hook or the suite.</summary>
     Stopped,
 
-    /// <summary>It ended to let an update install, after every relay agreed or a person chose Install now.</summary>
+    /// <summary>It ended to let an update install, after every relay agreed or a person chose to install it now.</summary>
     Update,
 
-    /// <summary>Windows told it the session is ending: a sign-out or a shutdown.</summary>
+    /// <summary>Windows told it that the session is ending: a sign-out or a shutdown.</summary>
     SessionEnding,
 
     /// <summary>The Task Scheduler's End command, or <c>schtasks /end</c>, asked its window to close.</summary>
     EndCommand,
 
     /// <summary>
-    /// It would not serve out of its data root or its install root and ended at once,
-    /// which is a setting a person has to change and never a crash.
+    /// It would not serve out of its data root or its install root and ended at once. That is a setting that
+    /// a person has to change and not a crash, so the record carries what was refused and how to put it right
+    /// (<see cref="BackgroundRecordState.Refusal"/>).
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10 with the maintainer's 9 a</b>: until then a refused root was
-    /// recorded as a crash, and every relay answered the crash sentence, which sends the
-    /// person to a bug report for what is a configuration problem. The record carries
-    /// what was refused and how to put it right (<see cref="BackgroundRecordState.Refusal"/>).
-    /// </remarks>
     Refused,
 
     /// <summary>
-    /// An end this build has no name for, which the relay judges by who wrote the record.
+    /// An end this build has no name for, which it reads and never writes. It is not taken for a crash: the
+    /// relay compares the version that wrote the record with its own, and calls it a bug for the same version
+    /// and an update or a downgrade for another (<c>BackgroundAbsence.UnreadableEnd</c>).
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10.</b> Until that day it read as no end at all, which is a crash,
-    /// and every relay answered the crash sentence until a person started BrowserAI from
-    /// the Start Menu. Never written by this build. ⚠️ <i>Corrected later that day by the
-    /// maintainer's 23.3 b (previously "An end a later build recorded that this build does
-    /// not know, read as the clean end it is")</i>: the record names the version that wrote
-    /// it, and the relay reads this same version's unreadable end as a bug and another
-    /// version's as an update or a downgrade (<c>BackgroundAbsence.UnreadableEnd</c>).
-    /// </remarks>
     Unrecognised,
 }
 
-/// <summary>What one background's record says.</summary>
-/// <param name="ProcessId">The background's pid.</param>
-/// <param name="CreatedFileTime">Its creation time, the other half of its identity.</param>
-/// <param name="StartedAt">When it started.</param>
-/// <param name="Build">The version it was.</param>
-/// <param name="Image">The file it ran from.</param>
-/// <param name="Ended">How it ended cleanly, or <see langword="null"/> while it runs and after a crash.</param>
-/// <param name="EndedAt">When it ended cleanly, or <see langword="null"/>.</param>
-/// <param name="ExitCode">Its exit code, when a relay that held a handle on it saw it go; <see langword="null"/> otherwise.</param>
-/// <param name="ExitedAt">When that relay saw it go, or <see langword="null"/>.</param>
-/// <param name="Refusal">
-/// What it refused to serve out of and how to put that right, when it ended
-/// <see cref="BackgroundEnd.Refused"/>; <see langword="null"/> otherwise.
-/// </param>
+/// <summary>
+/// What one background's record says. One without <see cref="Ended"/> runs or has crashed. The exit code
+/// and its time come from a relay that held a handle on the background when it went.
+/// </summary>
 internal sealed record BackgroundRecordState(
     int ProcessId,
     long CreatedFileTime,
@@ -79,51 +57,30 @@ internal sealed record BackgroundRecordState(
     RootRefusal? Refusal = null);
 
 /// <summary>
-/// The file a background writes when it starts and marks when it ends cleanly, so
-/// that an end without that mark is a crash every relay can name.
+/// The file that a background writes when it starts and marks when it ends cleanly, so that every relay
+/// can tell a crash: an end without that mark.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>R, the maintainer's words of 2026-10-08, verbatim: <i>"R I like option 1 and the
-/// call response"</i> and <i>"r ok"</i>.</b> A background that ends without a clean exit
-/// is recorded as crashed, and from then on every call is answered at once with the
-/// crash text, which sends the person at the computer to the log and the bug report
-/// and to the Start Menu; nothing restarts it by itself, and only that person's start
-/// clears the record. A sign-out, a shutdown and the Task Scheduler's End command are
-/// told to the background's hidden window and recorded as clean ends, so none of them
-/// reads as a crash.
+/// After a crash every call is answered at once with a sentence that sends the person to the log and to
+/// the Start Menu. Nothing starts the background again by itself; only that person's start clears the
+/// record. A sign-out, a shutdown and the Task Scheduler's End command reach the background's hidden
+/// window and are recorded as clean ends.
 /// </para>
 /// <para>
-/// ⚠️ <b>A refused root is a record of its own since 2026-10-10</b>, the maintainer's 9
-/// a: a background that will not serve out of its data root or its install root writes
-/// <see cref="BackgroundEnd.Refused"/> with what it refused and the remedy, and every
-/// relay answers with that, never with the crash. <i>Corrected 2026-10-10 (previously
-/// such a start wrote a record with no clean end and its exit code, which every relay
-/// read as a crash).</i>
+/// Each background has a file of its own under the data root, named after its pipe. It is replaced whole,
+/// so a reader finds the old record or the new one. A record that cannot be read counts as none: a relay
+/// then says that no background runs, and not that one crashed.
 /// </para>
 /// <para>
-/// <b>One file per background</b>, under the data root and named for the background's
-/// pipe, so the suite's backgrounds over scratch roots and pipes never share one with
-/// the real install's. It is replaced whole on every write, through a file beside it
-/// and a rename, so a reader meets the old record or the new one and never half of
-/// either; a record that does not parse is read as absent, which is the safe
-/// direction: a relay then says no background runs, not that one crashed.
-/// </para>
-/// <para>
-/// <b>The identity is the pid and its creation time</b>, the standing rule of this
-/// repository: a pid alone is reused within seconds, so a record whose pid now names
-/// another process is a background that has gone.
+/// A pid is reused within seconds, so a background is identified by its pid and its creation time
+/// together.
 /// </para>
 /// </remarks>
 internal static class BackgroundRecord
 {
-    /// <summary>The folder under the data root that holds the records.</summary>
     public const string DirectoryName = "background";
 
-    /// <summary>The record of the background that serves one pipe.</summary>
-    /// <param name="dataRoot">The data root.</param>
-    /// <param name="pipeName">The background's full pipe name.</param>
-    /// <returns>The file's path.</returns>
     public static string PathFor(string dataRoot, string pipeName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
@@ -141,20 +98,13 @@ internal static class BackgroundRecord
     }
 
     /// <summary>
-    /// How long a write goes on trying to rename itself over a record a reader has
-    /// open: a hang detector over a read that takes one call, chosen and not measured.
+    /// How long a write keeps trying to rename itself over a record that a reader has open. It only catches a
+    /// reader that hangs, because a read takes one call.
     /// </summary>
     public static TimeSpan WriteBound { get; } = ProcessBounds.BackgroundRecordWriteBound;
 
-    /// <summary>How long a write waits between two tries of the rename.</summary>
     public static TimeSpan WriteRetry { get; } = ProcessBounds.BackgroundRecordWriteRetry;
 
-    /// <summary>Writes this process's record as a background that has started.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <param name="build">This build's version.</param>
-    /// <param name="image">This process's image.</param>
-    /// <param name="now">The time.</param>
-    /// <returns>What was written.</returns>
     public static async Task<BackgroundRecordState> StartedAsync(string path, string build, string image, DateTimeOffset now)
     {
         var state = new BackgroundRecordState(
@@ -172,18 +122,12 @@ internal static class BackgroundRecord
         return state;
     }
 
-    /// <summary>Marks this process's record as ended cleanly, if it is still this process's.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <param name="how">How it ended.</param>
-    /// <param name="now">The time.</param>
-    /// <returns>Whether the record was this process's and is marked now.</returns>
-    /// <remarks>
-    /// <b>Never throws</b>: it is called from the hidden window's procedure at a
-    /// sign-out and from an update's hand-over, where an exception would end the
-    /// process mid-way. A record that cannot be written within <see cref="WriteBound"/>
-    /// is answered <see langword="false"/>, and the end then reads as a crash, which is
-    /// the direction the record is built to err in.
-    /// </remarks>
+    /// <summary>
+    /// Marks this process's record as ended cleanly, and answers whether it did. Answers
+    /// <see langword="false"/> when the record is not this process's or could not be written; the end then
+    /// reads as a crash. It does not throw for a failed write, because it runs in the hidden window's
+    /// procedure at a sign-out and in an update's hand-over, where that would end the process halfway.
+    /// </summary>
     public static async Task<bool> EndedCleanlyAsync(string path, BackgroundEnd how, DateTimeOffset now)
     {
         if (await ReadAsync(path).ConfigureAwait(false) is not { } state
@@ -205,21 +149,10 @@ internal static class BackgroundRecord
     }
 
     /// <summary>
-    /// Writes this process's record as a background that refused its root: started,
-    /// and ended <see cref="BackgroundEnd.Refused"/> with what it refused and the remedy.
+    /// Writes this process's record as a background that refused its root. The process writes it itself
+    /// before it exits, because no relay has a handle on a background that never opened its pipe. Without a
+    /// record a relay would hold each call for its whole bound and then say that no background runs.
     /// </summary>
-    /// <remarks>
-    /// <b>Written by the process itself, before it exits</b>, because no relay holds a
-    /// handle on a background that never opened its pipe, and a relay that found no
-    /// record would hold each call for its whole bound and then say that no background
-    /// was running.
-    /// </remarks>
-    /// <param name="path">The record's path.</param>
-    /// <param name="build">This build's version.</param>
-    /// <param name="image">This process's image.</param>
-    /// <param name="refusal">What was refused, and how to put it right.</param>
-    /// <param name="now">The time.</param>
-    /// <returns>What was written.</returns>
     /// <exception cref="IOException">The record could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The record's folder may not be written.</exception>
     public static async Task<BackgroundRecordState> RefusedAsync(string path, string build, string image, RootRefusal refusal, DateTimeOffset now)
@@ -243,15 +176,10 @@ internal static class BackgroundRecord
     }
 
     /// <summary>
-    /// Writes what a relay saw when the background it was connected to went: its exit
-    /// code and the time, when the record does not already say it ended cleanly.
+    /// Writes what a relay saw when its background went: the exit code, or <see langword="null"/> when it
+    /// could not be read, and the time. Answers whether it was written, which it is not when the record is
+    /// another background's or already says that it ended cleanly.
     /// </summary>
-    /// <param name="path">The record's path.</param>
-    /// <param name="processId">The background's pid, from its answer to the relay's first message.</param>
-    /// <param name="createdFileTime">Its creation time, read off the handle the relay held.</param>
-    /// <param name="exitCode">Its exit code, or <see langword="null"/> when the relay found it gone and could not read one.</param>
-    /// <param name="now">The time.</param>
-    /// <returns>Whether the record was that background's, carried no clean end, and is written now.</returns>
     public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset now)
     {
         if (await ReadAsync(path).ConfigureAwait(false) is not { } state
@@ -266,9 +194,6 @@ internal static class BackgroundRecord
         return true;
     }
 
-    /// <summary>Removes the record: a person's start does this before it starts a new background.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <returns>The removal, on the file-system thread since the maintainer's 81 c.</returns>
     public static async Task ClearAsync(string path)
     {
         try
@@ -277,13 +202,11 @@ internal static class BackgroundRecord
         }
         catch (DirectoryNotFoundException)
         {
-            // No folder, no record: nothing to clear.
+            // No folder, no record.
         }
     }
 
-    /// <summary>Reads a record, or <see langword="null"/> when there is none or it does not parse.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <returns>The record.</returns>
+    /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
     public static async Task<BackgroundRecordState?> ReadAsync(string path)
     {
         byte[] bytes;
@@ -320,16 +243,11 @@ internal static class BackgroundRecord
         }
     }
 
-    /// <summary>The end a record names.</summary>
-    /// <remarks>
-    /// ⚠️ <b>A name this build does not know is <see cref="BackgroundEnd.Unrecognised"/>,
-    /// and no longer no end at all</b> (<i>corrected 2026-10-10, previously an
-    /// <c>ended</c> that did not parse read as absent, which is a crash</i>). Only a
-    /// name this build writes is read as itself, compared exactly: a number or a list
-    /// of names, which a lenient parse would also take, is a name it does not know.
-    /// </remarks>
-    /// <param name="root">The record.</param>
-    /// <returns>The end, or <see langword="null"/> when the record names none.</returns>
+    /// <summary>
+    /// The end a record names, or <see langword="null"/> when it names none. Names are compared exactly,
+    /// because <c>Enum.Parse</c> also takes a number or a list of names; those are
+    /// <see cref="BackgroundEnd.Unrecognised"/> here.
+    /// </summary>
     private static BackgroundEnd? EndOf(JsonElement root)
     {
         if (!root.TryGetProperty("ended", out var ended)
@@ -350,9 +268,7 @@ internal static class BackgroundRecord
         return BackgroundEnd.Unrecognised;
     }
 
-    /// <summary>What a refused root was, when the record carries all of it.</summary>
-    /// <param name="root">The record.</param>
-    /// <returns>The refusal, or <see langword="null"/> when the record carries none or only part of one.</returns>
+    /// <summary>What a refused root was, or <see langword="null"/> when the record does not carry all of it.</summary>
     private static RootRefusal? RefusalOf(JsonElement root)
     {
         if (!root.TryGetProperty("refused", out var refused) || refused.ValueKind is not JsonValueKind.Object)
@@ -431,17 +347,14 @@ internal static class BackgroundRecord
             writer.WriteEndObject();
         }
 
-        // Beside the record and renamed over it, so a reader never meets half a file.
+        // Written beside the record and renamed over it, so a reader never finds half a file.
         var temporary = path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
 
         await File.WriteAllBytesAsync(temporary, buffer.ToArray()).ConfigureAwait(false);
 
-        // ⚠️ A READER HOLDS THE RENAME OFF. Windows renames a file over another only
-        // when nobody has the target open, sharing it for deletion or not, measured
-        // on 2026-10-09 (BackgroundRecordTests). A relay or a
-        // person's start reads the record whole in one call, so the rename is tried
-        // again until WriteBound has gone by, and the file beside it never outlives a
-        // write that gave up.
+        // Windows refuses to rename over a file that anybody has open, also when it is shared for deletion. A
+        // reader takes the record in one call, so the rename is tried again until WriteBound has passed. A
+        // write that gives up removes its own file.
         var deadline = Environment.TickCount64 + (long)WriteBound.TotalMilliseconds;
 
         while (true)

@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What a folder link asks for.</summary>
 internal enum LinkVerb
 {
     /// <summary>One of BrowserAI's own folders, by its name on the page: the install, the data or the logs.</summary>
@@ -17,10 +16,6 @@ internal enum LinkVerb
 }
 
 /// <summary>One folder link, as a link start read it and asks the background about it.</summary>
-/// <param name="Verb">What it asks for.</param>
-/// <param name="Token">The page's token it carries.</param>
-/// <param name="Folder">The folder's name, for <see cref="LinkVerb.OpenFolder"/>.</param>
-/// <param name="Session">The session's opaque name, for <see cref="LinkVerb.OpenSession"/>.</param>
 internal sealed record LinkAsk(LinkVerb Verb, string Token, string? Folder = null, string? Session = null);
 
 /// <summary>What the background answers a folder link with.</summary>
@@ -31,49 +26,29 @@ internal abstract record LinkAnswer
     }
 
     /// <summary>The link start opens this folder in Explorer itself.</summary>
-    /// <param name="Directory">The folder.</param>
     internal sealed record Open(string Directory) : LinkAnswer;
 
-    /// <summary>Nothing is opened, and why.</summary>
-    /// <param name="Sentence">The reason, for the log of the background and of the link start.</param>
+    /// <summary>Nothing is opened. The sentence is the reason, for the logs of the background and the link start.</summary>
     internal sealed record Refused(string Sentence) : LinkAnswer;
 }
 
-/// <summary>The scheme and the token a page's folder links carry, while one page is drawn.</summary>
-/// <param name="Scheme">The scheme this install registered, <c>browserai</c> for the shipping install.</param>
-/// <param name="Token">The token of the listener the page is drawn for.</param>
+/// <summary>The scheme this install registered, <c>browserai</c> for the shipping install, and the token of the listener that a page is drawn for.</summary>
 internal sealed record PageLinkContext(string Scheme, string Token);
 
-/// <summary>
-/// The page's folder links: how a control becomes one, how a link reads back, and the scope
-/// a page is drawn in.
-/// </summary>
+/// <summary>The page's folder links: how a control becomes one, and how a link reads back.</summary>
 /// <remarks>
 /// <para>
-/// <b>55 a, with 70 a and 72 a, the maintainer's words of 2026-10-11 verbatim:
-/// <i>"55 a"</i>, <i>"70 a"</i> and <i>"72 a"</i>.</b> Every folder button on the page is a
-/// <c>browserai:</c> link carrying the page's token. The browser hands the link to Windows,
-/// which starts the link start (<c>LinkStart</c>); it asks the background over the pipe
-/// whether the token is this page's, and opens the folder itself.
+/// A folder button is a <c>browserai:</c> link with the page's token. The browser hands it to Windows,
+/// which starts <see cref="LinkStart"/>; that asks the background whether the token is this page's,
+/// and opens the folder. A build that registered no scheme draws buttons: the background then opens
+/// the folder itself, and it appears behind the browser.
 /// </para>
 /// <para>
-/// <b>The controls become links in one place, <see cref="PageContent.Button"/></b>, which
-/// every page draws its folder buttons through with the actions <c>open-folder</c> and
-/// <c>open-session</c>. A page is drawn inside
-/// <see cref="Use"/>, which <see cref="PageContent.Document"/> and
-/// <see cref="PageContent.Fragment"/> open from the view, so no composer names the token. A
-/// build that registered no scheme draws no links: its buttons post their action, and the
-/// background opens the folder, behind the browser.
-/// </para>
-/// <para>
-/// <b>A link names what to open by the page's own names</b>, <c>install</c>, <c>data</c> or
-/// <c>logs</c>, or a session's opaque name, and never a path: the
-/// background turns a name into a folder, as it did for the buttons.
+/// A link names what to open by the page's own names, and never by a path.
 /// </para>
 /// </remarks>
 internal static partial class PageLinks
 {
-    /// <summary>The query member a link carries the page's token in.</summary>
     public const string TokenMember = "t";
 
     private static readonly AsyncLocal<PageLinkContext?> Drawing = new();
@@ -81,9 +56,7 @@ internal static partial class PageLinks
     /// <summary>The links of the page being drawn, or <see langword="null"/> when it draws buttons.</summary>
     public static PageLinkContext? Current => Drawing.Value;
 
-    /// <summary>Draws a page with these links, until the scope is disposed.</summary>
-    /// <param name="links">The scheme and the token, or <see langword="null"/> for buttons.</param>
-    /// <returns>The scope.</returns>
+    /// <summary>Draws a page with these links until the scope is disposed; <see langword="null"/> draws buttons.</summary>
     public static IDisposable Use(PageLinkContext? links)
     {
         var before = Drawing.Value;
@@ -92,9 +65,7 @@ internal static partial class PageLinks
         return new Restore(before);
     }
 
-    /// <summary>The verb an action of the page's buttons is as a link, or <see langword="null"/> for one that stays a button.</summary>
-    /// <param name="action">The button's action.</param>
-    /// <returns>The verb.</returns>
+    /// <summary>The verb of a button's action as a link, or <see langword="null"/> for an action that stays a button.</summary>
     public static LinkVerb? VerbOf(string action) => action switch
     {
         "open-folder" => LinkVerb.OpenFolder,
@@ -102,11 +73,7 @@ internal static partial class PageLinks
         _ => null,
     };
 
-    /// <summary>The link a button becomes, or <see langword="null"/> for a button that stays one.</summary>
-    /// <param name="links">The scheme and the token.</param>
-    /// <param name="action">The button's action.</param>
-    /// <param name="data">What the button posts besides its action.</param>
-    /// <returns>The link, not yet encoded for an attribute.</returns>
+    /// <summary>The link a button becomes, not yet encoded for an attribute, or <see langword="null"/> for a button that stays one.</summary>
     public static string? Href(PageLinkContext links, string action, IReadOnlyList<(string Name, string Value)> data)
     {
         ArgumentNullException.ThrowIfNull(links);
@@ -130,18 +97,12 @@ internal static partial class PageLinks
             : $"{links.Scheme}:{NameOf(verb)}?{query}&{TokenMember}={links.Token}";
     }
 
-    /// <summary>Reads a link a link start was handed, or <see langword="null"/> for one that is not a link of this scheme.</summary>
+    /// <summary>Reads a link, or answers <see langword="null"/> for one that is not a link of this scheme.</summary>
     /// <remarks>
-    /// <b>Strict, since anything can start it</b>: any web page can show a link of this scheme,
-    /// and the browser's prompt is all that stands between such a page and a link start. So a
-    /// link is read only in the exact shape the page draws, with a slash or two after the colon
-    /// or one before the query allowed, as browsers have passed them on; at most
-    /// <see cref="Registration.LinkScheme.LongestLink"/> characters, every value letters, digits,
-    /// a hyphen or an underscore.
+    /// This is strict, because any web page can show a link of this scheme and only the browser's prompt
+    /// stands between that page and a link start. A link is read only in the shape the page draws. Browsers
+    /// pass it on with a slash or two after the colon or one before the query, so those are allowed.
     /// </remarks>
-    /// <param name="link">The link, as Windows passed it.</param>
-    /// <param name="scheme">This install's scheme.</param>
-    /// <returns>What it asks for.</returns>
     public static LinkAsk? Parse(string? link, string scheme)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
@@ -183,18 +144,13 @@ internal static partial class PageLinks
         };
     }
 
-    /// <summary>A verb's name in a link.</summary>
-    /// <param name="verb">The verb.</param>
-    /// <returns>Its name.</returns>
     public static string NameOf(LinkVerb verb) => verb switch
     {
         LinkVerb.OpenFolder => "open-folder",
         _ => "open-session",
     };
 
-    /// <summary>A link's text for a log: the token left out.</summary>
-    /// <param name="ask">The link.</param>
-    /// <returns>The words.</returns>
+    /// <summary>A link's text for a log, without the token.</summary>
     public static string Described(LinkAsk ask)
     {
         ArgumentNullException.ThrowIfNull(ask);
@@ -210,11 +166,9 @@ internal static partial class PageLinks
         return text.ToString();
     }
 
-    /// <summary>A link as the page draws it and a link start reads it.</summary>
     [GeneratedRegex(@"^(?<scheme>[A-Za-z][A-Za-z0-9.+-]*):/{0,2}(?<verb>open-folder|open-session)/?\?(?<query>[A-Za-z0-9_=&-]+)$", RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
 
-    /// <summary>The characters a value of a link may carry.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex Safe();
 

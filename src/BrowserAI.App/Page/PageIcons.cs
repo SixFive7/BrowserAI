@@ -5,19 +5,11 @@ using System.Collections.Frozen;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>The page's line icons and BrowserAI's own mark, as inline SVG.</summary>
-/// <remarks>
-/// <para>
-/// <b>Drawn for the mockups of 2026-10-11 and carried over as they were</b>: 24 by 24,
-/// a stroke in the current colour, and none of them copies a vendor's mark. BrowserAI's
-/// own is <c>assets/icon.svg</c>, the candidate the maintainer chose on 2026-09-16 (Q196).
-/// </para>
-/// <para>
-/// <b>Inline SVG is markup, so the content security policy admits it</b>: no style
-/// attribute, no script and nothing fetched. Every icon is hidden from assistive
-/// technology, because the words beside it say the same thing.
-/// </para>
-/// </remarks>
+/// <summary>
+/// The page's line icons and BrowserAI's own mark, as inline SVG: the content security policy admits
+/// that, since it has no style attribute and no script and fetches nothing. Every icon is hidden from
+/// screen readers, because the words beside it say the same.
+/// </summary>
 internal static class PageIcons
 {
     private static readonly FrozenDictionary<string, string> Paths = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -53,35 +45,26 @@ internal static class PageIcons
         ["list"] = "<path d=\"M9 7h11M9 12h11M9 17h11\"/><circle cx=\"5\" cy=\"7\" r=\".8\" fill=\"currentColor\"/><circle cx=\"5\" cy=\"12\" r=\".8\" fill=\"currentColor\"/><circle cx=\"5\" cy=\"17\" r=\".8\" fill=\"currentColor\"/>",
         ["bolt"] = "<path d=\"M13 3 5 13.5h6L10 21l8-10.5h-6z\"/>",
 
-        // The overview's CPU and memory card and the notice's dismiss, 2026-10-12, as the
-        // side-column layout drew them (59 b, 57 a).
         ["cpu"] = "<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"1.6\"/><path d=\"M10 3.5v3.5M14 3.5v3.5M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5\"/>",
         ["memory"] = "<rect x=\"3\" y=\"6.5\" width=\"18\" height=\"9\" rx=\"1.5\"/><path d=\"M7.5 9.5v3M11 9.5v3M14.5 9.5v3M6 15.5v2.5M10 15.5v2.5M14 15.5v2.5M18 15.5v2.5\"/>",
         ["shared"] = "<circle cx=\"9.2\" cy=\"12\" r=\"5.4\"/><circle cx=\"14.8\" cy=\"12\" r=\"5.4\"/>",
         ["x"] = "<path d=\"M7 7l10 10M17 7 7 17\"/>",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>The names an icon can be asked for.</summary>
     public static IEnumerable<string> Names => Paths.Keys;
 
-    /// <summary>What one icon draws inside its 24 by 24 box, for the page's script to draw it into a line of its own.</summary>
-    /// <param name="name">Its name; a name with no icon draws nothing.</param>
-    /// <returns>The SVG elements.</returns>
+    /// <summary>What one icon draws inside its 24 by 24 box, for the script to draw in an SVG of its own. An unknown name draws nothing.</summary>
     public static string Inside(string name) => Paths.GetValueOrDefault(name, string.Empty);
 
-    /// <summary>One line icon.</summary>
-    /// <param name="name">Its name; a name with no icon draws an empty one.</param>
-    /// <param name="extra">A class to add, or <see langword="null"/>.</param>
-    /// <returns>The SVG.</returns>
+    /// <summary>One line icon. An unknown name draws an empty one.</summary>
     public static string Of(string name, string? extra = null) =>
         "<svg class=\"icon" + (extra is null ? string.Empty : " " + extra)
         + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
         + Paths.GetValueOrDefault(name, string.Empty) + "</svg>";
 
     /// <summary>BrowserAI's own mark, as <c>assets/icon.svg</c> draws it.</summary>
-    /// <param name="id">What its gradient and clip are called, unique in the page, since one page draws it twice.</param>
+    /// <param name="id">What its gradient and clip are called; unique in the page, because one page draws it twice.</param>
     /// <param name="extra">A class to add, or <see langword="null"/>.</param>
-    /// <returns>The SVG.</returns>
     public static string Brand(string id, string? extra = null) =>
         "<svg class=\"brand-mark" + (extra is null ? string.Empty : " " + extra) + "\" viewBox=\"0 0 256 256\" aria-hidden=\"true\" focusable=\"false\">"
         + "<defs><linearGradient id=\"" + id + "-g\" x1=\"0.1\" y1=\"0\" x2=\"0.9\" y2=\"1\"><stop offset=\"0\" stop-color=\"#34D399\"/><stop offset=\"0.55\" stop-color=\"#10B981\"/><stop offset=\"1\" stop-color=\"#0E7490\"/></linearGradient>"

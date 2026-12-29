@@ -9,44 +9,35 @@ using System.Text.Json;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page's CPU and memory figures, as HTML: the overview's card, one session's lines for
-/// the map's inspector, and the words every figure is written in.
+/// The page's CPU and memory figures: the overview's card, one session's lines in the map's inspector,
+/// and the words every figure is written in.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's 59 b, 62 a and 65 a, 2026-10-11</b>, and his words verbatim: <i>"Show
-/// this all with realtime updates. Show the separate process memory and the shared base
-/// separately. The page has to show it all clearly."</i> A session's own memory is exact and
-/// is said per session; the shared memory is said once, for all of BrowserAI, with
-/// <i>about</i>, and a session's lines point at that one figure on the overview.
+/// A session's own memory is exact, so it is said for each session. Shared memory cannot be divided
+/// over them, so it is said once for all of BrowserAI, with <i>about</i>, and a session's lines point at
+/// that figure.
 /// </para>
 /// <para>
-/// <b>Every live figure carries <c>data-usage</c></b>, the name of the figure, and every chart
-/// <c>data-usage-chart</c>; the page's script writes each new reading's words and charts into
-/// every element that carries the name, so a figure is updated where it stands without the
-/// page around it being drawn again. The words and the charts come from <see cref="Figures"/>
-/// and <see cref="Charts"/>, the same as the page's first draw.
+/// Every live figure carries its name in <c>data-usage</c> and every chart in <c>data-usage-chart</c>.
+/// The page's script writes each new reading into every element that carries the name, without drawing
+/// the page again.
 /// </para>
 /// </remarks>
 internal static class UsageContent
 {
-    /// <summary>What a figure says before a reading has measured it.</summary>
+    /// <summary>What a figure says before the first reading.</summary>
     public const string Measuring = "Measuring";
 
     /// <summary>What a figure says where Windows would not report it.</summary>
     public const string NotMeasured = "Not measured";
 
-    /// <summary>
-    /// What a session's CPU and own memory say once a reading has been taken that does not
-    /// include the session: nothing of its own runs then. The maintainer's 107 b of
-    /// 2026-10-12; <see cref="Measuring"/> is for before the first reading.
-    /// </summary>
+    /// <summary>What a session's figures say when the newest reading does not include it: nothing of its own runs then.</summary>
     public const string NotRunning = "Not running";
 
-    /// <summary>The id of the overview's card that says the totals, which a session's shared line links to.</summary>
+    /// <summary>The id of the overview's card with the totals, which a session's shared line links to.</summary>
     public const string CardId = "card-usage";
 
-    /// <summary>What a session's shared line says before any reading.</summary>
     private const string SharedUnmeasured = "Counted once for all of BrowserAI";
 
     /// <summary>The chart's drawing box, which the browser stretches to the chart's size.</summary>
@@ -56,22 +47,13 @@ internal static class UsageContent
 
     private const long Megabyte = 1024 * 1024;
 
-    /// <summary>The CPU charts' possible tops, as percentages: the smallest above every reading is used.</summary>
+    /// <summary>The tops a CPU chart can have, in percent: the smallest above every reading is used.</summary>
     private static readonly int[] CpuTops = [1, 2, 5, 10, 20, 25, 50, 100];
 
     /// <summary>
-    /// One session's CPU and own memory, and where its shared memory is counted: three
-    /// <c>dt</c> and <c>dd</c> pairs, for the inspector's own <c>dl</c>.
+    /// One session's CPU, own memory and shared memory, as three <c>dt</c> and <c>dd</c> pairs for the
+    /// inspector's <c>dl</c>.
     /// </summary>
-    /// <param name="view">What is true now; <see cref="PageView.Usage"/> is the newest reading, or <see langword="null"/> before the first.</param>
-    /// <param name="session">The session.</param>
-    /// <returns>The HTML.</returns>
-    /// <remarks>
-    /// A session the newest reading does not include says <see cref="NotRunning"/>, 107 b;
-    /// before the first reading every session says <see cref="Measuring"/>, and where Windows
-    /// would not report, <see cref="NotMeasured"/>. <i>Until 2026-10-12 a session no reading
-    /// included said Measuring for as long as that lasted.</i>
-    /// </remarks>
     public static string SessionLines(PageView view, SessionEntry session)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -95,12 +77,9 @@ internal static class UsageContent
     }
 
     /// <summary>
-    /// The overview's card: CPU and own memory, each with its chart, own memory in its four
-    /// parts, and the shared memory once, with <i>about</i>.
+    /// The overview's card: CPU and own memory, each with its chart, own memory in its four parts, and the
+    /// shared memory once.
     /// </summary>
-    /// <param name="view">What is true now.</param>
-    /// <param name="window">How far back the charts reach.</param>
-    /// <returns>The HTML.</returns>
     public static string Card(PageView view, TimeSpan window)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -143,11 +122,9 @@ internal static class UsageContent
     }
 
     /// <summary>
-    /// Every live figure's words, by the name its element carries in <c>data-usage</c>: what
+    /// Every live figure's words, as plain text, by the name its element carries in <c>data-usage</c>: what
     /// the page draws first and what each new reading sends.
     /// </summary>
-    /// <param name="usage">The newest reading, or <see langword="null"/> before the first.</param>
-    /// <returns>Each figure's words, as plain text.</returns>
     public static Dictionary<string, string> Figures(PageUsage? usage)
     {
         var none = usage is { Unreadable: true } ? NotMeasured : Measuring;
@@ -188,10 +165,7 @@ internal static class UsageContent
         return figures;
     }
 
-    /// <summary>The two charts, by the name their element carries in <c>data-usage-chart</c>: <c>cpu</c> and <c>own</c>.</summary>
-    /// <param name="usage">The newest reading, or <see langword="null"/> before the first.</param>
-    /// <param name="window">How far back the charts reach.</param>
-    /// <returns>Each chart's inner HTML.</returns>
+    /// <summary>The inner HTML of the two charts, by the name their element carries in <c>data-usage-chart</c>.</summary>
     public static Dictionary<string, string> Charts(PageUsage? usage, TimeSpan window)
     {
         var points = usage is { Unreadable: false } ? usage.History : [];
@@ -204,18 +178,14 @@ internal static class UsageContent
 
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // The CPU's figure is named in the chart's label only once it is known: a first
-            // reading knows the memory and not yet the CPU (the reader pass of 2026-10-12,
-            // previously "CPU over the last 2 min, now Measuring").
+            // The chart's label names the CPU's figure only once it is known: a first reading knows the memory
+            // and not yet the CPU.
             ["cpu"] = Chart(cpu, at, window, cpuTop, string.Create(CultureInfo.InvariantCulture, $"{cpuTop}%"), "CPU", usage is { Unreadable: false, Cpu: { } share } ? Cpu(share) : null),
             ["own"] = Chart(own, at, window, ownTop, MemoryLabel(ownTop), "Own memory", usage is { Unreadable: false } ? Megabytes(usage.Own.Total) : null),
         };
     }
 
-    /// <summary>What one new reading sends every tab that shows the figures: each figure's words and each chart.</summary>
-    /// <param name="usage">The newest reading.</param>
-    /// <param name="window">How far back the charts reach.</param>
-    /// <returns>The event's data, one line of JSON.</returns>
+    /// <summary>What one new reading sends to every tab that shows the figures: one line of JSON with each figure's words and each chart.</summary>
     public static string EventData(PageUsage usage, TimeSpan window)
     {
         ArgumentNullException.ThrowIfNull(usage);
@@ -247,27 +217,20 @@ internal static class UsageContent
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>The name one session's figure carries in <c>data-usage</c>.</summary>
-    /// <param name="id">The session's opaque name.</param>
-    /// <param name="figure"><c>cpu</c> or <c>own</c>.</param>
-    /// <returns>The name.</returns>
+    /// <summary>The name one session's figure carries in <c>data-usage</c>; <paramref name="figure"/> is <c>cpu</c> or <c>own</c>.</summary>
     public static string SessionKey(string id, string figure) => "s:" + PageContent.Text(id) + ":" + figure;
 
-    /// <summary>A share of this PC's processor, as a percentage to one place, or <see cref="Measuring"/>.</summary>
-    /// <param name="share">The share, from 0 to 1, or <see langword="null"/> before it is known.</param>
-    /// <returns>The words.</returns>
+    /// <summary>A share of this PC's processor from 0 to 1, as a percentage, or <see cref="Measuring"/> before it is known.</summary>
     public static string Cpu(double? share) =>
         share is { } known ? string.Create(CultureInfo.InvariantCulture, $"{known * 100:0.0}%") : Measuring;
 
-    /// <summary>Memory in whole megabytes, as Task Manager counts them, with thousands grouped.</summary>
-    /// <param name="bytes">The memory.</param>
-    /// <returns>The words.</returns>
+    /// <summary>Memory in whole megabytes of 1,048,576 bytes, as Task Manager counts them.</summary>
     public static string Megabytes(long bytes) =>
         string.Create(CultureInfo.InvariantCulture, $"{Math.Round(Math.Max(0, bytes) / (1024.0 * 1024.0), MidpointRounding.AwayFromZero):#,0} MB");
 
     /// <summary>
-    /// One chart: the readings of the window placed by when they were taken, the newest
-    /// segment and the newest reading drawn apart, a line at the top and one at the bottom.
+    /// One chart: each reading of the window placed at the moment it was taken, with the newest segment and
+    /// the newest reading drawn apart.
     /// </summary>
     private static string Chart(List<(DateTimeOffset At, double Value)> points, DateTimeOffset at, TimeSpan window, double top, string topLabel, string what, string? now)
     {
@@ -308,7 +271,7 @@ internal static class UsageContent
     private static string Through(IEnumerable<(double X, double Y)> points) =>
         string.Concat(points.Select(static point => string.Create(CultureInfo.InvariantCulture, $" L{point.X:0.0} {point.Y:0.0}")));
 
-    /// <summary>The own-memory chart's top, in megabytes: the smallest power of two from 256 MB above every reading.</summary>
+    /// <summary>The own-memory chart's top, in megabytes: 256, doubled until it is above every reading.</summary>
     private static double MemoryTop(double highest)
     {
         var top = 256.0;
@@ -321,7 +284,7 @@ internal static class UsageContent
         return top;
     }
 
-    /// <summary>A chart's top in the words its label says: megabytes below a gigabyte, whole gigabytes from one.</summary>
+    /// <summary>A chart's top as its label says it: megabytes below a gigabyte, whole gigabytes from one.</summary>
     private static string MemoryLabel(double megabytes) =>
         megabytes < 1024
             ? string.Create(CultureInfo.InvariantCulture, $"{megabytes:0} MB")

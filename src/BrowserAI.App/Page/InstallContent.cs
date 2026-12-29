@@ -8,27 +8,15 @@ using BrowserAI.Updates;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page behind the home's <i>This install</i> card: where BrowserAI lives on this PC, which
-/// version runs and since when, where its updates come from, and what a person troubleshooting
-/// needs, folded.
+/// The page behind the home's <i>This install</i> card: where BrowserAI lives, which version runs,
+/// where its updates come from, and what somebody troubleshooting needs, folded.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The status page's <i>Where things are</i>, moved behind its card</b> (40 a), with two of
-/// the three facts 43 b lets the page show: when the background started and how, and where the
-/// updates come from and when BrowserAI last checked.
-/// </para>
-/// <para>
-/// <b>45 a</b>: the command Claude Code and Codex start, the background's process and each
-/// connected app's are folded under <i>Details for troubleshooting</i>.
-/// </para>
-/// </remarks>
 internal static class InstallContent
 {
-    /// <summary>Since when the background runs and how it started, as one line: <i>since 08:12, started at sign-in</i>.</summary>
-    /// <param name="facts">What does not change.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The words, or <see langword="null"/> where nothing says when it started.</returns>
+    /// <summary>
+    /// Since when the background runs and how it started, as in <c>since 08:12, started at sign-in</c>;
+    /// <see langword="null"/> where nothing says when it started.
+    /// </summary>
     public static string? RunningSince(PageFacts facts, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -43,9 +31,6 @@ internal static class InstallContent
         return PageWords.StartedHow(facts.StartedHow) is { } how ? $"{since}, started {how}" : since;
     }
 
-    /// <summary>The install page's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -102,7 +87,7 @@ internal static class InstallContent
         "<div class=\"box\"><h2>" + PageContent.Text(label) + "</h2><div class=\"path\"><code>" + PageContent.Text(directory) + "</code>"
         + PageContent.Button("b-open-folder-" + folder, "open-folder", "Open", "btn", "folder", ("folder", folder)) + "</div></div>\n";
 
-    /// <summary>What the AI apps start, and the processes behind the page, folded (45 a).</summary>
+    /// <summary>What the AI apps start, and the processes behind the page, folded.</summary>
     private static string Trouble(PageView view)
     {
         var facts = view.Facts;

@@ -5,41 +5,31 @@ using BrowserAI.Runtime;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What the after-update notice's record says: the version an update installed, and whether the person has seen what is new in it.</summary>
-/// <param name="Version">The version an update installed.</param>
-/// <param name="Seen">Whether a <i>What is new</i> link or the notice's dismiss has been pressed since.</param>
+/// <summary>The version an update installed, and whether the person has opened or dismissed what is new in it.</summary>
 internal sealed record UpdateNotice(string Version, bool Seen);
 
-/// <summary>Where the after-update notice's record is kept: one line in a file under the data root.</summary>
+/// <summary>The record of the after-update notice: one line in a file under the data root.</summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's 57 a, 2026-10-11, and his words verbatim: <i>"57 a - also allow
-/// dismissing the banner in a nice way."</i></b> The notice is one-time: pressing any of the
-/// <i>What is new</i> links, which all open the changelog page, or the notice's dismiss marks
-/// it seen, and it comes back only when a newer version is installed. The browser cannot
-/// remember it, because every listener is a new origin, so the background keeps it.
+/// The notice shows until the person opens the changelog page or dismisses it, and comes back only when
+/// a newer version is installed. A browser cannot remember that, because every listener is a new
+/// origin, so the background does.
 /// </para>
 /// <para>
-/// <b>Under the data root and never the install root</b>, for the reason
-/// <c>UpdateCheckStampFile</c> gives: an update replaces the install root's <c>current\</c>,
-/// so a record kept there would vanish on the restart it exists to survive. <b>One line, the
-/// version and a word</b>, <c>2.0.0 waiting</c> or <c>2.0.0 seen</c>, so a person can read it;
-/// a file that holds anything else is no record, and the notice then shows only after the
-/// next update.
+/// The file is not in the install root, because an update replaces <c>current\</c> there. It holds the
+/// version and a word, <c>2.0.0 waiting</c> or <c>2.0.0 seen</c>. A file that holds anything else
+/// counts as no record, and the notice then shows only after the next update.
 /// </para>
 /// </remarks>
 internal static class UpdateNoticeFile
 {
-    /// <summary>The record's file name, directly under the data root.</summary>
     public const string FileName = "update-notice.txt";
 
     private const string Waiting = "waiting";
 
     private const string Seen = "seen";
 
-    /// <summary>Reads the record under a data root.</summary>
-    /// <param name="dataRoot">The data root.</param>
-    /// <returns>What it says, or <see langword="null"/> where there is none or it cannot be read.</returns>
+    /// <summary>Reads the record, or <see langword="null"/> where there is none or it cannot be read.</summary>
     public static async Task<UpdateNotice?> ReadAsync(string dataRoot)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
@@ -62,16 +52,12 @@ internal static class UpdateNoticeFile
             : null;
     }
 
-    /// <summary>Writes the record under a data root, beside itself first and then moved into place.</summary>
+    /// <summary>Writes the record beside itself and then moves it into place.</summary>
     /// <remarks>
-    /// <b>The move waits out a reader holding the record since 2026-10-13</b>, the maintainer's
-    /// 157 a (<see cref="FileSystemThread.ReplaceFileAsync"/>). <i>Previously the first refusal
-    /// was the answer</i>: a read at the instant of the move made the write fail, so a notice
-    /// marked seen came back after the next start.
+    /// The move waits for a reader that holds the file (<see cref="FileSystemThread.ReplaceFileAsync"/>).
+    /// Without that wait a read at that instant makes the write fail, and a notice marked seen comes back
+    /// after the next start.
     /// </remarks>
-    /// <param name="dataRoot">The data root.</param>
-    /// <param name="notice">What it says.</param>
-    /// <returns>The write.</returns>
     /// <exception cref="IOException">The record could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The record could not be written.</exception>
     public static async Task WriteAsync(string dataRoot, UpdateNotice notice)

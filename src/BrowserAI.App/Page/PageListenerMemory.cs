@@ -6,41 +6,23 @@ using BrowserAI.Runtime;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What the page's listener remembered from the background that ran before this one.</summary>
-/// <param name="Port">The port it listened on, or <see langword="null"/> when nothing is remembered.</param>
-/// <param name="Tab">The last tab number it handed out, zero when nothing is remembered.</param>
+/// <summary>What the last background's listener had: its port, if one is known, and the last tab number it handed out, or zero.</summary>
 internal readonly record struct PageListenerRecall(int? Port, int Tab);
 
-/// <summary>Where the page's listener keeps its port and its last tab number across the background's restarts.</summary>
+/// <summary>Where the page's listener keeps its port and its last tab number across restarts of the background.</summary>
 /// <remarks>
-/// <para>
-/// <b>69 d with fallback b, the maintainer's words of 2026-10-11 verbatim: <i>"69 d with
-/// fallback to b"</i>.</b> The listener stays up while the background runs, and a background
-/// that starts again takes the port the last one listened on, when it is free. A browser
-/// remembers its <i>Always allow</i> for opening BrowserAI per address, port included, so the
-/// address has to stay the same for the person to be asked once.
-/// </para>
-/// <para>
-/// <b>The last tab number is kept beside the port</b>, so a background that starts again goes
-/// on numbering where the last one stopped. A tab is replaced by a newer one (Q337 a), and a tab
-/// a person kept open from before the restart reaches the same address now: numbered from one
-/// again, the newest tab would have been replaced by that old one.
-/// </para>
+/// The port, because a browser remembers <i>Always allow</i> for opening BrowserAI per address with its
+/// port. The tab number, because a newer tab replaces an older one: numbered from one again, a new
+/// tab would be replaced by one that was open before the restart.
 /// </remarks>
 internal interface IPageListenerMemory
 {
-    /// <summary>Reads what was remembered.</summary>
-    /// <returns>The port and the last tab number, or nothing.</returns>
     Task<PageListenerRecall> ReadAsync();
 
-    /// <summary>Remembers the port the listener is on and the last tab number it handed out.</summary>
-    /// <param name="port">The port.</param>
-    /// <param name="tab">The last tab number.</param>
-    /// <returns>The write.</returns>
     Task WriteAsync(int port, int tab);
 }
 
-/// <summary>A memory that lasts as long as the process: what a page with nowhere to write it remembers.</summary>
+/// <summary>A memory that lasts as long as the process, for a page with no data root to write to.</summary>
 internal sealed class PageListenerMemoryInProcess : IPageListenerMemory
 {
     private readonly Lock _gate = new();
@@ -67,29 +49,21 @@ internal sealed class PageListenerMemoryInProcess : IPageListenerMemory
     }
 }
 
-/// <summary>The memory as two lines in a file under the data root.</summary>
-/// <remarks>
-/// <b>Under the data root and never the install root</b>, for the reason the update check's
-/// record is there (<c>UpdateCheckStampFile</c>): an update replaces the install root's
-/// <c>current\</c>, and the address has to outlive exactly that restart. A file that does not
-/// hold what it should is nothing remembered, and the listener takes a port Windows picks.
-/// </remarks>
-/// <param name="path">The file.</param>
+/// <summary>
+/// The memory as two lines in a file under the data root. The install root will not do, because an
+/// update replaces it and the address has to outlive that restart. A file that does not hold what it
+/// should counts as nothing remembered.
+/// </summary>
 internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
 {
-    /// <summary>The file's name, directly under the data root.</summary>
     public const string FileName = "page-listener.txt";
 
-    /// <summary>The memory for one data root.</summary>
-    /// <param name="dataRoot">The data root.</param>
-    /// <returns>The memory.</returns>
     public static PageListenerMemoryFile In(string dataRoot)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         return new PageListenerMemoryFile(Path.Combine(dataRoot, FileName));
     }
 
-    /// <summary>Where the file is.</summary>
     public string Where => path;
 
     /// <inheritdoc />
@@ -135,11 +109,8 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
 
     /// <inheritdoc />
     /// <remarks>
-    /// Written beside itself and moved into place, so a reader never meets half of it; one
-    /// background serves a data root at a time, so the temporary name is never contended. The
-    /// move waits out a reader holding the file since 2026-10-13, the maintainer's 157 a
-    /// (<see cref="FileSystemThread.ReplaceFileAsync"/>); before that its first refusal was the
-    /// answer.
+    /// Written beside the file and moved over it, so that a reader never meets half of it. One background
+    /// serves a data root at a time, so nobody else uses the temporary name.
     /// </remarks>
     public async Task WriteAsync(int port, int tab)
     {

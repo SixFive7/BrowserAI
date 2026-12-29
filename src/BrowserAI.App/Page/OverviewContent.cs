@@ -9,40 +9,12 @@ using BrowserAI.Updates;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The home a Start Menu start opens: what needs the person, what runs now and what it
-/// uses, the update, the AI apps, the session folders and this install, each a card that
-/// leads to a page of its own.
+/// The home: what needs the person, what runs now and what it uses, the update, the AI apps, the
+/// session folders and this install, each a card that leads to a page of its own. It lists no
+/// conversation; the conversations page does.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>40 a, F, the maintainer's choice of 2026-10-11</b>: direction A's overview, which
-/// answers in its first screen what the write-up ranked first. What needs the person, said
-/// only when something does; what runs now and what is on the screen; whether it works and
-/// which version; when the update installs; how much disk the sessions take; and where
-/// things are.
-/// </para>
-/// <para>
-/// <b>It keeps the status page's address</b>, <c>/&lt;token&gt;/?tab=N</c>, which the Start
-/// Menu, the installer and the broken install's toast open.
-/// </para>
-/// <para>
-/// <b>Layout 1, the side column, the maintainer's 61 of 2026-10-11, in his words verbatim
-/// <i>"61 I like 1"</i></b>, made for his screen, Firefox maximised to the bottom half of a
-/// rotated side screen, a viewport of about 1440 by 1170. The headline shares a band with the
-/// after-update notice; the main column holds what runs now, as counts and one button, above
-/// the live CPU and memory; the side column holds the update, the two apps, the storage and
-/// this install, each at its own height. <b>No conversation is listed here</b>, his words
-/// verbatim: <i>"Can we remove the arbretary list of browsers and isntead show stats of all
-/// teh windows and everything we have on the data with a clear button to open the list going
-/// to the more converstations page?"</i>
-/// </para>
-/// </remarks>
 internal static class OverviewContent
 {
-    /// <summary>The home's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <param name="occasion">Why this tab was opened.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view, Occasion occasion)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -52,7 +24,6 @@ internal static class OverviewContent
         var html = new StringBuilder();
         var (headline, lede) = Headline(view, board, needs.Count, occasion);
 
-        // The headline and the after-update notice share one band (61, layout 1).
         _ = html.Append(view.UpdatedTo is null ? "<div class=\"band\">" : "<div class=\"band two\">")
             .Append("<section class=\"hello\"><h1>").Append(PageContent.Text(headline)).Append("</h1><p class=\"lede\">").Append(PageContent.Text(lede)).Append("</p></section>\n");
 
@@ -93,16 +64,10 @@ internal static class OverviewContent
     }
 
     /// <summary>
-    /// The after-update notice, once: <i>What is new</i>, and a dismiss that folds it away
-    /// (57 a, the maintainer's words verbatim: <i>"57 a - also allow dismissing the banner in
-    /// a nice way."</i>).
+    /// The notice after an update. It shows in every tab and after a restart until a <i>What is new</i>
+    /// link or the dismiss is pressed, which <see cref="UpdateNoticeFile"/> keeps, and comes back for the
+    /// next version. The page's script folds it away before the next state replaces the page.
     /// </summary>
-    /// <remarks>
-    /// <b>It shows until a <i>What is new</i> link or the dismiss is pressed</b>, in every tab
-    /// and after a restart, and comes back only when a newer version is installed: the
-    /// background keeps that in the data root (<see cref="UpdateNoticeFile"/>). The fold is the
-    /// page's script's, which waits for it to finish before the next state replaces the page.
-    /// </remarks>
     private static string UpdatedNotice(PageView view, string version) =>
         "<div class=\"fold\" id=\"fold-updated\"><div class=\"fold-in\">"
         + PageContent.Notice(
@@ -114,13 +79,10 @@ internal static class OverviewContent
             + PageIcons.Of("x") + "</button>")
         + "</div></div>\n";
 
-    /// <summary>Every notice of something the person has to act on, in the order the write-up ranked them.</summary>
-    /// <remarks>
-    /// <b>The broken install is not among them</b>: every page says it first, in full, above
-    /// everything else (10 b). It counts towards the headline all the same.
-    /// </remarks>
-    /// <param name="view">What is true now.</param>
-    /// <returns>Each notice's HTML.</returns>
+    /// <summary>
+    /// A notice for everything the person has to act on. A broken install is an empty one: every page
+    /// already says it above everything else, and it still counts towards the headline.
+    /// </summary>
     internal static List<string> NeedsYou(PageView view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -144,12 +106,11 @@ internal static class OverviewContent
                     continue;
                 }
 
-                // Switched off with an entry of ours still there, since 2026-12-28: the setup page
-                // offers no repair for it, and each start tries to remove it.
+                // Switched off, with an entry of ours still there: each start tries to remove it, and the setup
+                // page offers no repair.
                 var stays = client.UserScope is { Unreadable: null, Ownership: RegistrationOwnership.OursAndStale } && PageParts.SwitchedOff(client, settings?.Settings);
 
-                // A set-up that failed, since 2026-12-26: the app reaches no BrowserAI until it is
-                // made, and the home said "Not set up" and nothing else.
+                // Until a failed set-up is made, the app reaches no BrowserAI at all.
                 var (title, text) = failed
                     ? ($"BrowserAI could not set itself up in {app}", $"{app} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.")
                     : client.UserScope.Unreadable is not null
@@ -196,7 +157,6 @@ internal static class OverviewContent
         return notices;
     }
 
-    /// <summary>The headline and the sentence under it: the main question, answered.</summary>
     private static (string Headline, string Lede) Headline(PageView view, PageBoard board, int needs, Occasion occasion)
     {
         if (needs > 0)
@@ -221,9 +181,7 @@ internal static class OverviewContent
                     : string.Create(CultureInfo.InvariantCulture, $"BrowserAI keeps {board.Kept} sessions for the next conversation that names one."));
         }
 
-        // The window's sentence always, its zero case included, since the home lists no
-        // conversation: "Each is listed below, with the browsers it opened." became wrong
-        // once rows were hidden (61, 2026-10-11).
+        // Said also when no window is open, because the home lists no conversation that would show it.
         var said = new List<string>
         {
             board.OnScreen switch
@@ -244,15 +202,10 @@ internal static class OverviewContent
             string.Join(' ', said));
     }
 
-    /// <summary>The card that answers what runs now: five counts and the one way to the conversations and their browsers.</summary>
-    /// <remarks>
-    /// <b>The counts are the sessions' states and the conversations</b>: every conversation, with
-    /// how many of them are working now; every browser that is a window on the screen; every
-    /// hidden browser; every session whose browser is not open; and every session kept for a
-    /// conversation to pick up again, which is also counted in one of the three before it. The
-    /// button is the card's one link (58 a); the CPU and memory card's <i>Per session</i> is the
-    /// other way to the same page (66 a).
-    /// </remarks>
+    /// <summary>
+    /// The card with what runs now: five counts and the link to the conversations page. A session kept
+    /// for a later conversation is counted twice, as kept and by the state of its browser.
+    /// </summary>
     private static string NowCard(PageView view, PageBoard board)
     {
         var working = board.Conversations.Count(static conversation => conversation.Working);
@@ -324,9 +277,7 @@ internal static class OverviewContent
                 _ = html.Append("<p class=\"big\">No update is waiting</p>\n<p>").Append(PageContent.Text(UpdatePageContent.CheckedSentence(view.Updates, view.Now))).Append("</p>\n");
                 AppendFailure(html, view.Holds, now);
 
-                // Only where BrowserAI checks, since the reader pass of 2026-10-11 (previously
-                // on every installed home with nothing waiting, under a sentence saying it
-                // does not check, for a refused source or a development build's web address).
+                // A refused source and a development build do not check, and the sentence above says so.
                 if (view.Updates.Checks is UpdateChecks.Checking)
                 {
                     _ = html.Append("<p class=\"small\">When a newer version is out, BrowserAI downloads it and installs it once nothing uses BrowserAI.</p>\n");
@@ -338,7 +289,7 @@ internal static class OverviewContent
         return html.Append("</article>\n").ToString();
     }
 
-    /// <summary>The last try to install the update, where it failed; the update page says what a person can do about it.</summary>
+    /// <summary>The last try to install the update, where it failed. The update page says what a person can do about it.</summary>
     private static void AppendFailure(StringBuilder html, UpdateHoldSnapshot? holds, DateTimeOffset now)
     {
         if (holds?.LastFailure is { } failed)
@@ -347,13 +298,10 @@ internal static class OverviewContent
         }
     }
 
-    /// <summary>What holds a waiting update, in one sentence: <i>Held by 1 window, 3 hidden browsers and 3 active conversations.</i></summary>
-    /// <remarks>
-    /// <b>One line where the home listed each holder</b>, the side-column layout's, whose words
-    /// the maintainer accepted, 67, in his words verbatim: <i>"67 ok"</i>. The update page lists
-    /// each one with its countdown, and says how long a conversation holds the update.
-    /// </remarks>
-    /// <returns>The sentence, or <see langword="null"/> when nothing holds it.</returns>
+    /// <summary>
+    /// What holds a waiting update, in one sentence: <i>Held by 1 window, 3 hidden browsers and 3 active
+    /// conversations.</i> <see langword="null"/> when nothing holds it. The update page lists each one.
+    /// </summary>
     internal static string? HeldBy(UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holds);
@@ -386,7 +334,6 @@ internal static class OverviewContent
         return parts.Count is 0 ? null : "Held by " + PageParts.Listed(parts) + ".";
     }
 
-    /// <summary>The card that says how each app RegisterAI knows is set up.</summary>
     private static string AppsCard(PageView view)
     {
         var html = new StringBuilder("<article class=\"card\" id=\"card-apps\">\n")
@@ -419,7 +366,6 @@ internal static class OverviewContent
         return html.Append("</article>\n").ToString();
     }
 
-    /// <summary>The card that says how much the session folders take.</summary>
     private static string StorageCard(PageView view, PageBoard board)
     {
         var html = new StringBuilder("<article class=\"card\" id=\"card-storage\">\n")
@@ -455,7 +401,6 @@ internal static class OverviewContent
         return html.Append("</article>\n").ToString();
     }
 
-    /// <summary>The card that says which BrowserAI this is, since when it runs, and where its updates come from.</summary>
     private static string InstallCard(PageView view)
     {
         var facts = view.Facts;

@@ -7,52 +7,22 @@ using BrowserAI.Registration;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page behind the home's <i>Your AI apps</i> card: how each app is set up, the
-/// buttons that change it, what RegisterAI said about it, and what a person troubleshooting
-/// needs, folded.
+/// The page behind the home's <i>Your AI apps</i> card: how each app is set up, the switches and buttons that change
+/// it, and what RegisterAI said about it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The status page's registration, moved behind its card</b> (40 a). <b>Every button names
-/// its app</b>, the maintainer's decision of 2026-09-24 that each app is controlled on its own.
-/// No set-up here applies to two apps at once, one runs at a time, and a state offers only what it
-/// allows.
+/// There is one card for each app RegisterAI answered about, and this file names no app, so that an app RegisterAI
+/// learns needs no change here. What RegisterAI says about an app stands on its card and is not folded away.
 /// </para>
 /// <para>
-/// ⚠️ <b>One card per app RegisterAI answered about, and no app is named in this file</b>, since
-/// 2026-12-26, the maintainer's words verbatim: <i>"If at a later date we add more providers and
-/// harnesses to registerai I do not want to have to change the code of browserai or outlookai other
-/// than including the latest registerai."</i> The page's title was <i>Claude Code and Codex</i> until
-/// then. <b>What RegisterAI says about an app stands on its card, not folded</b>: its error, each
-/// advice, and the line that makes a failed change by hand. When it gives no answer there are no
-/// cards, and the page says so once. <b>Its sentences can name RegisterAI</b>, so the page says once,
-/// under its title, what that is; the build's wording, for his review.
-/// </para>
-/// <para>
-/// <b>42 a</b>: an app is <i>set up</i>, never <i>registered</i>, on the page. <b>45 a</b>:
-/// where each app was found and what its entry starts are folded under <i>Details for
-/// troubleshooting</i>.
-/// </para>
-/// <para>
-/// <b>The words about scope are OutlookAI's</b>, <i>"for all my ... projects"</i>, because two
-/// products in one estate describing one mechanism differently is how a person learns it
-/// twice. <i>Its words for one project were here as well until 2026-12-25, when the setup in
-/// one project went (the maintainer's 235).</i>
-/// </para>
-/// <para>
-/// <b>BrowserAI's settings are here since 2026-12-21</b>, the maintainer's 229, 231 b and 232 b:
-/// each app's card has its switch, which every start of BrowserAI follows, and what its entry
-/// reads about asking; one switch above the cards says whether apps may use every BrowserAI tool
-/// without asking, and what it covers. A removal for all of an app's projects is that app's
-/// switch turned off, so no button does it any more, and a set-up button is offered while the
-/// switch is on. The build's design and wording, for his review.
+/// An app's switch says what every start of BrowserAI does. Removing BrowserAI from an app is turning its switch off,
+/// so there is no button for that, and a set-up button is offered only while the switch is on. One change runs at a
+/// time.
 /// </para>
 /// </remarks>
 internal static class SetupContent
 {
-    /// <summary>The setup page's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -107,26 +77,13 @@ internal static class SetupContent
         return html.ToString();
     }
 
-    /// <summary>What the page says where RegisterAI gave no answer about any app.</summary>
-    /// <remarks>
-    /// <b>Said once, with the reason folded under it</b>, since there is no app to say it of. Added
-    /// 2026-12-26; the build's wording, for his review.
-    /// </remarks>
     public const string NoAnswer =
         "BrowserAI could not find out which AI apps are on this PC and how it is set up in them. That does not mean it is not set up. The next start of BrowserAI tries again.";
 
-    /// <summary>The one sentence about how an app is set up, in the page's words.</summary>
-    /// <remarks>
-    /// <b>The same reading as the line under the home's card</b>, <see cref="PageParts.SetupOf"/>,
-    /// in the same order: an app that is not on this PC first, then what its own settings say.
-    /// A reason RegisterAI gave stands under it on the card, in RegisterAI's words. An app it could
-    /// not read has that reason alone, because every one of them says that what is registered there
-    /// is not known.
-    /// </remarks>
-    /// <param name="client">The app's state.</param>
-    /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
-    /// <param name="switchedOff">Whether the person switched the app off here, where the card offers no repair.</param>
-    /// <returns>The sentence, or <see langword="null"/> where RegisterAI's words say all of it.</returns>
+    /// <summary>
+    /// The one sentence about how an app is set up, or <see langword="null"/> where RegisterAI's words say all of
+    /// it. <paramref name="told"/> is what those words on the card say already, which this leaves out.
+    /// </summary>
     public static string? Sentence(ClientState client, Told told = default, bool switchedOff = false)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -156,52 +113,21 @@ internal static class SetupContent
         };
     }
 
-    /// <summary>The sentence under the approval switch, which says what it covers.</summary>
-    /// <remarks>
-    /// <b>It names no app and no app's own setting</b> (231 b and 232 b): RegisterAI sets the
-    /// approval in every app, and each card says what its settings say. <i>Corrected 2026-12-25
-    /// (previously "..., wherever RegisterAI can set it. Switched off, BrowserAI takes back the
-    /// approval it gave."), for RegisterAI 1.0.0</i>, which sets it in Claude Code too, and which
-    /// takes out an approval of the whole server that a person wrote as well.
-    /// </remarks>
     public const string ApprovalCovers =
         "It covers every BrowserAI tool, in every app BrowserAI is set up in, for all your projects. A rule of your own in an app's settings can still refuse them or make the app ask. Switched off, BrowserAI takes the approval out of each app's settings, also one you wrote there.";
 
-    /// <summary>What resetting settings that stay unreadable does, said before the click.</summary>
-    /// <remarks>
-    /// <b>A button that resets and keeps the file</b>, the maintainer's words of 2026-12-28, verbatim:
-    /// <i>"260.5 would it not be better to offer the user to reset to defaults? we are talking about
-    /// browserai settings right? what settings even are there?"</i> <i>Corrected that day (previously
-    /// "Words and the folder, and no button that deletes", the build's choice of the same day, whose
-    /// text sent the person to the folder to delete the file)</i>. The defaults are said in full,
-    /// because they undo what a person had switched off. The button is there only while the file
-    /// cannot be read; settings that can be read have their switches.
-    /// </remarks>
+    /// <summary>
+    /// What resetting unreadable settings does, said before the click. The defaults are said in full, because they undo
+    /// what a person had switched off.
+    /// </summary>
     public const string StartOver =
         "If reading them again does not help, reset them to the defaults. BrowserAI then sets itself up right away in every AI app it finds, also one you had switched off, and those apps may use its tools without asking you. The file it cannot read is kept: it stays in BrowserAI's data folder under a new name with the date and time. After that you can switch off here what you do not want.";
 
-    /// <summary>What an app's entry reads about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no entry of this install's.</summary>
-    /// <param name="client">The app's state.</param>
-    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
-    /// <param name="told">What RegisterAI's own words on the card say already, which this leaves to them.</param>
-    /// <returns>The sentence.</returns>
-    /// <remarks>
-    /// <b>RegisterAI's reading, in the page's words</b>: <c>approve</c>, no setting at all, another
-    /// word the app itself uses, or nothing reported. The build's wording, for his review.
-    /// ⚠️ <i>Added 2026-12-21 by addition</i>: <c>deny</c>, which RegisterAI
-    /// reads where a deny rule in the person's settings covers the server, and
-    /// which a register leaves as it is, is said to be a rule of theirs that refuses every tool.
-    /// ⚠️ <i>Added 2026-12-25 by addition, for RegisterAI 1.0.0</i>: <c>ask</c> is a rule of theirs as
-    /// well, and nothing reported means the app's settings could not be read.
-    /// ⚠️ <i>Corrected 2026-12-26 (previously it also said that BrowserAI could not set its approval
-    /// or take it out, and that the details said why)</i>: why is RegisterAI's sentence, which stands
-    /// under this one (<see cref="Said"/>). An app that uses the tools without asking while the switch
-    /// is off is said to do so: one that has no setting for it always does.
-    /// ⚠️ <i>Added 2026-12-26 by addition</i>: where RegisterAI's words on the card say why the app asks,
-    /// refuses, goes on without asking or could not be read, this says nothing, because theirs name the
-    /// rule and its file, and the rule can be an organisation's. What no approval means for the person
-    /// is not in their words, and stays.
-    /// </remarks>
+    /// <summary>
+    /// What an app's entry says about asking before BrowserAI's tools are used, or <see langword="null"/> where it has no
+    /// entry of ours. Where RegisterAI's words on the card already say why, this says nothing: they name the rule and its
+    /// file, and the rule can be an organisation's.
+    /// </summary>
     public static string? ApprovalSentence(ClientState client, RegistrationSettings? settings, Told told = default)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -229,14 +155,10 @@ internal static class SetupContent
     }
 
     /// <summary>
-    /// Whether an app is as BrowserAI's settings ask, by what was read last: what a pass before that
-    /// reading could not do is then no longer so, and is not said any more. An app without an entry that
-    /// BrowserAI still has to be taken out of is not (<see cref="RegistrationSettings.ToTakeOut"/>): what
-    /// a reading finds says nothing of an approval left behind, so why stands until a start has made it so.
+    /// Whether an app is as BrowserAI's settings ask, by what was read last. What an earlier pass could not do is then over
+    /// and is not said any more. An app without an entry that is still in <see cref="RegistrationSettings.ToTakeOut"/> is
+    /// not: a reading does not say whether an approval was left behind.
     /// </summary>
-    /// <param name="client">The app's state.</param>
-    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
-    /// <returns>Whether it is.</returns>
     private static bool IsAsAsked(ClientState client, RegistrationSettings? settings) =>
         settings is not null
         && client.ClientFound
@@ -248,9 +170,8 @@ internal static class SetupContent
                 || (client.UserScope.Ownership is RegistrationOwnership.Absent && !settings.ToTakeOut.Contains(client.Client.Key)));
 
     /// <summary>
-    /// Whether RegisterAI's line for a change that failed still does what was asked and no more, by what
-    /// was read last: the line that adds is for an app without an entry, and the one that removes for
-    /// an entry of ours, or one that may be. Added 2026-12-27.
+    /// Whether RegisterAI's line for a failed change still does what was asked and no more: the line that adds is for an app
+    /// without an entry, and the one that removes is for an entry that is ours or may be.
     /// </summary>
     private static bool LineFits(ClientState client, RegistrationSettings? settings) =>
         settings is not null
@@ -258,24 +179,16 @@ internal static class SetupContent
             ? client.UserScope is { Unreadable: null, Ownership: RegistrationOwnership.Absent }
             : client.UserScope.Unreadable is not null || client.UserScope.Ownership is RegistrationOwnership.OursAndPresent or RegistrationOwnership.OursAndStale);
 
-    /// <summary>What RegisterAI's own words on an app's card say already, so that the card does not say it in ours beside them.</summary>
-    /// <param name="Unread">That what the app has could not be read, and why.</param>
-    /// <param name="Foreign">Whose entry it is and what it starts.</param>
-    /// <param name="SwitchedOff">That the entry is switched off in the app.</param>
-    /// <param name="Approval">Why the approval is not as asked, or could not be read.</param>
+    /// <summary>
+    /// What RegisterAI's own words on an app's card say already, so that the card does not say it twice: that the app
+    /// could not be read, whose entry it is, that it is switched off in the app, and why the approval is not as asked.
+    /// </summary>
     internal readonly record struct Told(bool Unread, bool Foreign, bool SwitchedOff, bool Approval);
 
-    /// <summary>Which of the card's facts stand there in RegisterAI's words.</summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26, when RegisterAI began to write its sentences for the person who reads
-    /// them</b>: an app that could not be read, an entry of another program, one that is switched off
-    /// and a rule that wins then stood twice on a card, in two wordings. By the codes, and never by the words, which are its own to
-    /// change.
-    /// </remarks>
-    /// <param name="client">The app's state.</param>
-    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
-    /// <param name="last">What was concluded last for the app, or <see langword="null"/>.</param>
-    /// <returns>What is said.</returns>
+    /// <summary>
+    /// Which of the card's facts stand there in RegisterAI's words. It goes by the codes and never by the words, which
+    /// RegisterAI may change.
+    /// </summary>
     internal static Told ToldOn(ClientState client, RegistrationSettings? settings, AppSaid? last)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -297,26 +210,17 @@ internal static class SetupContent
     }
 
     /// <summary>
-    /// What RegisterAI says about an app, a line each: what it found when the app was read, and what
-    /// it said in the last pass or set-up, with when that was.
+    /// What RegisterAI says about an app, a line each, with an icon and sometimes a command: what it found when the app was
+    /// read, and what it said in the last pass or set-up, with when that was.
     /// </summary>
-    /// <param name="client">The app's state.</param>
-    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
-    /// <param name="last">What was concluded last for the app, or <see langword="null"/>.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>Each line, with the icon it is drawn with and the command it ends in, if any.</returns>
     /// <remarks>
     /// <para>
-    /// <b>In RegisterAI's words, whatever the app</b>: an advice of a code this build has never met is
-    /// its text. One is said otherwise, the maintainer's 42 a: that what is open in the app does not
-    /// see the change is <see cref="RegistrationNotes.ConversationHint"/>, and it stands here after a
-    /// start, whose pass has no note; a click's note says it.
+    /// An advice with a code this build does not know is shown as its text. That an open conversation does not see the
+    /// change is said in the page's own words, and only after a start, because the note after a click says it already.
     /// </para>
     /// <para>
-    /// <b>Nothing twice, and nothing that is over.</b> A text another one holds already is left out,
-    /// and one that holds an earlier one takes its place: RegisterAI refuses a change in the words it
-    /// reads the entry in, with <i>Nothing was changed.</i> after them. An error of a pass goes once
-    /// the app reads as asked, and what a pass said about the approval once that reads as asked.
+    /// A text that another line already holds is left out, and a text that holds an earlier line takes its place: RegisterAI
+    /// refuses a change in the words in which it reads the entry, with <i>Nothing was changed.</i> after them.
     /// </para>
     /// </remarks>
     internal static IReadOnlyList<(string Icon, string Text, string? Command)> Said(ClientState client, RegistrationSettings? settings, AppSaid? last, DateTimeOffset now)
@@ -389,7 +293,7 @@ internal static class SetupContent
         }
     }
 
-    /// <summary>The switch for using every BrowserAI tool without asking, and what the last pass that followed the settings could not do.</summary>
+    /// <summary>The switch for using every tool without asking, and what the last pass over the apps could not do.</summary>
     private static string SettingsCard(RegistrationSettingsReading? reading, PageView view, AppState state)
     {
         var followed = view.Followed;
@@ -410,9 +314,8 @@ internal static class SetupContent
             _ = html.Append("<p>BrowserAI's settings could not be read, so they cannot be changed here, and no start of BrowserAI sets anything up or removes anything until they can.</p>\n");
             PageContent.AppendDetails(html, "d-settings", reading?.Unreadable);
 
-            // The way out, since 2026-12-28 (previously the page named none): no start writes over
-            // a file that cannot be read and the page offers no switch, so without it the apps
-            // stayed as they were for good.
+            // The only way out for the person: no start writes over a file that cannot be read, and the page has
+            // no switches then.
             if (reading is { Unreadable: not null })
             {
                 _ = html.Append("<p>").Append(PageContent.Text(StartOver)).Append("</p>\n<div class=\"btn-row\">")
@@ -423,7 +326,6 @@ internal static class SetupContent
 
         if (followed is not null)
         {
-            // With the date on another day, since 2026-12-28 (previously the time alone, to the second).
             var at = PageWords.When(followed.At, view.Now);
             var failed = followed.Clients.Where(client => !client.Report.IsWhatWasAskedFor
                 && !state.Clients.Any(read => string.Equals(read.Client.Key, client.Key, StringComparison.Ordinal) && IsAsAsked(read, reading?.Settings))).ToList();
@@ -439,7 +341,7 @@ internal static class SetupContent
                 PageContent.AppendDetails(html, "d-followed", string.Join("\n", failed.Select(static client => client.Report.Detail)));
             }
 
-            // Where RegisterAI gives no answer now either, the page says so below, once.
+            // Where RegisterAI gives no answer now either, the page already says so.
             if (followed.Problem is { } problem && state.Unanswered is null)
             {
                 _ = html.Append("<p class=\"small\">").Append(PageContent.Text($"At {at}, BrowserAI could not make {(followed.Clients.Count is 0 ? "your apps" : "every app")} follow these settings.")).Append("</p>");
@@ -451,12 +353,6 @@ internal static class SetupContent
     }
 
     /// <summary>One app's card: its state, its switch, its button and its details.</summary>
-    /// <param name="client">The app's state.</param>
-    /// <param name="settings">BrowserAI's settings, or <see langword="null"/> when they could not be read.</param>
-    /// <param name="last">What was concluded last for the app, or <see langword="null"/>.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <param name="offerActions">Whether its controls are offered.</param>
-    /// <returns>The HTML.</returns>
     internal static string AppCard(ClientState client, RegistrationSettings? settings, AppSaid? last, DateTimeOffset now, bool offerActions)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -493,7 +389,7 @@ internal static class SetupContent
                 .Append("<p class=\"small\">").Append(PageContent.Text(what)).Append("</p></div>\n");
         }
 
-        // Offered while the app's switch is on: switched off, the switch is how it is set up.
+        // While the switch is off, the switch is how the app is set up.
         if (offerActions && client.MayRegister && settings?.IsSetUpIn(who.Key) is true)
         {
             var (label, what) = client.UserScope.Ownership switch
@@ -515,7 +411,7 @@ internal static class SetupContent
         "<p class=\"action\">" + PageContent.Button("b-" + action + "-" + client, action, label, style, null, ("client", client))
         + " <span class=\"small\">" + PageContent.Text(what) + "</span></p>";
 
-    /// <summary>Where the app was found and what its entry starts, folded (45 a).</summary>
+    /// <summary>Where the app was found and what its entry starts, folded.</summary>
     private static string Trouble(ClientState client)
     {
         var lines = new List<string>

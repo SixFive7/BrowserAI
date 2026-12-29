@@ -6,51 +6,24 @@ using BrowserAI.Updates;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>
-/// The dashboard's update page, as HTML, from what holds the downloaded update.
-/// </summary>
+/// <summary>The update page: what still uses BrowserAI while an update waits, and what installing it now does.</summary>
 /// <remarks>
 /// <para>
-/// <b>Where the ready toast's <i>Install now</i> leads</b>, the maintainer's words
-/// of 2026-10-08 verbatim: <i>"the install now button takes you to the browser
-/// interface gui of the coordinator where it can better explain what the risks of
-/// forcing the update now are together with an overview of who is still using
-/// it."</i> And from H1 the same day: <i>"the coordinator can show what is holding up
-/// the update clearly split by browsers, relays, etc..."</i>
+/// The <i>Install now</i> button of the toast leads here. The page lists the windows on the person's
+/// screen, the hidden browsers and the conversations, each with its countdown.
 /// </para>
 /// <para>
-/// <b>Three lists, each with its countdown</b>: windows on the person's screen, each marked
-/// <i>close this window to let the update go ahead</i>, hidden browsers, and the
-/// conversations, each with the reconnect its app will need afterwards (H1-T a). Then what
-/// installing now does, and the button that does it. <i>Redrawn 2026-10-11 as A's update page
-/// (40 a), in the mockups' words (42 a): a conversation, never an agent's connection.</i>
-/// </para>
-/// <para>
-/// <b>Every countdown is a deadline in the page</b>, <c>data-ends-at</c> in
-/// milliseconds since 1970, and the page's script counts it down each second. The
-/// server sends a new state only when what holds the update has changed, which
+/// A countdown is the moment it ends, in <c>data-ends-at</c>, and the page's script counts it down. The
+/// background sends a new state only when what holds the update has changed, which
 /// <see cref="Signature"/> says.
-/// </para>
-/// <para>
-/// A pure function of its arguments, like <see cref="PageContent"/>, and every
-/// string that did not come from this file goes through <see cref="PageContent.Text"/>.
 /// </para>
 /// </remarks>
 internal static class UpdatePageContent
 {
-    /// <summary>What installing now does, said beside the button, one sentence per line.</summary>
-    /// <remarks>
-    /// ⚠️ <b>The last line names the version that installs, since 2026-10-10</b>, round 2
-    /// of the texts review, #118 (previously "BrowserAI starts again by itself once the new
-    /// version is installed."), when the version waiting could be older than the one installed.
-    /// <i>Corrected 2026-10-11 (previously "Every
-    /// browser session is closed cleanly, and each comes back where it was with
-    /// browserai_resume.", "Every visible window closes, with what is open in it.", "Every
-    /// agent's connection to BrowserAI ends. ..." and "BrowserAI starts again by itself once
-    /// {version} is installed.")</i>, the mockups' words, 42 a.
-    /// </remarks>
-    /// <param name="version">The version the button installs.</param>
-    /// <returns>The lines.</returns>
+    /// <summary>
+    /// What installing now does, one sentence per line. The last line names the version that is installed,
+    /// because it is not always the newest one.
+    /// </summary>
     public static IReadOnlyList<string> InstallNowEffects(string version) =>
     [
         "Every browser closes cleanly, windows included, with what is open in them. Each session comes back where it was when its agent resumes it.",
@@ -59,15 +32,9 @@ internal static class UpdatePageContent
     ];
 
     /// <summary>
-    /// Says that reading what holds the update failed, and where the log that says why is.
+    /// Says that reading what holds the update failed, and where the log is. The page always has the update
+    /// core, so a missing snapshot is a read that threw, and that is in the log.
     /// </summary>
-    /// <remarks>
-    /// <i>Added 2026-10-10 in place of "This BrowserAI does not report what holds an
-    /// update", #66 and #73 of the texts review</i>: the page always has the update
-    /// core, so a snapshot it does not have is a read that threw, which is logged.
-    /// </remarks>
-    /// <param name="html">Where to write.</param>
-    /// <param name="facts">What does not change, the log's folder among it.</param>
     internal static void AppendUnread(StringBuilder html, PageFacts facts)
     {
         ArgumentNullException.ThrowIfNull(html);
@@ -76,10 +43,6 @@ internal static class UpdatePageContent
         _ = html.Append("<p>BrowserAI could not read what holds an update. Its log, in <code>").Append(PageContent.Text(facts.LogDirectory)).Append("</code>, says why.</p>\n");
     }
 
-    /// <summary>The update page's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <param name="now">The time the page is rendered at.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -107,8 +70,7 @@ internal static class UpdatePageContent
                 AppendHeld(html, view, holds, version, now);
                 break;
 
-            // #71, 2026-10-10: a background that is not installed holds nothing and says
-            // so as the home does.
+            // A background that is not installed holds no update, and says so as the home does.
             case { } when view.Facts.InstallRoot is null:
                 _ = html.Append(PageContent.Title("Update", PageContent.NotInstalledSentence));
                 PageContent.AppendNote(html, view.Note);
@@ -126,13 +88,9 @@ internal static class UpdatePageContent
     }
 
     /// <summary>
-    /// What a person would see change on the page, with the time left out: two
-    /// snapshots with the same signature render the same apart from their
-    /// countdowns, which the page's script counts down by itself.
+    /// What a person would see change on the page. Two snapshots with the same signature differ only in how
+    /// far their countdowns are, and the page's script counts those down itself.
     /// </summary>
-    /// <param name="holds">What holds the update, or <see langword="null"/>.</param>
-    /// <param name="now">The moment, which decides which relays still hold it.</param>
-    /// <returns>The signature.</returns>
     public static string Signature(UpdateHoldSnapshot? holds, DateTimeOffset now)
     {
         if (holds is null)
@@ -173,27 +131,13 @@ internal static class UpdatePageContent
         return text.ToString();
     }
 
-    /// <summary>The reconnect an app will need, said to a person.</summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously "... BrowserAI cannot tell whether this client
-    /// reconnects by itself.")</i>, 42 a: an app, never a client; the page's one wording is
-    /// <see cref="PageWords.Reconnect"/>.
-    /// </remarks>
-    /// <param name="reconnect">What the app needs.</param>
-    /// <param name="clientName">The app's client name, or <see langword="null"/>.</param>
-    /// <returns>The sentence.</returns>
     public static string ReconnectSentence(RelayReconnect reconnect, string? clientName) => PageWords.Reconnect(reconnect, clientName);
 
-    /// <summary>What is said of the last try to install an update, where it installed nothing: when, and why where BrowserAI knows it.</summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b> (previously the page counted down to the next try in the words it
-    /// has for every wait). BrowserAI knows why only where the package could not be handed to the
-    /// installer: what the installer itself met is in its own log, which <see cref="AppendFailure"/>
-    /// names.
-    /// </remarks>
-    /// <param name="failed">The try.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The sentences.</returns>
+    /// <summary>
+    /// What is said of the last try to install an update, where it failed. BrowserAI knows why only where it
+    /// could not start the installer; what the installer itself met is in its own log, which
+    /// <see cref="AppendFailure"/> names.
+    /// </summary>
     public static string FailedSentence(FailedUpdateTry failed, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(failed);
@@ -202,7 +146,6 @@ internal static class UpdatePageContent
             + (failed.Why is { } why ? $" BrowserAI could not start the installer: {why.TrimEnd('.')}." : string.Empty);
     }
 
-    /// <summary>The last try, where it failed, and what a person can do about it.</summary>
     private static void AppendFailure(StringBuilder html, UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         if (holds.LastFailure is not { } failed)
@@ -225,11 +168,10 @@ internal static class UpdatePageContent
         _ = html.Append("</p>\n");
     }
 
-    /// <summary>What is said of a program that keeps the update from being installed: which one, and what it has open.</summary>
-    /// <remarks><b>Added 2026-12-28</b>, his question 260. When BrowserAI looks again is the wait's own line.</remarks>
-    /// <param name="holds">What holds the update.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The sentence, or <see langword="null"/> when none is in the way as far as BrowserAI knows.</returns>
+    /// <summary>
+    /// Which program keeps the update from being installed and what it has open, or <see langword="null"/>
+    /// when BrowserAI knows of none.
+    /// </summary>
     public static string? InTheWaySentence(UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holds);
@@ -239,10 +181,7 @@ internal static class UpdatePageContent
             : null;
     }
 
-    /// <summary>The program in the way, on the update page and in the home's card alike.</summary>
-    /// <param name="html">Where to write.</param>
-    /// <param name="holds">What holds the update.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
+    /// <summary>The program in the way, for the update page and for the home's card.</summary>
     internal static void AppendInTheWay(StringBuilder html, UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         if (InTheWaySentence(holds, now) is { } sentence)
@@ -251,10 +190,7 @@ internal static class UpdatePageContent
         }
     }
 
-    /// <summary>How the wait for a held update stands, in one sentence, as the home's card says it.</summary>
-    /// <param name="wait">How the wait stands.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The HTML.</returns>
+    /// <summary>How the wait for a held update stands, in one sentence, for the home's card.</summary>
     public static string WaitSentence(UpdateWaitReading wait, DateTimeOffset now) => wait switch
     {
         { Wait: UpdateWait.Counting, Ends: { } ends } =>
@@ -269,11 +205,7 @@ internal static class UpdatePageContent
         _ => PageContent.Text("Nothing uses BrowserAI now: it installs in a moment."),
     };
 
-    /// <summary>When BrowserAI last checked for an update, or why it does not, as one sentence.</summary>
-    /// <remarks><b>43 b, the second of the three facts</b>, which the update core reports.</remarks>
-    /// <param name="watch">What the update core reports.</param>
-    /// <param name="now">The moment the page is drawn at.</param>
-    /// <returns>The sentence, or nothing where the core reported nothing.</returns>
+    /// <summary>When BrowserAI last checked for an update, or why it does not check. Empty where the update core reported nothing.</summary>
     public static string CheckedSentence(UpdateWatch watch, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(watch);
@@ -290,10 +222,7 @@ internal static class UpdatePageContent
         };
     }
 
-    /// <summary>Where the updates come from, as a value beside <i>Updates</i> says it.</summary>
-    /// <param name="watch">What the update core reports.</param>
-    /// <param name="facts">What does not change.</param>
-    /// <returns>The words.</returns>
+    /// <summary>Where the updates come from, in the words that stand beside <i>Updates</i>.</summary>
     public static string SourceWords(UpdateWatch watch, PageFacts facts)
     {
         ArgumentNullException.ThrowIfNull(watch);
@@ -309,7 +238,6 @@ internal static class UpdatePageContent
         };
     }
 
-    /// <summary>A held update: the countdown, what holds it in three lists, and what installing now does.</summary>
     private static void AppendHeld(StringBuilder html, PageView view, UpdateHoldSnapshot holds, string version, DateTimeOffset now)
     {
         var wait = holds.WaitAt(now);
@@ -388,12 +316,10 @@ internal static class UpdatePageContent
         _ = html.Append("</div>\n</section>\n");
     }
 
-    /// <summary>The sessions that hold the update with no browser open, where there is one.</summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b> (previously each was listed as a window to close or as a hidden
-    /// browser): there is nothing on the screen a person could close. The build's wording, for the
-    /// maintainer's review.
-    /// </remarks>
+    /// <summary>
+    /// The sessions that hold the update with no browser open. They have a list of their own, because there
+    /// is nothing on the screen that a person could close.
+    /// </summary>
     private static void AppendSessionsWithNoBrowser(StringBuilder html, IReadOnlyList<HoldingSession> sessions, DateTimeOffset now)
     {
         if (sessions.Count is 0)
@@ -418,15 +344,6 @@ internal static class UpdatePageContent
         _ = html.Append("</div>\n</section>\n");
     }
 
-    /// <summary>The conversations that hold the update, each with how long it holds it.</summary>
-    /// <remarks>
-    /// <b>The caption says the relay's countdown from <paramref name="relayHold"/></b> since
-    /// 2026-10-12 (previously <i>for ten minutes</i>, written in the string): the overview's
-    /// holder list, which said it from the countdown for fact 6 of the reader pass of
-    /// 2026-10-11, became one line that counts what holds the update, so this page is where a
-    /// person reads the length, and a number written in a string is one the numbers index
-    /// cannot see.
-    /// </remarks>
     private static void AppendConversations(StringBuilder html, IReadOnlyList<HoldingRelay> relays, DateTimeOffset now, TimeSpan relayHold)
     {
         _ = html.Append("<section id=\"conversations\" class=\"card span-4\">").Append(PageContent.CardHead("chat", "Conversations"))
@@ -440,8 +357,7 @@ internal static class UpdatePageContent
 
         _ = html.Append("<div class=\"hold-list\">\n");
 
-        // 1.5 a, 2026-10-10: a VS Code window's tabs are listed together, under the
-        // window, where the first of them would stand.
+        // The tabs of one VS Code window stand together under it, where the first of them would stand.
         foreach (var (window, members) in PageContent.ByWindow(relays, relay => relay.Window))
         {
             if (window is not null)
@@ -460,8 +376,6 @@ internal static class UpdatePageContent
 
     private static void AppendConversation(StringBuilder html, HoldingRelay relay, DateTimeOffset now)
     {
-        // The app as the page names it (42 a), from the client's own name, which the update
-        // core passes beside the protocol's words it keeps for its log and the toast.
         var app = PageWords.AppWithVersion(relay.ClientName, relay.ClientVersion);
         var name = relay.Label?.Shown() ?? PageWords.ConversationOf(null, relay.ClientName, relay.ProjectFolder);
         var side = relay.CallInFlight

@@ -6,40 +6,18 @@ using System.Threading.Channels;
 namespace BrowserAI.App.Page;
 
 /// <summary>Which page a tab is showing.</summary>
-/// <remarks>
-/// <b>40 a, F, the maintainer's choice of 2026-10-11</b>: direction A's home of cards,
-/// each leading to a page of its own with a way back, and C's map as the conversations
-/// page. The four names a toast, <c>--sessions</c> or a start hands out keep their routes,
-/// so every address handed out before lands on the page that now holds what it held.
-/// </remarks>
 internal enum PageKind
 {
-    /// <summary>
-    /// The home: what needs the person, what runs now, the update, the AI apps,
-    /// the session folders and this install, each a card. <i>Until 2026-10-11 the status
-    /// page</i>, whose address it keeps.
-    /// </summary>
+    /// <summary>The home, a card for each other page. Its address is the root.</summary>
     Status,
 
-    /// <summary>
-    /// Conversations and browsers: the map of every conversation, BrowserAI and every
-    /// session, or the same as a list. <i>Until 2026-10-11 the sessions page</i>, whose
-    /// address it keeps. <i>And since 2026-10-12 one session's page as well</i>, which it
-    /// replaces: an address that names a session opens this page with that session chosen,
-    /// the old <c>session?id=</c> among them.
-    /// </summary>
+    /// <summary>The conversations and their browsers, as a map or a list. An address that names a session opens it with that session chosen.</summary>
     Sessions,
 
-    /// <summary>
-    /// The update page: what holds a downloaded update, and the install button. The
-    /// ready toast's <i>Install now</i> opens it (T, 2026-10-08).
-    /// </summary>
+    /// <summary>What holds a downloaded update, and the install button. The ready toast's <i>Install now</i> opens it.</summary>
     Update,
 
-    /// <summary>
-    /// The changelog page: the section of the changelog shipped in the build for the
-    /// installed version. The installed toast's <i>Changelog</i> opens it.
-    /// </summary>
+    /// <summary>The changelog in the build. The installed toast's <i>Changelog</i> opens it.</summary>
     Changelog,
 
     /// <summary>The AI apps: how each is set up, and the buttons that change it.</summary>
@@ -55,9 +33,6 @@ internal enum PageKind
 /// <summary>Each page's name, which is its route and what its tab's stream says it shows.</summary>
 internal static class PageNames
 {
-    /// <summary>The page's name, which is its route but for the home's.</summary>
-    /// <param name="kind">The page.</param>
-    /// <returns>Its name.</returns>
     public static string Of(PageKind kind) => kind switch
     {
         PageKind.Sessions => "sessions",
@@ -70,18 +45,9 @@ internal static class PageNames
     };
 
     /// <summary>The page's route under the listener's root: the home is the root itself.</summary>
-    /// <param name="kind">The page.</param>
-    /// <returns>The route.</returns>
     public static string RouteOf(PageKind kind) => kind is PageKind.Status ? string.Empty : Of(kind);
 
-    /// <summary>The page a name names; anything else is the home.</summary>
-    /// <remarks>
-    /// <b>A session's page is the conversations page since 2026-10-12</b>, so a stream an
-    /// older tab of that page opens again is sent the conversations page with its session
-    /// chosen.
-    /// </remarks>
-    /// <param name="name">The name.</param>
-    /// <returns>The page.</returns>
+    /// <summary>The page a name names; anything else is the home. <c>session</c> is an old name for the conversations page.</summary>
     public static PageKind Parse(string? name) => name switch
     {
         "sessions" or "session" => PageKind.Sessions,
@@ -93,14 +59,7 @@ internal static class PageNames
         _ => PageKind.Status,
     };
 
-    /// <summary>The page a route names, or <see langword="null"/> for a route that is no page.</summary>
-    /// <remarks>
-    /// <b>The dropped session page's route lands on the conversations page</b>, since
-    /// 2026-10-12: an address an older tab kept still opens the page that now holds what it
-    /// held (40 a).
-    /// </remarks>
-    /// <param name="route">What follows the token, up to the query.</param>
-    /// <returns>The page.</returns>
+    /// <summary>The page a route names, or <see langword="null"/> for a route that is no page. <c>session</c> is an old route to the conversations page.</summary>
     public static PageKind? OfRoute(string route) => route switch
     {
         "" => PageKind.Status,
@@ -114,21 +73,13 @@ internal static class PageNames
     };
 }
 
-/// <summary>One event for one tab's stream.</summary>
-/// <param name="Name">The event's name: <c>state</c>, <c>usage</c>, <c>superseded</c> or <c>closing</c>.</param>
-/// <param name="Data">The event's data, as JSON.</param>
+/// <summary>One event for one tab's stream: a name from <see cref="PageEvents"/>, and its data as JSON.</summary>
 internal sealed record PageEvent(string Name, string Data);
 
-/// <summary>One open event stream: one tab, as the listener sees it. It travels over a WebSocket (<c>PageService.StreamAsync</c>).</summary>
-/// <param name="tab">The tab's number, as its address carried it.</param>
-/// <param name="page">Which page it shows.</param>
-/// <param name="subject">What the page is about, as its address names it, or <see langword="null"/>.</param>
+/// <summary>One open tab, as the listener sees it, with the events that wait for it.</summary>
 internal sealed class TabStream(int tab, PageKind page, string? subject = null)
 {
-    /// <summary>
-    /// What the page is about, as its address names it: the session the conversations page
-    /// has chosen, or the release the changelog page shows; or <see langword="null"/>.
-    /// </summary>
+    /// <summary>The session the conversations page has chosen, or the release the changelog page shows, or <see langword="null"/>.</summary>
     public string? Subject { get; } = subject;
 
     private readonly Channel<PageEvent> _events = Channel.CreateUnbounded<PageEvent>(new UnboundedChannelOptions
@@ -136,20 +87,17 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
         SingleReader = true,
     });
 
-    /// <summary>The tab's number. Zero for an address that carried none.</summary>
+    /// <summary>The tab's number, or zero for an address that carried none.</summary>
     public int Tab { get; } = tab;
 
-    /// <summary>Which page it shows.</summary>
     public PageKind Page { get; } = page;
 
-    /// <summary>Whether a newer tab has replaced it. A replaced tab no longer counts as connected.</summary>
+    /// <summary>Whether a newer tab has replaced it. A replaced tab does not count as connected.</summary>
     public bool Superseded { get; private set; }
 
     /// <summary>What the listener writes to the tab, in order.</summary>
     public ChannelReader<PageEvent> Events => _events.Reader;
 
-    /// <summary>Queues one event.</summary>
-    /// <param name="event">The event.</param>
     public void Send(PageEvent @event) => _ = _events.Writer.TryWrite(@event);
 
     /// <summary>Tells the tab it was replaced, and ends its stream after that.</summary>
@@ -166,7 +114,6 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
     }
 
     /// <summary>Tells the tab something final, and ends its stream after that.</summary>
-    /// <param name="data">The event's data.</param>
     internal void Close(string data)
     {
         Send(new PageEvent(PageEvents.Closing, data));
@@ -174,61 +121,36 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
     }
 }
 
-/// <summary>The event names a tab's stream carries.</summary>
 internal static class PageEvents
 {
     /// <summary>What the page shows now, as HTML.</summary>
     public const string State = "state";
 
-    /// <summary>
-    /// A new reading of the CPU and memory BrowserAI's processes use: each figure's words and
-    /// each chart, which the page writes where they stand (59 b, added 2026-10-12).
-    /// </summary>
+    /// <summary>A new reading of the CPU and memory: each figure's words and each chart, which the page writes in place.</summary>
     public const string Usage = "usage";
 
-    /// <summary>A newer tab has replaced this one.</summary>
     public const string Superseded = "superseded";
 
-    /// <summary>The coordinator is going, and this is the last thing it says.</summary>
+    /// <summary>The background is going, and this is the last thing it says.</summary>
     public const string Closing = "closing";
 }
 
-/// <summary>
-/// The tabs the coordinator has handed out and the ones connected now: who is
-/// newest, who is still there, and when the last one left.
-/// </summary>
+/// <summary>The tabs of one listener: which is the newest, which are connected, and when the last one left.</summary>
 /// <remarks>
 /// <para>
-/// <b>Q336 a, the maintainer's words verbatim: <i>"Q336 a - also make sure that an
-/// exist only happens after 1 min. of a tab closed so a reload keeps working
-/// (because that does not take 1 min.)"</i>.</b> A tab is connected while its event
-/// stream is open, and the kernel ends the stream when the tab, the browser or the
-/// connection goes, so no ping is needed. The coordinator may stop once no tab is
-/// connected and <see cref="Linger"/> has passed since the last one left or since an
-/// address was last handed out, whichever is later. A reload left no page connected
-/// for 5 to 135 ms in the 2026-10-01 measurements, so a minute covers it.
+/// The newest tab wins. Every address handed out carries the next number. When a tab connects with the
+/// highest number so far, every older tab is told it was replaced and closes itself. That happens when the
+/// newer tab arrives and not when its address is handed out, so a browser that never opened the new tab
+/// leaves the old one working. A reload keeps its address, and so its number.
 /// </para>
 /// <para>
-/// <b>Q337 a, the maintainer's words verbatim: <i>"Q337 a"</i>: the newest tab
-/// wins.</b> Every address handed out carries the next tab number. When a tab
-/// connects with a number above every one seen so far, every older tab still
-/// connected is told it was replaced and closes itself; a tab that connects with a
-/// lower number is told so at once. A reload keeps its address, so it keeps its
-/// number. The replacement happens when the newer tab arrives and not when its
-/// address is handed out, so a browser that never opened the new tab leaves the old
-/// one working.
-/// </para>
-/// <para>
-/// <b>The linger is the coordinator's first timer</b>, and it is armed on the
-/// <see cref="TimeProvider"/> this is given, so the suite drives it with a clock it
-/// moves and never by letting a minute pass. All it does is wake the coordinator;
-/// the decision to stop is <see cref="TryClose"/>'s, taken on the coordinator's own
-/// thread under the same lock a hand-out takes.
+/// A tab is connected while its stream is open. The kernel ends the stream when the tab, the browser or the
+/// connection goes, so no ping is needed. The tabs count as idle only after <see cref="Linger"/> without a
+/// connected tab, because a reload leaves none connected for a moment.
 /// </para>
 /// </remarks>
 internal sealed class PageTabs : IDisposable
 {
-    /// <summary>How long the coordinator waits after the last tab leaves: one minute, Q336 a.</summary>
     public static readonly TimeSpan ProductLinger = ProcessBounds.PageTabsLinger;
 
     private readonly Lock _gate = new();
@@ -242,19 +164,12 @@ internal sealed class PageTabs : IDisposable
     private bool _closing;
     private bool _disposed;
 
-    /// <summary>Tabs for one listener.</summary>
-    /// <param name="clock">The clock the linger runs on.</param>
-    /// <param name="linger">How long to wait after the last tab leaves.</param>
-    /// <param name="changed">
-    /// Called whenever a tab arrives or leaves, an address is handed out, or the
-    /// linger runs out. The coordinator passes its inbox's wake, so it has one
-    /// thing to wait on and not two.
-    /// </param>
-    /// <param name="handedOutBefore">
-    /// The last tab number the listener before this one handed out, which the numbering goes
-    /// on from: zero for the first, and since 69 b, 2026-10-11, the remembered one, so a tab
-    /// kept open from before a background's restart is never newer than the next one handed out.
-    /// </param>
+    /// <summary>
+    /// Tabs for one listener. <paramref name="changed"/> is called when a tab arrives or leaves, an address is
+    /// handed out, or the linger runs out. The numbering goes on from <paramref name="handedOutBefore"/>, the
+    /// last number of the listener before this one, so that a tab from before a restart of the background is
+    /// never newer than the next one handed out.
+    /// </summary>
     public PageTabs(TimeProvider clock, TimeSpan linger, Action changed, int handedOutBefore = 0)
     {
         ArgumentNullException.ThrowIfNull(clock);
@@ -268,7 +183,7 @@ internal sealed class PageTabs : IDisposable
         _handedOut = handedOutBefore;
     }
 
-    /// <summary>How long the coordinator waits after the last tab leaves.</summary>
+    /// <summary>How long after the last tab left, or the last address was handed out, the tabs count as idle.</summary>
     public TimeSpan Linger { get; }
 
     /// <summary>How many tabs are connected and not replaced.</summary>
@@ -283,7 +198,7 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>The newest tab number handed out, zero before the first.</summary>
+    /// <summary>The newest tab number handed out, or zero before the first.</summary>
     public int HandedOut
     {
         get
@@ -295,7 +210,7 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>Whether the coordinator has decided to stop, after which nothing is handed out.</summary>
+    /// <summary>Whether <see cref="TryClose"/> has said yes, after which nothing is handed out.</summary>
     public bool Closing
     {
         get
@@ -308,7 +223,6 @@ internal sealed class PageTabs : IDisposable
     }
 
     /// <summary>Every connected tab that is not replaced, newest last.</summary>
-    /// <returns>A snapshot.</returns>
     public IReadOnlyList<TabStream> Streams()
     {
         lock (_gate)
@@ -317,8 +231,7 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>Takes the next tab number for an address about to be handed out.</summary>
-    /// <returns>The number, or <see langword="null"/> once the coordinator is stopping.</returns>
+    /// <summary>Takes the next tab number, or <see langword="null"/> once <see cref="Closing"/> is set.</summary>
     public int? HandOut()
     {
         int tab;
@@ -339,20 +252,11 @@ internal sealed class PageTabs : IDisposable
         return tab;
     }
 
-    /// <summary>Registers one tab's stream as it opens.</summary>
-    /// <remarks>
-    /// <b>Any number of tabs may carry one number</b>, the maintainer's words of 2026-12-28,
-    /// verbatim: <i>"260.7 what lines? why is ther a limit on six such lines? why not a unique
-    /// session per tab with unlimiited tabs?"</i> A link opened in a new tab keeps the number of the
-    /// tab it was opened from, and each such copy is a tab of its own here. <i>Corrected that day
-    /// (previously the oldest of more than four copies was told it was replaced, because each copy's
-    /// event stream took one of the six connections a browser allows to one address)</i>: a tab's
-    /// stream is a WebSocket now, which a browser counts apart.
-    /// </remarks>
-    /// <param name="tab">The number its address carried, zero for none.</param>
-    /// <param name="page">Which page it shows.</param>
-    /// <param name="subject">What the page is about, as its address names it, or <see langword="null"/>.</param>
-    /// <returns>The stream, or <see langword="null"/> once the coordinator is stopping.</returns>
+    /// <summary>
+    /// Registers one tab's stream as it opens, or gives <see langword="null"/> once <see cref="Closing"/> is set.
+    /// Any number of tabs may carry one number: a link opened in a new tab keeps the number of the tab it came
+    /// from.
+    /// </summary>
     public TabStream? Connect(int tab, PageKind page, string? subject = null)
     {
         var stream = new TabStream(tab, page, subject);
@@ -387,8 +291,6 @@ internal sealed class PageTabs : IDisposable
         return stream;
     }
 
-    /// <summary>Takes a tab's stream out as it closes.</summary>
-    /// <param name="stream">The stream.</param>
     public void Disconnect(TabStream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -410,8 +312,7 @@ internal sealed class PageTabs : IDisposable
         _changed();
     }
 
-    /// <summary>Queues one event on every connected tab that is not replaced.</summary>
-    /// <param name="render">The event for one tab, or <see langword="null"/> for none.</param>
+    /// <summary>Queues one event on every connected tab that is not replaced; <see langword="null"/> skips a tab.</summary>
     public void Broadcast(Func<TabStream, PageEvent?> render)
     {
         ArgumentNullException.ThrowIfNull(render);
@@ -426,7 +327,6 @@ internal sealed class PageTabs : IDisposable
     }
 
     /// <summary>Says one last thing to every tab and ends their streams.</summary>
-    /// <param name="data">The <c>closing</c> event's data.</param>
     public void CloseAll(string data)
     {
         foreach (var stream in Streams())
@@ -436,10 +336,9 @@ internal sealed class PageTabs : IDisposable
     }
 
     /// <summary>
-    /// Decides, under the hand-out's own lock, that the coordinator may stop: no
-    /// tab is connected and the linger has run out.
+    /// Decides, under the lock that a hand-out takes, that the tabs are over: none is connected and the linger has
+    /// run out. Once this has said yes, <see cref="HandOut"/> refuses.
     /// </summary>
-    /// <returns>Whether it may. Once this has said yes, <see cref="HandOut"/> refuses.</returns>
     public bool TryClose()
     {
         lock (_gate)
@@ -466,7 +365,6 @@ internal sealed class PageTabs : IDisposable
     }
 
     /// <summary>Whether no tab is connected and the linger has run out, without deciding anything.</summary>
-    /// <returns>Whether the tabs are idle.</returns>
     public bool IsIdle()
     {
         lock (_gate)
@@ -477,15 +375,9 @@ internal sealed class PageTabs : IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// ⚠️ <b>A linger tick after this does nothing, and no linger is armed again.</b>
-    /// <i>Corrected 2026-10-11 (previously this disposed the timer and set nothing a tick
-    /// read)</i>: a system timer's <c>Dispose</c> does not wait for a tick already handed
-    /// to the thread pool, and the tick calls the wake it was given, which in the product
-    /// is the background's inbox, disposed right after its page. Such a tick set a closed
-    /// event on a pool thread, which ends the process. Read in the code by the sweep of
-    /// every timer callback that followed <c>BrowserProvisioner.PollTicker</c>'s crash of
-    /// the release gate at <c>d1bae44f</c>, and held by
-    /// <c>PageServiceTests.ALingerTickThatArrivesAfterTheTabsAreDisposedWakesNothing</c>.
+    /// A timer's <c>Dispose</c> does not wait for a tick that the thread pool already has. Such a tick would wake a
+    /// background that is disposed too, and an exception on a pool thread ends the process, so the tick reads the
+    /// flag first.
     /// </remarks>
     public void Dispose()
     {
@@ -522,12 +414,11 @@ internal sealed class PageTabs : IDisposable
         }
     }
 
-    /// <summary>The linger ran out: wake whoever waits, and let them decide.</summary>
-    /// <remarks>
-    /// The wake runs under the lock <see cref="Dispose"/> takes, so a tick still running
-    /// finishes before <see cref="Dispose"/> returns, and one that comes later finds the
-    /// flag. The product's wake sets an event and takes no lock of its own.
-    /// </remarks>
+    /// <summary>
+    /// The linger ran out. The wake runs under the lock that <see cref="Dispose"/> takes, so a tick that runs now
+    /// ends before <see cref="Dispose"/> returns, and a later one finds the flag. The wake may take no lock of its
+    /// own.
+    /// </summary>
     private void Expired()
     {
         lock (_gate)

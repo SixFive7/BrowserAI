@@ -12,66 +12,49 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// Playwright's own trace viewer, served to the person's browser over one session's
-/// traces at a time, read only, each trace folder on a port and a token of its own.
+/// Playwright's own trace viewer, served read only to the person's browser: each trace folder on a
+/// port and a token of its own.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Q317 c, 2026-10-01</b>: the sessions page links to Playwright's trace viewer, "which
-/// is read-only and serves only the trace's own folder". The viewer is the payload's own
-/// files, <c>playwright-core</c>'s <c>lib\vite\traceViewer</c>, unchanged.
+/// The viewer is the payload's own files, <c>lib\vite\traceViewer</c> of <c>playwright-core</c>,
+/// unchanged. Playwright's <c>show-trace</c> is not used: it is one more process to end before an
+/// update, and it does not stand behind <see cref="PageGate"/>. The viewer needs only two routes of a
+/// server, its own files and the trace's.
 /// </para>
 /// <para>
-/// <b>Not upstream's <c>show-trace</c></b>, which is a process of its own to end before an
-/// update and does not stand behind <see cref="PageGate"/>. The viewer needs two routes of
-/// a server, its own files and the trace's (<c>internals/probes/2026-12-25-trace-viewer</c>),
-/// and this answers the two behind that gate.
+/// Each folder has a port of its own and never the page's. The viewer replays a page that an agent
+/// recorded, in a frame that may run script on the viewer's origin. A port is an origin, so a replayed
+/// page can reach its own trace folder and nothing of the page that posts BrowserAI's actions.
 /// </para>
 /// <para>
-/// <b>A port for each folder, and never the page's.</b> The viewer replays a page an agent
-/// recorded, in a frame that may run script on the viewer's own origin. A port is an
-/// origin, so what a replayed page can reach is its own trace folder and nothing of the
-/// page that posts BrowserAI's actions.
-/// </para>
-/// <para>
-/// <b>The address bar shows no token</b>, as the page's own shows none (74 a): the viewer's
-/// first address trades it for a cookie of its port. What stays in the path is a name made
-/// for the folder, which opens nothing by itself and is there for the viewer's service
-/// worker: a browser keeps one for as long as it likes, under the path it was registered
-/// from, and one registered for a whole port would answer whatever listens there next. The
-/// cookie is kept to that path as well: a browser sends one set for <c>/</c> to every port
-/// of 127.0.0.1, so some hundred folders opened in one run of it would take the requests of
+/// The first address trades its token for a cookie, so the address bar shows no token. The path keeps a
+/// name made for the folder, which is no secret. The viewer registers a service worker, which a browser
+/// keeps as long as it likes; registered for a whole port it would answer whatever listens there next,
+/// and under this path it does not. The cookie is limited to the path too: a browser sends a cookie set
+/// for <c>/</c> to every port of 127.0.0.1, and some hundred of them would take the requests of
 /// BrowserAI's own page past <see cref="PageListener.MaximumHeaderBytes"/>.
 /// </para>
 /// <para>
-/// <b>It ends an hour after its last request</b> (<see cref="SessionTimes.TraceViewerLinger"/>)
-/// or with the background: the viewer reads the folder as the person clicks through it and
-/// says nothing when its tab closes. The link opens a new one.
-/// </para>
-/// <para>
-/// <b>Each opening has an address of its own</b>: the viewer's service worker keeps what it
-/// read of a trace under the address it was given for it, so a trace opened while an agent
-/// was still recording it would open as it was then for as long as that worker ran.
+/// A listener ends <see cref="SessionTimes.TraceViewerLinger"/> after its last request, or with the
+/// background, because the viewer says nothing when its tab closes. The link on the page opens a new one.
 /// </para>
 /// </remarks>
-/// <param name="viewer">The folder of the viewer's own files, in the payload.</param>
-/// <param name="clock">The clock the hour runs on.</param>
-/// <param name="logger">Where the listeners report.</param>
 internal sealed partial class TraceViewers(string viewer, TimeProvider clock, ILogger logger) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Folder> _open = [with(StringComparer.OrdinalIgnoreCase)];
     private volatile bool _ended;
 
-    /// <summary>Whether the viewer is there to open a trace in: a damaged install, or an upstream that moved it, has none.</summary>
+    /// <summary>Whether the viewer's files are there. A damaged install has none, and so has a Playwright that moved them.</summary>
     public bool IsThere => File.Exists(Path.Combine(viewer, "index.html"));
 
-    /// <summary>How many trace folders are served now.</summary>
     public int Count => _open.Count;
 
-    /// <summary>The address that opens one trace in the viewer, its folder served from now on.</summary>
-    /// <param name="trace">The trace, as the page listed it.</param>
-    /// <returns>The address, or <see langword="null"/> when the trace or the viewer is not there.</returns>
+    /// <summary>
+    /// The address that opens one trace in the viewer, with its folder served from now on, or
+    /// <see langword="null"/> when the trace or the viewer is not there.
+    /// </summary>
     public async Task<string?> AddressOfAsync(TraceEntry trace)
     {
         ArgumentNullException.ThrowIfNull(trace);
@@ -110,7 +93,6 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
     }
 
     /// <summary>Ends every folder's listener. The gate is not given back, so nothing opens another.</summary>
-    /// <returns>The end.</returns>
     public async ValueTask DisposeAsync()
     {
         if (_ended)
@@ -157,13 +139,12 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         }
     }
 
-    /// <summary>One trace folder behind its listener.</summary>
     private sealed class Folder : IPageRoutes, IAsyncDisposable
     {
-        /// <summary>The folders beside a trace that hold what it refers to, as <c>playwright-core</c>'s own list of them names them.</summary>
+        /// <summary>The folders beside a trace that hold what it refers to, by the names <c>playwright-core</c> gives them.</summary>
         private static readonly string[] Beside = ["resources", "screencast", "screenshots", "aria", "attachments", "src"];
 
-        /// <summary>The first part of every address of this folder's, with its slash: a new one each time, and no secret.</summary>
+        /// <summary>The first part of this folder's addresses, with its slash. It is new each time, and no secret.</summary>
         private readonly string _name = Guid.NewGuid().ToString("N") + "/";
 
         private readonly Dictionary<string, string> _viewer;
@@ -185,18 +166,15 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
             _lastRequest = clock.GetTimestamp();
         }
 
-        /// <summary>The trace folder.</summary>
         public string Directory { get; }
 
-        /// <summary>The port it is served on.</summary>
         public int Port => _listener!.Gate.Port;
 
         /// <inheritdoc />
         /// <remarks>
-        /// <b>What the viewer needs beyond the page's own policy</b>: styles it writes into its
-        /// markup, pictures it makes itself, its font and its service worker, its own frames, and
-        /// the blank page it writes into a <c>data:</c> address and shows in a frame where an
-        /// action has no picture of the page. Nothing from anywhere else.
+        /// The viewer needs more than the page's own policy allows: styles it writes into its markup, pictures
+        /// it makes itself, its font, its service worker, its own frames, and the blank <c>data:</c> page it
+        /// shows in a frame where an action has no picture. Nothing may come from anywhere else.
         /// </remarks>
         public IReadOnlyList<KeyValuePair<string, string>> Headers { get; } =
         [
@@ -215,8 +193,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <inheritdoc />
         public string CookiePath => "/" + _name;
 
-        /// <summary>Lists the viewer and the folder and starts the listener.</summary>
-        /// <returns>The folder, or <see langword="null"/> when either is not there.</returns>
+        /// <summary>Lists the viewer and the folder and starts the listener; <see langword="null"/> when either is not there.</summary>
         public static async Task<Folder?> OpenAsync(string viewer, string directory, TimeProvider clock, ILogger logger)
         {
             var (own, files) = await FileSystemThread.RunAsync(() => (Viewer(viewer), Listed(directory))).ConfigureAwait(false);
@@ -232,16 +209,15 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
             return folder;
         }
 
-        /// <summary>The viewer's address with one trace in it.</summary>
+        /// <summary>The viewer's address with one trace in it, or <see langword="null"/> when the file is gone.</summary>
         /// <remarks>
-        /// <b>The trace is named <c>.json</c></b>: that is how the viewer asks for a list of the
-        /// files a trace is made of, and the only way it opens one that is not a ZIP archive,
-        /// which is every trace <c>browser_start_tracing</c> writes. <c>localServer</c> has it
-        /// take no trace from another window, and <c>opened</c>, which nothing reads, makes the
-        /// address a new one. Upstream's own UI mode adds a timestamp there for the same reason.
+        /// The trace is named <c>.json</c>, because that is how the viewer asks for a list of the files a trace
+        /// is made of. It is the only way it opens a trace that is not a ZIP archive, and
+        /// <c>browser_start_tracing</c> writes no archive. <c>localServer</c> makes it take no trace from
+        /// another window. Nothing reads <c>opened</c>: it makes each address a new one, because the viewer's
+        /// service worker keeps what it read under an address, and a trace opened while an agent still recorded
+        /// it would keep opening as it was then.
         /// </remarks>
-        /// <param name="name">The trace's file name.</param>
-        /// <returns>The address, or <see langword="null"/> when the file is gone.</returns>
         public async Task<string?> AddressOfAsync(string name)
         {
             _files = await FileSystemThread.RunAsync(() => Listed(Directory)).ConfigureAwait(false);
@@ -259,13 +235,11 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
             return _listener!.Gate.Root + _name + "index.html?localServer=&trace=" + Uri.EscapeDataString(list);
         }
 
-        /// <summary>Ends the folder once nothing has asked for it for the hour.</summary>
-        /// <param name="end">What ends it, or looks again.</param>
+        /// <summary>Calls <paramref name="end"/> once <see cref="SessionTimes.TraceViewerLinger"/> has passed. That ends the folder, or looks again later.</summary>
         public void EndsWhenQuiet(Func<Folder, Task> end) =>
             _quiet = _clock.CreateTimer(_ => _ = end(this), null, SessionTimes.TraceViewerLinger, Timeout.InfiniteTimeSpan);
 
-        /// <summary>Whether it was asked for within the hour, and so is looked at again when that hour is over.</summary>
-        /// <returns>Whether it stays.</returns>
+        /// <summary>Whether the folder was used within the linger. If so, the timer is set for the moment that linger ends.</summary>
         public bool LooksAgainIfUsed()
         {
             var left = SessionTimes.TraceViewerLinger - _clock.GetElapsedTime(Volatile.Read(ref _lastRequest));
@@ -293,7 +267,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
                 return _viewer.TryGetValue(route, out var own) && await SendAsync(context, own, TypeOf(own)).ConfigureAwait(false);
             }
 
-            // As upstream answers them: a recorded file is data, and never a document of this origin.
+            // A recorded file is data and never a document of this origin, as Playwright's own server answers it.
             context.Response.Headers.ContentSecurityPolicy = "sandbox";
 
             if (context.Request.Headers["Sec-Fetch-Dest"].ToString() is "iframe" or "frame" or "embed" or "object")
@@ -304,8 +278,8 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
 
             var name = Uri.UnescapeDataString(PageGate.QueryValue(query, "path") ?? string.Empty);
 
-            // ⚠️ A NAME THE LISTING GAVE, AND NOTHING ELSE. No path is built from what was
-            // asked for, so no spelling of one leads out of the folder.
+            // Only a name that the listing gave is served. No path is built from what was asked for, so no
+            // spelling of a name leads out of the folder.
             if (Volatile.Read(ref _files).TryGetValue(name, out var file))
             {
                 return await SendAsync(context, file, "application/octet-stream").ConfigureAwait(false);
@@ -392,8 +366,8 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         }
 
         /// <summary>
-        /// A trace folder's files, each by the name the viewer asks for it with. A link is
-        /// not followed: it names a file somewhere else.
+        /// A trace folder's files, each by the name the viewer asks for it with. A link is not followed,
+        /// because it names a file somewhere else.
         /// </summary>
         private static Dictionary<string, string> Listed(string directory)
         {
@@ -464,7 +438,6 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         };
     }
 
-    /// <summary>The trace viewer's own records.</summary>
     private static partial class TraceViewerLog
     {
         [LoggerMessage(EventId = 7041, Level = LogLevel.Information, Message = "Playwright's trace viewer serves '{Folder}' on 127.0.0.1:{Port}, for a link on the conversations page.")]

@@ -11,85 +11,38 @@ namespace BrowserAI.App.Page;
 /// <summary>The page's stylesheet and script, served from the page's own origin.</summary>
 /// <remarks>
 /// <para>
-/// <b>Kept in C# and not as files</b>, so the character rule, the wording rule and
-/// the licence header reach them through the same scans that read the rest of the
-/// product, and so the executable stays one file. Nothing here is inline in the
-/// HTML: the content security policy admits scripts and styles from this origin
-/// only, and fonts from nowhere, so the faces named are the ones Windows ships.
+/// They are strings in C# and not files, so that the executable stays one file and the scans that read
+/// the product's source read them too. The content security policy admits scripts and styles from this
+/// origin only and fonts from nowhere, so nothing is inline in the HTML and the fonts are the ones
+/// Windows has.
 /// </para>
 /// <para>
-/// <b>44 a, the maintainer's choice of 2026-10-11</b>: the page follows Windows' light or
-/// dark setting through the browser, <c>prefers-color-scheme</c>, and stores nothing.
+/// The script keeps the tab's stream open and replaces the page's main part with each new state. It
+/// must take nothing from under a person's hands: the focus, the open folds, the chosen card, the
+/// scroll position of the inspector and selected text stay; a state that only moves the end of a
+/// countdown draws nothing; and a state that arrives between a press and its click waits for the
+/// click, because a click counts only when both meet the same element. It also runs the countdowns,
+/// draws the map's lines from where the cards are, writes the CPU and memory figures in place, posts
+/// the action of a button, folds the after-update notice, and closes a tab that a newer one replaced.
 /// </para>
 /// <para>
-/// <b>The script does ten things and no more</b>: it keeps one event stream open, over a
-/// WebSocket since 2026-12-28 and opened again by the script itself when it ends, and
-/// replaces the page's main part with each state it is sent, and gives the keyboard focus
-/// back to the control that had it, keeps open the folds that were open and the card chosen
-/// on the map (46 a); it closes the tab when a newer one has replaced it (Q337 a), falling
-/// back to a sentence when the browser will not close it; it shows the last thing the
-/// background says before it goes; it posts the action a button names, as JSON, to this
-/// origin; once a second it rewrites every countdown from the deadline the element carries,
-/// <c>data-ends-at</c>, in milliseconds since 1970; it shows what a card on the map is when
-/// the card is chosen; it draws the map's lines from where the cards are (40 a); it writes
-/// each new reading of the CPU and memory into the figures and charts that carry its names,
-/// <c>data-usage</c> and <c>data-usage-chart</c>, where they stand (59 b); and it folds the
-/// after-update notice away when its dismiss is pressed, holding back a new state until the
-/// fold has finished (57 a). <i>Corrected 2026-10-12 (previously "seven things"), when the
-/// last two arrived.</i>
-/// ⚠️ <i>And a tenth since 2026-10-12, by addition, 73 b</i>: on a page drawn with folder
-/// links it puts the body's <c>data-link-hint</c> as one line under the page's first one.
-/// A folder link is an ordinary link the browser follows, and the script does nothing for it.
-/// </para>
-/// <para>
-/// <b>The map as variant C draws it since 2026-10-12</b>, the maintainer's <i>"60 I like
-/// C"</i>: each line on from BrowserAI says its state in a word, with the glyph of its state
-/// drawn from <see cref="PageIcons"/>; a conversation's half of its line is a strand for each
-/// state its sessions have; the legend's samples are drawn with the same pen; the inspector
-/// points at the card chosen; the arrow keys move between cards; and a card an address chose
-/// is the one chosen when the page opens.
-/// </para>
-/// <para>
-/// ⚠️ <b>And at any number of rows since 2026-10-13, by addition</b>, at the maintainer's
-/// request of that day, in his words verbatim: <i>"Feature request. Right now I see "There are
-/// too many conversations and sessions to draw as a map, so they are listed.". Can we make it so
-/// that this still draws on a map. The page can become longer (not wider) if need be."</i> The
-/// map's rows are a grid of their own that shares its columns, so the map grows in height and
-/// never in width; BrowserAI's column is one card down the map's whole height; when that card
-/// is taller than the room the inspector keeps below the top bar, the script marks the map
-/// <c>tall</c> and BrowserAI's own part of the card moves to the top of its column, where it
-/// stays in view as the page scrolls; and a step out of BrowserAI's column with the arrow keys
-/// lands on the row the step into it came from.
-/// </para>
-/// <para>
-/// ⚠️ <b>And a new state takes nothing from under a person's hands since 2026-12-28, by
-/// addition</b>: text selected on the page stays selected where the new state says the same
-/// words; a state that differs only in when its countdowns end moves those ends and draws
-/// nothing; and one that arrives between a press and its click waits for the click, a finger's
-/// as well.
+/// A map taller than the window gets the class <c>tall</c>: BrowserAI's card then moves to the top of
+/// its column, where it stays in view as the page scrolls.
 /// </para>
 /// </remarks>
 internal static class PageAssets
 {
-    /// <summary>The narrowest window the conversations page draws its map in: below it, the list.</summary>
-    /// <remarks>
-    /// <b>Chosen 2026-10-11 for 40 a, against the stylesheet below</b>: a narrower window shows
-    /// the same conversations as a list. <i>Corrected 2026-10-12 by addition (previously "the
-    /// map's five columns at their least are 672 px, and with the map's own padding, the 360 px
-    /// inspector beside it, the gap between them and the page's padding the page needs about
-    /// 1,150 px")</i>: variant C's columns at their least are 696 px, room for a line's word
-    /// between BrowserAI and the sessions, and with the map's 40 px of padding, the 360 px
-    /// inspector, the 18 px between them and the page's 64 px of padding the page needs
-    /// 1,178 px, which a 1,200 px window still has beside its scrollbar.
-    /// </remarks>
+    /// <summary>
+    /// The narrowest window in which the conversations page shows its map; below it, the list. The map's
+    /// columns take at least 696 px. With 40 px of the map's padding, the 360 px inspector, 18 px between
+    /// them and 64 px of the page's padding that is 1,178 px, and the rest is for the scrollbar.
+    /// </summary>
     public const int MapMinimumWidth = 1200;
 
-    /// <summary>The stylesheet.</summary>
-    /// <remarks>
-    /// <b>BrowserAI's column draws its glow at a fixed height</b>, 320 px, since 2026-10-13: a
-    /// gradient sized with <c>min()</c> drew no background at all in Chromium 155
-    /// ([kb](../../../internals/kb/windows/loopback-page.md#the-conversations-pages-map-at-forty-a-hundred-and-two-hundred-rows----measured-2026-10-13)).
-    /// </remarks>
+    /// <summary>
+    /// The stylesheet. The glow in BrowserAI's column has a fixed height, because a gradient sized with
+    /// <c>min()</c> draws no background at all in Chromium 155.
+    /// </summary>
     public static string Css { get; } = """
         :root {
           color-scheme: light dark;
@@ -625,11 +578,6 @@ internal static class PageAssets
         }
         """.Replace("{{WIDTH}}", MapMinimumWidth.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
-    /// <summary>The script.</summary>
-    /// <remarks>
-    /// <b>A property since 2026-10-12</b> (previously a constant), so the glyphs the map's line
-    /// words carry come from <see cref="PageIcons"/> and nowhere else.
-    /// </remarks>
     public static string Script { get; } = """
         'use strict';
         (() => {
@@ -1082,7 +1030,7 @@ internal static class PageAssets
         .Replace("{{RETRY}}", ((long)ProcessBounds.PageStreamRetry.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
         .Replace("{{TAP}}", ((long)ProcessBounds.PageTapPatience.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
-    /// <summary>The glyphs the map's line words carry, as one JavaScript object: each one's inside, by its icon's name.</summary>
+    /// <summary>The icons in the words on the map's lines, as one JavaScript object: what each draws, by its name.</summary>
     private static string Glyphs()
     {
         var buffer = new ArrayBufferWriter<byte>();

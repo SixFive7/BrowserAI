@@ -8,75 +8,31 @@ using BrowserAI.Updates;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The conversations page: every conversation, BrowserAI and every session as C's live map,
-/// and the same as a list for a narrow window.
+/// The conversations page: every conversation, BrowserAI and every session as a live map, with an
+/// inspector for the card that is chosen, and the same as a list for a narrow window.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>40 a, F, the maintainer's choice of 2026-10-11</b>: C's map as the page the home's
-/// <i>See all</i> leads to. Conversations on the left, BrowserAI in the middle, browser
-/// sessions on the right, a line from each conversation through BrowserAI to the sessions it
-/// uses, and an inspector beside the map for whatever is clicked. Each card says its state in
-/// words and each line carries a pattern as well as a colour, so neither carries the meaning
-/// alone.
+/// A line's state is said by a word, a pattern and a colour, so none of them carries the meaning
+/// alone. A conversation's half of its line has one strand for each state its sessions have.
 /// </para>
 /// <para>
-/// <b>60, the maintainer's choice of 2026-10-11, in his words verbatim: <i>"60 I like C"</i></b>,
-/// variant C, named lines, of the variants put to him after he wrote: <i>"the visual line
-/// differences between: Window on your screen / Hidden browser / No browser open / Kept, no
-/// conversation / Are very difficult to see. Use more different lines and colors here. But
-/// keep it in style and pretty. Also, it is not clear you can select the browser session.
-/// Communicate that better."</i> Each line on from BrowserAI says its state in a word as well
-/// as by its colour and pattern, the legend draws a sample of each, every card carries a tab
-/// that reads <i>Details</i>, and <i>Selected</i> on the card chosen, and the inspector with
-/// nothing chosen says how to choose. <b>A conversation's half of its line carries every state
-/// its sessions have</b>, one strand each, where it carried its first session's alone.
-/// </para>
-/// <para>
-/// <b>The map becomes a list below <see cref="PageAssets.MapMinimumWidth"/> pixels of
-/// window</b>, by the stylesheet, and only there. ⚠️ <i>Corrected 2026-10-13 (previously "and
-/// <b>when it would be too crowded to read</b>: more than <c>MostMapRows</c> rows, a row being
-/// a conversation or a session no conversation uses, or more than <c>MostMapSessions</c>
-/// sessions. The write-up found the map crowded past about eight conversations. Past either
-/// limit the map is not drawn at all."), at the maintainer's request of that day, in his words
-/// verbatim: "Feature request. Right now I see "There are too many conversations and sessions
-/// to draw as a map, so they are listed.". Can we make it so that this still draws on a map.
-/// The page can become longer (not wider) if need be."</i> The map is drawn whatever the
-/// number of rows, and it grows in height and never in width: its rows stack in a grid of
-/// their own that shares the map's columns, BrowserAI's column is one cell beside all of
-/// them, and on a map taller than the window BrowserAI's own card leaves the middle of its
-/// column for the top and stays in view as the page scrolls, as the inspector does.
-/// </para>
-/// <para>
-/// <b>It keeps the sessions page's address</b>, <c>sessions?tab=N</c>, which
-/// <c>BrowserAI.exe --sessions</c> opens, and it is live (46 a): the page's watch sends it a
-/// new state on every change. <b>Since 2026-10-12 it is also every session's page</b>: an
-/// address that names a session in <c>id</c> opens the page with that session chosen, and the
-/// session page that address used to open is dropped, its lines in the inspector here.
+/// The map grows in height with the number of rows and never in width. The stylesheet shows the
+/// list in its place below <see cref="PageAssets.MapMinimumWidth"/> pixels. This page is also every
+/// session's page: an address with an <c>id</c> opens it with that session chosen.
 /// </para>
 /// </remarks>
 internal static class ConversationsContent
 {
-    /// <summary>What a trace is, said beside a session's traces.</summary>
-    /// <remarks>The session page's line, moved here with its page on 2026-10-12.</remarks>
     private const string TracesNote = "Recordings Playwright can replay, in the session's output folder.";
 
-    /// <summary>What a click on a trace does, after <see cref="TracesNote"/> where it is a link.</summary>
     private const string TracesOpen = " Each opens in Playwright's trace viewer, in a new tab.";
 
-    /// <summary>Who deletes a session's folder, said beside its <i>Open folder</i> button (41 a).</summary>
-    /// <remarks>
-    /// The session page's notice, moved here with its page on 2026-10-12: its title, <i>This page
-    /// deletes nothing</i>, is the first sentence's second half.
-    /// </remarks>
     private const string KeepNote = "BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it, and so can you: open its folder and delete it in Explorer.";
 
-    /// <summary>The order a conversation's strands are drawn in: a window, a hidden browser, no browser open.</summary>
+    /// <summary>The order in which a conversation's strands are drawn: a window, a hidden browser, no browser open.</summary>
     private static readonly string[] StrandOrder = ["w", "h", "c"];
 
-    /// <summary>The conversations page's main part.</summary>
-    /// <param name="view">What is true now.</param>
-    /// <returns>The HTML.</returns>
     public static string Render(PageView view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -103,25 +59,16 @@ internal static class ConversationsContent
                 .ToString();
         }
 
-        // The map at every count, and the list the stylesheet shows in its place in a narrow
-        // window. Corrected 2026-10-13 (previously the map past eight rows or twelve sessions
-        // was not drawn, and the list said so).
+        // Both are drawn, and the stylesheet shows one of them by the window's width.
         return html.Append(Legend()).Append("<div class=\"map-layout\">\n").Append(Map(view, board, chosen)).Append(Inspector(view, board, chosen)).Append("</div>\n")
             .Append("<div class=\"list-view\">\n").Append(List(view, board, chosen)).Append("</div>\n").ToString();
     }
 
     /// <summary>
-    /// What a person would see change on the conversations page and the home, with every name
-    /// and every countdown's running down left out: two snapshots with the same signature draw
-    /// the same pages but for the time left.
+    /// What a person would see change on the conversations page and the home, which the watch compares once a
+    /// second. A countdown running down is left out. The moment is in it because a time of today is written
+    /// without its date, so the page changes at midnight.
     /// </summary>
-    /// <remarks>
-    /// <b>46 a</b>: the watch compares this once a second, over the snapshot it peeks with no
-    /// conversation named, and sends every tab a new state when it moves.
-    /// </remarks>
-    /// <param name="snapshot">The sessions, as the watch peeked them.</param>
-    /// <param name="now">The moment of the look: a time of today is written without its date, so the page changes at midnight.</param>
-    /// <returns>The signature.</returns>
     public static string Signature(SessionsSnapshot snapshot, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -147,9 +94,7 @@ internal static class ConversationsContent
         return text.ToString();
     }
 
-    /// <summary>The folders of the sessions held now, which a measurement is asked for again when they change.</summary>
-    /// <param name="snapshot">The sessions.</param>
-    /// <returns>The folders, as one string.</returns>
+    /// <summary>The sessions held now, as one string. When it changes, the folders are measured again.</summary>
     public static string HeldFolders(SessionsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -158,17 +103,9 @@ internal static class ConversationsContent
     }
 
     /// <summary>
-    /// The states a conversation's half of its line is drawn in, one strand each: those its
-    /// sessions have, in the order window, hidden, no browser open; <c>n</c> for a conversation
-    /// with no session.
+    /// The states a conversation's half of its line is drawn in, separated by spaces: those its sessions
+    /// have, in <see cref="StrandOrder"/>, or <c>n</c> for a conversation with no session.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12, for the defect of 2026-10-11's map</b>: the half was drawn in its
-    /// first session's state, so a conversation whose first session had no browser open drew
-    /// nothing of the window it had on the screen.
-    /// </remarks>
-    /// <param name="conversation">The conversation.</param>
-    /// <returns>The states, separated by spaces.</returns>
     internal static string StrandsOf(Conversation conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
@@ -183,11 +120,6 @@ internal static class ConversationsContent
         return string.Join(' ', StrandOrder.Where(states.Contains));
     }
 
-    /// <summary>What a session's folder weighs, as the last measurement found it.</summary>
-    /// <remarks><i>Moved here 2026-10-12 from the session page, which is dropped.</i></remarks>
-    /// <param name="view">What is true now.</param>
-    /// <param name="id">The session's opaque name.</param>
-    /// <returns>The words.</returns>
     internal static string SizeWords(PageView view, string id)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -201,29 +133,17 @@ internal static class ConversationsContent
         };
     }
 
-    /// <summary>
-    /// The sample of one line the script draws: the legend's, with its word, and a small one
-    /// beside a session in the inspector.
-    /// </summary>
-    /// <param name="state">The line's state.</param>
-    /// <param name="width">Its width.</param>
-    /// <param name="height">Its height.</param>
-    /// <param name="mini">Whether it is the small one, drawn with no word.</param>
-    /// <returns>The empty SVG the script draws into.</returns>
+    /// <summary>An empty SVG in which the page's script draws a sample of one line. The small one stands beside a session and has no word.</summary>
     internal static string Sample(string state, int width, int height, bool mini) =>
         string.Create(
             CultureInfo.InvariantCulture,
             $"<svg class=\"sample{(mini ? " mini" : string.Empty)}\" data-sample=\"{state}\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" aria-hidden=\"true\" focusable=\"false\"></svg>");
 
     /// <summary>
-    /// What an address that names a session the background does not hold says above the map:
-    /// that its folder is not open now, or that nothing knows the name.
+    /// The note above the map when the address names a session that the background does not hold: its
+    /// folder is not open now, or nothing knows the name. Before the first measurement neither is known,
+    /// so it says nothing.
     /// </summary>
-    /// <remarks>
-    /// The session page's two last cases, moved here on 2026-10-12. A folder the measurement
-    /// knows is on the storage page, which says what it is; until a measurement has been
-    /// taken, nothing is said, since nothing could be.
-    /// </remarks>
     private static void AppendNotHeld(StringBuilder html, PageView view, PageBoard board)
     {
         if (view.Subject is not { } id || board.SessionById(id) is not null || view.Folders is not { } measured)
@@ -244,7 +164,6 @@ internal static class ConversationsContent
     private static string Explain(string icon, string title, string text) =>
         "<div>" + PageIcons.Of(icon) + "<div><b>" + PageContent.Text(title) + "</b><p>" + PageContent.Text(text) + "</p></div></div>";
 
-    /// <summary>The legend: a sample of each line with its words, and where a chosen card's details open.</summary>
     private static string Legend() =>
         "<div class=\"legend-row\"><div class=\"legend-items\">"
         + LegendItem("w", "Window on your screen")
@@ -256,26 +175,18 @@ internal static class ConversationsContent
     private static string LegendItem(string state, string words) =>
         "<span>" + Sample(state, 112, 24, mini: false) + words + "</span>";
 
-    /// <summary>The tab every card carries: <i>Details</i>, and <i>Selected</i> on the card chosen.</summary>
+    /// <summary>The tab on every card: <i>Details</i>, or <i>Selected</i> on the card that is chosen.</summary>
     private static string Cue() =>
         "<span class=\"cue\" aria-hidden=\"true\"><span class=\"off\">Details</span><span class=\"on\">Selected</span>" + PageIcons.Of("chevron") + "</span>";
 
     private static string Pressed(string key, string? chosen) =>
         string.Equals(key, chosen, StringComparison.Ordinal) ? "true" : "false";
 
-    // ---- The map ----------------------------------------------------------------
-
-    /// <summary>The map: a column of conversations, BrowserAI, and a column of sessions, row by row.</summary>
-    /// <remarks>
-    /// <b>Its rows are a grid of their own</b> under the column heads, sharing the map's
-    /// columns, and BrowserAI's column is the one cell beside them all, so the map takes any
-    /// number of rows and grows in height only. Each row is a conversation's two cells, or a
-    /// kept session's, in that order, and the grid places each pair on a row of its own. The
-    /// cell is BrowserAI's card as well, so a click anywhere down its column chooses BrowserAI.
-    /// <i>Since 2026-10-13. Until then each row was placed by a class of its own, <c>r1</c> to
-    /// <c>r8</c>, and BrowserAI's column spanned them by another, <c>rows-1</c> to
-    /// <c>rows-8</c>: as many as the stylesheet had, and as many as the map then drew.</i>
-    /// </remarks>
+    /// <summary>
+    /// The map: conversations on the left, BrowserAI in the middle, sessions on the right. The rows are a
+    /// grid of their own that shares the map's columns, and BrowserAI's column is one cell beside all of
+    /// them, so the map takes any number of rows. A click anywhere in that cell chooses BrowserAI.
+    /// </summary>
     private static string Map(PageView view, PageBoard board, string? chosen)
     {
         var now = view.Now;
@@ -383,13 +294,10 @@ internal static class ConversationsContent
     private static string HubStat(string label, int count) =>
         "<span class=\"hub-row\"><span>" + PageContent.Text(label) + "</span><b>" + count.ToString(CultureInfo.InvariantCulture) + "</b></span>";
 
-    // ---- The inspector ------------------------------------------------------------
-
-    /// <summary>What is chosen on the map: a panel per card, all drawn, one shown by the script.</summary>
-    /// <remarks>
-    /// <b>The panel of the card an address chose is drawn shown</b>, and the script takes that
-    /// choice over when the page opens; with nothing chosen, the inspector says how to choose.
-    /// </remarks>
+    /// <summary>
+    /// A panel for every card. All are drawn and the script shows one: the panel that the address chose
+    /// is drawn shown, and the script takes that choice over when the page opens.
+    /// </summary>
     private static string Inspector(PageView view, PageBoard board, string? chosen)
     {
         var html = new StringBuilder("<aside class=\"inspector\" id=\"inspector\" aria-label=\"What is chosen on the map\" aria-live=\"polite\">\n")
@@ -417,7 +325,7 @@ internal static class ConversationsContent
         + "<p class=\"kind\">" + PageIcons.Of(icon) + PageContent.Text(kind) + "</p><h2>" + PageContent.Text(title) + "</h2>"
         + "<div class=\"what\">" + PageIcons.Of("question") + "<p>" + PageContent.Text(what) + "</p></div>";
 
-    /// <summary>A card named in the inspector, which chooses that card on the map.</summary>
+    /// <summary>A button that names a card and chooses it on the map.</summary>
     private static string Pick(string id, string key, string text, string? sample = null, bool inline = false) =>
         "<button type=\"button\" class=\"pick" + (inline ? " inline" : string.Empty) + "\" id=\"" + PageContent.Text(id) + "\" data-inspect=\"" + PageContent.Text(key) + "\">"
         + (sample ?? string.Empty) + (inline ? PageContent.Text(text) : "<span>" + PageContent.Text(text) + "</span>") + PageIcons.Of("chevron") + "</button>";
@@ -483,7 +391,6 @@ internal static class ConversationsContent
         }
         else
         {
-            // Each one a card to choose, since 2026-10-12 (previously a link to its session's page).
             _ = html.Append("<p class=\"small\">Its browser sessions:</p><ul class=\"plain picks\">");
 
             foreach (var session in conversation.Sessions)
@@ -499,12 +406,10 @@ internal static class ConversationsContent
         return html.Append("</section>\n").ToString();
     }
 
-    /// <summary>The folder a conversation runs in, or <see langword="null"/> for an app whose one connection serves every chat in it.</summary>
-    /// <remarks>
-    /// <b>Not named for DeepSeek Harness since 2026-12-28</b> (previously the folder its client
-    /// runs in, which is the app's own and no chat's): the decision of 2026-12-26 calls it by the
-    /// app alone on every page.
-    /// </remarks>
+    /// <summary>
+    /// The folder a conversation runs in, or <see langword="null"/> for an app whose one connection serves
+    /// every chat in it: that folder is the app's own and says nothing about a chat.
+    /// </summary>
     private static string? FolderOf(Conversation conversation) =>
         Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? null : conversation.Relay.Description.WorkingDirectory;
 
@@ -513,12 +418,6 @@ internal static class ConversationsContent
         : conversation.Relay.Reconnect is RelayReconnect.McpReconnect && !PageWords.IsCodex(conversation.ClientName) ? ", in a terminal"
         : string.Empty;
 
-    /// <summary>One session's panel.</summary>
-    /// <remarks>
-    /// <b>It says what the session page said</b>, since that page was dropped on 2026-10-12: what
-    /// a trace is, who deletes the folder, and the conversation that uses the session, which
-    /// is a card to choose here.
-    /// </remarks>
     private static string SessionPanel(PageView view, PageBoard board, SessionEntry session, string? chosen)
     {
         var key = "s-" + session.Id;
@@ -532,8 +431,8 @@ internal static class ConversationsContent
                 chosen))
             .Append("<dl class=\"lead\"><dt>Browser</dt><dd><span class=\"dd-sample\">").Append(Sample(session.Kept ? "k" : PageParts.ClassOf(session), 34, 14, mini: true)).Append("</span>")
             .Append(PageParts.Line(session, user?.Working ?? false, view.Now)).Append("</dd></dl>")
-            // 59 b, 62 a and 65 a: what its own processes use, and its shared memory as the one
-            // figure for all of BrowserAI, which the home's card says.
+            // The session's own processes. Shared memory cannot be split by session, so the home shows it
+            // once for all of BrowserAI.
             .Append("<section class=\"use\" aria-label=\"What it uses now\"><p class=\"kind\">What it uses now</p><dl>").Append(UsageContent.SessionLines(view, session)).Append("</dl></section>")
             .Append("<dl>")
             .Append("<dt>For</dt><dd>").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</dd>")
@@ -565,13 +464,9 @@ internal static class ConversationsContent
     }
 
     /// <summary>
-    /// When a call last named the session, or the person last used its window, as a row of a
-    /// definition list.
+    /// The row that says when the session was last used, as a time of day: the page is drawn again only
+    /// when something changes, so an age in minutes would go wrong between two draws.
     /// </summary>
-    /// <remarks>
-    /// <b>A clock's time and never <i>4 minutes ago</i></b>: the page is drawn again when
-    /// something changes, and an age would go on growing between two draws.
-    /// </remarks>
     private static void AppendLastUsed(StringBuilder html, PageView view, SessionEntry session)
     {
         if (LastUsed(session, view.Now) is { } at)
@@ -580,18 +475,13 @@ internal static class ConversationsContent
         }
     }
 
-    /// <summary>When a session was last used, in the words the page says it in, or <see langword="null"/> where nothing said.</summary>
     private static string? LastUsed(SessionEntry session, DateTimeOffset now) => session.LastUsedAt is { } at ? PageWords.When(at, now) : null;
 
-    /// <summary>A session's traces as a row of a definition list, each a link that opens it, with what a trace is.</summary>
-    /// <remarks>
-    /// <b>Q317 c, 2026-10-01</b>. A tab of its own, because the viewer is another program's
-    /// page: this one stays where it was, and the viewer is given no way back to it.
-    /// </remarks>
-    /// <param name="html">Where the row goes.</param>
-    /// <param name="view">The page, which says whether a trace opens.</param>
-    /// <param name="session">The session.</param>
-    /// <param name="prefix">What the links' ids start with: the page draws a session twice.</param>
+    /// <summary>
+    /// The row with a session's traces. The viewer is another program's page, so a link opens it in a tab
+    /// of its own and gives it no way back to this one. The page draws a session twice, so the links' ids
+    /// start with <paramref name="prefix"/>.
+    /// </summary>
     private static void AppendTraces(StringBuilder html, PageView view, SessionEntry session, string prefix)
     {
         if (session.Traces.Count > 0)
@@ -602,8 +492,6 @@ internal static class ConversationsContent
                 .Append("<span class=\"dd-note\">").Append(TracesNote).Append(view.OpensTraces ? TracesOpen : string.Empty).Append("</span></dd>");
         }
     }
-
-    // ---- The list -------------------------------------------------------------------
 
     /// <summary>The same as a list: a card per conversation with its sessions, and the sessions no conversation uses.</summary>
     private static string List(PageView view, PageBoard board, string? chosen)
@@ -652,8 +540,8 @@ internal static class ConversationsContent
         var description = conversation.Relay.Description;
         var status = conversation.Working
             ? "<span class=\"chip live\"><span class=\"pulse\" aria-hidden=\"true\"></span>Working now</span>"
-            // The browsers themselves since 2026-12-28 (previously the session's countdown, which
-            // runs for ten minutes with no browser up and not at all in one set never to close).
+            // The open browsers are counted, not the sessions' countdowns: a countdown also runs with no
+            // browser open, and a session that is set never to close has none.
             : conversation.Sessions.Count(static session => session.BrowserOpen) switch
             {
                 0 => "<span class=\"chip\">Idle</span>",
@@ -680,17 +568,9 @@ internal static class ConversationsContent
         return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</p></article>\n").ToString();
     }
 
-    /// <summary>What a session's fold in the list says is under it.</summary>
     private static string FoldLabel(SessionEntry session) =>
         (session.LastUsedAt is null ? "Folder" : "Last used, folder") + (session.Traces.Count > 0 ? ", size and traces" : " and size");
 
-    /// <summary>One session's row in the list.</summary>
-    /// <remarks>
-    /// <b>When it was last used, its folder, its size and its traces fold away under the row</b>
-    /// since 2026-10-12, the first of them since 2026-12-25, with who
-    /// deletes the folder: the row's <i>Details</i> button led to the session page for them,
-    /// which is dropped.
-    /// </remarks>
     private static string SessionRow(PageView view, SessionEntry session, bool working, DateTimeOffset now, string? chosen)
     {
         var fold = "d-sess-" + session.Id;

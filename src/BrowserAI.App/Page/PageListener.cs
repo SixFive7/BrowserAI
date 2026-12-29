@@ -13,92 +13,58 @@ using Microsoft.Extensions.Primitives;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What answers an admitted request.</summary>
-/// <remarks>
-/// <b>The gate has already run</b> when this is called: every request it sees
-/// carries the token, our <c>Host</c> and, for a write, our <c>Origin</c>. It
-/// returns <see langword="false"/> for a route it does not know, and the listener
-/// answers that with the same bare <c>404</c> the gate gives.
-/// </remarks>
+/// <summary>What answers a request that the gate has admitted.</summary>
 internal interface IPageRoutes
 {
-    /// <summary>Answers one admitted request.</summary>
-    /// <param name="context">The request and its response.</param>
-    /// <param name="route">What follows <c>/&lt;token&gt;/</c>, up to the query.</param>
-    /// <param name="query">The query, undecoded, without its question mark.</param>
-    /// <returns>Whether the route exists.</returns>
+    /// <summary>
+    /// Answers one admitted request, or returns <see langword="false"/> for a route it does not know, which gets
+    /// the gate's bare <c>404</c>. The route is what follows <c>/&lt;token&gt;/</c>, and the query is not decoded.
+    /// </summary>
     Task<bool> ServeAsync(HttpContext context, string route, string query);
 
-    /// <summary>Whether a route is a page a person opens, which a first visit swaps the token of for a cookie (74 a).</summary>
-    /// <param name="route">The route.</param>
-    /// <returns>Whether it is a page.</returns>
+    /// <summary>Whether a route is a page that a person opens. A first visit to a page trades the token for a cookie.</summary>
     bool IsPage(string route);
 
-    /// <summary>What every admitted answer carries; the page's own set unless a listener serves something else.</summary>
     IReadOnlyList<KeyValuePair<string, string>> Headers => PageListener.SecurityHeaders;
 
     /// <summary>Whether a tab may be opened here from another port of this PC (<see cref="PageGate.OpensFromAnotherPort"/>).</summary>
     bool OpensFromAnotherPort => false;
 
-    /// <summary>The path the listener's cookie is for (<see cref="PageGate.CookiePath"/>): every one, unless everything it serves lies under one.</summary>
+    /// <summary>The path the listener's cookie is for (<see cref="PageGate.CookiePath"/>).</summary>
     string CookiePath => "/";
 }
 
 /// <summary>
-/// The listener behind the browser tab: Kestrel on <c>127.0.0.1</c>, a port
-/// Windows picks, one gate before any route, and a bare <c>404</c> for everything
-/// the gate does not admit.
+/// The listener behind the page: Kestrel on <c>127.0.0.1</c> only, HTTP/1.1 only, with one gate before
+/// any route and a bare <c>404</c> for everything the gate does not admit.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Q340 b, Q341 b and Q343, the maintainer's words verbatim: <i>"Q340 b"</i>,
-/// <i>"Q341 b"</i> and <i>"Q343 Keep it as minimal in complexity as possible"</i>.</b>
-/// Kestrel from ASP.NET Core's empty builder, with nothing implicit: no settings
-/// file, no environment-variable configuration, no logging provider, no routing,
-/// and one plain request handler. The minimal-API generator is not used, because
-/// the code it generates calls <c>Debug.Assert</c>, which this product bans.
+/// It is built from ASP.NET Core's empty builder, with no settings file, no environment variables, no
+/// logging provider and no routing. The minimal-API generator is not used, because the code it
+/// generates calls <c>Debug.Assert</c>, which this product bans.
 /// </para>
 /// <para>
-/// <b>The socket is bound by us, exclusively</b>, through Kestrel's own hook for
-/// creating the listening socket: <c>SO_EXCLUSIVEADDRUSE</c>, so no other
-/// process can bind the same address and port beside it while it is held. Only
-/// <c>127.0.0.1</c>, never <c>[::1]</c> or another interface, and only HTTP/1.1.
-/// </para>
-/// <para>
-/// <b>What Kestrel refuses itself never reaches the gate.</b> A request it cannot
-/// parse -- two <c>Host</c> headers, an HTTP/1.1 request with none, a header block
-/// over the limit, bytes that are not HTTP -- is answered by Kestrel with its own
-/// empty <c>400</c> or <c>431</c>. Those answers carry nothing and run no route; the
-/// prototype's raw socket answered the same shapes with <c>404</c>
-/// ([kb](../../../internals/kb/windows/loopback-page.md)).
+/// The socket is bound here and exclusively, so that no other process can bind the same port beside
+/// it. A request that Kestrel cannot parse never reaches the gate: Kestrel answers it with an empty
+/// <c>400</c> or <c>431</c>, and no route runs.
 /// </para>
 /// </remarks>
 internal sealed partial class PageListener : IAsyncDisposable
 {
-    /// <summary>How many connections the listener holds at once, for everything but the open tabs' streams.</summary>
-    /// <remarks>
-    /// <b>A tab's stream is not among them</b> since 2026-12-28, when it became a WebSocket: Kestrel
-    /// counts an upgraded connection apart, and nothing here limits those
-    /// (<c>KestrelServerLimits.MaxConcurrentUpgradedConnections</c>). <i>Previously every open tab
-    /// took one of the 64 for as long as it was open.</i>
-    /// </remarks>
+    /// <summary>
+    /// How many connections the listener holds at once. The streams of open tabs are not among them:
+    /// Kestrel counts upgraded connections apart, and nothing here limits those.
+    /// </summary>
     public const int MaximumConnections = 64;
 
-    /// <summary>How large a request's header block may be.</summary>
     public const int MaximumHeaderBytes = 8 * 1024;
 
     /// <summary>
-    /// The block every admitted answer carries, and nothing else changes it.
+    /// The headers of every admitted answer. The content security policy keeps a missed escape from
+    /// running: scripts and styles from this origin only and never inline, no frames, no forms, and
+    /// connections back to this origin alone.
     /// </summary>
-    /// <remarks>
-    /// <b>The content security policy is what stops a missed escape from
-    /// running</b>: scripts and styles from this origin only, never inline, no
-    /// frames, no forms, no base element, and connections back to this origin
-    /// alone. No cookie is ever set and no CORS header is ever sent. ⚠️ <i>Corrected
-    /// 2026-10-12 by addition, 74 a: one cookie is set, by the answer that sends a first
-    /// visit to the address without the token (<see cref="PageGate.SetCookie"/>), and no
-    /// other answer sets one.</i>
-    /// </remarks>
     public static IReadOnlyList<KeyValuePair<string, string>> SecurityHeaders { get; } =
     [
         new("Cache-Control", "no-store"),
@@ -125,30 +91,14 @@ internal sealed partial class PageListener : IAsyncDisposable
         _logger = logger;
     }
 
-    /// <summary>The gate, which knows the port and the token.</summary>
     public PageGate Gate => _gate ?? throw new InvalidOperationException("The listener has not started.");
 
-    /// <summary>Starts a listener with a fresh token, on the port it is asked for when that is free and otherwise on one Windows picks.</summary>
-    /// <param name="routes">What answers an admitted request.</param>
-    /// <param name="logger">Where refusals and failures are recorded.</param>
-    /// <param name="preferredPort">
-    /// The port the last listener of this data root held, or zero for one Windows picks:
-    /// 69 d with fallback b, 2026-10-11, so a browser's <i>Always allow</i> for this address
-    /// outlives the background's restart.
-    /// </param>
-    /// <returns>The listening listener.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>Awaited since 2026-10-11</b>, the maintainer's decision 54. The 2026-09-25 probes
-    /// were listening 46 to 82 ms after their process started; how much of that is
-    /// Kestrel's own start was not measured.
-    /// </para>
-    /// <para>
-    /// <b>A port another program holds is never fought for</b>: the bind is exclusive both
-    /// ways, so the listener takes a port Windows picks and says so, and the browser asks
-    /// once more for the new address.
-    /// </para>
-    /// </remarks>
+    /// <summary>
+    /// Starts a listener with a new token. It takes the preferred port when that is free, because a
+    /// browser remembers <i>Always allow</i> for an address with its port. A port that another program
+    /// holds is not fought for: Windows picks another one, and the browser asks once more. Zero leaves the
+    /// choice to Windows.
+    /// </summary>
     public static async Task<PageListener> StartAsync(IPageRoutes routes, ILogger logger, int preferredPort = 0)
     {
         ArgumentNullException.ThrowIfNull(routes);
@@ -170,8 +120,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             }
             catch (SocketException) when (endpoint is IPEndPoint { Port: not 0 } asked)
             {
-                // 69 b: the last port is taken, by another program or by a listener of
-                // another data root, so Windows picks one.
+                // Another program, or the listener of another data root, holds the last port.
                 tookAnother = true;
                 return Bound(new IPEndPoint(asked.Address, 0), out port);
             }
@@ -189,9 +138,9 @@ internal sealed partial class PageListener : IAsyncDisposable
 
         try
         {
-            // A tab's stream, since 2026-12-28. The middleware offers every request the upgrade and
-            // makes none by itself: ServeAsync has asked the gate before anything accepts one. No
-            // ping, because the kernel ends the connection of a tab or a browser that is gone.
+            // For the stream of a tab. The middleware offers every request the upgrade and accepts none by
+            // itself: ServeAsync asks the gate first. No ping is needed, because the kernel ends the
+            // connection of a tab or a browser that is gone.
             _ = listener._application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = Timeout.InfiniteTimeSpan });
             listener._application.Run(listener.ServeAsync);
             await listener._application.StartAsync(CancellationToken.None).ConfigureAwait(false);
@@ -206,7 +155,7 @@ internal sealed partial class PageListener : IAsyncDisposable
 
             var started = listener;
 
-            // Handed to the caller; nothing here disposes it now.
+            // The caller owns it now, so the finally below does not dispose it.
             listener = null;
 
             return started;
@@ -220,10 +169,6 @@ internal sealed partial class PageListener : IAsyncDisposable
         }
     }
 
-    /// <summary>A socket bound exclusively to one endpoint, and the port it holds.</summary>
-    /// <param name="endpoint">The endpoint.</param>
-    /// <param name="port">The port the socket holds.</param>
-    /// <returns>The socket.</returns>
     private static Socket Bound(EndPoint endpoint, out int port)
     {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
@@ -244,8 +189,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops listening and closes every connection, every open event stream included.</summary>
-    /// <returns>The stop.</returns>
+    /// <summary>Stops listening and closes every connection, the open tabs' streams included.</summary>
     public async ValueTask DisposeAsync()
     {
         try
@@ -259,9 +203,6 @@ internal sealed partial class PageListener : IAsyncDisposable
         }
     }
 
-    /// <summary>What a request shows the gate, read off Kestrel's own view of it.</summary>
-    /// <param name="context">The request.</param>
-    /// <returns>The facts.</returns>
     internal static PageRequest FactsOf(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -312,10 +253,8 @@ internal sealed partial class PageListener : IAsyncDisposable
 
         var route = gate.RouteOf(facts.RawTarget);
 
-        // ⚠️ 74 a, the maintainer's words of 2026-10-11 verbatim: "74 a". A page opened by
-        // the address with the token in it is answered with the token in this port's cookie
-        // and the same address without it, so the address bar shows no secret, and a reload
-        // or a link keeps working through the cookie.
+        // A page opened with the token in its address is sent on to the same address without it, with the
+        // token in this port's cookie. The address bar then shows no secret, and a reload still works.
         if (string.Equals(facts.Method, "GET", StringComparison.Ordinal) && gate.SwapsTheAddress(facts.RawTarget) && _routes.IsPage(route))
         {
             context.Response.StatusCode = StatusCodes.Status303SeeOther;
@@ -332,7 +271,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            // The tab went away mid-answer, which is how every event stream ends.
+            // The tab went away while it was answered, which is how every stream ends.
             return;
         }
 #pragma warning disable CA1031 // A route that threw is a failed request and a line in the log, never a listener that stops.
@@ -358,14 +297,12 @@ internal sealed partial class PageListener : IAsyncDisposable
     }
 
     /// <summary>The one answer to everything the gate does not admit: a 404 with nothing in it.</summary>
-    /// <param name="context">The request.</param>
     private static void NotFound(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         context.Response.Headers.Connection = "close";
     }
 
-    /// <summary>The listener's own records.</summary>
     private static partial class PageListenerLog
     {
         [LoggerMessage(EventId = 7001, Level = LogLevel.Information, Message = "The page listener is on 127.0.0.1:{Port}.")]
@@ -377,7 +314,6 @@ internal sealed partial class PageListener : IAsyncDisposable
         [LoggerMessage(EventId = 7003, Level = LogLevel.Warning, Message = "A page route threw, and the request was answered with 500.")]
         public static partial void RouteFailed(ILogger logger, Exception failure);
 
-        // 69 b, 2026-10-11: the port the last listener of this data root held.
         [LoggerMessage(EventId = 7004, Level = LogLevel.Information, Message = "The page listener's last port, {Last}, is taken, so it listens on {Port}; a browser asks once more before this address may open BrowserAI.")]
         public static partial void LastPortTaken(ILogger logger, int last, int port);
     }

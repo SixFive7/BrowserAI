@@ -11,35 +11,29 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Coordination;
 
-/// <summary>How one question to the background came out.</summary>
 internal enum BackgroundAnswerOutcome
 {
-    /// <summary>The background answered.</summary>
     Answered,
 
-    /// <summary>The background answered with a refusal, whose sentence is the answer's.</summary>
+    /// <summary>The background answered with a refusal, and <see cref="BackgroundAnswer.Sentence"/> says why.</summary>
     Refused,
 
-    /// <summary>No background serves the pipe.</summary>
     NoBackground,
 
     /// <summary>
-    /// A background serves the pipe and did not answer within the bound: it took the
-    /// connection and said nothing, or every place on its pipe stayed taken.
+    /// A background serves the pipe and did not answer in time: it took the connection and said nothing, or
+    /// every place on its pipe stayed taken.
     /// </summary>
     NoAnswer,
 }
 
-/// <summary>What one question to the background came back with.</summary>
-/// <param name="Outcome">How it came out.</param>
-/// <param name="Result">The answer's <c>result</c>, as JSON text, when it answered.</param>
-/// <param name="Sentence">The refusal's sentence, or why there was no answer.</param>
-/// <param name="ServerProcessId">The pid serving the pipe, read off the connection, when there was one.</param>
+/// <summary>
+/// What one question to the background came back with: the answer's <c>result</c> as JSON text, or the
+/// sentence of a refusal or a silence, and the pid that serves the pipe where there was a connection.
+/// </summary>
 internal sealed record BackgroundAnswer(BackgroundAnswerOutcome Outcome, string? Result, string? Sentence, int? ServerProcessId)
 {
     /// <summary>One string member of the result, or <see langword="null"/>.</summary>
-    /// <param name="name">The member's name.</param>
-    /// <returns>Its value.</returns>
     public string? ResultMember(string name)
     {
         if (Result is null)
@@ -58,52 +52,25 @@ internal sealed record BackgroundAnswer(BackgroundAnswerOutcome Outcome, string?
 }
 
 /// <summary>
-/// A question to the background from a process that is not a relay: a person's
-/// <c>show</c>, the uninstall hook's <c>stop</c>, the suite's.
+/// One question to the background from a process that is not a relay: a person's <c>show</c>, the
+/// uninstall hook's <c>stop</c>, a folder link's <c>link</c>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>One request, one answer, one connection</b>, in the JSON-RPC framing of the pipe
-/// (<see cref="BackgroundPipe"/>). The wait is bounded by the caller: a person's start
-/// judges a background that did not answer within <c>PersonStart.DefaultHungBound</c> hung.
-/// <i>Corrected 2026-12-26 (previously "waits <c>HandOutBound</c> and judges a background
-/// that did not answer within it hung (RESOLUTIONS 10)").</i>
-/// </para>
-/// <para>
-/// <b>A pipe that stays busy for the whole bound is a background that does not answer</b>,
-/// since 2026-12-26 (previously it read as no background at all): the background makes the
-/// next place on its pipe itself, so one that hangs is met by the first to connect as a
-/// silence and by everybody after that as a busy pipe. The answer names no pid then, because
-/// there is no connection to read one from.
-/// </para>
-/// <para>
-/// ⚠️ <b>Asynchronous end to end since 2026-10-11</b>, the maintainer's decision 54, in his
-/// words verbatim: <i>"Never block a worker anywhere."</i> <i>Corrected 2026-10-11
-/// (previously <c>Ask</c>, which waited on its write and on every byte of the answer with
-/// <c>GetAwaiter().GetResult()</c> on an overlapped pipe, so each read held its own thread
-/// and its completion needed a second; and <c>WaitNamedPipeW</c> while every instance was
-/// busy).</i> The answer is read in buffers, since nothing follows it on the connection,
-/// and a busy pipe is asked again after <see cref="ProcessBounds.PipeBusyRetry"/>.
-/// <c>StarvedPoolTests.ThePipeClientGetsItsAnswerOnAPoolOfOneWorker</c> runs this on a
-/// pool of one worker.
-/// </para>
+/// A pipe that stays busy for the whole bound counts as a background that does not answer, and not as no
+/// background. The background itself makes the next place on its pipe, so one that hangs gives the first
+/// to connect a silence and everybody after that a busy pipe. There is no connection to read a pid from
+/// then, so the answer names none.
 /// </remarks>
 internal static class BackgroundClient
 {
-    /// <summary>How much of the answer one read takes: the size the background's pipe buffers a reply in.</summary>
+    /// <summary>How much of the answer one read takes: the size of the buffer that the background's pipe writes into.</summary>
     private const int ReadBufferBytes = NamedPipes.OutBufferBytes;
 
-    /// <summary>Asks the background one thing.</summary>
-    /// <param name="pipeName">The background's pipe.</param>
-    /// <param name="method">The method, <see cref="BackgroundPipe.Show"/> or <see cref="BackgroundPipe.Stop"/>.</param>
-    /// <param name="parameters">Its parameters, as a JSON object's text, or <see langword="null"/>.</param>
-    /// <param name="bound">
-    /// How long to wait, for a free place on the pipe and the answer together. <i>Corrected
-    /// 2026-12-28 (previously the answer had a whole bound of its own once the pipe had a free
-    /// place, so a question could take twice the bound).</i>
-    /// </param>
-    /// <param name="cancellationToken">Ends the question early, as a bound that ran out does.</param>
-    /// <returns>What came back.</returns>
+    /// <summary>
+    /// Asks the background one thing, with <paramref name="parameters"/> as a JSON object's text. The bound
+    /// covers the wait for a free place on the pipe and the answer together, and a cancellation ends the
+    /// question with the outcome of a bound that ran out.
+    /// </summary>
     public static async Task<BackgroundAnswer> AskAsync(string pipeName, string method, string? parameters, TimeSpan bound, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
@@ -121,7 +88,7 @@ internal static class BackgroundClient
                 {
                     var owned = handle;
 
-                    // ConverseAsync owns it from here, and closes it on every path.
+                    // ConverseAsync owns the handle from here, and closes it on every path.
                     handle = null;
 
                     var remaining = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
@@ -146,9 +113,8 @@ internal static class BackgroundClient
                 return Busy(bound);
             }
 
-            // Every instance is busy, which lasts the instant between a connect and the
-            // background's next instance. A name that has gone fails the next open with
-            // something other than busy.
+            // Every place on the pipe is taken, usually for the instant between a connection and the
+            // background's next place. When the pipe has gone, the next open fails with another error.
             try
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(left, (long)ProcessBounds.PipeBusyRetry.TotalMilliseconds)), cancellationToken).ConfigureAwait(false);
@@ -160,20 +126,13 @@ internal static class BackgroundClient
         }
     }
 
-    /// <summary>What a pipe that had no free place for the whole bound says.</summary>
-    /// <param name="bound">The bound.</param>
-    /// <returns>The answer.</returns>
     private static BackgroundAnswer Busy(TimeSpan bound) =>
         new(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0} s, because every place on its pipe was taken."), null);
 
-    /// <summary>One request and its answer, over a connection this owns.</summary>
-    /// <param name="handle">The connection.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="parameters">Its parameters, or <see langword="null"/>.</param>
-    /// <param name="bound">The whole question's bound, which the sentence of a silence names.</param>
-    /// <param name="left">What is left of it.</param>
-    /// <param name="cancellationToken">Ends the question early.</param>
-    /// <returns>What came back.</returns>
+    /// <summary>
+    /// One request and its answer over a connection that this method owns. <paramref name="bound"/> is the
+    /// whole question's, for the sentence about a silence, and <paramref name="left"/> what remains of it.
+    /// </summary>
     private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, TimeSpan left, CancellationToken cancellationToken)
     {
         var server = NamedPipes.ServerProcessIdOf(handle);
@@ -185,7 +144,7 @@ internal static class BackgroundClient
         }
         catch
         {
-            // The stream never took the handle, so nothing else will close it.
+            // The stream did not take the handle, so nothing else closes it.
             handle.Dispose();
             throw;
         }
@@ -205,11 +164,6 @@ internal static class BackgroundClient
 
                 if (line is null)
                 {
-                    // The texts polish, 2026-10-10, pages #218 to #220 (previously "The
-                    // background closed the connection without an answer.", "The background
-                    // answered with neither a result nor an error." and "The background did
-                    // not answer within N s."): every line that carries one names the
-                    // background already.
                     return new BackgroundAnswer(BackgroundAnswerOutcome.NoAnswer, null, "The connection closed without an answer.", server);
                 }
 
@@ -238,10 +192,10 @@ internal static class BackgroundClient
         }
     }
 
-    /// <summary>The answer's one line, read in buffers: nothing follows it on the connection.</summary>
-    /// <param name="stream">The connection.</param>
-    /// <param name="cancellationToken">The bound.</param>
-    /// <returns>The line without its newline, or <see langword="null"/> when the connection closed with nothing.</returns>
+    /// <summary>
+    /// The answer's one line without its newline, or <see langword="null"/> when the connection closed with
+    /// nothing. It is read in buffers, because nothing follows the line on the connection.
+    /// </summary>
     private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken cancellationToken)
     {
         var line = new ArrayBufferWriter<byte>();
