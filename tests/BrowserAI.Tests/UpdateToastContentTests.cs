@@ -88,7 +88,7 @@ internal sealed partial class UpdateToastContentTests
         var installing = Load(UpdateToastContent.Installing("1.2.0"));
 
         await AssertReminder(installing);
-        await Assert.That(Joined(Texts(installing))).IsEqualTo(Joined(["Installing BrowserAI 1.2.0 now", "BrowserAI starts again by itself when it is done."]));
+        await Assert.That(Joined(Texts(installing))).IsEqualTo(Joined(["Installing BrowserAI 1.2.0 now", "A notification says when it is done."]));
         await Assert.That(Joined(Buttons(installing))).IsEqualTo(Joined(["Dismiss"]));
         await Assert.That(Joined(Clicks(installing))).IsEqualTo(Joined([new ToastClick(ToastAction.Dismiss, null)]));
 

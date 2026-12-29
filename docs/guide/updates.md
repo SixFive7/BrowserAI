@@ -24,7 +24,7 @@ Press *Install BrowserAI <version> now* on the **Update** page. That does not wa
 - A call that is still running is cut off.
 - Every browser is closed, windows included, and gets up to a minute to write its logins and tabs to disk before BrowserAI ends it. Each session comes back when its agent resumes it.
 - Every conversation loses BrowserAI and has to connect again, as below.
-- BrowserAI starts again by itself, and a notification says when it is done.
+- BrowserAI starts again by itself, unless you disabled or deleted its task in the Task Scheduler. A notification says when the update is installed.
 
 ## After an update
 

@@ -133,13 +133,16 @@ internal static class UpdateToastContent
     }
 
     /// <summary>The installing toast's XML.</summary>
+    /// <remarks>
+    /// It does not say that BrowserAI starts again: it does not when the person has disabled or deleted its task.
+    /// </remarks>
     public static string Installing(string version)
     {
         ArgumentNullException.ThrowIfNull(version);
 
         return Toast(
             Arguments(ToastAction.Dismiss, null),
-            [$"Installing BrowserAI {version} now", "BrowserAI starts again by itself when it is done."],
+            [$"Installing BrowserAI {version} now", "A notification says when it is done."],
             null,
             ("Dismiss", Arguments(ToastAction.Dismiss, null)));
     }
