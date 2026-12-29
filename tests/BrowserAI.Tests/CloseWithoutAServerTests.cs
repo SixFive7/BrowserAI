@@ -91,10 +91,8 @@ internal sealed class CloseWithoutAServerTests
                     break;
 
                 case SessionCloseCause.Idle:
-                    var countdown = session.Idle!;
-
-                    clock.Advance(countdown.Period);
-                    await BackgroundServerRig.WaitUntilAsync(() => countdown.Closes is 1, "the idle close never ended");
+                    clock.Advance(session.Idle!.Period);
+                    await BackgroundServerRig.WaitUntilAsync(() => rig.Logs.Logged("Browser server ended after "), "the idle close never ended");
                     break;
 
                 default:

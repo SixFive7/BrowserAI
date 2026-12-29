@@ -83,12 +83,6 @@ internal sealed class SessionStore : IAsyncDisposable
         _connection = connection;
     }
 
-    /// <summary>Whether this store may write.</summary>
-    public bool IsWritable => _connection.IsWritable;
-
-    /// <summary>The file this store was opened against.</summary>
-    public string Path => _connection.Path;
-
     /// <summary>How long a contended statement retries before it answers <see cref="Sqlite.Busy"/>.</summary>
     /// <remarks>The same as the per-directory gate, so that a caller admitted by the one is not refused by the other.</remarks>
     public static TimeSpan BusyTimeout => LockScopes.PerDirectoryGate;
@@ -282,16 +276,12 @@ internal sealed partial class SessionStoreConnection
 
     private bool _inTransaction;
 
-    private SessionStoreConnection(SqliteDatabase database, bool writable, DedicatedThread thread, bool isUnfinished = false)
+    private SessionStoreConnection(SqliteDatabase database, DedicatedThread thread, bool isUnfinished = false)
     {
         _database = database;
         _thread = thread;
         _isUnfinished = isUnfinished;
-        IsWritable = writable;
     }
-
-    /// <summary>Whether this connection may write.</summary>
-    public bool IsWritable { get; }
 
     /// <summary>The file this connection was opened against.</summary>
     public string Path => _database.Path;
@@ -340,7 +330,7 @@ internal sealed partial class SessionStoreConnection
             }
 
             var version = CheckedVersionOf(database);
-            var opened = new SessionStoreConnection(database, writable: true, thread);
+            var opened = new SessionStoreConnection(database, thread);
 
             if (version is 0)
             {
@@ -376,7 +366,7 @@ internal sealed partial class SessionStoreConnection
 
             return unfinished && writable
                 ? throw new SqliteException(Sqlite.NotADatabase, $"'{database.Path}' has no record in it yet, so nothing can be added to it.")
-                : new SessionStoreConnection(database, writable, thread, unfinished);
+                : new SessionStoreConnection(database, thread, unfinished);
         }
         catch
         {
@@ -716,17 +706,6 @@ internal sealed partial class SessionStoreConnection
         return statement.BindInt64(1, most).BindText(2, SessionToolSurface.CatchUp).Step() ? statement.TextAt(0) : null;
     }
 
-    /// <summary>The journal mode this connection's database is in, in lower case.</summary>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public string JournalMode()
-    {
-        Require();
-
-        var answer = _database.Query("PRAGMA journal_mode;");
-
-        return answer.Count is 0 ? string.Empty : answer[0];
-    }
-
     /// <summary>The busy timeout this connection carries, in milliseconds.</summary>
     /// <exception cref="SqliteException">SQLite refused.</exception>
     public long BusyTimeoutInMilliseconds()
@@ -734,15 +713,6 @@ internal sealed partial class SessionStoreConnection
         Require();
 
         return _database.QueryInt64("PRAGMA busy_timeout;") ?? 0;
-    }
-
-    /// <summary>The schema version recorded in the file.</summary>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public long RecordedSchemaVersion()
-    {
-        Require();
-
-        return SchemaVersionOf(_database);
     }
 
     /// <summary>Closes the connection. The store's thread ends after it.</summary>

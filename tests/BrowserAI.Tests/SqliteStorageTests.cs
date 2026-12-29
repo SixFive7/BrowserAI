@@ -107,9 +107,7 @@ internal sealed class SqliteStorageTests
             (nameof(SessionStoreConnection.LogLength), () => _ = escaped.LogLength()),
             (nameof(SessionStoreConnection.NewestUseAt), () => _ = escaped.NewestUseAt()),
             (nameof(SessionStoreConnection.AppendLook), () => escaped.AppendLook(new StoredLook(string.Empty, string.Empty, SessionStore.Successful, string.Empty, null, "{}"))),
-            (nameof(SessionStoreConnection.JournalMode), () => _ = escaped.JournalMode()),
             (nameof(SessionStoreConnection.BusyTimeoutInMilliseconds), () => _ = escaped.BusyTimeoutInMilliseconds()),
-            (nameof(SessionStoreConnection.RecordedSchemaVersion), () => _ = escaped.RecordedSchemaVersion()),
             (nameof(SessionStoreConnection.Append), () => escaped.Append(new StoredStatement("purpose", at, "made off the store's thread"))),
             (nameof(SessionStoreConnection.AppendLog), () => _ = escaped.AppendLog(at, "browser_click", "made off the store's thread", SessionStore.InFlight)),
             (nameof(SessionStoreConnection.Settle), () => _ = escaped.Settle(1, SessionStore.Successful, at, failure: null)),
@@ -142,14 +140,15 @@ internal sealed class SqliteStorageTests
     public async Task AFreshStoreIsVersionOneInWalModeWithTheDirectoryGatesPatience()
     {
         using var scratch = await ScratchDirectory.CreateAsync("sqlite-fresh");
-        await using var store = await SessionStore.OpenForWritingAsync(Path.Combine(scratch.Path, SessionStore.DataFileName));
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+        await using var store = await SessionStore.OpenForWritingAsync(path);
 
-        await Assert.That(await store.RecordedSchemaVersionAsync()).IsEqualTo((long)SessionStore.SchemaVersion);
-        await Assert.That(await store.JournalModeAsync()).IsEqualTo("wal");
+        await Assert.That(SessionStores.RecordedSchemaVersion(path)).IsEqualTo((long)SessionStore.SchemaVersion);
+        await Assert.That(SessionStores.JournalMode(path)).IsEqualTo("wal");
         await Assert.That(await store.BusyTimeoutInMillisecondsAsync()).IsEqualTo((long)SessionStore.BusyTimeout.TotalMilliseconds);
 
         // The mode's name alone does not prove it; the log file beside the store does.
-        await Assert.That(File.Exists(store.Path + "-wal")).IsTrue();
+        await Assert.That(File.Exists(path + "-wal")).IsTrue();
     }
 
     /// <summary>
@@ -165,7 +164,7 @@ internal sealed class SqliteStorageTests
 
         await using (var store = await SessionStore.OpenForWritingAsync(path))
         {
-            await Assert.That(await store.RecordedSchemaVersionAsync()).IsEqualTo((long)SessionStore.SchemaVersion);
+            await Assert.That(SessionStores.RecordedSchemaVersion(path)).IsEqualTo((long)SessionStore.SchemaVersion);
         }
 
         using (var raw = SqliteDatabase.OpenForWriting(path))
@@ -191,7 +190,9 @@ internal sealed class SqliteStorageTests
     public async Task AnAcquisitionsStatementsArriveTogetherOrNotAtAll()
     {
         using var scratch = await ScratchDirectory.CreateAsync("sqlite-acquire");
-        await using var store = await SessionStore.OpenForWritingAsync(Path.Combine(scratch.Path, SessionStore.DataFileName));
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+        await using var store = await SessionStore.OpenForWritingAsync(path);
 
         var at = Now();
 
@@ -208,7 +209,7 @@ internal sealed class SqliteStorageTests
 
         // The refusal has to come from SQLite in the middle of the transaction, or the rollback never runs. So a
         // trigger refuses one value.
-        using (var raw = SqliteDatabase.OpenForWriting(store.Path))
+        using (var raw = SqliteDatabase.OpenForWriting(path))
         {
             raw.Execute(
                 """
@@ -283,7 +284,7 @@ internal sealed class SqliteStorageTests
 
         await using var writer = await SessionStore.OpenForWritingAsync(path);
 
-        await Assert.That(await writer.RecordedSchemaVersionAsync()).IsEqualTo((long)SessionStore.SchemaVersion);
+        await Assert.That(SessionStores.RecordedSchemaVersion(path)).IsEqualTo((long)SessionStore.SchemaVersion);
         await writer.AppendAsync(new StoredStatement("purpose", Now(), "the first statement of a store that was finished later"));
         await Assert.That((await writer.StatementsAsync()).Count).IsEqualTo(1);
     }
@@ -558,7 +559,9 @@ internal sealed class SqliteStorageTests
 
         await using (var reader = await SessionStore.OpenForReadingAsync(data))
         {
-            await Assert.That(reader.IsWritable).IsFalse();
+            var refused = await Assert.ThrowsAsync<SqliteException>(() => reader.AppendLogAsync(Now(), "browser_click", "a call written by a reader", SessionStore.InFlight));
+
+            await Assert.That(refused!.Result).IsEqualTo(Sqlite.ReadOnly);
             await Assert.That(await reader.LogLengthAsync()).IsEqualTo(1);
             await Assert.That((await reader.StatementsAsync())[0].Value).IsEqualTo("be read from while it is being written to");
         }
@@ -576,7 +579,6 @@ internal sealed class SqliteStorageTests
 
         // The guard was held all the time: whoever wants to write is still refused.
         await Assert.That(LockFile.Probe(lockFile).State).IsEqualTo(LockFileState.Held);
-        await Assert.That(hold.IsHeld).IsTrue();
     }
 
     /// <summary>

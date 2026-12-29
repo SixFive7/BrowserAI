@@ -110,7 +110,7 @@ internal sealed class LockFileTests
             await Assert.That(bystander.Length).IsGreaterThan(0);
         }
 
-        await Assert.That(hold.IsHeld).IsTrue();
+        await Assert.That(LockFile.Probe(path).State).IsEqualTo(LockFileState.Held);
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ internal sealed class LockFileTests
         // The same bytes and the same timestamp, and no temporary file left beside it.
         await Assert.That(await ReadWhileHeldAsync(path)).IsEquivalentTo(written);
         await Assert.That(File.GetLastWriteTimeUtc(path)).IsEqualTo(stamped);
-        await Assert.That(Directory.GetFiles(scratch.Path, LockFile.TemporaryFilePattern).Length).IsEqualTo(0);
+        await Assert.That(Directory.GetFiles(scratch.Path, BrowserAI.Sessions.SessionLayout.NewLockFilePattern).Length).IsEqualTo(0);
 
         // The store did the writing that the guard was held across.
         await Assert.That(await store.LogLengthAsync()).IsEqualTo(200);

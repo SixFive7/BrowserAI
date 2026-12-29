@@ -27,9 +27,6 @@ internal static class LockFile
     /// <summary>The lock file's name inside a session directory.</summary>
     public const string FileName = Sessions.SessionLayout.LockFileName;
 
-    /// <summary>The name a new lock file has until it is renamed into place, as a pattern, so that a sweep can find what an interrupted acquisition left.</summary>
-    public const string TemporaryFilePattern = Sessions.SessionLayout.NewLockFilePattern;
-
     private const string ProcessIdProperty = "processId";
 
     private const string ProcessCreatedFileTimeProperty = "processCreatedFileTime";
@@ -320,9 +317,6 @@ internal sealed class LockFileHold : IDisposable
     private readonly FileStream _stream;
 
     internal LockFileHold(FileStream stream) => _stream = stream;
-
-    /// <summary>Whether the handle is still open.</summary>
-    public bool IsHeld => _stream.SafeFileHandle is { IsClosed: false, IsInvalid: false };
 
     /// <inheritdoc />
     public void Dispose() => _stream.Dispose();

@@ -64,7 +64,6 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
     private int _inFlight;
     private bool _closing;
     private Task? _close;
-    private int _closes;
     private int _disposed;
 
     /// <summary>
@@ -117,12 +116,6 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
     }
 
     public TimeSpan Period { get; }
-
-    /// <summary>
-    /// How many idle closes have completed on this session. It is the only way to tell a browser
-    /// that was closed from one that never started.
-    /// </summary>
-    public int Closes => Volatile.Read(ref _closes);
 
     /// <summary>
     /// When the idle close fires if no call comes first, or <c>null</c> while a call or a close
@@ -343,14 +336,13 @@ internal sealed class BrowserIdleTimer : IAsyncDisposable
                 }
             }
 
-            // Null: only the node child was left, so nothing was closed and nothing is counted.
+            // Null: only the node child was left, so nothing was closed.
             if (await _closeBrowser().ConfigureAwait(false) is not { } result)
             {
                 IdleLog.NothingToClose(_logger, _session, Period);
                 return;
             }
 
-            _ = Interlocked.Increment(ref _closes);
             IdleLog.BrowserClosed(_logger, _session, Period, result.ProcessesBefore, result.ProcessesAfter);
         }
 #pragma warning disable CA1031 // // A failed close is logged; the teardown that follows ends the job either way.

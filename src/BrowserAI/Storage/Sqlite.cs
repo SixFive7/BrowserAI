@@ -86,15 +86,6 @@ internal static partial class Sqlite
     /// <summary><c>SQLITE_LIMIT_LENGTH</c>, the longest value or row, in bytes, for <see cref="Limit"/>.</summary>
     public const int LimitLength = 0;
 
-    /// <summary><c>SQLITE_INTEGER</c>, a column type.</summary>
-    public const int TypeInteger = 1;
-
-    /// <summary><c>SQLITE_TEXT</c>, a column type.</summary>
-    public const int TypeText = 3;
-
-    /// <summary><c>SQLITE_BLOB</c>, a column type.</summary>
-    public const int TypeBlob = 4;
-
     /// <summary><c>SQLITE_NULL</c>, a column type.</summary>
     public const int TypeNull = 5;
 

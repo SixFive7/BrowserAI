@@ -1616,7 +1616,7 @@ internal sealed class SessionLockTests
             await transient.DisposeAsync();
 
             using var held = await take.WaitAsync(TestDefaults.InProcessHang);
-            await Assert.That(held.IsHeld).IsTrue();
+            await Assert.That(LockFile.Probe(path.LockFile).State).IsEqualTo(Storage.LockFileState.Held);
         }
         finally
         {
