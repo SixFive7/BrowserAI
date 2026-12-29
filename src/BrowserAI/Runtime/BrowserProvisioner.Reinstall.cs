@@ -257,12 +257,13 @@ internal sealed partial class BrowserProvisioner
         {
             ProvisioningLog.Reinstalling(_logger, ProvisionedBrowsers.Shared, directory);
 
-            if (!await FileSystemThread.RunAsync(() => TreeDelete.RemoveMarkedHere(directory, BrowsersManifest.InstallationCompleteMarker, failures)).ConfigureAwait(false))
+            touched |= await FileSystemThread.RunAsync(() => TreeDelete.RemoveMarkedHere(directory, BrowsersManifest.InstallationCompleteMarker, failures)).ConfigureAwait(false);
+
+            // Nothing is downloaded after a failure, so what comes after this one has to stay usable.
+            if (failures.Count is not 0)
             {
                 break;
             }
-
-            touched = true;
         }
 
         if (failures.Count is not 0)

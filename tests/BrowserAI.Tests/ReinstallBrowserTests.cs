@@ -332,6 +332,38 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
+    /// A shared component of which a file will not go ends the reinstall there: nothing is downloaded after that, so the
+    /// component behind it stays, which a Firefox needs to start.
+    /// </summary>
+    [Test]
+    public async Task AReinstallOfTheSharedComponentsStopsAtTheFirstOneThatDoesNotGoWhole()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var shared = await SharedDirectoriesInAsync(sessions);
+        var held = Path.Combine(shared[0], "held-open.bin");
+        var program = Path.Combine(shared[1], "the-program.exe");
+
+        await File.WriteAllTextAsync(program, "not really a program");
+
+        await using (var _ = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = ProvisionedBrowsers.Shared });
+            var text = TextOf(answer);
+
+            await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+            await Assert.That(text).Contains(held);
+        }
+
+        await Assert.That(File.Exists(Path.Combine(shared[0], BrowsersManifest.InstallationCompleteMarker))).IsFalse();
+        await Assert.That(File.Exists(program)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(shared[1], BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>
     /// A program that runs out of a tree while no session is open is named with its path, and nothing is
     /// deleted or ended. For the shared programs that goes for every one of their folders.
     /// </summary>
