@@ -105,7 +105,7 @@ A tool list at `2026-07-28` carries `ttlMs`. Claude Code neither keeps nor drops
 That is for a server in the user's own settings, which is how BrowserAI is registered. A server that is slower is left out of the first request. The model is told that it is still connecting, and a tool search waits for it. A server named with `--mcp-config` gets up to 30 seconds.
 
 - **Holds for:** Claude Code 2.1.358
-- **Relied on by:** `ClientLimits.ClaudeCodeFirstTurnWait`, `ClientLimits.ClaudeCodeStartup`, `RelayConstants.FirstListBound`
+- **Relied on by:** `ClientLimits.ClaudeCodeStartup`, `RelayConstants.FirstListBound`
 - **Check again:** let the stand-in server answer its opening after 1, 3, 10 and 35 seconds, registered in both ways, and read when the first request leaves and what it names.
 
 ### It gives a call up after 30 minutes without an answer or progress
@@ -200,7 +200,7 @@ One that does not answer is started a second time, and fails 60 seconds after th
 A slower server is left out of that request, and its tools come with the next one. The setting `mcp_optional_startup_grace_ms` changes this for all servers of the person at once, so BrowserAI does not write it.
 
 - **Holds for:** Codex 0.180.0-alpha.5.1
-- **Relied on by:** `ClientLimits.CodexFirstTurnGrace`
+- **Relied on by:** the relay, which answers the opening and the tool list by itself, before it has found a background
 - **Check again:** let the stand-in server answer after 0.5 and after 3 seconds and read the first request to the model.
 
 ### It gives a call up after 300 seconds

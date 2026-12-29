@@ -103,7 +103,7 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | **`src/BrowserAI.App`** | A library linked into the program: a person's start, and the page in `Page` |
 | **`tests/BrowserAI.Tests`** | The suite. `Harness` holds its stand-ins for an app, a browser server and an installer |
 | **`tests/BrowserAI.TestProbe`** | A small program that some tests start as another process |
-| `build` | The scripts for the payload, the test runs and a release |
+| `build` | The scripts for the payload, the test runs and a release, and what every build of the program takes in: `Version.targets`, `Sqlite.targets`, `UpstreamSnapshots.targets` |
 | `payload` | Node, `@playwright/mcp` and RegisterAI as they ship. Built, and not in Git |
 | `upstream-snapshots` | What the Playwright that ships with this build says of itself: its tools, its options and its browser versions |
 | `third-party/sqlite` | SQLite's source, compiled into the program by `build/Sqlite.targets` |

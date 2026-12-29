@@ -40,7 +40,7 @@ On the tag `v2.1.0` the version is `2.1.0`. Five commits later it is `2.1.1-alph
 MinVer's target exists only after a restore, so asking for the version alone needs `-restore`. Without it MSBuild says `MSB4057`, that the target `MinVer` does not exist.
 
 - **Holds for:** MinVer 8.0.0, .NET SDK 11.0.101
-- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `src/BrowserAI/BrowserAI.csproj`, `build/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
+- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `build/Version.targets`, `build/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
 - **Check again:** in a scratch repository, run `dotnet msbuild <project> -restore -t:MinVer -getProperty:MinVerVersion` on a tag, a few commits past it, and without a tag.
 
 ### `TreatWarningsAsErrors` is what makes a warning of the native compiler stop a publish
