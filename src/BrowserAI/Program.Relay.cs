@@ -31,7 +31,7 @@ internal static partial class Program
             : BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
 
         // Asked again for every sentence, because the relay lives as long as its app and each day has a log of its own.
-        string logAt(DateTimeOffset moment) => RollingFileWriter.LastFileOf(paths.LogDirectory, moment);
+        string logAt(DateTimeOffset moment) => RollingFileWriter.LogOf(paths.LogDirectory, moment);
 
         using var finder = new BackgroundFinder(
             new BackgroundFinderSettings

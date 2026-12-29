@@ -68,6 +68,13 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     private SafeFileHandle? _lockHandle;
     private string _currentDay = string.Empty;
     private int _currentIndex;
+
+    /// <summary>
+    /// The first file for records of every level that could not be opened, while the one in use is for warnings and
+    /// errors only.
+    /// </summary>
+    private int? _heldIndex;
+
     private bool _saidThatTheDayIsFull;
     private bool _disabled;
 
@@ -80,10 +87,8 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         _directory = directory;
         _maxBytesPerFile = maxBytesPerFile;
 
-        // Before anything touches the folder: a share that does not answer costs 21 seconds for one call,
-        // and this runs while BrowserAI starts. It reads the characters and what the drive letter names, and
-        // opens nothing.
-        if (VolumeIdentity.IsUncOrDeviceSpelling(directory) || (volumeOf ?? VolumeIdentity.Of)(directory).Kind is VolumeKind.Network)
+        // Before anything touches the folder, because this runs while BrowserAI starts.
+        if (IsOnANetwork(directory, volumeOf))
         {
             RefusedNetworkDirectory = true;
             _disabled = true;
@@ -103,32 +108,40 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     public string? CurrentFile { get; private set; }
 
     /// <summary>
-    /// Where a person finds what was logged at a moment: the last file of that day, or the folder when it has none
-    /// (any more).
+    /// Whether a folder is on another computer, also when its drive letter only leads there through another letter.
     /// </summary>
     /// <remarks>
-    /// The day counts, because a process can live for weeks and every day has files of its own. A file is only removed
-    /// at the end of <see cref="RetentionDays"/>, so the files of one day have no gaps.
+    /// Asked before every file call on the folder, because one costs 21 seconds on a share that does not answer.
+    /// This reads the characters and what the letters stand for, and opens nothing.
+    /// </remarks>
+    private static bool IsOnANetwork(string directory, Func<string, VolumeReading>? volumeOf) =>
+        VolumeIdentity.IsUncOrDeviceSpelling(directory) || (volumeOf ?? VolumeIdentity.Through)(directory).Kind is VolumeKind.Network;
+
+    /// <summary>
+    /// Where a person finds what was logged around a moment: the file of that day, a pattern for all of them when
+    /// the day has more than one, or the folder when it has none (any more).
+    /// </summary>
+    /// <remarks>
+    /// The day counts, because a process can live for weeks and every day has files of its own. No file is picked
+    /// out of a day. What a crashed process wrote last can stand before the last file, because whoever starts after
+    /// it writes too. And the moment does not find it either: it can be the one at which the crash was found.
     /// </remarks>
     /// <param name="directory">Where the log files live.</param>
     /// <param name="moment">The moment.</param>
-    public static string LastFileOf(string directory, DateTimeOffset moment)
+    /// <param name="volumeOf">What a drive letter names. Only a test gives another reading.</param>
+    public static string LogOf(string directory, DateTimeOffset moment, Func<string, VolumeReading>? volumeOf = null)
     {
-        // For the reason given in the constructor.
-        if (VolumeIdentity.IsUncOrDeviceSpelling(directory))
+        if (IsOnANetwork(directory, volumeOf))
         {
             return directory;
         }
 
         var day = DayOf(moment.UtcDateTime);
-        var last = directory;
+        var first = FileNamed(directory, day, 0);
 
-        for (var index = 0; FileNamed(directory, day, index) is var file && File.Exists(file); index++)
-        {
-            last = file;
-        }
-
-        return last;
+        return !File.Exists(first) ? directory
+            : File.Exists(FileNamed(directory, day, 1)) ? Path.Combine(directory, $"{FilePrefix}{day}-*{FileSuffix}")
+            : first;
     }
 
     /// <summary>
@@ -159,8 +172,9 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
                 {
                     _ = TryWrite(record, FilesForWarnings);
                 }
-                else if (!TryWrite(record, FilesForEverything) && !_saidThatTheDayIsFull)
+                else if (!TryWrite(record, FilesForEverything) && _currentIndex >= FilesForEverything && !_saidThatTheDayIsFull)
                 {
+                    // Not when one of those files could not be opened: the next record tries it again.
                     _saidThatTheDayIsFull = true;
                     _ = TryWrite(FileLoggerProvider.RecordOf(LogLevel.Warning, "BrowserAI.Log", DayIsFull), FilesForWarnings);
                 }
@@ -221,8 +235,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// </summary>
     /// <remarks>
     /// The length is read and the time is taken inside the lock, so the limit is exact and the records
-    /// stand in the order of their times. A record that is larger than the limit on its own goes into
-    /// an empty file, or it would never be written.
+    /// stand in the order of their times.
     /// </remarks>
     private bool TryAppend(SafeFileHandle handle, SafeFileHandle lockHandle, string record)
     {
@@ -234,11 +247,9 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         }
 
         var length = RandomAccess.GetLength(handle);
+        var bytes = LineOf(record);
 
-        // LF and not CRLF, like every other file BrowserAI writes.
-        var bytes = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(DateTime.UtcNow) + record + "\n");
-
-        if (length > 0 && length + bytes.Length > _maxBytesPerFile)
+        if (length + bytes.Length > _maxBytesPerFile)
         {
             return false;
         }
@@ -247,6 +258,39 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         RandomAccess.Write(handle, bytes, length);
 #pragma warning restore RS0030
         return true;
+    }
+
+    /// <summary>
+    /// What is written for one record: the time, the record and a line end. A line that is longer than a whole file
+    /// is cut to what an empty one holds, and says so.
+    /// </summary>
+    /// <remarks>
+    /// An AI decides how long the reason of a call is, and that reason is in the log. Without the cut one line would
+    /// take a file past its size, and a day past what <see cref="FilesForWarnings"/> files hold.
+    /// </remarks>
+    private byte[] LineOf(string record)
+    {
+        // LF and not CRLF, like every other file BrowserAI writes.
+        var line = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(DateTime.UtcNow) + record + "\n");
+
+        if (line.Length <= _maxBytesPerFile)
+        {
+            return line;
+        }
+
+        var end = Encoding.UTF8.GetBytes(string.Create(
+            CultureInfo.InvariantCulture,
+            $" [The rest of this line is left out. It had {line.Length} bytes, and a file of the log takes {_maxBytesPerFile}.]\n"));
+
+        var kept = (int)_maxBytesPerFile - end.Length;
+
+        // A byte that starts with the bits 10 belongs to the character before it, and no character is cut in two.
+        while ((line[kept] & 0xC0) is 0x80)
+        {
+            kept--;
+        }
+
+        return [.. line.AsSpan(0, kept), .. end];
     }
 
     /// <summary>The day in a file's name, in UTC.</summary>
@@ -265,16 +309,27 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             Close();
             _currentDay = today;
             _currentIndex = 0;
+            _heldIndex = null;
             _saidThatTheDayIsFull = false;
         }
     }
 
     /// <summary>
-    /// The file that takes the next record, opened when none is open, or <see langword="null"/> when the first
-    /// <paramref name="files"/> of today are full.
+    /// The file that takes the next record, opened when none is open, or <see langword="null"/> when none of the
+    /// first <paramref name="files"/> of today does. They are full when <see cref="_currentIndex"/> is then past them,
+    /// and otherwise one of them could not be opened.
     /// </summary>
     private SafeFileHandle? EnsureOpen(int files)
     {
+        // Back to the file that a warning went past. Only for a record that has no place behind it: a warning would
+        // go round without end once every file is full.
+        if (files is FilesForEverything && _currentIndex >= files && _heldIndex is { } held)
+        {
+            Close();
+            _currentIndex = held;
+            _heldIndex = null;
+        }
+
         if (_currentIndex >= files)
         {
             return null;
@@ -291,6 +346,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
         // Skips files that are full already. TryAppend decides for certain, under the lock.
         var refused = 0;
+        int? firstRefused = null;
 
         for (var index = _currentIndex; index < files; index++)
         {
@@ -313,7 +369,13 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             {
                 // Another program has it open for itself alone, or it may only be read. The next number will do.
                 Close();
+                firstRefused ??= index;
                 continue;
+            }
+
+            if (index >= FilesForEverything && firstRefused < FilesForEverything)
+            {
+                _heldIndex = firstRefused;
             }
 
             CurrentFile = candidate;

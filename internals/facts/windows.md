@@ -89,7 +89,7 @@ It drops a dot or a space at the end of a name, turns `NUL` into the device `\\.
 ### A file call on a share that does not answer takes about 21 seconds
 A mapped drive letter is such a share, and looks like a local path. `GetDriveTypeW` knows a mapped letter in a millisecond, but takes the 21 seconds itself for a `subst` letter that points at one. `QueryDosDeviceW` never touches the network. So BrowserAI asks that first and follows each `subst` by hand.
 - **Holds for:** build 26300.10253, .NET 11.0.1
-- **Relied on by:** `VolumeIdentity.Of`, `VolumeIdentity.Through`, `StraySweep.IsRootedLocalDriveLetterPath`
+- **Relied on by:** `VolumeIdentity.Of`, `VolumeIdentity.Through`, `StraySweep.IsRootedLocalDriveLetterPath`, `RollingFileWriter`
 - **Check again:** map a letter to an address that does not answer, `subst` another onto it, and time the first `File.Exists`, `GetDriveTypeW` and `QueryDosDeviceW` on each. `StraySweepTests.ATitleOnALetterSubstitutedOntoAMappedDriveIsRefusedToo` holds BrowserAI's side.
 
 ### Windows and a process spell the same path differently

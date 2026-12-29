@@ -490,6 +490,40 @@ internal sealed partial class ProcessLogTests
         await Assert.That(Directory.Exists(mapped)).IsFalse();
     }
 
+    /// <summary>
+    /// A drive letter can stand for a folder on another letter, and that one for a share. The log is refused there
+    /// too, and a sentence that names the log does not look for its files.
+    /// </summary>
+    /// <remarks>
+    /// The letters are real and the share is not. Only the answer about the letters is asked for, because a file
+    /// call would wait for that share.
+    /// </remarks>
+    [Test]
+    public async Task ALogOnALetterThatLeadsToAShareIsRefusedToo()
+    {
+        using var mapped = DosDeviceAlias.MappedTo(DosDeviceAlias.UnreachableShare);
+        using var substituted = DosDeviceAlias.Substituting(mapped.PathTo("folder"));
+
+        foreach (var letter in new[] { mapped, substituted })
+        {
+            using var writer = new RollingFileWriter(letter.PathTo("logs"));
+
+            await Assert.That(writer.RefusedNetworkDirectory).IsTrue().Because($"{letter.Letter} leads to a share");
+        }
+
+        // The folder stands on a local drive and holds the file, so an answer without the file shows that nobody
+        // looked for it.
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-letter");
+
+        var moment = DateTimeOffset.UtcNow;
+        var file = Path.Combine(scratch.Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"browserai-{moment:yyyyMMdd}-000.log"));
+
+        await File.WriteAllTextAsync(file, "a record");
+
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, moment)).IsEqualTo(file);
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, moment, static _ => new VolumeReading(VolumeKind.Network, null))).IsEqualTo(scratch.Path);
+    }
+
     [Test]
     public async Task EveryConsoleProviderInTheStackIsPinnedToStderrAndIsNeverTheOnlyOne()
     {
@@ -897,6 +931,129 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
+    /// A line that is longer than a file may be is cut, with a word about it at its end. A file and a day then
+    /// keep their limits whatever is written: an AI decides how long the text of a call is.
+    /// </summary>
+    [Test]
+    public async Task ALineLongerThanAFileIsCutAndTheDayKeepsItsLimit()
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-long");
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            writer.Write(LogLevel.Information, "a short line");
+
+            // The euro sign takes three bytes, so of three lines that start one byte apart two would be cut inside one.
+            for (var start = 0; start < 3; start++)
+            {
+                writer.Write(LogLevel.Information, new string('x', start) + new string('\u20AC', FileBytes));
+            }
+
+            for (var i = 0; i < RollingFileWriter.FilesForWarnings; i++)
+            {
+                writer.Write(LogLevel.Information, new string('i', FileBytes * 3));
+            }
+
+            for (var i = 0; i < RollingFileWriter.FilesForWarnings; i++)
+            {
+                writer.Write(LogLevel.Warning, new string('w', FileBytes * 3));
+            }
+        }
+
+        var strict = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var files = Directory.EnumerateFiles(scratch.Path).Order(StringComparer.Ordinal).ToList();
+        var cut = 0;
+
+        foreach (var file in files)
+        {
+            var bytes = await File.ReadAllBytesAsync(file);
+
+            await Assert.That(bytes.Length).IsLessThanOrEqualTo(FileBytes);
+
+            var text = strict.GetString(bytes);
+
+            await Assert.That(text).EndsWith("\n");
+            cut += CountOf(text, "The rest of this line is left out");
+        }
+
+        await Assert.That(files.Count).IsEqualTo(RollingFileWriter.FilesForWarnings);
+
+        // Every line but the short one, and the one that says that the day is full.
+        await Assert.That(cut).IsEqualTo(RollingFileWriter.FilesForWarnings - 2);
+
+        // A line that just fits is whole, and one byte more is one too many.
+        await Assert.That(await LongestWrittenAsync(Path.Combine(scratch.Path, "fits"), FileBytes, tooMany: 0)).EndsWith("xx\n");
+        await Assert.That(await LongestWrittenAsync(Path.Combine(scratch.Path, "too-long"), FileBytes, tooMany: 1)).Contains("The rest of this line is left out");
+    }
+
+    /// <summary>What the log holds after one line that fills a file to its last byte, or goes past it by some.</summary>
+    private static async Task<string> LongestWrittenAsync(string directory, int fileBytes, int tooMany)
+    {
+        // The time before a record is as long for every record.
+        var before = FileLoggerProvider.WriteStamp(DateTime.UtcNow).Length + 1;
+
+        using (var writer = new RollingFileWriter(directory, fileBytes))
+        {
+            writer.Write(LogLevel.Information, new string('x', fileBytes - before + tooMany));
+        }
+
+        var text = await File.ReadAllTextAsync(Directory.EnumerateFiles(directory).Single());
+
+        await Assert.That(text.Length).IsLessThanOrEqualTo(fileBytes);
+        return text;
+    }
+
+    /// <summary>
+    /// The last file for ordinary lines can be the one that another program holds for a moment. The day is not
+    /// full then: the next ordinary line tries that file again, also after a warning went into a file behind it.
+    /// </summary>
+    /// <param name="warned">Whether a warning is written while the file is held.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheLastFileForOrdinaryLinesIsTriedAgainAfterItWasHeld(bool warned)
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-last");
+
+        for (var index = 0; index < RollingFileWriter.FilesForEverything - 1; index++)
+        {
+            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+        }
+
+        var last = TodaysFile(scratch.Path, RollingFileWriter.FilesForEverything - 1);
+        var behind = TodaysFile(scratch.Path, RollingFileWriter.FilesForEverything);
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            using (new FileStream(last, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                writer.Write(LogLevel.Information, "ordinary while it is held");
+
+                if (warned)
+                {
+                    writer.Write(LogLevel.Warning, "a warning meanwhile");
+                    writer.Write(LogLevel.Information, "ordinary while it is still held");
+                }
+            }
+
+            writer.Write(LogLevel.Information, "ordinary once it is free");
+            writer.Write(LogLevel.Warning, "a warning after that");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(last)).Contains("ordinary once it is free").And.Contains("a warning after that").And.DoesNotContain("held");
+        await Assert.That(File.Exists(behind)).IsEqualTo(warned);
+
+        if (warned)
+        {
+            await Assert.That(await File.ReadAllTextAsync(behind)).Contains("a warning meanwhile").And.DoesNotContain("ordinary").And.DoesNotContain(RollingFileWriter.DayIsFull);
+        }
+    }
+
+    /// <summary>
     /// A record goes into the next file when today's is open in a program that shares it with nobody, and
     /// once that program is gone, a new process uses the first file again.
     /// </summary>
@@ -995,11 +1152,12 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
-    /// A sentence that sends a person to the log names the file of the moment it is about: the last one of that day,
-    /// whatever later days have, and the folder for a day that has none.
+    /// A sentence that sends a person to the log names every file of the day it is about, whatever later days have,
+    /// and the folder for a day that has none. What a process wrote last can stand before the last file: whoever
+    /// starts after a crash writes too, and that line can begin the next file.
     /// </summary>
     [Test]
-    public async Task TheLogOfAMomentIsTheLastFileOfItsDay()
+    public async Task TheLogOfAMomentIsEveryFileOfItsDay()
     {
         using var scratch = await ScratchDirectory.CreateAsync("processlog-of-a-moment");
 
@@ -1010,25 +1168,41 @@ internal sealed partial class ProcessLogTests
 
         var lastSecond = new DateTimeOffset(2026, 12, 28, 23, 59, 59, TimeSpan.Zero);
 
-        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond)).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261228-000.log"));
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond)).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261228-000.log"));
 
         // A second later, told in a time zone where it is still the day before: the files go by UTC.
-        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond.AddSeconds(1).ToOffset(TimeSpan.FromHours(-8))))
-            .IsEqualTo(Path.Combine(scratch.Path, "browserai-20261229-001.log"));
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddSeconds(1).ToOffset(TimeSpan.FromHours(-8))))
+            .IsEqualTo(Path.Combine(scratch.Path, "browserai-20261229-*.log"));
 
-        await Assert.That(RollingFileWriter.LastFileOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(scratch.Path);
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(scratch.Path);
 
         // The names are the writer's own. Read on both sides of the write, for one that meets midnight.
+        const int FileBytes = 4096;
+
         var directory = Path.Combine(scratch.Path, "written");
-        using var writer = new RollingFileWriter(directory);
+        using var crashing = new RollingFileWriter(directory, FileBytes);
 
         var before = DateTimeOffset.UtcNow;
-        writer.Write(LogLevel.Information, "a record");
+        crashing.Write(LogLevel.Critical, "the last line of a process that crashed");
         var after = DateTimeOffset.UtcNow;
 
-        string[] named = [RollingFileWriter.LastFileOf(directory, before), RollingFileWriter.LastFileOf(directory, after)];
+        string[] named = [RollingFileWriter.LogOf(directory, before), RollingFileWriter.LogOf(directory, after)];
 
-        await Assert.That(named).Contains(writer.CurrentFile!);
+        await Assert.That(named).Contains(crashing.CurrentFile!);
+
+        // Another process starts and its first line needs a file of its own.
+        using var next = new RollingFileWriter(directory, FileBytes);
+
+        next.Write(LogLevel.Information, new string('x', FileBytes / 2));
+        next.Write(LogLevel.Information, new string('x', FileBytes / 2));
+
+        await Assert.That(next.CurrentFile).IsNotEqualTo(crashing.CurrentFile);
+
+        var found = new[] { before, after }
+            .Select(moment => Path.GetFileName(RollingFileWriter.LogOf(directory, moment)))
+            .SelectMany(pattern => Directory.EnumerateFiles(directory, pattern));
+
+        await Assert.That(found).Contains(crashing.CurrentFile!).And.Contains(next.CurrentFile!);
     }
 
     /// <summary>Nothing can delete the shared log while a writer holds it open.</summary>

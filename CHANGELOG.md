@@ -223,7 +223,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A very long text in a refused call no longer fills BrowserAI's log.**
   One such call could write a line of millions of characters. The log now has the first 2,000
-  characters of such a text.
+  characters of such a text. No other line is longer than one of the log's files, which is 8 MB: the
+  rest is left out, and the line says so.
 
 - 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
@@ -321,7 +322,7 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a
   conversation that was open past midnight named the log file of the day it began. The same goes for the
-  sentence that BrowserAI does not answer any more.
+  sentence that BrowserAI does not answer any more. On a day with more than one log file it names them all.
 
 - 🐛 **A clock that is set back no longer keeps an update waiting.**
   A conversation counted as busy until the clock had caught up with its last call.

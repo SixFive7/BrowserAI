@@ -243,7 +243,7 @@ These stay in the type that uses them.
 | `RollingFileWriter.FilesForEverything` | `12` | How many files of the log a day fills with lines of every level: 96 MiB | **Chosen** | Look at the sizes in the `logs` folder. A day with many agents and the tests of BrowserAI beside them wrote 13 MB. |
 | `RollingFileWriter.FilesForWarnings` | `16` | How many files a day takes in all, the last four for warnings and errors: 128 MiB | **Chosen** | Follows the row above. |
 | `RollingFileWriter.FilesTried` | `3` | How many files in a row that cannot be opened one line of the log tries | **Chosen** | Never measured. One file is held at a time, by an editor or a backup. |
-| `RollingFileWriter.MaxBytesPerFile` | `8 MiB` | At what size the log starts a new file | **Chosen** | Never measured. Small enough to open in an editor. |
+| `RollingFileWriter.MaxBytesPerFile` | `8 MiB` | At what size the log starts a new file, and the longest line it takes | **Chosen** | Never measured. Small enough to open in an editor. |
 | `LockScopes.PerDirectoryHashLength` | `32` | How many characters of the hash of a folder's path name its lock | **Chosen** | 128 bits. Two folders with the same one would only wait for each other. |
 | `BackgroundServer.FirstFrameLimit` | `64 KiB` | The longest first message that the background takes | **Chosen** | Never measured. A greeting has a few hundred bytes. |
 | `MessageWindows.RestartBudget` | `5` | How often the walk over all windows starts again when a window disappears under it | **Chosen** | Never measured. It has to end on a machine where windows come and go all the time. |
