@@ -57,7 +57,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         BrowserAI.Updates.IInstallHealth? installHealth = null,
         Func<string, ProvisioningStatus>? provisioningProbe = null,
         TimeSpan? heldRecordPatience = null,
-        Func<HostRegion>? hostRegion = null)
+        Func<HostRegion>? hostRegion = null,
+        string? programFolder = null)
     {
         Root = root;
         Clock = clock;
@@ -147,6 +148,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         if (hostRegion is not null)
         {
             Environment = Environment with { HostRegion = hostRegion };
+        }
+
+        if (programFolder is not null)
+        {
+            Environment = Environment with { InstallRoots = [Path.Combine(root, programFolder)] };
         }
 
         if (realSessionChildren)
@@ -348,6 +354,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <param name="provisioningProbe">What a live session's browser call is told about the install, or <see langword="null"/> for the rig's provisioner.</param>
     /// <param name="heldRecordPatience">How long a destroy keeps trying to delete a record that is open, or <see langword="null"/> for the product's own.</param>
     /// <param name="hostRegion">The machine's locale and time zone, or <see langword="null"/> for this machine's.</param>
+    /// <param name="programFolder">The folder under the rig's root that stands for BrowserAI's own program folder, or <see langword="null"/> for this machine's.</param>
     /// <returns>The environment.</returns>
     public static async Task<RigSessionEnvironment> CreateAsync(
         Action<FakePlaywrightChild>? configure = null,
@@ -363,8 +370,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         BrowserAI.Updates.IInstallHealth? installHealth = null,
         Func<string, ProvisioningStatus>? provisioningProbe = null,
         TimeSpan? heldRecordPatience = null,
-        Func<HostRegion>? hostRegion = null) =>
-        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience, hostRegion)
+        Func<HostRegion>? hostRegion = null,
+        string? programFolder = null) =>
+        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience, hostRegion, programFolder)
         {
             OpensDefaultSession = opensDefaultSession,
         });

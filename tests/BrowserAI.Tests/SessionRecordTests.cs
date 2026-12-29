@@ -146,6 +146,62 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// A clock can be set back between an opening and its close. What came last is what the record says last, or a
+    /// session that was closed well would be told as one whose BrowserAI had ended, and a finished takeover as a
+    /// destroy that is still open.
+    /// </summary>
+    [Test]
+    public async Task WhatCameLastIsReadFromTheOrderOfTheRecordAndNotFromTheClock()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-clock-set-back");
+        var path = NewSession(scratch, "clock");
+
+        await (await SessionLock.TryAcquireAsync(path, Request("a session over which the clock was set back"), NullLogger.Instance)).Acquired!.DisposeAsync();
+
+        var noon = new DateTimeOffset(2030, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var holder = (await SessionLock.ReadRecordAsync(path))!.Holder!;
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon), string.Empty));
+            await store.AppendAsync(new StoredStatement(RecordFields.Closed, SessionRecordReader.Stamp(noon.AddMinutes(-55)), new RecordedClose(SessionCloseCause.Caller).Write()));
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
+
+        // An opening after that close, still with an earlier time than the first opening, has no close.
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon.AddMinutes(-50)), string.Empty));
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Unrecorded);
+
+        // The same for a destroy: its holder's until somebody takes the session after it, and open until
+        // somebody opens the session.
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.DestroyBegun, SessionRecordReader.Stamp(noon.AddMinutes(-60)), "it may go"));
+        }
+
+        var destroying = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(destroying.ItsHolderBeganADestroy).IsTrue();
+        await Assert.That(destroying.DestroyLeftUnfinished).IsNotNull();
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Holder, SessionRecordReader.Stamp(noon.AddMinutes(-70)), SessionRecordReader.WriteHolder(holder)));
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon.AddMinutes(-70)), string.Empty));
+        }
+
+        var opened = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(opened.ItsHolderBeganADestroy).IsFalse();
+        await Assert.That(opened.DestroyLeftUnfinished).IsNull();
+    }
+
+    /// <summary>
     /// A call that worked has given its answer to the caller, and a copy here would make the record a transcript of
     /// every page. What a failed call said cannot be found again.
     /// </summary>

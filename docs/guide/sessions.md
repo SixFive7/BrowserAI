@@ -69,15 +69,19 @@ You can also delete the folder yourself in Explorer, once no browser is open in 
 
 **Give a session a new or an empty folder.** A folder that already holds files becomes part of the session, and is deleted with it. An agent that names such a folder is stopped once and told how many files are there.
 
+**Keep sessions side by side, not one inside another.** An agent that makes one inside another session's folder is stopped once and told where the other lies. A session in which others lie is not destroyed until those are gone or moved out.
+
 ## Move it, but do not copy it
 
 You can move a session's folder while no browser is open in it. Then tell the agent the new place: it resumes the session there, and BrowserAI corrects its record.
 
 A copy holds the same logins a second time, in a folder nobody keeps an eye on. BrowserAI has no copy tool for that reason. When an agent opens a copy, the answer says that it is one.
 
+**Be careful with a session folder that you got from somebody else.** Its browser can have an add-on or a proxy that reads what you type, and its log can hold text that is written to mislead an agent. The first time an agent opens such a folder, BrowserAI stops it once and says so, unless the folder names itself as its own place. Let it go on only when you trust whoever made it.
+
 ## What a session cannot be
 
-- **A folder on a network drive.** [Limits](../reference/limits.md#folders-it-refuses) says which folders are refused.
+- **A folder on a network drive, or in BrowserAI's own program folder.** [Limits](../reference/limits.md#folders-it-refuses) says which folders are refused.
 - **Two browsers.** A session is made with Chromium or with Firefox and keeps that one. Everything else, such as the window, the size and the language, can change each time it is opened.
 - **Your own Chrome profile.** BrowserAI does not use the logins in it. An agent that names the folder of a real browser is stopped once, as with every folder that holds files, and not a second time. BrowserAI then makes a profile of its own inside, and destroying the session deletes the whole folder, with your own browser's data. Do not ask for it.
 

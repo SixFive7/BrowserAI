@@ -140,8 +140,9 @@ internal sealed class SessionLock : IAsyncDisposable
     /// </remarks>
     /// <param name="location">The session directory.</param>
     /// <param name="logger">Where the take is recorded.</param>
+    /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the session the caller means, as in <see cref="SessionLockRequest.Origin"/>. Empty for a record in which nothing was recorded.</param>
     /// <returns>The outcome, the lock when there is one, and a sentence for the caller.</returns>
-    public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger)
+    public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger, string? origin = null)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(logger);
@@ -154,7 +155,7 @@ internal sealed class SessionLock : IAsyncDisposable
         return await InsideTheGateAsync(
             location,
             logger,
-            (gate, gateWasAbandoned) => TakeAsItStandsAsync(location, logger, gate, gateWasAbandoned)).ConfigureAwait(false);
+            (gate, gateWasAbandoned) => TakeAsItStandsAsync(location, logger, origin, gate, gateWasAbandoned)).ConfigureAwait(false);
     }
 
     /// <summary>Runs one way of taking a directory inside its gate.</summary>
@@ -432,8 +433,8 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <para>
     /// Windows does not delete a file this process holds open, so the lock file can go only after the release.
     /// Without the gate another BrowserAI could take the directory in between and start a browser in a folder
-    /// that is about to be deleted. When the gate cannot be had, the delete goes on all the same: a session that
-    /// nobody destroys is worse.
+    /// that is about to be deleted. So when the gate cannot be had, nothing is deleted: the directory is let go
+    /// with its record in it, and another destroy can finish it.
     /// </para>
     /// <para>
     /// The order matters. <see cref="_disposed"/> is set first, so later writers are refused. The store closes
@@ -441,16 +442,17 @@ internal sealed class SessionLock : IAsyncDisposable
     /// </para>
     /// </remarks>
     /// <param name="delete">Removes what is left, after the handles are closed and before the gate is released.</param>
-    /// <returns>The release and the delete.</returns>
+    /// <param name="patience">How long to wait for the gate. Only a test gives another time.</param>
+    /// <returns>Whether <paramref name="delete"/> was run. The directory is let go either way.</returns>
     /// <exception cref="ObjectDisposedException">This lock has already been released.</exception>
-    public async Task ReleaseAndDeleteAsync(Func<Task> delete)
+    public async Task<bool> ReleaseAndDeleteAsync(Func<Task> delete, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(delete);
 
         // DisposeAsync sets the same field, so whichever comes first does the release.
         ObjectDisposedException.ThrowIf(Interlocked.CompareExchange(ref _disposed, Releasing, 0) is not 0, this);
 
-        var held = await _gate.HoldAsync(LockScopes.PerDirectoryGate).ConfigureAwait(false);
+        var held = await _gate.HoldAsync(patience ?? LockScopes.PerDirectoryGate).ConfigureAwait(false);
 
         try
         {
@@ -467,7 +469,14 @@ internal sealed class SessionLock : IAsyncDisposable
             await closing.ConfigureAwait(false);
             _hold.Dispose();
 
+            if (!held.Held)
+            {
+                return false;
+            }
+
             await delete().ConfigureAwait(false);
+
+            return true;
         }
         finally
         {
@@ -608,8 +617,10 @@ internal sealed class SessionLock : IAsyncDisposable
         return $"'{location.LockFile}' is open in a mode the sweep cannot share: a session holds '{location.FullPath}', or another program has the file open";
     }
 
-    /// <summary>Reads a session's record without taking the session, or <see langword="null"/> when there is no store.</summary>
+    /// <summary>Reads a session's record without taking the session, or <see langword="null"/> when there is no store, or one in which nothing was ever recorded.</summary>
     /// <remarks>
+    /// The second is what an <c>init</c> leaves that was cut off while it made the store. Another <c>init</c>
+    /// takes the directory as if nothing were there.
     /// It can leave a <c>-shm</c> file in the directory; <see cref="SessionStore"/> says why. It says nothing about
     /// whether anybody holds the session: that is <see cref="ProbeLiveness"/>.
     /// </remarks>
@@ -633,7 +644,9 @@ internal sealed class SessionLock : IAsyncDisposable
 
         try
         {
-            return await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget).ConfigureAwait(false);
+            var record = await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget).ConfigureAwait(false);
+
+            return record.IsEmpty ? null : record;
         }
         catch (SqliteException refused)
         {
@@ -674,7 +687,8 @@ internal sealed class SessionLock : IAsyncDisposable
         {
             try
             {
-                var store = await SessionStore.OpenForReadingAsync(location.DataFile).ConfigureAwait(false);
+                // Without a wait inside SQLite, which would hold a thread and go on past this caller's time.
+                var store = await SessionStore.OpenForReadingAsync(location.DataFile, busy: TimeSpan.Zero).ConfigureAwait(false);
 
                 await using (store.ConfigureAwait(false))
                 {
@@ -862,6 +876,11 @@ internal sealed class SessionLock : IAsyncDisposable
         }
 
         // Asked under the gate, where no peer can be taking the directory. Nothing has been written yet.
+        if (request.Origin is { } looked && !string.Equals(previous?.Origin, looked, StringComparison.Ordinal))
+        {
+            return NotTheSession(location, previous);
+        }
+
         if (previous is not null && request.RefuseAnExistingRecord)
         {
             return new SessionLockResult(
@@ -986,8 +1005,14 @@ internal sealed class SessionLock : IAsyncDisposable
         }
     }
 
+    /// <summary>The refusal of a directory whose session is not the one the caller looked at before it waited.</summary>
+    /// <param name="location">The session directory.</param>
+    /// <param name="there">The record that is there now, or <see langword="null"/>.</param>
+    private static SessionLockResult NotTheSession(SessionPath location, SessionRecord? there) =>
+        new(SessionLockOutcome.NotTheSession, SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: there is { IsEmpty: false }), holder: there);
+
     /// <summary>The body of <see cref="TryTakeWithoutWritingAsync"/>, inside the gate.</summary>
-    private static async Task<SessionLockResult> TakeAsItStandsAsync(SessionPath location, ILogger logger, MachineMutex gate, bool gateWasAbandoned)
+    private static async Task<SessionLockResult> TakeAsItStandsAsync(SessionPath location, ILogger logger, string? origin, MachineMutex gate, bool gateWasAbandoned)
     {
         if (LockFile.Probe(location.LockFile).State is LockFileState.Held)
         {
@@ -1017,6 +1042,11 @@ internal sealed class SessionLock : IAsyncDisposable
                 SessionLog.UnreadableLockFile(logger, location.FullPath, failure);
 
                 return new SessionLockResult(SessionLockOutcome.Unreadable, $"'{location.FullPath}' could not be taken without writing into it ({failure.Message}).");
+            }
+
+            if (origin is not null && !string.Equals(record.Origin, origin, StringComparison.Ordinal))
+            {
+                return NotTheSession(location, record);
             }
 
             SessionLog.TakenWithoutWriting(logger, location.FullPath);
@@ -1055,7 +1085,12 @@ internal sealed class SessionLock : IAsyncDisposable
 
         add(RecordFields.Directory, location.FullPath, previous?.Directory);
         add(RecordFields.Browser, request.Browser, previous?.Browser);
-        add(RecordFields.Purpose, RecordText.Sanitise(request.Purpose), previous?.Purpose);
+
+        if (request.Purpose is { } purpose)
+        {
+            add(RecordFields.Purpose, RecordText.Sanitise(purpose), previous?.Purpose);
+        }
+
         add(RecordFields.BrowserAiVersion, BuildVersion.Current, previous?.BrowserAiVersion);
 
         statements.Add(new StoredStatement(RecordFields.Holder, at, SessionRecordReader.WriteHolder(holder)));
@@ -1144,21 +1179,32 @@ internal sealed class SessionLock : IAsyncDisposable
             : HeldBy(location, holder, (await RecordForARefusalAsync(location).ConfigureAwait(false))?.Purpose);
     }
 
-    /// <summary>The one refusal that names a live holder, for the probe and for the gated path.</summary>
-    /// <remarks>Something is alive and holds the file, whatever the recorded process says: Windows has just refused the open.</remarks>
-    private static SessionLockResult HeldBy(SessionPath location, LockFileHolder holder, string? purpose) =>
-        new(
-            SessionLockOutcome.Held,
-            SessionErrors.LockHeld(
-                location.FullPath,
-                holder.ProcessId,
-                DateTimeOffset.FromFileTime(holder.ProcessCreatedFileTime),
+    /// <summary>The one refusal that names the holder, for the probe and for the gated path.</summary>
+    /// <remarks>
+    /// Something holds the file: Windows has just refused the open. When the process the file names has ended,
+    /// that is the stray sweep, which holds a session without writing into it while it ends the browser that
+    /// process left.
+    /// </remarks>
+    private static SessionLockResult HeldBy(SessionPath location, LockFileHolder holder, string? purpose)
+    {
+        var since = DateTimeOffset.FromFileTime(holder.ProcessCreatedFileTime);
+        var running = holder.IsAlive();
 
-                // The lock file is written once, so its last write time is when the directory was taken.
-                TakenAt(location),
-                purpose ?? string.Empty),
-            holderRunning: true,
+        return new(
+            SessionLockOutcome.Held,
+            running
+                ? SessionErrors.LockHeld(
+                    location.FullPath,
+                    holder.ProcessId,
+                    since,
+
+                    // The lock file is written once, so its last write time is when the directory was taken.
+                    TakenAt(location),
+                    purpose ?? string.Empty)
+                : SessionErrors.LockHeldAfterItsHolderEnded(location.FullPath, holder.ProcessId, since, purpose ?? string.Empty),
+            holderRunning: running,
             guard: holder);
+    }
 
     /// <summary>When the directory was taken, or now when that cannot be read.</summary>
     private static DateTimeOffset TakenAt(SessionPath location)
@@ -1191,7 +1237,16 @@ internal sealed record SessionLockRequest
     public required string Browser { get; init; }
 
     /// <summary>What the session is for, as the calling model wrote it. It is sanitised before it is stored.</summary>
-    public required string Purpose { get; init; }
+    /// <remarks><see langword="null"/> keeps what the record says when the directory is taken. A purpose read before the wait for the directory would undo a change that somebody made meanwhile.</remarks>
+    public required string? Purpose { get; init; }
+
+    /// <summary>The <see cref="SessionRecord.Origin"/> of the session the caller looked at, or <see langword="null"/> when it means whatever is there.</summary>
+    /// <remarks>
+    /// Taking a directory can wait for minutes, and meanwhile another call can delete the session and make a new
+    /// one there. Every call about a session that exists therefore says which one it means, and a directory that
+    /// holds another by then, or none, is refused before anything is written.
+    /// </remarks>
+    public string? Origin { get; init; }
 
     /// <summary>What to record about the call that took the directory. <see langword="null"/> records nothing, which is for <c>browserai_destroy</c> only.</summary>
     public SessionCall? Entry { get; init; }
@@ -1239,6 +1294,9 @@ internal enum SessionLockOutcome
 
     /// <summary>A record was already there and the request said that is a refusal. Nothing was taken or written.</summary>
     AlreadyASession,
+
+    /// <summary>The session the caller looked at has gone, and another may be there. Nothing was taken or written.</summary>
+    NotTheSession,
 
     /// <summary>The queue at the gate did not clear in time.</summary>
     Busy,

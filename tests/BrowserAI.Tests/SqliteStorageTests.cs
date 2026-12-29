@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Security.AccessControl;
 using System.Text;
+using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 
@@ -239,6 +240,204 @@ internal sealed class SqliteStorageTests
 
         // SQLite refused it, and not a check in this layer that runs before SQLite.
         await Assert.That(failure.Result).IsNotEqualTo(Sqlite.Ok);
+    }
+
+    /// <summary>
+    /// A full volume or a stop can end the making of a store at any step. What is left has to read as a store
+    /// with nothing in it, or the folder can be neither used nor deleted.
+    /// </summary>
+    [Test]
+    [Arguments("an empty file")]
+    [Arguments("a journal and no table")]
+    [Arguments("tables without a version")]
+    public async Task AStoreWhoseMakingWasCutOffReadsAsEmptyAndIsFinishedByTheNextHolder(string cutOff)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-cut-off");
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+
+        await File.WriteAllBytesAsync(path, []);
+
+        if (cutOff is not "an empty file")
+        {
+            using var raw = SqliteDatabase.OpenForWriting(path);
+
+            _ = raw.Query("PRAGMA journal_mode=WAL;");
+
+            if (cutOff is "tables without a version")
+            {
+                raw.Execute("CREATE TABLE IF NOT EXISTS statements (field TEXT NOT NULL, at TEXT NOT NULL, value TEXT NOT NULL);");
+            }
+        }
+
+        await using (var reader = await SessionStore.OpenForReadingAsync(path))
+        {
+            await Assert.That((await reader.StatementsAsync()).Count).IsEqualTo(0);
+            await Assert.That((await reader.LogAsync()).Count).IsEqualTo(0);
+            await Assert.That(await reader.LogLengthAsync()).IsEqualTo(0);
+            await Assert.That(await reader.RunAsync(opened => opened.NewestUseAt())).IsNull();
+        }
+
+        // A look adds its row to a record that is there, and does not finish one.
+        _ = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.RecordLookAsync(path, new StoredLook(Now(), "looking", SessionStore.Successful, Now(), Failure: null, "{}"), origin: string.Empty));
+
+        await using var writer = await SessionStore.OpenForWritingAsync(path);
+
+        await Assert.That(await writer.RecordedSchemaVersionAsync()).IsEqualTo((long)SessionStore.SchemaVersion);
+        await writer.AppendAsync(new StoredStatement("purpose", Now(), "the first statement of a store that was finished later"));
+        await Assert.That((await writer.StatementsAsync()).Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A store with its tables and without a holder is a session that nobody made: it cannot be resumed, and an
+    /// <c>init</c> finds a session in the way.
+    /// </summary>
+    [Test]
+    public async Task ANewStoreAndItsFirstStatementsArriveTogetherOrNotAtAll()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-first-statements");
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+
+        var failure = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.OpenForWritingAsync(path, first: opened =>
+        {
+            opened.RecordAcquisition([new StoredStatement("purpose", Now(), "the statement before the one that fails")]);
+
+            throw new SqliteException(Sqlite.GenericError, "the volume is full");
+        }));
+
+        await Assert.That(failure!.Message).Contains("the volume is full");
+
+        using (var raw = SqliteDatabase.OpenForReading(path))
+        {
+            await Assert.That(raw.QueryInt64("SELECT COUNT(*) FROM sqlite_schema;")).IsEqualTo(0);
+            await Assert.That(raw.QueryInt64("PRAGMA user_version;")).IsEqualTo(0);
+        }
+
+        // And the next holder makes it.
+        await using var store = await SessionStore.OpenForWritingAsync(path, first: opened =>
+            opened.RecordAcquisition([new StoredStatement("purpose", Now(), "the second try")]));
+
+        await Assert.That((await store.StatementsAsync()).Single().Value).IsEqualTo("the second try");
+    }
+
+    /// <summary>
+    /// A session's folder can come from somebody else. A view in place of a table can be a query without an end,
+    /// and a trigger, an index or a computed column runs something at every write.
+    /// </summary>
+    [Test]
+    [Arguments("ALTER TABLE statements RENAME TO kept; CREATE VIEW statements AS SELECT field, at, value FROM kept;", "CREATE VIEW statements")]
+    [Arguments("DROP TABLE log; CREATE VIEW log AS WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n) SELECT id, '' AS at, '' AS tool, '' AS why, '' AS outcome, '' AS settled_at, NULL AS failure, '' AS look FROM n;", "CREATE VIEW log")]
+    [Arguments("CREATE TRIGGER more AFTER INSERT ON log BEGIN INSERT INTO statements VALUES ('purpose', NEW.at, 'not what the holder said'); END;", "CREATE TRIGGER more")]
+    [Arguments("CREATE INDEX slow ON log (length(why));", "CREATE INDEX slow")]
+    [Arguments("ALTER TABLE log ADD COLUMN extra TEXT DEFAULT (hex(1));", "its table 'log' is missing, or is not the one BrowserAI makes")]
+    [Arguments("DROP TABLE log;", "its table 'log' is missing")]
+    public async Task AFileThatRunsSomethingOfItsOwnIsNotReadAsARecord(string prepared, string named)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-prepared");
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+
+        await (await SessionStore.OpenForWritingAsync(path)).DisposeAsync();
+
+        using (var raw = SqliteDatabase.OpenForWriting(path))
+        {
+            raw.Execute(prepared);
+        }
+
+        var writing = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.OpenForWritingAsync(path));
+        var reading = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.OpenForReadingAsync(path));
+        var asItStands = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.OpenAsItStandsAsync(path));
+        var looking = await Assert.ThrowsAsync<SqliteException>(() => SessionStore.RecordLookAsync(path, new StoredLook(Now(), "looking", SessionStore.Successful, Now(), Failure: null, "{}"), origin: string.Empty));
+
+        foreach (var failure in new[] { writing, reading, asItStands, looking })
+        {
+            await Assert.That(failure!.Message).Contains("is not a record that BrowserAI made");
+            await Assert.That(failure.Message).Contains(named);
+        }
+    }
+
+    /// <summary>
+    /// Each build has laid its tables out in its own way, and a later one may add a table or a plain column. The
+    /// check for prepared files must not turn those away.
+    /// </summary>
+    [Test]
+    public async Task ARecordOfAnEarlierOrALaterBuildIsStillReadAndWritten()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-other-builds");
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+
+        using (var raw = SqliteDatabase.OpenForWriting(path))
+        {
+            // BrowserAI 2.0.0 kept no `look`, and one line for each table.
+            raw.Execute(
+                """
+                CREATE TABLE statements (field TEXT NOT NULL, at TEXT NOT NULL, value TEXT NOT NULL);
+                CREATE TABLE log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, tool TEXT NOT NULL, why TEXT NOT NULL, outcome TEXT NOT NULL, settled_at TEXT, failure BLOB);
+                PRAGMA user_version = 1;
+                """);
+        }
+
+        // The look adds its column, which SQLite writes at the end of the table's text.
+        await Assert.That(await SessionStore.RecordLookAsync(path, new StoredLook(Now(), "looking", SessionStore.Successful, Now(), Failure: null, "{}"), origin: string.Empty)).IsTrue();
+
+        using (var raw = SqliteDatabase.OpenForWriting(path))
+        {
+            raw.Execute("ALTER TABLE statements ADD COLUMN noted_by TEXT; CREATE TABLE notes (id INTEGER PRIMARY KEY, note TEXT);");
+        }
+
+        await using var store = await SessionStore.OpenForWritingAsync(path);
+
+        await store.AppendAsync(new StoredStatement("purpose", Now(), "written by this build"));
+
+        await Assert.That((await store.StatementsAsync()).Count).IsEqualTo(1);
+        await Assert.That(await store.LogLengthAsync()).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The pages of a table can name each other in a ring, and a read of it then never ends. So every read of a
+    /// whole table counts, and stops with a refusal.
+    /// </summary>
+    [Test]
+    public async Task AReadStopsAtTheSizeThatNoSessionReaches()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-limits");
+        await using var store = await SessionStore.OpenForWritingAsync(Path.Combine(scratch.Path, SessionStore.DataFileName));
+
+        for (var index = 0; index < 3; index++)
+        {
+            await store.AppendAsync(new StoredStatement("purpose", Now(), "a purpose"));
+            _ = await store.AppendLogAsync(Now(), index is 0 ? "browser_navigate" : SessionToolSurface.CatchUp, "a call", SessionStore.InFlight);
+        }
+
+        await Assert.That((await store.RunAsync(opened => opened.Statements(most: 3))).Count).IsEqualTo(3);
+        await Assert.That(await store.RunAsync(opened => opened.LogLength(most: 3))).IsEqualTo(3);
+        await Assert.That(await store.RunAsync(opened => opened.NewestUseAt(most: 3))).IsNotNull();
+
+        // The newest use is behind two looks, and a search that may see one row does not find it.
+        await Assert.That(await store.RunAsync(opened => opened.NewestUseAt(most: 1))).IsNull();
+
+        Task[] tooMany =
+        [
+            store.RunAsync(opened => opened.Statements(most: 2)),
+            store.RunAsync(opened => opened.Statements(mostText: 40)),
+            store.RunAsync(opened => opened.LogLength(most: 2)),
+            store.RunAsync(opened => opened.Log(mostText: 40)),
+        ];
+
+        foreach (var read in tooMany)
+        {
+            await Assert.That((await Assert.ThrowsAsync<SqliteException>(() => read))!.Message).Contains("than any session");
+        }
+
+        // One value has the same limit, which SQLite holds before it reads the value.
+        using var database = SqliteDatabase.OpenInMemory();
+
+        database.SetLongestValue(1_000);
+
+        await Assert.That(database.QueryInt64("SELECT length(zeroblob(1000));")).IsEqualTo(1_000);
+        _ = Assert.Throws<SqliteException>(() => database.QueryInt64("SELECT length(zeroblob(1001));"));
     }
 
     /// <summary>

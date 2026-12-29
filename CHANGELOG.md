@@ -53,6 +53,16 @@ puts each headline on the release page, with a link to its details.
   At an install you could name another place, with `BROWSERAI_UPDATE_FEED`. A program that sets such a
   variable for you could have done that too. Only BrowserAI's own test copy still listens to it.
 
+- 🔒 **An agent is stopped once before it opens a session folder that somebody else made.**
+  Whoever made such a folder also chose its browser profile, which can hold an add-on or a proxy that
+  reads what is typed. BrowserAI sees it when it never opened the folder and the session's record
+  names another one. A session of your own that you copied opens as before. One that you moved does so
+  until BrowserAI starts again, and is held back once after that. A session in which the profile, the
+  output or the downloads are a link to another place is refused.
+
+- 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
+  The answer names the other sessions and their folders. Sent again, the call goes through.
+
 ### Fixed
 
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**
@@ -305,6 +315,53 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A session on a drive that is not connected stays in the list.**
   And records that cannot be read hold a list up for two seconds together, no longer each for itself.
+
+- 🐛 **Destroying a session no longer deletes other sessions that lie in its folder.**
+  The destroy is refused and names them, also those that BrowserAI's own list does not have.
+
+- 🐛 **No session is made any more in BrowserAI's own program folder, where an update deleted it.**
+  The answer says why and asks for another folder. A session that is there already still opens, and
+  the answer says to move it.
+
+- 🐛 **When a browser does not confirm that it closed, the answer says so.**
+  The next resume and the session's log say it too, so that an agent checks the login it made last.
+  Before, a close that failed or was cut short read like any other.
+
+- 🐛 **A stop or an update no longer ends a browser that was just about to save its logins.**
+  A session that closed by itself in the same moment could lose what it wrote last.
+
+- 🐛 **A call that had to wait for a session never acts on another one made in the same folder meanwhile.**
+  A destroy could delete the new session, and a resume or a new purpose could change it. The answer
+  now says that the first one is gone.
+
+- 🐛 **A session whose making was cut off can be made again or destroyed.**
+  A full disk or a crash at that moment left a folder that every call refused.
+
+- 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
+  On a full disk the close was refused, and the browser stayed open. The answer now says that the
+  call is missing from the log.
+
+- 🐛 **A resume no longer waits without end for a browser server that hangs.**
+  After five minutes it says so, and a close that waited for it goes on.
+
+- 🐛 **A chat that takes a session over just as the chat before it ends keeps the browser.**
+  Now and then the browser was closed under it.
+
+- 🐛 **A session you moved is no longer called a copy because its old folder exists again.**
+  And a copy is still called one after its purpose was changed. When the drive of the old folder is
+  not connected, the answer says that it can be either.
+
+- 🐛 **The same entries stay on the same page of a session's log.**
+  An error that came in later could move entries from page 1 to page 2, so that a reader missed them.
+  A very long error is now shortened on page 1, with the number of characters left out.
+
+- 🐛 **A session's last close and its purpose are right after the PC's clock was set back.**
+
+- 🐛 **After a crash of BrowserAI, a session that is not free yet says that it will be in a moment.**
+  It named a process that no longer runs as the one that has the session.
+
+- 🔒 **A session record that somebody prepared can no longer keep BrowserAI busy without end.**
+  One that carries something which runs by itself whenever BrowserAI writes to it is refused as well.
 
 ## [2.1.0] - 2026-12-29
 

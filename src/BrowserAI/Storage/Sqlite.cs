@@ -83,6 +83,9 @@ internal static partial class Sqlite
     /// <summary><c>SQLITE_OPEN_URI</c>: the name is read as a <c>file:</c> URI, so its query can carry <c>immutable=1</c>.</summary>
     public const int OpenUri = 0x00000040;
 
+    /// <summary><c>SQLITE_LIMIT_LENGTH</c>, the longest value or row, in bytes, for <see cref="Limit"/>.</summary>
+    public const int LimitLength = 0;
+
     /// <summary><c>SQLITE_INTEGER</c>, a column type.</summary>
     public const int TypeInteger = 1;
 
@@ -276,6 +279,11 @@ internal static partial class Sqlite
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [LibraryImport(Module, EntryPoint = "sqlite3_busy_timeout")]
     internal static partial int BusyTimeout(SqliteDatabaseHandle database, int milliseconds);
+
+    /// <summary><c>int sqlite3_limit(sqlite3*, int id, int newVal)</c>. It answers with the limit from before, and never fails.</summary>
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [LibraryImport(Module, EntryPoint = "sqlite3_limit")]
+    internal static partial int Limit(SqliteDatabaseHandle database, int id, int value);
 
     /// <summary><c>int sqlite3_exec(sqlite3*, const char*, callback, void*, char**)</c>.</summary>
     /// <remarks>

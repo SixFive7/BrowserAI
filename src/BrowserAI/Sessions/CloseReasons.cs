@@ -27,6 +27,13 @@ internal static class CloseReasons
     /// </summary>
     public const string NobodyUsedTheWindow = "nobody had used its window either";
 
+    /// <summary>
+    /// What the sentence of a close adds when the browser was asked to close and did not say that it
+    /// had: its server ended, answered with an error, or did not answer in time.
+    /// </summary>
+    public const string NotConfirmed =
+        "The browser did not confirm that it closed, so what it had not yet written to disk may be lost.";
+
     /// <summary>The sentence for a close this process saw happen.</summary>
     /// <param name="closure">The close.</param>
     /// <param name="asking">
@@ -53,10 +60,18 @@ internal static class CloseReasons
     }
 
     /// <summary>
-    /// Whether BrowserAI made the close itself, so that the browser had the chance to write
-    /// everything.
+    /// Whether BrowserAI made the close itself and the browser confirmed it, so that everything was
+    /// written.
     /// </summary>
-    public static bool WasACleanClose(SessionCloseCause cause) =>
+    public static bool WasACleanClose(SessionClosure closure)
+    {
+        ArgumentNullException.ThrowIfNull(closure);
+
+        return !closure.Unconfirmed && IsBrowserAIsOwn(closure.Cause);
+    }
+
+    /// <summary>Whether a close with this cause was BrowserAI's own.</summary>
+    private static bool IsBrowserAIsOwn(SessionCloseCause cause) =>
         cause is SessionCloseCause.Idle or SessionCloseCause.Caller or SessionCloseCause.SettingsChanged
             or SessionCloseCause.Stopped or SessionCloseCause.Updating or SessionCloseCause.Failed or SessionCloseCause.ServerShutDown
             or SessionCloseCause.SignOut;
@@ -69,7 +84,7 @@ internal static class CloseReasons
         // Who made the call. Nothing when the record names nobody.
         var from = client is not null ? $" from {client}" : close.By is { Length: > 0 } recorded ? $" from a conversation ({recorded})" : string.Empty;
 
-        return close.Cause switch
+        var sentence = close.Cause switch
         {
             // Kept short, because every refusal of a closed session quotes it.
             SessionCloseCause.Idle =>
@@ -129,6 +144,8 @@ internal static class CloseReasons
             _ =>
                 $"This session's browser was closed at {when} for a reason this build of BrowserAI cannot read{(close.Detail is { } unknown ? $": {unknown}" : string.Empty)}.",
         };
+
+        return close.Unconfirmed ? $"{sentence} {NotConfirmed}" : sentence;
     }
 
     /// <summary>

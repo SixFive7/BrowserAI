@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
@@ -444,6 +445,30 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(await TimesAskedAsync(path, met.Result, TimeSpan.Zero)).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// A caller without patience gets its answer at once. SQLite waits by itself for a connection that has the
+    /// whole file, and that wait would come on top of whatever the caller gives.
+    /// </summary>
+    [Test]
+    public async Task AReadWithoutPatienceDoesNotWaitForAConnectionThatHasTheWholeFile()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("read-without-patience");
+        var path = SessionPath.For(scratch.Path);
+
+        await (await SessionStore.OpenForWritingAsync(path.DataFile)).CloseAsync();
+
+        using var whole = SqliteDatabase.OpenForWriting(path.DataFile);
+
+        _ = whole.Query("PRAGMA locking_mode=EXCLUSIVE;");
+        whole.Execute("BEGIN IMMEDIATE; INSERT INTO statements VALUES ('purpose', '2026-12-29T10:00:00.0000000Z', 'written by whoever has the file'); COMMIT;");
+
+        var clock = Stopwatch.StartNew();
+        var refused = await Assert.That(async () => await SessionLock.ReadStoreAsync(path, static opened => opened.LogLength(), TimeSpan.Zero)).Throws<SqliteException>();
+
+        await Assert.That(refused!.Message).Contains("locked");
+        await Assert.That(clock.Elapsed).IsLessThan(SessionStore.BusyTimeout);
+    }
+
     /// <summary>How often a reader of a store asks when it is refused the first time and not the second.</summary>
     private static async Task<int> TimesAskedAsync(SessionPath path, int refusal, TimeSpan patience)
     {
@@ -469,7 +494,7 @@ internal sealed class DestroyBesideALookTests
         var gone = SessionPath.For(Path.Combine(scratch.Path, "destroyed-meanwhile"));
 
         // The record goes between the look's first read of it and its page.
-        var refused = await Assert.That(async () => await SessionManager.PageOfAsync(gone, skip: 0, page: 1)).Throws<SessionToolException>();
+        var refused = await Assert.That(async () => await SessionManager.PageOfAsync(gone, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(refused!.Message).Contains(NothingThere);
         await Assert.That(refused.Message).DoesNotContain("could not be read");
@@ -481,7 +506,7 @@ internal sealed class DestroyBesideALookTests
         _ = Directory.CreateDirectory(damaged.FullPath);
         await File.WriteAllTextAsync(damaged.DataFile, new string('x', 4096));
 
-        var unreadable = await Assert.That(async () => await SessionManager.PageOfAsync(damaged, skip: 0, page: 1)).Throws<SessionToolException>();
+        var unreadable = await Assert.That(async () => await SessionManager.PageOfAsync(damaged, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(unreadable!.Message).Contains("could not be read for page 1");
 

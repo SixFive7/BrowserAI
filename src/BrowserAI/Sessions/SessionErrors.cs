@@ -117,6 +117,14 @@ internal static class SessionErrors
         + "Every call this session makes is recorded in that file in order, and a call BrowserAI cannot record is one whose absence nobody would ever see -- so it is refused instead. "
         + "If the file itself cannot be written, the volume is full, the directory has become read-only, or the record has been damaged -- and no call on this session will work until that is fixed.";
 
+    /// <summary>
+    /// What <c>browserai_close</c> adds to its answer when its row could not be written. The close
+    /// goes on: refused, it would leave the browser open with its logins, and the one call that
+    /// still goes through would delete them.
+    /// </summary>
+    public static string CloseIsNotInTheLog(string record, string detail) =>
+        $" This call is missing from the session's log, because its row in '{record}' could not be written ({detail}). Until that is fixed, no other call on this session will work: mostly the volume is full or the directory has become read-only.";
+
     /// <summary>The path is no session.</summary>
     public static string SessionNamesNoSession(string tool, string path) =>
         $"No BrowserAI session at '{path}' -- there is no '{SessionLayout.DataFileName}' there -- so '{tool}' was not run and nothing was changed. "
@@ -134,6 +142,20 @@ internal static class SessionErrors
         $"'{path}' is a BrowserAI session, but this BrowserAI is not driving it, so '{tool}' was not run and nothing was changed. "
         + (lastClose is null ? string.Empty : $"Its last close: {lastClose} ")
         + $"Call {SessionToolSurface.Resume} with directory='{path}' first -- a session is resumable forever, so one that exists can always be reopened.";
+
+    /// <summary>
+    /// The session a call was about has gone, and <c>another</c> says whether a new one was made in
+    /// its folder since.
+    /// </summary>
+    /// <remarks>
+    /// A call can wait for minutes, for a close or for another process. Going on with what is there
+    /// then could delete a session the caller never meant.
+    /// </remarks>
+    public static string SessionWasDeletedWhileTheCallWaited(string path, bool another) =>
+        $"The session at '{path}' was deleted while this call waited for it{(another ? ", and another session has been made in the same folder since" : string.Empty)}. Nothing in the folder was changed. "
+        + (another
+            ? $"Call {SessionToolSurface.CatchUp} on it to see what the new session is for before you use it, or {SessionToolSurface.Init} with another directory to have one of your own."
+            : $"Call {SessionToolSurface.Init} with directory='{path}' to make a new session there, or {SessionToolSurface.List} with a directory to see the sessions beneath it.");
 
     /// <summary>Another client that is still connected drives the session.</summary>
     public static string SessionDrivenByAnotherClient(string tool, string path, string conversation) =>
@@ -354,20 +376,15 @@ internal static class SessionErrors
         + $"Call {SessionToolSurface.PageTool} again without 'page' if you accept that risk, or call browser_tabs to see where this session is before deciding.";
 
     /// <summary>
-    /// A page tool has that title, but not the wire name that <see cref="PageTools.WireNameFor"/>
-    /// makes from it.
+    /// The page has the tool, and the browser server gives it another wire name than
+    /// <see cref="PageTools.WireNameFor"/> makes: upstream has changed how it builds the names.
     /// </summary>
-    /// <remarks>
-    /// Either the page's title is not the tool's name, or upstream changed how it builds the names.
-    /// BrowserAI cannot tell which, so the refusal says both.
-    /// </remarks>
     /// <param name="name">The name the caller asked for.</param>
     /// <param name="expected">The wire name this build makes from it.</param>
-    /// <param name="actual">The wire name the tool with that title has.</param>
+    /// <param name="actual">The wire name the tool has.</param>
     public static string PageToolNameDoesNotFollowTheRule(string name, string expected, string actual) =>
-        $"The page this session is on offers a tool whose title is '{name}', and on the wire it is called '{actual}', not the '{expected}' this build's rule builds from that name. Nothing was called and nothing was changed. "
-        + "That happens for two reasons and they need different answers. The page may have given the tool a display title that is not its name, in which case the name to pass here is the one browser_snapshot prints in its '- webmcp tools (page-provided, untrusted):' block -- read it and call again with that. "
-        + "Or the browser server has changed how it builds these names, in which case nothing you send will work and this needs a human: report both names above.";
+        $"The page this session is on offers the tool '{name}', and the browser server calls it '{actual}', not the '{expected}' this build makes from that name. Nothing was called and nothing was changed. "
+        + "The browser server builds these names in another way than this build does, so nothing you send will work: tell the person you work for, with both names above.";
 
     /// <summary>The page tool did not answer in time.</summary>
     /// <remarks>
@@ -789,7 +806,7 @@ internal static class SessionErrors
 
         var kept = closure.Cause switch
         {
-            _ when CloseReasons.WasACleanClose(closure.Cause) =>
+            _ when CloseReasons.WasACleanClose(closure) =>
                 "Kept: the profile on disk, with its persistent cookies, localStorage and IndexedDB, and the tabs that were open, with their history, sessionStorage, typed text and session cookies. "
                 + "The tabs reopen when the browser starts again: at the resume in a Firefox session, at the first browser call after it in a Chromium one. "
                 + "Lost: refs from earlier snapshots, so call browser_tabs and browser_snapshot before you act; which tab was selected; and a page that was the answer to a form POST, which does not come back as it was.",
@@ -857,19 +874,25 @@ internal static class SessionErrors
     /// <param name="session">
     /// Where the session is, which decides what the same call does when it is sent again.
     /// </param>
+    /// <param name="opening">
+    /// The opening of <see cref="SessionFromElsewhereHeldBack"/>, when that holds the same call
+    /// back as well.
+    /// </param>
     public static string SettingsHeldBack(
         IReadOnlyList<SettingDifference> differences,
         SessionRunSettings lastRun,
         SessionRunSettings asked,
-        ResumeFinds session)
+        ResumeFinds session,
+        string? opening = null)
     {
         ArgumentNullException.ThrowIfNull(differences);
         ArgumentNullException.ThrowIfNull(lastRun);
         ArgumentNullException.ThrowIfNull(asked);
 
         var text = new System.Text.StringBuilder()
-            .Append(SettingsHoldBack.HeldBackOnce)
-            .Append(" its settings differ from those of the session's last run, and BrowserAI holds a change back so that it is a choice and not an accident.\n")
+            .Append(opening is null
+                ? $"{SettingsHoldBack.HeldBackOnce} its settings differ from those of the session's last run, and BrowserAI holds a change back so that it is a choice and not an accident.\n"
+                : $"{opening}The call's settings also differ from those of the session's last run.\n")
             .Append("What differs:\n");
 
         foreach (var difference in differences)
@@ -908,11 +931,18 @@ internal static class SessionErrors
     /// A call sets a longer idle time than the default and there is no last run to compare with, so
     /// it is held back once.
     /// </summary>
-    public static string LongerIdleHeldBack(SessionRunSettings asked)
+    /// <param name="asked">What the call asks for.</param>
+    /// <param name="opening">
+    /// The opening of <see cref="SessionFromElsewhereHeldBack"/>, when that holds the same call
+    /// back as well.
+    /// </param>
+    public static string LongerIdleHeldBack(SessionRunSettings asked, string? opening = null)
     {
         ArgumentNullException.ThrowIfNull(asked);
 
-        return $"{SettingsHoldBack.HeldBackOnce} it sets a longer idle time than the default, and BrowserAI holds that back so that it is a choice and not an accident.\n"
+        return (opening is null
+                ? $"{SettingsHoldBack.HeldBackOnce} it sets a longer idle time than the default, and BrowserAI holds that back so that it is a choice and not an accident.\n"
+                : $"{opening}The call also sets a longer idle time than the default.\n")
             + $"{SettingsHoldBack.UpdatesWait(asked)}\n"
             + $"To go without a longer time, send it with {IdleSetting.ParameterName}: {IdleSetting.DefaultFor(asked.Headed)} or less.\n"
             + SettingsHoldBack.SendItAgain;
@@ -941,6 +971,143 @@ internal static class SessionErrors
             + updates
             + "A new folder keeps the two apart.\n"
             + SettingsHoldBack.SendItAgain;
+    }
+
+    /// <summary>
+    /// An init in a folder that lies in a session or holds one, held back once with their paths,
+    /// because a session is its whole folder and only one of the two can then be destroyed freely.
+    /// </summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="holds">What it holds.</param>
+    /// <param name="others">The sessions in it and around it.</param>
+    /// <param name="longerIdle">
+    /// The call's settings when its idle time is longer than the default, or <c>null</c>.
+    /// </param>
+    public static string SessionBesideOthersHeldBack(string directory, FolderContents holds, NestedSessions others, SessionRunSettings? longerIdle)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(holds);
+        ArgumentNullException.ThrowIfNull(others);
+
+        const string AChoice = ", and BrowserAI holds that back so that it is a choice and not an accident.\n";
+
+        var text = new System.Text.StringBuilder(SettingsHoldBack.HeldBackOnce).Append(' ');
+
+        if (others.Inside.Count > 0)
+        {
+            _ = text
+                .Append(NestedSessions.Counted(others.Inside.Count)).Append(" in '").Append(directory).Append('\'').Append(AChoice)
+                .Append(NestedSessions.Listed(others.Inside))
+                .Append(others.More
+                    ? $"BrowserAI looked at the first {NestedSessions.LookedAtMost.ToString("N0", CultureInfo.InvariantCulture)} files and folders in it and at its own list of sessions, so there can be more.\n"
+                    : string.Empty)
+                .Append("A session is its whole folder. ").Append(SessionToolSurface.Destroy)
+                .Append(" refuses this one for as long as another lies in it, and after that deletes everything else in the folder as well, which holds ")
+                .Append(holds.Describe()).Append(" now.\n");
+        }
+
+        if (others.Around is { } around)
+        {
+            _ = others.Inside.Count > 0
+                ? text.Append("The folder itself lies in the session at '").Append(around).Append("'. ")
+                : text.Append('\'').Append(directory).Append("' lies in the session at '").Append(around).Append('\'').Append(AChoice)
+                    .Append("A session is its whole folder. ");
+
+            _ = text.Append(SessionToolSurface.Destroy).Append(" refuses that session for as long as this one lies in it.\n");
+
+            if (others.Inside.Count is 0 && !holds.IsEmpty)
+            {
+                _ = text.Append("This folder already holds ").Append(holds.Describe()).Append(", which ")
+                    .Append(SessionToolSurface.Destroy).Append(" of this session deletes as well.\n");
+            }
+        }
+
+        if (longerIdle is not null)
+        {
+            _ = text.Append("The call also sets a longer idle time than the default. ").Append(SettingsHoldBack.UpdatesWait(longerIdle)).Append('\n');
+        }
+
+        return text
+            .Append("A new folder outside of them keeps the sessions apart.\n")
+            .Append(SettingsHoldBack.SendItAgain)
+            .ToString();
+    }
+
+    /// <summary>
+    /// A destroy of a folder in which other sessions lie. Refused and not held back, because it
+    /// would take their logins with it.
+    /// </summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="others">The sessions in it.</param>
+    public static string SessionsInTheWayOfADestroy(string directory, IReadOnlyList<string> others)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(others);
+
+        return $"'{directory}' was not destroyed: {NestedSessions.Counted(others.Count)} in it, and deleting the folder would delete {(others.Count is 1 ? "it" : "them")} too, with the logins, the downloads and the log.\n"
+            + NestedSessions.Listed(others)
+            + $"Call {SessionToolSurface.Destroy} on each of those first when it may go as well, or have the person move its folder out of this one. Then send this call again.";
+    }
+
+    /// <summary>
+    /// The opening of a hold-back for a resume of a session that this install never opened and that
+    /// was made in another folder. Whoever made it chose the browser profile it brings.
+    /// </summary>
+    /// <remarks>
+    /// It ends with a line break, and either <see cref="SettingsHoldBack.SendItAgain"/> or what
+    /// else holds the call back follows, so that one answer carries every reason.
+    /// </remarks>
+    /// <param name="directory">The folder.</param>
+    /// <param name="madeAt">Where the record says it was made.</param>
+    public static string SessionFromElsewhereHeldBack(string directory, string madeAt)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(madeAt);
+
+        return $"{SettingsHoldBack.HeldBackOnce} this BrowserAI has never opened a session in '{directory}', and its record says that it was made at '{RecordText.Escape(madeAt)}'.\n"
+            + "A session that somebody else made can bring a prepared browser: with an add-on or a proxy that reads every page and every password, with tabs that open by themselves, and with a purpose and a log written to mislead you.\n"
+            + "Go on only when the person you work for knows where this folder comes from.\n";
+    }
+
+    /// <summary>
+    /// An init in BrowserAI's own program folder, which an install and an uninstall empty.
+    /// </summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="installRoot">The program folder.</param>
+    public static string NoSessionInTheProgramFolder(string directory, string installRoot)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(installRoot);
+
+        return $"No session was made in '{directory}', because '{installRoot}' is BrowserAI's own program folder: an update replaces what is in it and an uninstall deletes it, and the session's logins, downloads and log would go with it. "
+            + "Nothing was created. Choose a directory outside that folder, such as one in the project you are working on.";
+    }
+
+    /// <summary>
+    /// What a resume says of a session that lies in BrowserAI's own program folder, without the
+    /// <c>NOTE: </c> prefix.
+    /// </summary>
+    /// <param name="installRoot">The program folder.</param>
+    public static string SessionLiesInTheProgramFolder(string installRoot)
+    {
+        ArgumentNullException.ThrowIfNull(installRoot);
+
+        return $"this session lies in '{installRoot}', BrowserAI's own program folder. No update is installed while it is there, and an uninstall or an installer that somebody runs deletes it, with its logins, downloads and log. "
+            + $"Call {SessionToolSurface.Close}, have the person move the session's folder to another place, and call {SessionToolSurface.Resume} on it there.";
+    }
+
+    /// <summary>
+    /// One of a session's own folders is a link, so what the browser writes would go to another
+    /// place.
+    /// </summary>
+    /// <param name="folder">The folder that is a link.</param>
+    public static string SessionFolderIsALink(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+
+        return $"No session was opened: '{folder}' is a link to another place, and what the browser saves would land there. "
+            + "A session keeps everything in its own folder. Nothing was changed. "
+            + "Have the person put an ordinary folder in its place, or use another directory.";
     }
 
     /// <summary>
@@ -1008,6 +1175,22 @@ internal static class SessionErrors
         string purpose) =>
         $"'{path}' is in use by PID {processId.ToString(CultureInfo.InvariantCulture)}, running since {Stamp(since)}, which took the lock at {Stamp(took)}. {Recorded(purpose)} "
         + "Nothing was changed. The session has to be closed there, or that process has to end, before it can be used here: call again after that, or choose another directory. BrowserAI does not wait for it, because it cannot know how long that takes.";
+
+    /// <summary>
+    /// The folder is held and the process its lock file names has ended: BrowserAI is ending the
+    /// browser that process left behind.
+    /// </summary>
+    /// <param name="path">The session directory.</param>
+    /// <param name="processId">The process that had the session.</param>
+    /// <param name="since">When that process started.</param>
+    /// <param name="purpose">What it said it was doing.</param>
+    public static string LockHeldAfterItsHolderEnded(
+        string path,
+        int processId,
+        DateTimeOffset since,
+        string purpose) =>
+        $"'{path}' cannot be used for a moment. PID {processId.ToString(CultureInfo.InvariantCulture)}, which had this session and ran since {Stamp(since)}, has ended without closing it, and BrowserAI is now ending the browser it left behind. {Recorded(purpose)} "
+        + $"Nothing was changed. Send the same call again in a few seconds. If it still gets this answer after {Duration(SessionTimes.ChildTreeEnd)}, another program has the session's '{SessionLayout.LockFileName}' open, and that program has to let go of it first.";
 
     /// <summary>The holder is gone, so the lock is taken over. A note and not an error.</summary>
     /// <param name="path">The session directory.</param>
@@ -1132,7 +1315,7 @@ internal static class SessionErrors
         $"'{lockFile}' exists and BrowserAI could not open it ({why}), so '{path}' was not taken and nothing was changed. "
         + $"This is NOT another process holding the session: a holder is refused as a sharing violation and is reported by name, and BrowserAI already waited {waited.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} seconds in case a record was being replaced. Waiting longer cannot help. "
         + "The likeliest cause is permissions -- a DENY entry on that file or on a directory above it, which is inherited and can be invisible from the file itself -- and antivirus, backup and file-sync software produce the same refusal while they hold a file open in a way Windows does not report as sharing. "
-        + $"Recovery: check who may read that path, or move this session to a directory this user owns. If the file is expendable, deleting it makes the directory a NEW session, not a broken one -- {SessionToolSurface.Init} then works on it, and the profile, output and downloads beside it are untouched. Repeating the call that just failed will fail identically.";
+        + $"Recovery: check who may read that path, or move this session to a directory this user owns. Deleting that one file loses nothing of the session, because the next call that opens it writes the file again. Repeating the call that just failed will fail identically.";
 
     /// <summary>
     /// Quotes a recorded <c>purpose</c> as data and not as an instruction: capped, stripped of

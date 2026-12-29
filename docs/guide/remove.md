@@ -11,7 +11,7 @@ This page takes BrowserAI off your PC, and says what stays behind and how to del
 
 **Close your sessions first.** The uninstaller ends BrowserAI at once, so a browser that is still open is not closed properly, and a login of the last half minute can be lost. Ask your agents to close their sessions. The page **Conversations and browsers** shows which are still open.
 
-**The session folders stay where the agents made them, and they can hold logins.** Two kinds do not stay. A session inside `%LocalAppData%\BrowserAI` goes with that folder when you answer *Yes* in step 3 below. A session inside `%LocalAppData%\BrowserAI.app`, the program's own folder, goes with the program, whatever you answer. BrowserAI's **Storage** page lists every one it knows, with a button that opens it. Go through that list first, because the page is gone afterwards. You can delete a folder in Explorer. A copy you made of a session folder is not on the list until an agent has opened it.
+**The session folders stay where the agents made them, and they can hold logins.** Two kinds do not stay. A session inside `%LocalAppData%\BrowserAI` goes with that folder when you answer *Yes* in step 3 below. One inside `%LocalAppData%\BrowserAI.app`, where only versions up to 2.1.0 made any, goes in every case, so move it out first. BrowserAI's **Storage** page lists every one it knows, with a button that opens it. Go through that list first, because the page is gone afterwards. You can delete a folder in Explorer. A copy you made of a session folder is not on the list until an agent has opened it.
 
 ## Remove it
 

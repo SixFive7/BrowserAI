@@ -159,6 +159,13 @@ internal static class SessionTimes
     /// </summary>
     public static TimeSpan FirefoxRestoreWait { get; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long a resume that starts the browser itself waits for the browser server altogether.
+    /// Playwright gives a launch three minutes and the restore has <see cref="FirefoxRestoreWait"/>
+    /// twice, so only a server that has stopped answering reaches this.
+    /// </summary>
+    public static TimeSpan BrowserStartCap { get; } = TimeSpan.FromMinutes(5);
+
     /// <summary>How long provisioning may make no progress at all before its job is closed.</summary>
     public static TimeSpan ProvisioningStallCap { get; } = TimeSpan.FromMinutes(10);
 

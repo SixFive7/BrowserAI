@@ -145,6 +145,9 @@ internal sealed class SqliteDatabase : IDisposable
         }
     }
 
+    /// <summary>Sets the longest value or row that this connection reads or writes. A longer one is refused with <c>SQLITE_TOOBIG</c>.</summary>
+    public void SetLongestValue(int bytes) => _ = Sqlite.Limit(_handle, Sqlite.LimitLength, bytes);
+
     /// <summary>Builds the exception for a failed call on this connection, for the caller to throw.</summary>
     public SqliteException Failure(int result, string sql) =>
         new(

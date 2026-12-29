@@ -268,7 +268,7 @@ The five that can cost a user the most:
 - **You notice:** a call that names a session folder answers after a minute or more.
 - **When:** a link somewhere in a local path leads to a network share that does not answer. Windows can take about 22 seconds for each look at a folder or a file under it, and one call looks more than once.
 - **Why it stays:** BrowserAI looks at the drive letter, which is local, and has to open the folders to find out more. Looking at every level for a link first would cost every ordinary call.
-- **What softens it:** only that call waits. After 45 seconds it answers `still_running`.
+- **What softens it:** no other call waits for it, though it keeps one of the program's threads until Windows answers. After 45 seconds it answers `still_running`.
 
 ### A link in a folder that BrowserAI may not open is not seen
 
@@ -276,6 +276,27 @@ The five that can cost a user the most:
 - **When:** they use two spellings of one folder, and the difference is a link in a folder above it that this account may not open.
 - **Why it stays:** refusing such a path would refuse ordinary PCs on which an administrator has closed a folder higher up.
 - **What softens it:** the answers of `browserai_init` and `browserai_resume` say that the folder could not be checked. The code calls it `PathVerdict.Unestablished`.
+
+### Two folders whose names differ only in capitals are one session
+
+- **You notice:** a call on one of them is answered about the other, or a resume says that the session is in use.
+- **When:** somebody has made Windows tell capitals apart in a folder (`fsutil file setCaseSensitiveInfo`, which also WSL and some developer tools do), and two sessions lie in it as `Test` and `test`.
+- **Why it stays:** everywhere else the two spellings are one folder, and an app sends now one and now the other. BrowserAI compares paths without capitals in every place, the lock's name included.
+- **What softens it:** it takes both the setting and two such names. Give one of the two another name.
+
+### A session folder from somebody else can bring a prepared browser
+
+- **You notice:** nothing. The browser has an add-on or a proxy that reads what is typed, or it opens pages by itself.
+- **When:** an agent resumes a session folder that somebody handed over, and its record names exactly the folder it now lies in.
+- **Why it stays:** the record is an ordinary file, and whoever makes one can write any path into it. BrowserAI cannot tell a profile that was prepared from one that was used.
+- **What softens it:** when the record names another folder, which it does unless somebody took the trouble, the resume is held back once and says what such a session can bring. A folder inside it that is a link is refused, and so is a record that runs something of its own. An agent reads the log and the purpose as somebody else's words.
+
+### A session in the program folder goes with an uninstall
+
+- **You notice:** a session is gone, with its logins and files.
+- **When:** BrowserAI 2.1.0 or older made it inside `%LocalAppData%\BrowserAI.app`, and somebody uninstalls BrowserAI or runs an installer.
+- **Why it stays:** both empty that folder before BrowserAI's own part of them starts, and BrowserAI moves no session by itself.
+- **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`).
 
 ### A long job on files holds up every other
 

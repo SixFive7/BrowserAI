@@ -387,16 +387,25 @@ internal sealed record SessionRun
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion).ConfigureAwait(false);
 
-        answers["resumeMoved"] = await CallAsync(client, SessionToolSurface.Resume, new JsonObject
+        static JsonObject resumeOf(string directory) => new()
         {
             ["why"] = "the suite exercising this call",
-            ["directory"] = moved,
+            ["directory"] = directory,
             ["purpose"] = "and resumed after the move",
             ["headed"] = false,
             ["transcript"] = false,
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
-        }).ConfigureAwait(false);
+        };
+
+        answers["resumeMoved"] = await CallAsync(client, SessionToolSurface.Resume, resumeOf(moved)).ConfigureAwait(false);
+
+        // The background tidies its list of folders as it starts, and forgets the one that is gone. When that was
+        // before the call, the session is nobody's it knows, and the call is held back once.
+        if (HostConnection.TextOf(answers["resumeMoved"]).StartsWith(SessionErrors.SessionFromElsewhereHeldBack(moved, gamma), StringComparison.Ordinal))
+        {
+            answers["resumeMoved"] = await CallAsync(client, SessionToolSurface.Resume, resumeOf(moved)).ConfigureAwait(false);
+        }
 
         // Copied after the resume. The record tells a copy from a move only while the path in it
         // is right: a copy made earlier would name a folder that is gone, and pass for a move.

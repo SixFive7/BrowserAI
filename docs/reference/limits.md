@@ -30,6 +30,7 @@ This page lists what BrowserAI cannot do or refuses, and every time after which 
 - **A network drive or a network path**, for a session and for BrowserAI's own data. A session's record is a database that is known to be safe only on a local disk, and one share that does not answer would hold up every session on it.
 - **A Windows profile that is kept on a network drive**, as some organisations do. BrowserAI then does not start and says so.
 - **An install or data folder outside your own Windows profile.** Two users who shared one would end each other's browsers at an update.
+- **BrowserAI's own program folder**, `%LocalAppData%\BrowserAI.app`, for a session. An install empties it and an uninstall deletes it.
 - **A relative path**, such as `sessions\test`. There is no folder it would be relative to.
 
 There is no setting that lifts these.
@@ -37,6 +38,7 @@ There is no setting that lifts these.
 ## Sessions
 
 - One conversation uses a session at a time. All chats of DeepSeek Harness count as one.
+- Two folders whose names differ only in capitals, such as `Test` and `test`, count as one session. Windows allows that only in folders that were set up for it.
 - There is no limit to how many sessions there are, or to how large one gets. BrowserAI deletes none by itself.
 - A page that answered a form does not come back as it was when a session is opened again. Chromium shows an error page, and Firefox asks for it again without what was filled in.
 - A session made by a version before 1.0.0, with a file `browserai.json` in its folder, cannot be opened any more.
@@ -64,6 +66,7 @@ There is no setting that lifts these.
 | The result of such a call is kept for | 1 hour after it is ready, and can be fetched once |
 | A tool that a web page offers may take | 20 seconds |
 | A browser that is closed gets for writing its data | Up to 1 minute |
+| A resume waits for a browser server that does not answer | Up to 5 minutes |
 | A destroy waits for a program that has the session's record open | Up to 30 seconds |
 | A browser download that writes nothing is stopped after | 10 minutes |
 | After a download that failed, the next is not before | 5 minutes |

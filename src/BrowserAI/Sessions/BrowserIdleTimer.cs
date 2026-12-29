@@ -475,6 +475,13 @@ internal static partial class IdleLog
         Message = "browserai_destroy cut the close in flight on the session at {Session} short: the session's data is deleted, so nothing the close would have saved is kept.")]
     public static partial void CloseCutShortByDestroy(ILogger logger, string session);
 
+    /// <summary>The browser server answered a close of BrowserAI's with an error and did not close the browser.</summary>
+    [LoggerMessage(
+        EventId = 72,
+        Level = LogLevel.Warning,
+        Message = "The browser server of the session at {Session} answered the close with an error, so its child is ended with the browser still open: {Answer}{Capture}")]
+    public static partial void CloseAnsweredWithAnError(ILogger logger, string session, string answer, string capture);
+
     // Id 61 meant something else in older logs and is not used again.
     // RETIRED-EVENT-IDS: 61
 }

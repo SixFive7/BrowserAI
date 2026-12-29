@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -397,6 +398,62 @@ internal sealed partial class FirefoxRestoreTests
 
         await Assert.That(calls.IndexOf(LiveSession.BrowserCloseTool)).IsGreaterThan(calls.LastIndexOf(FirefoxRestore.TabsTool));
         await Assert.That(tabs.Actions).Contains("close 0");
+    }
+
+    /// <summary>
+    /// A browser server can hang while it starts its browser. The resume then stops waiting after a while, and so
+    /// does a close that waited for the resume, or nothing but the end of BrowserAI would free the session.
+    /// </summary>
+    [Test]
+    public async Task ABrowserServerThatNeverAnswersTheStartHoldsTheResumeAndTheCloseForSoLongOnly()
+    {
+        var clock = new ManualClock();
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(held.Task), tabs.DocumentRead(), clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-hangs", holdsASession: true);
+        var children = sessions.SessionChildren.Count;
+
+        try
+        {
+            var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+                "the resume never asked its new child for the tabs");
+
+            var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
+            {
+                ["session"] = directory,
+                ["why"] = "the suite closing a session whose browser server hangs",
+            }));
+
+            await WaitUntilAsync(
+                () => rig.Logs.Logged("waits for the session's resume to finish starting its browser"),
+                "the close never said that it was waiting for the resume");
+
+            // Every call is answered by then, and both say that they still run.
+            clock.Advance(RelayConstants.AnswerWithin);
+
+            var running = await rig.Client.AwaitManyAsync([resumeId, closeId]);
+            string valueOf(int id) => (string)JsonNode.Parse(TextOf(running.Single(answer => answer.Id == id).Envelope["result"]?.AsObject()))!["call"]!;
+
+            clock.Advance(SessionTimes.BrowserStartCap - RelayConstants.AnswerWithin);
+
+            var resumed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(resumeId) });
+            var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(closeId) });
+
+            await Assert.That(TextOf(resumed)).Contains(FirefoxRestore.NoAnswer);
+            await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+            await Assert.That(tabs.Actions).DoesNotContain("close 0");
+        }
+        finally
+        {
+            _ = held.TrySetResult();
+        }
     }
 
     /// <summary>

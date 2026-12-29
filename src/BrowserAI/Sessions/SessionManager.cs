@@ -135,6 +135,14 @@ internal sealed class SessionManager : IAsyncDisposable
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
 
     /// <summary>
+    /// What <c>browserai_close</c> answers when the browser server answered the close with an error
+    /// before it came to closing the browser.
+    /// </summary>
+    public const string ClosedWhenTheCloseFailed =
+        "Closed, but the browser server answered the close with an error, so BrowserAI ended the browser: what it had not yet written to disk may be lost, recent cookie and localStorage writes first. "
+        + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
+
+    /// <summary>
     /// What is said of the network capture when a browser did not close properly. The browser
     /// writes the HTTP Archive only as it closes.
     /// </summary>
@@ -182,6 +190,13 @@ internal sealed class SessionManager : IAsyncDisposable
         "the session's browser server ended before the browser had finished closing for the new settings: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first.";
 
     /// <summary>
+    /// What a resume says when the browser server answered the close it made to change the settings
+    /// with an error.
+    /// </summary>
+    public const string SwitchedWhenTheCloseFailed =
+        "the browser server answered the close for the new settings with an error, so BrowserAI ended the browser before opening it with them: what it had not yet written to disk may be lost, recent cookie and localStorage writes first.";
+
+    /// <summary>
     /// What a resume says when it applied its settings by starting a new child, in a session that
     /// had no browser up.
     /// </summary>
@@ -208,7 +223,7 @@ internal sealed class SessionManager : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(closure);
 
-        var kept = CloseReasons.WasACleanClose(closure.Cause)
+        var kept = CloseReasons.WasACleanClose(closure)
             ? "Measured after this kind of close, the reopened tabs keep their history, sessionStorage, typed text and session cookies, and the profile keeps persistent cookies, localStorage and IndexedDB. "
                 + "A page that was the answer to a form POST does not come back as it was: Chromium shows an error page and Firefox fetches it again without its form data."
             : closure.Cause is SessionCloseCause.WindowClosed
@@ -695,9 +710,8 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (matches.Count is 0)
         {
-            // Only when the rule found nothing: a tool whose title is the name the caller typed.
-            // Either the page set a title of its own or upstream changed how it builds names, and
-            // the refusal says both.
+            // Only when the rule found nothing: the tool is there under the page's own name, so
+            // upstream has changed how it builds the wire names.
             var titled = present.Where(tool => string.Equals(tool.Title, name, StringComparison.Ordinal)).ToList();
 
             return PageToolResolution.Refused(
@@ -839,6 +853,99 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>How many sessions this process holds right now.</summary>
     public int HeldCount => _live.Count;
 
+    /// <summary>What a call that names a session found open at its folder.</summary>
+    private sealed record ClaimedSession
+    {
+        /// <summary>The session, claimed for the call's connection, or <c>null</c> when none is open here.</summary>
+        /// <remarks>The call goes on with this object. Looked up once more, the folder can give another one.</remarks>
+        public LiveSession? Live { get; init; }
+
+        /// <summary>Whether its own client had gone, and the call's connection has taken it over.</summary>
+        public bool TakenOver { get; init; }
+
+        /// <summary>
+        /// The <see cref="SessionRecord.Origin"/> of the session that was open when the call first
+        /// looked, or <c>null</c> when none was.
+        /// </summary>
+        public string? Origin { get; init; }
+
+        /// <summary>Why the call cannot go on, or <c>null</c>.</summary>
+        public string? Refusal { get; init; }
+
+        /// <summary>The session another connection drives, when that is the refusal.</summary>
+        public LiveSession? DrivenElsewhere { get; init; }
+    }
+
+    /// <summary>
+    /// Claims the session that is open at a folder for a connection, or says why it cannot. Every
+    /// tool that does something with an open session gets it here.
+    /// </summary>
+    /// <remarks>
+    /// One that is being let go is waited for, because this process holds its lock until then. Then
+    /// the folder is looked at again, because another chat can have opened the session meanwhile, or
+    /// deleted it and made a new one. A new one is refused: the caller asked about the first.
+    /// </remarks>
+    /// <param name="tool">The tool that names the session.</param>
+    /// <param name="location">The folder.</param>
+    /// <param name="connection">The connection that asks.</param>
+    /// <param name="cutTheCloseShort">
+    /// Whether a release that waits for a close is to end that close, which only a destroy asks for:
+    /// it deletes what the close would save.
+    /// </param>
+    /// <param name="origin">What an earlier look of the same call found, or <c>null</c>.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    private async Task<ClaimedSession> ClaimAsync(string tool, SessionPath location, CallerConnection connection, bool cutTheCloseShort, string? origin, CancellationToken cancellationToken)
+    {
+        while (_live.TryGetValue(location.Key, out var found))
+        {
+            // Under any spelling of the folder. The look by the call's own text, before this, finds
+            // only the canonical one.
+            found.NoteActivity();
+
+            origin ??= found.Lock.Record.Origin;
+
+            if (!string.Equals(found.Lock.Record.Origin, origin, StringComparison.Ordinal))
+            {
+                return new ClaimedSession { Origin = origin, Refusal = SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: true) };
+            }
+
+            switch (found.Claim(connection, out var holder))
+            {
+                case SessionClaim.Releasing:
+                    if (cutTheCloseShort)
+                    {
+                        found.CutTheCloseShort();
+                    }
+
+                    await found.Released.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+
+                case SessionClaim.HeldElsewhere:
+                    return new ClaimedSession
+                    {
+                        Origin = origin,
+                        Refusal = SessionErrors.SessionDrivenByAnotherClient(tool, location.FullPath, holder!.Conversation()),
+                        DrivenElsewhere = found,
+                    };
+
+                case SessionClaim.TakenOver:
+                    if (found.Logger.IsEnabled(LogLevel.Information))
+                    {
+                        var taking = connection.Describe();
+
+                        SessionToolLog.TakenOver(found.Logger, location.FullPath, taking);
+                    }
+
+                    return new ClaimedSession { Live = found, Origin = origin, TakenOver = true };
+
+                default:
+                    return new ClaimedSession { Live = found, Origin = origin };
+            }
+        }
+
+        return new ClaimedSession { Origin = origin };
+    }
+
     /// <summary>
     /// Detaches every session a connection drove, once that connection has ended, and lets each one
     /// go or keeps it for a client that comes back.
@@ -868,31 +975,11 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     private async Task JudgeDetachedAsync(LiveSession live, CallerConnection connection)
     {
-        var nothingToKeep = live.Closed is not null ? "its browser had already been closed, so there was nothing to keep"
-            : live.Child.ChildHasGone ? "its browser server had ended, so there was nothing to keep"
-            // A call that still runs may be starting the browser, and it goes on without its
-            // client.
-            : !live.BrowserIsOpen && !live.HasACallRunning ? "no browser was up, so there was nothing to keep"
-            : null;
-
-        if (nothingToKeep is not null)
+        // Judged once more as the release is reserved. Until then a chat that comes back can take the
+        // session over, and then nothing of this may be recorded or ended.
+        if (NothingToKeepOf(live) is { } nothingToKeep
+            && (await ReleaseDetachedAsync(live, nothingToKeep, () => NothingToKeepOf(live) is not null, recordItsEndAsync).ConfigureAwait(false) || !live.IsDetached))
         {
-            if (live.Child.ChildHasGone)
-            {
-                await live.RecordTheServerEndedAsync().ConfigureAwait(false);
-            }
-            else if ((connection.EndedFor ?? Declared) is { } ending)
-            {
-                // The background's own end and not a client that went: an update told the relay to
-                // end, or the shutdown has said why it closes.
-                await live.RecordTheBackgroundsEndAsync(ending, connection.Conversation()).ConfigureAwait(false);
-            }
-            else
-            {
-                await live.RecordTheReleaseAsync(connection.Conversation(), "no browser was open").ConfigureAwait(false);
-            }
-
-            await ReleaseDetachedAsync(live, nothingToKeep).ConfigureAwait(false);
             return;
         }
 
@@ -917,7 +1004,25 @@ internal sealed class SessionManager : IAsyncDisposable
                 return ReleaseDetachedAsync(session, "its window was closed");
             });
         }
+
+        // The background's own end and not a client that went: an update told the relay to end, or
+        // the shutdown has said why it closes.
+        Task recordItsEndAsync() =>
+            live.Child.ChildHasGone ? live.RecordTheServerEndedAsync()
+            : (connection.EndedFor ?? Declared) is { } ending ? live.RecordTheBackgroundsEndAsync(ending, connection.Conversation())
+            : live.RecordTheReleaseAsync(connection.Conversation(), "no browser was open");
     }
+
+    /// <summary>
+    /// Why there is nothing to keep of a session whose client went, or <c>null</c> when there is.
+    /// </summary>
+    private static string? NothingToKeepOf(LiveSession live) =>
+        live.Closed is not null ? "its browser had already been closed, so there was nothing to keep"
+            : live.Child.ChildHasGone ? "its browser server had ended, so there was nothing to keep"
+            // A call that still runs may be starting the browser, and it goes on without its
+            // client.
+            : !live.BrowserIsOpen && !live.HasACallRunning ? "no browser was up, so there was nothing to keep"
+            : null;
 
     /// <summary>The idle timer fired: a session nobody drives is let go.</summary>
     private async Task OnIdleFiredAsync(LiveSession live)
@@ -940,16 +1045,35 @@ internal sealed class SessionManager : IAsyncDisposable
     /// finished, so that a resume waits for this process's own lock and does not take it for
     /// another holder's.
     /// </remarks>
-    private async Task ReleaseDetachedAsync(LiveSession live, string why)
+    /// <param name="live">The session.</param>
+    /// <param name="why">Why it is let go, for the log.</param>
+    /// <param name="still">Whether that is still so, asked as the release is reserved.</param>
+    /// <param name="first">
+    /// What is recorded before the teardown. Only once the release is reserved: recorded earlier, it
+    /// would close a session that a chat takes over in between.
+    /// </param>
+    /// <returns>Whether the release was this call's to do.</returns>
+    private async Task<bool> ReleaseDetachedAsync(LiveSession live, string why, Func<bool>? still = null, Func<Task>? first = null)
     {
-        if (!live.TryBeginRelease())
+        if (!live.TryBeginRelease(still))
         {
-            return;
+            return false;
         }
 
         try
         {
-            await live.TearDownAsync().ConfigureAwait(false);
+            try
+            {
+                if (first is not null)
+                {
+                    await first().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                await live.TearDownAsync().ConfigureAwait(false);
+            }
+
             SessionToolLog.ReleasedWithoutAClient(_logger, live.Location.FullPath, why);
         }
 #pragma warning disable CA1031 // // The child's job still ends its browser when this process ends.
@@ -963,6 +1087,8 @@ internal sealed class SessionManager : IAsyncDisposable
             _ = _live.TryRemove(new KeyValuePair<string, LiveSession>(live.Location.Key, live));
             live.ReleaseFinished();
         }
+
+        return true;
     }
 
     private async Task<ToolOutcome> InitAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
@@ -1009,6 +1135,11 @@ internal sealed class SessionManager : IAsyncDisposable
                 return new ToolOutcome(SessionErrors.NoSessionInAFolderBrowserAiEmpties(location.FullPath, emptied), IsError: true);
             }
 
+            if (ProgramFolderAround(location) is { } program)
+            {
+                return new ToolOutcome(SessionErrors.NoSessionInTheProgramFolder(location.FullPath, program), IsError: true);
+            }
+
             // A folder that holds anything is held back once, before anything is made in it. One
             // answer carries this and the warning about the idle time, because the same call sent
             // again must go through.
@@ -1020,16 +1151,28 @@ internal sealed class SessionManager : IAsyncDisposable
                 return new ToolOutcome(SessionErrors.FolderCannotBeRead(location.FullPath, said), IsError: true);
             }
 
+            if (SessionLayout.FolderThatIsALink(location) is { } link)
+            {
+                return new ToolOutcome(SessionErrors.SessionFolderIsALink(link), IsError: true);
+            }
+
+            // A session is its whole folder, so one inside another is told of with its path.
+            var others = await NestedSessions.OfAsync(location, _index, holds.IsEmpty).ConfigureAwait(false);
+
             // An init has no last run to compare with, so of the settings only an idle time longer
             // than the default is held back.
             var longerIdle = asked.Idle.IsLongerThanTheDefaultFor(asked.Headed) ? asked : null;
-            var regretted = holds.IsEmpty && longerIdle is null ? null : HeldBackCall.OfAnInit(location.Key, browser, asked, holds);
+            var regretted = holds.IsEmpty && longerIdle is null && !others.Any
+                ? null
+                : HeldBackCall.OfAnInit(location.Key, browser, asked, holds, others);
 
             if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
             {
-                return HoldBack(regretted, holds.IsEmpty
-                    ? SessionErrors.LongerIdleHeldBack(asked)
-                    : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle));
+                return HoldBack(regretted, others.Any
+                    ? SessionErrors.SessionBesideOthersHeldBack(location.FullPath, holds, others, longerIdle)
+                    : holds.IsEmpty
+                        ? SessionErrors.LongerIdleHeldBack(asked)
+                        : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle));
             }
 
             // After everything that can refuse the call or hold it back, and before anything is
@@ -1145,6 +1288,11 @@ internal sealed class SessionManager : IAsyncDisposable
 
             var requested = Asked(SessionToolSurface.Resume, arguments);
 
+            if (SessionLayout.FolderThatIsALink(location) is { } link)
+            {
+                return new ToolOutcome(SessionErrors.SessionFolderIsALink(link), IsError: true);
+            }
+
             var notes = new List<string>();
             var createdHere = false;
             var noticeGiven = false;
@@ -1155,45 +1303,20 @@ internal sealed class SessionManager : IAsyncDisposable
             // Who drives it comes first. Another open connection's session is refused, one whose
             // client went is taken over, and one that is being let go is waited for, because this
             // process holds its lock until then.
-            LiveSession? already = null;
+            var claimed = await ClaimAsync(SessionToolSurface.Resume, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
 
-            while (_live.TryGetValue(location.Key, out var found))
+            if (claimed.Refusal is { } notToHave)
             {
-                var driving = found.Claim(connection, out var holder);
+                return new ToolOutcome(notToHave, IsError: true);
+            }
 
-                if (driving is SessionClaim.Releasing)
-                {
-                    await found.Released.ConfigureAwait(false);
-                    continue;
-                }
+            var already = claimed.Live;
 
-                if (driving is SessionClaim.HeldElsewhere)
-                {
-                    return new ToolOutcome(
-                        SessionErrors.SessionDrivenByAnotherClient(SessionToolSurface.Resume, location.FullPath, holder!.Conversation()),
-                        IsError: true);
-                }
-
-                if (driving is SessionClaim.TakenOver)
-                {
-                    if (found.Logger.IsEnabled(LogLevel.Information))
-                    {
-                        var taking = connection.Describe();
-
-                        SessionToolLog.TakenOver(found.Logger, location.FullPath, taking);
-                    }
-
-                    // Only when the browser really was kept. A session can also be taken over after
-                    // its close or its browser server's end, and then the answer below says what
-                    // the reopen did.
-                    if (found.Closed is null && !found.Child.ChildHasGone)
-                    {
-                        notes.Add(KeptWhileItsClientWasAway);
-                    }
-                }
-
-                already = found;
-                break;
+            // Only when the browser really was kept. A session can also be taken over after its close
+            // or its browser server's end, and then the answer below says what the reopen did.
+            if (claimed.TakenOver && already is { Closed: null, Child.ChildHasGone: false })
+            {
+                notes.Add(KeptWhileItsClientWasAway);
             }
 
             if (already is not null)
@@ -1248,6 +1371,12 @@ internal sealed class SessionManager : IAsyncDisposable
 
                     await already.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
 
+                    // An entry that could not be written when the session was opened, or was lost since.
+                    if (!_index.Knows(location))
+                    {
+                        await _index.RecordAsync(location).ConfigureAwait(false);
+                    }
+
                     return new ToolOutcome(
                         await DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false),
                         IsError: false);
@@ -1278,9 +1407,17 @@ internal sealed class SessionManager : IAsyncDisposable
                 {
                     var switched = await already.CloseForTheAgentAsync(connection, why, cancellationToken, SessionCloseCause.SettingsChanged).ConfigureAwait(false);
 
-                    if (switched is AgentClose.CapRanOut or AgentClose.ServerEnded)
+                    var unsaved = switched switch
                     {
-                        notes.Add((switched is AgentClose.CapRanOut ? SwitchedWhenTheCapRanOut : SwitchedWhenTheServerEnded) + AboutTheCapture(already));
+                        AgentClose.CapRanOut => SwitchedWhenTheCapRanOut,
+                        AgentClose.ServerEnded => SwitchedWhenTheServerEnded,
+                        AgentClose.Failed => SwitchedWhenTheCloseFailed,
+                        _ => null,
+                    };
+
+                    if (unsaved is not null)
+                    {
+                        notes.Add(unsaved + AboutTheCapture(already));
                     }
                 }
 
@@ -1315,41 +1452,54 @@ internal sealed class SessionManager : IAsyncDisposable
                 }
             }
 
-            var record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
-                ?? throw new SessionToolException(
-                    $"'{location.FullPath}' has no '{SessionLayout.LockFileName}', so it is not a BrowserAI session and there is nothing to resume. "
-                    + $"Call {SessionToolSurface.Init} to create one there, or name the directory of a session that exists -- {SessionToolSurface.List} will show what is under a path.");
+            var found = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false);
+
+            // The session that was open when this call came is the one it means.
+            if (claimed.Origin is { } origin && !string.Equals(found?.Origin, origin, StringComparison.Ordinal))
+            {
+                return new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: found is not null), IsError: true);
+            }
+
+            var record = found
+                ?? throw new SessionToolException(File.Exists(location.DataFile)
+                    ? $"The {SessionToolSurface.Init} of '{location.FullPath}' was cut off before anything was recorded, so there is nothing to resume. "
+                        + $"Call {SessionToolSurface.Init} on it to make the session, or {SessionToolSurface.Destroy} to delete the directory."
+                    : $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to resume. "
+                        + $"Call {SessionToolSurface.Init} to create one there, or name the directory of a session that exists -- {SessionToolSurface.List} will show what is under a path.");
 
             // Asked of the connection too. A resume whose open was refused has torn the session
             // down, and the next one would then call it somebody else's.
             createdHere = createdHere || connection.HasCreated(location.Key, record.Created);
+
+            // Where the session was at its last opening. A purpose changed since then, or an opening that
+            // failed, has already written this folder into the record, and nobody was told.
+            var before = record.DirectoryWhenLastOpened;
+            var isWhereItWasMade = SamePath(before, location);
 
             // Compared with the last run in the record. Older records have none, and then only a
             // longer idle time is held back. The guard is asked first: for a session that another
             // process holds, a hold-back would promise that the same call opens it.
             if (already is null && SessionLock.ProbeLiveness(location).State is not SessionLiveness.Held)
             {
-                if (record.LastRunSettings is { } lastRun)
-                {
-                    var differences = SettingsHoldBack.Differences(lastRun, requested, arguments);
+                var madeAt = isWhereItWasMade || IsKnownHere(location, before) ? null : before;
+                var opening = madeAt is null ? null : SessionErrors.SessionFromElsewhereHeldBack(location.FullPath, madeAt);
+                var lastRun = record.LastRunSettings;
+                var differences = lastRun is null ? [] : SettingsHoldBack.Differences(lastRun, requested, arguments);
 
-                    if (differences.Count > 0 && !SettingsHoldBack.OnlyHidesTheWindow(lastRun, requested, differences))
-                    {
-                        regretted = HeldBackCall.OfAResume(location.Key, requested, differences);
+                // One answer carries every reason, because the same call sent again must go through.
+                var told = lastRun is not null && differences.Count > 0 && !SettingsHoldBack.OnlyHidesTheWindow(lastRun, requested, differences)
+                    ? SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive, opening)
+                    : lastRun is null && requested.Idle.IsLongerThanTheDefaultFor(requested.Headed)
+                        ? SessionErrors.LongerIdleHeldBack(requested, opening)
+                        : opening is null ? null : opening + SettingsHoldBack.SendItAgain;
 
-                        if (!connection.HeldBack.WasTold(regretted, call.Came))
-                        {
-                            return HoldBack(regretted, SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive));
-                        }
-                    }
-                }
-                else if (requested.Idle.IsLongerThanTheDefaultFor(requested.Headed))
+                if (told is not null)
                 {
-                    regretted = HeldBackCall.OfAResume(location.Key, requested, []);
+                    regretted = HeldBackCall.OfAResume(location.Key, requested, differences, madeAt);
 
                     if (!connection.HeldBack.WasTold(regretted, call.Came))
                     {
-                        return HoldBack(regretted, SessionErrors.LongerIdleHeldBack(requested));
+                        return HoldBack(regretted, told);
                     }
                 }
             }
@@ -1377,9 +1527,16 @@ internal sealed class SessionManager : IAsyncDisposable
                 notes.Add(spelling);
             }
 
+            // An init there is refused, and a folder can still be moved there. The resume goes on,
+            // because it is the way to the logins in it.
+            if (ProgramFolderAround(location) is { } program)
+            {
+                notes.Add(SessionErrors.SessionLiesInTheProgramFolder(program));
+            }
+
             // Read before OpenAsync, which writes this build's version into the record. A record
             // without a version is older than that field.
-            if (record.BrowserAiVersion is { Length: > 0 } stamped
+            if (record.BrowserAiVersionWhenLastOpened is { Length: > 0 } stamped
                 && !string.Equals(stamped, BuildVersion.Current, StringComparison.Ordinal))
             {
                 notes.Add(ServedByADifferentVersion(stamped));
@@ -1388,19 +1545,20 @@ internal sealed class SessionManager : IAsyncDisposable
             // The folder is the identity and the recorded path only says where it was. After a copy
             // the original still stands, and after a move it does not, which tells the two apart. A
             // copy is told and not refused: its record keeps the original's path.
-            if (!SamePath(record.Directory, location))
+            if (!isWhereItWasMade)
             {
-                notes.Add(Directory.Exists(record.Directory)
-                    ? $"This directory is a copy of the session at '{record.Directory}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
-                    : $"This directory was moved or renamed: its record said '{record.Directory}', which no longer exists. The record has been repaired to '{location.FullPath}'.");
+                var original = await TheSessionAtAsync(before).ConfigureAwait(false);
+
+                notes.Add(original is SessionThere.Stands
+                    ? $"This directory is a copy of the session at '{before}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
+                    : original is SessionThere.CannotBeAsked
+                        ? $"This directory was moved, or it is a copy: its record said '{RecordText.Escape(before)}', and the drive or volume of that path cannot be reached now. If the original is still there, the two are now separate sessions, and the recorded purpose and history describe the original, not this copy: read them below before acting on them. The record now says '{location.FullPath}'."
+                        : $"This directory was moved or renamed: its record said '{RecordText.Escape(before)}', and there is no session there on this computer. The record has been repaired to '{location.FullPath}'.");
 
                 // Told later, because the session's own log exists only once OpenAsync has opened
                 // it.
-                movedFrom = Directory.Exists(record.Directory) ? null : record.Directory;
+                movedFrom = original is SessionThere.Gone ? before : null;
             }
-
-            // A purpose is a new statement in the record and never added to the old text.
-            var purpose = appended is null ? record.Purpose : RecordText.Sanitise(appended);
 
             // Why a session this process did not hold was last closed. An opening that no close
             // followed is written down by the open below.
@@ -1442,8 +1600,12 @@ internal sealed class SessionManager : IAsyncDisposable
                 new SessionLockRequest
                 {
                     Browser = record.Browser,
-                    Purpose = purpose,
+
+                    // A new statement in the record and never added to the old text. Without one the
+                    // newest stays, also one that somebody gave while this call waited.
+                    Purpose = appended,
                     Entry = new SessionCall(SessionToolSurface.Resume, why),
+                    Origin = record.Origin,
                 },
                 requested,
                 createdHere,
@@ -1480,51 +1642,39 @@ internal sealed class SessionManager : IAsyncDisposable
         var location = Resolve(Required(arguments, SessionToolSurface.SessionParameter), SessionToolSurface.SessionParameter);
         var why = Why(arguments, SessionToolSurface.Close);
 
-        LiveSession? live = null;
+        var claimed = await ClaimAsync(SessionToolSurface.Close, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
 
-        while (_live.TryGetValue(location.Key, out var found))
+        if (claimed.Refusal is { } refused)
         {
-            var driving = found.Claim(connection, out var holder);
-
-            if (driving is SessionClaim.Releasing)
+            if (claimed.DrivenElsewhere is { } elsewhere)
             {
-                await found.Released.WaitAsync(cancellationToken).ConfigureAwait(false);
-                continue;
+                await RecordTheRefusalAsync(elsewhere, SessionToolSurface.Close, why, refused).ConfigureAwait(false);
             }
 
-            if (driving is SessionClaim.HeldElsewhere)
-            {
-                var elsewhere = SessionErrors.SessionDrivenByAnotherClient(SessionToolSurface.Close, location.FullPath, holder!.Conversation());
-
-                await RecordTheRefusalAsync(found, SessionToolSurface.Close, why, elsewhere).ConfigureAwait(false);
-                return new ToolOutcome(elsewhere, IsError: true);
-            }
-
-            if (driving is SessionClaim.TakenOver && found.Logger.IsEnabled(LogLevel.Information))
-            {
-                var taking = connection.Describe();
-
-                SessionToolLog.TakenOver(found.Logger, location.FullPath, taking);
-            }
-
-            live = found;
-            break;
+            return new ToolOutcome(refused, IsError: true);
         }
 
-        if (live is null)
+        if (claimed.Live is not { } live)
         {
             return await NothingHereToCloseAsync(location, why).ConfigureAwait(false);
         }
 
         SessionToolLog.Why(live.Logger, SessionToolSurface.Close, why);
 
-        long row;
+        long? row = null;
+        var unrecorded = string.Empty;
 
         try
         {
             row = await live.Lock.AppendAsync(SessionToolSurface.Close, why).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
+        catch (SqliteException failure)
+        {
+            // The close goes on, as the idle one does, and its answer says that the log misses it.
+            ProxyLog.LogEntryRefused(live.Logger, SessionToolSurface.Close, live.Location.FullPath, failure);
+            unrecorded = SessionErrors.CloseIsNotInTheLog(live.Lock.Location.DataFile, failure.Message);
+        }
+        catch (ObjectDisposedException failure)
         {
             return new ToolOutcome(
                 SessionErrors.SessionLogCouldNotBeWritten(SessionToolSurface.Close, live.Lock.Location.DataFile, failure.Message),
@@ -1557,6 +1707,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     AgentClose.NothingWasOpen => ClosedWithNoBrowserUp,
                     AgentClose.CapRanOut => ClosedWhenTheCapRanOut + AboutTheCapture(live),
                     AgentClose.ServerEnded => ClosedWhenTheServerEnded + AboutTheCapture(live),
+                    AgentClose.Failed => ClosedWhenTheCloseFailed + AboutTheCapture(live),
 
                     // Another close got there first. `Closed` is set then, and nothing sets it
                     // back.
@@ -1564,17 +1715,21 @@ internal sealed class SessionManager : IAsyncDisposable
                 };
             }
 
-            await live.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+            if (row is { } written)
+            {
+                await live.Lock.SettleAsync(written, SessionStore.Successful, failure: null).ConfigureAwait(false);
+            }
+
             settled = true;
 
-            return new ToolOutcome(answer, IsError: false);
+            return new ToolOutcome(answer + unrecorded, IsError: false);
         }
         finally
         {
-            if (!settled)
+            if (!settled && row is { } left)
             {
                 await live.Lock.SettleAsync(
-                    row,
+                    left,
                     SessionStore.Failed,
                     Encoding.UTF8.GetBytes("The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was.")).ConfigureAwait(false);
             }
@@ -1676,6 +1831,8 @@ internal sealed class SessionManager : IAsyncDisposable
         // has one open.
         if (_live.TryGetValue(location.Key, out var held))
         {
+            // Under any spelling of the folder, as in every other call that names an open session.
+            held.NoteActivity();
             SessionToolLog.Why(held.Logger, SessionToolSurface.CatchUp, why);
         }
 
@@ -1683,21 +1840,30 @@ internal sealed class SessionManager : IAsyncDisposable
         // time.
         var look = await LookByAsync(connection, location).ConfigureAwait(false);
 
+        ToolOutcome answer;
+        int page;
+        long from;
+        long to;
+
         try
         {
-            var (answer, page, from, to) = await ReadBackAsync(location, record, arguments).ConfigureAwait(false);
-
-            await recordAsync(SessionStore.Successful, look with { Page = page, From = from, To = to }, refusal: null).ConfigureAwait(false);
-
-            return answer;
+            (answer, page, from, to) = await ReadBackAsync(location, record, arguments).ConfigureAwait(false);
         }
         catch (SessionToolException refused)
         {
-            await recordAsync(SessionStore.Failed, look with { Page = PageAskedFor(arguments) }, refused.Message).ConfigureAwait(false);
+            _ = await recordAsync(SessionStore.Failed, look with { Page = PageAskedFor(arguments) }, refused.Message).ConfigureAwait(false);
             throw;
         }
 
-        async Task recordAsync(string outcome, SessionLook looked, string? refusal)
+        // The row is the last thing this call does with the session, so it also tells whether the
+        // record, the log and the folder it has read were one session's.
+        return await recordAsync(SessionStore.Successful, look with { Page = page, From = from, To = to }, refusal: null).ConfigureAwait(false)
+            ? answer
+            : throw new SessionToolException(RemovedWhileItWasRead(location));
+
+        // Whether the session is still the one this call began with. A row that cannot be written
+        // says nothing about that.
+        async Task<bool> recordAsync(string outcome, SessionLook looked, string? refusal)
         {
             var row = new StoredLook(
                 SessionRecordReader.Stamp(at),
@@ -1709,16 +1875,30 @@ internal sealed class SessionManager : IAsyncDisposable
 
             try
             {
-                await SessionStore.RecordLookAsync(location.DataFile, row).ConfigureAwait(false);
+                if (await SessionStore.RecordLookAsync(location.DataFile, row, record.Origin).ConfigureAwait(false))
+                {
+                    return true;
+                }
+
+                SessionToolLog.LookNotRecorded(_logger, looked.By, location.FullPath, why, "The session was deleted during the look, and another has been made in its directory.");
+                return false;
             }
             catch (SqliteException unwritten)
             {
                 // The caller has its answer, so the reason goes to the log, where somebody can
                 // still find it.
                 SessionToolLog.LookNotRecorded(_logger, looked.By, location.FullPath, why, unwritten.Message);
+                return true;
             }
         }
     }
+
+    /// <summary>What a look says when the session it was reading has gone.</summary>
+    private static string RemovedWhileItWasRead(SessionPath location) =>
+        $"The session at '{location.FullPath}' was removed while this call was reading it: "
+        + (File.Exists(location.DataFile)
+            ? $"another session has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one."
+            : $"its '{SessionLayout.DataFileName}' is gone, so there is nothing to catch up on.");
 
     /// <summary>
     /// Who looks into a session, and who has it open at this moment. Without what the look read.
@@ -1790,20 +1970,32 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>One page of a session's log, the oldest entry first.</summary>
     /// <remarks>
     /// Throws a <see cref="SessionToolException"/>, with a sentence of its own for a record that a
-    /// destroy removed since the call found it.
+    /// destroy removed since the call found it. A page of another session made there since is never
+    /// served under the first one's record.
     /// </remarks>
-    internal static async Task<IReadOnlyList<SessionLogRow>> PageOfAsync(SessionPath location, long skip, int page)
+    /// <param name="location">The session directory.</param>
+    /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the record the call began with.</param>
+    /// <param name="skip">How many entries stand before the page.</param>
+    /// <param name="page">The page's number, for a refusal.</param>
+    internal static async Task<IReadOnlyList<SessionLogRow>> PageOfAsync(SessionPath location, string origin, long skip, int page)
     {
+        IReadOnlyList<SessionLogRow>? rows;
+
         try
         {
-            return await SessionLock.ReadStoreAsync(location, opened => SessionRecordReader.Log(opened, skip, PageSize), RenameWindow.Budget).ConfigureAwait(false);
+            rows = await SessionLock.ReadStoreAsync(
+                location,
+                opened => string.Equals(opened.Origin(), origin, StringComparison.Ordinal) ? SessionRecordReader.Log(opened, skip, PageSize) : null,
+                RenameWindow.Budget).ConfigureAwait(false);
         }
         catch (SqliteException refused)
         {
             throw new SessionToolException(File.Exists(location.DataFile)
                 ? $"'{location.DataFile}' could not be read for page {page.ToString(CultureInfo.InvariantCulture)}: {refused.Message}"
-                : $"The session at '{location.FullPath}' was removed while this call was reading it: its '{SessionLayout.DataFileName}' is gone, so there is nothing to catch up on.");
+                : RemovedWhileItWasRead(location));
         }
+
+        return rows ?? throw new SessionToolException(RemovedWhileItWasRead(location));
     }
 
     /// <summary>
@@ -1817,7 +2009,7 @@ internal sealed class SessionManager : IAsyncDisposable
         // Page 1 carries the folder too, so it holds the first entries that fit in a room of their
         // own. Counted from the log alone, so that the same entries are on the same page at every
         // look.
-        var first = await PageOfAsync(location, skip: 0, page: 1).ConfigureAwait(false);
+        var first = await PageOfAsync(location, record.Origin, skip: 0, page: 1).ConfigureAwait(false);
         var onPageOne = FitsOnPageOne(first);
 
         // An entry can have arrived since the record was read.
@@ -1839,26 +2031,30 @@ internal sealed class SessionManager : IAsyncDisposable
         var page = (int)wanted;
         var skip = page is 1 ? 0 : onPageOne + ((long)(page - 2) * PageSize);
 
-        var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, skip, page).ConfigureAwait(false);
+        var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, record.Origin, skip, page).ConfigureAwait(false);
 
-        var text = new StringBuilder();
+        var text = page is 1
+            ? await AroundTheLogAsync(theLog, location, record).ConfigureAwait(false)
+            : theLog(int.MaxValue);
 
-        AppendTheLog(text, location, rows, page, pages, skip, total);
+        return (new ToolOutcome(text, IsError: false), page, skip + 1, skip + rows.Count);
 
-        if (page is 1)
+        string theLog(int forFailures)
         {
-            text = await AroundTheLogAsync(text.ToString(), location, record).ConfigureAwait(false);
-        }
+            var log = new StringBuilder();
 
-        return (new ToolOutcome(text.ToString(), IsError: false), page, skip + 1, skip + rows.Count);
+            AppendTheLog(log, location, rows, page, pages, skip, total, forFailures);
+
+            return log.ToString();
+        }
     }
 
     /// <summary>
     /// How many of a session's first entries fit in <see cref="LogOnPageOne"/>, and one at least.
     /// </summary>
     /// <remarks>
-    /// How an entry ended is counted at its longest, so that an answer that comes in later does not
-    /// move where page 2 starts. Only the text of a later failure can.
+    /// Only what never changes in an entry is counted, or an answer that comes in later would move
+    /// where page 2 starts. So the text of a failure is not, and shares what is left of the page.
     /// </remarks>
     private static int FitsOnPageOne(IReadOnlyList<SessionLogRow> first)
     {
@@ -1878,24 +2074,60 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// What an entry takes of a page, in characters, with how it ended at its longest.
+    /// What an entry takes of a page, in characters, without the text of a failure and with how it
+    /// ended at its longest.
     /// </summary>
     private static int LengthOf(long number, SessionLogRow row)
     {
         var alone = new StringBuilder();
 
-        Render(alone, number, row with { Outcome = SessionStore.Successful, SettledAt = null });
+        Render(alone, number, row with { Outcome = SessionStore.Successful, SettledAt = null, Failure = null });
 
         return alone.Length + OutcomeAtItsLongest;
+    }
+
+    /// <summary>What the text of a failure takes of a page, in characters.</summary>
+    private static int LengthOfItsFailure(SessionLogRow row)
+    {
+        var alone = new StringBuilder();
+
+        AppendTheFailure(alone, row, int.MaxValue);
+
+        return alone.Length;
+    }
+
+    /// <summary>
+    /// How long each failure's text may be so that all of them take no more than <c>room</c>: a
+    /// short one is whole, and the long ones get an equal part of what the short ones leave.
+    /// </summary>
+    private static Dictionary<long, int> Shares(IReadOnlyList<SessionLogRow> rows, int room)
+    {
+        var shares = new Dictionary<long, int>();
+        var failed = rows.Where(static row => row.Failure is { Length: > 0 }).OrderBy(LengthOfItsFailure).ToList();
+
+        for (var index = 0; index < failed.Count; index++)
+        {
+            var whole = LengthOfItsFailure(failed[index]);
+            var share = Math.Max(0, room) / (failed.Count - index);
+
+            shares[failed[index].Id] = whole <= share ? int.MaxValue : Math.Max(0, share - HeldBackWith.Length - LeftOutAtItsLongest);
+            room -= Math.Min(whole, share);
+        }
+
+        return shares;
     }
 
     /// <summary>Page 1 whole, within <see cref="PageOneLength"/>.</summary>
     /// <remarks>
     /// When it is too long it is written again with less room: fewer folders by name, and long
     /// names and texts shortened. What is left out is counted where it would have stood. The folder
-    /// and the guard are read once, so that every attempt speaks of the same moment.
+    /// and the guard are read once, so that every attempt speaks of the same moment. The texts of
+    /// failures get what the rest leaves, and only when that is little is the rest shortened too.
     /// </remarks>
-    private async Task<StringBuilder> AroundTheLogAsync(string log, SessionPath location, SessionRecord record)
+    /// <param name="log">The log's half of the page, for a number of characters its failures may take.</param>
+    /// <param name="location">The session directory.</param>
+    /// <param name="record">Its record.</param>
+    private async Task<string> AroundTheLogAsync(Func<int, string> log, SessionPath location, SessionRecord record)
     {
         var now = DateTimeOffset.Now;
         var destroy = DestroyOf(location, record);
@@ -1947,15 +2179,25 @@ internal sealed class SessionManager : IAsyncDisposable
                 _ = head.Append("  ").Append(PageRoom.Marker).Append(" stands where a long name or text was shortened, so that this page is not cut on its way to you.\n");
             }
 
-            page = $"{head}{log}{rest}";
+            page = $"{head}{log(int.MaxValue)}{rest}";
 
             if (page.Length <= PageOneLength)
             {
-                break;
+                return page;
+            }
+
+            // What is left beside everything else, when the failures alone made it too long.
+            var left = PageOneLength - head.Length - rest.Length - log(0).Length;
+
+            page = $"{head}{log(Math.Max(0, left))}{rest}";
+
+            if (left >= FailuresOnPageOne && page.Length <= PageOneLength)
+            {
+                return page;
             }
         }
 
-        return new StringBuilder(WholeLinesWithin(page));
+        return WholeLinesWithin(page);
     }
 
     /// <summary>
@@ -1988,7 +2230,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>
     /// The log half of a page: which page it is, its entries, and the call that fetches the next.
     /// </summary>
-    private static void AppendTheLog(StringBuilder text, SessionPath location, IReadOnlyList<SessionLogRow> rows, int page, long pages, long skip, long total)
+    private static void AppendTheLog(StringBuilder text, SessionPath location, IReadOnlyList<SessionLogRow> rows, int page, long pages, long skip, long total, int forFailures)
     {
         // What changes from one moment to the next is on page 1 only. The folder and the guard are
         // read anew at each call, so two pages that repeated them could disagree. The log only
@@ -2023,14 +2265,19 @@ internal sealed class SessionManager : IAsyncDisposable
         else
         {
             var number = skip;
+            var shares = Shares(rows, forFailures);
 
             foreach (var row in rows)
             {
                 number++;
 
                 // An entry that is longer by itself than page 1 has room for stands there alone,
-                // with its texts cut and what is missing counted.
-                Render(text, number, row, page is 1 && LengthOf(number, row) > LogOnPageOne ? (LogOnPageOne - LengthOf(number, row with { Why = string.Empty, Failure = null })) / 3 : int.MaxValue);
+                // with its reason cut and what is missing counted.
+                var forTheReason = page is 1 && LengthOf(number, row) > LogOnPageOne
+                    ? LogOnPageOne - LengthOf(number, row with { Why = string.Empty }) - LeftOutAtItsLongest
+                    : int.MaxValue;
+
+                Render(text, number, row, forTheReason, shares.GetValueOrDefault(row.Id, int.MaxValue));
             }
         }
 
@@ -2059,7 +2306,8 @@ internal sealed class SessionManager : IAsyncDisposable
     internal const int PageOneLength = 11_900;
 
     /// <summary>
-    /// How much of <see cref="PageOneLength"/> the entries of the log take, in characters.
+    /// How much of <see cref="PageOneLength"/> the entries of the log take, in characters, the texts
+    /// of failures aside.
     /// </summary>
     /// <remarks>
     /// Room for twenty-five to thirty entries with a reason of one short sentence. The rest is for
@@ -2073,6 +2321,20 @@ internal sealed class SessionManager : IAsyncDisposable
     /// or a failure after hours.
     /// </summary>
     private const int OutcomeAtItsLongest = 28;
+
+    /// <summary>
+    /// The longest note that counts what is left out of a text, in characters.
+    /// </summary>
+    private const int LeftOutAtItsLongest = 70;
+
+    /// <summary>
+    /// The least room, in characters, that page 1 gives the texts of failures before what is in the
+    /// folder is shortened for them.
+    /// </summary>
+    private const int FailuresOnPageOne = 1_000;
+
+    /// <summary>What stands before the text of a call that was held back. The longest such label.</summary>
+    private const string HeldBackWith = "      it was held back with: ";
 
     /// <summary>How much room the parts of page 1 beside the log have.</summary>
     /// <param name="Folders">
@@ -2155,8 +2417,9 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="text">Where it goes.</param>
     /// <param name="number">Its position in the whole log, counted from the oldest.</param>
     /// <param name="row">The row.</param>
-    /// <param name="most">How long the reason may be, and how long the failure.</param>
-    private static void Render(StringBuilder text, long number, SessionLogRow row, int most = int.MaxValue)
+    /// <param name="forTheReason">How long the reason may be.</param>
+    /// <param name="forTheFailure">How long the text of a failure may be.</param>
+    private static void Render(StringBuilder text, long number, SessionLogRow row, int forTheReason = int.MaxValue, int forTheFailure = int.MaxValue)
     {
         _ = text.Append("  ").Append(number.ToString(CultureInfo.InvariantCulture)).Append(". ")
             .Append(Stamp(row.At)).Append("  ").Append(IsALook(row) ? "LOOKED AT" : row.Tool);
@@ -2175,11 +2438,16 @@ internal sealed class SessionManager : IAsyncDisposable
 
         _ = text.Append('\n');
 
-        Indented(text, "      why: ", row.Why, most);
+        Indented(text, "      why: ", row.Why, forTheReason);
+        AppendTheFailure(text, row, forTheFailure);
+    }
 
+    /// <summary>The text of a call that failed or was held back, when there is one.</summary>
+    private static void AppendTheFailure(StringBuilder text, SessionLogRow row, int most)
+    {
         if (row.Failure is { Length: > 0 } failure)
         {
-            Indented(text, row.Outcome is SessionStore.HeldBack ? "      it was held back with: " : "      it failed with: ", failure, most);
+            Indented(text, row.Outcome is SessionStore.HeldBack ? HeldBackWith : "      it failed with: ", failure, most);
         }
     }
 
@@ -2842,12 +3110,12 @@ internal sealed class SessionManager : IAsyncDisposable
             return DestroyStands.UnderWay;
         }
 
-        if (record?.DestroyBegun is not { } begun)
+        if (record?.DestroyBegun is null)
         {
             return DestroyStands.None;
         }
 
-        return begun.At >= record.TakenAt && SessionLock.ProbeLiveness(session).State is SessionLiveness.Held
+        return record.ItsHolderBeganADestroy && SessionLock.ProbeLiveness(session).State is SessionLiveness.Held
             ? DestroyStands.UnderWay
             : DestroyStands.CutOff;
     }
@@ -2886,8 +3154,13 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="closedFirst">
     /// Whether this call already closed the session, which a refusal then says.
     /// </param>
+    /// <param name="origin">
+    /// Which session the call means, from the moment it came, or <c>null</c> when none was open
+    /// here. Then the first look at the record says it. Another session that stands in the folder
+    /// by the time it can be taken is never deleted.
+    /// </param>
     /// <returns>Why it could not be taken, or the lock.</returns>
-    private async Task<(string Refusal, SessionLock? Taken)> TakeToDestroyAsync(SessionPath location, bool closedFirst)
+    private async Task<(string Refusal, SessionLock? Taken)> TakeToDestroyAsync(SessionPath location, bool closedFirst, string? origin)
     {
         var closed = closedFirst ? ClosedBeforeTheRefusal : string.Empty;
         SessionRecord? record;
@@ -2898,7 +3171,7 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SessionRecordException)
         {
-            var asItStands = await SessionLock.TryTakeWithoutWritingAsync(location, _logger).ConfigureAwait(false);
+            var asItStands = await SessionLock.TryTakeWithoutWritingAsync(location, _logger, origin).ConfigureAwait(false);
 
             if (asItStands.Acquired is { } unwritten)
             {
@@ -2917,20 +3190,34 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (record is null)
         {
-            return ($"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and {SessionToolSurface.Destroy} will not touch it. "
-                + $"This refusal is what makes the tool safe: it deletes session directories and nothing else.{(closedFirst ? closed : " Nothing was changed.")}", null);
+            // An init that was cut off leaves its lock file and a store with nothing in it. That is taken as it
+            // stands, and a folder without BrowserAI's own lock file is not. An init that finishes meanwhile
+            // has made a session, which this call did not mean.
+            var started = File.Exists(location.DataFile)
+                ? await SessionLock.TryTakeWithoutWritingAsync(location, _logger, origin ?? string.Empty).ConfigureAwait(false)
+                : null;
+
+            if (started?.Acquired is { } unrecorded)
+            {
+                return (string.Empty, unrecorded);
+            }
+
+            return (started is null
+                ? $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and {SessionToolSurface.Destroy} will not touch it. "
+                    + $"This refusal is what makes the tool safe: it deletes session directories and nothing else.{(closedFirst ? closed : " Nothing was changed.")}"
+                : $"'{location.FullPath}' was not destroyed: nothing is recorded in its '{SessionLayout.DataFileName}'. {started.Message}{closed}", null);
         }
 
         var taken = await SessionLock.TryAcquireAsync(
             location,
             // Without an entry, which would go into a file that is about to be deleted. The reason
             // is in the answer, and in the `destroyBegun` statement for a destroy that is cut off.
-            new SessionLockRequest { Browser = record.Browser, Purpose = record.Purpose },
+            new SessionLockRequest { Browser = record.Browser, Purpose = null, Origin = origin ?? record.Origin },
             _logger).ConfigureAwait(false);
 
         // The one outcome that a refused write has.
         if (taken.Outcome is SessionLockOutcome.Unreadable
-            && await SessionLock.TryTakeWithoutWritingAsync(location, _logger).ConfigureAwait(false) is { Acquired: { } held })
+            && await SessionLock.TryTakeWithoutWritingAsync(location, _logger, origin ?? record.Origin).ConfigureAwait(false) is { Acquired: { } held })
         {
             return (string.Empty, held);
         }
@@ -2949,31 +3236,40 @@ internal sealed class SessionManager : IAsyncDisposable
         // Says nothing until the session is this call's to delete.
         using var mark = new DestroyMark(_destroying, location.Key);
 
-        // A session that another open client drives is refused. One whose client went is taken over
-        // and destroyed, and one that is being let go is waited for, after which the path below
-        // finds the folder free.
-        if (_live.TryGetValue(location.Key, out var named))
+        LiveSession? live;
+        string? origin = null;
+
+        while (true)
         {
-            switch (named.Claim(connection, out var holder))
+            // A session that another open client drives is refused. One whose client went is taken
+            // over and destroyed, and one that is being let go is waited for, after which the path
+            // below finds the folder free.
+            var claimed = await ClaimAsync(SessionToolSurface.Destroy, location, connection, cutTheCloseShort: true, origin, CancellationToken.None).ConfigureAwait(false);
+
+            if (claimed.Refusal is { } refused)
             {
-                case SessionClaim.HeldElsewhere:
-                    return new ToolOutcome(
-                        SessionErrors.SessionDrivenByAnotherClient(SessionToolSurface.Destroy, location.FullPath, holder!.Conversation()),
-                        IsError: true);
+                return new ToolOutcome(refused, IsError: true);
+            }
 
-                case SessionClaim.Releasing:
-                    // The release waits for a close in flight, and a destroy deletes what that
-                    // close would save.
-                    named.CutTheCloseShort();
-                    await named.Released.ConfigureAwait(false);
-                    break;
+            (live, origin) = (claimed.Live, claimed.Origin);
 
-                default:
-                    break;
+            // Before the session is torn down, so that this refusal changes nothing. Only a folder that is
+            // a session itself is looked through: any other is refused below, however large it is.
+            if (File.Exists(location.DataFile)
+                && await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false) is { Inside: { Count: > 0 } inTheWay })
+            {
+                return new ToolOutcome(SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, inTheWay), IsError: true);
+            }
+
+            // Exactly the session that was claimed. When another call closed it or opened one while
+            // the folder was looked through, this begins again.
+            if (live is null ? !_live.ContainsKey(location.Key) : _live.TryRemove(new KeyValuePair<string, LiveSession>(location.Key, live)))
+            {
+                break;
             }
         }
 
-        if (_live.TryRemove(location.Key, out var live))
+        if (live is not null)
         {
             mark.Begin();
 
@@ -2998,7 +3294,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 IsError: true);
         }
 
-        var (refusal, taken) = await TakeToDestroyAsync(location, closedFirst: live is not null).ConfigureAwait(false);
+        var (refusal, taken) = await TakeToDestroyAsync(location, closedFirst: live is not null, origin).ConfigureAwait(false);
 
         if (taken is not { } held)
         {
@@ -3008,6 +3304,20 @@ internal sealed class SessionManager : IAsyncDisposable
         var record = held.Record;
 
         held.ScopeTheCallersRecords();
+
+        // Once more, now that nobody can take the folder: a session can have been made in it while its
+        // browser closed.
+        var (madeMeanwhile, size) = await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false);
+
+        if (madeMeanwhile.Count > 0)
+        {
+            await held.DisposeAsync().ConfigureAwait(false);
+
+            return new ToolOutcome(
+                SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, madeMeanwhile) + (live is null ? string.Empty : ClosedBeforeTheRefusal),
+                IsError: true);
+        }
+
         mark.Begin();
 
         // Before the first file goes, so that a destroy that is cut off can be told of. One that
@@ -3024,7 +3334,6 @@ internal sealed class SessionManager : IAsyncDisposable
         // The guard stays held until the delete is done. Let go here, a peer could take the folder
         // while the tree is being walked, launch a browser into the profile and have it removed
         // underneath.
-        var size = await SessionLayout.SizeOnDiskAsync(location.FullPath).ConfigureAwait(false);
         var failures = new List<string>();
 
         // A walk that goes on after a file it cannot delete, so that one file somebody holds open
@@ -3036,15 +3345,35 @@ internal sealed class SessionManager : IAsyncDisposable
         // The guard is let go and deleted inside one hold of the folder's gate, so that no peer can
         // take the folder in between. Whether the record still stands is asked in there too,
         // because after it a record there can be a new session's.
-        var theRecordStands = false;
+        var theRecordStands = true;
 
-        await held.ReleaseAndDeleteAsync(async () =>
+        var deleted = await held.ReleaseAndDeleteAsync(async () =>
         {
             theRecordStands = await RemoveWithItsRecordAsync(location, failures, _environment.HeldRecordPatience).ConfigureAwait(false);
 
-            // Inside the gate too: after it, a session here can be a new one.
+            // Inside the gate too: after it, a session here can be a new one, and then its entry in
+            // the index and the results of its calls would go.
+            if (!theRecordStands)
+            {
+                await _index.ForgetAsync(location).ConfigureAwait(false);
+                Volatile.Read(ref _destroyed)?.Invoke(location);
+            }
+
             mark.Dispose();
         }).ConfigureAwait(false);
+
+        // Nothing is deleted without the gate, because whoever has it may be taking the folder. The
+        // record still stands, so another destroy finishes this one.
+        if (!deleted)
+        {
+            SessionToolLog.NotDestroyedWithoutTheGate(_logger, location.FullPath, LockScopes.PerDirectoryGate);
+
+            return new ToolOutcome(
+                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
+                + $"\n\nBUT the session is NOT destroyed yet: another BrowserAI was at the directory for the {LockScopes.PerDirectoryGate.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited to delete the rest of it, so its record, '{SessionLayout.DataFileName}', is still there. Its browser is closed."
+                + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
+                IsError: true);
+        }
 
         // A record that is still there is a session that is still there. Something had it open for
         // the whole wait, so the session keeps its entry in the index, and asking again finishes
@@ -3054,7 +3383,7 @@ internal sealed class SessionManager : IAsyncDisposable
             SessionToolLog.NotYetDestroyed(_logger, location.FullPath, _environment.HeldRecordPatience, failures.Count);
 
             return new ToolOutcome(
-                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. Its purpose was: {record.Purpose}\nYou said it was being destroyed because: {why}"
+                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
                 + $"\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
                 + Listing(failures)
                 + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that. Its browser is closed, and everything that is not listed above is gone."
@@ -3062,12 +3391,10 @@ internal sealed class SessionManager : IAsyncDisposable
                 IsError: true);
         }
 
-        await _index.ForgetAsync(location).ConfigureAwait(false);
         SessionToolLog.Destroyed(_logger, location.FullPath, failures.Count);
-        Volatile.Read(ref _destroyed)?.Invoke(location);
 
         var summary =
-            $"Destroyed the session at '{location.FullPath}' ({Megabytes(size)}). Its purpose was: {record.Purpose}\nYou said it was being destroyed because: {why}";
+            $"Destroyed the session at '{location.FullPath}' ({Megabytes(size)}). {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}";
 
         // An error, because a call that did only part of what it is named for must not look like
         // one that did all of it. An error invites a retry, and a retry would find no session and
@@ -3084,6 +3411,12 @@ internal sealed class SessionManager : IAsyncDisposable
                 + "\nWhat is left is outside BrowserAI: wait for whatever still holds those files to exit and then delete them yourself, or leave them. Nothing in BrowserAI reads them again.",
                 IsError: true);
     }
+
+    /// <summary>The purpose of a session that is gone, or why it had none.</summary>
+    private static string WhatItWasFor(SessionRecord record) =>
+        record.IsEmpty
+            ? $"Its {SessionToolSurface.Init} had been cut off before anything was recorded."
+            : $"Its purpose was: {record.Purpose}";
 
     /// <summary>
     /// The last pass of a destroy, made again for as long as something has one of BrowserAI's own
@@ -3173,26 +3506,14 @@ internal sealed class SessionManager : IAsyncDisposable
         var purpose = RecordText.Sanitise(Required(arguments, "purpose"));
         var why = Why(arguments, SessionToolSurface.ChangePurpose);
 
-        // As in a destroy, for the same reason.
-        if (_live.TryGetValue(location.Key, out var named))
+        var claimed = await ClaimAsync(SessionToolSurface.ChangePurpose, location, connection, cutTheCloseShort: false, origin: null, CancellationToken.None).ConfigureAwait(false);
+
+        if (claimed.Refusal is { } refused)
         {
-            switch (named.Claim(connection, out var holder))
-            {
-                case SessionClaim.HeldElsewhere:
-                    return new ToolOutcome(
-                        SessionErrors.SessionDrivenByAnotherClient(SessionToolSurface.ChangePurpose, location.FullPath, holder!.Conversation()),
-                        IsError: true);
-
-                case SessionClaim.Releasing:
-                    await named.Released.ConfigureAwait(false);
-                    break;
-
-                default:
-                    break;
-            }
+            return new ToolOutcome(refused, IsError: true);
         }
 
-        if (_live.TryGetValue(location.Key, out var live))
+        if (claimed.Live is { } live)
         {
             var previous = live.Lock.Record.Purpose;
 
@@ -3229,16 +3550,17 @@ internal sealed class SessionManager : IAsyncDisposable
                     Browser = recorded.Browser,
                     Purpose = purpose,
                     Entry = new SessionCall(SessionToolSurface.ChangePurpose, why),
+                    Origin = claimed.Origin ?? recorded.Origin,
                 },
                 _logger).ConfigureAwait(false);
         }
-        catch (SqliteException refused)
+        catch (SqliteException halfway)
         {
             // The new purpose goes in as the folder is taken, and the call's entry after it. When
             // the entry fails, the purpose has changed, which is an answer and no exception.
             return new ToolOutcome(
                 $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {recorded.Purpose}\n"
-                + $"But this call's entry could not be written to '{location.DataFile}' ({refused.Message}), so the session's log does not show the change or why it was made. {WhatStopsARecord}",
+                + $"But this call's entry could not be written to '{location.DataFile}' ({halfway.Message}), so the session's log does not show the change or why it was made. {WhatStopsARecord}",
                 IsError: true);
         }
 
@@ -3254,10 +3576,12 @@ internal sealed class SessionManager : IAsyncDisposable
         // The process log, because a closed session has no log of its own open. The line names the
         // folder, because it stands beside those of every other session.
         SessionToolLog.WhyForClosedSession(_logger, SessionToolSurface.ChangePurpose, location.FullPath, why);
-        SessionToolLog.PurposeChanged(_logger, location.FullPath, recorded.Purpose, purpose);
+        var previously = taken.Holder?.Purpose ?? recorded.Purpose;
+
+        SessionToolLog.PurposeChanged(_logger, location.FullPath, previously, purpose);
 
         return new ToolOutcome(
-            $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {recorded.Purpose}\nThe session was not running, so it was updated in place and left closed.",
+            $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {previously}\nThe session was not running, so it was updated in place and left closed.",
             IsError: false);
     }
 
@@ -3921,7 +4245,15 @@ internal sealed class SessionManager : IAsyncDisposable
 
             // The close that nobody recorded is written first, dated when it was found, and then
             // this opening. The session is open whether or not this succeeds.
-            await RecordTheOpeningAsync(held, request.Entry?.Tool ?? SessionToolSurface.Init, unrecorded, settings, sessionLogger).ConfigureAwait(false);
+            await RecordTheOpeningAsync(
+                held,
+                request.Entry?.Tool ?? SessionToolSurface.Init,
+
+                // As the record stood when the lock was taken. Another BrowserAI can have written that
+                // close since this call read it.
+                unrecorded is not null && taken.Holder?.LastClose is { Value.Cause: SessionCloseCause.Unrecorded } nobodyRecorded ? nobodyRecorded : null,
+                settings,
+                sessionLogger).ConfigureAwait(false);
 
             if (why is not null)
             {
@@ -3936,8 +4268,8 @@ internal sealed class SessionManager : IAsyncDisposable
             if (startTheBrowser)
             {
                 // The caller's token ends the caller's wait and not the start: the session is open
-                // and recorded by now, and the start also closes the blank page. Playwright's
-                // launch timeout and the restore's own wait bound it.
+                // and recorded by now, and the start also closes the blank page. It has a limit of
+                // its own.
                 var starting = StartTheBrowserAsync(session, request.Browser, mayReopen, browserStart!);
 
                 // The start lets the waiting calls go itself, possibly after this method has ended,
@@ -3974,15 +4306,6 @@ internal sealed class SessionManager : IAsyncDisposable
                         started is { } start ? [.. notes, start.Note] : notes,
                         closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false),
                     IsError: false);
-
-            // A connection that ended while this open ran has already detached what it found in the
-            // dictionary, and this session was not in it yet. Asked after the add, so that one of
-            // the two always sees the other, and after the opening is settled, so that the record
-            // says it opened.
-            if (!connection.IsOpen && session.DetachFrom(connection))
-            {
-                await JudgeDetachedAsync(session, connection).ConfigureAwait(false);
-            }
 
             return answer;
         }
@@ -4026,6 +4349,15 @@ internal sealed class SessionManager : IAsyncDisposable
             // A start that never ran lets every waiting call go on.
             _ = browserStart?.TrySetResult();
 
+            // A connection that ended while this open ran has already detached what it found in the
+            // dictionary, and this session was not in it yet. Asked after the add, so that one of
+            // the two always sees the other, after the opening is settled, so that the record says
+            // it opened, and also when the open was cut short after that.
+            if (handedOver && !connection.IsOpen && session!.DetachFrom(connection))
+            {
+                await JudgeDetachedAsync(session, connection).ConfigureAwait(false);
+            }
+
             if (!handedOver)
             {
                 if (session is not null)
@@ -4063,7 +4395,11 @@ internal sealed class SessionManager : IAsyncDisposable
     /// Starts the browser of a resumed session, says what it reopened, and lets the calls that wait
     /// for it go on, however it ended.
     /// </summary>
-    /// <remarks>It takes no token of the caller's, see where it is called.</remarks>
+    /// <remarks>
+    /// It takes no token of the caller's, see where it is called. After
+    /// <see cref="SessionTimes.BrowserStartCap"/> it stops waiting for a browser server that does not
+    /// answer, because every call on the session waits for this, its close included.
+    /// </remarks>
     /// <param name="session">The session, published and gated.</param>
     /// <param name="browser">Its browser family.</param>
     /// <param name="mayReopen">
@@ -4079,15 +4415,23 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </returns>
     private async Task<(string Note, SessionClosure? Closed)> StartTheBrowserAsync(LiveSession session, string browser, bool mayReopen, TaskCompletionSource settled)
     {
+        using var limit = new CancellationTokenSource(SessionTimes.BrowserStartCap, _environment.Clock);
+
         try
         {
             var note = !await TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
                 ? WhatTheFirstBrowserCallReopens
                 : BrowserConfiguration.IsFirefox(browser)
-                    ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, CancellationToken.None).ConfigureAwait(false))
-                    : FirefoxRestore.Note(await FirefoxRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, CancellationToken.None).ConfigureAwait(false), "Chromium");
+                    ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, limit.Token).ConfigureAwait(false))
+                    : FirefoxRestore.Note(await FirefoxRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, limit.Token).ConfigureAwait(false), "Chromium");
 
             return (note, session.Closed);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            FirefoxRestoreLog.NoAnswer(session.Logger, session.Location.FullPath, SessionTimes.BrowserStartCap);
+
+            return (FirefoxRestore.NoAnswer, session.Closed);
         }
         finally
         {
@@ -4382,9 +4726,10 @@ internal sealed class SessionManager : IAsyncDisposable
 
         // Only the sessions under the same folder, and never all of this machine's, which would
         // bring other projects' sessions into the conversation.
-        if (Path.GetDirectoryName(session.Location.FullPath) is { Length: > 0 } root)
+        if (Path.GetDirectoryName(session.Location.FullPath) is { Length: > 0 } root
+            && await BeneathAsync(root).ConfigureAwait(false) is { } beneath)
         {
-            var siblings = (await BeneathAsync(root).ConfigureAwait(false))
+            var siblings = beneath
                 .Where(directory => !string.Equals(directory, session.Location.FullPath, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
@@ -4485,25 +4830,85 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </summary>
     /// <remarks>
     /// The record may have been written on another machine. A path this build would not have
-    /// written is not this folder, and the caller then decides between a move and a copy by asking
-    /// whether it exists.
+    /// written is not this folder, and the caller then decides between a move and a copy.
     /// </remarks>
-    private static bool SamePath(string recorded, SessionPath location)
+    private static bool SamePath(string recorded, SessionPath location) =>
+        Recorded(recorded) is { } path && string.Equals(path.Key, location.Key, StringComparison.Ordinal);
+
+    /// <summary>
+    /// A path out of a record as a session's folder, or <c>null</c> when this build would not have
+    /// written it. It compares text and asks no disk.
+    /// </summary>
+    private static SessionPath? Recorded(string recorded)
     {
         if (CanonicalPath.Of(recorded, PathOrigin.Read, RecordFields.Directory).Canonical is not { } canonical)
         {
-            return false;
+            return null;
         }
 
         try
         {
-            return string.Equals(SessionPath.For(canonical).Key, location.Key, StringComparison.Ordinal);
+            return SessionPath.For(canonical);
         }
         catch (ArgumentException)
         {
-            return false;
+            return null;
         }
     }
+
+    /// <summary>What is at the path a record names.</summary>
+    private enum SessionThere
+    {
+        /// <summary>A session.</summary>
+        Stands,
+
+        /// <summary>None on this computer.</summary>
+        Gone,
+
+        /// <summary>The drive or the mounted volume of that path is away, so nobody can say.</summary>
+        CannotBeAsked,
+    }
+
+    /// <summary>
+    /// Whether a session still stands at the path a record names.
+    /// </summary>
+    /// <remarks>
+    /// Whoever prepared a record chose its path, and a network path would make Windows sign in to
+    /// that server. So only a path on a local volume is asked for. A folder there without a record
+    /// is not the original.
+    /// </remarks>
+    private static async Task<SessionThere> TheSessionAtAsync(string recorded)
+    {
+        if (Recorded(recorded) is not { } path)
+        {
+            return SessionThere.Gone;
+        }
+
+        return VolumeIdentity.Of(path.FullPath).Kind switch
+        {
+            VolumeKind.NoSuchDrive => SessionThere.CannotBeAsked,
+            VolumeKind.Local when File.Exists(path.DataFile) => SessionThere.Stands,
+            VolumeKind.Local when await SessionIndex.VolumeThatIsAwayAsync(path.FullPath).ConfigureAwait(false) is not null => SessionThere.CannotBeAsked,
+            _ => SessionThere.Gone,
+        };
+    }
+
+    /// <summary>
+    /// The folder of BrowserAI's own program that a session's folder is or lies in, or <c>null</c>.
+    /// Both paths have every link and every other spelling resolved.
+    /// </summary>
+    private string? ProgramFolderAround(SessionPath location) =>
+        _environment.InstallRoots.FirstOrDefault(root =>
+            CanonicalPath.PrefixOf(location.FullPath).StartsWith(
+                CanonicalPath.PrefixOf(CanonicalPath.Of(root, PathOrigin.Named, "directory").Canonical ?? root),
+                StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether this install has opened the session in a folder, or the one at the path its record
+    /// names, from which a person then moved or copied it.
+    /// </summary>
+    private bool IsKnownHere(SessionPath location, string recorded) =>
+        _index.Knows(location) || (Recorded(recorded) is { } path && _index.Knows(path));
 
     /// <summary>
     /// The subtree that <c>browserai_list</c> was pointed at, as a path to show and as a prefix to
@@ -4536,12 +4941,27 @@ internal sealed class SessionManager : IAsyncDisposable
     /// cannot disagree about what is under a root.
     /// </remarks>
     /// <param name="root">The canonical directory the sessions sit under.</param>
-    private async Task<List<string>> BeneathAsync(string root)
+    /// <returns>
+    /// The directories, or <c>null</c> when the index cannot be listed: the session is open all the
+    /// same, and its answer then says nothing about others.
+    /// </returns>
+    private async Task<List<string>?> BeneathAsync(string root)
     {
         var prefix = CanonicalPath.PrefixOf(root);
         var entries = new List<(string Directory, DateTimeOffset LastUsed)>();
+        IReadOnlyList<SessionIndexEntry> followed;
 
-        foreach (var entry in await _index.FollowUnderAsync(prefix).ConfigureAwait(false))
+        try
+        {
+            followed = await _index.FollowUnderAsync(prefix).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            SessionToolLog.IndexCouldNotBeListed(_logger, failure);
+            return null;
+        }
+
+        foreach (var entry in followed)
         {
             if (entry.Session is not { } session || entry.Record is not { } record)
             {
@@ -4979,7 +5399,7 @@ internal static partial class SessionToolLog
     [LoggerMessage(
         EventId = 41,
         Level = LogLevel.Warning,
-        Message = "Session directory moved: browserai.data recorded '{Recorded}', which no longer exists, and the session was opened at '{Actual}'. The record has been repaired.")]
+        Message = "Session directory moved: browserai.data recorded '{Recorded}', where no session is any more, and the session was opened at '{Actual}'. The record has been repaired.")]
     public static partial void DirectoryMoved(ILogger logger, string recorded, string actual);
 
     /// <summary>A session directory was deleted.</summary>
@@ -5009,6 +5429,13 @@ internal static partial class SessionToolLog
         Level = LogLevel.Information,
         Message = "'{Tool}' on the session at {Directory} waits until {Browser} is downloaded, and goes on by itself after that.")]
     public static partial void WaitsForItsBrowser(ILogger logger, string tool, string directory, string browser);
+
+    /// <summary>The session index could not be listed, so an answer says nothing about other sessions.</summary>
+    [LoggerMessage(
+        EventId = 72,
+        Level = LogLevel.Warning,
+        Message = "The session index could not be listed. The session opened all the same; its answer says nothing about other sessions.")]
+    public static partial void IndexCouldNotBeListed(ILogger logger, Exception failure);
 
     /// <summary>The provisioning state could not be read at all.</summary>
     /// <remarks>
@@ -5079,6 +5506,15 @@ internal static partial class SessionToolLog
         Level = LogLevel.Warning,
         Message = "The session at {Directory} is not destroyed yet: something kept its record open for the {Patience} the destroy waited. {CouldNotRemove} item(s) could not be removed, and the session stays in the index.")]
     public static partial void NotYetDestroyed(ILogger logger, string directory, TimeSpan patience, int couldNotRemove);
+
+    /// <summary>
+    /// A destroy could not get the folder's gate for its last pass, and deleted nothing more.
+    /// </summary>
+    [LoggerMessage(
+        EventId = 61,
+        Level = LogLevel.Warning,
+        Message = "The session at {Directory} is not destroyed yet: another BrowserAI held the directory's gate for the {Patience} the destroy waited, so the rest was left where it is and the session stays in the index.")]
+    public static partial void NotDestroyedWithoutTheGate(ILogger logger, string directory, TimeSpan patience);
 
     /// <summary>
     /// A call waits for this machine's browsers, and goes on by itself after that.

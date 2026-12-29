@@ -6,6 +6,7 @@ using BrowserAI.Logging;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
+using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
@@ -20,6 +21,13 @@ internal sealed record SessionEnvironment
 {
     /// <summary>Where the index, the browsers and this run's own directory live.</summary>
     public required IAppPaths Paths { get; init; }
+
+    /// <summary>
+    /// The folders that hold the program: where the shipping install belongs, and where the running
+    /// one is. No session is made in them, because an update and an uninstall empty them.
+    /// </summary>
+    public IReadOnlyList<string> InstallRoots { get; init; } =
+        InstallLocation.RootAppDir is { } own ? [StandardLocation.InstallRoot, own] : [StandardLocation.InstallRoot];
 
     /// <summary>Where <c>node.exe</c> and <c>cli.js</c> live.</summary>
     public required PayloadLayout Payload { get; init; }

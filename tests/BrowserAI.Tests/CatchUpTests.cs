@@ -1137,6 +1137,78 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
+    /// An entry gets its failure long after it was written, and that text can be longer than the page. Did it
+    /// decide where page 1 ends, a reader who goes on with page 2 would miss the entries that moved there, or read
+    /// some of them twice.
+    /// </summary>
+    [Test]
+    public async Task AFailureThatComesInLaterMovesNoEntryToAnotherPage()
+    {
+        const int Planted = 60;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "one-late-failure");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "holds a call that fails after a long time",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await using var store = await SessionStore.OpenForWritingAsync(SessionPath.For(directory).DataFile);
+
+        var stillRuns = await store.AppendLogAsync(
+            SessionRecordReader.Stamp(DateTimeOffset.Now),
+            "browser_navigate",
+            "opening a page that takes very long",
+            SessionStore.InFlight);
+
+        for (var index = 0; index < Planted; index++)
+        {
+            var row = await store.AppendLogAsync(
+                SessionRecordReader.Stamp(DateTimeOffset.Now),
+                "browser_navigate",
+                $"opening the page of order {index:D3}, to read what the customer was told about its delivery",
+                SessionStore.InFlight);
+
+            _ = await store.SettleAsync(row, SessionStore.Successful, SessionRecordReader.Stamp(DateTimeOffset.Now), null);
+        }
+
+        async Task<string> read(int page) => TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading a log in which a failure comes in",
+            ["session"] = directory,
+            [SessionToolSurface.PageParameter] = page,
+        }));
+
+        static IReadOnlyList<string> numbers(string text) => [.. Entries(text).Select(static line => line.Trim().Split('.')[0])];
+
+        var before = await read(1);
+        var said = string.Concat(Enumerable.Repeat("what the page said about its own error, ", 500));
+
+        _ = await store.SettleAsync(stillRuns, SessionStore.Failed, SessionRecordReader.Stamp(DateTimeOffset.Now), System.Text.Encoding.UTF8.GetBytes(said));
+
+        var after = await read(1);
+        var second = await read(2);
+
+        await Assert.That(string.Join(' ', numbers(after))).IsEqualTo(string.Join(' ', numbers(before))).Because(after);
+        await Assert.That(numbers(second)[0]).IsEqualTo((numbers(before).Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).Because(second);
+
+        // The page stays as short as it has to be, and what is missing of the text is counted.
+        await Assert.That(after.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(after);
+        await Assert.That(after).Contains("what the page said about its own error, ").Because(after);
+        await Assert.That(after).Contains($" more characters, which '{SessionLayout.DataFileName}' holds").Because(after);
+        await Assert.That(after).Contains("WHAT IS HERE NOW").Because(after);
+        await Assert.That(after).DoesNotContain("did not fit on this page").Because(after);
+    }
+
+    /// <summary>
     /// An unchecked cast would turn 4294967297 into 1 and serve a page that the caller did not ask for, and
     /// 2147483648 into a negative number that the refusal would then quote.
     /// </summary>

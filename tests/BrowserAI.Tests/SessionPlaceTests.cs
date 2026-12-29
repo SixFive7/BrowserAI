@@ -1,0 +1,416 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.Security.AccessControl;
+using System.Text.Json.Nodes;
+using BrowserAI.Hosting;
+using BrowserAI.Runtime;
+using BrowserAI.Sessions;
+using BrowserAI.Storage;
+using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace BrowserAI.Tests;
+
+/// <summary>
+/// Where a session's folder lies and where it comes from: BrowserAI's own program folder, a folder that is a
+/// link, a session that somebody else made, and one that was moved or copied.
+/// </summary>
+internal sealed class SessionPlaceTests
+{
+    /// <summary>An update replaces what is in the program folder, and an uninstall that keeps all data deletes it.</summary>
+    [Test]
+    public async Task NoSessionIsMadeInTheProgramFolderUnderAnySpellingOfIt()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, programFolder: "program");
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var program = Path.Combine(sessions.Root, "program");
+        var link = Path.Combine(sessions.Root, "a-link-to-it");
+
+        _ = Directory.CreateDirectory(Path.Combine(program, "current"));
+        await PathAliases.JunctionAsync(link, program);
+
+        foreach (var (asked, resolved) in new[]
+        {
+            (program, program),
+            (Path.Combine(program, "sessions", "one"), Path.Combine(program, "sessions", "one")),
+            (Path.Combine(program.ToUpperInvariant(), "current", "two"), Path.Combine(program, "current", "two")),
+            (Path.Combine(link, "three"), Path.Combine(program, "three")),
+        })
+        {
+            var refused = await CallAsync(rig, SessionToolSurface.Init, Init(asked));
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(asked);
+            await Assert.That(TextOf(refused)).Contains($"No session was made in '{resolved}'").Because(asked);
+            await Assert.That(TextOf(refused)).Contains($"'{program}' is BrowserAI's own program folder: an update replaces what is in it and an uninstall deletes it").Because(asked);
+            await Assert.That(TextOf(refused)).Contains("Choose a directory outside that folder").Because(asked);
+        }
+
+        await Assert.That(Directory.EnumerateFileSystemEntries(program, "*", SearchOption.AllDirectories)).IsEquivalentTo([Path.Combine(program, "current")])
+            .Because("a refused init made something in the program folder");
+
+        // The control: a neighbour whose name begins the same.
+        _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(Path.Combine(sessions.Root, "program-data")));
+
+        // A build that is not installed keeps the real one's folder clear too.
+        await using var ordinary = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        await Assert.That(ordinary.Environment.InstallRoots).Contains(StandardLocation.InstallRoot);
+    }
+
+    /// <summary>What the browser saves would land where the link points, and a session keeps everything in its own folder.</summary>
+    [Test]
+    [Arguments(SessionLayout.ProfileFolderName)]
+    [Arguments(SessionLayout.OutputFolderName)]
+    [Arguments(SessionLayout.DownloadsFolderName)]
+    [Arguments(SessionLayout.OutputFolderName + @"\" + SessionLayout.TracesFolderName)]
+    public async Task ASessionWithALinkForAFolderIsNotOpened(string folder)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var elsewhere = Directory.CreateDirectory(Path.Combine(sessions.Root, "elsewhere")).FullName;
+        var made = await PlantAsync(Path.Combine(sessions.Root, "a-session"));
+        var link = Path.Combine(made.FullPath, folder);
+
+        if (Directory.Exists(link))
+        {
+            Directory.Delete(link);
+        }
+
+        await PathAliases.JunctionAsync(link, elsewhere);
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, Resume(made.FullPath));
+
+        await Assert.That((bool?)resumed["isError"]).IsTrue();
+        await Assert.That(TextOf(resumed)).IsEqualTo(SessionErrors.SessionFolderIsALink(link));
+
+        // The same for a folder in which there is no session yet.
+        var planned = Path.Combine(sessions.Root, "planned");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(planned, folder))!);
+        await PathAliases.JunctionAsync(Path.Combine(planned, folder), elsewhere);
+
+        var refused = await CallAsync(rig, SessionToolSurface.Init, Init(planned));
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionFolderIsALink(Path.Combine(planned, folder)));
+
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(0);
+        await Assert.That(Directory.EnumerateFileSystemEntries(elsewhere)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A session that somebody else made can bring a prepared browser. This BrowserAI knows that it never opened it,
+    /// and its record names another folder. One that a person moved here from a folder it was opened in is their own.
+    /// </summary>
+    [Test]
+    public async Task ASessionFromElsewhereIsHeldBackOnceAndAPersonsOwnMovedSessionIsNot()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+        var received = Path.Combine(sessions.Root, "received");
+
+        Directory.Move(theirs.FullPath, received);
+
+        var held = await CallAsync(rig, SessionToolSurface.Resume, Resume(received));
+
+        await Assert.That((bool?)held["isError"]).IsTrue();
+        await Assert.That(TextOf(held)).IsEqualTo(
+            $"Held back once, and the call is valid: this BrowserAI has never opened a session in '{received}', and its record says that it was made at '{theirs.FullPath}'.\n"
+            + "A session that somebody else made can bring a prepared browser: with an add-on or a proxy that reads every page and every password, with tabs that open by themselves, and with a purpose and a log written to mislead you.\n"
+            + "Go on only when the person you work for knows where this folder comes from.\n"
+            + "If you meant it, send exactly the same call again and it will go through.");
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(0);
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(received)))!.HolderHistory.Count).IsEqualTo(1)
+            .Because("a resume that was held back took the folder");
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(received));
+
+        // A person's own, moved from a folder in which this BrowserAI opened it.
+        var known = await PlantAsync(Path.Combine(sessions.Root, "their-own"));
+
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+        await index.RecordAsync(known);
+
+        var moved = $"{known.FullPath}-moved";
+
+        Directory.Move(known.FullPath, moved);
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(moved));
+
+        // Each start of BrowserAI forgets a folder that is gone, and after that it cannot tell the two apart.
+        var forgotten = await PlantAsync(Path.Combine(sessions.Root, "their-own-too"));
+
+        await index.RecordAsync(forgotten);
+
+        var movedLater = $"{forgotten.FullPath}-moved";
+
+        Directory.Move(forgotten.FullPath, movedLater);
+        _ = await index.SweepAsync();
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, Resume(movedLater))))
+            .StartsWith(SessionErrors.SessionFromElsewhereHeldBack(movedLater, forgotten.FullPath));
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(movedLater));
+
+        // And one that lies where its record says, as every session does whose index entry was lost.
+        var unlisted = await PlantAsync(Path.Combine(sessions.Root, "unlisted"));
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(unlisted.FullPath));
+    }
+
+    /// <summary>One answer carries both reasons, or the call that is sent again would be held back a second time.</summary>
+    [Test]
+    public async Task ASessionFromElsewhereWithOtherSettingsIsHeldBackOnceForBoth()
+    {
+        await using var theirs = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var made = Path.Combine(theirs.Root, "made-with-a-window");
+
+        await using (var other = await SessionHostRig.StartAsync(theirs))
+        {
+            var maker = await other.ConnectAsync("somebody else's app");
+            var arguments = Init(made);
+
+            arguments[RunSettingNames.Headed] = true;
+            arguments[IdleSetting.ParameterName] = 60;
+
+            var opened = await maker.CallAsync(SessionToolSurface.Init, arguments);
+
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+            await maker.EndAsync();
+        }
+
+        var received = Path.Combine(sessions.Root, "received");
+
+        Directory.Move(made, received);
+
+        var asked = Resume(received);
+
+        asked[RunSettingNames.Transcript] = true;
+
+        var held = TextOf(await CallAsync(rig, SessionToolSurface.Resume, (JsonObject)asked.DeepClone()));
+
+        await Assert.That(held).StartsWith(SessionErrors.SessionFromElsewhereHeldBack(received, made) + "The call's settings also differ from those of the session's last run.\n");
+        await Assert.That(held.Split(SettingsHoldBack.HeldBackOnce).Length - 1).IsEqualTo(1);
+        await Assert.That(held).Contains(RunSettingNames.Transcript);
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, asked);
+    }
+
+    /// <summary>
+    /// The folder a session was moved from often exists again, for something else. Only a session there makes this
+    /// one a copy.
+    /// </summary>
+    [Test]
+    public async Task AMovedSessionWithAnOrdinaryFolderAtItsOldPathIsNoCopy()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var before = await PlantKnownAsync(sessions, "before");
+        var after = Path.Combine(sessions.Root, "after");
+
+        Directory.Move(before.FullPath, after);
+        _ = Directory.CreateDirectory(before.FullPath);
+        await File.WriteAllTextAsync(Path.Combine(before.FullPath, "notes.txt"), "a person's");
+
+        var text = TextOf(await ThroughAsync(rig, SessionToolSurface.Resume, Resume(after)));
+
+        await Assert.That(text).Contains($"This directory was moved or renamed: its record said '{before.FullPath}', and there is no session there on this computer.");
+        await Assert.That(text).DoesNotContain("This directory is a copy");
+    }
+
+    /// <summary>
+    /// A copy whose original lies on a drive that is not connected now is not called a move, because nobody can
+    /// know. A network path out of a record is not asked for at all: Windows would sign in to that server.
+    /// </summary>
+    [Test]
+    public async Task ACopyWhoseOriginalCannotBeAskedForIsNotCalledAMove()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var away = $@"{SessionIndexTests.FirstUnmountedDriveLetter()}:\sessions\the-original";
+
+        await Assert.That(await resumedAsync("copied-from-a-drive", away)).Contains(
+            $"This directory was moved, or it is a copy: its record said '{away}', and the drive or volume of that path cannot be reached now.");
+
+        const string Share = @"\\server.invalid\share\the-original";
+
+        await Assert.That(await resumedAsync("copied-from-a-share", Share)).Contains(
+            $"This directory was moved or renamed: its record said '{Share}', and there is no session there on this computer.");
+
+        async Task<string> resumedAsync(string name, string original)
+        {
+            var here = await PlantKnownAsync(sessions, name);
+
+            using (var record = SqliteDatabase.OpenForWriting(here.DataFile))
+            {
+                record.Execute($"UPDATE statements SET value = '{original}' WHERE field = '{RecordFields.Directory}';");
+            }
+
+            return TextOf(await ThroughAsync(rig, SessionToolSurface.Resume, Resume(here.FullPath)));
+        }
+    }
+
+    /// <summary>
+    /// A change of purpose writes the folder it finds into the record and opens nothing, so the next resume still has
+    /// to say that this is a copy, and of what.
+    /// </summary>
+    [Test]
+    public async Task ACopyWhosePurposeWasChangedIsStillToldThatItIsOne()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var original = Path.Combine(sessions.Root, "the-original");
+        var copy = Path.Combine(sessions.Root, "the-copy");
+        var maker = await rig.ConnectAsync("the app that made it");
+        var opened = await maker.CallAsync(SessionToolSurface.Init, Init(original));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+
+        // With no browser up the session goes with its client, and its files can be read.
+        await maker.EndAsync();
+
+        foreach (var file in Directory.EnumerateFiles(original))
+        {
+            await TestFiles.CopyAsync(file, Path.Combine(Directory.CreateDirectory(copy).FullName, Path.GetFileName(file)));
+        }
+
+        var next = await rig.ConnectAsync("the app that uses the copy");
+        var changed = await next.CallAsync(SessionToolSurface.ChangePurpose, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = copy,
+            ["purpose"] = "what the copy is for",
+            ["why"] = "the suite naming the copy before it opens it",
+        });
+
+        await Assert.That((bool?)changed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(changed));
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(copy)))!.Directory).IsEqualTo(copy);
+
+        var resumed = await next.CallAsync(SessionToolSurface.Resume, Resume(copy));
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
+        await Assert.That(HostConnection.TextOf(resumed)).Contains($"This directory is a copy of the session at '{original}', which still exists.");
+    }
+
+    /// <summary>
+    /// Every use of a session writes its index entry again when it was lost, also a resume that finds the session
+    /// open.
+    /// </summary>
+    [Test]
+    public async Task ALostIndexEntryComesBackWhenAnOpenSessionIsResumed()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = SessionPath.For(Path.Combine(sessions.Root, "in-the-index"));
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(path.FullPath));
+        await Assert.That(index.Knows(path)).IsTrue();
+
+        File.Delete(Path.Combine(index.Root, path.IndexKey));
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(path.FullPath));
+        await Assert.That(index.Knows(path)).IsTrue().Because("a resume of an open session left it out of the index");
+    }
+
+    /// <summary>
+    /// An index that cannot be listed costs a session nothing but the line about its neighbours, and stops no destroy.
+    /// </summary>
+    [Test]
+    [Arguments(SessionToolSurface.Init)]
+    [Arguments(SessionToolSurface.Destroy)]
+    public async Task ASessionIsMadeAndDestroyedWithoutAnIndexToList(string tool)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var there = Path.Combine(sessions.Root, "there-already");
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(there));
+
+        using (DirectoryDenial.Apply(index.Root, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            _ = await ThroughAsync(rig, tool, tool is SessionToolSurface.Init
+                ? Init(Path.Combine(sessions.Root, "made-without-an-index"))
+                : new JsonObject { ["directory"] = there, ["why"] = "the suite destroying it without an index" });
+        }
+
+        await Assert.That(rig.Logs.Logged("The session index could not be listed")).IsEqualTo(tool is SessionToolSurface.Init);
+        await Assert.That(Directory.Exists(there)).IsEqualTo(tool is SessionToolSurface.Init);
+    }
+
+    /// <summary>A session that was opened and closed before the test, by a BrowserAI that left no trace of it.</summary>
+    private static async Task<SessionPath> PlantAsync(string directory)
+    {
+        var path = SessionPath.For(directory);
+
+        SessionFolders.Create(path);
+        await (await SessionLock.TryAcquireAsync(
+            path,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
+            NullLogger.Instance)).Acquired!.DisposeAsync();
+
+        return path;
+    }
+
+    /// <summary>The same, by this BrowserAI, which has it in its index.</summary>
+    private static async Task<SessionPath> PlantKnownAsync(RigSessionEnvironment sessions, string name)
+    {
+        var path = await PlantAsync(Path.Combine(sessions.Root, name));
+
+        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(path);
+
+        return path;
+    }
+
+    private static JsonObject Init(string directory) => new()
+    {
+        ["directory"] = directory,
+        ["purpose"] = "a session about its own place",
+        [RunSettingNames.Headed] = false,
+        [RunSettingNames.Transcript] = false,
+        [RunSettingNames.CaptureNetwork] = false,
+        [IdleSetting.ParameterName] = 10,
+    };
+
+    private static JsonObject Resume(string directory) => new()
+    {
+        ["directory"] = directory,
+        ["why"] = "the suite resuming a session about its own place",
+        [RunSettingNames.Headed] = false,
+        [RunSettingNames.Transcript] = false,
+        [RunSettingNames.CaptureNetwork] = false,
+        [IdleSetting.ParameterName] = 10,
+    };
+
+    private static async Task<JsonObject> ThroughAsync(McpTestHarness rig, string tool, JsonObject arguments)
+    {
+        var answer = await CallAsync(rig, tool, arguments);
+
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+
+        return answer;
+    }
+
+    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
+        await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = tool,
+            ["arguments"] = arguments,
+        });
+
+    private static string TextOf(JsonObject result) =>
+        string.Concat((result["content"]?.AsArray() ?? [])
+            .Select(block => (string?)block?["text"] ?? string.Empty));
+}

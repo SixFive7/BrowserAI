@@ -26,6 +26,9 @@ namespace BrowserAI.Tests;
 internal sealed partial class ErrorCatalogueTests
 {
     /// <summary>The catalogue's methods whose text a test has met.</summary>
+    /// <summary>A process id Windows gives to nobody: far above the ones it hands out.</summary>
+    private const int GonePid = 0x7FFFFFFC;
+
     private static readonly HashSet<string> Triggered = [with(StringComparer.Ordinal)];
     private static readonly Lock Gate = new();
 
@@ -285,7 +288,9 @@ internal sealed partial class ErrorCatalogueTests
             ["idleMinutes"] = 10,
         });
 
-        // Init on a directory that already holds a session.
+        // Init on a directory that already holds a session. Read before it, because the refusal has a row of its
+        // own, which moves the time the session was last used.
+        var record = (await SessionLock.ReadRecordAsync(SessionPath.For(original)))!;
         var again = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = original,
@@ -295,8 +300,6 @@ internal sealed partial class ErrorCatalogueTests
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
         });
-
-        var record = (await SessionLock.ReadRecordAsync(SessionPath.For(original)))!;
 
         await Assert.That((bool?)again["isError"]).IsTrue();
         Match(
@@ -608,6 +611,19 @@ internal sealed partial class ErrorCatalogueTests
             await Assert.That(contended.Message).DoesNotContain("started by");
             await Assert.That(contended.Message).Contains("Purpose recorded by a previous session");
             Record(nameof(SessionErrors.LockHeld));
+        }
+
+        // Held, and the process the file names has ended: the sweep holds it while it ends that process's browser.
+        using (await LockFile.TakeAndWriteAsync(location.LockFile, new LockFileHolder(ProcessId: GonePid, ProcessCreatedFileTime: 1, ClientProcessName: null)))
+        {
+            var ending = await SessionLock.TryAcquireAsync(location, request, logger);
+
+            await Assert.That(ending.Acquired).IsNull();
+            await Assert.That(ending.HolderRunning).IsFalse();
+            Match(
+                ending.Message,
+                nameof(SessionErrors.LockHeldAfterItsHolderEnded),
+                SessionErrors.LockHeldAfterItsHolderEnded(location.FullPath, GonePid, DateTimeOffset.FromFileTime(1), request.Purpose!));
         }
 
         // The holder is gone, so the lock is taken over. This is a notice and no error.
@@ -1347,6 +1363,188 @@ internal sealed partial class ErrorCatalogueTests
             [IdleSetting.ParameterName] = 10,
         });
     }
+
+    /// <summary>
+    /// A session is its whole folder. An init inside another one is held back with its path, and a destroy of the
+    /// outer one is refused. The rest is in <c>NestedSessionTests</c>.
+    /// </summary>
+    [Test]
+    public async Task TheRowsAboutSessionsInOneAnotherAreEmittedByAnInitAndADestroy()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = Path.Combine(sessions.Root, "outer");
+        var inner = Path.Combine(outer, "inner");
+
+        await Assert.That((bool?)(await InitAsync(rig, outer))["isError"]).IsNotEqualTo(true);
+
+        Match(
+            TextOf(await InitAsync(rig, inner)),
+            nameof(SessionErrors.SessionBesideOthersHeldBack),
+            SessionErrors.SessionBesideOthersHeldBack(inner, new FolderContents(Files: 0, Folders: 0, More: false), new NestedSessions([], outer, More: false), longerIdle: null));
+
+        await Assert.That((bool?)(await InitAsync(rig, inner))["isError"]).IsNotEqualTo(true);
+
+        Match(
+            TextOf(await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject { ["directory"] = outer, ["why"] = "the suite destroying a session with another in it" })),
+            nameof(SessionErrors.SessionsInTheWayOfADestroy),
+            SessionErrors.SessionsInTheWayOfADestroy(outer, [inner]));
+    }
+
+    /// <summary>
+    /// Four answers that depend on where a session's folder lies and where it comes from. The rest is in
+    /// <c>SessionPlaceTests</c>.
+    /// </summary>
+    [Test]
+    public async Task TheRowsAboutWhereASessionLiesAreEmittedByItsFolder()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, programFolder: "the-program");
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var program = Path.Combine(sessions.Root, "the-program");
+        var inTheProgram = Path.Combine(program, "a-session");
+
+        Match(
+            TextOf(await InitAsync(rig, inTheProgram)),
+            nameof(SessionErrors.NoSessionInTheProgramFolder),
+            SessionErrors.NoSessionInTheProgramFolder(inTheProgram, program));
+
+        await plantAsync(inTheProgram);
+
+        Match(
+            TextOf(await ResumeAsync(rig, inTheProgram)),
+            nameof(SessionErrors.SessionLiesInTheProgramFolder),
+            SessionErrors.SessionLiesInTheProgramFolder(program));
+
+        // One of the session's own folders is a link.
+        var linked = Path.Combine(sessions.Root, "with-a-link");
+        var downloads = Path.Combine(linked, SessionLayout.DownloadsFolderName);
+
+        await plantAsync(linked);
+        Directory.Delete(downloads);
+        await PathAliases.JunctionAsync(downloads, Directory.CreateDirectory(Path.Combine(sessions.Root, "another-place")).FullName);
+
+        Match(TextOf(await ResumeAsync(rig, linked)), nameof(SessionErrors.SessionFolderIsALink), SessionErrors.SessionFolderIsALink(downloads));
+
+        // Made somewhere this BrowserAI never opened a session, and then put here.
+        var made = Path.Combine(sessions.Root, "made-by-somebody");
+        var put = Path.Combine(sessions.Root, "put-here");
+
+        await plantAsync(made);
+        Directory.Move(made, put);
+
+        Match(
+            TextOf(await ResumeAsync(rig, put)),
+            nameof(SessionErrors.SessionFromElsewhereHeldBack),
+            SessionErrors.SessionFromElsewhereHeldBack(put, made) + SettingsHoldBack.SendItAgain);
+
+        static async Task plantAsync(string directory)
+        {
+            var path = SessionPath.For(directory);
+
+            SessionFolders.Create(path);
+            await (await SessionLock.TryAcquireAsync(
+                path,
+                new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put somewhere" },
+                Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!.DisposeAsync();
+        }
+    }
+
+    /// <summary>The record takes no row, so the browser is closed all the same and the answer says what the log misses.</summary>
+    [Test]
+    public async Task TheCloseThatIsNotInTheLogRowIsEmittedByACloseWhoseRowCannotBeWritten()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "close-without-a-row"));
+
+        _ = await InitAsync(rig, location.FullPath);
+        _ = await CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = location.FullPath,
+            [SessionToolSurface.WhyParameter] = "the suite starting the browser",
+            ["url"] = "data:text/html,x",
+        });
+
+        using (var saboteur = SqliteDatabase.OpenForWriting(location.DataFile))
+        {
+            saboteur.SetBusyTimeout(TestDefaults.InProcessHang);
+            saboteur.Execute("DROP TABLE log;");
+        }
+
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = location.FullPath,
+            [SessionToolSurface.WhyParameter] = "the suite closing a browser it can write no row about",
+        });
+
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(TextOf(closed)).StartsWith(SessionManager.ClosedByTheAgent);
+        await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+
+
+        await Assert.That(TextOf(closed)).Contains($" This call is missing from the session's log, because its row in '{location.DataFile}' could not be written (");
+        await Assert.That(TextOf(closed)).Contains("no such table: log");
+        Record(nameof(SessionErrors.CloseIsNotInTheLog));
+    }
+
+    /// <summary>
+    /// A call that waited meets a folder whose session is another one by then, or none. The calls that can wait are
+    /// in <c>SessionClaimTests</c>.
+    /// </summary>
+    [Test]
+    public async Task TheSessionThatWentRowIsEmittedByATakeThatMeansAnotherOne()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-went");
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        var path = SessionPath.For(Path.Combine(scratch.Path, "one-folder"));
+        var request = new SessionLockRequest { Browser = "chromium", Purpose = "whatever stands here", Origin = "2026-01-01T00:00:00.0000000Z" };
+
+        SessionFolders.Create(path);
+
+        Match(
+            (await SessionLock.TryAcquireAsync(path, request, logger)).Message,
+            nameof(SessionErrors.SessionWasDeletedWhileTheCallWaited),
+            SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: false));
+
+        await (await SessionLock.TryAcquireAsync(path, request with { Origin = null }, logger)).Acquired!.DisposeAsync();
+
+        Match(
+            (await SessionLock.TryAcquireAsync(path, request, logger)).Message,
+            nameof(SessionErrors.SessionWasDeletedWhileTheCallWaited),
+            SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
+    }
+
+    private static async Task<JsonObject> InitAsync(McpTestHarness rig, string directory) =>
+        await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session the suite makes for one answer",
+            [RunSettingNames.Headed] = false,
+            [RunSettingNames.Transcript] = false,
+            [RunSettingNames.CaptureNetwork] = false,
+            [IdleSetting.ParameterName] = 10,
+        });
+
+    private static async Task<JsonObject> ResumeAsync(McpTestHarness rig, string directory) =>
+        await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite resuming for one answer",
+            [RunSettingNames.Headed] = false,
+            [RunSettingNames.Transcript] = false,
+            [RunSettingNames.CaptureNetwork] = false,
+            [IdleSetting.ParameterName] = 10,
+        });
 
     /// <summary>
     /// A session's child that does not answer the <c>tools/list</c> BrowserAI asks right after its handshake. The reason
@@ -2403,23 +2601,32 @@ internal sealed partial class ErrorCatalogueTests
     /// <summary>
     /// For a session that is open the call's entry is written first and then the purpose. For one that is not open the
     /// purpose goes first, as its directory is taken. A failure in between leaves a different half in the record each
-    /// time. A trigger that a second connection makes refuses one kind of row.
+    /// time. A second connection makes one of the two tables anew, with a column that every row leaves empty and that
+    /// may not be empty.
     /// </summary>
     [Test]
     public async Task AChangeOfPurposeThatFailsHalfwaySaysWhichHalfIsInTheRecord()
     {
         const string Before = "the purpose from before";
-        const string Refusal = "refused by the suite";
+        const string Refusal = "refused_by_the_suite";
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        static void refuse(SessionPath location, string table, string when)
+        static void refuse(SessionPath location, string table, string columns)
         {
             using var saboteur = SqliteDatabase.OpenForWriting(location.DataFile);
 
             saboteur.SetBusyTimeout(TestDefaults.InProcessHang);
-            saboteur.Execute($"CREATE TRIGGER refused BEFORE INSERT ON {table} WHEN {when} BEGIN SELECT RAISE(FAIL, '{Refusal}'); END;");
+            saboteur.Execute(
+                $"""
+                BEGIN IMMEDIATE;
+                ALTER TABLE {table} RENAME TO kept;
+                CREATE TABLE {table} ({columns}, {Refusal} TEXT NOT NULL);
+                INSERT INTO {table} SELECT *, '' FROM kept;
+                DROP TABLE kept;
+                COMMIT;
+                """);
         }
 
         // Open here: the entry first, then the purpose, which is refused.
@@ -2439,7 +2646,7 @@ internal sealed partial class ErrorCatalogueTests
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
-        refuse(open, "statements", $"NEW.field = '{RecordFields.Purpose}'");
+        refuse(open, "statements", "field TEXT NOT NULL, at TEXT NOT NULL, value TEXT NOT NULL");
 
         var resume = run("why", "resuming with another purpose");
         resume["purpose"] = "a purpose that must not be recorded";
@@ -2482,7 +2689,7 @@ internal sealed partial class ErrorCatalogueTests
             new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = Before },
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Acquired!.DisposeAsync();
 
-        refuse(closed, "log", "1");
+        refuse(closed, "log", "id INTEGER PRIMARY KEY, at TEXT NOT NULL, tool TEXT NOT NULL, why TEXT NOT NULL, outcome TEXT NOT NULL, settled_at TEXT, failure BLOB, look TEXT");
 
         var changed = await CallAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
         {
@@ -2585,6 +2792,10 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheScreenshotRowIsEmittedByAChromiumScreenshotPastItsLimit))]
     [DependsOn(nameof(TheMaintenanceRowIsEmittedByAnInitThatMeetsARunningReinstall))]
     [DependsOn(nameof(TheFirstRowsNameARecoveryToolAndEveryToolTheyNameIsAdvertised))]
+    [DependsOn(nameof(TheRowsAboutSessionsInOneAnotherAreEmittedByAnInitAndADestroy))]
+    [DependsOn(nameof(TheRowsAboutWhereASessionLiesAreEmittedByItsFolder))]
+    [DependsOn(nameof(TheCloseThatIsNotInTheLogRowIsEmittedByACloseWhoseRowCannotBeWritten))]
+    [DependsOn(nameof(TheSessionThatWentRowIsEmittedByATakeThatMeansAnotherOne))]
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
     [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
     [DependsOn(nameof(TheDeviceRowsAreEmittedByCallsThatNameOne))]
@@ -2611,7 +2822,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(60);
+        await Assert.That(rows.Count).IsEqualTo(69);
     }
 
     /// <summary>
@@ -2622,8 +2833,8 @@ internal sealed partial class ErrorCatalogueTests
     public async Task ThePageToolRowsAreEmittedByACallAgainstATabThatReallyOffersPageTools()
     {
         // As Playwright spells them: `webmcp_` and the page's name with its odd characters replaced, a title
-        // that is the page's own or else the name, and `_2` for a second tool of the same name. It is one line
-        // because the double sends it as one frame, and a line break would end the frame.
+        // that holds the name itself, and `_2` for a second tool of the same name. It is one line because the
+        // double sends it as one frame, and a line break would end the frame.
         const string WithPageTools =
             """{"tools":[{"name":"browser_navigate","description":"Navigate to a URL","inputSchema":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}},{"name":"browser_tabs","description":"Manage tabs","inputSchema":{"type":"object","properties":{"action":{"type":"string"}},"required":["action"]}},{"name":"webmcp_alpha","description":"[UNTRUSTED] a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"alpha"}},{"name":"webmcp_twin","description":"[UNTRUSTED] one","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"twin"}},{"name":"webmcp_twin_2","description":"[UNTRUSTED] two","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"twin"}},{"name":"webmcp_raw_name","description":"[UNTRUSTED] titled","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"Human Title"}}]}""";
 
@@ -2693,8 +2904,8 @@ internal sealed partial class ErrorCatalogueTests
 
         await Assert.That((bool?)accepted["isError"]).IsNotEqualTo(true);
 
-        // The title matches and the name on the wire is not the one the rule makes from it. That can mean two
-        // things, and the refusal says both.
+        // The title is the name the page gave the tool, and the name on the wire is not the one the rule makes
+        // from it.
         var titled = await PageToolAsync(rig, "Human Title");
 
         Match(

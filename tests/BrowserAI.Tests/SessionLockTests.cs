@@ -1294,7 +1294,7 @@ internal sealed class SessionLockTests
         var held = taken.Acquired!;
         var disposedDuringTheDelete = false;
 
-        await held.ReleaseAndDeleteAsync(async () =>
+        _ = await held.ReleaseAndDeleteAsync(async () =>
         {
             // If the delete held the lock inside this process, this disposal would wait for the delete that
             // waits for it, and only the hang detector would end it.
@@ -1309,6 +1309,130 @@ internal sealed class SessionLockTests
         // An exclusive open is how a competing BrowserAI would find out.
         await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsTrue()
             .Because($"'{path.LockFile}' is still held after the session that owned it was released, which is the end state finding B4 describes");
+    }
+
+    /// <summary>
+    /// Whoever has the gate may be taking the directory this very moment, so a release that cannot have it
+    /// deletes nothing. The directory is let go all the same, so that another destroy can finish it.
+    /// </summary>
+    [Test]
+    public async Task AReleaseThatCannotHaveTheGateDeletesNothingAndLetsTheDirectoryGo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-release-without-the-gate");
+        var (_, path) = NewSession(scratch, "without-the-gate");
+        var taken = await SessionLock.TryAcquireAsync(path, Request("released while another has the gate"), NullLogger.Instance);
+        var asked = false;
+        bool deleted;
+
+        using (var gate = MachineMutex.Create(path.MutexName))
+        {
+            var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
+
+            try
+            {
+                deleted = await taken.Acquired!.ReleaseAndDeleteAsync(
+                    () =>
+                    {
+                        asked = true;
+                        return Task.CompletedTask;
+                    },
+                    TimeSpan.FromMilliseconds(50)).WaitAsync(TestDefaults.InProcessHang);
+            }
+            finally
+            {
+                await hold.DisposeAsync();
+            }
+        }
+
+        await Assert.That(asked).IsFalse().Because("the delete ran while another BrowserAI had the directory's gate");
+        await Assert.That(deleted).IsFalse();
+        await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsTrue();
+
+        // The control: the same session, taken again, is deleted once the gate is free.
+        var again = await SessionLock.TryTakeWithoutWritingAsync(path, NullLogger.Instance);
+
+        await Assert.That(await again.Acquired!.ReleaseAndDeleteAsync(() => TreeDelete.RemoveAsync(path.FullPath, []))).IsTrue();
+        await Assert.That(Directory.Exists(path.FullPath)).IsFalse();
+    }
+
+    /// <summary>
+    /// A call can wait for minutes before it takes a directory. When the session it looked at was deleted
+    /// meanwhile, and another was made in the same directory, that one is not taken and not written into.
+    /// </summary>
+    [Test]
+    public async Task ATakeThatMeansASessionThatHasGoneIsRefusedAndWritesNothing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-take-means-another");
+        var path = await ClosedSessionAsync(scratch, "the first session here");
+        var first = (await SessionLock.ReadRecordAsync(path))!.Origin;
+
+        await Assert.That(ScratchDirectory.RemoveTree(path.FullPath)).IsEmpty();
+
+        // The directory is there again, with nothing in it.
+        SessionFolders.Create(path);
+
+        await refusedAsync(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: false));
+        await Assert.That(File.Exists(path.LockFile)).IsFalse().Because("a take that was refused wrote a lock file");
+
+        // And then another session.
+        _ = await ClosedSessionAsync(scratch, "the first session here");
+
+        var second = (await SessionLock.ReadRecordAsync(path))!.Origin;
+        var guard = await File.ReadAllBytesAsync(path.LockFile);
+        var record = await File.ReadAllBytesAsync(path.DataFile);
+
+        await Assert.That(second).IsNotEqualTo(first);
+        await refusedAsync(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
+
+        var unwritten = await SessionLock.TryTakeWithoutWritingAsync(path, NullLogger.Instance, first);
+
+        await unwritten.Acquired.DisposeIfTakenAsync();
+        await Assert.That(unwritten.Outcome).IsEqualTo(SessionLockOutcome.NotTheSession);
+
+        await Assert.That((await File.ReadAllBytesAsync(path.LockFile)).AsSpan().SequenceEqual(guard)).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(path.DataFile)).AsSpan().SequenceEqual(record)).IsTrue();
+
+        // The control: whoever means the second one gets it, with writing and without.
+        var asItStands = await SessionLock.TryTakeWithoutWritingAsync(path, NullLogger.Instance, second);
+
+        await asItStands.Acquired.DisposeIfTakenAsync();
+        await Assert.That(asItStands.Outcome).IsEqualTo(SessionLockOutcome.Reclaimed).Because(asItStands.Message);
+
+        var taken = await SessionLock.TryAcquireAsync(path, Request("the second session here") with { Origin = second }, NullLogger.Instance);
+
+        await taken.Acquired.DisposeIfTakenAsync();
+        await Assert.That(taken.Outcome).IsEqualTo(SessionLockOutcome.Reclaimed).Because(taken.Message);
+
+        // A later opening is a later statement, and the session is still the same one.
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.Origin).IsEqualTo(second);
+
+        async Task refusedAsync(string sentence)
+        {
+            var refused = await SessionLock.TryAcquireAsync(path, Request("meant for the first") with { Origin = first }, NullLogger.Instance);
+
+            await refused.Acquired.DisposeIfTakenAsync();
+            await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.NotTheSession);
+            await Assert.That(refused.Message).IsEqualTo(sentence);
+        }
+    }
+
+    /// <summary>
+    /// A resume that gives no reason to add keeps the purpose as it stands when the directory is taken, also
+    /// when somebody changed it after the resume had read the record.
+    /// </summary>
+    [Test]
+    public async Task ATakeWithoutAPurposeLeavesTheOneInTheRecord()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-take-without-a-purpose");
+        var path = await ClosedSessionAsync(scratch, "the purpose of the init");
+        var taken = await SessionLock.TryAcquireAsync(path, new SessionLockRequest { Browser = "chromium", Purpose = null }, NullLogger.Instance);
+
+        await Assert.That(taken.Acquired!.Record.Purpose).IsEqualTo("the purpose of the init");
+        await taken.Acquired.DisposeAsync();
+
+        await using var store = await SessionStore.OpenForReadingAsync(path.DataFile);
+
+        await Assert.That((await store.StatementsAsync()).Count(static statement => statement.Field == RecordFields.Purpose)).IsEqualTo(1);
     }
 
     /// <summary>

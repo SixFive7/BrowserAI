@@ -99,6 +99,46 @@ internal static class SessionLayout
     /// </summary>
     public const string TemporaryFolderName = "temp";
 
+    /// <summary>Where upstream writes a trace, under <see cref="OutputFolderName"/>.</summary>
+    public const string TracesFolderName = "traces";
+
+    /// <summary>
+    /// The first of the session's own folders that is a link to another place, or
+    /// <see langword="null"/>. Whatever the browser writes would land there, and upstream's file-access
+    /// check lets it, because it follows the link for the folder it allows as well.
+    /// </summary>
+    /// <remarks>
+    /// Asked by the link's target and not by the attribute alone, which a folder that a cloud drive
+    /// keeps can carry too. A link that cannot be read counts as one.
+    /// </remarks>
+    public static string? FolderThatIsALink(SessionPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        string[] own =
+        [
+            ProfileFolderName,
+            OutputFolderName,
+            Path.Combine(OutputFolderName, TracesFolderName),
+            DownloadsFolderName,
+            TemporaryFolderName,
+        ];
+
+        return own.Select(name => Path.Combine(path.FullPath, name)).FirstOrDefault(isALink);
+
+        static bool isALink(string folder)
+        {
+            try
+            {
+                return new DirectoryInfo(folder).LinkTarget is not null;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+    }
+
     /// <summary>
     /// Creates the directory and three subfolders, or leaves those that are there. <c>output\</c> has
     /// to exist before the child starts: it is the child's working directory, and the root upstream's
@@ -149,9 +189,6 @@ internal static class SessionLayout
             return true;
         }
     }
-
-    /// <summary>What a directory tree adds up to, in bytes.</summary>
-    public static async Task<long> SizeOnDiskAsync(string directory) => (await SizeAndFilesAsync(directory).ConfigureAwait(false)).Bytes;
 
     /// <summary>
     /// What a directory tree adds up to, in bytes and in files, out of one walk. What cannot be read is

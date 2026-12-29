@@ -305,6 +305,103 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
+    /// The idle close writes why it closes into the record before it asks the browser to close. A shutdown in
+    /// between meets a session that is closed already, and still waits for the browser to be asked.
+    /// </summary>
+    [Test]
+    public async Task AShutdownThatMeetsAnIdleCloseThatIsStillWritingItsReasonLetsTheBrowserClose()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await HostSessionsAsync(Task.CompletedTask, clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync("a client whose session closes as BrowserAI stops");
+        var directory = await OpenAsync(client.Client, sessions, "closing-and-still-writing-why");
+
+        await NavigateAsync(client.Client, directory);
+
+        var child = sessions.SessionChildren.Single();
+        var live = rig.Host.Sessions.Find(directory)!;
+        Task shuttingDown;
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            // The close's reason waits for this.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            await WaitUntilAsync(
+                () =>
+                {
+                    clock.Advance(ShortPeriod);
+                    return live.Closed is not null;
+                },
+                "the idle close never began, however far the clock was moved");
+
+            await Assert.That(child.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool)
+                .Because("the reason was not waiting, so the test is not in the moment it is about");
+
+            shuttingDown = rig.Host.Sessions.CloseEverySessionAsync(SessionCloseCause.Stopped);
+
+            await WaitUntilAsync(
+                () => child.HasStopped || rig.Logs.Logged(TeardownWaits),
+                "the shutdown neither ended the child nor said it was waiting for the close");
+
+            await Assert.That(child.HasStopped).IsFalse()
+                .Because("the child was ended before its browser had been asked to close");
+
+            writer.Execute("COMMIT;");
+        }
+
+        await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
+        await WaitUntilAsync(() => child.HasStopped, StoppedLate);
+        await Assert.That(child.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+    }
+
+    /// <summary>
+    /// The process ends when its shutdown has returned, so the shutdown also waits for a session that another
+    /// part of BrowserAI is letting go.
+    /// </summary>
+    [Test]
+    public async Task AShutdownWaitsForASessionThatIsBeingLetGo()
+    {
+        var clock = new ManualClock();
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await HostSessionsAsync(answer.Task, clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var going = await rig.ConnectAsync("the client that goes during the close");
+        var directory = await OpenAsync(going.Client, sessions, "let-go-during-a-shutdown");
+
+        await NavigateAsync(going.Client, directory);
+
+        var child = sessions.SessionChildren.Single();
+
+        await IdleUntilTheCloseIsHeldAsync(clock, child);
+
+        var ending = going.EndAsync();
+
+        await WaitUntilAsync(() => rig.Logs.Logged(TeardownWaits), "the release never said that it was waiting for the close");
+
+        var shuttingDown = rig.Host.Sessions.CloseEverySessionAsync(SessionCloseCause.Stopped);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+        var returnedEarly = shuttingDown.IsCompleted;
+
+        answer.SetResult();
+
+        await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
+        await ending.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(returnedEarly).IsFalse()
+            .Because("the shutdown returned while the browser of a session that is let go was still closing");
+        await WaitUntilAsync(() => child.HasStopped, StoppedLate);
+        await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled");
+    }
+
+    /// <summary>
     /// The browser writes the network capture as it closes, so one that has to be ended leaves none. No caller is
     /// there to be told, so the log says it, and only for a run that captures.
     /// </summary>

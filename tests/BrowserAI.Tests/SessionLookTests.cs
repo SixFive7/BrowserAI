@@ -72,8 +72,87 @@ internal sealed class SessionLookTests
         var gone = Path.Combine(scratch.Path, SessionLayout.DataFileName);
         var look = new StoredLook("2026-12-28T10:00:00.0000000Z", "reading it while it was removed", SessionStore.Successful, "2026-12-28T10:00:01.0000000Z", null, "{}");
 
-        _ = await Assert.That(async () => await SessionStore.RecordLookAsync(gone, look)).Throws<SqliteException>();
+        _ = await Assert.That(async () => await SessionStore.RecordLookAsync(gone, look, origin: string.Empty)).Throws<SqliteException>();
         await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A look reads a session in several steps. When the session is deleted between two of them and another is
+    /// made in its folder, the second one's log is not shown as the first one's, and it gets no row about a look
+    /// that nobody took at it.
+    /// </summary>
+    [Test]
+    public async Task ALookAtASessionThatWasReplacedMeanwhileReadsAndWritesNothingOfTheNewOne()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("look-at-a-replaced-session");
+        var path = SessionPath.For(Path.Combine(scratch.Path, "one-folder"));
+        var first = await originOfANewSessionAsync("the first session");
+
+        await Assert.That(ScratchDirectory.RemoveTree(path.FullPath)).IsEmpty();
+
+        var second = await originOfANewSessionAsync("the second session");
+        var before = await RecordedSession.LogOfAsync(path.FullPath);
+        var look = new StoredLook("2026-12-29T10:00:00.0000000Z", "reading the first one", SessionStore.Successful, "2026-12-29T10:00:01.0000000Z", null, "{}");
+
+        await Assert.That(await SessionStore.RecordLookAsync(path.DataFile, look, first)).IsFalse();
+        await Assert.That((await RecordedSession.LogOfAsync(path.FullPath)).Count).IsEqualTo(before.Count);
+
+        var refused = await Assert.That(async () => await SessionManager.PageOfAsync(path, first, skip: 0, page: 1)).Throws<SessionToolException>();
+
+        await Assert.That(refused!.Message).IsEqualTo(
+            $"The session at '{path.FullPath}' was removed while this call was reading it: another session has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one.");
+
+        // The control: whoever began with the second one reads it, and leaves its row.
+        await Assert.That((await SessionManager.PageOfAsync(path, second, skip: 0, page: 1)).Count).IsEqualTo(1);
+        await Assert.That(await SessionStore.RecordLookAsync(path.DataFile, look, second)).IsTrue();
+        await Assert.That((await RecordedSession.LogOfAsync(path.FullPath)).Count).IsEqualTo(before.Count + 1);
+
+        async Task<string> originOfANewSessionAsync(string purpose)
+        {
+            SessionFolders.Create(path);
+
+            var opened = await SessionLock.TryAcquireAsync(
+                path,
+                new SessionLockRequest { Browser = "chromium", Purpose = purpose, Entry = new SessionCall(SessionToolSurface.Init, purpose) },
+                NullLogger.Instance);
+
+            await opened.Acquired!.DisposeAsync();
+
+            return opened.Acquired.Record.Origin;
+        }
+    }
+
+    /// <summary>
+    /// The question whether a record keeps looks and the rows that follow it are one read. Somebody else's look
+    /// can add the column and its row in between, and that row was then read as a look by nobody.
+    /// </summary>
+    [Test]
+    public async Task ALookThatIsWrittenWhileTheLogIsReadIsReadWholeOrNotAtAll()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("look-while-reading");
+        var data = Path.Combine(scratch.Path, SessionLayout.DataFileName);
+
+        await (await SessionStore.OpenForWritingAsync(data)).CloseAsync();
+
+        using (var version2 = SqliteDatabase.OpenForWriting(data))
+        {
+            version2.Execute("DROP TABLE log;");
+            version2.Execute(LogTableOfVersion2);
+            AppendAsVersion2(version2, "browser_navigate", "a call version 2 forwarded");
+        }
+
+        await using var reader = await SessionStore.OpenForReadingAsync(data);
+
+        var read = await reader.RunAsync(opened => opened.Log(between: () =>
+        {
+            using var writer = SqliteDatabase.OpenForWriting(data);
+
+            writer.Execute("ALTER TABLE log ADD COLUMN look TEXT;");
+            writer.Execute("INSERT INTO log (at, tool, why, outcome, look) VALUES ('2026-12-29T10:00:00.0000000Z', 'browserai_catch_up', 'a look in between', 'successful', '{\"by\":\"Codex\"}');");
+        }));
+
+        await Assert.That(string.Join(", ", read.Select(static row => $"{row.Tool} {row.Look}"))).IsEqualTo("browser_navigate ");
+        await Assert.That((await reader.LogAsync())[^1].Look).IsEqualTo("{\"by\":\"Codex\"}");
     }
 
     private static string ProbePath { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");

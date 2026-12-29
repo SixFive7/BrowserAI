@@ -350,6 +350,14 @@ The server stays up, and the next browser call starts another browser on a blank
 - **Relied on by:** `LiveSession.BrowserCloseTool`, `SessionCloseTests.BrowserAiCloseWithNoBrowserUpClosesTheSessionWithoutStartingOne`
 - **Check again:** send `browser_close` and then `browser_snapshot` straight to a server, and count the browser's processes.
 
+### The answer to `browser_close` can be an error although the browser closed
+
+The answer lists the errors that a page threw since the last one, and is then marked as an error. The code that was run stands in it as well, with the line `await browser.close();`. Without that line the tool failed before it came to the close, and the browser is still open.
+
+- **Holds for:** `@playwright/mcp` 0.0.88
+- **Relied on by:** `LiveSession.Confirms`, `SessionCloseTests.ACloseSaysWhetherTheBrowserConfirmedIt`
+- **Check again:** let a page throw an error in a timer, close the browser, and read the answer.
+
 ### A browser that ends by itself is not reported
 
 When a person closes the window or the browser crashes, the server says nothing on the wire. BrowserAI watches the browser's process instead.

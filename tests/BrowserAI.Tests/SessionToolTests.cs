@@ -207,7 +207,7 @@ internal sealed class SessionToolTests
         await Assert.That(run.Text("resumeWithBrowser")).Contains("because a profile belongs to its browser");
 
         await Assert.That(run.IsError("resumeNotASession")).IsTrue();
-        await Assert.That(run.Text("resumeNotASession")).Contains(SessionLayout.LockFileName);
+        await Assert.That(run.Text("resumeNotASession")).Contains(SessionLayout.DataFileName);
         await Assert.That(run.Text("resumeNotASession")).Contains(SessionToolSurface.Init);
     }
 

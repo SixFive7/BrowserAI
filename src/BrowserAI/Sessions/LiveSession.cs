@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Logging;
 using BrowserAI.Protocol;
@@ -247,13 +248,17 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// Marks a detached session as being let go, so that no connection can take it over any more.
     /// Answers whether the release is now the caller's to do.
     /// </summary>
-    public bool TryBeginRelease()
+    /// <param name="still">
+    /// Whether the reason for the release still holds, asked in the same step, or <c>null</c> for a
+    /// reason that cannot change.
+    /// </param>
+    public bool TryBeginRelease(Func<bool>? still = null)
     {
         ITimer? watch;
 
         lock (_attachment)
         {
-            if (_attachedTo is not null || _releasing)
+            if (_attachedTo is not null || _releasing || still?.Invoke() is false)
             {
                 return false;
             }
@@ -475,6 +480,9 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     private IDisposable? _inputRegistration;
     private int _disposed;
 
+    /// <summary>Set once the teardown is over, for a second caller of <see cref="TearDownAsync"/>.</summary>
+    private readonly TaskCompletionSource _tornDown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>The canonical session directory. It is the identity.</summary>
     public SessionPath Location { get; }
 
@@ -617,15 +625,26 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     }
 
     /// <summary>
-    /// Records one clean close as in flight, before its request is sent. The caller completes what
-    /// it returns once the close is over.
+    /// Marks the session closed and its clean close as in flight, and answers <c>null</c> when
+    /// something else has closed it. The caller completes what it returns once the close is over,
+    /// on every path.
     /// </summary>
-    private TaskCompletionSource BeginTheCloseInFlight()
+    /// <remarks>
+    /// Both in one step, because the close's reason is written to disk before its request goes out.
+    /// Whoever reads <see cref="Closed"/> in between and sees no close in flight ends the child
+    /// before the browser was asked to save.
+    /// </remarks>
+    private TaskCompletionSource? BeginACleanClose(SessionClosure closure)
     {
         var close = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         lock (_closing)
         {
+            if (!ClosesNow(closure))
+            {
+                return null;
+            }
+
             _ = _closesInFlight.RemoveAll(finished => finished.IsCompleted);
             _closesInFlight.Add(close.Task);
         }
@@ -1084,30 +1103,41 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             Why = why,
         };
 
-        // No row here: the call has a row of its own.
-        if (!ClosesNow(closure))
+        if (BeginACleanClose(closure) is not { } finished)
         {
             return AgentClose.AlreadyClosed;
         }
 
-        await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
+        Task<ChildAnswer>? asked = null;
 
-        if (!BrowserIsOpen)
+        try
         {
-            await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
-            return AgentClose.NothingWasOpen;
-        }
+            // No row here: the call has a row of its own.
+            await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
 
-        var finished = BeginTheCloseInFlight();
-
-        var asked = AskUnlessGoneAsync(
-            RequestMethods.ToolsCall,
-            new JsonObject
+            if (!BrowserIsOpen)
             {
-                ["name"] = BrowserCloseTool,
-                ["arguments"] = new JsonObject(),
-            },
-            CancellationToken.None);
+                await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
+                return AgentClose.NothingWasOpen;
+            }
+
+            asked = AskUnlessGoneAsync(
+                RequestMethods.ToolsCall,
+                new JsonObject
+                {
+                    ["name"] = BrowserCloseTool,
+                    ["arguments"] = new JsonObject(),
+                },
+                CancellationToken.None);
+        }
+        finally
+        {
+            // From here on the wait below marks it over.
+            if (asked is null)
+            {
+                _ = finished.TrySetResult();
+            }
+        }
 
         // Observed, because this task faults when the child is ended before it answers.
         _ = asked.ContinueWith(
@@ -1119,7 +1149,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         // The answer is how the wait ended, not how the close stands when this reads it. A resume
         // behind the same close can end the child the moment the cap runs out, and that would read
         // as a browser server that ended on its own.
-        var letGo = LetTheAgentsCloseGoAtTheCapAsync(asked, finished);
+        var letGo = LetTheAgentsCloseGoAtTheCapAsync(asked, closure, finished);
 
         AgentClose ended;
 
@@ -1189,42 +1219,31 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// </param>
     public async Task CloseTheBrowserForShutdownAsync(SessionCloseCause cause = SessionCloseCause.ServerShutDown)
     {
-        // Recorded first, and also with no browser up, so that whoever opens the session next can
-        // say why it was closed.
-        if (Closed is null && !CloseIsInFlight)
+        var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period)
         {
-            var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period)
-            {
-                By = AttachedTo?.Conversation(),
-            };
+            By = AttachedTo?.Conversation(),
+        };
 
-            if (ClosesNow(closure))
-            {
-                await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
-            }
-            else
-            {
-                return;
-            }
-        }
-        else
+        if (BeginACleanClose(closure) is not { } finished)
         {
             return;
         }
-
-        if (!BrowserIsOpen)
-        {
-            return;
-        }
-
-        var finished = BeginTheCloseInFlight();
 
         try
         {
+            // Recorded first, and also with no browser up, so that whoever opens the session next
+            // can say why it was closed.
+            await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
+
+            if (!BrowserIsOpen)
+            {
+                return;
+            }
+
             using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, _clock);
             using var either = CancellationTokenSource.CreateLinkedTokenSource(cap.Token, _cutShortToken);
 
-            _ = await AskUnlessGoneAsync(
+            var answer = await AskUnlessGoneAsync(
                 RequestMethods.ToolsCall,
                 new JsonObject
                 {
@@ -1232,6 +1251,11 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
                     ["arguments"] = new JsonObject(),
                 },
                 either.Token).ConfigureAwait(false);
+
+            if (!Confirms(answer))
+            {
+                await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (_cutShortToken.IsCancellationRequested)
         {
@@ -1239,6 +1263,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         catch (OperationCanceledException)
         {
             IdleLog.ShutdownCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
+            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
         }
         finally
         {
@@ -1251,21 +1276,28 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// </summary>
     /// <remarks>
     /// It ends nothing itself. A dead child comes back from <see cref="ChildConnection.AskAsync"/>
-    /// as an answer with a transport failure and never as an exception. An answer that is an error
-    /// still counts as answered: upstream reports page errors that way after a close that went
-    /// well.
+    /// as an answer with a transport failure and never as an exception.
     /// </remarks>
-    private async Task<AgentClose> LetTheAgentsCloseGoAtTheCapAsync(Task<ChildAnswer> close, TaskCompletionSource finished)
+    private async Task<AgentClose> LetTheAgentsCloseGoAtTheCapAsync(Task<ChildAnswer> close, SessionClosure closure, TaskCompletionSource finished)
     {
         try
         {
             var answer = await close.WaitAsync(SessionTimes.BrowserCloseCap, _clock).ConfigureAwait(false);
 
-            return answer.TransportFailure is null ? AgentClose.Closed : AgentClose.ServerEnded;
+            if (Confirms(answer))
+            {
+                return AgentClose.Closed;
+            }
+
+            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+
+            return answer.TransportFailure is null ? AgentClose.Failed : AgentClose.ServerEnded;
         }
         catch (TimeoutException)
         {
             IdleLog.CallersCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
+            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+
             return AgentClose.CapRanOut;
         }
 #pragma warning disable CA1031 // // The answer says that the close failed; this only marks it over.
@@ -1278,6 +1310,54 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
         {
             _ = finished.TrySetResult();
         }
+    }
+
+    /// <summary>Whether a browser server's answer to a close says that the browser closed.</summary>
+    /// <remarks>
+    /// An answer can be an error and the close have gone well: <c>@playwright/mcp</c> 0.0.88 puts the
+    /// errors of a page into the next answer. Then the line of code that closed the browser stands in
+    /// it. Without that line the tool failed before it came to the close.
+    /// </remarks>
+    private bool Confirms(ChildAnswer answer)
+    {
+        if (answer.TransportFailure is not null)
+        {
+            return false;
+        }
+
+        var said = answer.ProtocolFailure?.Message ?? WireJson.TextOf(answer.Response?.Result);
+        var failed = answer.ProtocolFailure is not null || (answer.Response?.Result is JsonObject result && result["isError"] is JsonValue error && error.TryGetValue<bool>(out var isError) && isError);
+
+        if (!failed || said.Contains(TheClosingLine, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        IdleLog.CloseAnsweredWithAnError(Logger, Location.FullPath, said, TheCaptureThatIsLost);
+        return false;
+    }
+
+    /// <summary>
+    /// Records that the browser was asked to close and did not say that it had, so that whoever opens
+    /// the session next is told to read a stored value back.
+    /// </summary>
+    /// <remarks>
+    /// The close itself was recorded before it was asked for, so this is a second statement, and the
+    /// newest one holds. Called before the close is marked over: a resume that waits for it reads
+    /// <see cref="Closed"/> next. After a destroy cut the close short there is nobody to tell.
+    /// </remarks>
+    private async Task TheCloseWasNotConfirmedAsync(SessionClosure closure)
+    {
+        if (_cutShortToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var unconfirmed = closure with { Unconfirmed = true };
+
+        _ = Interlocked.CompareExchange(ref _closed, unconfirmed, closure);
+
+        await RecordAsync(unconfirmed, writeRow: false).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -1296,6 +1376,12 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// Whether a clean close in flight may be ended without waiting for it, which only a destroy
     /// asks for.
     /// </param>
+    /// <remarks>
+    /// Every caller returns only once the session has been torn down, as with
+    /// <see cref="ChildConnection.DisposeAsync"/>: the process ends after a shutdown, and a release
+    /// that still waited for the browser to save would end with it. Only the first caller gets a
+    /// failure.
+    /// </remarks>
     public async ValueTask TearDownAsync(bool cutTheCloseShort = false)
     {
         // Before the guard below, so that a destroy also frees a teardown that is already waiting
@@ -1307,9 +1393,22 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         if (Interlocked.Exchange(ref _disposed, 1) is not 0)
         {
+            await _tornDown.Task.ConfigureAwait(false);
             return;
         }
 
+        try
+        {
+            await TearDownOnceAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _tornDown.TrySetResult();
+        }
+    }
+
+    private async Task TearDownOnceAsync()
+    {
         // A call that waits for the browser's download has nothing with the child, so the child's
         // end would not end it.
         _ = _over.TrySetResult();
@@ -1603,6 +1702,12 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     private const string TabsTool = "browser_tabs";
 
     /// <summary>
+    /// What <c>browser_close</c> of <c>@playwright/mcp</c> 0.0.88 writes into its answer, as the code it
+    /// ran, once it has come to closing the browser.
+    /// </summary>
+    private const string TheClosingLine = "browser.close()";
+
+    /// <summary>
     /// The idle close: ends the whole browser server when a browser is up, and does nothing when
     /// none is.
     /// </summary>
@@ -1631,20 +1736,18 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             Detail = Settings.Headed ? CloseReasons.NobodyUsedTheWindow : null,
         };
 
-        if (!ClosesNow(idle))
+        if (BeginACleanClose(idle) is not { } finished)
         {
             // The agent's own close got there first.
             return null;
         }
 
-        // The row is written below, before the close, so that a teardown that hangs shows as a call
-        // without an answer.
-        await RecordAsync(idle, writeRow: false).ConfigureAwait(false);
-
-        var finished = BeginTheCloseInFlight();
-
         try
         {
+            // The row is written below, before the close, so that a teardown that hangs shows as a
+            // call without an answer.
+            await RecordAsync(idle, writeRow: false).ConfigureAwait(false);
+
             long? row = null;
 
             try
@@ -1656,11 +1759,20 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
                 SessionLog.IdleCloseNotRecorded(Lock.Logger, Lock.Location.FullPath, failure);
             }
 
-            await AskTheBrowserToCloseAsync().ConfigureAwait(false);
+            var confirmed = await AskTheBrowserToCloseAsync().ConfigureAwait(false);
+
+            if (!confirmed)
+            {
+                await TheCloseWasNotConfirmedAsync(idle).ConfigureAwait(false);
+            }
 
             await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
 
-            await SettleAsync(Lock, row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+            await SettleAsync(
+                Lock,
+                row,
+                confirmed ? SessionStore.Successful : SessionStore.Failed,
+                confirmed ? null : Encoding.UTF8.GetBytes(CloseReasons.NotConfirmed)).ConfigureAwait(false);
 
             return new BrowserCloseResult(before, ProcessesInTheJob());
         }
@@ -1674,31 +1786,33 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <summary>
     /// The idle close's own <c>browser_close</c>, waited on until the browser answers, the cap runs
-    /// out or a destroy cuts it short. An error answer is not reported, because the child is ended
-    /// next anyway.
+    /// out or a destroy cuts it short. The child is ended next either way.
     /// </summary>
-    private async Task AskTheBrowserToCloseAsync()
+    /// <returns>Whether the browser said that it closed.</returns>
+    private async Task<bool> AskTheBrowserToCloseAsync()
     {
         using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, _clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cap.Token, _cutShortToken);
 
         try
         {
-            _ = await AskUnlessGoneAsync(
+            return Confirms(await AskUnlessGoneAsync(
                 RequestMethods.ToolsCall,
                 new JsonObject
                 {
                     ["name"] = BrowserCloseTool,
                     ["arguments"] = new JsonObject(),
                 },
-                either.Token).ConfigureAwait(false);
+                either.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (_cutShortToken.IsCancellationRequested)
         {
+            return false;
         }
         catch (OperationCanceledException)
         {
             IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
+            return false;
         }
     }
 
@@ -1894,6 +2008,11 @@ internal enum AgentClose
     /// <summary>The browser server ended before it had answered the close.</summary>
     ServerEnded,
 
+    /// <summary>
+    /// The browser server answered with an error before it came to the close, and the child was ended.
+    /// </summary>
+    Failed,
+
     /// <summary>Another close got there first, and this one did nothing.</summary>
     AlreadyClosed,
 }
@@ -2006,6 +2125,11 @@ internal sealed record SessionClosure(SessionCloseCause Cause, DateTimeOffset At
     /// <summary>A clause of BrowserAI's own, for a cause that has one.</summary>
     public string? Detail { get; init; }
 
+    /// <summary>
+    /// Whether the browser was asked to close and did not say that it had.
+    /// </summary>
+    public bool Unconfirmed { get; init; }
+
     /// <summary>The close as the record keeps it.</summary>
-    public RecordedClose Recorded => new(Cause, By, Why, ExitCode, OpenedAt: null, Detail);
+    public RecordedClose Recorded => new(Cause, By, Why, ExitCode, OpenedAt: null, Detail, Unconfirmed);
 }

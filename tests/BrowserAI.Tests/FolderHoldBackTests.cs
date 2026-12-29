@@ -4,8 +4,11 @@
 using System.Globalization;
 using System.Security.AccessControl;
 using System.Text.Json.Nodes;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -81,6 +84,82 @@ internal sealed class FolderHoldBackTests
 
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).Contains(" already holds 1 file and 1 folder, ");
+    }
+
+    /// <summary>
+    /// An init that ended while it wrote the record leaves a record that says nothing. The caller is told that this
+    /// is no session, and can make one there or have the folder deleted.
+    /// </summary>
+    [Test]
+    [Arguments("nothing was written")]
+    [Arguments("the tables were written and nothing else")]
+    public async Task ASessionWhoseInitWasCutOffCanBeMadeAgainOrDestroyed(string howFar)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var madeAgain = await cutOffAsync("made-again");
+
+        var resumed = await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Resume,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = madeAgain,
+                ["why"] = "the suite resuming a session that never was",
+                [RunSettingNames.Headed] = false,
+                [RunSettingNames.Transcript] = false,
+                [RunSettingNames.CaptureNetwork] = false,
+                [IdleSetting.ParameterName] = 10,
+            },
+        });
+
+        await Assert.That((bool?)resumed["isError"]).IsTrue();
+        await Assert.That(TextOf(resumed)).Contains(
+            $"The {SessionToolSurface.Init} of '{madeAgain}' was cut off before anything was recorded, so there is nothing to resume. "
+            + $"Call {SessionToolSurface.Init} on it to make the session, or {SessionToolSurface.Destroy} to delete the directory.");
+
+        var opened = await CallAsync(rig, InitArguments(madeAgain));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(madeAgain)))!.Purpose).IsEqualTo("a session made where the suite put some files");
+
+        var removed = await cutOffAsync("removed");
+        var destroyed = await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Destroy,
+            ["arguments"] = new JsonObject { ["directory"] = removed, ["why"] = "the suite removing what the init left" },
+        });
+
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That(TextOf(destroyed)).Contains($"Its {SessionToolSurface.Init} had been cut off before anything was recorded.");
+        await Assert.That(Directory.Exists(removed)).IsFalse();
+
+        async Task<string> cutOffAsync(string name)
+        {
+            var path = SessionPath.For(Path.Combine(sessions.Root, name));
+
+            await SessionLayout.CreateAsync(path);
+            await File.WriteAllTextAsync(path.LockFile, string.Empty);
+
+            if (howFar is "nothing was written")
+            {
+                await File.WriteAllTextAsync(path.DataFile, string.Empty);
+                return path.FullPath;
+            }
+
+            await (await SessionLock.TryAcquireAsync(
+                path,
+                new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "never recorded" },
+                NullLogger.Instance)).Acquired!.DisposeAsync();
+
+            using var record = SqliteDatabase.OpenForWriting(path.DataFile);
+
+            record.Execute("DELETE FROM statements;");
+            record.Execute("DELETE FROM log;");
+
+            return path.FullPath;
+        }
     }
 
     /// <summary>The memory of what was said is the connection's own.</summary>

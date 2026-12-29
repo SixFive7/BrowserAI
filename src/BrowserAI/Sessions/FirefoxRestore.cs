@@ -321,6 +321,14 @@ internal static class FirefoxRestore
             .ToString();
     }
 
+    /// <summary>
+    /// What a resume says when the browser server gave no answer within
+    /// <see cref="SessionTimes.BrowserStartCap"/>, without the <c>NOTE: </c> prefix.
+    /// </summary>
+    public static string NoAnswer =>
+        $"this resume started a new browser server, and it had not answered after {SessionErrors.Duration(SessionTimes.BrowserStartCap)}, so BrowserAI stopped waiting and does not know which tabs are open. "
+            + $"If the next browser call gets no answer either, call {SessionToolSurface.Close} and then {SessionToolSurface.Resume}, which starts another one.";
+
     private static void Say(LiveSession live, TimeSpan elapsed, int tabs, bool closed)
     {
         if (live.Logger.IsEnabled(LogLevel.Information))
@@ -693,8 +701,8 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
             rest = rest[..^CrashedMark.Length];
         }
 
-        // From the last such mark, because the title is the page's own text and may hold one too.
-        var split = rest.LastIndexOf("](", StringComparison.Ordinal);
+        // From the last such mark, because a title holds one more often than an address.
+        var split = rest.LastIndexOf(TitleThenAddress, StringComparison.Ordinal);
 
         if (split < 0 || !rest.EndsWith(')', StringComparison.Ordinal))
         {
@@ -735,6 +743,12 @@ internal static partial class FirefoxRestoreLog
         Level = LogLevel.Warning,
         Message = "The resume of the Firefox session at {Session} could not read which reopened tabs show Firefox's error page: {Why}. Its answer lists the tabs without saying so.")]
     public static partial void ErrorPagesUnread(ILogger logger, string session, string why);
+
+    [LoggerMessage(
+        EventId = 7305,
+        Level = LogLevel.Warning,
+        Message = "The resume of the session at {Session} stopped waiting for its browser server, which had not answered within {Limit}. The calls that waited for it go on.")]
+    public static partial void NoAnswer(ILogger logger, string session, TimeSpan limit);
 
     [LoggerMessage(
         EventId = 7304,

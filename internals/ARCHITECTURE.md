@@ -212,13 +212,13 @@ Apps give a tool call up after a time of their own, and an agent that is told "t
 
 **Opening** (`SessionManager.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for Playwright's server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`FirefoxRestore`, `DeviceTabs`).
 
-Four calls are held back once, with a question to the agent, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for [the tool list](#the-tool-list) (`SessionErrors.ToolListPredatesThisServer`). The relay holds the last one back, `HeldBackCall` the others.
+Six calls are held back once, with a question to the agent, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one for a folder inside or around another session (`SessionErrors.SessionBesideOthersHeldBack`), a resume of a session that somebody else made (`SessionErrors.SessionFromElsewhereHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for [the tool list](#the-tool-list) (`SessionErrors.ToolListPredatesThisServer`). The relay holds the last one back, `HeldBackCall` the others.
 
 **Idle.** `BrowserIdleTimer` closes a browser after a time without a call, longer for a visible window than for a hidden one. A person who uses the window counts as activity (`VisibleInputWatch`). The browser is asked to close first, so that it writes its cookies, and only then its server is ended.
 
 **One conversation drives a session.** A conversation is one connection of a relay (`CallerConnection`). `LiveSession.Claim` refuses a call from another one while the first is still connected. When a relay goes away, `SessionManager` lets go of its sessions that have no browser up and no call running. The others keep their browser until it is idle or its window is closed, and the next conversation that calls takes them over.
 
-**Destroying** deletes the folder and nothing outside it. It refuses a folder that holds no record of a session. The record is deleted last, so that a delete that was cut short is still a session and can be destroyed again.
+**Destroying** deletes the folder and nothing outside it. It refuses a folder that holds no record of a session, and one in which another session lies (`NestedSessions`). The record is deleted last, so that a delete that was cut short is still a session and can be destroyed again.
 
 Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns it into the sentence that the next call reads.
 
@@ -235,7 +235,7 @@ Why a browser closed is one value, `SessionCloseCause`, and `CloseReasons` turns
 
 The two files are apart on purpose. A lock inside the database would keep readers out, or let go at each commit.
 
-Taking and creating a session is one step at a time for each folder, under a mutex named after the folder's real path (`MachineMutex`, `SessionPath`). `CanonicalPath` finds that path, so that two spellings of one folder are one session.
+Taking and creating a session is one step at a time for each folder, under a mutex named after the folder's real path (`MachineMutex`, `SessionPath`). `CanonicalPath` finds that path, so that two spellings of one folder are one session. A session is known by the time of its first statement (`SessionRecord.Origin`): a call that waited for the folder and finds another session there does nothing and says so.
 
 The index (`SessionIndex`) is a folder of small files, each holding the path of one session, so that `browserai_list` can find them. It is a help and never the truth: a session missing from it still opens, and an entry without a session is swept away.
 

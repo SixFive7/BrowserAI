@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using BrowserAI.Clients;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -33,7 +35,11 @@ namespace BrowserAI.Storage;
 /// each store has a thread of its own, on which the open, every statement and the close run, and callers
 /// await them. <see cref="SessionStoreConnection"/> refuses every other thread.
 /// </para>
-/// <para>Nothing is capped: no text, no number of rows, no failure payload.</para>
+/// <para>
+/// Nothing is cut: no text, no number of rows, no failure payload. A folder can come from somebody else,
+/// though, so every open checks that the file holds BrowserAI's own two tables and nothing that runs by
+/// itself, and a read stops with a refusal at sizes that no session reaches.
+/// </para>
 /// </remarks>
 internal sealed class SessionStore : IAsyncDisposable
 {
@@ -42,6 +48,16 @@ internal sealed class SessionStore : IAsyncDisposable
 
     /// <summary>The schema this build writes and the only one it reads. There is no converter; the refusal says what to do.</summary>
     public const int SchemaVersion = 1;
+
+    /// <summary>The most statements a record may hold. An opening writes a handful, so a session does not come near it.</summary>
+    /// <remarks>A small file can hold a table without an end, because its pages can name each other in a ring. Every read of a whole table therefore counts.</remarks>
+    public const int MostStatements = 1_000_000;
+
+    /// <summary>The most log rows a record may hold: a call every second for three years.</summary>
+    public const long MostLogRows = 100_000_000;
+
+    /// <summary>The longest value, and the most text that one read of a table or of a page of it returns. Far more than the longest answer of a failed call.</summary>
+    public const int MostReadAtOnce = 256 * 1024 * 1024;
 
     /// <summary>The <c>outcome</c> of a call that has been forwarded and not yet answered.</summary>
     public const string InFlight = "in-flight";
@@ -85,7 +101,9 @@ internal sealed class SessionStore : IAsyncDisposable
     /// <remarks>
     /// An acquisition uses this. The lock is held from before the open, and a peer that finds it held reads
     /// this record to tell who has the session. In two work items, that peer could find a record that does not
-    /// say so yet. When the first statements throw, the store is closed again.
+    /// say so yet. For a new store the tables and the first statements are one transaction, so a full volume or
+    /// a stop leaves either a whole record or a store with nothing in it, which the next acquisition makes anew.
+    /// When the first statements throw, the store is closed again.
     /// </remarks>
     /// <exception cref="SqliteException">SQLite refused the open, the schema or the first statements.</exception>
     public static Task<SessionStore> OpenForWritingAsync(string path, Action<SessionStoreConnection> first)
@@ -96,8 +114,11 @@ internal sealed class SessionStore : IAsyncDisposable
     }
 
     /// <summary>Opens a session's store for reading. It never creates the store, but it can create a <c>-shm</c> file beside it.</summary>
+    /// <param name="path">The store.</param>
+    /// <param name="busy">How long one statement waits inside SQLite for another connection, or <see langword="null"/> for <see cref="BusyTimeout"/>. A caller with a deadline of its own passes zero and asks again itself.</param>
+    /// <returns>The open store.</returns>
     /// <exception cref="SqliteException">SQLite refused, or the schema is not this build's.</exception>
-    public static Task<SessionStore> OpenForReadingAsync(string path) => OpenAsync(path, StoreAccess.Read, first: null);
+    public static Task<SessionStore> OpenForReadingAsync(string path, TimeSpan? busy = null) => OpenAsync(path, StoreAccess.Read, first: null, busy);
 
     /// <summary>Opens a session's store for reading where no file can be created beside it, such as on a full volume.</summary>
     /// <remarks>
@@ -137,10 +158,16 @@ internal sealed class SessionStore : IAsyncDisposable
     /// <remarks>
     /// It takes neither the session's lock nor the gate, so it delays nobody who opens the session. It waits
     /// only <see cref="SessionTimes.LookRecordPatience"/> for another writer, because the answer waits for it.
-    /// It never makes a store, so a session removed meanwhile stays removed.
+    /// It never makes a store, so a session removed meanwhile stays removed. It writes nothing into a session
+    /// that was made there since the look began, and while this connection is open Windows lets nobody delete
+    /// the file, so the answer holds until the row is written.
     /// </remarks>
+    /// <param name="path">The store.</param>
+    /// <param name="look">The row.</param>
+    /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the session that was looked into.</param>
+    /// <returns>Whether that session is still the one there, and has the row.</returns>
     /// <exception cref="SqliteException">SQLite refused, the schema is not this build's, or there is no store.</exception>
-    public static async Task RecordLookAsync(string path, StoredLook look)
+    public static async Task<bool> RecordLookAsync(string path, StoredLook look, string origin)
     {
         ArgumentNullException.ThrowIfNull(look);
 
@@ -148,7 +175,16 @@ internal sealed class SessionStore : IAsyncDisposable
 
         await using (store.ConfigureAwait(false))
         {
-            await store.RunAsync(opened => opened.AppendLook(look)).ConfigureAwait(false);
+            return await store.RunAsync(opened =>
+            {
+                if (!string.Equals(opened.Origin(), origin, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                opened.AppendLook(look);
+                return true;
+            }).ConfigureAwait(false);
         }
     }
 
@@ -189,7 +225,7 @@ internal sealed class SessionStore : IAsyncDisposable
     /// <summary>The same as <see cref="CloseAsync"/>.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
 
-    private static async Task<SessionStore> OpenAsync(string path, StoreAccess access, Action<SessionStoreConnection>? first)
+    private static async Task<SessionStore> OpenAsync(string path, StoreAccess access, Action<SessionStoreConnection>? first, TimeSpan? busy = null)
     {
         ArgumentNullException.ThrowIfNull(path);
 
@@ -197,25 +233,7 @@ internal sealed class SessionStore : IAsyncDisposable
 
         try
         {
-            var connection = await thread.RunAsync(() =>
-            {
-                var opened = SessionStoreConnection.Open(path, access, thread);
-
-                if (first is not null)
-                {
-                    try
-                    {
-                        first(opened);
-                    }
-                    catch
-                    {
-                        opened.Close();
-                        throw;
-                    }
-                }
-
-                return opened;
-            }).ConfigureAwait(false);
+            var connection = await thread.RunAsync(() => SessionStoreConnection.Open(path, access, thread, first, busy ?? BusyTimeout)).ConfigureAwait(false);
 
             return new SessionStore(thread, connection);
         }
@@ -248,15 +266,27 @@ internal enum StoreAccess
 /// One thread runs the work items in the order they arrive, so nothing comes between an <c>INSERT</c> and
 /// the <c>last_insert_rowid</c> after it.
 /// </remarks>
-internal sealed class SessionStoreConnection
+internal sealed partial class SessionStoreConnection
 {
+    /// <summary>The table of statements as SQLite keeps its text, without its last bracket and with <see cref="Tight"/> applied.</summary>
+    private const string StatementsTable = "CREATE TABLE statements(field TEXT NOT NULL,at TEXT NOT NULL,value TEXT NOT NULL";
+
+    /// <summary>The log, in the same form and without <c>look</c>, which a record made by BrowserAI 2.0.0 lacks until the first look at it.</summary>
+    private const string LogTable = "CREATE TABLE log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,tool TEXT NOT NULL,why TEXT NOT NULL,outcome TEXT NOT NULL,settled_at TEXT,failure BLOB";
+
     private readonly SqliteDatabase _database;
     private readonly DedicatedThread _thread;
 
-    private SessionStoreConnection(SqliteDatabase database, bool writable, DedicatedThread thread)
+    /// <summary>Whether the store has no tables that can be read: its creation was cut off, or is not committed yet. It reads as a record without a row.</summary>
+    private readonly bool _isUnfinished;
+
+    private bool _inTransaction;
+
+    private SessionStoreConnection(SqliteDatabase database, bool writable, DedicatedThread thread, bool isUnfinished = false)
     {
         _database = database;
         _thread = thread;
+        _isUnfinished = isUnfinished;
         IsWritable = writable;
     }
 
@@ -266,9 +296,9 @@ internal sealed class SessionStoreConnection
     /// <summary>The file this connection was opened against.</summary>
     public string Path => _database.Path;
 
-    /// <summary>Opens a connection. The caller is on the store's thread.</summary>
+    /// <summary>Opens a connection and makes the first statements, which only an open for writing has. The caller is on the store's thread.</summary>
     /// <exception cref="SqliteException">SQLite refused, or the schema is not this build's.</exception>
-    internal static SessionStoreConnection Open(string path, StoreAccess access, DedicatedThread thread)
+    internal static SessionStoreConnection Open(string path, StoreAccess access, DedicatedThread thread, Action<SessionStoreConnection>? first, TimeSpan busy)
     {
         if (!thread.IsCurrent)
         {
@@ -279,21 +309,22 @@ internal sealed class SessionStoreConnection
 
         return access switch
         {
-            StoreAccess.Write => OpenForWriting(path, thread),
+            StoreAccess.Write => OpenForWriting(path, thread, first),
             StoreAccess.OneRow => OpenAsItIs(SqliteDatabase.OpenExistingForWriting(path), SessionTimes.LookRecordPatience, writable: true, thread),
             StoreAccess.Immutable => OpenAsItIs(SqliteDatabase.Open(CodexState.Immutable(path), Sqlite.OpenReadOnly | Sqlite.OpenUri), SessionStore.BusyTimeout, writable: false, thread),
-            _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), SessionStore.BusyTimeout, writable: false, thread),
+            _ => OpenAsItIs(SqliteDatabase.OpenForReading(path), busy, writable: false, thread),
         };
     }
 
     /// <summary>Opens for writing. The busy timeout comes before the first statement that contention can refuse, and the journal mode before the schema.</summary>
-    private static SessionStoreConnection OpenForWriting(string path, DedicatedThread thread)
+    private static SessionStoreConnection OpenForWriting(string path, DedicatedThread thread, Action<SessionStoreConnection>? first)
     {
         var database = SqliteDatabase.OpenForWriting(path);
 
         try
         {
             database.SetBusyTimeout(SessionStore.BusyTimeout);
+            database.SetLongestValue(SessionStore.MostReadAtOnce);
 
             // The pragma answers with the mode the database ended up in, which can be another one without an error: on
             // a file system without shared memory it keeps the old mode, and then every commit would block the readers.
@@ -308,18 +339,23 @@ internal sealed class SessionStoreConnection
                     + "and every other journal mode blocks those readers at each commit. A session directory on a network share is the usual cause.");
             }
 
-            var version = SchemaVersionOf(database);
+            var version = CheckedVersionOf(database);
+            var opened = new SessionStoreConnection(database, writable: true, thread);
 
             if (version is 0)
             {
-                Create(database);
+                opened.InOneTransaction(() =>
+                {
+                    Create(database);
+                    first?.Invoke(opened);
+                });
             }
-            else if (version != SessionStore.SchemaVersion)
+            else
             {
-                throw NotThisSchema(path, version);
+                first?.Invoke(opened);
             }
 
-            return new SessionStoreConnection(database, writable: true, thread);
+            return opened;
         }
         catch
         {
@@ -328,21 +364,19 @@ internal sealed class SessionStoreConnection
         }
     }
 
-    /// <summary>Opens a store as it is: it creates nothing and accepts only this build's schema. It closes the database when it cannot be used.</summary>
+    /// <summary>Opens a store as it is: it creates nothing and accepts only this build's schema, or a store that has none yet. It closes the database when it cannot be used.</summary>
     private static SessionStoreConnection OpenAsItIs(SqliteDatabase database, TimeSpan patience, bool writable, DedicatedThread thread)
     {
         try
         {
             database.SetBusyTimeout(patience);
+            database.SetLongestValue(SessionStore.MostReadAtOnce);
 
-            var version = SchemaVersionOf(database);
+            var unfinished = CheckedVersionOf(database) is 0;
 
-            if (version != SessionStore.SchemaVersion)
-            {
-                throw NotThisSchema(database.Path, version);
-            }
-
-            return new SessionStoreConnection(database, writable, thread);
+            return unfinished && writable
+                ? throw new SqliteException(Sqlite.NotADatabase, $"'{database.Path}' has no record in it yet, so nothing can be added to it.")
+                : new SessionStoreConnection(database, writable, thread, unfinished);
         }
         catch
         {
@@ -368,9 +402,17 @@ internal sealed class SessionStoreConnection
     }
 
     /// <summary>Makes statements that belong together, all of them or none. <c>IMMEDIATE</c> takes the write lock first, so a refusal comes before any row.</summary>
+    /// <remarks>Inside a transaction already, the work joins that one.</remarks>
     private void InOneTransaction(Action work)
     {
+        if (_inTransaction)
+        {
+            work();
+            return;
+        }
+
         _database.Execute("BEGIN IMMEDIATE;");
+        _inTransaction = true;
 
         try
         {
@@ -390,6 +432,40 @@ internal sealed class SessionStoreConnection
             }
 
             throw;
+        }
+        finally
+        {
+            _inTransaction = false;
+        }
+    }
+
+    /// <summary>Reads that belong together, all from the same moment. Other connections can go on writing.</summary>
+    private T InOneSnapshot<T>(Func<T> read)
+    {
+        if (_inTransaction)
+        {
+            return read();
+        }
+
+        _database.Execute("BEGIN;");
+        _inTransaction = true;
+
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            _inTransaction = false;
+
+            // Nothing was written, so there is nothing to keep. A failed read can have ended the transaction itself.
+            try
+            {
+                _database.Execute("ROLLBACK;");
+            }
+            catch (SqliteException)
+            {
+            }
         }
     }
 
@@ -486,40 +562,84 @@ internal sealed class SessionStoreConnection
 
     /// <summary>Every statement, oldest first.</summary>
     /// <remarks>The table has no key of its own, so <c>ORDER BY rowid</c> has to be said: the newest statement of a field is the one that counts.</remarks>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public IReadOnlyList<StoredStatement> Statements()
+    /// <param name="most">How many there may be. Only a test gives another number.</param>
+    /// <param name="mostText">How much text they may hold together. Only a test gives another number.</param>
+    /// <returns>The statements.</returns>
+    /// <exception cref="SqliteException">SQLite refused, or there are more than <paramref name="most"/>.</exception>
+    public IReadOnlyList<StoredStatement> Statements(int most = SessionStore.MostStatements, long mostText = SessionStore.MostReadAtOnce)
     {
         Require();
 
         var rows = new List<StoredStatement>();
 
+        if (_isUnfinished)
+        {
+            return rows;
+        }
+
         using var statement = _database.Prepare("SELECT field, at, value FROM statements ORDER BY rowid;");
 
         while (statement.Step())
         {
-            rows.Add(new StoredStatement(
+            var row = new StoredStatement(
                 statement.TextAt(0) ?? string.Empty,
                 statement.TextAt(1) ?? string.Empty,
-                statement.TextAt(2) ?? string.Empty));
+                statement.TextAt(2) ?? string.Empty);
+
+            mostText -= row.Field.Length + row.At.Length + row.Value.Length;
+
+            if (rows.Count == most || mostText < 0)
+            {
+                throw NotOurRecord(Path, "it holds more statements about its session than any session makes");
+            }
+
+            rows.Add(row);
         }
 
         return rows;
+    }
+
+    /// <summary>The time of the first statement as it is stored, which is <see cref="SessionRecord.Origin"/>, or an empty text when there is none.</summary>
+    /// <exception cref="SqliteException">SQLite refused.</exception>
+    public string Origin()
+    {
+        Require();
+
+        if (_isUnfinished)
+        {
+            return string.Empty;
+        }
+
+        using var statement = _database.Prepare("SELECT at FROM statements ORDER BY rowid LIMIT 1;");
+
+        return statement.Step() ? statement.TextAt(0) ?? string.Empty : string.Empty;
     }
 
     /// <summary>Log rows, oldest first. A negative <paramref name="take"/> means all of them.</summary>
     /// <remarks>Counted from the oldest end, because the log grows at the newest: a new row then changes only the last page.</remarks>
     /// <param name="skip">How many rows to pass over.</param>
     /// <param name="take">How many rows to return.</param>
+    /// <param name="mostText">How much text they may hold together. Only a test gives another number.</param>
+    /// <param name="between">What happens between the question for the column and the rows. Only a test gives one.</param>
     /// <returns>The rows.</returns>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public IReadOnlyList<StoredLogEntry> Log(long skip = 0, long take = -1)
+    /// <exception cref="SqliteException">SQLite refused, or the rows hold more than <paramref name="mostText"/>.</exception>
+    public IReadOnlyList<StoredLogEntry> Log(long skip = 0, long take = -1, long mostText = SessionStore.MostReadAtOnce, Action? between = null)
     {
         Require();
 
+        // One transaction, so that the question and the rows are about the same moment. Without it a look of
+        // somebody else can add the column and a row in between, and that row is then read without who looked.
+        return _isUnfinished ? [] : InOneSnapshot(() => LogNow(skip, take, mostText, between));
+    }
+
+    private List<StoredLogEntry> LogNow(long skip, long take, long mostText, Action? between)
+    {
         var rows = new List<StoredLogEntry>();
 
         // A record made by BrowserAI 2.0.0 has no such column until the first look at it, and a reader does not add it.
         var look = KeepsLooks() ? "look" : "NULL";
+
+        between?.Invoke();
 
         using var statement = _database.Prepare(
             $"SELECT id, at, tool, why, outcome, settled_at, failure, {look} FROM log ORDER BY id LIMIT ? OFFSET ?;");
@@ -528,7 +648,7 @@ internal sealed class SessionStoreConnection
 
         while (statement.Step())
         {
-            rows.Add(new StoredLogEntry(
+            var row = new StoredLogEntry(
                 statement.Int64At(0),
                 statement.TextAt(1) ?? string.Empty,
                 statement.TextAt(2) ?? string.Empty,
@@ -536,19 +656,41 @@ internal sealed class SessionStoreConnection
                 statement.TextAt(4) ?? string.Empty,
                 statement.TextAt(5),
                 statement.BlobAt(6),
-                statement.TextAt(7)));
+                statement.TextAt(7));
+
+            // A row counts for one more than its text, so that rows without any end too.
+            mostText -= 1L + row.At.Length + row.Tool.Length + row.Why.Length + row.Outcome.Length + (row.Failure?.Length ?? 0) + (row.Look?.Length ?? 0);
+
+            if (mostText < 0)
+            {
+                throw NotOurRecord(Path, "this part of its log holds more text than any session writes");
+            }
+
+            rows.Add(row);
         }
 
         return rows;
     }
 
     /// <summary>How many log rows there are.</summary>
-    /// <exception cref="SqliteException">SQLite refused.</exception>
-    public long LogLength()
+    /// <remarks>The limit stands inside the count, so that the count of a log without an end stops as well.</remarks>
+    /// <param name="most">How many there may be. Only a test gives another number.</param>
+    /// <returns>The number of rows.</returns>
+    /// <exception cref="SqliteException">SQLite refused, or there are more than <paramref name="most"/>.</exception>
+    public long LogLength(long most = SessionStore.MostLogRows)
     {
         Require();
 
-        return _database.QueryInt64("SELECT COUNT(*) FROM log;") ?? 0;
+        if (_isUnfinished)
+        {
+            return 0;
+        }
+
+        using var statement = _database.Prepare("SELECT COUNT(*) FROM (SELECT 1 FROM log LIMIT ?);");
+
+        var counted = statement.BindInt64(1, most + 1).Step() ? statement.Int64At(0) : 0;
+
+        return counted <= most ? counted : throw NotOurRecord(Path, "its log holds more calls than any session makes");
     }
 
     /// <summary>When the newest call that used the session was made, as it is stored, or <see langword="null"/> when there is none.</summary>
@@ -556,14 +698,22 @@ internal sealed class SessionStoreConnection
     /// Rows of <c>browserai_catch_up</c> are passed over: every look leaves one, and reading an old session must
     /// not make it look used today. The order is the row's id and not its time, because a clock can be moved.
     /// </remarks>
+    /// <param name="most">How many rows are looked at. Only a test gives another number.</param>
+    /// <returns>The time of that call.</returns>
     /// <exception cref="SqliteException">SQLite refused.</exception>
-    public string? NewestUseAt()
+    public string? NewestUseAt(long most = SessionStore.MostLogRows)
     {
         Require();
 
-        using var statement = _database.Prepare("SELECT at FROM log WHERE tool <> ? ORDER BY id DESC LIMIT 1;");
+        if (_isUnfinished)
+        {
+            return null;
+        }
 
-        return statement.BindText(1, SessionToolSurface.CatchUp).Step() ? statement.TextAt(0) : null;
+        using var statement = _database.Prepare(
+            "SELECT at FROM (SELECT at, tool FROM log ORDER BY id DESC LIMIT ?) WHERE tool <> ? LIMIT 1;");
+
+        return statement.BindInt64(1, most).BindText(2, SessionToolSurface.CatchUp).Step() ? statement.TextAt(0) : null;
     }
 
     /// <summary>The journal mode this connection's database is in, in lower case.</summary>
@@ -606,11 +756,96 @@ internal sealed class SessionStoreConnection
     private static long SchemaVersionOf(SqliteDatabase database) =>
         database.QueryInt64("PRAGMA user_version;") ?? 0;
 
-    /// <summary>Writes the schema into a database that has none.</summary>
+    /// <summary>The recorded schema version, zero for a store whose creation was cut off, after a look at what the file holds.</summary>
     /// <remarks>
-    /// No transaction is needed: every statement can be repeated, and <c>user_version</c> is stamped last, so
-    /// the next open finishes an interrupted creation.
+    /// The look is at the text SQLite made each object from, which is what it acts on; the names beside it can
+    /// say anything in a file somebody prepared. A view in place of a table can be a query without an end, and
+    /// a trigger or an index runs at every write. A later build may add tables, and columns at the end of these
+    /// two, without a new version.
     /// </remarks>
+    /// <exception cref="SqliteException">The version is not this build's, or the file is no record of BrowserAI's.</exception>
+    private static long CheckedVersionOf(SqliteDatabase database)
+    {
+        var version = SchemaVersionOf(database);
+
+        if (version is not 0 and not SessionStore.SchemaVersion)
+        {
+            throw NotThisSchema(database.Path, version);
+        }
+
+        var statements = false;
+        var log = false;
+
+        using var objects = database.Prepare("SELECT sql FROM sqlite_schema;");
+
+        while (objects.Step())
+        {
+            // SQLite's own index for a key of a table has no text, and these two tables have no such key.
+            if (objects.TextAt(0) is not { } text)
+            {
+                continue;
+            }
+
+            var made = Tight(text);
+
+            if (IsTheTable(made, StatementsTable))
+            {
+                statements = true;
+            }
+            else if (IsTheTable(made, LogTable))
+            {
+                log = true;
+            }
+            else if (version is 0 || !made.StartsWith("CREATE TABLE ", StringComparison.Ordinal))
+            {
+                throw NotOurRecord(database.Path, $"it holds something BrowserAI does not make, '{Beginning(made)}'");
+            }
+        }
+
+        return version is 0 || (statements && log)
+            ? version
+            : throw NotOurRecord(database.Path, $"its table '{(statements ? "log" : "statements")}' is missing, or is not the one BrowserAI makes");
+    }
+
+    /// <summary>Whether an object is this table, with nothing but plain columns behind the ones this build knows.</summary>
+    private static bool IsTheTable(string made, string table) =>
+        made.StartsWith(table, StringComparison.Ordinal) && LaterColumns().IsMatch(made.AsSpan(table.Length));
+
+    /// <summary>Columns with a name, a type and at most <c>NOT NULL</c>. A default, a check or a computed column would run something.</summary>
+    [GeneratedRegex(@"\A(,[a-z_]+ (TEXT|BLOB|INTEGER)( NOT NULL)?)*\)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LaterColumns();
+
+    /// <summary>The text of an object with every run of white space as one space, and none beside a bracket or a comma. Each build has laid its tables out in its own way.</summary>
+    private static string Tight(string sql)
+    {
+        var tight = new StringBuilder(sql.Length);
+        var gap = false;
+
+        foreach (var character in sql)
+        {
+            if (character is ' ' or '\t' or '\r' or '\n')
+            {
+                gap = tight.Length > 0;
+                continue;
+            }
+
+            if (gap && character is not ('(' or ')' or ',') && tight[^1] is not ('(' or ')' or ','))
+            {
+                _ = tight.Append(' ');
+            }
+
+            gap = false;
+            _ = tight.Append(character);
+        }
+
+        return tight.ToString();
+    }
+
+    /// <summary>The first words of a text somebody else wrote, short and without anything a reader acts on.</summary>
+    private static string Beginning(string text) =>
+        RecordText.Escape(text.Length > 60 ? text[..60] : text);
+
+    /// <summary>Writes the schema into a database that has none, inside the caller's transaction.</summary>
     private static void Create(SqliteDatabase database) =>
         database.Execute(
             """
@@ -643,9 +878,13 @@ internal sealed class SessionStoreConnection
             Sqlite.NotADatabase,
             $"'{path}' records schema version {version.ToString(CultureInfo.InvariantCulture)} and this build of BrowserAI reads version "
             + $"{SessionStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}. "
-            + (version is 0
-                ? "A version of zero means the file is a database that BrowserAI never created. Point BrowserAI at a directory of its own."
-                : "There is no converter: use a build of BrowserAI that reads that version, or start a new session directory."));
+            + "There is no converter: use a build of BrowserAI that reads that version, or start a new session directory.");
+
+    /// <summary>The refusal of a file that has the name of a record and is none, or was prepared to look like one.</summary>
+    private static SqliteException NotOurRecord(string path, string because) =>
+        new(
+            Sqlite.NotADatabase,
+            $"'{path}' is not a record that BrowserAI made: {because}. BrowserAI does not use it, because reading what somebody else put there can take for ever. Use another directory.");
 
     private void Insert(StoredStatement statement)
     {

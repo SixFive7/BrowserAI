@@ -54,7 +54,8 @@ Files in the session's `output` folder can hold more than the log does. The firs
 - **On a site where you signed in, it can do what you can do.** BrowserAI does not hold back an order, a message or a delete. Tell your agent where to stop.
 - **It can run scripts** in the page, and Playwright code beside it with `browser_run_code_unsafe`. That code can do on your PC what a program of yours can do.
 - **It can change what a page shows**, with `browser_route`. The address bar then still names the real site. The tool's description tells the agent to say so to you.
-- **It chooses where a session lives**, on any local folder. BrowserAI stops it once when the folder already holds files. It does not stop it a second time, also not when that folder is your own browser's, and destroying the session deletes everything in it.
+- **It chooses where a session lives**, on any local folder but BrowserAI's own program folder. BrowserAI stops it once when the folder already holds files. It does not stop it a second time, also not when that folder is your own browser's, and destroying the session deletes everything in it. Only another session is safe there: a folder that holds one is not destroyed.
+- **It can open a session folder that somebody gave you**, with whatever browser profile that person prepared. BrowserAI stops it once [when it can see that](sessions.md#move-it-but-do-not-copy-it).
 
 A web page can hold text that is written to mislead an AI. BrowserAI does not filter that. Treat an agent that visits unknown sites as one that can be misled, and do not leave logins in its session that it does not need.
 

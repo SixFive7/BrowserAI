@@ -52,7 +52,10 @@ internal static class RecordFields
 }
 
 /// <summary>One timestamped thing a session said about itself.</summary>
-internal sealed record Statement<T>(DateTimeOffset At, T Value);
+/// <param name="At">When it was said, by the clock of the PC, for a reader.</param>
+/// <param name="Value">What was said.</param>
+/// <param name="Order">Its place in the record. Ask this for what came first: a clock can be set back between two statements.</param>
+internal sealed record Statement<T>(DateTimeOffset At, T Value, int Order);
 
 /// <summary>
 /// A session's record cannot be read, whether the store, the lock file or the format is at fault. Nothing
@@ -120,7 +123,11 @@ internal sealed class SessionRecord
 
     /// <summary>The same, unless the session was opened after it: whoever opened it has been told.</summary>
     public Statement<string>? DestroyLeftUnfinished =>
-        DestroyBegun is { } begun && (OpenedHistory.Count is 0 || OpenedHistory[^1].At < begun.At) ? begun : null;
+        DestroyBegun is { } begun && (OpenedHistory.Count is 0 || OpenedHistory[^1].Order < begun.Order) ? begun : null;
+
+    /// <summary>Whether whoever took the directory last has begun a destroy of it.</summary>
+    public bool ItsHolderBeganADestroy =>
+        DestroyBegun is { } begun && (HolderHistory.Count is 0 || HolderHistory[^1].Order < begun.Order);
 
     /// <summary>Every change of the settings a run used, oldest first, as stored.</summary>
     public IReadOnlyList<Statement<string>> SettingsHistory { get; init; } = [];
@@ -132,6 +139,13 @@ internal sealed class SessionRecord
     /// <summary>How many rows the log holds.</summary>
     public required long LogLength { get; init; }
 
+    /// <summary>Whether nothing was ever recorded: the store was made and the first statements did not follow. Such a store is no session.</summary>
+    public bool IsEmpty { get; init; }
+
+    /// <summary>Which session this is: the time of its first statement, as it is stored. Empty when it has none.</summary>
+    /// <remarks>A session made later in the same folder has another one. A copy keeps the original's, so ask it of one folder only.</remarks>
+    public string Origin { get; init; } = string.Empty;
+
     /// <summary>When this session was created: the oldest statement in the record.</summary>
     public required DateTimeOffset Created { get; init; }
 
@@ -140,6 +154,13 @@ internal sealed class SessionRecord
 
     /// <summary>The path the newest <c>directory</c> statement names.</summary>
     public string Directory => Newest(DirectoryHistory) ?? string.Empty;
+
+    /// <summary>The path the session was at when it was last opened, which is what its last user knew.</summary>
+    /// <remarks>A change of purpose and an opening that failed write the path they find as well, and open nothing.</remarks>
+    public string DirectoryWhenLastOpened => AtTheLastOpening(DirectoryHistory);
+
+    /// <summary>The build that last opened the session, by the same rule.</summary>
+    public string BrowserAiVersionWhenLastOpened => AtTheLastOpening(BrowserAiVersionHistory);
 
     /// <summary>The family the newest <c>browser</c> statement names.</summary>
     public string Browser => Newest(BrowserHistory) ?? string.Empty;
@@ -170,14 +191,22 @@ internal sealed class SessionRecord
             var closed = ClosedHistory.Count is 0 ? null : ClosedHistory[^1];
             var opened = OpenedHistory.Count is 0 ? null : OpenedHistory[^1];
 
-            return opened is not null && (closed is null || opened.At > closed.At)
-                ? new Statement<RecordedClose>(LastUsed, RecordedClose.Unrecorded(opened.At))
+            return opened is not null && (closed is null || opened.Order > closed.Order)
+                ? new Statement<RecordedClose>(LastUsed, RecordedClose.Unrecorded(opened.At), opened.Order)
                 : closed;
         }
     }
 
     private static string? Newest(IReadOnlyList<Statement<string>> statements) =>
         statements.Count is 0 ? null : statements[^1].Value;
+
+    /// <summary>What a field said at the last opening. The newest when no opening is recorded, as in the records of older builds.</summary>
+    private string AtTheLastOpening(IReadOnlyList<Statement<string>> statements)
+    {
+        var opened = OpenedHistory.Count is 0 ? int.MaxValue : OpenedHistory[^1].Order;
+
+        return statements.LastOrDefault(statement => statement.Order < opened)?.Value ?? Newest(statements) ?? string.Empty;
+    }
 }
 
 /// <summary>One row of the log, with its times parsed and its failure payload as text.</summary>
@@ -348,13 +377,15 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
 /// <param name="ExitCode">The browser's exit code, when the browser ended without BrowserAI closing it.</param>
 /// <param name="OpenedAt">For <see cref="SessionCloseCause.Unrecorded"/>: when the opening that no close followed was made.</param>
 /// <param name="Detail">A clause of BrowserAI's own about this close, for a cause that has one.</param>
+/// <param name="Unconfirmed">Whether the browser was asked to close and did not say that it had. It is known only after the close was recorded, so it comes in a second statement, which is the newest and so the one that holds.</param>
 internal sealed record RecordedClose(
     SessionCloseCause Cause,
     string? By = null,
     string? Why = null,
     int? ExitCode = null,
     DateTimeOffset? OpenedAt = null,
-    string? Detail = null)
+    string? Detail = null,
+    bool Unconfirmed = false)
 {
     /// <summary>A close nobody recorded, after the opening at <paramref name="openedAt"/>.</summary>
     public static RecordedClose Unrecorded(DateTimeOffset openedAt) => new(SessionCloseCause.Unrecorded, OpenedAt: openedAt);
@@ -389,6 +420,11 @@ internal sealed record RecordedClose(
             value["detail"] = Detail;
         }
 
+        if (Unconfirmed)
+        {
+            value["unconfirmed"] = true;
+        }
+
         return value.ToJsonString();
     }
 
@@ -412,7 +448,8 @@ internal sealed record RecordedClose(
                 textOf(read, "why"),
                 read["exitCode"] is System.Text.Json.Nodes.JsonValue exit && exit.TryGetValue<int>(out var code) ? code : null,
                 textOf(read, "openedAt") is { } stamp ? SessionRecordReader.Moment(stamp) : null,
-                textOf(read, "detail") ?? (cause is SessionCloseCause.Unknown ? textOf(read, "cause") : null));
+                textOf(read, "detail") ?? (cause is SessionCloseCause.Unknown ? textOf(read, "cause") : null),
+                read["unconfirmed"] is System.Text.Json.Nodes.JsonValue unconfirmed && unconfirmed.TryGetValue<bool>(out var said) && said);
         }
         catch (JsonException)
         {
@@ -461,9 +498,17 @@ internal static class SessionRecordReader
         var oldest = DateTimeOffset.MaxValue;
         var newest = DateTimeOffset.MinValue;
 
+        var order = 0;
+        var origin = string.Empty;
+
         foreach (var row in store.Statements())
         {
             var at = Moment(row.At);
+
+            if (++order is 1)
+            {
+                origin = row.At;
+            }
 
             if (at < oldest)
             {
@@ -478,39 +523,39 @@ internal static class SessionRecordReader
             switch (row.Field)
             {
                 case RecordFields.Directory:
-                    directory.Add(new Statement<string>(at, row.Value));
+                    directory.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.Browser:
-                    browser.Add(new Statement<string>(at, row.Value));
+                    browser.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.Purpose:
-                    purpose.Add(new Statement<string>(at, row.Value));
+                    purpose.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.BrowserAiVersion:
-                    version.Add(new Statement<string>(at, row.Value));
+                    version.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.Holder:
-                    holder.Add(new Statement<LockFileHolder>(at, ReadHolder(row.Value)));
+                    holder.Add(new Statement<LockFileHolder>(at, ReadHolder(row.Value), order));
                     break;
 
                 case RecordFields.Opened:
-                    opened.Add(new Statement<string>(at, row.Value));
+                    opened.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.Closed:
-                    closed.Add(new Statement<RecordedClose>(at, RecordedClose.Read(row.Value)));
+                    closed.Add(new Statement<RecordedClose>(at, RecordedClose.Read(row.Value), order));
                     break;
 
                 case RecordFields.Settings:
-                    settings.Add(new Statement<string>(at, row.Value));
+                    settings.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 case RecordFields.DestroyBegun:
-                    destroys.Add(new Statement<string>(at, row.Value));
+                    destroys.Add(new Statement<string>(at, row.Value, order));
                     break;
 
                 default:
@@ -527,6 +572,8 @@ internal static class SessionRecordReader
             newest = newestCall;
         }
 
+        var calls = store.LogLength();
+
         return new SessionRecord
         {
             DirectoryHistory = directory,
@@ -538,7 +585,9 @@ internal static class SessionRecordReader
             ClosedHistory = closed,
             SettingsHistory = settings,
             DestroyHistory = destroys,
-            LogLength = store.LogLength(),
+            LogLength = calls,
+            IsEmpty = order is 0 && calls is 0,
+            Origin = origin,
             Created = oldest == DateTimeOffset.MaxValue ? DateTimeOffset.MinValue : oldest,
             LastUsed = newest,
         };

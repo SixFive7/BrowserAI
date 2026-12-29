@@ -36,7 +36,9 @@ Makes a session in the folder you name, and the folder itself when it is not the
 
 - A folder that is already a session is refused, with the advice to resume it.
 - A folder that already holds files is held back once, with their number, because `browserai_destroy` deletes them too. The same call sent again makes the session there.
+- A folder that lies in another session, or in which other sessions lie, is held back once as well, with their folders. Sessions side by side can each be destroyed by itself.
 - A folder that BrowserAI may not look into is refused every time, with what Windows said, because nobody could tell you what a later delete would take with it.
+- A folder inside BrowserAI's own program folder, `%LocalAppData%\BrowserAI.app`, is refused, because an install or an uninstall would delete the session.
 - It starts the download of the browser when that is not there yet. The first browser call then waits for it, and answers `still_running` when that takes longer than 45 seconds.
 
 ## browserai_resume
@@ -54,7 +56,9 @@ Opens a session that exists, with its browser, purpose and log. It is also the w
 - Other settings are held back once, and the answer names each difference. The same call sent again closes the browser, when it was open, and opens it with the new settings. Logins and tabs stay.
 - A resume that only takes the window away, with `idleMinutes` 10 or less, goes through at once.
 - `browser` is not an argument here and is refused.
-- A session that was moved to another folder is resumed there, and its record then names the new folder. One that was copied is opened too, and the answer says that it is a copy.
+- A session that was moved to another folder is resumed there, and its record then names the new folder. One that was copied is opened too, and the answer says that it is a copy. When the old folder's drive is not connected, it says that it can be either.
+- A session that this BrowserAI never opened, and whose record names another folder, is held back once: somebody else may have prepared its browser. That can be a session the person moved, because at each start BrowserAI forgets the folders that are gone.
+- A session in which one of its own folders, such as `profile` or `output`, is a link to another place is refused.
 
 ## browserai_close
 
@@ -62,12 +66,15 @@ Closes the session's browser and keeps the session. Arguments: **`session`**, **
 
 The browser gets up to a minute to write its logins and tabs to disk. After that every browser call is refused, with who closed it and why, until `browserai_resume` opens it again. `browserai_catch_up`, `browserai_change_purpose`, `browserai_destroy` and `browserai_close` still answer.
 
+- When the browser did not confirm that it closed, the answer says so, and so does the next resume: what was changed last may be lost.
+- When the session's log cannot be written, on a full disk for example, the browser is closed all the same, and the answer says that the call is not in the log.
+
 ## browserai_destroy
 
 Closes the browser and deletes the whole folder: profile, logins, screenshots, downloads and log. Arguments: **`directory`**, **`why`**.
 
 - It deletes everything in the folder, also files that were there before the session was made. Move out first what has to stay.
-- A folder that is not a session is refused.
+- A folder that is not a session is refused, and so is one in which other sessions lie. The answer names them. Destroy those first, or have their folders moved out.
 - When another program has the session's record open, it waits up to 30 seconds. It deletes all it can and names what is left.
 - The answer says whether the session still exists. If it does, call again. If it does not, what is left are plain files: delete them when the program that holds them has closed.
 - When another conversation is using the session, it says who and deletes nothing.

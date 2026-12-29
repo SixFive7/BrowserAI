@@ -26,6 +26,10 @@ The record cannot be the lock as well: a reader of a database sees only what is 
 
 - **Every statement runs on the store's own thread, through `SessionStore.RunAsync`.** The connection refuses any other thread. `SqliteStorageTests.EveryStatementOnASessionStoreRunsOnTheStoresOwnThreadAndNowhereElse`.
 - **Only the owner of the lock writes.** One exception: `SessionStore.RecordLookAsync` adds one row for whoever read the session, and changes no other. `SessionLookTests`. Nothing stops a second exception.
+- **A new store gets its tables and its first statements in one transaction.** So a store is whole, or it is empty and belongs to an `init` that was cut off, which the next `init` finishes and a destroy removes. `SqliteStorageTests.ANewStoreAndItsFirstStatementsArriveTogetherOrNotAtAll`.
+- **A folder can come from somebody else, so every open looks at what the file holds before it reads a row.** A trigger, a view, an index or a default would run something, and is refused. A new column goes behind the others, with a name and a type and nothing else. `SqliteStorageTests.AFileThatRunsSomethingOfItsOwnIsNotReadAsARecord`.
+- **A read stops at sizes that no session reaches**, because a small file can hold a table without an end: `SessionStore.MostStatements`, `MostLogRows` and `MostReadAtOnce`. `SqliteStorageTests.AReadStopsAtTheSizeThatNoSessionReaches`.
+- **What came last is read from the order of the rows and not from their times**, because a clock can be set back. `SessionRecordTests.WhatCameLastIsReadFromTheOrderOfTheRecordAndNotFromTheClock`.
 - **A reader opens, reads and closes at once.** While it has the store open, Windows does not delete the file. `DestroyBesideALookTests`.
 - **Reading can create `browserai.data-wal` and `browserai.data-shm`**, so do not count on a folder staying as it was after a read. `SqliteStorageTests.AReadOnlyOpenInAWritableDirectoryRecoversACrashedLogAndLeavesAnIndexBehind`.
 - **A reader waits for a store that is busy or whose owner is just dying, and for nothing else.** `SessionLock.ReadStoreAsync` holds the list of codes. One more code there turns a refusal into a long wait.

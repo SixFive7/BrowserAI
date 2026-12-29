@@ -46,7 +46,11 @@ internal sealed class SessionCloseTests
         var clock = new ManualClock();
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
-            child => child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult },
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult };
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
             opensDefaultSession: false,
             browserIdlePeriod: ShortPeriod,
             clock: clock);
@@ -280,6 +284,83 @@ internal sealed class SessionCloseTests
             await Assert.That(TextOf(resumed)).Contains(SessionManager.SwitchedWhenTheServerEnded + lost);
             await Assert.That(TextOf(resumed).Contains(SessionManager.TheCaptureIsLost, StringComparison.Ordinal)).IsEqualTo(capture);
         }
+    }
+
+    /// <summary>
+    /// Whether the browser closed stands in its own answer. An error that comes before the close says that it did
+    /// not, and the errors of a page beside the code that closed the browser say nothing against it. What was not
+    /// confirmed is said to whoever uses the session next, here and in the record.
+    /// </summary>
+    [Test]
+    [Arguments("closed", """{"content":[{"type":"text","text":"### Result\nNo open tabs."}]}""", true)]
+    [Arguments("closed-with-page-errors", """{"isError":true,"content":[{"type":"text","text":"### Error\nReferenceError: x is not defined\n### Ran Playwright code\nawait browser.close();"}]}""", true)]
+    [Arguments("failed-before-the-close", """{"isError":true,"content":[{"type":"text","text":"### Error\nError: the session file could not be written"}]}""", false)]
+    [Arguments("server-ended", null, false)]
+    public async Task ACloseSaysWhetherTheBrowserConfirmedIt(string name, string? answer, bool confirmed)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult };
+                child.Tools[LiveSession.BrowserCloseTool] = answer is null
+                    ? new FakeToolBehaviour { DieWithoutAnswering = true }
+                    : new FakeToolBehaviour { RawResult = answer };
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, name);
+
+        JsonObject opening(string reason, bool headed) => new()
+        {
+            ["directory"] = directory,
+            [reason] = "the suite reading what a close is said to have kept",
+            ["headed"] = headed,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = headed ? 60 : 10,
+        };
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, opening("purpose", headed: false));
+        _ = await NavigateAsync(rig, directory, "the call that starts the browser");
+
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite closing the browser",
+        });
+
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(TextOf(closed)).IsEqualTo(
+            confirmed ? SessionManager.ClosedByTheAgent
+            : answer is null ? SessionManager.ClosedWhenTheServerEnded
+            : SessionManager.ClosedWhenTheCloseFailed);
+
+        var record = await SessionLock.ReadRecordAsync(SessionPath.For(directory));
+
+        await Assert.That(record!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
+        await Assert.That(record.LastClose.Value.Unconfirmed).IsEqualTo(!confirmed);
+
+        var refused = await NavigateAsync(rig, directory, "the call after the close");
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused).Contains(CloseReasons.NotConfirmed, StringComparison.Ordinal)).IsEqualTo(!confirmed);
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, opening("why", headed: false));
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed).Contains(CloseReasons.NotConfirmed, StringComparison.Ordinal)).IsEqualTo(!confirmed);
+
+        // The close that a resume with other settings makes, which is held back once.
+        _ = await NavigateAsync(rig, directory, "the call that starts the browser again");
+        _ = await CallAsync(rig, SessionToolSurface.Resume, opening("why", headed: true));
+
+        var switched = await CallAsync(rig, SessionToolSurface.Resume, opening("why", headed: true));
+
+        await Assert.That((bool?)switched["isError"]).IsNotEqualTo(true).Because(TextOf(switched));
+        await Assert.That(TextOf(switched).Contains(SessionManager.SwitchedWhenTheServerEnded, StringComparison.Ordinal)).IsEqualTo(answer is null);
+        await Assert.That(TextOf(switched).Contains(SessionManager.SwitchedWhenTheCloseFailed, StringComparison.Ordinal)).IsEqualTo(!confirmed && answer is not null);
     }
 
     /// <summary>

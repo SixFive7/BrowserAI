@@ -74,7 +74,7 @@ These six are required, because a person notices each. `browserai_resume` takes 
 
 | Answer | What to do |
 |---|---|
-| `Held back once, and the call is valid:` It comes for a folder that already holds files, a resume with other settings than last time, an idle time longer than usual, and the first call of a connection that never asked BrowserAI for its tool list | Nothing was done yet. Read what it says. If you mean it, send exactly the same call again after this answer, and it goes through |
+| `Held back once, and the call is valid:` It comes for a folder that already holds files, a folder inside or around another session, a session that this BrowserAI did not make, a resume with other settings than last time, an idle time longer than usual, and the first call of a connection that never asked BrowserAI for its tool list | Nothing was done yet. Read what it says. If you mean it, send exactly the same call again after this answer, and it goes through |
 | `still_running` with a value `call` | The work goes on. Call `browserai_wait_for_result` with `{"call": "<that value>"}`, again if needed. The result can be fetched once, within an hour after it is ready, by whoever has the value, so give it to nobody. Do not send the call itself again: it can run a second time. It joins the first one only on the same connection, while that one runs, or afterwards when you made no other call since and did not fetch the result. On the first call of a session it is probably the download of the browser, and the answer says how far that is |
 | The call was passed on and no answer came | It may have run. Look at the page and read `browserai_catch_up` before you do the same thing again, above all an order, a payment or a message |
 | The session's browser was closed after its idle time | `browserai_resume`, with the same settings. The tabs come back |
@@ -140,6 +140,7 @@ Some pages offer tools of their own. `browser_snapshot` lists them under `- webm
 ## Do not
 
 - Do not start `BrowserAI.exe` yourself, and do not install Playwright or a browser beside it.
+- Do not make a session inside another session's folder: neither can then be destroyed without the other in the way.
 - Do not name the folder of a real browser profile, `Documents` or a repository as a session: `browserai_destroy` deletes everything in it.
 - Do not copy a session folder. You may move it while its browser is closed, and then resume it at the new place.
 - Do not leave a window open that nobody needs: it holds back BrowserAI's updates.

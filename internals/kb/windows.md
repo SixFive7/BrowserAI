@@ -204,7 +204,7 @@ Windows checks the share mode of both. A file with a live writer opens only for 
 - **Check again:** `LauncherEvidenceTests.AFileALiveWriterIsHoldingComesBackReadableAndAtItsTrueLength`.
 
 ### SQLite opens its files without sharing deletion
-So a session's record cannot be deleted while any process reads it, and a deletion under way makes SQLite's open fail with `SQLITE_CANTOPEN`. Destroying a session waits for a reader, and a reader that is refused tries again before it says that there is no record.
+So a session's record cannot be deleted while any process reads it, and a deletion under way makes SQLite's open fail with `SQLITE_CANTOPEN`. Destroying a session waits for a reader, and a reader that is refused tries again before it says that there is no record. SQLite itself tries such an open again for about 1.4 seconds first (`winRetryIoerr` in `sqlite3.c`), which no busy timeout shortens.
 - **Holds for:** build 26300, SQLite 3.55.0
 - **Relied on by:** `SessionTimes.RecordReopenPatience`, `SessionTimes.RenameBudget`
 - **Check again:** `DestroyBesideALookTests`.
