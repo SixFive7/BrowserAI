@@ -50,8 +50,8 @@ internal sealed partial class LiveSession
     /// </summary>
     private int _endDuringACallSaid;
 
-    /// <summary>1 once a browser server that ended on its own has been recorded.</summary>
-    private int _serverEndRecorded;
+    /// <summary>The end of a browser server that ended on its own, once it has been recorded.</summary>
+    private SessionClosure? _serversEnd;
 
     /// <summary>
     /// What runs once the browser ended without BrowserAI closing it: the release of a session
@@ -68,6 +68,12 @@ internal sealed partial class LiveSession
     /// This session's registration with <see cref="_inputWatch"/>, once its browser is watched.
     /// </summary>
     private IDisposable? _inputRegistration;
+
+    /// <summary>
+    /// How this session came to its end, also when its browser server ended on its own, or
+    /// <c>null</c> while it can serve a call.
+    /// </summary>
+    public SessionClosure? Ended => Closed ?? Volatile.Read(ref _serversEnd);
 
     /// <summary>
     /// Completes once no start of this session's browser by its resume is running.
@@ -201,6 +207,10 @@ internal sealed partial class LiveSession
     /// other code is a crash or a kill. Every close of BrowserAI's own marks the session first, so
     /// its exits are passed over here.
     /// </remarks>
+    /// <param name="exitCode">
+    /// The browser's exit code. <c>null</c> when it cannot be read, or from who only sees that the
+    /// browser has gone.
+    /// </param>
     public void TheBrowserEnded(int? exitCode)
     {
         if (Volatile.Read(ref _disposed) is not 0 || Closed is not null || CloseIsInFlight)
@@ -212,6 +222,11 @@ internal sealed partial class LiveSession
         {
             _ = RecordTheServerEndedAsync();
             return;
+        }
+
+        if (exitCode is null && Volatile.Read(ref _browserWatch) is IWatchedBrowser watched && watched.HasEnded(out var endedWith))
+        {
+            exitCode = endedWith;
         }
 
         var cause = exitCode is { } code && code is not 0 ? SessionCloseCause.BrowserCrashed
@@ -242,16 +257,21 @@ internal sealed partial class LiveSession
     /// <summary>Records once that this session's browser server ended on its own.</summary>
     /// <remarks>
     /// It does not mark the session closed: a call that meets it is answered with
-    /// <see cref="SessionErrors.BrowserServerHasGone"/>.
+    /// <see cref="SessionErrors.BrowserServerHasGone"/>. A server that a teardown ended did not end
+    /// on its own, and the calls under it meet the same end.
     /// </remarks>
     public Task RecordTheServerEndedAsync()
     {
-        if (Closed is not null || Interlocked.Exchange(ref _serverEndRecorded, 1) is not 0)
+        if (Closed is not null || Volatile.Read(ref _disposed) is not 0)
         {
             return Task.CompletedTask;
         }
 
-        return RecordAsync(new SessionClosure(SessionCloseCause.ServerEnded, _clock.GetUtcNow(), Idle?.Period), writeRow: true);
+        var end = new SessionClosure(SessionCloseCause.ServerEnded, _clock.GetUtcNow(), Idle?.Period);
+
+        return Interlocked.CompareExchange(ref _serversEnd, end, null) is null
+            ? RecordAsync(end, writeRow: true)
+            : Task.CompletedTask;
     }
 
     /// <summary>

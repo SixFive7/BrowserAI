@@ -922,6 +922,10 @@ internal sealed class SessionCloseTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await WaitUntilAsync(() => sessions.SessionChildren[0].HasStopped, "the resume that applied its settings did not end the old child");
 
+        // The first opening has its close, or it would read as one that a crash ended.
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory.Select(static close => (close.Value.Cause, close.Value.Why)))
+            .IsEquivalentTo([(SessionCloseCause.SettingsChanged, (string?)"the suite asking for a window and a smaller viewport")]);
+
         // The new child's config has the window and the new viewport.
         var config = await ConfigOfAsync(sessions.Launches[^1]);
 

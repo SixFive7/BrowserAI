@@ -578,6 +578,156 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
+    /// A browser can crash as BrowserAI begins to close it. Then nobody knows what it had written to disk, and every
+    /// close says so: the answer, its row and the record.
+    /// </summary>
+    /// <param name="cause">Which close it is.</param>
+    /// <param name="before">Whether the browser ends just before the close, when its end has not been heard yet, and not while the close writes down why it closes.</param>
+    [Test]
+    [Arguments(SessionCloseCause.Caller, false)]
+    [Arguments(SessionCloseCause.Caller, true)]
+    [Arguments(SessionCloseCause.Idle, false)]
+    [Arguments(SessionCloseCause.Stopped, false)]
+    [Arguments(SessionCloseCause.Stopped, true)]
+    public async Task ABrowserThatEndsAsItIsClosedIsNotSaidToHaveClosedWell(SessionCloseCause cause, bool before)
+    {
+        const int Crashed = -1073741819;
+
+        var clock = new ManualClock();
+        LiveSession? live = null;
+
+        await using var sessions = await HostSessionsAsync(Task.CompletedTask, clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions, environment =>
+        {
+            var isOpen = environment.BrowserIsOpen;
+
+            return environment with
+            {
+                BrowserIsOpen = connection =>
+                {
+                    var up = isOpen(connection);
+
+                    // The first question the close asks is answered with yes, and the browser is gone at the next one.
+                    // The idle close asks it before it marks the session closed, so the end is not heard before that.
+                    if (up && !before && live is not null && (cause is SessionCloseCause.Idle || live.Closed is not null))
+                    {
+                        sessions.SessionChildren.Single().CloseTheWindow(Crashed, tellTheWatch: live.Closed is not null);
+                    }
+
+                    return up;
+                },
+            };
+        });
+
+        var client = await rig.ConnectAsync("a client whose browser crashes as it closes");
+        var directory = await OpenAsync(client.Client, sessions, "crashes-as-it-closes");
+
+        _ = await NavigateOkAsync(client.Client, directory);
+
+        var child = sessions.SessionChildren.Single();
+
+        live = rig.Host.Sessions.Find(directory)!;
+
+        if (before)
+        {
+            child.CloseTheWindow(Crashed, tellTheWatch: false);
+        }
+
+        switch (cause)
+        {
+            case SessionCloseCause.Caller:
+                var closed = await client.CallAsync(SessionToolSurface.Close, new JsonObject
+                {
+                    ["session"] = directory,
+                    ["why"] = "the suite closing a browser that crashes meanwhile",
+                });
+
+                await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedWhenTheServerEnded);
+                break;
+
+            case SessionCloseCause.Idle:
+                await WaitUntilAsync(
+                    () =>
+                    {
+                        clock.Advance(ShortPeriod);
+                        return live.Closed is not null;
+                    },
+                    "the idle close never began, however far the clock was moved");
+                await live.WaitForTheCloseInFlightAsync().WaitAsync(TestDefaults.InProcessHang);
+                break;
+
+            default:
+                await rig.Host.Sessions.CloseEverySessionAsync(cause);
+                break;
+        }
+
+        // Asked of a browser server without a browser, it would start one.
+        await Assert.That(child.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
+        await Assert.That((live.Closed!.Cause, live.Closed.Unconfirmed)).IsEqualTo((cause, true));
+
+        var last = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory[^1].Value;
+
+        await Assert.That((last.Cause, last.Unconfirmed)).IsEqualTo((cause, true));
+
+        // The agent's close has a row of its own, which says that the session was closed.
+        if (cause is not SessionCloseCause.Caller)
+        {
+            var row = await RecordedSession.SettledRowAsync(directory, CloseReasons.LogRowTool);
+
+            await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, CloseReasons.NotConfirmed));
+        }
+    }
+
+    /// <summary>
+    /// A resume with other settings closes the browser before it opens it again. When its caller stops waiting for that
+    /// close, the session's log still has the call, because it is what closed the browser.
+    /// </summary>
+    [Test]
+    public async Task AResumeItsCallerStopsWaitingForWhileItClosesForOtherSettingsIsInTheLog()
+    {
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await HostSessionsAsync(answer.Task, new ManualClock());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await OpenAsync(rig.Client, sessions, "caller-left-the-switch");
+
+        _ = await NavigateOkAsync(rig.Client, directory);
+
+        JsonObject withATranscript() => Call(SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite asking for a transcript and leaving",
+            ["headed"] = false,
+            ["transcript"] = true,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var held = await rig.Client.RoundTripAsync("tools/call", withATranscript());
+
+        await Assert.That((bool?)held["isError"]).IsTrue().Because(TextOf(held));
+
+        var resumeId = await rig.Client.BeginAsync("tools/call", withATranscript());
+        var child = sessions.SessionChildren.Single();
+
+        await WaitUntilAsync(() => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool), "the resume never closed the browser for its settings");
+        await rig.Client.NotifyAsync("notifications/cancelled", new JsonObject { ["requestId"] = resumeId, ["reason"] = "the suite's caller stopped waiting" });
+        await WaitUntilAsync(() => rig.Logs.Logged(CallerLeft), "the caller's cancellation of its resume changed nothing anybody could see");
+
+        answer.SetResult();
+        await WaitUntilAsync(() => child.HasStopped, "the child was never ended once its close had been answered");
+
+        // Another call answers after everything the resume did, and its row comes behind the resume's.
+        _ = await rig.Client.RoundTripAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject { ["session"] = directory, ["why"] = "the suite asking how it was closed" }));
+
+        var rows = (await RecordedSession.LogOfAsync(directory)).Where(static entry => entry.Tool is SessionToolSurface.Resume).ToList();
+
+        await Assert.That(rows.Select(static entry => entry.Outcome)).IsEquivalentTo([SessionStore.HeldBack, SessionStore.Failed]);
+        await Assert.That(rows[^1].Failure).IsEqualTo("The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was.");
+    }
+
+    /// <summary>
     /// The process ends when its shutdown has returned, so the shutdown also waits for a session that another
     /// part of BrowserAI is letting go.
     /// </summary>

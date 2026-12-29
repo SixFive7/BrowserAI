@@ -53,6 +53,9 @@ internal sealed partial class LiveSession
         }
     }
 
+    /// <summary>The last connection that drove this session and went, which its release names.</summary>
+    public CallerConnection? LeftBy { get; private set; }
+
     /// <summary>Whether this session's client has gone and nothing has taken it over yet.</summary>
     public bool IsDetached
     {
@@ -152,6 +155,7 @@ internal sealed partial class LiveSession
             }
 
             _attachedTo = null;
+            LeftBy = connection;
             return true;
         }
     }

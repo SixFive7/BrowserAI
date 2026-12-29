@@ -266,6 +266,9 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     /// </summary>
     public bool CallsOpenABrowser { get; set; } = true;
 
+    /// <summary>Brings the browser up on its own, for a start that takes longer than the call that asked for it takes to arrive.</summary>
+    public void BringTheBrowserUp() => Volatile.Write(ref _browserIsOpen, 1);
+
     /// <summary>
     /// Ends the browser without a call, as a person does who closes the window of a visible
     /// session.

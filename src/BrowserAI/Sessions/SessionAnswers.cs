@@ -106,11 +106,11 @@ internal static class SessionAnswers
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
 
     /// <summary>
-    /// What <c>browserai_close</c> answers when the browser server ended before it had answered the
-    /// close, so that nobody can say whether the browser finished.
+    /// What <c>browserai_close</c> answers when the browser or its server ended before the close was
+    /// answered, so that nobody can say whether the browser finished.
     /// </summary>
     public const string ClosedWhenTheServerEnded =
-        "Closed, but the session's browser server ended before the browser had finished closing: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first. "
+        "Closed, but the session's browser or its browser server ended before the browser had finished closing: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first. "
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
 
     /// <summary>
@@ -120,6 +120,16 @@ internal static class SessionAnswers
     public const string ClosedWhenTheCloseFailed =
         "Closed, but the browser server answered the close with an error, so BrowserAI ended the browser: what it had not yet written to disk may be lost, recent cookie and localStorage writes first. "
         + "The session is kept with everything that reached the disk. Every browser call that names this session is refused until browserai_resume opens it again.";
+
+    /// <summary>
+    /// What the session's log says of a call whose caller stopped waiting for the close it asked for:
+    /// a <c>browserai_close</c>, or a resume with other settings.
+    /// </summary>
+    /// <param name="hadBegun">Whether the session was closing by then. A close first waits for a resume that is starting the browser.</param>
+    public static string TheCallerLeftTheClose(bool hadBegun) =>
+        hadBegun
+            ? "The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was."
+            : "The caller stopped waiting before the close had begun, so nothing was closed.";
 
     /// <summary>
     /// What is said of the network capture when a browser did not close properly. The browser
@@ -162,11 +172,11 @@ internal static class SessionAnswers
         "the browser did not finish closing within a minute, so BrowserAI ended it before opening it with the new settings: what it had not yet written to disk may be lost, recent cookie and localStorage writes first.";
 
     /// <summary>
-    /// What a resume says when the browser server ended during the close it made to change the
+    /// What a resume says when the browser or its server ended during the close it made to change the
     /// settings.
     /// </summary>
     public const string SwitchedWhenTheServerEnded =
-        "the session's browser server ended before the browser had finished closing for the new settings: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first.";
+        "the session's browser or its browser server ended before the browser had finished closing for the new settings: what the browser had not yet written to disk may be lost, recent cookie and localStorage writes first.";
 
     /// <summary>
     /// What a resume says when the browser server answered the close it made to change the settings

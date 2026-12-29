@@ -129,7 +129,7 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
         // Judged once more as the release is reserved. Until then a chat that comes back can take the
         // session over, and then nothing of this may be recorded or ended.
         if (NothingToKeepOf(live) is { } nothingToKeep
-            && (await ReleaseDetachedAsync(live, nothingToKeep, () => NothingToKeepOf(live) is not null, recordItsEndAsync).ConfigureAwait(false) || !live.IsDetached))
+            && (await ReleaseDetachedAsync(live, nothingToKeep, () => NothingToKeepOf(live) is not null).ConfigureAwait(false) || !live.IsDetached))
         {
             return;
         }
@@ -148,20 +148,8 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
         // The look catches a window that the person closed and that the wait on the browser missed.
         if (live.Idle is null || live.Settings.Headed)
         {
-            // Recorded as a window that a person closed, as for a session that has a client.
-            live.WatchTheWindowWhileDetached(session =>
-            {
-                session.TheBrowserEnded(exitCode: null);
-                return ReleaseDetachedAsync(session, "its window was closed");
-            });
+            live.WatchTheWindowWhileDetached(session => ReleaseDetachedAsync(session, "the look at its window found no browser up"));
         }
-
-        // The background's own end and not a client that went: an update told the relay to end, or
-        // the shutdown has said why it closes.
-        Task recordItsEndAsync() =>
-            live.Child.ChildHasGone ? live.RecordTheServerEndedAsync()
-            : (connection.EndedFor ?? shutdownCause()) is { } ending ? live.RecordTheBackgroundsEndAsync(ending, connection.Conversation())
-            : live.RecordTheReleaseAsync(connection.Conversation(), "no browser was open");
     }
 
     /// <summary>
@@ -213,12 +201,8 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
     /// <param name="live">The session.</param>
     /// <param name="why">Why it is let go, for the log.</param>
     /// <param name="still">Whether that is still so, asked as the release is reserved.</param>
-    /// <param name="first">
-    /// What is recorded before the teardown. Only once the release is reserved: recorded earlier, it
-    /// would close a session that a chat takes over in between.
-    /// </param>
     /// <returns>Whether the release was this call's to do.</returns>
-    private async Task<bool> ReleaseDetachedAsync(LiveSession live, string why, Func<bool>? still = null, Func<Task>? first = null)
+    private async Task<bool> ReleaseDetachedAsync(LiveSession live, string why, Func<bool>? still = null)
     {
         if (!live.TryBeginRelease(still))
         {
@@ -229,10 +213,9 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
         {
             try
             {
-                if (first is not null)
-                {
-                    await first().ConfigureAwait(false);
-                }
+                // Only once the release is reserved: recorded earlier, it would close a session that a chat takes
+                // over in between.
+                await RecordItsEndAsync(live).ConfigureAwait(false);
             }
             finally
             {
@@ -254,6 +237,27 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Records how a session that is let go came to its end. Every release does it, because an
+    /// opening without a close reads as one that a crash or a kill of BrowserAI ended. What is
+    /// recorded already stays.
+    /// </summary>
+    private Task RecordItsEndAsync(LiveSession live)
+    {
+        // Nobody asked a browser to close that was up and is not any more. This is recorded as for a session that has a
+        // client, for which the wait on the browser says it.
+        if (live is { BrowserWasSeenUp: true, BrowserIsOpen: false })
+        {
+            live.TheBrowserEnded(exitCode: null);
+        }
+
+        // The background's own end and not a client that went: an update told the relay to end, or
+        // the shutdown has said why it closes.
+        return live.Child.ChildHasGone ? live.RecordTheServerEndedAsync()
+            : (live.LeftBy?.EndedFor ?? shutdownCause()) is { } ending ? live.RecordTheReleaseAsync(ending, live.LeftBy?.Conversation(), detail: null)
+            : live.RecordTheReleaseAsync(SessionCloseCause.Released, live.LeftBy?.Conversation(), "no browser was open");
     }
 
     /// <summary>

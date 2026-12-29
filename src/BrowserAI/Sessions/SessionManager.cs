@@ -707,11 +707,22 @@ internal sealed class SessionManager : IAsyncDisposable
                     return await Browsers.OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken, claimed.Origin), cancellationToken).ConfigureAwait(false);
                 }
 
-                // A resume sent again after its settings were held back closes the browser itself,
+                // A resume sent again after its settings were held back closes the session itself,
                 // cleanly, and the path below opens it with them.
-                if (stillLive && browserUp)
+                AgentClose? switched = null;
+
+                if (stillLive)
                 {
-                    var switched = await already.CloseForTheAgentAsync(connection, why, cancellationToken, SessionCloseCause.SettingsChanged).ConfigureAwait(false);
+                    try
+                    {
+                        switched = await already.CloseForTheAgentAsync(connection, why, cancellationToken, SessionCloseCause.SettingsChanged).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // Its row comes with the opening, which does not happen now.
+                        await SessionClaims.RecordTheRefusalAsync(already.Lock, already.Logger, SessionToolSurface.Resume, why, TheCallerLeftTheClose(hadBegun: already.Closed is not null)).ConfigureAwait(false);
+                        throw;
+                    }
 
                     var unsaved = switched switch
                     {
@@ -739,15 +750,13 @@ internal sealed class SessionManager : IAsyncDisposable
                     await already.WaitForTheCloseInFlightAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                notes.Add(already.Closed is { } closure
-                    ? ResumedAfterAClose(closure, connection)
-                    : already.Child.ChildHasGone ? ChildWasRelaunched : AppliedWithNoBrowserUp);
+                notes.Add(switched is AgentClose.NothingWasOpen ? AppliedWithNoBrowserUp
+                    : already.Closed is { } closure ? ResumedAfterAClose(closure, connection)
+                    : ChildWasRelaunched);
 
-                // Recorded before the teardown ends what is left of the session.
-                if (already.Closed is null && already.Child.ChildHasGone)
-                {
-                    await already.RecordTheServerEndedAsync().ConfigureAwait(false);
-                }
+                // Before the teardown ends what is left of the session. A session that is closed has its
+                // end recorded, so this is for one whose browser server ended on its own.
+                await already.RecordTheServerEndedAsync().ConfigureAwait(false);
 
                 createdHere = already.CreatedHere;
                 noticeGiven = already.NoticeGiven;
@@ -1032,7 +1041,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 await live.Lock.SettleAsync(
                     left,
                     SessionStore.Failed,
-                    Encoding.UTF8.GetBytes("The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was.")).ConfigureAwait(false);
+                    Encoding.UTF8.GetBytes(TheCallerLeftTheClose(hadBegun: live.Closed is not null))).ConfigureAwait(false);
             }
         }
     }

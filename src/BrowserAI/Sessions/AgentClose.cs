@@ -15,7 +15,7 @@ internal enum AgentClose
     /// <summary>The browser did not answer within the cap, and the child was ended.</summary>
     CapRanOut,
 
-    /// <summary>The browser server ended before it had answered the close.</summary>
+    /// <summary>The browser or its browser server ended before the close was answered.</summary>
     ServerEnded,
 
     /// <summary>

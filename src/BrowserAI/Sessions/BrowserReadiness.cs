@@ -98,12 +98,14 @@ internal sealed class BrowserReadiness(SessionEnvironment environment, ILogger l
 
         var status = await WaitForTheDownloadAsync(tool, browser, alsoNeeds, session.Over, waits, cancellationToken).ConfigureAwait(false);
 
-        if (session.Closed is { } closure)
+        // Not for a resume that closed it for other settings: that resume opens it again itself, and the answer
+        // below says so.
+        if (session.Closed is { Cause: not SessionCloseCause.SettingsChanged } closure)
         {
             return SessionErrors.SessionWasClosed(tool, path, closure, caller);
         }
 
-        // Every other end of a session records a close first.
+        // A resume opened it again, or a destroy took it.
         if (session.Over.IsCompleted)
         {
             return SessionErrors.SessionWentWhileTheCallWaited(tool, path, session.IsBeingDestroyed);

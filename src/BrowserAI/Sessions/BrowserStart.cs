@@ -11,11 +11,9 @@ namespace BrowserAI.Sessions;
 /// The <see cref="UpstreamTab.Index"/> of every tab on Firefox's error page.
 /// </param>
 /// <param name="Failure">Why the browser did not start, in one line, or <c>null</c>.</param>
-/// <param name="ServerEnded">Whether the browser server ended with a start that failed.</param>
 internal sealed record BrowserStart(
     BrowserStartOutcome Outcome,
     IReadOnlyList<UpstreamTab> Tabs,
     bool ClosedTheBlankPage,
     IReadOnlyList<int> Unreachable,
-    string? Failure,
-    bool ServerEnded);
+    string? Failure);

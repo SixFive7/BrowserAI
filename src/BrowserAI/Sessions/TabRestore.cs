@@ -101,7 +101,7 @@ internal static class TabRestore
         {
             TabRestoreLog.DidNotStart(live.Logger, live.Location.FullPath, failure);
 
-            return new BrowserStart(BrowserStartOutcome.DidNotStart, [], ClosedTheBlankPage: false, Unreachable: [], failure, live.Child.ChildHasGone);
+            return new BrowserStart(BrowserStartOutcome.DidNotStart, [], ClosedTheBlankPage: false, Unreachable: [], failure);
         }
 
         // A browser is up now, so its end is watched.
@@ -117,7 +117,7 @@ internal static class TabRestore
         {
             Say(live, clock.GetElapsedTime(began), tabs.Count, closed: false);
 
-            return new BrowserStart(BrowserStartOutcome.NothingToReopen, tabs, ClosedTheBlankPage: false, Unreachable: [], Failure: null, ServerEnded: false);
+            return new BrowserStart(BrowserStartOutcome.NothingToReopen, tabs, ClosedTheBlankPage: false, Unreachable: [], Failure: null);
         }
 
         var closed = false;
@@ -190,7 +190,7 @@ internal static class TabRestore
 
         Say(live, clock.GetElapsedTime(began), tabs.Count, closed);
 
-        return new BrowserStart(outcome, tabs, closed, unreachable, Failure: null, ServerEnded: false);
+        return new BrowserStart(outcome, tabs, closed, unreachable, Failure: null);
     }
 
     /// <summary>
@@ -249,12 +249,9 @@ internal static class TabRestore
         {
             case BrowserStartOutcome.DidNotStart:
                 return $"this resume started a new browser server, and its browser did not start: {start.Failure}. "
-                    + (start.ServerEnded
-                        ? $"The browser server ended with it, so call {SessionToolSurface.Resume} again to start a new one."
-                        // That call acts on the blank page, because nothing has tidied the tabs by
-                        // then.
-                        : "The next browser call starts it again and acts on the blank page it starts on. "
-                            + $"A tab {browser} reopens appears in browser_tabs once it is up, with the blank page beside it.");
+                    // That call acts on the blank page, because nothing has tidied the tabs by then.
+                    + "The next browser call starts it again and acts on the blank page it starts on. "
+                    + $"A tab {browser} reopens appears in browser_tabs once it is up, with the blank page beside it.";
 
             case BrowserStartOutcome.NothingToReopen:
                 return $"this resume started the browser. {browser} had no tabs of this session to reopen, so the browser shows one blank page.";

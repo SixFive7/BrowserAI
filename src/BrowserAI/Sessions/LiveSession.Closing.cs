@@ -242,8 +242,12 @@ internal sealed partial class LiveSession
 
         try
         {
+            var hadABrowser = HasHadABrowser;
+
             // No row here: the call has a row of its own.
-            if (!await RecordBeforeItIsAskedAsync(closure).ConfigureAwait(false))
+            await RecordAsync(closure with { Unconfirmed = hadABrowser }, writeRow: false).ConfigureAwait(false);
+
+            if (!hadABrowser)
             {
                 await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
                 return AgentClose.NothingWasOpen;
@@ -354,23 +358,20 @@ internal sealed partial class LiveSession
 
         try
         {
-            // Recorded first, and also with no browser up, so that whoever opens the session next
+            // Recorded first, and also without a browser, so that whoever opens the session next
             // can say why it was closed.
-            if (!BrowserIsOpen)
+            if (!HasHadABrowser)
             {
                 await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
                 return;
             }
 
-            var isUp = await RecordBeforeItIsAskedAsync(closure).ConfigureAwait(false);
+            await RecordAsync(closure with { Unconfirmed = true }, writeRow: false).ConfigureAwait(false);
+
             var row = await AppendRowAsync(CloseReasons.Of(closure, asking: null)).ConfigureAwait(false);
-            var confirmed = !isUp || await AskTheBrowserToCloseAsync(IdleLog.ShutdownCloseUnanswered).ConfigureAwait(false);
+            var confirmed = await AskTheBrowserToCloseAsync(IdleLog.ShutdownCloseUnanswered).ConfigureAwait(false);
 
-            if (isUp)
-            {
-                await RecordHowItEndedAsync(closure, confirmed).ConfigureAwait(false);
-            }
-
+            await RecordHowItEndedAsync(closure, confirmed).ConfigureAwait(false);
             await SettleAsync(row, confirmed).ConfigureAwait(false);
         }
         finally
@@ -444,17 +445,13 @@ internal sealed partial class LiveSession
 
         try
         {
-            // The row is written below, before the close, so that a teardown that hangs shows as a
-            // call without an answer.
-            var isUp = await RecordBeforeItIsAskedAsync(idle).ConfigureAwait(false);
+            await RecordAsync(idle with { Unconfirmed = true }, writeRow: false).ConfigureAwait(false);
+
+            // Before the close, so that a teardown that hangs shows as a call without an answer.
             var row = await AppendRowAsync(IdleCloseWhy).ConfigureAwait(false);
-            var confirmed = !isUp || await AskTheBrowserToCloseAsync(IdleLog.IdleCloseUnanswered).ConfigureAwait(false);
+            var confirmed = await AskTheBrowserToCloseAsync(IdleLog.IdleCloseUnanswered).ConfigureAwait(false);
 
-            if (isUp)
-            {
-                await RecordHowItEndedAsync(idle, confirmed).ConfigureAwait(false);
-            }
-
+            await RecordHowItEndedAsync(idle, confirmed).ConfigureAwait(false);
             await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
 
             await SettleAsync(row, confirmed).ConfigureAwait(false);
@@ -539,15 +536,16 @@ internal sealed partial class LiveSession
             : Lock.SettleAsync(id, SessionStore.Failed, Encoding.UTF8.GetBytes(CloseReasons.NotConfirmed));
 
     /// <summary>
-    /// Sends the browser server its <c>browser_close</c>, and answers for a server that has gone.
+    /// Sends the browser server its <c>browser_close</c>, and answers for a server or a browser that
+    /// has gone.
     /// </summary>
     /// <remarks>
-    /// A browser can outlive its server. A request that is sent after the server's end is never
-    /// answered, so each close would wait for its whole cap.
+    /// A request that is sent after the server's end is never answered, so each close would wait for
+    /// its whole cap. A server whose browser has gone starts another one in order to close it.
     /// </remarks>
     private Task<ChildAnswer> SendTheCloseAsync(CancellationToken cancellationToken) =>
-        Child.ChildHasGone
-            ? Task.FromResult(new ChildAnswer { TransportFailure = new IOException("The browser server had ended before it was asked to close the browser.") })
+        Child.ChildHasGone || !BrowserIsOpen
+            ? Task.FromResult(new ChildAnswer { TransportFailure = new IOException("The browser or its browser server had ended before it was asked to close.") })
             : Child.AskAsync(
                 RequestMethods.ToolsCall,
                 new JsonObject
@@ -583,28 +581,15 @@ internal sealed partial class LiveSession
     }
 
     /// <summary>
-    /// Records a close before the browser is asked for it, and answers whether there is a browser to ask.
+    /// Whether this session has a browser, or had one that has gone since. Read once for a close,
+    /// which with one is recorded as unconfirmed before the browser is asked.
     /// </summary>
     /// <remarks>
-    /// With a browser up it is recorded as one that nothing confirmed. BrowserAI can end before the browser
-    /// has answered, and then this is all that the next resume has to say whether something may be lost.
+    /// A browser can crash at any moment of its close, and BrowserAI can end before the browser has
+    /// answered. Then the unconfirmed close is all that the next resume has to say whether something
+    /// may be lost. Only a session that never had a browser has nothing to lose.
     /// </remarks>
-    private async Task<bool> RecordBeforeItIsAskedAsync(SessionClosure closure)
-    {
-        var isUp = BrowserIsOpen;
-
-        await RecordAsync(closure with { Unconfirmed = isUp }, writeRow: false).ConfigureAwait(false);
-
-        // Asked again, because the write can wait for the disk, and a close that is sent with no browser up
-        // starts one.
-        if (!isUp || BrowserIsOpen)
-        {
-            return isUp;
-        }
-
-        await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
-        return false;
-    }
+    private bool HasHadABrowser => BrowserIsOpen || BrowserWasSeenUp;
 
     /// <summary>
     /// Records what came of the close that the browser was asked for, so that whoever opens the session next
@@ -670,39 +655,19 @@ internal sealed partial class LiveSession
     }
 
     /// <summary>
-    /// Records why the background ended, for a session it lets go with nothing to keep, unless a
-    /// close is already recorded.
+    /// Records that this session was let go with nothing to keep, unless its end is recorded
+    /// already.
     /// </summary>
-    public Task RecordTheBackgroundsEndAsync(SessionCloseCause cause, string? by)
-    {
-        if (Closed is not null || Volatile.Read(ref _serverEndRecorded) is not 0)
-        {
-            return Task.CompletedTask;
-        }
-
-        var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period) { By = by };
-
-        return ClosesNow(closure)
-            ? RecordAsync(closure, writeRow: true)
-            : Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Records that this session was let go with nothing to keep, unless a close is already
-    /// recorded.
-    /// </summary>
+    /// <param name="cause">
+    /// <see cref="SessionCloseCause.Released"/>, or why the background ended.
+    /// </param>
     /// <param name="by">The client that drove it and went away.</param>
     /// <param name="detail">Why there was nothing to keep, in one clause.</param>
-    public Task RecordTheReleaseAsync(string? by, string detail)
+    public Task RecordTheReleaseAsync(SessionCloseCause cause, string? by, string? detail)
     {
-        if (Closed is not null || Volatile.Read(ref _serverEndRecorded) is not 0)
-        {
-            return Task.CompletedTask;
-        }
+        var closure = new SessionClosure(cause, _clock.GetUtcNow(), Idle?.Period) { By = by, Detail = detail };
 
-        var closure = new SessionClosure(SessionCloseCause.Released, _clock.GetUtcNow(), Idle?.Period) { By = by, Detail = detail };
-
-        return ClosesNow(closure)
+        return Ended is null && ClosesNow(closure)
             ? RecordAsync(closure, writeRow: true)
             : Task.CompletedTask;
     }

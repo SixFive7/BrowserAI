@@ -95,10 +95,10 @@ internal static class CloseReasons
             SessionCloseCause.Caller =>
                 $"This session was closed at {when} by a {SessionToolSurface.Close} call{from}{why}.",
 
-            // A resume that asks for other settings closes the browser cleanly and opens it again
-            // with them.
+            // A resume that asks for other settings closes the session cleanly, with or without a
+            // browser, and opens it again with them.
             SessionCloseCause.SettingsChanged =>
-                $"This session's browser was closed at {when} to open again with new settings, for a {SessionToolSurface.Resume} call{from}{why}.",
+                $"This session was closed at {when} to open again with new settings, for a {SessionToolSurface.Resume} call{from}{why}.",
 
             SessionCloseCause.WindowClosed =>
                 $"A person closed this session's browser window at {when}: the browser exited cleanly, and BrowserAI had not asked it to close.",

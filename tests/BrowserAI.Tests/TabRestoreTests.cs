@@ -563,6 +563,241 @@ internal sealed partial class TabRestoreTests
     }
 
     /// <summary>
+    /// A caller can stop waiting before its session is open. The session's log then says so, or the call would read as
+    /// one that is still running or whose BrowserAI ended.
+    /// </summary>
+    /// <param name="tool">The tool that opens the session.</param>
+    [Test]
+    [Arguments(SessionToolSurface.Init)]
+    [Arguments(SessionToolSurface.Resume)]
+    public async Task AnOpeningItsCallerStopsWaitingForSaysSoInTheLog(string tool)
+    {
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hangs = tool is SessionToolSurface.Init;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.HoldToolsListUntil = hangs ? held.Task : null;
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = SessionPath.For(Path.Combine(sessions.Root, "left-before-it-opened"));
+
+        JsonObject opening(string reason)
+        {
+            var arguments = ResumeArguments(path.FullPath);
+
+            _ = arguments.Remove("why");
+            arguments[reason] = "the suite opening a session and leaving";
+
+            return arguments;
+        }
+
+        if (!hangs)
+        {
+            var made = await CallAsync(rig, SessionToolSurface.Init, opening("purpose"));
+
+            await Assert.That((bool?)made["isError"]).IsNotEqualTo(true).Because(TextOf(made));
+
+            _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = path.FullPath, ["why"] = "the suite closing it, so that a resume opens it" });
+            hangs = true;
+        }
+
+        var children = sessions.SessionChildren.Count;
+
+        try
+        {
+            var openId = await rig.Client.BeginAsync("tools/call", Call(tool, opening(tool is SessionToolSurface.Init ? "purpose" : "why")));
+
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].MethodsReceived.Contains("tools/list"),
+                "the call never asked its new child for its tools");
+            await Assert.That(SessionLock.ProbeLiveness(path).State).IsEqualTo(SessionLiveness.Held);
+
+            await rig.Client.NotifyAsync("notifications/cancelled", new JsonObject { ["requestId"] = openId, ["reason"] = "the suite's caller stopped waiting" });
+            await WaitUntilAsync(() => SessionLock.ProbeLiveness(path).State is SessionLiveness.NotHeld, "the folder of an opening whose caller has gone was never let go");
+
+            var row = (await RecordedSession.LogOfAsync(path)).Last(entry => entry.Tool == tool);
+
+            await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, "The caller stopped waiting before the session was open, so it was not opened."));
+        }
+        finally
+        {
+            _ = held.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// A close that waits for the resume has closed nothing yet. When its caller stops waiting, the session stays open,
+    /// and its log says that.
+    /// </summary>
+    [Test]
+    public async Task ACloseItsCallerStopsWaitingForBeforeItBeganClosesNothing()
+    {
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(held.Task), tabs.DocumentRead());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-close-left", holdsASession: true);
+        var children = sessions.SessionChildren.Count;
+        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+
+        await WaitUntilAsync(
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
+            "the resume never asked its new child for the tabs");
+
+        var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite closing while the resume is still starting the browser, and leaving",
+        }));
+
+        await WaitUntilAsync(
+            () => rig.Logs.Records.Any(record => record.Message.StartsWith($"'{SessionToolSurface.Close}' ", StringComparison.Ordinal)
+                && record.Message.Contains("waits for the session's resume to finish starting its browser", StringComparison.Ordinal)),
+            "the close never said that it was waiting for the resume");
+
+        await rig.Client.NotifyAsync("notifications/cancelled", new JsonObject { ["requestId"] = closeId, ["reason"] = "the suite's caller stopped waiting" });
+
+        var row = await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Close);
+
+        await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, "The caller stopped waiting before the close had begun, so nothing was closed."));
+
+        held.SetResult();
+
+        var resumed = (await rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume)).Result;
+
+        await Assert.That((bool?)resumed?["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+
+        var navigated = await CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite going on in the session that nobody closed",
+            ["url"] = "data:text/html,<h1>after</h1>",
+        });
+
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
+    }
+
+    /// <summary>
+    /// A session whose browser server ended with the start can serve no call, so the resume does not say that it is
+    /// ready. The next resume starts another server.
+    /// </summary>
+    /// <param name="afterTheFirstList">Whether the server answered once before it ended.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AResumeWhoseBrowserServerEndsDuringTheStartIsAnsweredAsAnError(bool afterTheFirstList)
+    {
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var ends = false;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                var dies = new FakeToolBehaviour { DieWithoutAnswering = true };
+
+                child.Tools[TabRestore.TabsTool] = !ends ? tabs.Behaviour()
+                    : !afterTheFirstList ? dies
+                    : new FakeToolBehaviour
+                    {
+                        RawResultFor = arguments =>
+                        {
+                            child.Tools[TabRestore.TabsTool] = dies;
+                            return tabs.Answer(arguments);
+                        },
+                    };
+                child.Tools[TabRestore.RunCodeTool] = tabs.DocumentRead();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+                child.Tools["browser_navigate"] = new FakeToolBehaviour();
+            },
+            opensDefaultSession: false);
+
+        await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-server-ends", holdsASession: true);
+        var path = SessionPath.For(directory);
+
+        ends = true;
+
+        var resumed = await ResumeAsync(rig, directory);
+        var text = TextOf(resumed);
+
+        await Assert.That((bool?)resumed["isError"]).IsTrue().Because(text);
+        await Assert.That(text).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. This session's browser server was found ended at ");
+        await Assert.That(text).DoesNotContain("Session ready");
+
+        var rows = await RecordedSession.LogOfAsync(directory);
+        var row = rows.Last(static entry => entry.Tool == SessionToolSurface.Resume);
+
+        await Assert.That((row.Outcome, row.Failure)).IsEqualTo((SessionStore.Failed, text));
+        await Assert.That(rows.Count(static entry => entry.Tool == CloseReasons.LogRowTool)).IsEqualTo(1);
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.ServerEnded);
+
+        ends = false;
+
+        var again = await ResumeAsync(rig, directory);
+
+        await Assert.That((bool?)again["isError"]).IsNotEqualTo(true).Because(TextOf(again));
+
+        var navigated = await CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite using the server the second resume started",
+            ["url"] = "data:text/html,<h1>after</h1>",
+        });
+
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+    }
+
+    /// <summary>A resume whose session is deleted under it does not say that the session is ready.</summary>
+    [Test]
+    public async Task AResumeWhoseSessionIsDeletedDuringTheStartSaysSo()
+    {
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(held.Task), tabs.DocumentRead());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-deleted", holdsASession: true);
+        var children = sessions.SessionChildren.Count;
+
+        try
+        {
+            var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
+                "the resume never asked its new child for the tabs");
+
+            var destroyId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Destroy, new JsonObject
+            {
+                ["directory"] = directory,
+                ["why"] = "the suite deleting the session while its resume starts the browser",
+            }));
+
+            var answers = await rig.Client.AwaitManyAsync([resumeId, destroyId]);
+            var resumed = answers.Single(answer => answer.Id == resumeId).Envelope["result"]!.AsObject();
+
+            await Assert.That((bool?)resumed["isError"]).IsTrue().Because(TextOf(resumed));
+            await Assert.That(TextOf(resumed)).IsEqualTo(SessionErrors.SessionWasDeletedWhileTheCallWaited(SessionPath.For(directory).FullPath, another: false));
+        }
+        finally
+        {
+            _ = held.TrySetResult();
+        }
+    }
+
+    /// <summary>
     /// The start does not run on the caller's token: a cancelled resume would leave a browser that
     /// nobody watches, with the blank page in front.
     /// </summary>

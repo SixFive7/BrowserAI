@@ -1605,6 +1605,127 @@ internal sealed class BackgroundServerTests
         // No browser after all, so the next look, or the countdown of a hidden one, ends it.
         clock.Advance(headed ? LiveSession.DetachedWindowLook : session.Idle!.Period);
         await WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "a session with no browser, no call and no client is held");
+
+        // BrowserAI ended it, and nobody closed a window that was never there.
+        var end = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.LastClose!;
+
+        await Assert.That(end.Value.Cause).IsEqualTo(SessionCloseCause.Released).Because(CloseReasons.Of(end));
+        await Assert.That(end.Value.Unconfirmed).IsFalse();
+    }
+
+    /// <summary>
+    /// The same for a resume that starts the browser itself: it goes on without its client, and the next one finds the
+    /// browser that came up. When none came up after all, the session is let go and its record says so.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ASessionWhoseResumeIsStartingTheBrowserIsNotLetGoUnderTheStart(bool itComesUp)
+    {
+        var clock = new ManualClock();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tabs = new FakeFirefoxTabs([]);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.CallsOpenABrowser = false;
+                child.Tools["browser_navigate"] = new FakeToolBehaviour();
+                child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
+                child.Tools[TabRestore.TabsTool] = itComesUp
+                    ? tabs.Behaviour(started.Task)
+                    : new FakeToolBehaviour { HoldUntil = started.Task, RawResult = FakeFirefoxTabs.Error("the browser did not start") };
+            },
+            opensDefaultSession: false,
+            clock: clock);
+
+        await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
+        await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
+
+        using var next = await rig.ConnectARelayAsync();
+        using var leaving = await rig.ConnectARelayAsync();
+
+        var directory = Path.Combine(sessions.Root, "left-while-its-resume-starts-the-browser");
+        var init = Init(directory);
+
+        init["arguments"]!["browser"] = ProvisionedBrowsers.Firefox;
+        init["arguments"]!["headed"] = true;
+
+        var opened = await leaving.RequestAsync("tools/call", init);
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var closed = await leaving.RequestAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Close,
+            ["arguments"] = new JsonObject { ["session"] = directory, ["why"] = "the suite closing it, so that a resume starts the browser" },
+        });
+
+        await Assert.That(closed.IsToolError).IsFalse().Because(closed.ToolText);
+
+        var arguments = (JsonObject)init["arguments"]!.DeepClone();
+
+        _ = arguments.Remove("purpose");
+        _ = arguments.Remove("browser");
+        arguments["why"] = "the suite resuming the session and leaving";
+
+        await leaving.SendAsync(new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = "left",
+            ["method"] = "tools/call",
+            ["params"] = new JsonObject { ["name"] = SessionToolSurface.Resume, ["arguments"] = arguments },
+        }.ToJsonString());
+
+        await WaitUntilAsync(() => sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool), "the resume never asked its new child for the tabs");
+
+        var child = sessions.SessionChildren[^1];
+        var session = rig.Host.Sessions.Find(directory)!;
+
+        await Assert.That(session.BrowserIsOpen).IsFalse();
+        leaving.Dispose();
+
+        // Written once everything the client drove has been judged.
+        await WaitUntilAsync(() => rig.Logs.Records.Any(static record => record.Message.Contains(" disconnected; ", StringComparison.Ordinal)), "the client's end was never judged");
+        await Assert.That(rig.Host.Sessions.Find(directory)).IsSameReferenceAs(session).Because("the session was let go under the start of its browser");
+
+        clock.Advance(LiveSession.DetachedWindowLook);
+        await Assert.That((await next.PingAsync()).Result).IsNotNull();
+        await Assert.That(rig.Host.Sessions.Find(directory)).IsSameReferenceAs(session).Because("the look at its window let the session go under the start");
+        await Assert.That(child.HasStopped).IsFalse();
+
+        if (itComesUp)
+        {
+            child.BringTheBrowserUp();
+        }
+
+        started.SetResult();
+        await session.BrowserStartSettled.WaitAsync(TestDefaults.InProcessHang);
+
+        // Nobody is there to read the answer, and the row has it.
+        var row = await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume);
+
+        await Assert.That(row.Outcome).IsEqualTo(SessionStore.Successful).Because(row.Failure ?? string.Empty);
+
+        if (itComesUp)
+        {
+            await next.SendAsync(Call("taken-over", directory, "browser_navigate"));
+
+            var (served, _) = await next.AnswerToAsync("taken-over");
+
+            await Assert.That(served.IsToolError).IsFalse().Because(served.ToolText);
+            await Assert.That(sessions.SessionChildren[^1]).IsSameReferenceAs(child);
+            await Assert.That(child.ToolCallsReceived).Contains("browser_navigate");
+            return;
+        }
+
+        await WaitUntilAsync(() => !session.HasACallRunning, "the start is over and still counts as running");
+        clock.Advance(LiveSession.DetachedWindowLook);
+        await WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "a session with no browser, no start and no client is held");
+
+        var end = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.LastClose!;
+
+        await Assert.That(end.Value.Cause).IsEqualTo(SessionCloseCause.Released).Because(CloseReasons.Of(end));
     }
 
     /// <summary>

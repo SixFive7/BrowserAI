@@ -151,6 +151,22 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **When another program holds the browsers' folder, an agent is told so after a minute.**
   Opening a session waited for as long as that took, and called it a reinstall.
 
+- 🐛 **A session keeps the browser that a resume is starting when its app goes away at that moment.**
+  This is about Firefox, and about a session that acts as a phone or a tablet. BrowserAI saw no browser yet,
+  and ended the session under the resume. Whoever comes back now finds it open.
+
+- 🐛 **A resume says so when its browser server stopped or its session was deleted during the start.**
+  It answered that the session was ready, and the next call was refused.
+
+- 🐛 **A browser that crashes while it is being closed is no longer said to have closed well.**
+  The answer was that no browser had started and nothing was lost. It now says that the last logins may be
+  lost, and so does the next resume.
+
+- 🐛 **A session's log says how it ended when an agent stops waiting or its app goes away.**
+  An opening that was cancelled stood there as still running. A close that was cancelled before it began
+  stood there as done. And a session that BrowserAI ended because nobody used it any more could later be
+  called one that a crash had ended.
+
 - 🐛 **One session with a damaged record no longer hides all the others.**
   An agent that asked for the list of sessions got an error without a reason. Every call on the damaged
   session did too, and it can now be opened and deleted like any other.
