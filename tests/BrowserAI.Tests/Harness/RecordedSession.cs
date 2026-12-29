@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 
@@ -25,4 +26,23 @@ internal static class RecordedSession
 
     /// <summary>Every row of the session's log, oldest first.</summary>
     public static Task<IReadOnlyList<SessionLogRow>> LogOfAsync(string directory) => LogOfAsync(SessionPath.For(directory));
+
+    /// <summary>The last row a session logged for one tool, once it is no longer in flight: a row gets its outcome after the answer has gone out.</summary>
+    public static async Task<SessionLogRow> SettledRowAsync(string directory, string tool)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            if ((await LogOfAsync(directory)).LastOrDefault(entry => entry.Tool == tool) is { Outcome: not SessionStore.InFlight } row)
+            {
+                return row;
+            }
+
+            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.InProcessHang)
+                .Because($"the row for '{tool}' never settled, so its outcome would be about a call that never came back");
+
+            await Task.Delay(10);
+        }
+    }
 }

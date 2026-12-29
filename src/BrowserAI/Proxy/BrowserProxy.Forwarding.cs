@@ -194,7 +194,10 @@ internal sealed partial class BrowserProxy
                 return;
             }
 
-            (outcome, payload) = Judge(answer);
+            // What the caller and the session's record get when the child never answered. The exception goes to the log.
+            var ended = SessionErrors.BrowserServerEndedDuringTheCall(tool, live.Location.FullPath);
+
+            (outcome, payload) = Judge(answer, ended);
 
             // Whether this call closed the last tab decides how the browser's end after it is described.
             if (outcome is SessionStore.Successful)
@@ -246,14 +249,6 @@ internal sealed partial class BrowserProxy
                 // its own. See VisibleWindowReminder.
                 await AnswerChildResultAsync(live, call, request.Id, response, answer.Payload).ConfigureAwait(false);
                 return;
-            }
-
-            // The caller and the session's record get a sentence; the exception goes to the log.
-            var ended = SessionErrors.BrowserServerEndedDuringTheCall(tool, live.Location.FullPath);
-
-            if (answer.ProtocolFailure is null)
-            {
-                payload = Encoding.UTF8.GetBytes(ended);
             }
 
             await AnswerFailureAsync(live.Logger, call, request, answer, ended).ConfigureAwait(false);
@@ -343,7 +338,9 @@ internal sealed partial class BrowserProxy
     /// Upstream answers a tool's error inside an ordinary result, so <c>isError</c> has to be read, or every timeout would be
     /// recorded as a success.
     /// </remarks>
-    private static (string Outcome, byte[]? Payload) Judge(ChildAnswer answer)
+    /// <param name="answer">What came back from the child.</param>
+    /// <param name="ended">What a call is told that the child never answered.</param>
+    private static (string Outcome, byte[]? Payload) Judge(ChildAnswer answer, string ended)
     {
         if (answer.Response is { } response)
         {
@@ -363,13 +360,10 @@ internal sealed partial class BrowserProxy
         {
             return (
                 SessionStore.Failed,
-                answer.Payload is { } captured ? captured.Json : Encoding.UTF8.GetBytes(protocolFailure.ToString()));
+                answer.Payload is { } captured ? captured.Json : Encoding.UTF8.GetBytes(ChildsOwnWords(protocolFailure)));
         }
 
-        return (
-            SessionStore.Failed,
-            Encoding.UTF8.GetBytes(
-                answer.TransportFailure?.ToString() ?? "The child answered with neither a result nor an error."));
+        return (SessionStore.Failed, Encoding.UTF8.GetBytes(ended));
     }
 
     /// <summary>Replaces upstream's install advice in a child's answer, or returns <see langword="null"/> when there is none.</summary>
@@ -430,7 +424,7 @@ internal sealed partial class BrowserProxy
     {
         if (payload is null)
         {
-            ProxyLog.VerbatimPayloadMissing(live.Logger, callerId.ToString());
+            ProxyLog.VerbatimPayloadMissing(live.Logger, callerId.ToString(), exception: null);
         }
 
         return call.AnswerAsync(new CallAnswer { Result = response.Result, Bytes = payload?.Json, WindowIsUp = WindowOf(live) });
@@ -449,19 +443,23 @@ internal sealed partial class BrowserProxy
             return call.AnswerAsync(new CallAnswer { Error = DetailFrom(captured), Bytes = captured.Json });
         }
 
-        ProxyLog.VerbatimPayloadMissing(log, callerId.ToString());
+        ProxyLog.VerbatimPayloadMissing(log, callerId.ToString(), exception);
 
         return call.AnswerAsync(new CallAnswer
         {
             Error = new JsonRpcErrorDetail
             {
                 Code = (int)exception.ErrorCode,
-                Message = exception.Message.StartsWith(RemoteErrorPrefix, StringComparison.Ordinal)
-                    ? exception.Message[RemoteErrorPrefix.Length..]
-                    : exception.Message,
+                Message = ChildsOwnWords(exception),
             },
         });
     }
+
+    /// <summary>The message of the child's error, taken out of the exception that the SDK made of it.</summary>
+    private static string ChildsOwnWords(McpProtocolException exception) =>
+        exception.Message.StartsWith(RemoteErrorPrefix, StringComparison.Ordinal)
+            ? exception.Message[RemoteErrorPrefix.Length..]
+            : exception.Message;
 
     /// <summary>A typed error detail from the child's own error bytes. The caller normally gets the bytes themselves.</summary>
     private static JsonRpcErrorDetail DetailFrom(VerbatimPayload payload)

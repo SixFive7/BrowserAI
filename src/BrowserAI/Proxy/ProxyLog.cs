@@ -24,12 +24,12 @@ internal static partial class ProxyLog
         Message = "Child protocol negotiated. requested={Requested} negotiated={Negotiated}")]
     public static partial void ChildProtocolNegotiated(ILogger logger, string requested, string negotiated);
 
-    /// <summary>A result had to be serialised again, because its raw frame was not captured.</summary>
+    /// <summary>A result or an error had to be serialised again, because its raw frame was not captured. An error comes with the SDK's exception.</summary>
     [LoggerMessage(
         EventId = 2,
         Level = LogLevel.Error,
         Message = "The raw frame for caller request {CallerRequestId} was not captured, so it is being answered from a re-serialised result. Passthrough is no longer byte-identical.")]
-    public static partial void VerbatimPayloadMissing(ILogger logger, string callerRequestId);
+    public static partial void VerbatimPayloadMissing(ILogger logger, string callerRequestId, Exception? exception);
 
     [LoggerMessage(
         EventId = 3,

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Security.AccessControl;
@@ -1683,29 +1682,10 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(rig.Logs.Logged("The child did not answer 'tools/call'")).IsTrue();
 
         // The row is settled after the answer has gone back, so it can still read as in flight here.
-        var row = await SettledRowAsync(rig.Session!, "browser_navigate");
+        var row = await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate");
 
         await Assert.That(row.Outcome).IsEqualTo(SessionStore.Failed);
         await Assert.That(row.Failure).IsEqualTo(expected);
-    }
-
-    /// <summary>The last row a session logged for one tool, once it is no longer in flight.</summary>
-    private static async Task<SessionLogRow> SettledRowAsync(string session, string tool)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (true)
-        {
-            if ((await RecordedSession.LogOfAsync(session)).LastOrDefault(entry => entry.Tool == tool) is { Outcome: not SessionStore.InFlight } row)
-            {
-                return row;
-            }
-
-            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.InProcessHang)
-                .Because($"the row for '{tool}' never settled, so its outcome would be about a call that never came back");
-
-            await Task.Delay(10);
-        }
     }
 
     /// <summary>

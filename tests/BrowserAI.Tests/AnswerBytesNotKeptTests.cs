@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Tests.Harness;
+using ModelContextProtocol;
 
 namespace BrowserAI.Tests;
 
@@ -50,7 +51,10 @@ internal sealed class AnswerBytesNotKeptTests
         await Assert.That(LinesLogged(rig)).IsEqualTo(1);
     }
 
-    /// <summary>The caller reads the browser server's own words, without what the MCP SDK puts before them.</summary>
+    /// <summary>
+    /// The caller and the session's record get the browser server's own words, without what the MCP SDK puts before them.
+    /// The log gets the SDK's exception.
+    /// </summary>
     [Test]
     public async Task AnErrorWhoseBytesWereNotKeptReachesTheCallerInTheBrowserServersWords()
     {
@@ -69,11 +73,14 @@ internal sealed class AnswerBytesNotKeptTests
         await Assert.That(answer.Result).IsNull().Because(answer.Envelope.ToJsonString());
         await Assert.That((int?)answer.Error?["code"]).IsEqualTo(-32000);
         await Assert.That((string?)answer.Error?["message"]).IsEqualTo(Refusal);
+        await Assert.That((await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate")).Failure).IsEqualTo(Refusal);
         await Assert.That(LinesLogged(rig)).IsEqualTo(1);
+        await Assert.That(rig.Logs.Records.Single(SaysWrittenAgain).Exception).IsAssignableTo<McpProtocolException>();
     }
 
-    private static int LinesLogged(McpTestHarness rig) =>
-        rig.Logs.Records.Count(static record => record.Message.Contains(WrittenAgain, StringComparison.Ordinal));
+    private static int LinesLogged(McpTestHarness rig) => rig.Logs.Records.Count(SaysWrittenAgain);
+
+    private static bool SaysWrittenAgain(LogRecord record) => record.Message.Contains(WrittenAgain, StringComparison.Ordinal);
 
     private static string TextOf(RawResponse answer) =>
         string.Concat((answer.Result?["content"]?.AsArray() ?? [])
