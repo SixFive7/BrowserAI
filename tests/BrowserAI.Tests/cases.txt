@@ -9,7 +9,7 @@ BackgroundPageFoldersTests 2
 BackgroundPageUsageTests 3
 BackgroundProcessTests 8
 BackgroundRecordTests 27
-BackgroundServerTests 33
+BackgroundServerTests 34
 BackgroundStopTests 4
 BackgroundUpdatesTests 25
 BackgroundVerbsTests 4

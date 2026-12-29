@@ -573,7 +573,15 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
         // The relay's process is held while it is connected, for the page's CPU and memory. The pid is the
         // one Windows read off this connection, which still stands.
-        _roster.Add(greeting, link, idleAt, connection.ClientProcessId is { } pid ? BrowserProcesses.HoldConnected(pid) : null);
+        var ending = _roster.Add(greeting, link, idleAt, connection.ClientProcessId is { } pid ? BrowserProcesses.HoldConnected(pid) : null, _stopping.Token);
+
+        if (ending is not null)
+        {
+            // An update that a person installs ended the relays while this one's greeting was answered. A session
+            // that one of its calls opened now would end with this process.
+            await WaitForItsEndAsync(ending, greeting.Id, connection).ConfigureAwait(false);
+            return;
+        }
 
         var proxy = _host.Accept(connection);
 
@@ -604,6 +612,25 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
             await proxy.DisposeAsync().ConfigureAwait(false);
 
             BackgroundServerLog.RelayDisconnected(_logger, greeting.Id, _roster.Count, _host.Sessions.HeldCount);
+        }
+    }
+
+    /// <summary>Waits until a relay that an update ends has gone, without serving it anything.</summary>
+    private async Task WaitForItsEndAsync(Task ending, string relay, CallerConnection connection)
+    {
+        try
+        {
+            await ending.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            // The background is stopping, and closes the connection.
+        }
+        finally
+        {
+            TheClientWent(relay, connection);
+            _roster.Remove(relay);
+            BackgroundServerLog.RelayDisconnected(_logger, relay, _roster.Count, _host.Sessions.HeldCount);
         }
     }
 

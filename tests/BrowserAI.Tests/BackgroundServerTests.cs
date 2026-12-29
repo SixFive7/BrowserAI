@@ -284,6 +284,61 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Roster.Count).IsEqualTo(2);
     }
 
+    /// <summary>
+    /// An update that a person installs waits for no relay. One whose greeting is being answered at that moment is in
+    /// nobody's list yet when the others are ended, so it is told as soon as it is, and no call of its client is run:
+    /// the session it opened would end with the background.
+    /// </summary>
+    [Test]
+    public async Task ARelayWhoseGreetingIsBeingAnsweredWhileAnUpdateEndsTheRelaysIsEndedAsWell()
+    {
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await BackgroundServerRig.StartAsync(greeted: () => held.Task);
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        var directory = Path.Combine(rig.Sessions.Root, "opened-while-an-update-installs");
+
+        using (var relay = await rig.ConnectAsync())
+        {
+            await relay.SendAsync(rig.Hello());
+
+            try
+            {
+                await Assert.That((await relay.NextAsync()).Result).IsNotNull();
+
+                // What Install now does with the relays, before it closes the sessions.
+                await Assert.That(rig.Roster.TryCloseToNewcomers(agreed: null)).IsTrue();
+                await rig.Roster.EndAllAsync(NextVersion, now: true, hang.Token);
+            }
+            finally
+            {
+                held.SetResult();
+            }
+
+            // What a relay sends after the answer: its client's handshake, and the call it held.
+            await relay.SendAsync(RelayRig.InitializeFrame(BackgroundPipeClient.ClientName, BackgroundPipeClient.ClientVersion));
+            await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = "held", ["method"] = "tools/call", ["params"] = Init(directory) }.ToJsonString());
+
+            var next = await relay.NextAsync();
+
+            await Assert.That(next.Method).IsEqualTo(RelayProtocol.End).Because(next.Text);
+            await Assert.That((bool?)next.Params!["now"]).IsTrue();
+            await Assert.That(Json.Text(next.Params, "version")).IsEqualTo(NextVersion);
+        }
+
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay that was ended");
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
+        await Assert.That(Directory.Exists(directory)).IsFalse().Because("a call was run for a relay that an update had ended");
+
+        // The install came to nothing, so the next relay is served.
+        rig.Roster.OpenToNewcomers();
+
+        using var after = await rig.ConnectARelayAsync();
+
+        await Assert.That(rig.Roster.Count).IsEqualTo(1);
+    }
+
     /// <summary>A relay that goes before its greeting is served leaves no place kept for it, and its going is told.</summary>
     [Test]
     public async Task ARelayThatGoesWhileItIsGreetedKeepsNoUpdateWaiting()
@@ -1054,7 +1109,7 @@ internal sealed class BackgroundServerTests
         var failing = new FailingRelayLink(new ObjectDisposedException("the failing relay's connection"));
         var greeting = new RelayGreeting("4343-1", 4343, null, BackgroundPipeClient.ClientName, BackgroundPipeClient.ClientVersion, BackgroundPipeClient.Folder, RelayReconnect.McpReconnect);
 
-        rig.Roster.Add(greeting, failing, rig.Clock.GetUtcNow());
+        _ = rig.Roster.Add(greeting, failing, rig.Clock.GetUtcNow());
 
         using var relay = await rig.ConnectARelayAsync();
 
@@ -1094,7 +1149,7 @@ internal sealed class BackgroundServerTests
         // First in the roster's order, ahead of the relay the background accepts next.
         var greeting = new RelayGreeting("4343-1", 4343, null, BackgroundPipeClient.ClientName, BackgroundPipeClient.ClientVersion, BackgroundPipeClient.Folder, RelayReconnect.McpReconnect);
 
-        rig.Roster.Add(greeting, new StalledRelayLink(), rig.Clock.GetUtcNow());
+        _ = rig.Roster.Add(greeting, new StalledRelayLink(), rig.Clock.GetUtcNow());
 
         using var relay = await rig.ConnectARelayAsync();
         using var givesUp = new CancellationTokenSource();

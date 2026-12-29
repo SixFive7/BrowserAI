@@ -84,6 +84,10 @@ internal sealed class RelayRoster : IUpdateRelays
     private readonly ConversationReader _reader;
     private readonly ILogger _logger;
     private bool _closedToNewcomers;
+
+    /// <summary>The update that is ending the relays, for one whose greeting was being answered when the others were told. <see langword="null"/> while none is.</summary>
+    private UpdateEnd? _ending;
+
     private Action _changed = static () => { };
     private Action<string> _withdrew = static _ => { };
 
@@ -173,6 +177,7 @@ internal sealed class RelayRoster : IUpdateRelays
         lock (_gate)
         {
             _closedToNewcomers = false;
+            _ending = null;
         }
     }
 
@@ -184,22 +189,35 @@ internal sealed class RelayRoster : IUpdateRelays
     /// The relay's process, for the page's CPU and memory reading; the roster closes it when the relay is
     /// removed. <see langword="null"/> where it could not be held.
     /// </param>
-    public void Add(RelayGreeting greeting, IRelayLink link, DateTimeOffset idleAt, HeldProcess? process = null)
+    /// <param name="cancellationToken">Ends the wait for a relay that is told to end.</param>
+    /// <returns>
+    /// <see langword="null"/> for a relay that is to be served. An update that a person installs can have ended the
+    /// relays after this one's place was kept; then this one is told to end as well, is not to be served, and the task
+    /// completes once it has gone.
+    /// </returns>
+    public Task? Add(RelayGreeting greeting, IRelayLink link, DateTimeOffset idleAt, HeldProcess? process = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(greeting);
         ArgumentNullException.ThrowIfNull(link);
 
         Entry? replaced;
+        Entry added;
+        UpdateEnd? ending;
 
         lock (_gate)
         {
+            ending = _ending;
+            added = new Entry(greeting, link) { Idle = new IdleMoment(_clock, idleAt), Process = process, ToldToEnd = ending is not null };
+
             _ = _arriving.Remove(greeting.Id);
             _ = _entries.TryGetValue(greeting.Id, out replaced);
-            _entries[greeting.Id] = new Entry(greeting, link) { Idle = new IdleMoment(_clock, idleAt), Process = process };
+            _entries[greeting.Id] = added;
         }
 
         replaced?.Process?.Dispose();
         _changed();
+
+        return ending is null ? null : EndAsync([added], ending, cancellationToken);
     }
 
     /// <summary>Every relay's process the roster holds, for the page's CPU and memory reading.</summary>
@@ -418,22 +436,33 @@ internal sealed class RelayRoster : IUpdateRelays
     /// A relay that cannot be told costs that relay alone; the ones after it are still told. Only the
     /// caller's token ends the loop early, and the install then goes ahead without the rest.
     /// </remarks>
-    public async Task EndAllAsync(string version, bool now, CancellationToken cancellationToken)
+    public Task EndAllAsync(string version, bool now, CancellationToken cancellationToken)
     {
-        var entries = Snapshot();
+        var ending = new UpdateEnd(version, now);
+        List<Entry> entries;
 
-        // Marked before any is told, so a connection that closes on the notice is always read as the
-        // update's end.
         lock (_gate)
         {
+            // For a relay whose greeting is being answered: it is in no list yet, and is told once it is.
+            _ending = ending;
+            entries = [.. _entries.Values];
+
+            // Marked before any is told, so a connection that closes on the notice is always read as the
+            // update's end.
             foreach (var entry in entries)
             {
                 entry.ToldToEnd = true;
             }
         }
 
+        return EndAsync(entries, ending, cancellationToken);
+    }
+
+    /// <summary>Tells relays to end for an update, and completes once they have gone.</summary>
+    private async Task EndAsync(List<Entry> entries, UpdateEnd ending, CancellationToken cancellationToken)
+    {
         // All at once: a relay that has stopped reading its pipe holds up its own notice for as long as this waits.
-        await Task.WhenAll(entries.Select(entry => TellAsync(entry, RelayProtocol.End, new JsonObject { ["now"] = now, ["version"] = version }, cancellationToken))).ConfigureAwait(false);
+        await Task.WhenAll(entries.Select(entry => TellAsync(entry, RelayProtocol.End, new JsonObject { ["now"] = ending.Now, ["version"] = ending.Version }, cancellationToken))).ConfigureAwait(false);
 
         // Each relay answers what it holds and then closes its end.
         await Task.WhenAll(entries.Select(Gone)).WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -502,6 +531,11 @@ internal sealed class RelayRoster : IUpdateRelays
             return [.. _entries.Values];
         }
     }
+
+    /// <summary>The update that ends the relays.</summary>
+    /// <param name="Version">What it installs.</param>
+    /// <param name="Now">Whether a person chose Install now, so that calls in flight are cut off.</param>
+    private sealed record UpdateEnd(string Version, bool Now);
 
     private sealed class Entry(RelayGreeting greeting, IRelayLink link)
     {
