@@ -10,36 +10,6 @@ using static BrowserAI.Sessions.CallArguments;
 namespace BrowserAI.Sessions;
 
 /// <summary>
-/// One tool that the page in a session's current tab offers, as the child's <c>tools/list</c> gives
-/// it.
-/// </summary>
-/// <param name="WireName">
-/// The name the child answers to: <c>webmcp_</c> and a cleaned copy of what the page called the
-/// tool.
-/// </param>
-/// <param name="Title">
-/// The tool's name as the page spells it, in the field where upstream puts it
-/// (<c>annotations.title</c>, <c>@playwright/mcp</c> 0.0.88).
-/// </param>
-internal sealed record PageTool(string WireName, string? Title);
-
-/// <summary>
-/// What one <c>browserai_page_tool</c> call became: the <c>tools/call</c> to forward, or a refusal.
-/// </summary>
-/// <param name="Name">The page's own name for the tool, as the caller typed it.</param>
-/// <param name="WireName">The name the child is asked for.</param>
-/// <param name="Call">The <c>tools/call</c> parameters, when there is a call to make.</param>
-/// <param name="Refusal">What the caller is told when there is none.</param>
-internal sealed record PageToolResolution(string Name, string WireName, JsonObject? Call, string? Refusal)
-{
-    public static PageToolResolution Refused(string refusal) =>
-        new(string.Empty, string.Empty, null, refusal);
-
-    public static PageToolResolution Forwarding(string name, string wireName, JsonObject call) =>
-        new(name, wireName, call, null);
-}
-
-/// <summary>
 /// How a tool name that a model read in a snapshot becomes a name the child answers to.
 /// </summary>
 /// <remarks>

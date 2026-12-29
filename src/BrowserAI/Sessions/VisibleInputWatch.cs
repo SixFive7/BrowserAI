@@ -7,37 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Sessions;
 
-/// <summary>A visible session as the input watch sees it.</summary>
-internal interface IVisibleWindowOwner
-{
-    /// <summary>Whether a window of this process is one of the session's browser. <see langword="false"/> while no browser is known.</summary>
-    /// <remarks>
-    /// It is asked only when a person used the window in front since the previous check. It is asked outside the
-    /// watch's lock and must not take a lock of its own.
-    /// </remarks>
-    bool HasAWindowOf(int processId);
-
-    /// <summary>A person used this session's window since the previous check.</summary>
-    /// <remarks>Called outside the watch's lock, on the thread that ran the check. An exception is logged and goes no further.</remarks>
-    void PersonWasActive();
-}
-
-/// <summary>The four Windows reads one check makes, behind an interface so that a test can count them.</summary>
-internal interface IInputProbe
-{
-    /// <summary><c>GetForegroundWindow</c>: the window in front, or zero.</summary>
-    nint ForegroundWindow();
-
-    /// <summary><c>GetWindowThreadProcessId</c>: the thread that created the window, or zero when Windows did not answer.</summary>
-    uint WindowThread(nint window, out int processId);
-
-    /// <summary>The tick count of the last input, from <c>GetLastInputInfo</c>. False when Windows did not answer.</summary>
-    bool LastInput(out uint tick);
-
-    /// <summary><c>GetTickCount</c>.</summary>
-    uint TickCount();
-}
-
 /// <summary>Counts a person's keyboard or mouse input in a session's browser window as activity of that session.</summary>
 /// <remarks>
 /// <para>
