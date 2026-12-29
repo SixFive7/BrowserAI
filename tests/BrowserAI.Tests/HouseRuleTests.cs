@@ -1767,6 +1767,36 @@ internal sealed partial class HouseRuleTests
         Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName);
 
     /// <summary>
+    /// A native declaration stands in a folder <c>Interop</c>, or in <c>Storage\Sqlite.cs</c> when it is one of
+    /// SQLite's, so that whoever checks the unsafe code knows where all of it is.
+    /// </summary>
+    [Test]
+    public async Task EveryNativeDeclarationIsWhereTheUnsafeCodeIsLookedFor()
+    {
+        var declaring = new List<string>();
+
+        foreach (var file in RepositoryLayout.ProductSourceFiles)
+        {
+            var code = await RepositoryLayout.ReadCodeAsync(file);
+
+            if (code.Contains("[LibraryImport(", StringComparison.Ordinal) || code.Contains("[DllImport(", StringComparison.Ordinal))
+            {
+                declaring.Add(Relative(file).Replace('\\', '/'));
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, declaring.Where(static name => !NativeDeclarations().IsMatch(name)))).IsEmpty();
+        await Assert.That(declaring).Contains("src/BrowserAI/Storage/Sqlite.cs");
+        await Assert.That(declaring.Count).IsGreaterThan(10);
+
+        await Assert.That(NativeDeclarations().IsMatch("src/BrowserAI/Storage/LockFile.cs")).IsFalse();
+        await Assert.That(NativeDeclarations().IsMatch("src/BrowserAI/Runtime/Interop.cs")).IsFalse();
+    }
+
+    [GeneratedRegex("^src/[^/]+/(?:Interop/|Storage/Sqlite\\.cs$)")]
+    private static partial Regex NativeDeclarations();
+
+    /// <summary>
     /// No text file in the tree carries a control byte: nothing below <c>0x20</c> but tab, line feed and
     /// carriage return.
     /// </summary>
@@ -1955,6 +1985,10 @@ internal sealed partial class HouseRuleTests
     /// much hides files from all of them.
     /// </para>
     /// <para>
+    /// A file git holds is looked for whatever its kind. A file git does not hold counts only when it is a
+    /// source, a script or a Markdown file, because an editor and the PC leave files of other kinds.
+    /// </para>
+    /// <para>
     /// Git is asked and not relied on, because the suite has to run where there is no repository. Without
     /// git the test is reported as skipped (<see cref="SuiteCapability.Git"/>), and a release run fails.
     /// </para>
@@ -1964,14 +1998,15 @@ internal sealed partial class HouseRuleTests
     {
         await SuiteEnvironment.RequireGitAsync();
 
-        // Through RepositoryLayout.IsLinkBearing on both sides, so that the two lists cannot differ about what
-        // a scanned file is.
-        var oracle = (await GitOracle.RepositoryFilesAsync())
-            .Where(RepositoryLayout.IsLinkBearing)
+        var held = (await GitOracle.RepositoryFilesAsync())
             .Select(path => Path.GetFullPath(Path.Combine(RepositoryLayout.Root.FullName, path)))
             // A file that is in git's index and no longer on the disk is another question.
             .Where(File.Exists)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Through RepositoryLayout.IsLinkBearing on both sides, so that the two lists cannot differ about what
+        // a scanned file is.
+        var oracle = held.Where(RepositoryLayout.IsLinkBearing).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var walked = RepositoryLayout.LinkBearingFiles
             .Select(file => file.FullName)
@@ -1984,7 +2019,7 @@ internal sealed partial class HouseRuleTests
             .Select(path => $"{Path.GetRelativePath(RepositoryLayout.Root.FullName, path)}: the walk scans it and git does not consider it part of the repository, so every tree-as-text rule is being applied to a file that is not ours")
             .ToList();
 
-        var lost = oracle.Except(walked, StringComparer.OrdinalIgnoreCase)
+        var lost = held.Except(RepositoryLayout.AllFiles.Select(file => file.FullName), StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .Select(path => $"{Path.GetRelativePath(RepositoryLayout.Root.FullName, path)}: git considers it part of the repository and the walk prunes it away, so every tree-as-text rule is silently blind to it")
             .ToList();

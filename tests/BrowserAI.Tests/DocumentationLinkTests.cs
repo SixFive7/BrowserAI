@@ -150,7 +150,8 @@ internal sealed partial class DocumentationLinkTests
 
         await Assert.That(string.Join(Environment.NewLine, missing)).IsEmpty();
 
-        var notOurs = scanned.Where(path => path.Split('/').Any(segment => segment is ".git" or ".work" or "payload" or "artifacts" or "bin" or "obj" or "node_modules"));
+        var notOurs = scanned.Where(path => path.StartsWith("payload/", StringComparison.OrdinalIgnoreCase)
+            || path.Split('/').Any(segment => segment is ".git" or ".work" or "artifacts" or "bin" or "obj" or "node_modules"));
 
         await Assert.That(string.Join(Environment.NewLine, notOurs)).IsEmpty();
     }

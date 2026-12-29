@@ -22,7 +22,7 @@
     <!--
           [LibraryImport] generates unsafe code and gives SYSLIB1062 without this.
           Unsafe code is not written by hand: every use is a declaration under
-          Interop\.
+          Interop\, or one of SQLite in Storage\Sqlite.cs.
         -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

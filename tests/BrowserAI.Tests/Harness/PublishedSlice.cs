@@ -107,8 +107,7 @@ internal static class PublishedSlice
     /// <summary>
     /// The lock file of the payload that is published beside the binary. The payload itself is
     /// ignored by git and its file times say only when it was unpacked; the lock moves exactly
-    /// when the payload's versions move. Named by path, because <c>RepositoryLayout</c> skips
-    /// every directory called <c>payload</c>.
+    /// when the payload's versions move.
     /// </summary>
     public static FileInfo PayloadProvenanceStamp { get; } = new(
         Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json"));

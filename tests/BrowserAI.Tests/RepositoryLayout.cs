@@ -21,9 +21,8 @@ internal static class RepositoryLayout
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Skipped during the walk and not filtered afterwards: <c>payload\</c> holds an unpacked
-    /// <c>node_modules</c> with tens of thousands of files. There is a <c>payload\</c> at the root and
-    /// one under <c>build\</c>, so it is in this list.
+    /// Skipped during the walk and not filtered afterwards, because a <c>node_modules</c> holds tens of
+    /// thousands of files.
     /// </para>
     /// <para>
     /// This field has to stay above every member that reads it. Static field initializers run in
@@ -32,16 +31,16 @@ internal static class RepositoryLayout
     /// </para>
     /// </remarks>
     private static readonly string[] NotOursAnywhere =
-        [".git", ".vs", ".work", "payload", "bin", "obj", "node_modules"];
+        [".git", ".vs", ".work", "bin", "obj", "node_modules"];
 
     /// <summary>Build output that exists at the repository root and only there.</summary>
     /// <remarks>
     /// A list of its own, because a name in <see cref="NotOursAnywhere"/> matches at any depth and in
     /// any case: <c>artifacts</c> there would also skip <c>src\BrowserAI\Artifacts\</c>, which is
-    /// product source.
+    /// product source, and <c>payload</c> would skip <c>build\payload\</c>, which is in git.
     /// </remarks>
     private static readonly string[] NotOursAtTheRoot =
-        ["artifacts", "Releases", "TestResults"];
+        ["artifacts", "payload", "Releases", "TestResults"];
 
     /// <summary>The repository root directory.</summary>
     public static DirectoryInfo Root { get; } = FindRoot();
@@ -129,9 +128,9 @@ internal static class RepositoryLayout
     /// <summary>Every file the walk reaches, of every kind.</summary>
     /// <remarks>
     /// For rules about bytes, such as
-    /// <see cref="HouseRuleTests.NoTextFileInTheTreeCarriesAControlByte"/>. Only the kinds of
-    /// <see cref="IsLinkBearing"/> are compared with git, so a file of another kind may be here that git
-    /// does not hold.
+    /// <see cref="HouseRuleTests.NoTextFileInTheTreeCarriesAControlByte"/>. Every file git holds is here.
+    /// A file git does not hold can be here too when it is of another kind than those of
+    /// <see cref="IsLinkBearing"/>.
     /// </remarks>
     public static IReadOnlyList<FileInfo> AllFiles { get; } =
     [
