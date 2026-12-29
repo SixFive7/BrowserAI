@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Interop;
@@ -100,9 +101,6 @@ internal static partial class NamedPipes
     /// <remarks>Every instance of one name has to be created with the same number.</remarks>
     public const uint UnlimitedInstances = 255;
 
-    private const uint TokenQuery = 0x0008;
-    private const int TokenUserClass = 1;
-    private const int ErrorInsufficientBuffer = 122;
     private const uint SddlRevision1 = 1;
 
     /// <summary>
@@ -452,49 +450,17 @@ internal static partial class NamedPipes
         ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SddlRevision1, out descriptor, nint.Zero);
 
     /// <summary>
-    /// The user SID of this process's token, in its string form, such as <c>S-1-5-21-...-1001</c>.
+    /// The SID of the user this process runs as, in its string form, such as <c>S-1-5-21-...-1001</c>.
     /// </summary>
     internal static string CurrentUserSid()
     {
-        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out var token))
-        {
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not open this process's own token.");
-        }
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
 
-        try
-        {
-            // The first call asks how big the answer is and fails by design.
-            if (GetTokenInformation(token, TokenUserClass, [], 0, out var needed)
-                || Marshal.GetLastPInvokeError() is not ErrorInsufficientBuffer)
-            {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not size this process's token user.");
-            }
-
-            // Pinned, because TOKEN_USER holds a pointer into this same buffer. If the collector moved the
-            // array, that pointer would point at something else.
-            var buffer = GC.AllocateArray<byte>((int)needed, pinned: true);
-
-            if (!GetTokenInformation(token, TokenUserClass, buffer, needed, out _))
-            {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read this process's token user.");
-            }
-
-            var sid = SpelledSid(MemoryMarshal.Read<TokenUser>(buffer).Sid)
-                ?? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not spell this process's user SID.");
-
-            // The SID lies in the buffer, which nothing else refers to by now.
-            GC.KeepAlive(buffer);
-            return sid;
-        }
-        finally
-        {
-            _ = CloseHandle(token);
-        }
+        return identity.User?.Value ?? throw new InvalidOperationException("Windows did not say which user this process runs as.");
     }
 
     /// <summary>
-    /// A SID in its string form, or <see langword="null"/> when Windows could not spell it, with the reason
-    /// as the last error.
+    /// A SID in its string form, or <see langword="null"/> when Windows could not spell it.
     /// </summary>
     internal static string? SpelledSid(nint sid)
     {
@@ -556,19 +522,6 @@ internal static partial class NamedPipes
         public nint EventHandle;
     }
 
-#pragma warning disable CS0649 // Filled in by Windows: read out of the buffer GetTokenInformation wrote, and never assigned in C#.
-    /// <summary><c>TOKEN_USER</c>, which is one <c>SID_AND_ATTRIBUTES</c>.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly struct TokenUser
-    {
-        /// <summary>The user's SID, inside the buffer this struct was read out of.</summary>
-        public readonly nint Sid;
-
-        /// <summary>Always zero for a user SID.</summary>
-        public readonly uint Attributes;
-    }
-#pragma warning restore CS0649
-
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", EntryPoint = "CreateNamedPipeW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial SafeFileHandle CreateNamedPipeW(
@@ -627,32 +580,8 @@ internal static partial class NamedPipes
     private static partial bool GetNamedPipeClientProcessId(SafeFileHandle pipe, out uint clientProcessId);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetCurrentProcess();
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint hObject);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     internal static partial nint LocalFree(nint hMem);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("advapi32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenProcessToken(nint processHandle, uint desiredAccess, out nint tokenHandle);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("advapi32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetTokenInformation(
-        nint tokenHandle,
-        int tokenInformationClass,
-        [Out] byte[] tokenInformation,
-        uint tokenInformationLength,
-        out uint returnLength);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("advapi32.dll", EntryPoint = "ConvertSidToStringSidW", SetLastError = true)]

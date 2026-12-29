@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using BrowserAI.Coordination;
 using BrowserAI.Interop;
@@ -124,6 +125,31 @@ internal sealed class ObjectOwnerTests
             // The same through a security descriptor in its text form, which is what the Task Scheduler hands out.
             await Assert.That(ObjectOwner.OtherThanThisUser($"O:{owner}") is null).IsEqualTo(thisUsers);
         }
+    }
+
+    /// <summary>
+    /// .NET says who this user is and Windows who made an object, and each writes the SID in its own way. Written
+    /// differently, this user's own background would count as somebody else's. An account of this PC or a domain,
+    /// one of Entra, SYSTEM, a virtual account and the largest numbers there are.
+    /// </summary>
+    [Test]
+    [Arguments("S-1-5-21-1004336348-1177238915-682003330-1001")]
+    [Arguments("S-1-12-1-3450105219-1234567890-4294967295-2147483648")]
+    [Arguments("S-1-5-18")]
+    [Arguments("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")]
+    [Arguments("S-1-5-21-4294967295-4294967295-4294967295-4294967295")]
+    [Arguments(null)]
+    public async Task DotNetWritesTheSidOfAnyAccountAsWindowsDoes(string? account)
+    {
+        var sid = new SecurityIdentifier(account ?? NamedPipes.CurrentUserSid());
+        var bytes = GC.AllocateArray<byte>(sid.BinaryLength, pinned: true);
+
+        sid.GetBinaryForm(bytes, 0);
+
+        await Assert.That(sid.Value).IsEqualTo(account ?? NamedPipes.CurrentUserSid());
+        await Assert.That(NamedPipes.SpelledSid(Marshal.UnsafeAddrOfPinnedArrayElement(bytes, 0))).IsEqualTo(sid.Value);
+
+        GC.KeepAlive(bytes);
     }
 
     /// <summary>

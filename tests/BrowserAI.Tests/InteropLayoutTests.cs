@@ -44,10 +44,8 @@ internal sealed partial class InteropLayoutTests
         (nameof(JobObject), "JobObjectExtendedLimitInformation", 144),
         (nameof(NativeFile), "Overlapped", 32),
 
-        // The first carries the descriptor a pipe is created with, and the current user's SID is read out of
-        // the second.
+        // It carries the descriptor a pipe is created with.
         (nameof(NamedPipes), "SecurityAttributes", 24),
-        (nameof(NamedPipes), "TokenUser", 16),
 
         // The VARIANT the Task Scheduler's interfaces take by value.
         (nameof(TaskSchedulerInterop), "Variant", 24),
@@ -207,7 +205,6 @@ internal sealed partial class InteropLayoutTests
         await Assert.That(SizeOfMetadata("JobObjectBasicLimitInformation")).IsEqualTo(64);
         await Assert.That(SizeOfMetadata("JobObjectExtendedLimitInformation")).IsEqualTo(144);
         await Assert.That(SizeOfMetadata("Overlapped")).IsEqualTo(32);
-        await Assert.That(SizeOfMetadata("TokenUser")).IsEqualTo(16);
         await Assert.That(SizeOfMetadata("Variant")).IsEqualTo(24);
         await Assert.That(SizeOfMetadata("LastInputInfo")).IsEqualTo(8);
         await Assert.That(SizeOfMetadata("WndClassEx")).IsEqualTo(80);
@@ -402,7 +399,6 @@ internal sealed partial class InteropLayoutTests
 
         // The framework's type, because CsWin32 refuses to generate OVERLAPPED.
         "Overlapped" => sizeof(System.Threading.NativeOverlapped),
-        "TokenUser" => sizeof(W.Security.TOKEN_USER),
 
         // The framework's type, because CsWin32 does not emit VARIANT in COM interface mode.
         "Variant" => sizeof(System.Runtime.InteropServices.Marshalling.ComVariant),

@@ -26,7 +26,7 @@ internal sealed partial class HouseRuleTests
     /// The methods that hand the last error on to their caller: each returns right after its own native call,
     /// and <c>NameDoesNotExist</c> is the read itself.
     /// </summary>
-    private static readonly string[] HandsTheErrorOn = ["FinalNameOf", "NameDoesNotExist", "TryReadDescriptor", "SpelledSid"];
+    private static readonly string[] HandsTheErrorOn = ["FinalNameOf", "NameDoesNotExist", "TryReadDescriptor"];
 
     /// <summary>The methods that are safe for one caller only, each with that caller and the reason.</summary>
     private static readonly (string Method, string Caller, string Because)[] ForOneCallerOnly =
@@ -130,7 +130,7 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
 
-        // Not vacuous: the product reads the error in about fifty places, and through both methods that hand it on.
+        // Not vacuous: the product reads the error in about fifty places, and through every method that hands it on.
         await Assert.That(reads).IsGreaterThan(40);
         await Assert.That(string.Join(", ", HandsTheErrorOn.Except(askedAbout, StringComparer.Ordinal))).IsEmpty();
 
