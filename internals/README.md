@@ -41,7 +41,7 @@ At the root stand [`TODO.md`](../TODO.md), work that is decided and not done, [`
 | Word here | What it is | Search the code for | Not |
 |---|---|---|---|
 | **relay** | The `BrowserAI.exe` that an AI app starts. The pages for users call it a connection | `Relay`, `--mcp` | `link` |
-| **background** | The one `BrowserAI.exe` for each user that holds the sessions | `Background`, `Coordination`, `Coordinator`; `--background` | `coordinator`, `host` |
+| **background** | The one `BrowserAI.exe` for each user that holds the sessions | `Background`, `Coordination`; `--background` | `coordinator`, `host` |
 | **browser server** | `@playwright/mcp`, one Node process for each open session | `Child` | `Playwright's server`, `child` |
 | **AI app** | Claude Code, Codex, DeepSeek Harness | `Client`; `Harness` in `HarnessHomes` and `--harness-home`. The folder `Harness` of the tests is something else: what the tests are built with | `client`, `harness` |
 | **the page** | What BrowserAI shows in the user's own browser. The dashboard is Playwright's, a program of its own that BrowserAI does not offer | `Page`; `DashboardTests` | `dashboard` |
