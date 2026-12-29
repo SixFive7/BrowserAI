@@ -21,6 +21,15 @@ internal sealed partial class HouseRuleTests
         (HistoryWord(), "a word that tells history or who decided"),
     ];
 
+    /// <summary>
+    /// The signs for one file. A user has one version and need not know since when something is so. The
+    /// page about updates is the one that speaks of two.
+    /// </summary>
+    private static (Regex Sign, string Says)[] LooksBackIn(string name) =>
+        name.StartsWith("docs/", StringComparison.Ordinal) && name is not "docs/guide/updates.md"
+            ? [.. LooksBack, (SinceAVersion(), "since which version it is so")]
+            : LooksBack;
+
     [Test]
     public async Task NoCommentOrDocumentTellsItsHistory()
     {
@@ -57,6 +66,7 @@ internal sealed partial class HouseRuleTests
     [Arguments("a.ps1", "# Added 2026-10-03.")]
     [Arguments("a.csproj", "<!-- Added 2026-10-03. -->")]
     [Arguments("a.json", "{ \"note\": \"looked at on 2026-10-03\" }")]
+    [Arguments("docs/guide/a.md", "Since version 2.1.0 BrowserAI reminds it.")]
     public async Task ATextThatLooksBackIsFound(string name, string text) =>
         await Assert.That(HistoryIn(name, text).Count).IsEqualTo(1);
 
@@ -69,6 +79,8 @@ internal sealed partial class HouseRuleTests
     [Arguments("a.cs", "var day = \"2026-10-03\";")]
     [Arguments("a.cs", "/// <summary>A day is written as <c>2026-10-03</c>.</summary>")]
     [Arguments("a.json", "{ \"date\": \"2026-10-03\" }")]
+    [Arguments("docs/guide/updates.md", "Since version 2.1.0 there is a switch.")]
+    [Arguments("internals/a.md", "Codex does so since version 0.160.")]
     public async Task AVersionAnExampleAndADateThatAProgramReadsPass(string name, string text) =>
         await Assert.That(string.Join(Environment.NewLine, HistoryIn(name, text))).IsEmpty();
 
@@ -121,7 +133,7 @@ internal sealed partial class HouseRuleTests
 
         return
         [
-            .. from sign in LooksBack
+            .. from sign in LooksBackIn(name)
                from Match hit in sign.Sign.Matches(body)
                select string.Create(CultureInfo.InvariantCulture, $"{name}: {sign.Says}, '{hit.Value}' -- {Excerpt(body, hit.Index)}"),
         ];
@@ -139,6 +151,9 @@ internal sealed partial class HouseRuleTests
 
     [GeneratedRegex(@"(?i:\b(?:previously|corrected|the maintainer)\b)")]
     private static partial Regex HistoryWord();
+
+    [GeneratedRegex(@"(?i:\b(?:since|as of) version \d)")]
+    private static partial Regex SinceAVersion();
 
     /// <summary>The line of a fact that says what it was checked with. An online service has no version, so its line has the month.</summary>
     [GeneratedRegex(@"^- \*\*Holds for:\*\*.*$", RegexOptions.Multiline)]

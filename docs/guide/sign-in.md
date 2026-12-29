@@ -31,7 +31,7 @@ sequenceDiagram
 3. **Tell the agent to go on.** It opens the same session again with `headed: false`. The window closes, the browser comes back hidden, and the login and the open tabs come with it. Leave the closing to the agent: when you close the window yourself, Chromium loses the logins that were meant to last until the browser closes, and Firefox brings back only the first tab.
 4. **Have the login deleted when the work is done**: *Destroy the session.* That deletes the session's folder, with the login and everything else in it.
 
-If the agent goes on in the window after you signed in, say: *Go on without the window.* Since version 2.1.0 BrowserAI reminds it too: while a window is visible, nearly every answer about that session ends with a line that says how to go on without it.
+If the agent goes on in the window after you signed in, say: *Go on without the window.* BrowserAI reminds it too: while a window is visible, nearly every answer about that session ends with a line that says how to go on without it.
 
 ## How long the login stays
 

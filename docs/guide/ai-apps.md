@@ -112,7 +112,7 @@ A set-up that fails never stops the install. Each change and each failure is wri
 
 ## Project files that name BrowserAI
 
-BrowserAI writes no file in your projects. Its page could do that up to version 2.0.0: it wrote a `.mcp.json` for Claude Code or a `.codex\config.toml` for Codex.
+BrowserAI writes no file in your projects. Version 2.0.0 and older could do that from their page: it wrote a `.mcp.json` for Claude Code or a `.codex\config.toml` for Codex.
 
 **Such a file keeps working.** It names `BrowserAI.exe` with `--mcp` and no folder, and the app finds that name on the PATH. An app that was already running when you installed BrowserAI finds it after a restart. Codex reads a project's own file only in a project you have trusted.
 
