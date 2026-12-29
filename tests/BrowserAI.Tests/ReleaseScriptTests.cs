@@ -830,7 +830,8 @@ internal sealed class ReleaseScriptTests
 
         var cleared = script.IndexOf("-Filter 'native' -Recurse -Directory", StringComparison.Ordinal);
         var published = script.IndexOf("& dotnet publish @publishArgs", StringComparison.Ordinal);
-        var checked_ = script.IndexOf("Test-IlcFullPass.ps1", StringComparison.Ordinal);
+        // The call and not the name, which the script's own description says first.
+        var checked_ = script.IndexOf("'Test-IlcFullPass.ps1') -Log", StringComparison.Ordinal);
         var scanned = script.IndexOf("$ilcComplaints = $ilc", StringComparison.Ordinal);
 
         await Assert.That(cleared).IsGreaterThan(-1);

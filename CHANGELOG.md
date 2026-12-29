@@ -37,8 +37,9 @@ puts each headline on the release page, with a link to its details.
 
 ### Fixed
 
-- 🐛 **On BrowserAI's page, a link in the notes of an older release opens the file as it was in that release.**
-  A file that was renamed since opened in its newest form, which may say something else.
+- 🐛 **A link in the notes of an older release opens the file as it was in that release.**
+  This is on BrowserAI's own page. A file that was renamed since opened in its newest form, which may
+  say something else.
 
 ## [2.1.0] - 2026-12-29
 
