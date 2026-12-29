@@ -100,7 +100,6 @@ internal sealed class ClientLivenessWatcher : IDisposable
         }
 
         var handle = OpenProcess(Synchronize | ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
-        var watched = false;
 
         try
         {
@@ -159,17 +158,14 @@ internal sealed class ClientLivenessWatcher : IDisposable
                 logger);
 
             ClientLivenessLog.WatchingClient(logger, processId);
-            watched = true;
 
+            // The handle is the watcher's from here on.
+            handle = null;
             return watcher;
         }
         finally
         {
-            // From here on the handle is the watcher's.
-            if (!watched)
-            {
-                handle.Dispose();
-            }
+            handle?.Dispose();
         }
     }
 

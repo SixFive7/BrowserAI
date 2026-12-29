@@ -120,27 +120,39 @@ internal sealed class MachineMutexTests
 
         using (MutexOfAnother.ThatRefusesThisUser(name))
         {
-            await Assert.That(MachineMutex.TryCreate(name, out var none, out var refused)).IsFalse();
-            await Assert.That(none).IsNull();
+            var (made, there, refused) = Asked(name);
+
+            await Assert.That(made || there).IsFalse();
             await Assert.That(refused).IsTypeOf<LockNotOursException>();
         }
 
         using (new EventWaitHandle(initialState: false, EventResetMode.ManualReset, name))
         {
-            await Assert.That(MachineMutex.TryCreate(name, out var none, out var refused)).IsFalse();
-            await Assert.That(none).IsNull();
+            var (made, there, refused) = Asked(name);
+
+            await Assert.That(made || there).IsFalse();
             await Assert.That(refused).IsTypeOf<WaitHandleCannotBeOpenedException>();
         }
 
         await Assert.That(() => MachineMutex.TryCreate(@"Local\BrowserAI-Tests", out _, out _)).Throws<ArgumentException>();
 
         // The control: the name is free now.
-        await Assert.That(MachineMutex.TryCreate(name, out var made, out var nothing)).IsTrue();
+        await Assert.That(Asked(name)).IsEqualTo((true, true, null));
+    }
 
-        using (made)
+    /// <summary>What an attempt answers, whether there is a mutex with the name asked for, and what refused it. It lets go of the mutex.</summary>
+    private static (bool Made, bool There, Exception? Refused) Asked(string name)
+    {
+        MachineMutex? mutex = null;
+
+        try
         {
-            await Assert.That(made!.Name).IsEqualTo(name);
-            await Assert.That(nothing).IsNull();
+            var made = MachineMutex.TryCreate(name, out mutex, out var refused);
+            return (made, mutex?.Name == name, refused);
+        }
+        finally
+        {
+            mutex?.Dispose();
         }
     }
 }

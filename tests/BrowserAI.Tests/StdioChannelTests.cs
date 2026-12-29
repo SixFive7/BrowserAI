@@ -27,7 +27,7 @@ internal sealed class StdioChannelTests
     [Test]
     public async Task AFrameIsWrittenAsUtf8WithLfAndNoBom()
     {
-        var recorder = new RecordingStream();
+        await using var recorder = new RecordingStream();
         await using var output = StdioChannel.PumpWrites(recorder);
 
         await RelayLines.WriteAsync(output, Encoding.UTF8.GetBytes("é`<>\n"), CancellationToken.None);
@@ -52,7 +52,7 @@ internal sealed class StdioChannelTests
     [Test]
     public async Task EveryFlushIsWrittenByTheOutputsOneThreadInTheOrderTheFramesWereWritten()
     {
-        var recorder = new RecordingStream();
+        await using var recorder = new RecordingStream();
 
         await using (var output = StdioChannel.PumpWrites(recorder))
         {

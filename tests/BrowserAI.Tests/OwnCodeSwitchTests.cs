@@ -143,28 +143,28 @@ internal sealed class OwnCodeSwitchTests
 
         FileStream? holder = null;
 
-        switch (how)
-        {
-            case "damaged":
-                await File.WriteAllTextAsync(file, "onn\0\0");
-                break;
-
-            case "empty":
-                await File.WriteAllTextAsync(file, string.Empty);
-                break;
-
-            case "held":
-                holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous);
-                break;
-
-            default:
-                File.Delete(file);
-                _ = Directory.CreateDirectory(file);
-                break;
-        }
-
         try
         {
+            switch (how)
+            {
+                case "damaged":
+                    await File.WriteAllTextAsync(file, "onn\0\0");
+                    break;
+
+                case "empty":
+                    await File.WriteAllTextAsync(file, string.Empty);
+                    break;
+
+                case "held":
+                    holder = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous);
+                    break;
+
+                default:
+                    File.Delete(file);
+                    _ = Directory.CreateDirectory(file);
+                    break;
+            }
+
             var read = await sessions.OwnCode.ReadAsync();
             var refused = TextOf(await CallAsync(rig, rig.Session!));
 

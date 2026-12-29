@@ -21,8 +21,25 @@ internal sealed class ServedPage : IAsyncDisposable
     /// <summary>The timer of the watch, which runs for as long as the listener is up.</summary>
     public ITimer? HoldsWatch { get; set; }
 
-    public static async Task<ServedPage> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, PageListenerRecall recall) =>
-        new(new PageTabs(recall.Tab), await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
+    public static async Task<ServedPage> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, PageListenerRecall recall)
+    {
+        PageListener? listener = null;
+
+        try
+        {
+            listener = await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false);
+            return new ServedPage(new PageTabs(recall.Tab), listener);
+        }
+        catch
+        {
+            if (listener is not null)
+            {
+                await listener.DisposeAsync().ConfigureAwait(false);
+            }
+
+            throw;
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

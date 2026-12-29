@@ -106,20 +106,22 @@ internal static class LiveInstances
 
         var mutexName = MutexNameFor(installRoot);
 
-        if (!MachineMutex.TryCreate(mutexName, out var gate, out var refused))
-        {
-            // Never fatal: without the lock the worst is a marker file that stays.
-            UpdateLog.CouldNotReclaimLiveMarkers(logger, directory, refused);
+        MachineMutex? gate = null;
 
-            return new LiveMarkerReclaim
+        try
+        {
+            if (!MachineMutex.TryCreate(mutexName, out gate, out var refused))
             {
-                Outcome = LiveMarkerReclaimOutcome.NoLock,
-                Why = $"the gate '{mutexName}' could not be created ({refused.Message}).",
-            };
-        }
+                // Never fatal: without the lock the worst is a marker file that stays.
+                UpdateLog.CouldNotReclaimLiveMarkers(logger, directory, refused);
 
-        using (gate)
-        {
+                return new LiveMarkerReclaim
+                {
+                    Outcome = LiveMarkerReclaimOutcome.NoLock,
+                    Why = $"the gate '{mutexName}' could not be created ({refused.Message}).",
+                };
+            }
+
             var hold = await gate.HoldAsync(LockScopes.NeverWaits).ConfigureAwait(false);
             var acquisition = hold.Acquisition;
 
@@ -174,6 +176,10 @@ internal static class LiveInstances
             {
                 await hold.DisposeAsync().ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            gate?.Dispose();
         }
     }
 

@@ -209,20 +209,9 @@ internal static partial class BrowserProcesses
             {
                 enumerated++;
 
-                if (Open(processId, ToEnd) is not { } process)
-                {
-                    continue;
-                }
-
-                opened++;
-
-                if (wanted.Contains(process.ImagePath))
+                if (OpenWhere(processId, ToEnd, IsWanted) is { } process)
                 {
                     candidates.Add(process);
-                }
-                else
-                {
-                    process.Dispose();
                 }
             }
         }
@@ -237,6 +226,12 @@ internal static partial class BrowserProcesses
         }
 
         return new StrayScan(candidates, enumerated, opened, spellings);
+
+        bool IsWanted(HeldProcess process)
+        {
+            opened++;
+            return wanted.Contains(process.ImagePath);
+        }
     }
 
     /// <summary>The file name of Velopack's updater, directly under the install root.</summary>
@@ -288,18 +283,9 @@ internal static partial class BrowserProcesses
 
         foreach (var processId in job.ProcessIds())
         {
-            if (Open(processId, ToWaitOn) is not { } process)
+            if (OpenWhere(processId, ToWaitOn, process => job.Holds(process.SafeWaitHandle)) is { } member)
             {
-                continue;
-            }
-
-            if (job.Holds(process.SafeWaitHandle))
-            {
-                held.Add(process);
-            }
-            else
-            {
-                process.Dispose();
+                held.Add(member);
             }
         }
 
@@ -361,18 +347,8 @@ internal static partial class BrowserProcesses
     /// Holds one process by its pid and creation time, or <see langword="null"/> when it has gone and
     /// the pid is somebody else's.
     /// </summary>
-    public static HeldProcess? Hold(int processId, long createdFileTime)
-    {
-        var process = Open(processId, ToWaitOn);
-
-        if (process?.CreatedFileTime == createdFileTime)
-        {
-            return process;
-        }
-
-        process?.Dispose();
-        return null;
-    }
+    public static HeldProcess? Hold(int processId, long createdFileTime) =>
+        OpenWhere(processId, ToWaitOn, process => process.CreatedFileTime == createdFileTime);
 
     /// <summary>Whether a process is in a job and runs exactly one program.</summary>
     /// <param name="job">The job.</param>
@@ -451,18 +427,9 @@ internal static partial class BrowserProcesses
 
         foreach (var processId in ProcessIds())
         {
-            if (Open(processId, rights) is not { } process)
+            if (OpenWhere(processId, rights, process => wanted.Contains(process.ImagePath)) is { } running)
             {
-                continue;
-            }
-
-            if (wanted.Contains(process.ImagePath))
-            {
-                yield return process;
-            }
-            else
-            {
-                process.Dispose();
+                yield return running;
             }
         }
     }
@@ -482,6 +449,31 @@ internal static partial class BrowserProcesses
         }
 
         return new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle);
+    }
+
+    /// <summary>
+    /// Opens a process and hands it on only when <paramref name="wanted"/> says yes. Any other is let go at
+    /// once, also when the question fails.
+    /// </summary>
+    private static HeldProcess? OpenWhere(int processId, uint rights, Func<HeldProcess, bool> wanted)
+    {
+        var process = Open(processId, rights);
+
+        try
+        {
+            if (process is null || !wanted(process))
+            {
+                return null;
+            }
+
+            var kept = process;
+            process = null;
+            return kept;
+        }
+        finally
+        {
+            process?.Dispose();
+        }
     }
 
     /// <summary>Every pid on the machine.</summary>

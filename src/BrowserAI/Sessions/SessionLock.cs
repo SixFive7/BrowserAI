@@ -165,24 +165,23 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <returns>What <paramref name="take"/> answered, or why it was never asked.</returns>
     private static async Task<SessionLockResult> InsideTheGateAsync(SessionPath location, ILogger logger, Func<MachineMutex, bool, Task<SessionLockResult>> take)
     {
-        if (!MachineMutex.TryCreate(location.MutexName, out var gate, out var refused))
-        {
-            // No fallback to a "Local\" mutex: that one succeeds and protects nothing between two logon sessions, so
-            // two BrowserAIs could open one browser profile and never notice.
-            SessionLog.NoMachineWideLock(logger, location.MutexName, refused);
-
-            return new SessionLockResult(
-                SessionLockOutcome.Refused,
-                refused is LockNotOursException
-                    ? SessionErrors.LockNotOurs(location.FullPath, location.MutexName, refused.Message)
-                    : SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, refused.Message));
-        }
-
-        // A lock that was taken owns the gate from then on, and disposes it.
-        var ownedByTheLock = false;
+        MachineMutex? gate = null;
 
         try
         {
+            if (!MachineMutex.TryCreate(location.MutexName, out gate, out var refused))
+            {
+                // No fallback to a "Local\" mutex: that one succeeds and protects nothing between two logon sessions, so
+                // two BrowserAIs could open one browser profile and never notice.
+                SessionLog.NoMachineWideLock(logger, location.MutexName, refused);
+
+                return new SessionLockResult(
+                    SessionLockOutcome.Refused,
+                    refused is LockNotOursException
+                        ? SessionErrors.LockNotOurs(location.FullPath, location.MutexName, refused.Message)
+                        : SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, refused.Message));
+            }
+
             var held = await gate.HoldAsync(LockScopes.PerDirectoryGate).ConfigureAwait(false);
 
             try
@@ -205,7 +204,11 @@ internal sealed class SessionLock : IAsyncDisposable
 
                 var result = await take(gate, held.Acquisition is MutexAcquisition.AcquiredAbandoned).ConfigureAwait(false);
 
-                ownedByTheLock = result.Taken;
+                if (result.Taken)
+                {
+                    // The lock owns the gate from here on, and disposes it.
+                    gate = null;
+                }
 
                 return result;
             }
@@ -217,10 +220,7 @@ internal sealed class SessionLock : IAsyncDisposable
         }
         finally
         {
-            if (!ownedByTheLock)
-            {
-                gate.Dispose();
-            }
+            gate?.Dispose();
         }
     }
 

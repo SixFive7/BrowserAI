@@ -68,10 +68,15 @@ internal sealed class PersonStartTests
         using var scratch = await StartScratch.CreateAsync("person-start-refused");
 
         var verbs = new FakeBackgroundVerbs { Address = null };
-        var background = runs ? await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) : null;
+        BackgroundServerRig? background = null;
 
         try
         {
+            if (runs)
+            {
+                background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs);
+            }
+
             var told = new ConcurrentQueue<string>();
             var tasks = new ScriptedLogonTasks { Started = async (_, _) => background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) };
 
