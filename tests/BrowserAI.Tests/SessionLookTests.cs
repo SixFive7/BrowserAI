@@ -11,37 +11,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A session's record shows every look into it: who called <c>browserai_catch_up</c>, when,
-/// why, what the call read, and who had the session open at that moment.
+/// A session's record shows every look into it: who called <c>browserai_catch_up</c>, when, why, what the
+/// call read, and who had the session open at that moment.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>239.2 a, decided 2026-12-28 by the maintainer</b>, in his words verbatim: <i>"239 I would
-/// like to retain the reason so we have a full record of what agent tried to read what when
-/// why. But how do we do this if the session is open by another agent and we cannot write from
-/// 2 writers at the same time?"</i>, <i>"should the running session not also know. Maybe enter
-/// it in the record as another session whilst it was running to make clear it was not the main
-/// session running changing its purpose?"</i>, and <i>"239.2*"</i>.
-/// </para>
-/// <para>
-/// <b>Every arm that reads the words was watched red against the tree before the change</b>,
-/// in which a look at a session this BrowserAI does not hold left no row, and a look at one it
-/// holds left a row that named nobody.
-/// </para>
-/// </remarks>
 internal sealed class SessionLookTests
 {
     /// <summary>
-    /// Two first looks at one record of BrowserAI 2.0.0: both find no place for who looked, one
-    /// makes it, and the other, which waited for it, writes its row into that place.
+    /// Two first looks at a record of BrowserAI 2.0.0 both find no column for who looked. One makes it, and the
+    /// other, which waited for the first, has to ask again before it makes one too.
     /// </summary>
     /// <remarks>
-    /// The first look's writer is held here between its two statements, because
-    /// <see cref="LooksAtTheSameMomentEachLeaveTheirOwnRow"/>, which runs the race as a race,
-    /// met it in one of two runs with the second question taken out. The half second lets the
-    /// other one reach its wait; an arm that waited too short a time would pass, never fail.
+    /// The first writer is held between its two statements. The delay lets the second reach its wait; one that is
+    /// too short makes this test pass and never fail.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookThatWaitedForAnotherOneToMakeThePlaceUsesIt()
     {
@@ -73,11 +55,6 @@ internal sealed class SessionLookTests
         await Assert.That(log[0].Look).IsEqualTo("{\"by\":\"Codex\"}");
     }
 
-    /// <summary>
-    /// A session removed while somebody read it stays removed: the row of the look makes no
-    /// new record in its place.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARowForARecordThatIsGoneMakesNoNewOne()
     {
@@ -89,17 +66,16 @@ internal sealed class SessionLookTests
         await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEmpty();
     }
 
-    /// <summary>The probe that holds a session from a process of its own.</summary>
     private static string ProbePath { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
-    /// <summary>The folder the chat that opens a session runs in.</summary>
+    /// <summary>The folder of the chat that opens a session.</summary>
     private const string OpenersFolder = @"C:\Source\BrowserAI";
 
-    /// <summary>The folder the chat that only looks runs in.</summary>
+    /// <summary>The folder of the chat that only looks.</summary>
     private const string LookersFolder = @"C:\Source\OutlookAI";
 
     /// <summary>
-    /// The <c>log</c> table as BrowserAI 2.0.0 creates it, copied from
+    /// The <c>log</c> table as BrowserAI 2.0.0 creates it, from
     /// <c>git show v2.0.0:src/BrowserAI/Storage/SessionStore.cs</c>.
     /// </summary>
     private const string LogTableOfVersion2 =
@@ -115,11 +91,6 @@ internal sealed class SessionLookTests
         );
         """;
 
-    /// <summary>
-    /// While a session is open, its record says of each look whether it was the chat that had
-    /// it open, another one, or one that looked while no chat was using it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryLookAtAnOpenSessionSaysWhoLookedAndWhoHadItOpen()
     {
@@ -130,8 +101,8 @@ internal sealed class SessionLookTests
         var looker = await rig.ConnectAsync(KnownClients.Codex, folder: LookersFolder);
         var directory = await OpenAsync(opener, sessions, "looked-at-while-open");
 
-        // Rows 1 and 2: the init and a call that brings the browser up, so the session is kept
-        // when its chat goes.
+        // Rows 1 and 2: the init, and a call that brings the browser up, so that the session is kept when
+        // its chat goes.
         await NavigateAsync(opener, directory);
 
         _ = await LookAsync(opener, directory, "the opener reading its own session back");
@@ -148,18 +119,12 @@ internal sealed class SessionLookTests
         await Assert.That(RowOf(text, 5)).IsEqualTo(
             "LOOKED AT by Codex in OutlookAI while it was open with no chat using it (page 1, entries 1 to 4) | why: reading a session whose chat has gone");
 
-        // The page says once what those lines are, and the answer never lists its own look.
+        // The page explains those lines once, and an answer never lists its own look.
         await Assert.That(text.Split("LOOKED AT marks").Length - 1).IsEqualTo(1);
         await Assert.That(text).DoesNotContain("the suite reading the looks back");
         await Assert.That(text).Contains("page 1 of 1, entries 1-5 of 5");
     }
 
-    /// <summary>
-    /// A look at a session nobody has open is a row in its record too, and counts as no use of
-    /// it: when it was last used, its last close, its purpose, its holder and the version that
-    /// served it stay as they were, and the directory is left at its two files.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookAtAClosedSessionIsInItsRecordAndCountsAsNoUseOfIt()
     {
@@ -175,7 +140,7 @@ internal sealed class SessionLookTests
 
         var first = await LookAsync(looker, directory, "finding out what was left open here");
 
-        // Before anything reads the record again: a read builds the log's index beside it.
+        // Listed before the record is read again, because a read makes the log's index file beside it.
         var files = Directory.EnumerateFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
 
         var after = (await SessionLock.ReadRecordAsync(path))!;
@@ -197,11 +162,7 @@ internal sealed class SessionLookTests
         await Assert.That(string.Join(", ", files)).IsEqualTo($"{SessionLayout.DataFileName}, {SessionLayout.LockFileName}");
     }
 
-    /// <summary>
-    /// A session its own chat closed is looked at as a closed one, although this BrowserAI
-    /// still holds its directory for that chat.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>This BrowserAI still holds the directory for the chat that closed the session.</summary>
     [Test]
     public async Task ASessionItsOwnChatClosedIsLookedAtAsAClosedOne()
     {
@@ -230,16 +191,9 @@ internal sealed class SessionLookTests
     }
 
     /// <summary>
-    /// A look at a session another BrowserAI process has open is written into the record that
-    /// process is writing, and what the holder writes next lands on rows of its own.
+    /// SQLite numbers rows for each connection, so a row that a second writer adds must not become the one that
+    /// the holder's answer settles.
     /// </summary>
-    /// <remarks>
-    /// <b>The holder is a process of its own</b> for the state the row names, and a second
-    /// BrowserAI in this process for the holder's next call: a store's row id is SQLite's per
-    /// connection, so a row another writer adds in between must not become the one the
-    /// holder's answer settles.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookAtASessionAnotherBrowserAiHasOpenIsWrittenBesideWhatItsHolderWrites()
     {
@@ -266,7 +220,7 @@ internal sealed class SessionLookTests
         await Assert.That(RowOf(text, 1)).IsEqualTo(
             "LOOKED AT by Codex in OutlookAI while another copy of BrowserAI had it open (page 1, no entries) | why: looking at a session another copy has open");
 
-        // The holder's own next call, with a row of somebody else's behind its last one.
+        // The holder's next call, with somebody else's row behind its last one.
         await using var otherSessions = await NewSessionsAsync();
         await using var other = await SessionHostRig.StartAsync(otherSessions);
 
@@ -283,12 +237,6 @@ internal sealed class SessionLookTests
         await Assert.That(log[1].Why).IsEqualTo("a row between two of the holder's");
     }
 
-    /// <summary>
-    /// A look whose row cannot be written is answered all the same, and the process log keeps
-    /// the reason and the why: a record this account may only read, one another program has
-    /// locked, and one of a later shape.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookThatCannotBeRecordedIsAnsweredAndTheLogSaysWhy()
     {
@@ -297,7 +245,6 @@ internal sealed class SessionLookTests
 
         var looker = await rig.ConnectAsync(KnownClients.Codex, folder: LookersFolder);
 
-        // Read-only.
         var readOnly = await ClosedSessionAsync(rig, sessions, "read-only-record");
         var readOnlyData = SessionPath.For(readOnly).DataFile;
         var rows = (await RecordedSession.LogOfAsync(readOnly)).Count;
@@ -319,7 +266,7 @@ internal sealed class SessionLookTests
 
         await AssertLoggedAsync(rig, "looking at a record that may only be read", readOnly);
 
-        // Locked, for longer than a look waits.
+        // Locked for longer than a look waits.
         var locked = await ClosedSessionAsync(rig, sessions, "locked-record");
 
         using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(locked).DataFile))
@@ -336,7 +283,7 @@ internal sealed class SessionLookTests
 
         await AssertLoggedAsync(rig, "looking at a record another program has locked", locked);
 
-        // Written by a later BrowserAI: refused, as it always was, and the why is kept.
+        // Written by a later BrowserAI: refused, and the why is kept.
         var later = await ClosedSessionAsync(rig, sessions, "record-of-a-later-shape");
 
         using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(later).DataFile))
@@ -352,17 +299,10 @@ internal sealed class SessionLookTests
     }
 
     /// <summary>
-    /// A record made by BrowserAI 2.0.0 is read and gets its rows, a look 2.0.0 recorded says
-    /// that nobody wrote down who looked, and every statement 2.0.0 makes still works on the
-    /// record afterwards.
+    /// BrowserAI 2.0.0 names every column it reads and writes, and refuses a <c>user_version</c> other than 1. So
+    /// a new column does not disturb it, and a new version would lock it out. Its statements are copied from
+    /// <c>git show v2.0.0:src/BrowserAI/Storage/SessionStore.cs</c>.
     /// </summary>
-    /// <remarks>
-    /// <b>2.0.0's statements are copied from its tag</b>, <c>git show
-    /// v2.0.0:src/BrowserAI/Storage/SessionStore.cs</c>: it names every column it reads and
-    /// writes, and refuses a <c>user_version</c> other than 1, so a column more is nothing to
-    /// it and a version more would lock it out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordOfVersion2GetsTheRowsAndVersion2CanStillUseIt()
     {
@@ -421,11 +361,7 @@ internal sealed class SessionLookTests
         }
     }
 
-    /// <summary>
-    /// Looks at one closed session at the same moment, from two BrowserAIs, each leave their
-    /// own row, also where the record still has the shape 2.0.0 made.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The record starts in the shape that 2.0.0 made, so the looks also race to add the column.</summary>
     [Test]
     public async Task LooksAtTheSameMomentEachLeaveTheirOwnRow()
     {
@@ -451,8 +387,8 @@ internal sealed class SessionLookTests
             await other.ConnectAsync(KnownClients.ClaudeCode, folder: OpenersFolder),
         ];
 
-        // Four chats at once, each with one look after another: a connection of the rig
-        // carries one call at a time.
+        // Four chats at once, each with one look after another: a connection of the rig carries one call
+        // at a time.
         var whys = Enumerable.Range(1, 16).Select(number => $"look number {number} of sixteen").ToArray();
         var refusals = await Task.WhenAll(lookers.Select(async (looker, chat) =>
         {
@@ -482,11 +418,6 @@ internal sealed class SessionLookTests
         await Assert.That(check.Query("PRAGMA integrity_check;").Single()).IsEqualTo("ok");
     }
 
-    /// <summary>
-    /// A refused look is a row as well, once its session was found: which page was asked for,
-    /// and what the caller was told.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedLookIsARowWithThePageItAskedFor()
     {
@@ -513,11 +444,6 @@ internal sealed class SessionLookTests
         await Assert.That(text).Contains("      it failed with: 'page' = 7 is outside this session's log");
     }
 
-    /// <summary>
-    /// A chat whose app gave no name is said to have none, and a name cannot write a line of
-    /// its own into the record.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AChatThatGaveNoNameIsSaidToHaveNoneAndANameStaysOnItsLine()
     {
@@ -541,10 +467,8 @@ internal sealed class SessionLookTests
     }
 
     /// <summary>
-    /// A session is opened beside looks at it and is never refused for one, nor a look for the
-    /// opening: the row takes neither the session's lock nor the queue for it.
+    /// The row of a look takes neither the session's lock nor its place in the queue for it.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionIsOpenedBesideLooksAndNeitherRefusesTheOther()
     {
@@ -590,7 +514,6 @@ internal sealed class SessionLookTests
         await Assert.That(looked).IsEqualTo(Rounds * lookers.Length).Because(string.Join(Environment.NewLine, rig.Logs.Records.Where(record => record.Message.Contains("could not be written", StringComparison.Ordinal)).Select(record => record.Message)));
     }
 
-    /// <summary>One call of <c>browserai_catch_up</c>.</summary>
     private static Task<JsonObject> LookAsync(HostConnection connection, string directory, string why) =>
         connection.CallAsync(SessionToolSurface.CatchUp, new JsonObject
         {
@@ -598,17 +521,15 @@ internal sealed class SessionLookTests
             ["why"] = why,
         });
 
-    /// <summary>One call of <c>browserai_list</c>.</summary>
     private static Task<JsonObject> ListAsync(HostConnection connection, string root) =>
         connection.CallAsync(SessionToolSurface.List, new JsonObject { ["directory"] = root });
 
-    /// <summary>What a listing of one session says about when it was made and last used.</summary>
     private static string LastUsedIn(string listing) =>
         listing.Split('\n').Single(line => line.Contains("last used:", StringComparison.Ordinal)).Trim();
 
     /// <summary>
-    /// One entry of the log as an answer prints it: its first line without the number and the
-    /// time, a bar, and its why.
+    /// One entry of the log as an answer prints it: its first line without the number and the time, a bar, and
+    /// its why.
     /// </summary>
     private static string RowOf(string text, long number)
     {
@@ -636,7 +557,7 @@ internal sealed class SessionLookTests
         await Assert.That(said[0]).Contains("Codex in OutlookAI");
     }
 
-    /// <summary>A row the way BrowserAI 2.0.0 adds one, settled at the same moment.</summary>
+    /// <summary>A row as BrowserAI 2.0.0 adds one.</summary>
     private static void AppendAsVersion2(SqliteDatabase database, string tool, string why)
     {
         using var insert = database.Prepare("INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);");
@@ -653,7 +574,7 @@ internal sealed class SessionLookTests
             },
             opensDefaultSession: false);
 
-    /// <summary>A session one chat made and left with no browser open, so BrowserAI let it go.</summary>
+    /// <summary>A session that one chat made and left with no browser open, so BrowserAI let it go.</summary>
     private static async Task<string> ClosedSessionAsync(SessionHostRig rig, RigSessionEnvironment sessions, string name)
     {
         var opener = await rig.ConnectAsync(KnownClients.ClaudeCode, folder: OpenersFolder);

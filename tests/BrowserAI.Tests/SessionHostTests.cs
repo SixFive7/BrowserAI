@@ -12,26 +12,9 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The session host: one set of sessions served to several connections, a session
-/// that outlives the connection that opened it, and the rules that let one go.
+/// The session host: one set of sessions served to several connections, sessions that outlive the
+/// connection that opened them, and the rules that let one go. Everything runs in this process.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Q366 b, the maintainer's words of 2026-10-03, verbatim:</b> <i>"Q366 b - lets go
-/// with a fully build option c. If the server crashes and the coordinator loses the
-/// pipe, keep the browser around with the already running activity timeout timer
-/// active. This allows restarting vscode, the claude code plugin or soemthing without
-/// losing the state. And the timer logic for cleaning up inactive sessions already
-/// exsits. Of course if a close or destroy is called explicitly then do clean it
-/// up."</i> And from P7: <i>"it all needs to be done in a super safe way so we don't
-/// permanently leak stuff."</i>
-/// </para>
-/// <para>
-/// <b>Every arm runs in process</b>, over <see cref="SessionHostRig"/>: a connection
-/// ends the way a front that dies ends it, and the session doubles say whether a
-/// browser is up. The real processes are the host-mode arms' business.
-/// </para>
-/// </remarks>
 internal sealed class SessionHostTests
 {
     /// <summary>An idle period the manual clock is advanced past; it never passes by itself.</summary>
@@ -40,11 +23,6 @@ internal sealed class SessionHostTests
     /// <summary>What a resume says to a connection that did not create the session it opens.</summary>
     private const string NotCreatedHere = "NOTE: you are driving a session this connection did not create";
 
-    /// <summary>
-    /// A session outlives the connection that opened it, and the next connection that
-    /// names it drives the same child, with its browser as it was.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionOutlivesTheConnectionThatOpenedItAndTheNextConnectionDrivesItsBrowserAsItWas()
     {
@@ -82,20 +60,9 @@ internal sealed class SessionHostTests
     }
 
     /// <summary>
-    /// A client that re-dials the session host and calls before it lists is refused
-    /// once, and its next call reaches the session it kept.
+    /// Claude Code 2.1.358 re-dials a server that ended and calls a tool before it lists the tools again.
+    /// A relay lists for its client, so only this rig, with no relay in front of the host, meets that here.
     /// </summary>
-    /// <remarks>
-    /// <b>Found by the research of 2026-10-03 into the client at startup.</b> A Claude
-    /// Code that re-dials lists nothing, measured for Q261. ⚠️ <i>Corrected 2026-10-10
-    /// (previously <c>AClientThatRedialsTheHostWithoutListingIsRefusedOnceInWordsTrueOfTheHost</c>,
-    /// which held a sentence of the session host's own, "It reached BrowserAI's session
-    /// host, version ...")</i>: since the one-binary build every connection to the
-    /// background is a relay's, and the relay lists for it, so no product path reached
-    /// that sentence and the texts review had it deleted. A host connection with no relay
-    /// in front of it, which only this rig makes, meets the one sentence there is.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatRedialsTheHostWithoutListingIsRefusedOnceAndItsNextCallGoesThrough()
     {
@@ -135,11 +102,6 @@ internal sealed class SessionHostTests
         await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).Contains("browser_snapshot");
     }
 
-    /// <summary>
-    /// A session another open connection drives is refused, naming that client, and
-    /// nothing reaches its child.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionAnotherOpenConnectionDrivesIsRefusedAndNothingReachesItsChild()
     {
@@ -164,7 +126,7 @@ internal sealed class SessionHostTests
             SessionErrors.SessionDrivenByAnotherClient("browser_snapshot", directory, driving.Proxy.Connection.Conversation()));
         await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).DoesNotContain("browser_snapshot");
 
-        // And the session goes on serving the client that drives it.
+        // The session goes on serving the client that drives it.
         var served = await driving.CallAsync("browser_snapshot", new JsonObject
         {
             ["session"] = directory,
@@ -174,11 +136,6 @@ internal sealed class SessionHostTests
         await Assert.That((bool?)served["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(served));
     }
 
-    /// <summary>
-    /// A session whose client went with no browser up is let go at once: its child
-    /// ends and its directory is free.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionWhoseClientWentWithNoBrowserUpIsLetGoAtOnce()
     {
@@ -196,11 +153,6 @@ internal sealed class SessionHostTests
         await AssertLetGoAsync(rig, directory, child);
     }
 
-    /// <summary>
-    /// A session whose browser the caller closed is let go when its client goes:
-    /// the close was the caller's own, and nothing is left to keep.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionTheCallerClosedIsLetGoWhenItsClientGoes()
     {
@@ -213,7 +165,6 @@ internal sealed class SessionHostTests
 
         await NavigateAsync(client, directory);
 
-        // browserai_close since 2026-10-08, F1 a (previously browser_close).
         var closed = await client.CallAsync(SessionToolSurface.Close, new JsonObject
         {
             ["session"] = directory,
@@ -222,9 +173,8 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
 
-        // ⚠️ Added 2026-12-28 and corrected that day (previously the close alone left the
-        // browsers claimed, and the end of the conversation freed them): a refused reinstall
-        // tells its caller to close, and the close is enough.
+        // The close alone frees the browsers: a refused reinstall tells its caller to close, and that has
+        // to be enough.
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
 
         await client.EndAsync();
@@ -234,11 +184,6 @@ internal sealed class SessionHostTests
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
     }
 
-    /// <summary>
-    /// A headless session whose client went is kept while its idle timer runs, and is
-    /// let go by the idle close and not a tick before.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeadlessSessionWhoseClientWentIsLetGoByItsIdleCloseAndNotBefore()
     {
@@ -256,16 +201,14 @@ internal sealed class SessionHostTests
 
         await client.EndAsync();
 
-        // One tick short of the period since the last call: kept.
+        // One tick short of the period since the last call.
         clock.AdvanceTicks(ShortPeriod.Ticks - ManualClock.OneTick);
 
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
         await Assert.That(child.HasStopped).IsFalse();
 
-        // Past it: the idle close ends the child and the host lets the session go.
-        // Advanced in a loop, because the call's in-flight scope is released after
-        // its answer is on the wire, and an advance that lands before that re-arms
-        // the timer for a whole period, correctly.
+        // In a loop: the call's in-flight scope is released after its answer is on the wire, and an
+        // advance that lands before that starts the timer again for a whole period.
         await WaitUntilAsync(
             () =>
             {
@@ -277,11 +220,6 @@ internal sealed class SessionHostTests
         await AssertLetGoAsync(rig, directory, child);
     }
 
-    /// <summary>
-    /// The host says when each session it holds was last used: the last call that named it,
-    /// and no call that named another.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHostSaysWhenEachSessionWasLastUsed()
     {
@@ -311,23 +249,8 @@ internal sealed class SessionHostTests
     }
 
     /// <summary>
-    /// The host says, of every session it holds, which client drives it and through
-    /// which server, and of a session whose client has gone that it is kept, with the
-    /// time its idle close ends it.
+    /// This is what the sessions page reads. The time is the idle timer's own deadline, on the rig's clock.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>What the sessions page reads to show a kept session for what it is</b>, asked
-    /// for on 2026-10-03 when option c arrived. The time is the idle
-    /// timer's own deadline, read under its lock on the rig's clock.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A headed one has a time too since 2026-10-08</b>, E2 (previously "or none
-    /// for a headed one"): a visible window closes after its own hour, six of this
-    /// rig's periods.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHostSaysWhoDrivesEachSessionAndThatOneWhoseClientWentIsKeptAndUntilWhen()
     {
@@ -343,12 +266,10 @@ internal sealed class SessionHostTests
         await NavigateAsync(client, headless);
         await NavigateAsync(client, headed);
 
-        // Driven: both name the client and the server it relays through. The idle
-        // close is read once the call's own scope has been released.
+        // Waited for below, because the timer starts when the call's own scope is released, after its answer.
         var idleCloseAt = clock.GetUtcNow() + ShortPeriod;
 
-        // ⚠️ And the headed one's, six periods after its last call since 2026-10-08:
-        // a visible window's hour at this rig's scale.
+        // A visible window has a longer period than a hidden one, in this proportion.
         var headedCloseAt = clock.GetUtcNow() + (ShortPeriod * (SessionTimes.VisibleIdleMinutes / SessionTimes.HiddenIdleMinutes));
 
         await WaitUntilAsync(
@@ -368,7 +289,6 @@ internal sealed class SessionHostTests
         await Assert.That(drivenHeaded.DrivenThrough).IsEqualTo(drivenHeadless.DrivenThrough);
         await Assert.That(drivenHeaded.IdleCloseAt).IsEqualTo(headedCloseAt);
 
-        // The client goes: both are kept, nobody drives them, and what ends each is said.
         await client.EndAsync();
 
         await WaitUntilAsync(
@@ -387,11 +307,6 @@ internal sealed class SessionHostTests
         await Assert.That(keptHeaded.IdleCloseAt).IsEqualTo(headedCloseAt);
     }
 
-    /// <summary>
-    /// A headed session whose client went is kept for as long as its window is open,
-    /// and let go at the first look after the person has closed it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeadedSessionWhoseClientWentIsKeptUntilItsWindowClosesThenLetGo()
     {
@@ -409,7 +324,7 @@ internal sealed class SessionHostTests
 
         await client.EndAsync();
 
-        // Many looks with the window open: kept, and no timer closes it (Q326 a).
+        // Many looks with the window open.
         for (var look = 0; look < 10; look++)
         {
             clock.Advance(LiveSession.DetachedWindowLook);
@@ -432,11 +347,6 @@ internal sealed class SessionHostTests
         await AssertLetGoAsync(rig, directory, child);
     }
 
-    /// <summary>
-    /// A resume from the next connection takes a kept session over and says that its
-    /// browser was kept and nothing needed restoring.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeFromTheNextConnectionTakesOverAKeptSessionAndSaysItsBrowserWasKept()
     {
@@ -466,34 +376,19 @@ internal sealed class SessionHostTests
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).Contains(SessionManager.KeptWhileItsClientWasAway);
 
-        // ⚠️ Since 2026-10-04 the no-op leads with the maintainer's words, "the
-        // session is already live" (previously SessionManager.BrowserIsUpSoNothingWasApplied).
         await Assert.That(text).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1).Because("the resume started no child");
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(second.Proxy.Connection);
     }
 
     /// <summary>
-    /// A resume that follows one refused because the session's Firefox profile was held
-    /// open does not tell the connection that created the session that it did not, and a
-    /// connection that did not create it is told.
+    /// A resume tears the closed session down before it opens it again, so who created it must not be lost
+    /// when the second half is refused.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The hazard row of the maintainer's 163, 2026-10-13</b>, seen once in the rig of
-    /// 125 b: a resume refused for a profile a short-lived Firefox held, and five seconds
-    /// later a resume that opened the session and told the connection that had made it
-    /// with <c>browserai_init</c> that it was driving a session this connection did not
-    /// create. The resume tears the closed session down before it opens it again, and the
-    /// session it tore down was the one thing that held who had made it.
-    /// </para>
-    /// <para>
-    /// <b>The profile is held the way Firefox holds it</b>, by a probe in another process
-    /// with <c>parent.lock</c> open for reading and writing and shared with nobody, so the
-    /// refusal is the launch's own preflight and nothing here turns on timing.
-    /// </para>
+    /// A probe holds the profile the way Firefox does, with <c>parent.lock</c> open and shared with nobody,
+    /// so the refusal is the launch's own check and not a matter of timing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeAfterOneRefusedForAHeldProfileStillKnowsWhichConnectionCreatedTheSession()
     {
@@ -505,8 +400,7 @@ internal sealed class SessionHostTests
             child.Tools[FirefoxRestore.RunCodeTool] = tabs.DocumentRead();
         });
 
-        // Seeded complete, so the session's browser counts as installed and a resume starts
-        // it, as a resume of a Firefox session does on a machine that has one.
+        // Marked as installed, so that the resume starts the browser.
         await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
 
         await using var rig = await SessionHostRig.StartAsync(sessions);
@@ -528,7 +422,7 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
 
-        // Closed, so the resume below tears the session down and opens it again.
+        // Closed, so that the resume below tears the session down and opens it again.
         await CloseAsync(creator, directory, "the suite closing the session so a resume opens it again");
 
         using var scratch = await ScratchDirectory.CreateAsync("host-held-profile");
@@ -561,8 +455,7 @@ internal sealed class SessionHostTests
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).DoesNotContain(NotCreatedHere);
 
-        // The control: a connection that did not create the session is told, so what holds
-        // above is about who made it and not a note that is never written.
+        // The control: a connection that did not create the session is told.
         await CloseAsync(creator, directory, "the suite closing the session before its client goes");
         await creator.EndAsync();
         await AssertLetGoAsync(rig, directory, sessions.SessionChildren[^1]);
@@ -575,19 +468,7 @@ internal sealed class SessionHostTests
         await Assert.That(told).Contains(NotCreatedHere);
     }
 
-    /// <summary>
-    /// A resume of a KEPT session that asks for a setting its last run did not have is
-    /// held back once, and one that asks for what it runs with is answered "the session
-    /// is already live".
-    /// </summary>
-    /// <remarks>
-    /// <b>The rule covers a kept session too</b>, because a resume of one goes through
-    /// the same branch once the claim has taken it over. ⚠️ <i>Rewritten 2026-10-08 for
-    /// F2 d (previously <c>AResumeOfAKeptSessionIsRefusedOnAConflictingSettingAndAlreadyLiveWithout</c>,
-    /// which asserted Q324 a's refusal, deleted the same day)</i>: the held-back call
-    /// started no child, and its countdown started again.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A resume of a kept session follows the rules of a resume of a live one.</summary>
     [Test]
     public async Task AResumeOfAKeptSessionIsHeldBackOnAChangedSettingAndAlreadyLiveWithout()
     {
@@ -640,11 +521,6 @@ internal sealed class SessionHostTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1).Because("the resume started no child");
     }
 
-    /// <summary>
-    /// A destroy from a connection that does not drive the session is refused while
-    /// the client that does is still connected, and the session goes on.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyFromAnotherOpenConnectionIsRefusedAndTheSessionGoesOn()
     {
@@ -668,11 +544,6 @@ internal sealed class SessionHostTests
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
     }
 
-    /// <summary>
-    /// A child's progress reaches the connection that drives its session now, after a
-    /// takeover, and not the connection that opened it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AChildsProgressReachesTheConnectionThatDrivesItsSessionNow()
     {
@@ -702,8 +573,7 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answered));
 
-        // The relay is asynchronous, so a notification may land after the result
-        // of the call that provoked it, and a client sees only what it reads.
+        // A notification may land after the result of the call that caused it.
         int progress() => second.Client.FramesReceived
             .Select(System.Text.Encoding.UTF8.GetString)
             .Count(frame => frame.Contains("notifications/progress", StringComparison.Ordinal)
@@ -715,19 +585,9 @@ internal sealed class SessionHostTests
     }
 
     /// <summary>
-    /// A rig's sessions whose children answer every tool these arms call, and nothing
-    /// opened up front.
+    /// Sessions whose children answer every tool these tests call, with none opened up front. The close is
+    /// among them because the shutdown logs a close that fails.
     /// </summary>
-    /// <remarks>
-    /// <b>The fake child answers only tools an arm programmed</b>, and an unanswered
-    /// <c>browser_close</c> is an error the shutdown logs and goes past, so the close
-    /// is programmed too: the arms are about which sessions are kept, and a close that
-    /// fails would be a second thing for a reader of the log to account for.
-    /// </remarks>
-    /// <param name="also">Programs anything an arm needs beyond the three tools.</param>
-    /// <param name="browserIdlePeriod">The idle period, when an arm drives it.</param>
-    /// <param name="clock">The clock, when an arm drives it.</param>
-    /// <returns>The environment, which the arm disposes.</returns>
     private static async Task<RigSessionEnvironment> NewSessionsAsync(
         Action<FakePlaywrightChild>? also = null,
         TimeSpan? browserIdlePeriod = null,
@@ -744,12 +604,6 @@ internal sealed class SessionHostTests
             browserIdlePeriod: browserIdlePeriod,
             clock: clock);
 
-    /// <summary>Opens a session from a connection and returns its directory.</summary>
-    /// <param name="connection">The connection.</param>
-    /// <param name="sessions">The rig, whose scratch root the session goes under.</param>
-    /// <param name="name">The directory's leaf name.</param>
-    /// <param name="headed">Whether the session's browser has a window.</param>
-    /// <returns>The session directory.</returns>
     private static async Task<string> OpenAsync(HostConnection connection, RigSessionEnvironment sessions, string name, bool headed = false)
     {
         var directory = Path.Combine(sessions.Root, name);
@@ -772,11 +626,7 @@ internal sealed class SessionHostTests
         return directory;
     }
 
-    /// <summary>Closes a session's browser from the connection that drives it, and keeps the session.</summary>
-    /// <param name="connection">The connection.</param>
-    /// <param name="directory">The session.</param>
-    /// <param name="why">Why, for the session's record.</param>
-    /// <returns>The close.</returns>
+    /// <summary>Closes a session's browser and keeps the session.</summary>
     private static async Task CloseAsync(HostConnection connection, string directory, string why)
     {
         var closed = await connection.CallAsync(SessionToolSurface.Close, new JsonObject
@@ -791,10 +641,7 @@ internal sealed class SessionHostTests
         }
     }
 
-    /// <summary>A resume that asks for the settings <see cref="OpenAsync"/> and the Firefox arm open with.</summary>
-    /// <param name="directory">The session.</param>
-    /// <param name="why">Why, for the session's record.</param>
-    /// <returns>The arguments.</returns>
+    /// <summary>A resume that asks for the settings a headless session was opened with.</summary>
     private static JsonObject ResumeArguments(string directory, string why) => new()
     {
         ["directory"] = directory,
@@ -806,9 +653,6 @@ internal sealed class SessionHostTests
     };
 
     /// <summary>Navigates a session, which brings its double's browser up.</summary>
-    /// <param name="connection">The connection that drives it.</param>
-    /// <param name="directory">The session.</param>
-    /// <returns>The navigation.</returns>
     private static async Task NavigateAsync(HostConnection connection, string directory)
     {
         var answer = await connection.CallAsync("browser_navigate", new JsonObject
@@ -824,21 +668,12 @@ internal sealed class SessionHostTests
         }
     }
 
-    /// <summary>What the host says of one session it holds.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <param name="directory">The session.</param>
-    /// <returns>The description.</returns>
     private static HeldSession Held(SessionHostRig rig, string directory) =>
         rig.Host.Sessions.Held().Single(session => string.Equals(
             Path.GetFullPath(session.Directory),
             Path.GetFullPath(directory),
             StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Asserts that the host let a session go: not held, its child ended, its directory free.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <param name="directory">The session.</param>
-    /// <param name="child">The session's double.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task AssertLetGoAsync(SessionHostRig rig, string directory, FakePlaywrightChild child)
     {
         await WaitUntilAsync(
@@ -851,18 +686,13 @@ internal sealed class SessionHostTests
             .Because("a session the host let go must leave its directory free");
     }
 
-    /// <summary>Waits for a condition, failing only on a hang.</summary>
-    /// <param name="condition">The condition.</param>
-    /// <param name="whatWentWrong">What a hang means here.</param>
-    /// <returns>The wait.</returns>
     private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
     {
         var waited = Stopwatch.StartNew();
 
         while (!condition())
         {
-            // A hang detector, never a promptness claim: the bound is the suite's
-            // own and nothing here asserts on how long the wait took.
+            // A hang detector. Nothing asserts on how long the wait took.
             if (waited.Elapsed > TestDefaults.InProcessHang)
             {
                 throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds:F1} s.");

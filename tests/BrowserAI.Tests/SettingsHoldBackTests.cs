@@ -14,43 +14,24 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The settings every <c>init</c> and <c>resume</c> states, and the call that changes a
-/// session's settings, or sets a longer idle time, held back once: F2 of 2026-10-08.
+/// The settings that every <c>init</c> and <c>resume</c> has to state, and the call that is held back once
+/// because it changes them or keeps a browser open for longer than usual.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>F2 d, the maintainer's words of 2026-10-08 verbatim:</b> <i>"f2 d - so we need to
-/// store this in the session. Also, explain in the hold text what parameter is different,
-/// what the previous values was and what the newly requested value was. The agent can then
-/// do 1 of 3 things: request the original/lastrun parameter set with an instant ok, request
-/// the same changed parameter set as the last call with an instant ok, or request a new
-/// parameter set with a similar single refuse message again."</i> <b>F1 a</b>: on a live
-/// session the same call sent again closes the browser and opens it with the new settings
-/// itself. <b>F5 a</b>: every answer that opens a visible window ends with one line saying
-/// it can go again at no loss.
-/// </para>
-/// <para>
-/// <b>Planted red on 2026-10-08</b> against the batch's own code with each behaviour taken
-/// out in turn; the plants are named on each arm.
-/// </para>
+/// A held-back call names each setting that differs, with both values. The caller can then send the last run's
+/// settings or the same call again, which both go through at once, or another set, which is held back once more.
 /// </remarks>
 internal sealed class SettingsHoldBackTests
 {
-    /// <summary>The nominal hidden default; nothing waits for it.</summary>
+    /// <summary>The idle time of a hidden browser here. The clock is moved by hand, so nothing waits for it.</summary>
     private static readonly TimeSpan ShortPeriod = TimeSpan.FromMilliseconds(800);
 
-    /// <summary>A viewport that is not the default, so a call that leaves it out asks for something else.</summary>
+    /// <summary>A viewport that is not the default, so that a call that leaves it out asks for something else.</summary>
     private const string OtherViewport = "1280x720";
 
     /// <summary>A locale that is not this machine's.</summary>
     private static readonly string OtherLocale = BrowserConfiguration.HostLocale == "de-CH" ? "fr-CH" : "de-CH";
 
-    /// <summary>
-    /// A call that leaves out any of the four settings every call states is refused,
-    /// naming every one it left out, and creates nothing.
-    /// </summary>
-    /// <remarks>Planted red by making the four optional again, at their old defaults.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitOrResumeThatLeavesOutAStatedSettingIsRefusedNamingEveryOneAndCreatesNothing()
     {
@@ -90,12 +71,9 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// At init only a longer idle time is held back, once, with the warning that updates
-    /// wait; the same call then goes through, a different one is held again, and a window,
-    /// a transcript and a capture at init go through at once.
+    /// Updates wait while a browser is open, so an init is held back only when it keeps one open for longer than
+    /// usual.
     /// </summary>
-    /// <remarks>Planted red by taking the init's hold-back out.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitWithALongerIdleTimeIsHeldBackOnceWithTheWarningAndNothingElseAtInitIs()
     {
@@ -118,19 +96,19 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(Directory.Exists(longer)).IsFalse()
             .Because("a held-back init created the directory");
 
-        // A different longer time is a new set, held once again.
+        // Another longer time is another set, and is held back once too.
         var other = await CallAsync(harness, SessionToolSurface.Init, InitArguments(longer, Settings(headed: false, idle: IdleSetting.NeverWord)));
 
         await Assert.That((bool?)other["isError"]).IsTrue();
         await Assert.That(TextOf(other)).Contains("a browser with no window closes after 10 minutes by default, and with \"never\" this one stays open until browserai_close closes it.");
 
-        // The same call as the one held just before goes through.
+        // The same call as the one just held back goes through.
         _ = await CallAsync(harness, SessionToolSurface.Init, InitArguments(longer, Settings(headed: false, idle: IdleSetting.NeverWord)));
 
         await Assert.That(Directory.Exists(longer)).IsTrue()
             .Because("the same call sent again after its hold-back did not go through");
 
-        // A window, a transcript and a capture at their mode's default time go through at once.
+        // A window, a transcript and a capture, with the usual idle time.
         var everything = Path.Combine(rig.Root, "everything-at-init");
         var opened = await CallAsync(harness, SessionToolSurface.Init, InitArguments(everything, Settings(headed: true, transcript: true, captureNetwork: true, idle: 60)));
 
@@ -138,13 +116,6 @@ internal sealed class SettingsHoldBackTests
             .Because("an init was held back for something other than a longer idle time");
     }
 
-    /// <summary>
-    /// A resume whose settings differ from the last run's is held back once, naming each
-    /// difference with both values and marking a left-out one as its default; the same call
-    /// then goes through, and a new set is held once again.
-    /// </summary>
-    /// <remarks>Planted red by comparing nothing, and by holding back every call.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeThatChangesSettingsIsHeldBackOnceNamingEachDifferenceAndTheSameCallGoesThrough()
     {
@@ -173,8 +144,8 @@ internal sealed class SettingsHoldBackTests
             Run(asked),
             ResumeFinds.NotLive));
 
-        // And the sentences themselves, because a text compared only with the method that
-        // writes it cannot tell a true sentence from a false one.
+        // The sentences are written out here too: compared only with the method that makes them, a false one
+        // would pass.
         var text = TextOf(held);
 
         await Assert.That(text).StartsWith("Held back once, and the call is valid: its settings differ from those of the session's last run, and BrowserAI holds a change back so that it is a choice and not an accident.\nWhat differs:\n");
@@ -193,8 +164,8 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)opened["isError"]).IsFalse();
         await Assert.That(TextOf(opened)).Contains("  headed: true -- this run's browser has a visible window\n");
 
-        // A new set is held once again. With a transcript since 2026-12-28, 255, because a
-        // call that only hides the window goes through at once.
+        // Another set is held back again. It asks for a transcript too, because a call that only hides the
+        // window goes through at once.
         var again = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, Settings(headed: false, transcript: true)));
 
         await Assert.That((bool?)again["isError"]).IsTrue();
@@ -203,12 +174,8 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// On a live session whose browser is up, the held call changes nothing and starts the
-    /// countdown again; the same call sent again closes the browser cleanly, records why,
-    /// and opens it with the new settings.
+    /// The browser gets a clean close before the session opens again, or it would lose its logins and tabs.
     /// </summary>
-    /// <remarks>Planted red by tearing the session down without the clean close.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALiveSessionsBrowserIsClosedCleanlyAndOpenedWithTheNewSettingsWhenTheSameCallIsSentAgain()
     {
@@ -232,13 +199,10 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).Contains("The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n");
 
-        // ⚠️ Since 2026-10-10, the texts polish, page #47 (previously it ended "This call
-        // started the session's idle countdown again, as every call that names it does."):
-        // the countdown still starts again, and the already-live answer is the one that
-        // says so.
+        // The countdown did start again. The answer of an already live session says so, and this one does not.
         await Assert.That(TextOf(held)).DoesNotContain("idle countdown again");
 
-        // Nothing changed: the same browser, no close sent, and the countdown moved.
+        // Nothing changed: the same browser, no close sent. Only the countdown moved.
         await Assert.That(before.HasStopped).IsFalse();
         await Assert.That(before.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
         await Assert.That(harness.Proxy.SessionCountdowns().Single().ClosesAt).IsEqualTo(clock.GetUtcNow() + ShortPeriod)
@@ -267,12 +231,6 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(text.TrimEnd('\n')).EndsWith(SettingsHoldBack.HeadedHint);
     }
 
-    /// <summary>
-    /// The last run's settings, written as the hold-back writes them, go through with no
-    /// hold-back: on a live session that is the already-live answer.
-    /// </summary>
-    /// <remarks>Planted red by leaving the optional settings out of the list the hold-back writes.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLastRunsSettingsAsTheHoldBackWritesThemGoThroughAtOnce()
     {
@@ -306,16 +264,9 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// Every call that was held back is remembered and not only the last: another one held back
-    /// after it, and other calls in between, reset nothing. One that went through is used up, so
-    /// a change made, undone and asked for again is held back again.
+    /// Another held-back call and other calls in between make BrowserAI forget nothing. A call that went through
+    /// is used up, so a change that is made, undone and asked for again is held back again.
     /// </summary>
-    /// <remarks>
-    /// <b>Points 6 and 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
-    /// <i>Previously a call held back replaced the one before it</i>, so the first of two was held
-    /// back a second time.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryHeldBackCallIsRememberedUntilItHasGoneThrough()
     {
@@ -336,36 +287,29 @@ internal sealed class SettingsHoldBackTests
 
         _ = await NavigateAsync(harness, directory, "another call in between");
 
-        // One the session already has goes through at once, and forgets neither of the two.
+        // Settings the session already has go through at once, and neither of the two is forgotten.
         await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))["isError"]).IsFalse();
 
         var through = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, recording));
 
         await Assert.That((bool?)through["isError"]).IsFalse().Because(TextOf(through));
 
-        // Back to what it was, which is a change of its own and is said, and then the same again.
+        // Back to what it was, which is a change of its own, and then the same change again.
         await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))).StartsWith(SettingsHoldBack.HeldBackOnce);
         await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, made)))["isError"]).IsFalse();
         await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, recording)))).StartsWith(SettingsHoldBack.HeldBackOnce)
             .Because("a change that went through, was undone and is asked for again is a choice made again");
 
-        // The other one is still the call its caller was told of.
+        // The other one is still remembered.
         var other = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, smaller));
 
         await Assert.That((bool?)other["isError"]).IsFalse().Because(TextOf(other));
     }
 
     /// <summary>
-    /// Two equal calls sent side by side are both held back, because neither was sent by a
-    /// caller that had read the answer to the other; the one after them goes through.
+    /// A repeat counts only when it was sent after its caller could have read the first answer. The session's store
+    /// is locked here, so that neither call is answered before both have arrived.
     /// </summary>
-    /// <remarks>
-    /// <b>Point 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
-    /// <i>Previously the second went through.</i> The arm holds the session's own store, so that
-    /// neither is answered before both have come: what a held-back resume writes of itself waits
-    /// for it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TwoEqualCallsSentSideBySideAreBothHeldBack()
     {
@@ -397,8 +341,8 @@ internal sealed class SettingsHoldBackTests
                 await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "tools/call", ["params"] = change() }.ToJsonString());
             }
 
-            // The connection's messages are taken one by one, so by the answer to this one both
-            // of them have come, and neither was answered.
+            // A connection's messages are taken in order, so when this one is answered both calls have come, and
+            // neither has been answered.
             await relay.SendAsync("""{"jsonrpc":"2.0","id":"barrier","method":"tools/list","params":{}}""");
             await Assert.That((await relay.AnswerToAsync("barrier")).Before).IsEmpty();
 
@@ -415,8 +359,7 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That(through.IsToolError).IsFalse().Because(through.Text);
 
-        // The rule itself: the two above can both be judged before either is answered, and a
-        // call that came before an answer went out is no repeat, whenever it is judged.
+        // The rule itself: a call that came before the answer went out is no repeat, whenever it is judged.
         var held = new HeldBackCalls();
         var call = HeldBackCall.OfAResume(directory.Key, Run(Settings(headed: false, transcript: true)), []);
 
@@ -426,12 +369,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(held.WasTold(call, came: 6)).IsTrue();
     }
 
-    /// <summary>
-    /// The same changed call goes through only on the connection it was held back on:
-    /// another connection meets its own hold-back first.
-    /// </summary>
-    /// <remarks>Planted red by sharing one memory between every connection.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Whoever is on another connection has not read the warning.</summary>
     [Test]
     public async Task TheSameChangedCallGoesThroughOnlyOnTheConnectionThatWasHeldBack()
     {
@@ -449,7 +387,7 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)heldOnFirst["isError"]).IsTrue();
 
-        // The first client goes with the browser up, so the session is kept for the next.
+        // The first client goes with the browser up, so the session is kept for the next one.
         await first.EndAsync();
 
         var second = await host.ConnectAsync("the second client");
@@ -465,12 +403,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(HostConnection.TextOf(through)).Contains("  headed: true -- this run's browser has a visible window\n");
     }
 
-    /// <summary>
-    /// A session nobody holds is compared with the settings its record keeps: one row per
-    /// change, none for a resume that changes nothing.
-    /// </summary>
-    /// <remarks>Planted red by writing no settings statement at the opening.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The record gets one row for each change, and none for a resume that changes nothing.</summary>
     [Test]
     public async Task ASessionNobodyHoldsIsComparedWithTheSettingsItsRecordKeeps()
     {
@@ -505,7 +438,7 @@ internal sealed class SettingsHoldBackTests
 
         _ = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, asked));
 
-        // And a resume that changes nothing writes no row.
+        // A resume that changes nothing writes no row.
         var same = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, asked));
 
         await Assert.That((bool?)same["isError"]).IsFalse();
@@ -517,17 +450,9 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// A resume of a session another BrowserAI process holds is refused for that at once,
-    /// and is not held back for its settings first.
+    /// A hold-back promises that the same call goes through, which is not so while another BrowserAI has the
+    /// session. So the guard is asked before the settings are compared.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10, the texts polish, page #45.</b> A hold-back's last ending says
-    /// the same call sent again opens the session, and for a session another BrowserAI
-    /// process holds that call is refused instead, so the hold-back promised what could
-    /// not happen. The guard is asked before the settings are compared. Planted red against
-    /// the resume as it stood, which held the call back first.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeOfASessionAnotherBrowserAiHoldsIsRefusedAtOnceAndNotHeldBack()
     {
@@ -558,12 +483,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(text).Contains("is in use by").Because(text);
     }
 
-    /// <summary>
-    /// A session whose record keeps no settings, written before they were kept, is treated
-    /// as an init: only a longer idle time is held back.
-    /// </summary>
-    /// <remarks>Planted red by comparing such a session with the defaults.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Such a record is treated as an init, because there is nothing to compare with.</summary>
     [Test]
     public async Task ASessionWhoseRecordKeepsNoSettingsIsHeldBackOnlyForALongerIdleTime()
     {
@@ -589,13 +509,6 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)through["isError"]).IsFalse();
     }
 
-    /// <summary>
-    /// A longer idle time the last run already had goes through with no warning, a
-    /// different longer one is held with it, and so is a switch to no window that keeps a
-    /// window's hour.
-    /// </summary>
-    /// <remarks>Planted red by holding back every call whose idle time is longer than its default.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALongerIdleTimeTheLastRunAlreadyHadGoesThroughWithNoWarning()
     {
@@ -620,7 +533,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).Contains(SettingsHoldBack.UpdatesWait(Run(never)));
 
-        // A visible window's hour, kept for a browser with no window.
+        // A visible window's hour, kept for a browser without a window, is longer than usual there.
         var visible = Path.Combine(rig.Root, "visible-hour");
 
         await OpenAsync(harness, visible, Settings(headed: true, idle: 60));
@@ -633,12 +546,6 @@ internal sealed class SettingsHoldBackTests
             "Updates wait while this browser is open. BrowserAI installs an update on its own only once every session's browser has closed; a browser with no window closes after 10 minutes by default, and this one after 60 minutes in which no call names the session");
     }
 
-    /// <summary>
-    /// Every answer that opens a visible window ends with the line that says it can go again
-    /// at no loss, and no other answer carries it.
-    /// </summary>
-    /// <remarks>Planted red by leaving the line off.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryAnswerThatOpensAVisibleWindowEndsWithTheHintAndNoOtherDoes()
     {
@@ -659,13 +566,6 @@ internal sealed class SettingsHoldBackTests
             .Because("an answer that opened no window carried the line");
     }
 
-    /// <summary>
-    /// The four settings are required in both schemas, the window's description says what it
-    /// costs and that switching keeps everything, and the idle description names both
-    /// defaults and the hold-back.
-    /// </summary>
-    /// <remarks>Planted red by taking the cost and the fact out of the description.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSchemasRequireTheFourAndTheWindowsDescriptionSaysWhatItCostsAndWhatSwitchingKeeps()
     {
@@ -697,8 +597,7 @@ internal sealed class SettingsHoldBackTests
             await Assert.That(idle).Contains("unless the person chooses Install now, which closes it.");
             await Assert.That(idle).Contains("A call that sets a longer time is held back once with a warning, unless it is a resume that repeats its last run's time and mode.");
 
-            // And every description the two tools carry fits what a client hands a
-            // model whole, which the published binary's own arm asserts off the wire.
+            // No description may be longer than what a client hands to a model.
             foreach (var description in new[] { (string)tools[name]["description"]! }
                 .Concat((schema["properties"]?.AsObject() ?? []).Select(property => (string)property.Value!["description"]!)))
             {
@@ -709,17 +608,8 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// Every answer about a session whose window is up ends with the reminder, a refusal and
-    /// an answer of BrowserAI's own included, and no other answer carries it: not the one that
-    /// opens the window, not one before the browser is up, not one of a session without a
-    /// window, and not one after the window is gone.
+    /// The answer that opens the window ends with a longer hint of its own, so the reminder comes only after it.
     /// </summary>
-    /// <remarks>
-    /// The maintainer's 255 of 2026-12-28: <i>"on every answer as long as the window is
-    /// visible"</i>. Planted red by leaving the line off, and by asking only whether the
-    /// session was opened visible.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryAnswerWhileTheWindowIsUpEndsWithTheReminderAndNoOtherDoes()
     {
@@ -744,7 +634,7 @@ internal sealed class SettingsHoldBackTests
         var plain = await NavigateAsync(harness, hidden, "a page in a session without a window");
         var navigated = await NavigateAsync(harness, visible, "a page in the visible window");
 
-        // A block of its own behind the browser's, which are the ones a hidden session gets.
+        // A block of its own, behind the ones that a hidden session gets.
         await Assert.That(navigated["content"]!.AsArray().Count).IsEqualTo(plain["content"]!.AsArray().Count + 1);
         await Assert.That(TextOf(navigated)).IsEqualTo(TextOf(plain) + VisibleWindowReminder.Text);
         await Assert.That(TextOf(plain)).DoesNotContain(VisibleWindowReminder.Text);
@@ -760,7 +650,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(TextOf(ofOurOwn)).EndsWith(VisibleWindowReminder.Text);
         await Assert.That(TextOf(alreadyLive)).EndsWith(VisibleWindowReminder.Text);
 
-        // The session's record keeps what was answered, without the line.
+        // The session's record keeps the answers without the reminder.
         await Assert.That(TextOf(await CallAsync(harness, SessionToolSurface.CatchUp, CatchUpArguments(visible)))[..^VisibleWindowReminder.Text.Length])
             .DoesNotContain(VisibleWindowReminder.Text);
 
@@ -773,11 +663,9 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// The reminder is written behind the last block of <c>content</c>, every byte the child
-    /// wrote stays as it was, and an answer with no content to put it in is left alone.
+    /// The reminder is written into the bytes of the child's answer. Parsing the answer and writing it again would
+    /// change its escapes and spaces.
     /// </summary>
-    /// <remarks>Planted red by writing the parsed answer again, which changes the escapes and the spaces.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheReminderStandsBehindTheContentAndTheChildsBytesStayTheChilds()
     {
@@ -808,14 +696,8 @@ internal sealed class SettingsHoldBackTests
     }
 
     /// <summary>
-    /// A resume that only takes the window away goes through at once, with the browser up and
-    /// after a close, and one that changes anything else beside it is held back as before.
+    /// The reminder on every answer asks for exactly this call, so it must not be held back.
     /// </summary>
-    /// <remarks>
-    /// The other half of 255, 2026-12-28: every answer of a visible session asks for this call.
-    /// Planted red by holding every changed setting back, which was the code until that day.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeThatOnlyHidesTheWindowGoesThroughAtOnce()
     {
@@ -827,7 +709,7 @@ internal sealed class SettingsHoldBackTests
         await OpenAsync(harness, live, Settings(headed: true));
         _ = await NavigateAsync(harness, live, "the call that starts the browser");
 
-        // Something else changes as well, or updates would wait longer than usual: held back.
+        // With another change beside it, or an idle time that makes updates wait longer, it is held back.
         foreach (var more in new[] { Settings(headed: false, transcript: true), Settings(headed: false, viewport: OtherViewport), Settings(headed: false, idle: 240) })
         {
             var held = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(live, more));
@@ -845,7 +727,7 @@ internal sealed class SettingsHoldBackTests
         await Assert.That((bool?)(await ConfigOfAsync(rig.Launches[^1]))["browser"]?["launchOptions"]?["headless"]).IsTrue();
         await Assert.That(TextOf(await NavigateAsync(harness, live, "a page without a window"))).DoesNotContain(VisibleWindowReminder.Text);
 
-        // And after the browser was closed, from what the record says of the last run.
+        // The same after a close, by what the record says of the last run.
         var closed = Path.Combine(rig.Root, "closed-first");
 
         await OpenAsync(harness, closed, Settings(headed: true));
@@ -854,16 +736,11 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(closed, Settings(headed: false))))["isError"]).IsFalse();
 
-        // The other way round is a window on the person's screen, and is still held back.
+        // The other way round puts a window on the person's screen, so it is held back.
         await Assert.That((bool?)(await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(live, Settings(headed: true))))["isError"]).IsTrue();
     }
 
-    /// <summary>
-    /// A run's settings read back from the record as the same settings, never and an unknown
-    /// time zone included, and a value that is not all of them reads back as nothing.
-    /// </summary>
-    /// <remarks>Planted red by reading every value back as nothing.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A value that does not have all the settings reads back as nothing.</summary>
     [Test]
     public async Task AStoredRunReadsBackAsTheSameSettingsAndAnUnreadableOneAsNothing()
     {
@@ -887,13 +764,13 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(SessionRunSettings.Read("[]")).IsNull();
     }
 
-    /// <summary>The settings one arm asks for, as the call writes them.</summary>
+    /// <summary>The settings that a test asks for, as the call writes them.</summary>
     private sealed record AskedSettings(bool Headed, bool Transcript, bool CaptureNetwork, JsonNode Idle, string? Viewport, string? Locale);
 
     private static AskedSettings Settings(bool headed, bool transcript = false, bool captureNetwork = false, JsonNode? idle = null, string? viewport = null, string? locale = null) =>
         new(headed, transcript, captureNetwork, idle ?? (headed ? 60 : 10), viewport, locale);
 
-    /// <summary>What the product makes of an arm's settings, every left-out one at its default.</summary>
+    /// <summary>What the product makes of a test's settings, with every one that was left out at its default.</summary>
     private static SessionRunSettings Run(AskedSettings asked) =>
         new(
             asked.Headed,
@@ -957,7 +834,7 @@ internal sealed class SettingsHoldBackTests
         }
     }
 
-    /// <summary>A session directory whose record was written the way a build before 2026-10-08 wrote it: with no settings.</summary>
+    /// <summary>A session whose record keeps no settings, as older builds wrote it.</summary>
     private static async Task<SessionPath> LegacySessionAsync(RigSessionEnvironment rig, string name)
     {
         var path = SessionPath.For(Path.Combine(rig.Root, name));
@@ -1011,7 +888,7 @@ internal sealed class SettingsHoldBackTests
             browserIdlePeriod: ShortPeriod,
             clock: clock);
 
-    /// <summary>Waits for an event with the clock still, bounded by the suite's hang detector.</summary>
+    /// <summary>Waits for a condition, and fails only on a hang.</summary>
     private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
     {
         var waited = Stopwatch.StartNew();

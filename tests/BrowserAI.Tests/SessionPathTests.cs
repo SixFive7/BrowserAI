@@ -8,15 +8,9 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The one canonicalisation function, tested to agree with itself.
+/// One directory has one identity. The mutex, the lock file and the index all key on it: if two of them
+/// spelled it differently, a lock would report success and guard nothing.
 /// </summary>
-/// <remarks>
-/// The mutex name, the lock file and the session index all key on the same
-/// directory. If any two of them normalise differently the same directory
-/// acquires two identities, and a lock keyed on one of them reports success
-/// while guarding nothing -- which is why this is a done-test of its own and
-/// not a property of the lock.
-/// </remarks>
 internal sealed class SessionPathTests
 {
     [Test]
@@ -24,8 +18,7 @@ internal sealed class SessionPathTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-identity");
 
-        // Mixed case on purpose: the case-folding half of the chain is what
-        // makes `c:\a` and `C:\A` one session and not two.
+        // Mixed case, because the case folding is what makes `c:\a` and `C:\A` one session.
         var directory = Path.Combine(scratch.Path, "Session One");
         _ = Directory.CreateDirectory(directory);
 
@@ -33,13 +26,8 @@ internal sealed class SessionPathTests
         var trailing = SessionPath.For(directory + Path.DirectorySeparatorChar);
         var cased = SessionPath.For(directory.ToUpperInvariant());
 
-        // ⚠️ THE `..` SPELLING MOVED , NOT WENT -- 2026-08-26, previously a
-        // fourth entry here built from `Path.Combine(scratch.Path, "elsewhere",
-        // "..", "Session One")`. This type normalises nothing now: it derives
-        // names from a path `CanonicalPath` has already answered for, so
-        // collapsing a `..` here would be the second spelling of the chain its
-        // own remarks forbid. `CanonicalPathTests` asserts that spelling, beside
-        // every other alias this machine can build.
+        // No spelling with `..` here: SessionPath takes a path that CanonicalPath has already resolved,
+        // and CanonicalPathTests holds that spelling.
         SessionPath[] spellings = [plain, trailing, cased];
 
         foreach (var spelling in spellings)
@@ -49,13 +37,8 @@ internal sealed class SessionPathTests
             await Assert.That(spelling.Key).IsEqualTo(plain.Key);
         }
 
-        // "One file path" is asserted as one file on disk and not as one
-        // string, and that is the stronger claim of the two. FullPath keeps the
-        // caller's casing deliberately -- Windows has supported per-directory
-        // case sensitivity since 1803, so an upper-cased path used for real I/O
-        // would send a caller to a directory that does not exist. What has to be
-        // true is that every spelling lands on the same file, so that is what is
-        // measured.
+        // One file on disk and not one string: FullPath keeps the caller's casing, because Windows can make
+        // a directory case sensitive, and an upper-cased path would then lead to another one.
         await File.WriteAllTextAsync(plain.LockFile, "{}");
 
         foreach (var spelling in spellings)
@@ -70,23 +53,9 @@ internal sealed class SessionPathTests
     [Test]
     public async Task ARelativeSpellingIsRefusedFromAProcessItWouldHaveResolvedIn()
     {
-        // ⚠️ INVERTED 2026-08-26, and the inversion is the point (previously
-        // "ARelativeSpellingCanonicalisesTheSameWay", which asserted that
-        // `.\Session One` from the parent directory produced the same mutex,
-        // index key and identity as the absolute spelling). It did -- and that is
-        // exactly the property that must not exist. A relative path resolves
-        // against THIS process's working directory, which is a different
-        // directory per process and never the one the caller meant, and the tools
-        // have refused one for as long as they have existed. The chain underneath
-        // them resolved it anyway, so the refusal was a property of the door
-        // and not of the path.
-        //
-        // Asserted from a process whose current directory really is the one the
-        // relative spelling would have resolved against, because that is the only
-        // arrangement in which "it was refused" is a claim about the rule and
-        // not about the spelling failing to resolve at all. The test host's own
-        // current directory is fixed and shared by every test running in
-        // parallel.
+        // A relative path resolves against this process's own directory, which is never the one the caller
+        // meant, so it is refused. The probe runs in the directory where the path would have resolved:
+        // anywhere else the refusal could mean only that there is no such directory.
         using var scratch = await ScratchDirectory.CreateAsync("session-identity-relative");
 
         var directory = Path.Combine(scratch.Path, "Session One");
@@ -99,18 +68,14 @@ internal sealed class SessionPathTests
 
         var relative = await ProbeReport.ReadAsync(report, TestDefaults.ProcessHang);
 
-        // Case-insensitive: the child reported its own Environment.CurrentDirectory,
-        // which comes back through GetCurrentDirectoryW, while `scratch.Path` is
-        // composed in this process from a root carrying whatever drive-letter
-        // case the invoking shell handed the test host. See DriveLetterCase.
+        // Case-insensitive: the child reads its directory from Windows, and the drive letter here has the
+        // case that the shell gave the test host.
         await Assert.That((string?)relative["workingDirectory"]).IsEqualTo(scratch.Path, StringComparison.OrdinalIgnoreCase);
         await Assert.That((string?)relative["canonical"]).IsNull();
         await Assert.That((string?)relative["refusal"]).Contains("must be an absolute local path");
 
-        // The positive control, in the same process and the same working
-        // directory: the absolute spelling of the very same directory is
-        // accepted, and its identity is the one this host derives. Without it,
-        // the refusal above is satisfied by a probe that refuses everything.
+        // The control: the absolute spelling of the same directory is accepted, in the same process, with
+        // the identity this host gives it.
         var absolute = Path.Combine(scratch.Path, "absolute.json");
 
         await Assert.That((await ProbeProcess.RunInAsync(scratch.Path, "session-identity", directory, absolute)).ExitCode).IsEqualTo(0);
@@ -131,13 +96,11 @@ internal sealed class SessionPathTests
 
         await Assert.That(path.MutexName).StartsWith(@"Global\BrowserAI-");
 
-        // A backslash after the Global\ prefix is illegal, which is the whole
-        // reason the path is hashed and not used.
+        // Windows allows no backslash after the Global\ prefix, which is why the path is hashed.
         await Assert.That(path.MutexName[@"Global\".Length..]).DoesNotContain(@"\");
         await Assert.That(path.MutexName.Length).IsEqualTo(@"Global\BrowserAI-".Length + 32);
 
-        // The full digest for the index, half of it for the mutex, and the two
-        // derived from one hash and not from two hashings.
+        // One hash: all of it for the index, half of it for the mutex.
         await Assert.That(path.IndexKey.Length).IsEqualTo(64);
         await Assert.That(path.IndexKey).StartsWith(path.MutexName[@"Global\BrowserAI-".Length..]);
     }
@@ -145,22 +108,13 @@ internal sealed class SessionPathTests
     [Test]
     public async Task AVolumeRootIsNotASessionDirectory()
     {
-        // `C:\` trims to `C:`, which is a drive-relative path meaning "the
-        // current directory on C:" -- a different directory that changes under
-        // the caller's feet. Refused, not silently accepted.
-        //
-        // ⚠️ It is refused HERE and not in the canonicaliser, and the split is
-        // what makes `browserai_list` able to use one path chain: a volume root
-        // is a perfectly good subtree to list and never a session directory.
-        // CanonicalPathTests owns the other half.
+        // `C:\` trims to `C:`, which means the current directory on that drive. It is refused here and not
+        // in CanonicalPath, because browserai_list may well be pointed at a volume root.
         var root = Assert.Throws<ArgumentException>(() => _ = SessionPath.For(@"C:\"));
         await Assert.That(root!.Message).Contains("volume root");
 
-        // And the sentence a caller reads carries no C# parameter name. It is
-        // interpolated into `SessionErrors.DirectoryUnusable` verbatim, and
-        // `ArgumentException.Message` appends `(Parameter 'x')` whenever one is
-        // set -- so `canonical`, an identifier that means nothing to a model,
-        // was arriving in the one sentence the model has to act on.
+        // An ArgumentException adds "(Parameter 'x')" to its message when it has a name, and this message
+        // goes to a model as it is.
         await Assert.That(root.Message).DoesNotContain("(Parameter '");
         await Assert.That(root.ParamName).IsNull();
 
@@ -168,54 +122,32 @@ internal sealed class SessionPathTests
     }
 
     /// <summary>
-    /// A directory with no room left for the <c>output\</c> BrowserAI appends is
-    /// not a session directory, and the boundary is exact.
+    /// Windows cannot start a process in a directory longer than MAX_PATH. .NET makes such a tree without
+    /// complaint, so a session there would fail only when its browser starts, with an error that blames the
+    /// install. It is refused here and not in <c>CanonicalPath</c>, because a listing may go that deep.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>It is refused HERE for the same reason the volume root is</b>:
-    /// <c>browserai_list</c> is pointed at whatever a caller likes and creates
-    /// nothing, so a deep tree is a perfectly good subtree to list and never a
-    /// session directory. Putting the predicate in the canonicaliser would refuse
-    /// a listing for a limit that only applies to a directory a browser has to be
-    /// started in.
-    /// </para>
-    /// <para>
-    /// <b>The limit is <c>CreateProcessW</c>'s and not .NET's</b>, which is why
-    /// nothing caught it: .NET creates a tree of any depth happily, and the
-    /// session then failed at child launch with <i>"Could not start
-    /// '...\node.exe' in '...\output'"</i> and a recovery that told the caller to
-    /// re-provision an install that was never broken.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADirectoryWithNoRoomLeftForItsOutputFolderIsNotASessionDirectory()
     {
-        // One character past the budget, composed from the budget and not
-        // from a number written here.
+        // One character more than fits.
         var overlong = @"C:\" + new string('d', SessionPath.LongestSessionDirectory - 2);
 
         await Assert.That(overlong.Length).IsEqualTo(SessionPath.LongestSessionDirectory + 1);
 
         var refused = Assert.Throws<ArgumentException>(() => _ = SessionPath.For(overlong));
 
-        // The sentence names the budget and what the headroom is for, because a
-        // caller told only "too long" cannot tell how much shorter to be.
+        // The message says how long a path may be and what the rest is for.
         await Assert.That(refused!.Message).Contains(SessionPath.LongestSessionDirectory.ToString(CultureInfo.InvariantCulture));
         await Assert.That(refused.Message).Contains(SessionLayout.OutputFolderName);
         await Assert.That(refused.Message).DoesNotContain("(Parameter '");
 
-        // ⚠️ THE BOUNDARY, in the accepting direction, which is what makes this
-        // a budget and not a ban on deep paths. One character shorter is a
-        // session directory, and every derived name comes off it.
+        // One character shorter is accepted.
         var deepest = SessionPath.For(overlong[..^1]);
 
         await Assert.That(deepest.FullPath.Length).IsEqualTo(SessionPath.LongestSessionDirectory);
         await Assert.That(deepest.IndexKey.Length).IsEqualTo(64);
 
-        // And the whole point of the number: the working directory a child is
-        // started in still fits inside MAX_PATH with its terminator.
+        // The folder a child is started in still fits, with its terminator.
         await Assert.That(Path.Combine(deepest.FullPath, SessionLayout.OutputFolderName).Length)
             .IsLessThan(SessionPath.MaxPath);
     }

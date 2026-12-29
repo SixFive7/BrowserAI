@@ -6,20 +6,14 @@ using BrowserAI.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a session's line loses on its way into the shared log: the text the session's own
-/// record does not keep either.
+/// What a session's line loses on its way into the shared log: the text that the session's own record does
+/// not keep either.
 /// </summary>
 /// <remarks>
-/// <b>The maintainer's 256 a.</b> Each sample is spelled as <c>playwright-core</c>
-/// 1.67.0-alpha-2026-12-17 spells it in an error's text, read 2026-12-28.
+/// Each sample is spelled as <c>playwright-core</c> 1.67.0-alpha-2026-12-17 writes it in the text of an error.
 /// </remarks>
 internal sealed class SessionLogTextTests
 {
-    /// <summary>Nothing secret in an upstream error reaches the line, and what says what went wrong does.</summary>
-    /// <param name="text">The text a session's record carries.</param>
-    /// <param name="written">What is written of it.</param>
-    /// <returns>The assertion task.</returns>
-    /// <remarks>Planted red by writing the text as it came.</remarks>
     [Test]
     [Arguments("page.goto: Timeout 30000ms exceeded at https://person:hunter2@shop.example:8443/reset?token=hunter2#hunter2", "page.goto: Timeout 30000ms exceeded at https://shop.example:8443/...")]
     [Arguments("  - navigating to \"https://shop.example/reset?token=hunter2\", waiting until \"load\"", "  - navigating to \"https://shop.example/...\", waiting until \"load\"")]

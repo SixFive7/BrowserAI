@@ -13,57 +13,32 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The stderr classifier, in both directions, against real children.
+/// What a browser server writes to stderr: a line that looks like an error becomes a warning in the log, and
+/// every other line does not.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Both directions, because each is one half of the defect being replaced.</b>
-/// The launcher this product supersedes warned on <i>any</i> stderr while
-/// <c>@playwright/mcp</c> prints a benign <c>Session: &lt;path&gt;</c> line on
-/// every healthy start -- so the loud channel was noise and a reader learned to
-/// ignore it. A benign line that warns and an error-shaped line that is silent
-/// are therefore separate assertions, and a build that satisfies only one of them
-/// has reintroduced half of a fixed bug.
-/// </para>
-/// <para>
-/// <b>The benign line comes from a real launch, never from a fixture.</b> A
-/// fixture asserts that our own idea of what upstream prints classifies the way
-/// we expect, which is a tautology; the point of
-/// <a href="../../internals/kb/re-verification.md">row 33</a> is that upstream
-/// still prints it. That test spends a browser to say so, which is why it is the
-/// only one here that does.
-/// </para>
+/// <c>@playwright/mcp</c> prints a harmless <c>Session: &lt;path&gt;</c> line on a healthy start with
+/// <c>saveSession</c> on. If that were a warning, people would learn to ignore the warnings that matter. That
+/// line comes from a real start here, because only that shows that upstream still prints it.
 /// </remarks>
 internal sealed class StandardErrorClassifierTests
 {
-    /// <summary>
-    /// The event ids of the two halves of the verdict, so the assertions read the
-    /// level and not the text.
-    /// </summary>
+    /// <summary>The log's event ids for a harmless line and for an error line.</summary>
     private const int BenignEventId = 11;
 
     private const int DiagnosticEventId = 14;
 
     /// <summary>
-    /// The dead flag from row 1 of the charter's opening table, which upstream
-    /// still rejects with a diagnostic on stderr and a non-zero exit.
+    /// An option that <c>@playwright/mcp</c> does not have. It writes an error to stderr and ends with a non-zero
+    /// exit code.
     /// </summary>
-    /// <remarks>
-    /// <b>The most faithful possible error arm.</b> This is the exact failure that
-    /// killed all four servers for five days, and the exact line the reference
-    /// implementation's first regex was written against -- so the test is a
-    /// reproduction and not an invention.
-    /// </remarks>
     private static readonly string[] DeadFlag = ["--output-mode", "tokens"];
 
     [Test]
     public async Task TheTwoRegexesAreByteIdenticalToTheReferenceImplementations()
     {
-        // Read and re-parsed here, not shared with the product, so this
-        // compares two independently obtained strings. The extraction is
-        // deliberately dumb -- every line of the excerpt carrying `-match`, the
-        // text between its first and last quote -- because a clever parser could
-        // agree with a clever bug.
+        // The reference file is read here in the simplest way, without the product's code, so that both sides
+        // cannot share a mistake.
         var reference = new FileInfo(Path.Combine(
             RepositoryLayout.Root.FullName, "src", "BrowserAI", "Protocol", "StandardErrorClassifier.reference.ps1"));
 
@@ -77,14 +52,12 @@ internal sealed class StandardErrorClassifierTests
             .Select(line => line[(line.IndexOf('\'', StringComparison.Ordinal) + 1)..line.LastIndexOf('\'', StringComparison.Ordinal)])
             .ToList();
 
-        // Exactly two, in the reference's own order. A third would mean the
-        // excerpt grew and nobody adjudicated it; one would mean it shrank.
+        // Exactly two, in the reference's own order. Another number means that the excerpt changed.
         await Assert.That(patterns.Count).IsEqualTo(2);
         await Assert.That(patterns[0]).IsEqualTo(StandardErrorClassifier.ErrorPrefixPattern);
         await Assert.That(patterns[1]).IsEqualTo(StandardErrorClassifier.ErrorPhrasePattern);
 
-        // And the copy really is a copy: the provenance a future reader needs in
-        // order to re-establish it is in the file, not only in a commit message.
+        // The file says where the copy came from, so that it can be checked again.
         var provenance = string.Join('\n', lines);
         await Assert.That(provenance).Contains("Workspace657");
         await Assert.That(provenance).Contains("a9ac74738fe63ca8aee588489313b77574e2e504");
@@ -107,8 +80,7 @@ internal sealed class StandardErrorClassifierTests
     [Arguments("")]
     [Arguments("   ")]
     [Arguments("Listening on stdio")]
-    // The prose case the line anchor exists for: an error word that is not a
-    // diagnostic. Without `^` the reference's first group would fire on this.
+    // A word like "errors" in a sentence is no error. The pattern needs it at the start of a line.
     [Arguments("no errors were found")]
     [Arguments("the run completed with 0 errors")]
     public async Task BenignOutputIsNotClassifiedAsAnError(string line) =>
@@ -117,11 +89,8 @@ internal sealed class StandardErrorClassifierTests
     [Test]
     public async Task ATextClassifiesTheSameWholeAsItDoesLineByLine()
     {
-        // The reference matches against the WHOLE captured stderr file; this
-        // product classifies each line as the pump delivers it. That is a port of
-        // the regexes into a different call shape, so the equivalence is asserted,
-        // not argued: the first pattern is multiline-anchored and the
-        // second is unanchored, which is why it holds.
+        // The reference looks at the whole of stderr and the product at one line at a time. Both have to give the
+        // same answer.
         string[] buffers =
         [
             "Session: C:\\x\nSession: C:\\y",
@@ -149,9 +118,8 @@ internal sealed class StandardErrorClassifierTests
         using var capture = new CapturingLoggerProvider();
         using var factory = Factory(capture);
 
-        // The product's own launch options, with one flag added: the one upstream
-        // deleted in 0.0.79. No browser is involved -- the child rejects the
-        // command line and dies -- so this costs a second and runs every build.
+        // The product's own launch options with one unknown option added. The child ends before it starts a
+        // browser, so no browser is needed.
         var options = WithArguments(await LaunchOptionsAsync(scratch.Path, saveSession: false), DeadFlag);
         var transport = new DirectStdioClientTransport(options, factory);
         var session = (ChildProcessSession)await transport.ConnectAsync();
@@ -167,22 +135,16 @@ internal sealed class StandardErrorClassifierTests
 
         var diagnostics = Records(capture, DiagnosticEventId);
 
-        // The line itself, at a level a reader would notice. Both halves matter:
-        // the level is what the classifier decides, and the text is what proves
-        // it decided about the right line.
+        // The level is what the classifier decides, and the text shows that it was about the right line.
         await Assert.That(diagnostics.Count).IsGreaterThan(0);
         await Assert.That(diagnostics.All(record => record.Level >= LogLevel.Warning)).IsTrue();
         await Assert.That(diagnostics.Any(record => record.Message.Contains("unknown option", StringComparison.Ordinal))).IsTrue();
 
-        // And it did not ALSO go quietly. A classifier that logged both ways
-        // would satisfy every assertion above while leaving the Debug channel
-        // carrying the thing the Warning exists to surface.
+        // The line was not logged a second time as harmless.
         await Assert.That(Records(capture, BenignEventId)
             .Any(record => record.Message.Contains("unknown option", StringComparison.Ordinal))).IsFalse();
 
-        // The child died of it, which is what makes this a startup failure and
-        // not chatter -- and the exit code is readable after disposal, which is
-        // row 2 of the same table still holding.
+        // The child ended because of it, and its exit code can still be read after disposal.
         await Assert.That(session.ExitCode).IsEqualTo(1);
     }
 
@@ -195,10 +157,8 @@ internal sealed class StandardErrorClassifierTests
         using var capture = new CapturingLoggerProvider();
         using var factory = Factory(capture);
 
-        // saveSession is what makes upstream write the line at all, and it is the
-        // product's own `tracing` modifier and not a test-only key. A real
-        // browser is launched, because the line is written when the backend
-        // initialises a context and not before.
+        // Upstream writes the line only with saveSession on, and only when it opens a browser context. So this
+        // starts a real browser.
         var options = await LaunchOptionsAsync(scratch.Path, saveSession: true);
         var transport = new DirectStdioClientTransport(options, factory);
 
@@ -217,8 +177,7 @@ internal sealed class StandardErrorClassifierTests
                 },
                 CancellationToken.None);
 
-            // A navigation that failed would still be a start, but not a HEALTHY
-            // one, and the whole claim is about what a healthy start prints.
+            // If the navigation failed, this was no healthy start.
             await Assert.That(answer.TransportFailure?.ToString()).IsNull();
             await Assert.That(answer.ProtocolFailure?.Message).IsNull();
             await Assert.That((bool?)answer.Response?.Result?["isError"]).IsNotEqualTo(true);
@@ -229,21 +188,17 @@ internal sealed class StandardErrorClassifierTests
         var session = Records(capture, BenignEventId)
             .FirstOrDefault(record => record.Message.Contains("Session: ", StringComparison.Ordinal));
 
-        // Row 33: upstream still prints it, and this is the observation and
-        // not a memory of one.
+        // Upstream still prints it.
         await Assert.That(session).IsNotNull();
         await Assert.That(session!.Level).IsEqualTo(LogLevel.Debug);
 
-        // The line as the child wrote it, classified directly. Taken off the
-        // captured record and not retyped, so this cannot pass against a
-        // string that no child ever produced.
+        // The line exactly as the child wrote it, taken from the log.
         var line = session.Message[session.Message.IndexOf("Session: ", StringComparison.Ordinal)..];
 
         await Assert.That(Path.IsPathFullyQualified(line["Session: ".Length..])).IsTrue();
         await Assert.That(StandardErrorClassifier.LooksLikeError(line)).IsFalse();
 
-        // And nothing about this start was warned about. This is the assertion the
-        // replaced launcher would have failed on every single healthy run.
+        // Nothing about this start became a warning.
         var warned = Records(capture, DiagnosticEventId);
 
         await Assert.That(string.Join(" | ", warned.Select(record => record.Message))).IsEmpty();
@@ -252,9 +207,8 @@ internal sealed class StandardErrorClassifierTests
     private static ILoggerFactory Factory(CapturingLoggerProvider capture) =>
         LoggerFactory.Create(builder =>
         {
-            // Trace, because the benign half is logged at Debug and a default
-            // factory filters it out -- which would make "no warning" pass
-            // against a classifier that logged nothing at all.
+            // The harmless lines are logged at Debug, which the default level leaves out. Then a classifier that logs
+            // nothing at all would pass.
             _ = builder.SetMinimumLevel(LogLevel.Trace);
             _ = builder.AddProvider(capture);
         });
@@ -303,10 +257,8 @@ internal sealed class StandardErrorClassifierTests
         int eventId,
         Func<LogRecord, bool>? predicate = null)
     {
-        // Polled, not signalled: stderr arrives on its own reader thread,
-        // so the frame that proves the work happened can land before the line
-        // that describes it. Bounded, and its expiry is not itself a failure --
-        // the assertions that follow report what was and was not seen.
+        // stderr has its own reader, so the answer can come before the line. Running out of time is no failure
+        // here; the checks after it say what was missing.
         var deadline = Stopwatch.StartNew();
 
         while (deadline.Elapsed < TestDefaults.ProcessHang)

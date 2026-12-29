@@ -10,42 +10,24 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The time zone a session has when its caller names none: this machine's, under the name the
-/// browsers give it here, and in a Firefox session left to the browser itself.
+/// The time zone of a session whose caller names none: this machine's, by the name the browsers give it in
+/// this country. A Firefox session is then left to the browser itself.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Two defects, both found and measured on 2026-12-26.</b> A Windows time zone spans
-/// countries, and the conversion was made without the country, so a machine in Finland was
-/// given <c>Europe/Kiev</c>. And Playwright's Firefox starts only with a name on Firefox's own
-/// list, which <c>Europe/Kiev</c> and <c>Asia/Calcutta</c> are not: a Firefox session with
-/// default settings opened no page on such a machine, <i>"Invalid timezone ID"</i>.
-/// </para>
-/// <para>
-/// <b>A machine in another country is a config here and never a running browser</b>, because
-/// the zone of this machine is its owner's. The real session holds the other half: a Firefox
-/// started without the key is in the machine's zone.
-/// </para>
+/// A Windows time zone spans countries, so without the country a machine in Finland is given
+/// <c>Europe/Kiev</c>. Playwright's Firefox starts only with a name on Firefox's own list, on which
+/// <c>Europe/Kiev</c> and <c>Asia/Calcutta</c> do not stand, and refuses others with "Invalid timezone ID".
+/// Another country is tested through the config and never by changing the zone of this machine.
 /// </remarks>
 internal sealed class SessionTimeZoneTests
 {
     private const string TimeZoneKey = "browser.contextOptions.timezoneId";
 
     /// <summary>
-    /// A Windows time zone is named for its region, and by the name it has for the world where
-    /// the region has none of its own.
+    /// The names are those of Unicode's <c>windowsZones</c>, which Windows and the browsers read. The last three
+    /// fall back to the name for the world. When Windows moves to a newer name, such as <c>Asia/Kolkata</c>, a
+    /// pair fails here, and then the pair has to change.
     /// </summary>
-    /// <remarks>
-    /// <b>The names are those of Unicode's <c>windowsZones</c>, which Windows' ICU and the
-    /// browsers' read</b>, written here and derived from nothing in the product. The last three
-    /// are the ways back to the world's name: a region with no name of its own, no region at
-    /// all, and letters that are no region. A Windows whose ICU has moved on to a newer name,
-    /// <c>Asia/Kolkata</c>, turns a pair red, and then it is the pair that changes.
-    /// </remarks>
-    /// <param name="windowsId">The Windows zone.</param>
-    /// <param name="region">The region, or <see langword="null"/>.</param>
-    /// <param name="expected">Its name there.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("FLE Standard Time", "FI", "Europe/Helsinki")]
     [Arguments("FLE Standard Time", "UA", "Europe/Kiev")]
@@ -59,8 +41,6 @@ internal sealed class SessionTimeZoneTests
     public async Task AWindowsTimeZoneIsNamedForItsRegionAndElseForTheWorld(string windowsId, string? region, string expected) =>
         await Assert.That(BrowserConfiguration.IanaNameOf(windowsId, region)).IsEqualTo(expected);
 
-    /// <summary>A zone Windows does not have has no name, with a region and without one.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWindowsTimeZoneThatDoesNotExistHasNoName()
     {
@@ -68,12 +48,6 @@ internal sealed class SessionTimeZoneTests
         await Assert.That(BrowserConfiguration.IanaNameOf("No Such Standard Time", null)).IsNull();
     }
 
-    /// <summary>
-    /// On a machine whose own zone Firefox does not take by Windows' name, a Firefox session
-    /// in that zone is started without the key and a Chromium one with it; and in any other
-    /// zone both are started with it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirefoxSessionInTheMachinesOwnZoneIsStartedWithoutTheKeyAndEveryOtherSessionWithIt()
     {
@@ -97,8 +71,7 @@ internal sealed class SessionTimeZoneTests
         await Assert.That(zoneOf(ProvisionedBrowsers.Firefox, India, India)).IsNull();
         await Assert.That(zoneOf(ProvisionedBrowsers.Chromium, India, India)).IsEqualTo(India);
 
-        // A zone that is not the machine's reaches both, and so does one on a machine whose own
-        // zone has no name.
+        // A zone that is not the machine's reaches both, also when the machine's own zone has no name.
         await Assert.That(zoneOf(ProvisionedBrowsers.Firefox, Tokyo, India)).IsEqualTo(Tokyo);
         await Assert.That(zoneOf(ProvisionedBrowsers.Chromium, Tokyo, India)).IsEqualTo(Tokyo);
         await Assert.That(zoneOf(ProvisionedBrowsers.Firefox, Tokyo, null)).IsEqualTo(Tokyo);
@@ -108,16 +81,9 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
-    /// A session opened after the machine moved to another time zone and region is in the new
-    /// one, and a Firefox session that asks by name for the zone the machine left is given it.
+    /// The background that opens sessions outlives a journey, so the machine's zone and region are read for each
+    /// session. The comparison that leaves the key out for Firefox has to use the same reading.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The zone and the locale were read once for each process, and the
-    /// background that opens the sessions outlives a journey. The Firefox half failed twice over:
-    /// the key is left out for a session in the machine's own zone, and that comparison was made
-    /// with the zone the machine had left.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionOpenedAfterTheMachineMovedIsInTheZoneTheMachineIsInNow()
     {
@@ -172,18 +138,13 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
-    /// What is read when a session opens is what Windows says at that moment, and not the copy
-    /// .NET made earlier.
+    /// .NET hands out the same <see cref="TimeZoneInfo"/> until its copy is dropped. A test cannot change this
+    /// machine's zone, so what is seen here is that the copy is renewed.
     /// </summary>
     /// <remarks>
-    /// <b>The copy is seen being renewed, because this machine's zone cannot be changed by a
-    /// run</b>: .NET hands out the same <see cref="TimeZoneInfo"/> until its copy is dropped, and
-    /// a new one after that. Nothing here says what a running process is told when Windows' zone
-    /// really changes. Seen red on 2026-12-28 with both lines of <see cref="HostRegion.Read"/>
-    /// that drop a copy taken out, and green with <c>TimeZoneInfo.ClearCachedData</c> alone taken
-    /// out, because <c>CultureInfo.ClearCachedData</c> drops the zone as well.
+    /// <c>CultureInfo.ClearCachedData</c> drops the zone as well as <c>TimeZoneInfo.ClearCachedData</c>, so this
+    /// passes with either of the two.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ReadingTheMachinesZoneDropsTheCopyDotNetKeeps()
     {
@@ -196,14 +157,8 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
-    /// The zone a time on BrowserAI's page and on its update notice is written in is the one
-    /// Windows says at that moment, and a time turned to local after it follows.
+    /// The same for the zone in which BrowserAI's page and its update notice write a time.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, seen the way <see cref="ReadingTheMachinesZoneDropsTheCopyDotNetKeeps"/>
-    /// sees it, and with the same limit: a run cannot change this machine's zone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheZoneAPersonReadsATimeInIsReadAfresh()
     {
@@ -215,16 +170,9 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
-    /// The published binary's own tool list names this machine's zone by its region, on both
-    /// tools that open a session.
+    /// The published binary is compiled ahead of time and this process is not, so this shows that the region is
+    /// read there too. Where the region has no name of its own for the zone, it shows nothing about that.
     /// </summary>
-    /// <remarks>
-    /// <b>The binary is compiled ahead of time and this process is not</b>, so this is what
-    /// shows that the region is read there too. The name is asked of the framework here and
-    /// not of the product, and where the region has none of its own for the zone, this arm
-    /// says nothing about the region.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePublishedToolListNamesThisMachinesZoneWithItsRegion()
     {
@@ -245,15 +193,8 @@ internal sealed class SessionTimeZoneTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Firefox: a session with default settings opens a page, and the
-    /// page is in this machine's time zone.
+    /// The clock is compared on every machine, and the name only where Firefox lists the one that Windows gives.
     /// </summary>
-    /// <remarks>
-    /// <b>The clock is what every machine can hold it to.</b> The name is compared where
-    /// Firefox lists the one Windows gives, and where it does not the page has Firefox's own
-    /// name for the same zone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealFirefoxADefaultSessionIsInThisMachinesTimeZone()
     {

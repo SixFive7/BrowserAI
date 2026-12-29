@@ -18,104 +18,34 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The three lock scopes under real concurrency -- the decision
-/// [DECISIONS → Still open](../../internals/DECISIONS.md#still-open) named as settled on paper
-/// and unexercised.
+/// The three lock scopes and the ownership of a session's directory, under real concurrency.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Every property here is a property of two or more processes, so every
-/// property here is measured across processes.</b> A named mutex is a kernel
-/// object shared between them; a sharing violation is what one process's open
-/// does to another's; an abandoned mutex needs a holder that really died. A
-/// single-threaded stub can be made to produce all three answers and would prove
-/// none of them.
-/// </para>
-/// <para>
-/// <b>Nothing may leak.</b> Every probe runs inside a <see cref="JobObjectScope"/>,
-/// so a failed assertion unwinding past the scope takes the whole tree with it,
-/// and every probe additionally exits on its own after two minutes. The
-/// directories are under the suite's scratch root, which is reclaimed at the
-/// start of every run. The one piece of machine-wide state these tests create --
-/// a named mutex -- is named from a directory that carries a fresh GUID, so a run
-/// can never inherit one from a previous run and quietly test nothing.
-/// </para>
+/// Most of these are properties of two or more processes, so they are tested with real processes: a named
+/// mutex, a sharing violation and an abandoned mutex cannot be shown by one. Each session's directory is new
+/// for the run, and so is the mutex that is named after it.
 /// </remarks>
 internal sealed class SessionLockTests
 {
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
-    /// <summary>
-    /// How long a probe gets to start a runtime and report. Generous on purpose:
-    /// a slow machine starting sixteen processes is the ordinary reason this is
-    /// slow, and a tight deadline reports as a locking failure.
-    /// </summary>
+    /// <summary>How long a probe gets to start and report. A slow machine starts sixteen processes slowly.</summary>
     private static readonly TimeSpan Patience = TestDefaults.ProcessHang;
 
-    /// <summary>
-    /// How many processes race one directory.
-    /// </summary>
-    /// <remarks>
-    /// The design target is ~100 concurrent BrowserAI processes. Sixteen is what
-    /// the suite pays for on every run; the same test was also run at
-    /// <b>64</b> on 2026-08-16, twice, with the same result -- one acquired,
-    /// sixty-three told who had it, the slowest refusal at 1.40 s against the
-    /// five-second gate. Re-establish by raising this constant, rebuilding and
-    /// running this test alone. The number recorded in
-    /// [kb](../../internals/kb/windows/detection.md) is that run, not an extrapolation
-    /// from this one.
-    /// </remarks>
+    /// <summary>How many processes race one directory.</summary>
     private const int Contenders = 16;
 
-    /// <summary>
-    /// How long the three tests here that watch a call which <b>must not
-    /// return</b> watch it for.
-    /// </summary>
+    /// <summary>How long a call that must not return is watched.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>Not a hang detector and not a promptness assertion -- the inverse of
-    /// both.</b> Everything else in this suite bounds how long something may
-    /// take, and must be unreachable by a slow machine. This bounds how long a
-    /// call is <i>observed failing to return</i>, so a slow, starved or paging
-    /// machine can only make it pass. The number therefore has to be sized
-    /// against the <b>defect</b> and not against the product: a free
-    /// directory acquired without the gate costs tens of milliseconds, so three
-    /// seconds is roughly two orders of magnitude of headroom on the behaviour
-    /// being excluded, and it is three seconds of a suite that is otherwise
-    /// event-driven.
-    /// </para>
-    /// <para>
-    /// <b>Its users are <see cref="AProbeThatFindsTheDirectoryFreeStillProvesItAtTheGate"/>
-    /// and <see cref="ATransientHandleIsWaitedOutByTheHoldAndAPermanentOneIsStillReported"/></b>,
-    /// each sized against the defect it excludes. <i>Corrected 2026-10-12
-    /// (previously "Its three users are sized against three different defects", with the
-    /// two B4 arms that watched a disposal and a mutation stay blocked from inside a
-    /// synchronous delete): the maintainer's 79 c took the delete out of the in-process
-    /// lock, and the two arms that replaced them await, with the in-process hang detector,
-    /// what no longer waits.</i>
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Added 2026-10-12 by addition, with the maintainer's 93 a:</i>
-    /// <see cref="ContendInsideTheWinnersWindowAsync"/> watches the same window for
-    /// <see cref="AContenderThatFindsTheGuardHeldBeforeTheRecordWaitsAtTheGateAndIsToldThePurpose"/>
-    /// and <see cref="AContenderThatFindsAPreviousHoldersRecordUnderANewGuardWaitsAtTheGateAndIsToldTheNewPurpose"/>,
-    /// sized against the defect it excludes: a probe that answers in front of a held gate
-    /// answers in milliseconds.
-    /// </para>
+    /// A slow machine can only make such a test pass, so the value is set against the defect: a call that does
+    /// not wait where it should answers in milliseconds.
     /// </remarks>
     private static readonly TimeSpan StillBlocked = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Whichever finishes first, <paramref name="call"/> or <see cref="StillBlocked"/>,
-    /// with the delay's timer stopped once the answer is in.
+    /// Whichever finishes first, the call or <see cref="StillBlocked"/>. The delay's timer is stopped once the
+    /// answer is in, which CA2027 demands.
     /// </summary>
-    /// <remarks>
-    /// Added 2026-11-17 with the move to .NET 11, whose CA2027 refuses a bare
-    /// <c>Task.Delay</c> raced in <c>Task.WhenAny</c>: a call that wins leaves the delay's
-    /// timer running to its end. What each arm compares is unchanged.
-    /// </remarks>
-    /// <param name="call">The call that must still be waiting.</param>
-    /// <returns>The task that finished first.</returns>
     private static async Task<Task> FirstOfAsync(Task call)
     {
         using var stop = new CancellationTokenSource();
@@ -133,9 +63,8 @@ internal sealed class SessionLockTests
         var release = Path.Combine(scratch.Path, "release.flag");
         var startName = $@"Local\BrowserAI-Test-Start-{Guid.NewGuid():N}";
 
-        // Local\ deliberately, and it is not an exception to the product's rule:
-        // this is the rig's start gate, not one of BrowserAI's locks, and it
-        // must NOT be visible to another logon session running this same suite.
+        // Local\ and not Global\: this is the test's start signal, which the same suite in another logon
+        // session must not see.
         using var start = new EventWaitHandle(initialState: false, EventResetMode.ManualReset, startName, out var createdNew);
         await Assert.That(createdNew).IsTrue();
 
@@ -154,8 +83,7 @@ internal sealed class SessionLockTests
 
             await WaitForAllAsync(reports.Select(report => $"{report}.ready"));
 
-            // Everybody is parked on the event. This is the instant the race
-            // starts, and not "whenever each process happened to get here".
+            // Everybody waits on the event. This is the instant the race starts.
             _ = start.Set();
 
             var outcomes = await ProbeReport.ReadAllAsync(reports, Patience);
@@ -163,16 +91,8 @@ internal sealed class SessionLockTests
             var taken = outcomes.Where(report => (bool)report["taken"]!).ToList();
             var refused = outcomes.Where(report => !(bool)report["taken"]!).ToList();
 
-            // ⚠️ EVERY ASSERTION BELOW CARRIES THE WHOLE DOSSIER, and that is the
-            // 2026-08-18 correction and not decoration. This test failed once
-            // in eighteen full-suite runs with a loser reporting an outcome other
-            // than `Held`, and the run that caught it recorded only that much: not
-            // which outcome, not the holder it named, not what was on disk. The
-            // property under test is a property of sixteen processes, so a
-            // failure that shows one of them cannot be diagnosed -- it took twenty
-            // further runs to not reproduce. The dossier is the whole set, and it
-            // is read before the release flag is written, so the winner is still
-            // holding while it is taken.
+            // Every assertion carries the reports of all contenders, because one of them alone explains
+            // nothing. They are read while the winner still holds the directory.
             var dossier = await DossierAsync(outcomes, path);
 
             await Assert.That(taken.Count).IsEqualTo(1).Because(dossier);
@@ -183,7 +103,7 @@ internal sealed class SessionLockTests
 
             foreach (var loser in refused)
             {
-                // Not "busy", not a timeout, not a wait: the holder, named.
+                // Not "busy" and not a wait: the holder, by name.
                 await Assert.That((string?)loser["outcome"]).IsEqualTo(nameof(SessionLockOutcome.Held)).Because(dossier);
                 await Assert.That((int?)loser["holderPid"]).IsEqualTo(winner).Because(dossier);
 
@@ -194,17 +114,8 @@ internal sealed class SessionLockTests
                 await Assert.That(message).Contains("race contender").Because(dossier);
                 await Assert.That(message).Contains("Nothing was changed.").Because(dossier);
 
-                // Acquisition never waits. The only bounded wait in the design is
-                // the per-directory gate, and a loser that had waited on it to
-                // the limit would be sitting at the gate's own timeout.
-                //
-                // ⚠️ This is NOT a promptness assertion, and the distinction is
-                // the whole reason the gate was re-sized on 2026-08-18. What it
-                // asserts is that no contender reached the gate's timeout, which
-                // is the same statement as "every refusal named the holder" --
-                // reaching it produces `Busy`, which the outcome assertion above
-                // catches first. It is kept because a build that changed `Busy`
-                // into something else would slip past that one.
+                // No claim about speed: a contender that had waited at the gate to its limit would be told
+                // Busy, and never the holder's name.
                 await Assert.That((double)loser["elapsedMilliseconds"]!)
                     .IsLessThan(LockScopes.PerDirectoryGate.TotalMilliseconds)
                     .Because(dossier);
@@ -213,44 +124,20 @@ internal sealed class SessionLockTests
             await File.WriteAllTextAsync(release, "go");
         }
 
-        // One record, written once, by the winner -- and no temp file left over
-        // from the durable write.
+        // One record, written by the winner.
         var record = await SessionLock.ReadRecordAsync(path);
 
         await Assert.That(record).IsNotNull();
         await Assert.That(record!.Holder!.ProcessId).IsEqualTo(winner);
 
-        // The guard says the same thing the record's newest holder statement
-        // does, which is what makes a probe and a history two views of one
-        // acquisition and not two answers.
+        // The guard names the same holder as the record.
         await Assert.That((await LockFile.ReadAsync(path.LockFile))!.ProcessId).IsEqualTo(winner);
     }
 
     /// <summary>
-    /// A contender that can name the holder is refused <b>in front of</b> the
-    /// per-directory gate, so the answer does not queue behind everything else
-    /// naming the same directory.
+    /// A contender that can name the holder must not queue at the gate behind every other contender. The gate is
+    /// held by a third process for the whole call, so an answer that names the holder was given in front of it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The gate is held by a third process for the whole call, and that is the
-    /// assertion and not the setup.</b> A <c>TryAcquire</c> that still went
-    /// through the gate could only come back <c>Busy</c>, at
-    /// <see cref="LockScopes.PerDirectoryGate"/>; one that comes back
-    /// <c>Held</c> naming the holder's pid provably never entered it. No clock is
-    /// read, because the outcome is the discriminator.
-    /// </para>
-    /// <para>
-    /// <b>Why this exists.</b> Every process that wanted to know who held a
-    /// session took the gate, losers included -- so a refusal waited behind the
-    /// whole queue and not behind one critical section, and the cost was
-    /// super-linear: 367 ms at 16 contenders, 3,349 ms at the charter's design
-    /// point of 100, and at 200 the then-five-second gate was reached by queueing
-    /// alone. The sharing violation on <c>browserai.lock</c> already proves ownership,
-    /// so the gate was being taken to answer a question the kernel had answered.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AContenderThatCanNameTheHolderIsRefusedInFrontOfTheGate()
     {
@@ -262,9 +149,7 @@ internal sealed class SessionLockTests
 
         using var scope = new JobObjectScope();
 
-        // Ordered, and the order is load-bearing: the holder needs the gate to
-        // take the directory, so it has to be finished with it before the gate
-        // is taken away from everybody.
+        // In this order: the holder needs the gate to take the directory.
         _ = await scope.LaunchAsync(ProbePath, AppContext.BaseDirectory, "session-hold", directory, heldReady, "reading the customer portal");
 
         var holder = await ProbeReport.ReadAsync(heldReady, Patience);
@@ -282,17 +167,13 @@ internal sealed class SessionLockTests
 
         try
         {
-            // Not Busy. The gate is provably held by a process that will not let
-            // go until this scope is disposed, so reaching it at all could only
-            // end at its timeout.
+            // Not Busy, which is the only answer that can come from behind a held gate.
             await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Held);
             await Assert.That(refused.Taken).IsFalse();
             await Assert.That(refused.Guard?.ProcessId).IsEqualTo(holderPid);
             await Assert.That(refused.HolderRunning).IsTrue();
 
-            // The same sentence a gated refusal produced, because both routes go
-            // through one place. A model must not be able to tell which path
-            // answered it.
+            // The same sentence as a refusal from behind the gate: a model must not see which one answered.
             await Assert.That(refused.Message).Contains($"PID {holderPid.ToString(CultureInfo.InvariantCulture)}");
             await Assert.That(refused.Message).Contains("reading the customer portal");
             await Assert.That(refused.Message).Contains("Nothing was changed.");
@@ -304,43 +185,20 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A probe that finds the directory <b>free</b> proves nothing, and still has
-    /// to prove it at the gate.
+    /// A probe that finds a directory free must still prove it at the gate.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>This is the test that stops the optimisation being taken one step
-    /// too far, and the step was attacked before it was built</b> --
-    /// [the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
-    /// D. With the gate skipped on the free path, two contenders both probe and
-    /// both see "free"; A writes and holds its record; B's rename is refused
-    /// because A's handle is open, and B <i>retries</i>. The moment anything
-    /// closes A's handle -- a rewrite, a teardown, a destroy -- B's next retry
-    /// lands, and <b>B holds <c>browserai.lock</c> while A holds a valid handle to a
-    /// now-nameless file</b>. Both report ownership. The retry loop becomes the
-    /// serialiser, and a retry loop is not a lock.
-    /// </para>
-    /// <para>
-    /// <b>The check that the call is still running is safe in the only direction
-    /// that matters, and it is not a promptness assertion.</b> A machine that is
-    /// slow, starved or paging can only make the call take <i>longer</i>, which
-    /// makes this pass. The one thing that makes it fail is the call returning
-    /// while a foreign process holds the gate -- which is precisely the defect.
-    /// Against the product as written, a free directory is taken in tens of
-    /// milliseconds, so the window below is more than two orders of magnitude of
-    /// headroom on the failing behaviour.
-    /// </para>
+    /// Without the gate two contenders both see the directory free. One takes it, and the other goes on
+    /// retrying its rename, which lands as soon as the first closes its handle for any reason. Then both report
+    /// that they own the directory, one of them through a handle to a file that has no name left.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProbeThatFindsTheDirectoryFreeStillProvesItAtTheGate()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-probe-free");
         var (directory, path) = NewSession(scratch, "probe-free");
 
-        // No browserai.lock at all, so the probe's open fails with "not found" and
-        // not with a sharing violation -- the "looks free" answer, which is the
-        // one it is not allowed to act on.
+        // No browserai.lock, so the probe fails with "not found" and not with a sharing violation.
         await Assert.That(File.Exists(path.LockFile)).IsFalse();
 
         var gateReady = Path.Combine(scratch.Path, "gate.json");
@@ -371,8 +229,7 @@ internal sealed class SessionLockTests
                 + "processes end up owning one directory");
         }
 
-        // The gate holder is gone with the job object, so the wait clears and the
-        // directory is taken -- by the route it was always meant to be taken by.
+        // The gate's holder ended with the job object, so the wait clears and the directory is taken.
         var taken = await call.WaitAsync(TestDefaults.InProcessHang);
 
         try
@@ -387,32 +244,10 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A contender that finds the guard held before the record names its holder waits at the
-    /// per-directory gate, and is told the purpose the winner writes before it lets the gate go.
+    /// A winner holds the guard before it has written its record, and lets the gate go only after that. A
+    /// contender that meets a held guard without a record has to wait at the gate, or it is told that the session
+    /// has no purpose.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-12 for the maintainer's 93 a</b>, in his words verbatim:
-    /// <i>"93 a"</i>. A winner holds the guard before it creates the store and writes its
-    /// acquisition's statements, and it lets the gate go only after them. A contender whose
-    /// probe landed in between met a held guard and no record, and was told the session
-    /// records no purpose: 2 of 15 losers of
-    /// <see cref="UnderConcurrentProcessesExactlyOneAcquiresAndEveryOtherIsToldWho"/> in one
-    /// full run that day, and 1 of 15 in another. Such a probe sends the contender to the gate
-    /// now, and the gate answers once the statements are there.
-    /// </para>
-    /// <para>
-    /// <b>The arm holds the window open, so no clock decides it.</b> A guard naming this
-    /// process is written and held with no store beside it, which is the winner between its
-    /// hold and its statements, and a thread of the arm holds the gate, which is the winner
-    /// still inside it. A call that returns while the gate is held answered in front of it,
-    /// from a record that does not yet name the guard's holder. <see cref="StillBlocked"/> is
-    /// the window <see cref="AProbeThatFindsTheDirectoryFreeStillProvesItAtTheGate"/> watches,
-    /// for the same reason: the defect answers in milliseconds, and a slow machine can only
-    /// make the call take longer.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AContenderThatFindsTheGuardHeldBeforeTheRecordWaitsAtTheGateAndIsToldThePurpose()
     {
@@ -420,7 +255,7 @@ internal sealed class SessionLockTests
         var (_, path) = NewSession(scratch, "probe-no-record");
         var winner = LockFileHolder.ForThisProcess();
 
-        // The winner between its hold and its statements: its guard written and held, and no store.
+        // The winner between its hold and its record: its guard written and held, and no store.
         await LockFile.WriteAsync(path.LockFile, winner);
         using var guard = LockFile.Hold(path.LockFile);
 
@@ -442,25 +277,10 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A contender that finds a previous holder's record under a new holder's guard waits at
-    /// the gate too, and is told the new holder's purpose and not the previous one's.
+    /// The same window when a directory is taken over: the previous holder's record is still there. That holder
+    /// has this process's pid and an earlier creation time, as with a pid that Windows gave out again, so
+    /// comparing pids alone fails here too.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The same window, met in a reclaim, and 93 a closes it with the first.</b> A directory
-    /// taken from a previous holder keeps that holder's record until the winner's statements
-    /// join it, so the probe found a purpose there and quoted the previous session's beside the
-    /// new holder's pid. It was read in the code on 2026-10-12, and this arm is the first place
-    /// it was seen.
-    /// </para>
-    /// <para>
-    /// <b>The previous holder has this process's pid and an earlier creation time</b>, which is
-    /// how a pid Windows gave out again reads. So the arm fails a probe that compares the
-    /// record's newest holder with the guard's by pid alone, as well as one that does not
-    /// compare them at all.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AContenderThatFindsAPreviousHoldersRecordUnderANewGuardWaitsAtTheGateAndIsToldTheNewPurpose()
     {
@@ -469,7 +289,7 @@ internal sealed class SessionLockTests
         var winner = LockFileHolder.ForThisProcess();
         var previous = winner with { ProcessCreatedFileTime = winner.ProcessCreatedFileTime - 1 };
 
-        // The session before this one, as its acquisition left it: a guard, and a record naming it.
+        // The session before this one: a guard, and a record that names it.
         await LockFile.WriteAsync(path.LockFile, previous);
 
         await using (var earlier = await SessionStore.OpenForWritingAsync(path.DataFile))
@@ -477,7 +297,7 @@ internal sealed class SessionLockTests
             await earlier.RecordAcquisitionAsync(AcquisitionStatements(path, previous, "the previous session's purpose"));
         }
 
-        // The winner between its hold and its statements: its guard written over that one and held.
+        // The winner's guard, written over that one and held.
         await LockFile.WriteAsync(path.LockFile, winner);
         using var guard = LockFile.Hold(path.LockFile);
 
@@ -497,14 +317,9 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A contender's acquisition made while the arm holds the per-directory gate, which must
-    /// not return; then the winner's statements, written before the gate goes, and the
-    /// contender's answer once it has gone.
+    /// A contender's acquisition while this test holds the gate. It must not return before the winner's record is
+    /// written and the gate is let go.
     /// </summary>
-    /// <param name="path">The session, whose guard the caller already holds for the winner.</param>
-    /// <param name="winner">Who the guard names.</param>
-    /// <param name="purpose">The purpose the winner's statements give.</param>
-    /// <returns>The contender's answer.</returns>
     private static async Task<SessionLockResult> ContendInsideTheWinnersWindowAsync(SessionPath path, LockFileHolder winner, string purpose)
     {
         using var gate = MachineMutex.Create(path.MutexName);
@@ -538,8 +353,7 @@ internal sealed class SessionLockTests
                 "the per-directory gate is held, so a contender that returned answered in front of it, "
                 + "from a record that does not name the guard's holder yet");
 
-            // The winner's statements, made as its acquisition makes them: in the store's open,
-            // and before it lets the gate go.
+            // Written as an acquisition does it: in the store's open, before the gate is let go.
             store = await SessionStore.OpenForWritingAsync(path.DataFile, opened => opened.RecordAcquisition(AcquisitionStatements(path, winner, purpose)));
         }
         finally
@@ -554,29 +368,16 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The take that writes nothing, which only a destroy uses, hands over a session nobody
-    /// holds and whose record it has read whole, and nothing else: not one that is held, not
-    /// one inside another BrowserAI's create-or-take, not one whose guard or record cannot be
-    /// read, and not one with calls still waiting in a log it cannot open.
+    /// Destroy uses the take that writes nothing, and deletes what it gets, so each case here is a folder that
+    /// must not be handed over. The trap is the last one: a store opened <c>immutable</c> does not see its
+    /// write-ahead log, so it would read an older record and say nothing.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28 with <see cref="SessionLock.TryTakeWithoutWritingAsync"/>.</b> What
-    /// it hands over is deleted, so each arm is a folder that must not be.
-    /// </para>
-    /// <para>
-    /// <b>The last arm is the one the second open could get wrong</b>: a store opened
-    /// <c>immutable</c> does not see its write-ahead log, so it would read an older record and
-    /// say nothing.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheTakeThatWritesNothingHandsOverOnlyAFreeSessionItHasReadWhole()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-take-unwritten");
 
-        // Free: taken, held against everybody, and both files as they were.
+        // Free: taken, held against everybody, and both files stay as they were.
         var free = await ClosedSessionAsync(scratch, "free");
         var guardBefore = await File.ReadAllTextAsync(free.LockFile);
         var recordBefore = await File.ReadAllBytesAsync(free.DataFile);
@@ -588,7 +389,7 @@ internal sealed class SessionLockTests
             await Assert.That(taken.Taken).IsTrue().Because(taken.Message);
             await Assert.That(taken.Acquired!.Record.Purpose).IsEqualTo("free");
 
-            // Held: an ordinary holder's session, here this one's own, is refused to it.
+            // Held, although the holder is this process itself.
             var second = await SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
 
             await second.Acquired.DisposeIfTakenAsync();
@@ -616,7 +417,7 @@ internal sealed class SessionLockTests
             await driven.Acquired.DisposeIfTakenAsync();
         }
 
-        // Being opened by another BrowserAI: that one is inside the gate, and the take waits.
+        // Another BrowserAI is inside the gate, so the take waits.
         using (var gate = MachineMutex.Create(free.MutexName))
         {
             var inside = await gate.HoldAsync(LockScopes.PerDirectoryGate);
@@ -637,7 +438,7 @@ internal sealed class SessionLockTests
             await Assert.That(waited).IsTrue().Because("the take answered while another BrowserAI was inside create-or-take on the directory");
         }
 
-        // No guard, a guard BrowserAI did not write, and a record that is no database.
+        // No guard, a guard that BrowserAI did not write, and a record that is no database.
         var unguarded = await ClosedSessionAsync(scratch, "unguarded");
         File.Delete(unguarded.LockFile);
 
@@ -655,8 +456,8 @@ internal sealed class SessionLockTests
             await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable).Because(location.FullPath);
         }
 
-        // A log a killed holder left, in a folder where it cannot be opened: the store file
-        // alone reads well and is not the whole record.
+        // A log that a killed holder left, in a folder where it cannot be opened: the store file alone
+        // reads well and is not the whole record.
         var killed = await ClosedSessionAsync(scratch, "killed");
         var (_, left) = NewSession(scratch, "left-by-a-killed-holder");
         var living = await SessionLock.TryAcquireAsync(killed, Request("a purpose that is still only in the log"), NullLogger.Instance);
@@ -685,23 +486,20 @@ internal sealed class SessionLockTests
             await refused.Acquired.DisposeIfTakenAsync();
             await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable);
 
-            // And the ordinary read of it names what a full volume lacks.
+            // The ordinary read names what is missing on a full volume.
             var unread = await Assert.ThrowsAsync<SessionRecordException>(() => SessionLock.ReadRecordAsync(left, TimeSpan.Zero));
 
             await Assert.That(unread!.Message).Contains("check that the volume has space and that this account may create files in the directory");
         }
 
-        // The control: with room for the index, the log is read and the session handed over.
+        // The control: with room for the index file the log is read, and the session is handed over.
         var recovered = await SessionLock.TryTakeWithoutWritingAsync(left, NullLogger.Instance);
 
         await recovered.Acquired.DisposeIfTakenAsync();
         await Assert.That(recovered.Holder?.Purpose).IsEqualTo("a purpose that is still only in the log");
     }
 
-    /// <summary>A session that was opened and closed, its purpose its own name.</summary>
-    /// <param name="scratch">Where.</param>
-    /// <param name="name">The folder's name.</param>
-    /// <returns>The session.</returns>
+    /// <summary>A session that was opened and closed, with its own name for a purpose.</summary>
     private static async Task<SessionPath> ClosedSessionAsync(ScratchDirectory scratch, string name)
     {
         var (_, path) = NewSession(scratch, name);
@@ -729,14 +527,12 @@ internal sealed class SessionLockTests
             var report = await ProbeReport.ReadAsync(ready, Patience);
             await Assert.That((bool)report["taken"]!).IsTrue();
 
-            // The pid the child reports about itself, never the one the launcher
-            // recorded: an interposed process would make the second true and the
-            // first false.
+            // The pid the child reports about itself. If another process sat in between, the launcher would
+            // have that one's.
             holderPid = (int)report["pid"]!;
             holderCreated = ProcessIdentity.CreationTimeOf(holderPid);
 
-            // The reclaim below is worth nothing unless the lock was real while
-            // the holder lived, so that is asserted first.
+            // The reclaim below means something only if the lock was real while its holder lived.
             var whileAlive = await SessionLock.TryAcquireAsync(path, Request("second opinion"), NullLogger.Instance);
 
             try
@@ -749,8 +545,7 @@ internal sealed class SessionLockTests
                 await whileAlive.Acquired.DisposeIfTakenAsync();
             }
 
-            // TerminateProcess from outside: no finally, no shutdown hook, no
-            // code of the holder's runs. Only the kernel releases the handle.
+            // Terminated from outside, so none of the holder's code runs and only Windows releases the handle.
             ProcessIdentity.Terminate(holderPid, holderCreated);
         }
 
@@ -767,20 +562,16 @@ internal sealed class SessionLockTests
             await Assert.That(reclaimed.Message).Contains("no longer running");
             await Assert.That(reclaimed.Message).Contains("Reclaiming it.");
 
-            // Row 9 is not an error: the purpose the dead session recorded is
-            // handed on and not lost, which is what a resume is for.
+            // The dead session's purpose is handed on, which is what a resume is for.
             await Assert.That(reclaimed.Message).Contains("reading the customer portal");
             await Assert.That(reclaimed.Acquired!.Record.PurposeHistory.Count).IsEqualTo(2);
             await Assert.That(reclaimed.Acquired.Record.PurposeHistory[0].Value).IsEqualTo("reading the customer portal");
 
-            // Schema 2: the dead session's purpose is not merely kept, it is
-            // DATED -- and dated before the purpose that replaced it, so a reader
-            // can tell which agent said which.
+            // Dated before the purpose that replaced it.
             await Assert.That(reclaimed.Acquired.Record.PurposeHistory[0].At)
                 .IsLessThan(reclaimed.Acquired.Record.PurposeHistory[^1].At);
 
-            // And the dead holder is still in the record beside the live one,
-            // which is the statement `Reclaimed` is making.
+            // The dead holder stays in the record beside the live one.
             await Assert.That(reclaimed.Acquired.Record.HolderHistory.Count).IsEqualTo(2);
             await Assert.That(reclaimed.Acquired.Record.HolderHistory[0].Value.ProcessId).IsEqualTo(holderPid);
             await Assert.That(reclaimed.Acquired.Record.Holder!.ProcessId).IsEqualTo(Environment.ProcessId);
@@ -798,30 +589,22 @@ internal sealed class SessionLockTests
         var (directory, path) = NewSession(scratch, "abandoned");
         var ready = Path.Combine(scratch.Path, "gate.json");
 
-        // THE HANDLE IS OPENED BEFORE THE HOLDER IS KILLED, AND THAT ORDER IS
-        // THE WHOLE TEST. A named mutex is reference-counted by its handles: if
-        // the process that dies holding it was the last one with a handle, the
-        // kernel object is destroyed with it and the next CreateMutexW makes a
-        // brand new, unabandoned object. Measured 2026-08-16 -- written the
-        // other way round, this test observed `Acquired` and would have passed
-        // for a build that swallowed AbandonedMutexException entirely.
+        // Opened before the holder is killed. A named mutex goes away with its last handle, so the other
+        // way round the create below would make a new mutex that nobody abandoned, and the test would pass
+        // without testing anything.
         using var mutex = MachineMutex.Create(path.MutexName);
 
         await KillAGateHolderAsync(directory, ready);
 
-        // R3. The wait SUCCEEDS -- what the exception reports is that the
-        // previous holder died without releasing. Unhandled it disables locking
-        // permanently after the first crash, and nothing reports it.
+        // The wait succeeds: the exception only reports that the previous holder died. Unhandled, it would
+        // disable locking for good after the first crash.
         var first = await mutex.HoldAsync(LockScopes.PerDirectoryGate);
         await Assert.That(first.Acquisition).IsEqualTo(MutexAcquisition.AcquiredAbandoned);
 
-        // Releasing is the proof that it really was acquired: the hold's own
-        // thread releases it, and releasing a mutex that thread does not own
-        // throws. Held by that thread since 2026-10-11 (decision 54).
+        // Releasing proves that it was acquired: a thread that does not own a mutex cannot release it.
         await first.DisposeAsync();
 
-        // And the abandonment is consumed and not sticky, so the next
-        // acquire is ordinary.
+        // The abandonment is reported once, so the next acquire is an ordinary one.
         var second = await mutex.HoldAsync(LockScopes.PerDirectoryGate);
         await Assert.That(second.Acquisition).IsEqualTo(MutexAcquisition.Acquired);
         await second.DisposeAsync();
@@ -834,8 +617,7 @@ internal sealed class SessionLockTests
         var (directory, path) = NewSession(scratch, "abandoned-take");
         var ready = Path.Combine(scratch.Path, "gate.json");
 
-        // Held open across the kill, so the abandoned object survives to be
-        // met -- see the note in the test above.
+        // Open across the kill, so that the abandoned mutex is still there to be met.
         using var keepAlive = MachineMutex.Create(path.MutexName);
 
         await KillAGateHolderAsync(directory, ready);
@@ -858,10 +640,8 @@ internal sealed class SessionLockTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-sweep");
 
-        // The product's own sweep name is asserted separately, below. The
-        // cross-process arm uses a per-run name deliberately: a suite that
-        // contends for the real Global\BrowserAI-Sweep would fight a running
-        // BrowserAI on the machine, and would report that as a product defect.
+        // A name of its own: Global\BrowserAI-Sweep would contend with a BrowserAI that runs on this
+        // machine.
         var mutexName = $@"Global\BrowserAI-Test-Sweep-{Guid.NewGuid():N}";
         var startName = $@"Local\BrowserAI-Test-Start-{Guid.NewGuid():N}";
         var release = Path.Combine(scratch.Path, "release.flag");
@@ -888,32 +668,13 @@ internal sealed class SessionLockTests
 
         var swept = outcomes.Where(report => (string?)report["acquisition"] != nameof(MutexAcquisition.NotAcquired)).ToList();
 
-        // One sweeps and the rest pay a mutex acquire. A skipped sweep is not a
-        // missed sweep: whoever holds it is scanning the same store.
+        // One sweeps and the others skip. Nothing is missed: whoever holds the mutex sweeps the same store.
         await Assert.That(swept.Count).IsEqualTo(1);
 
         foreach (var report in outcomes)
         {
-            // ⚠️ THE ARGUMENT, READ BACK OFF THE GATE -- never the wall-clock
-            // time the call took. Every contender asked for
-            // LockScopes.NeverWaits, and that is the whole of "try-acquire-and-
-            // skip at zero timeout": the acquire records what it was handed, so
-            // a build that started waiting is caught by the record moving.
-            //
-            // This replaced `elapsedMilliseconds < 1000` on 2026-08-23, which
-            // was the same defect the live-marker reclaim had shed three days
-            // earlier with five times MORE headroom -- and this one measured
-            // across a process boundary, in each of eight processes launched
-            // together, where process creation is the most contended thing on a
-            // loaded box. It also invented its own 1000 instead of deriving
-            // anything. What the record proves and what it does not is stated on
-            // MachineMutex.LastAcquireTimeout;
-            // AGateRecordsTheWaitItWasHandedRatherThanAConstant is the control
-            // that it follows the argument instead of sitting on a constant.
-            //
-            // Asserted over EVERY outcome and not only the skippers: the
-            // winner asked for zero too, and a version that only checked the
-            // losers would pass a sweep whose first contender blocked.
+            // What each acquire was asked to wait, and not how long it took, which a loaded machine decides.
+            // The winner is included: it must have asked for zero too.
             await Assert.That((long?)report["acquireTimeoutTicks"]).IsEqualTo(LockScopes.NeverWaits.Ticks);
         }
 
@@ -923,8 +684,7 @@ internal sealed class SessionLockTests
     [Test]
     public async Task TheThreeScopesAreNamedInOnePlaceAndAllOfThemAreGlobal()
     {
-        // R4: the scheduled task and BrowserAI using different mutexes is closed
-        // by there being one name in one place, not by two files agreeing.
+        // One name in one place, so that every sweeper uses the same mutex.
         await Assert.That(LockScopes.Sweep).IsEqualTo(@"Global\BrowserAI-Sweep");
         await Assert.That(LockScopes.PerDirectoryPrefix).IsEqualTo(@"Global\BrowserAI-");
         await Assert.That(LockScopes.NeverWaits).IsEqualTo(TimeSpan.Zero);
@@ -932,39 +692,13 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The gate must outlast every wait taken while holding it, or one entitled
-    /// reader converts every peer's correct answer into a wrong one.
+    /// The opens made under the gate wait out a rename. A gate that gave up before they do would tell every other
+    /// contender that something is wrong, while the holder is doing what it should.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is an ordering constraint between two numbers in two files, and
-    /// on 2026-08-18 it was violated in shipped code.</b>
-    /// <see cref="RenameWindow.Budget"/> was raised to 30 s that day for good
-    /// measured reasons; <see cref="LockScopes.PerDirectoryGate"/> was 5 s and
-    /// nobody noticed the pair. <c>SessionLock.OpenHeld</c> and
-    /// <c>SessionLock.ReadRecordAsync</c> both run <i>inside</i> the gate and both go
-    /// through <see cref="RenameWindow"/> -- so a reader legitimately waiting out
-    /// a rename could hold the gate six times longer than the gate's own
-    /// timeout, and every other contender would be told <c>Busy</c>: <i>"something
-    /// is wrong"</i>, about a machine where nothing was.
-    /// </para>
-    /// <para>
-    /// <b>Asserted, not commented, because the two values are three
-    /// directories apart and each has its own long justification.</b> Either can
-    /// be re-tuned on its own evidence; what may not happen is the two crossing,
-    /// and the only thing that can notice that is a build.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheGateOutlastsEveryWaitTakenInsideIt()
     {
-        // ⚠️ Corrected 2026-08-18 (previously `IsGreaterThan(RenameWindow.Budget)`,
-        // i.e. the PAIR). It is the SUM that has to fit: one hold of the gate
-        // contains three of those waits in series, so a 60 s gate was being
-        // outlasted by 90 s of legitimate waiting inside it, and this test read
-        // green throughout. The pair was the relationship the comment reasoned
-        // about and the sum is the one the code has.
+        // The sum and not one wait: a single hold of the gate has several of them in series.
         var inside = LockScopes.RenameWindowWaitsInsideTheGate * RenameWindow.Budget;
 
         await Assert.That(LockScopes.PerDirectoryGate).IsGreaterThan(inside)
@@ -974,15 +708,14 @@ internal sealed class SessionLockTests
                 + "before that total does turns a peer's correct 'held by PID n' into a wrong 'Busy', on a holder that "
                 + "is doing exactly what the design tells it to");
 
-        // The count is not decoration: it is what a fourth wait has to be added
-        // to, and this asserts it still describes something.
+        // A wait that is added under the gate has to be added to this count.
         await Assert.That(LockScopes.RenameWindowWaitsInsideTheGate).IsGreaterThan(0);
     }
 
     [Test]
     public async Task AMachineMutexRefusesAnyNameThatIsNotGlobal()
     {
-        // There is no Local\ fallback, and the type will not be talked into one.
+        // Local\ would be a different mutex in every logon session, so there is no fallback to it.
         var local = Assert.Throws<ArgumentException>(() => _ = MachineMutex.Create(@"Local\BrowserAI-anything"));
         await Assert.That(local!.Message).Contains("Global");
 
@@ -990,35 +723,16 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The gate records the wait it was <b>handed</b>, and the record follows the
-    /// argument instead of sitting on a constant.
+    /// The control for the tests that read <see cref="MachineMutex.LastAcquireTimeout"/> to show that a call did
+    /// not wait: a property that always answered zero would make them pass.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is the positive control underneath
-    /// <c>UpdateTests.AReclaimWhosePeerHoldsTheGateSkipsAtOnceAndRemovesNothing</c></b>,
-    /// which asserts that the live-marker reclaim skipped <i>at once</i> by
-    /// reading <see cref="MachineMutex.LastAcquireTimeout"/> back off the gate
-    /// instead of timing the call. A property that always answered
-    /// <see cref="LockScopes.NeverWaits"/> would make that assertion vacuous and
-    /// would be indistinguishable from a working one when read from there -- so
-    /// both values are exercised here, on one object, in order.
-    /// </para>
-    /// <para>
-    /// <b>Unasked is a third state and is kept separate from zero.</b> A reclaim
-    /// that never reached an acquire -- no directory, or a gate that could not be
-    /// created -- must not report that it asked not to wait.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AGateRecordsTheWaitItWasHandedRatherThanAConstant()
     {
         using var gate = MachineMutex.Create(
             $"{LockScopes.PerDirectoryPrefix}acquire-record-{Guid.NewGuid():N}");
 
-        // Nothing has been asked of it yet, which is a different fact from
-        // "it was asked for zero".
+        // Not asked yet, which is not the same as asked for zero.
         await Assert.That(gate.LastAcquireTimeout).IsNull();
 
         var hold = await gate.HoldAsync(LockScopes.NeverWaits);
@@ -1026,11 +740,7 @@ internal sealed class SessionLockTests
         await Assert.That(gate.LastAcquireTimeout).IsEqualTo(LockScopes.NeverWaits);
         await hold.DisposeAsync();
 
-        // ⚠️ THE CONTROL. A different value, on the same object: the record moved
-        // with the argument, so it is not a constant wearing a property's name.
-        // Corrected 2026-10-10 (previously "LockScopes.LiveInstanceGate", five
-        // seconds, deleted that day with the live-instance census): the other value
-        // is the per-directory gate's, the one bounded wait LockScopes has left.
+        // Another value on the same object.
         var again = await gate.HoldAsync(LockScopes.PerDirectoryGate);
         await Assert.That(again.Acquisition).IsEqualTo(MutexAcquisition.Acquired);
         await Assert.That(gate.LastAcquireTimeout).IsEqualTo(LockScopes.PerDirectoryGate);
@@ -1042,10 +752,7 @@ internal sealed class SessionLockTests
     [Test]
     public async Task TheProductCreatesNamedKernelObjectsInExactlyOnePlace()
     {
-        // A string scan for "Local\" would match this project's own prose about
-        // why there is no fallback. What actually has to be true is narrower and
-        // checkable: exactly one file in the product constructs a named waitable
-        // object at all, and that file refuses anything but Global\.
+        // One file in the product creates named kernel objects, and it refuses a name outside Global\.
         var creators = new List<string>();
 
         foreach (var file in RepositoryLayout.SourceAndScriptFiles.Where(IsProductCode))
@@ -1065,37 +772,10 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The liveness probe takes <b>no</b> lock, opens <b>no</b> database, and is
-    /// one <c>CreateFile</c> on <c>browserai.lock</c>.
+    /// <c>browserai_list</c> probes every session on the machine, so a probe must not queue at a gate. It must not
+    /// open the store either, which is slower and can leave a <c>-shm</c> file behind. Asserted on the source,
+    /// because the behaviour tests would pass with either.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously "the listing's probe takes the
-    /// per-directory gate without waiting for it").</b> The gate was there
-    /// because the record was durably rewritten and renamed on every forwarded
-    /// call, so a bare probe could catch a busy session in the instant its
-    /// ownership handle was dropped and read it as free -- which is what
-    /// <c>browserai_list</c> printed between 2026-08-20 and 2026-08-24. Nothing
-    /// rewrites the guard now, so the gate buys nothing and costs a
-    /// <c>CreateMutexW</c> per listed entry.
-    /// </para>
-    /// <para>
-    /// <b>Two things it must not do, and the second is the new one.</b> It must
-    /// not queue -- <c>browserai_list</c> runs it once per session on the machine,
-    /// and 100 contenders on one gate was measured at 3,349 ms. And it must not
-    /// open the store: a database open is orders of magnitude dearer than a
-    /// <c>CreateFile</c>, it can leave a <c>-shm</c> in a directory nobody asked
-    /// it to touch, and the newest holder statement cannot answer the question
-    /// anyway.
-    /// </para>
-    /// <para>
-    /// <b>This is weaker than a red test and could not have been planted as one
-    /// -- say so instead of implying otherwise.</b> What it holds is the one
-    /// property the behavioural tests beside it cannot: those would all still
-    /// pass with a gate, or with a database open, in the answer.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLivenessProbeTakesNoLockAndOpensNoDatabase()
     {
@@ -1104,8 +784,7 @@ internal sealed class SessionLockTests
 
         var body = MethodBody(await RepositoryLayout.ReadCodeAsync(file), "ProbeLiveness");
 
-        // Not vacuous: a scan that failed to find the method would otherwise
-        // report every half clean.
+        // A scan that does not find the method would call everything clean.
         await Assert.That(body).IsNotNull();
         await Assert.That(body!).Contains("LockFile.Probe");
         await Assert.That(body!).DoesNotContain("MachineMutex");
@@ -1114,10 +793,9 @@ internal sealed class SessionLockTests
         await Assert.That(body!).DoesNotContain("ReadRecord");
     }
 
-    /// <summary>One method's body, brace-matched from its signature down.</summary>
-    /// <param name="code">The file, comment-only lines already removed.</param>
-    /// <param name="name">The method name to find.</param>
-    /// <returns>The body, or <see langword="null"/> when the method is not there.</returns>
+    /// <summary>
+    /// One method's body, brace-matched from its signature down, or null when the method is not there.
+    /// </summary>
     private static string? MethodBody(string code, string name)
     {
         var lines = code.Split('\n');
@@ -1176,26 +854,21 @@ internal sealed class SessionLockTests
         {
             await Assert.That(first.Taken).IsTrue();
 
-            // That is the lock: write access is refused.
+            // Write access is refused, which is the lock.
             _ = Assert.Throws<IOException>(() =>
             {
                 using var stranger = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
             });
 
-            // And this is why the refusal can name the holder: a reader still
-            // gets in. The share mode matters -- FileShare.Read alone FAILS here,
-            // because the holder has the file open for WRITE and a reader that
-            // does not share write is refused outright. A reader written the
-            // obvious way would turn "somebody owns this" into "this file cannot
-            // be read", which is the wrong answer in the dangerous direction.
+            // A reader still gets in, but only if it shares write: the holder has the file open for writing,
+            // so FileShare.Read alone is refused, and "somebody owns this" would look like "cannot be read".
             _ = Assert.Throws<IOException>(() =>
             {
                 using var narrow = new FileStream(path.LockFile, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
             });
 
-            // The guard names the holder; the store says what the session is
-            // for. Two files, two questions, and a reader gets both while the
-            // holder still has the directory.
+            // The guard names the holder and the store says what the session is for. Both can be read while
+            // the directory is held.
             await Assert.That((await LockFile.ReadAsync(path.LockFile))!.ProcessId).IsEqualTo(Environment.ProcessId);
             await Assert.That((await SessionLock.ReadRecordAsync(path))!.Purpose).IsEqualTo("the first");
         }
@@ -1204,8 +877,7 @@ internal sealed class SessionLockTests
             await first.Acquired.DisposeIfTakenAsync();
         }
 
-        // Released, and the record stays: that is what makes a stale lock a
-        // sentence instead of a refusal.
+        // The guard stays after the release, so that the next holder can be told who had it.
         await Assert.That(File.Exists(path.LockFile)).IsTrue();
 
         var second = await SessionLock.TryAcquireAsync(path, Request("the second"), NullLogger.Instance);
@@ -1222,44 +894,9 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A process re-taking a directory it itself last held says so, instead of
-    /// reporting a reclaim from a live stranger.
+    /// A tool that closes a session and takes it again finds this process's own guard. Logged as a reclaim from a
+    /// process that still runs, those many ordinary cases would hide the one that a reader has to look at.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>It did not, and the log said the opposite of the truth on very
-    /// nearly every acquisition it recorded.</b> Counted 2026-08-30 over the
-    /// machine-wide process log, <b>with the predicate quoted</b>: since the
-    /// 2026-08-26 logging cutover that file holds <b>8,423</b> <c>Session lock
-    /// reclaimed</c> lines, <b>8,418</b> of them carrying <c>still running:
-    /// True</c>, and <b>zero</b> <c>Session lock acquired</c> lines -- in the two
-    /// 2026-08-29 files alone, <b>2,081 of 2,081</b>. The reason is structural:
-    /// the only acquisitions that reach that file are <c>destroy</c> and
-    /// <c>change_purpose</c>, and both dispose the live session and re-acquire, so
-    /// the guard on disk names the very process about to take the directory.
-    /// Every one of them was written <i>previous holder was PID n, still
-    /// running: True</i>, which names the one event on this path worth waking up
-    /// for and had happened five times in eight thousand.
-    /// </para>
-    /// <para>
-    /// <b>The outcome is deliberately not asserted here, and
-    /// <see cref="AHeldLockRefusesASecondWriterAndStillAnswersAReader"/> is
-    /// deliberately not touched.</b> That test pins
-    /// <see cref="SessionLockOutcome.Reclaimed"/> and <c>HolderRunning</c> true
-    /// for exactly this shape, and both are still the right answers: the
-    /// directory was held and it is now ours. What was wrong was the record, so
-    /// the record is the only thing that moved -- and keeping the two tests apart
-    /// is what stops a later change to one of them quietly taking the other's
-    /// evidence with it.
-    /// </para>
-    /// <para>
-    /// <b>The negative arm is the load-bearing half.</b> Asserting the new
-    /// sentence is present would pass just as well if the old one were emitted
-    /// beside it, which is the shape a well-meant "log both" would take and
-    /// would leave the false sentence exactly where it was.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProcessReTakingItsOwnGuardSaysSoRatherThanReportingAReclaim()
     {
@@ -1269,8 +906,7 @@ internal sealed class SessionLockTests
         using var logs = new CapturingLoggerProvider();
         var logger = logs.CreateLogger("SessionLock");
 
-        // A directory nobody has ever taken: this acquisition is Fresh, and it
-        // is the positive control for the capture itself.
+        // Never taken before. This also shows that the log is captured.
         var first = await SessionLock.TryAcquireAsync(path, Request("the first"), logger);
 
         try
@@ -1284,9 +920,7 @@ internal sealed class SessionLockTests
             await first.Acquired.DisposeIfTakenAsync();
         }
 
-        // Released. The guard stays on disk, and it names this process -- which
-        // is the whole shape: the pid and the creation FILETIME in that file are
-        // this process's own.
+        // Released. The guard on disk names this process.
         await Assert.That(File.Exists(path.LockFile)).IsTrue();
         await Assert.That((await LockFile.ReadAsync(path.LockFile))!.ProcessId).IsEqualTo(Environment.ProcessId);
 
@@ -1300,8 +934,7 @@ internal sealed class SessionLockTests
                 .Where(record => record.EventId.Id is 2 or 12)
                 .ToList();
 
-            // Exactly one of the two, and it is not the reclaim: re-taking our
-            // own guard is one event and a takeover is a different one.
+            // One record, and not the reclaim's.
             await Assert.That(records.Count).IsEqualTo(1);
             await Assert.That(records[0].EventId.Id)
                 .IsEqualTo(12)
@@ -1315,9 +948,7 @@ internal sealed class SessionLockTests
                 .Contains(Environment.ProcessId.ToString(CultureInfo.InvariantCulture))
                 .Because("the pid it names is this process's own, which is what makes the sentence checkable by a reader");
 
-            // The negative arm. `still running: True` was the whole of the false
-            // story -- true about the pid, and read by anybody scanning the log
-            // as a live stranger having its directory taken.
+            // Read in a log, this clause says that a live stranger lost its directory.
             await Assert.That(logs.Logged("still running: True"))
                 .IsFalse()
                 .Because("that clause is what made 8,418 of 8,423 reclaim records read as takeovers from a live process when all but five of them were this process re-taking its own guard");
@@ -1337,13 +968,9 @@ internal sealed class SessionLockTests
         var temp = Path.Combine(directory, "candidate.json");
         const int ErrorAccessDenied = unchecked((int)0x80070005);
 
-        // The naive combination of the two requirements -- hold the handle AND
-        // rename the record into place -- does not work under ANY share mode,
-        // and this is the measurement that says so and not an inference.
-        // MoveFileEx with MOVEFILE_REPLACE_EXISTING wants DELETE on the
-        // destination and is refused ERROR_ACCESS_DENIED, not the sharing
-        // violation one would expect -- so a rename retry that caught only
-        // IOException would not retry at all.
+        // Windows refuses to rename over a file that is open, under every share mode, and it answers
+        // ERROR_ACCESS_DENIED and not a sharing violation. A retry that catches only IOException would
+        // never retry.
         FileShare[] everyShareMode =
         [
             FileShare.Read,
@@ -1362,25 +989,8 @@ internal sealed class SessionLockTests
             await Assert.That(held.CanWrite).IsTrue();
         }
 
-        // Closing first is the only thing that works, which is what makes the
-        // gap real and the per-directory mutex the thing that covers it.
-        //
-        // ⚠️ The rename below is retried, and the reason is a live-system
-        // condition and not a defect in either side of it. A file this
-        // process has just closed is briefly held by something OUTSIDE this
-        // repository -- the same scanner's handle that
-        // `SessionLock`'s two-second move budget, `InstallationMarker` and the
-        // first-run cache's commit all exist for -- and `MOVEFILE_REPLACE_EXISTING`
-        // wants DELETE on the destination, so it is refused ACCESS_DENIED and
-        // not as a sharing violation. Measured 2026-08-18: one run in twenty of
-        // the full suite at `SuiteParallelism.Unbounded`, 47 ms into this test,
-        // as a bare `UnauthorizedAccessException` naming neither the holder nor
-        // the fact that a retry would have worked.
-        //
-        // The assertion is unchanged and is not weakened by this: what this test
-        // establishes is that closing the handle is what makes the rename
-        // POSSIBLE, and the arms above still prove it is refused while the handle
-        // is open, on a single attempt, under every share mode.
+        // Closing the handle first is what makes the rename possible. It is still retried, because a
+        // scanner can hold a file that was just closed for a moment, and the error is then the same.
         await File.WriteAllTextAsync(temp, "{}");
 
         await using (var held = new FileStream(path.LockFile, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
@@ -1391,16 +1001,14 @@ internal sealed class SessionLockTests
         await MoveOnceNothingElseHoldsItAsync(temp, path.LockFile);
         await Assert.That(File.Exists(temp)).IsFalse();
 
-        // The `{}` that landed there is now a lock file this build refuses,
-        // which is the strictness rule catching the experiment's own litter.
+        // The `{}` that landed there is no guard, and this build refuses it.
         var refused = await SessionLock.TryAcquireAsync(path, Request("after the experiment"), NullLogger.Instance);
         await refused.Acquired.DisposeIfTakenAsync();
         await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable);
 
         File.Delete(path.LockFile);
 
-        // Which is why acquisition closes, renames and re-opens inside the
-        // per-directory gate, and why that gate exists at all.
+        // So an acquisition renames first and holds after that, and the gate covers the gap between them.
         var result = await SessionLock.TryAcquireAsync(path, Request("after the experiment"), NullLogger.Instance);
 
         try
@@ -1419,39 +1027,9 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A reader in another process never sees the record half-written, and --
-    /// unlike before -- never sees it <b>absent</b> either.
+    /// A reader that saw no record while another process appends to it would report an owned session as free, and
+    /// two processes could end up driving one directory.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously
-    /// <c>ARewriteIsNeverObservedTorn</c>, whose whole apparatus was a
-    /// discriminator for an absence it had to tolerate).</b> The record was one
-    /// JSON file, rewritten whole and renamed into place on every append, and
-    /// the measurement that test carried is what this one replaces: at the
-    /// instant of a null read, the name genuinely resolved to <b>nothing</b>
-    /// while the writer's own <c>browserai.json.new-&lt;guid&gt;</c> sat beside
-    /// it, and on one run it was absent on two consecutive reads. So
-    /// <c>MoveFileEx</c> with <c>MOVEFILE_REPLACE_EXISTING</c> does not keep the
-    /// name bound throughout on this machine, and the old test could only assert
-    /// <i>an absence is acceptable when a rewrite is demonstrably in flight</i>.
-    /// </para>
-    /// <para>
-    /// <b>An append is an <c>INSERT</c> now, so the assertion is the strong
-    /// one.</b> Nothing renames, nothing unbinds a name, and the store's own
-    /// write-ahead log is what makes a reader's view consistent -- so a null read
-    /// is a defect with no tolerance attached to it, and it is asserted as one.
-    /// That is the property the two superseded attempts were both approximating.
-    /// </para>
-    /// <para>
-    /// <b>The reader has to have been looking WHILE the writer wrote</b>, or
-    /// "never torn" is a claim about an empty observation -- so the assertion is
-    /// on <i>distinct records observed</i> and not on a read count. Two
-    /// different purposes cannot both be seen unless the record changed under
-    /// the reader.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAppendIsNeverObservedTornAndNeverAsAbsent()
     {
@@ -1466,8 +1044,8 @@ internal sealed class SessionLockTests
         var damaged = new List<string>();
         var reads = 0;
 
-        // Every distinct record the reader actually saw. This, not a read count,
-        // is what proves the reader was looking WHILE the writer was writing.
+        // More than one distinct record proves that the reader was looking while the writer wrote. A count
+        // of reads does not.
         var observed = new HashSet<string>(StringComparer.Ordinal);
 
         using (var scope = new JobObjectScope())
@@ -1486,11 +1064,8 @@ internal sealed class SessionLockTests
 
             var clock = Stopwatch.StartNew();
 
-            // The handshake is released from INSIDE the loop, after a read has
-            // demonstrably happened. Written just before the loop it guarded the
-            // wrong side: `WriteAllTextAsync` yields, and the continuation can be
-            // descheduled past the writer's entire run, after which the loop
-            // finds `done` already set and reads nothing.
+            // The writer is released from inside the loop, after a first read. Released before the loop, it
+            // could finish before the reader has looked once.
             var released = false;
 
             while (!File.Exists(done) && clock.Elapsed < Patience)
@@ -1502,11 +1077,7 @@ internal sealed class SessionLockTests
 
                     if (record is null)
                     {
-                        // ⚠️ NO TOLERANCE, AND THAT IS THE CHANGE. A reader that
-                        // sees no record while another process is appending to it
-                        // is a reader that would report an owned session as
-                        // unowned -- which is the precondition for two BrowserAI
-                        // processes driving one directory.
+                        // Never acceptable: an append renames nothing, so the record is there at every instant.
                         damaged.Add($"'{path.DataFile}' read as no record at all while a writer was appending to it");
                     }
                     else
@@ -1516,13 +1087,13 @@ internal sealed class SessionLockTests
 
                     if (!released)
                     {
-#pragma warning disable CA1849 // Synchronous on purpose: awaiting here yields, and a yield at this exact point is the defect being fixed -- the reader must not leave the loop between reading and saying go.
+#pragma warning disable CA1849 // This suppresses nothing: the write is awaited.
                         await File.WriteAllTextAsync($"{ready}.go", "go");
 #pragma warning restore CA1849
                         released = true;
                     }
                 }
-#pragma warning disable CA1031 // Anything at all that a concurrent reader sees is the finding; narrowing the catch would hide the interesting half.
+#pragma warning disable CA1031 // Anything a concurrent reader meets is the finding.
                 catch (Exception failure)
 #pragma warning restore CA1031
                 {
@@ -1532,22 +1103,16 @@ internal sealed class SessionLockTests
 
             var finished = await ProbeReport.ReadAsync(done, Patience);
 
-            // A writer that died is invisible otherwise: its streams are drained
-            // into the void, so the failure presents as the host waiting out its
-            // own patience and naming the wrong thing.
+            // Without this, a writer that died would show only as a timeout here.
             await Assert.That((string?)finished["failure"]).IsNull();
             await Assert.That((int?)finished["rewrites"]).IsEqualTo(Appends);
         }
 
         await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();
 
-        // And it is still there afterwards, readable, with the writer finished --
-        // so a run that somehow passed the line above while having actually lost
-        // the record still fails here.
+        // Still there, and readable, after the writer is done.
         await Assert.That(await SessionLock.ReadRecordAsync(path)).IsNotNull();
 
-        // The reader has to have been looking, and looking WHILE the writer
-        // wrote, or "never torn" is a claim about an empty observation.
         await Assert.That(reads).IsGreaterThan(0);
         await Assert.That(observed.Count).IsGreaterThanOrEqualTo(2)
             .Because(
@@ -1597,55 +1162,20 @@ internal sealed class SessionLockTests
             await refused.Acquired.DisposeIfTakenAsync();
         }
 
-        // The refusal changed nothing, which is what makes the recovery the
-        // caller is offered actually available.
+        // The refusal changed nothing, so the caller can still repair the file.
         await Assert.That(await File.ReadAllTextAsync(path.LockFile)).Contains("processld");
         await Assert.That(Directory.GetFiles(path.FullPath).Length).IsEqualTo(files);
     }
 
     /// <summary>
-    /// A record that landed and could not then be re-opened is reported as
-    /// written, and a write that never landed is still reported as nothing.
+    /// "Nothing was changed" is false once the guard has been renamed into place, so a hold that fails after that
+    /// says that the record was written.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Both arms in one test because the defect was that they were one
-    /// arm.</b> Until 2026-08-19 <c>WriteDurably</c> and the re-open shared a
-    /// single <c>catch</c>, so a failure <i>after</i> the rename answered
-    /// <i>"the directory was not taken and nothing was changed"</i> -- about a
-    /// machine where <c>browserai.lock</c> had just been replaced with a record
-    /// naming this process as the holder. Asserting the honest sentence without
-    /// also asserting that the other arm still says <i>nothing was changed</i>
-    /// would let the fix be "stop claiming that anywhere", which is not a fix.
-    /// </para>
-    /// <para>
-    /// <b>The seam is an ACL, and it is the one right the two operations do not
-    /// share.</b> <c>WriteDurably</c> creates its temp file <c>FileAccess.Write</c>
-    /// and renames it into place; neither needs <c>FILE_READ_DATA</c>. The
-    /// re-open asks for <c>FileAccess.ReadWrite</c> and does. So an inheritable
-    /// <b>deny</b> of <c>ReadData</c> on the session directory lets the record be
-    /// written and refuses the handle over it, deterministically and with no
-    /// fault injection in the product. The control arm denies <c>CreateFiles</c>
-    /// on the directory itself instead, which stops the temp file ever existing.
-    /// <i>The seam itself moved to <see cref="DirectoryDenial"/> on 2026-08-19,
-    /// when a second test needed it.</i>
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>This test costs <see cref="RenameWindow.Budget"/> -- thirty seconds --
-    /// and that is coverage and not waste.</b> The denied open runs through
-    /// <c>RenameWindow.WaitOutAsync</c>, which exists to wait out a rename in flight;
-    /// a permanent denial is a different fault and must still be <i>reported</i>
-    /// and not waited on forever. <i>Corrected 2026-08-19 (previously "This
-    /// is the only test in the suite that reaches the end of that budget, so it
-    /// is also the only one that proves the wait is bounded at all")</i> -- there
-    /// are two now. <c>ErrorCatalogueTests.TheLockRowsAreEmittedByRealLockConditions</c>
-    /// denies the same right over a <c>browserai.lock</c> that already exists, which
-    /// reaches the <b>first</b> open in <c>TakeOrReport</c> and not the
-    /// re-open this test reaches, and that open had no arm for it at all until
-    /// the same day.
-    /// </para>
+    /// Denying one right at a time tells the two failures apart: <c>ReadData</c> refuses only the open that
+    /// follows the write, and <c>CreateFiles</c> stops the write. The first takes all of
+    /// <see cref="RenameWindow.Budget"/>, because a refused open is retried as if a rename were in flight.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWriteThatLandedSaysSoAndOnlyAWriteThatDidNotSaysNothingChanged()
     {
@@ -1654,8 +1184,7 @@ internal sealed class SessionLockTests
 
         SessionLockResult refused;
 
-        // Disposed before anything reads the file, and before the scratch
-        // teardown has to delete a tree it cannot enumerate.
+        // Lifted before anything reads the file or has to delete the tree.
         using (DirectoryDenial.Apply(landed.FullPath, FileSystemRights.ReadData, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
         {
             refused = await SessionLock.TryAcquireAsync(landed, Request("the record lands and the re-open is refused"), NullLogger.Instance);
@@ -1670,18 +1199,13 @@ internal sealed class SessionLockTests
 
         await Assert.That(refused.Message).Contains("the record WAS written");
 
-        // ⚠️ THE HALF THAT MAKES THE SENTENCE A CLAIM , NOT A PHRASING.
-        // The answer says the guard was written and names this process as its
-        // holder, so the file is read back and asked both questions. An answer
-        // that merely stopped saying "nothing was changed" would pass every
-        // assertion above and prove nothing about the disk.
+        // The answer is checked against the disk: the guard is there and names this process.
         var written = await LockFile.ReadAsync(landed.LockFile);
 
         await Assert.That(written).IsNotNull();
         await Assert.That(written!.ProcessId).IsEqualTo(Environment.ProcessId);
 
-        // The other arm, and it is the reason this is one test. A write that
-        // never landed leaves no record, and still says so.
+        // The other failure: the write never landed, so there is no guard and the answer says so.
         var (_, never) = NewSession(scratch, "write-refused");
 
         SessionLockResult unwritten;
@@ -1699,41 +1223,9 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The ownership handle is held continuously across every write, so a write
-    /// that fails cannot also release the directory.
+    /// The guard's handle is opened once, when the directory is taken, and closed once, when it is let go. A write
+    /// that fails in between must not release the directory.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously
-    /// <c>ARewriteThatFailsKeepsTheDirectoryAndOneThatCannotTakeItBackSaysSo</c>).</b>
-    /// That test existed because <c>Rewrite</c> <i>dropped</i> the ownership
-    /// handle before every replacement -- Windows will not rename over a file
-    /// this process is holding -- so an exception anywhere between the drop and
-    /// the re-open left the session silently unowned while the caller was told
-    /// only that a write had failed. It shipped broken once, which is what
-    /// earned it a regression test.
-    /// </para>
-    /// <para>
-    /// <b>The defect is now structurally impossible and this is what replaces
-    /// the regression test.</b> A write is an <c>INSERT</c> into a second file;
-    /// the guard's handle is opened once at acquisition and closed once at
-    /// disposal, and nothing between those two points touches it. So the
-    /// assertion is the property directly: a stranger's <c>FileAccess.ReadWrite</c>
-    /// open of <c>browserai.lock</c> -- the same test a competing BrowserAI's
-    /// <c>TryAcquire</c> performs -- is refused before a write, after a write,
-    /// and after a write that <b>threw</b>.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Coverage bounded, and named, not implied.</b> The old test's
-    /// second arm -- a replacement that failed <i>and</i> a name that could not be
-    /// taken back -- has no counterpart, because there is no window in which the
-    /// name is not held. The failing write here is provoked by disposing the
-    /// session's store out from under it, which is the one deterministic write
-    /// failure this suite can construct without injecting a fault into the
-    /// product; a denied ACL cannot reach a connection that is already open.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheOwnershipHandleIsHeldAcrossEveryWriteIncludingOneThatFails()
     {
@@ -1749,14 +1241,10 @@ internal sealed class SessionLockTests
 
             await held.AppendPurposeAsync("a purpose written while the directory is held");
 
-            // THE PROPERTY, mid-session: the guard was never let go.
             await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsFalse();
             await Assert.That(held.Record.Purpose).IsEqualTo("a purpose written while the directory is held");
 
-            // A write that throws. `ReleaseAndDelete` and `DisposeAsync` are the only
-            // things that close the store, and both take the directory with them
-            // -- so the failing write is provoked from outside, by denying the
-            // directory the store would have to create its next journal file in.
+            // A store that cannot make its next journal file is the one write failure a test can cause here.
             using (DirectoryDenial.Apply(path.FullPath, FileSystemRights.CreateFiles | FileSystemRights.WriteData, InheritanceFlags.ObjectInherit, PropagationFlags.None))
             {
                 try
@@ -1766,16 +1254,14 @@ internal sealed class SessionLockTests
                         await held.AppendPurposeAsync($"a purpose the store may refuse {i.ToString(CultureInfo.InvariantCulture)}");
                     }
                 }
-#pragma warning disable CA1031 // Whether the store refuses at all is the machine's business; what this test asserts is what happens to the guard either way.
+#pragma warning disable CA1031 // Whether the store refuses is up to Windows. Asserted is what happens to the guard.
                 catch (Exception)
 #pragma warning restore CA1031
                 {
-                    // Swallowed on purpose. The claim below is about the handle,
-                    // and it has to hold whether the write failed or not.
+                    // The claim below has to hold whether a write failed or not.
                 }
             }
 
-            // ⚠️ THE CLAIM. However that ended, the directory is still ours.
             await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsFalse()
                 .Because("a write that failed must not also release the directory: the ownership handle is opened once at acquisition and closed once at disposal, and nothing in between may touch it");
         }
@@ -1784,38 +1270,14 @@ internal sealed class SessionLockTests
             await held.DisposeAsync();
         }
 
-        // And disposal really does release it, so the assertion above is not
-        // vacuously true of a handle nothing could ever take.
+        // Letting go does release it, so the refusals above came from this handle.
         await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsTrue();
     }
 
     /// <summary>
-    /// A second disposal arriving while <c>ReleaseAndDelete</c> deletes the tree returns
-    /// at once and disposes nothing, so the release finishes with the gate and the hold
-    /// it took and <c>browserai.lock</c> is left held by nobody.
+    /// Two tool calls can name one session at the same time. A disposal that took the gate away from a running
+    /// release would leave the guard held by no session for the rest of the process's life.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is finding B4 of
-    /// [the 2026-08-18 adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
-    /// and it is the one whose failure does not heal.</b> <c>SessionManager</c>
-    /// serialises nothing, so two tool calls naming one session run concurrently by
-    /// design, and a disposal that disposed the gate under a release would leave every
-    /// later <c>TryAcquire</c> on the directory answering <c>Held</c> naming a pid with
-    /// no session, for the life of the process.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Rewritten 2026-10-12 for the maintainer's 79 c</b>, in his words verbatim:
-    /// <i>"78-82 your recommendation"</i>. The delete runs outside the in-process lock
-    /// since that day, so the second disposal no longer waits for it: it meets the mark
-    /// the release set first and returns. What the arm holds is the half of B4 that never
-    /// moved: nothing leaks. <i>Corrected that day (previously
-    /// <c>ADisposalArrivingDuringAReleaseAndDeleteWaitsForItInsteadOfLeakingTheHandle</c>,
-    /// which watched the disposal stay blocked from inside a synchronous delete, with two
-    /// waits the ban kept at the maintainer's 76 b; this arm awaits, and they are gone).</i>
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADisposalArrivingDuringAReleaseAndDeleteLeavesTheLockToItAndNothingLeaks()
     {
@@ -1830,9 +1292,8 @@ internal sealed class SessionLockTests
 
         await held.ReleaseAndDeleteAsync(async () =>
         {
-            // Awaited with the in-process hang detector and nothing shorter: against a
-            // delete that held the in-process lock, this disposal waits for the delete it
-            // is waiting inside, and only the detector ends it.
+            // If the delete held the lock inside this process, this disposal would wait for the delete that
+            // waits for it, and only the hang detector would end it.
             await held.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
             disposedDuringTheDelete = true;
 
@@ -1841,35 +1302,16 @@ internal sealed class SessionLockTests
 
         await Assert.That(disposedDuringTheDelete).IsTrue();
 
-        // THE LEAK ITSELF. Both are done and the session is released, so nothing may
-        // still hold the guard, and a stranger's exclusive open is the question a
-        // competing BrowserAI's TryAcquire asks.
+        // An exclusive open is how a competing BrowserAI would find out.
         await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsTrue()
             .Because($"'{path.LockFile}' is still held after the session that owned it was released, which is the end state finding B4 describes");
     }
 
     /// <summary>
-    /// Every writer is refused once <c>ReleaseAndDelete</c> has marked the session, and
-    /// nothing it was handed reaches the store, proved with the release held at the
-    /// gate between its mark and its close.
+    /// The release marks the session before it waits for the gate. This test holds the gate, so the session is
+    /// marked and its store is still open. A settle is dropped and does not throw, because its answer is already
+    /// on its way to the caller.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-12 for the maintainer's 79 c</b>, in his words verbatim:
-    /// <i>"78-82 your recommendation"</i>, and his condition, <i>"Prove from tests, not
-    /// from reading, that writers already refuse once the session is marked"</i>. The
-    /// release marks the session before it awaits the per-directory gate, so this arm
-    /// holds that gate itself: the release has marked and is waiting, and the store is
-    /// still open, which is the widest the window can be.
-    /// </para>
-    /// <para>
-    /// <b>A settle is dropped, never thrown</b>: its answer is already on its way back
-    /// to the caller. Every other writer throws <see cref="ObjectDisposedException"/>.
-    /// The store is read through a second connection before and after, and it holds the
-    /// same rows.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryWriterIsRefusedOnceAReleaseAndDeleteHasMarkedTheSession()
     {
@@ -1889,7 +1331,7 @@ internal sealed class SessionLockTests
 
         try
         {
-            // Marked before its first await: the release now waits for the gate this arm holds.
+            // Marked before its first await: the release now waits for the gate.
             release = held.ReleaseAndDeleteAsync(() => TreeDelete.RemoveAsync(path.FullPath, []));
 
             await Assert.That(release.IsCompleted).IsFalse();
@@ -1915,28 +1357,14 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A writer's statement that waits in the store holds no other caller of the session:
-    /// a second writer and the release return at once with their work handed over behind
-    /// it, and the directory is let go only once the statements and the close have run.
+    /// The session's lock guards its state and is never held across a statement, which would block every other
+    /// caller for as long as the store is busy.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-12 for the maintainer's 82 b</b>, in his words verbatim:
-    /// <i>"78-82 your recommendation"</i>, which is that the session's lock guards state
-    /// only and is never held across a statement. The first statement is made to wait by
-    /// a connection of the arm's own that holds SQLite's write lock, so it waits in the
-    /// busy handler for as long as the arm keeps that lock: the widest a statement's wait
-    /// can be. With the lock held across a statement, the first call would not return to
-    /// the arm until the busy timeout had run out and the statement had failed, and the
-    /// second would wait the same again behind it.
-    /// </para>
-    /// <para>
-    /// <b>The release is the other half.</b> It is handed over behind the two writers, and
-    /// the directory stays held until the close has run, so no statement reaches the
-    /// file after the directory is let go.
-    /// </para>
+    /// A second connection holds SQLite's write lock, so the first statement waits in the busy handler. The
+    /// directory is let go only after the statements and the close have run, so no statement reaches a file that
+    /// somebody else owns by then.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession()
     {
@@ -1959,8 +1387,7 @@ internal sealed class SessionLockTests
             second = held.AppendPurposeAsync("a purpose set while the first statement waits");
             released = held.DisposeAsync().AsTask();
 
-            // Every call has returned, and nothing any of them handed over has run: the
-            // store's thread is in the busy handler behind the arm's write lock.
+            // Every call has returned, and none of the work that was handed over has run.
             await Assert.That(first.IsCompleted).IsFalse()
                 .Because("the first writer's call came back only after its statement had ended, so the lock was held across it");
             await Assert.That(second.IsCompleted).IsFalse()
@@ -1968,8 +1395,7 @@ internal sealed class SessionLockTests
             await Assert.That(released.IsCompleted).IsFalse()
                 .Because("the release finished while a statement handed over before it was still waiting");
 
-            // And the directory is still held: the release waits for what was handed
-            // over before it, and for the close after that.
+            // The directory is still held: the release waits for what was handed over before it.
             await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsFalse()
                 .Because("the directory was let go while a statement handed over before the release had not run");
 
@@ -1989,9 +1415,7 @@ internal sealed class SessionLockTests
         await Assert.That((await store.StatementsAsync())[^1].Value).IsEqualTo("a purpose set while the first statement waits");
     }
 
-    /// <summary>The rows a session's store holds, read through a connection of the arm's own.</summary>
-    /// <param name="path">The session.</param>
-    /// <returns>Its statements, then its log rows with each one's outcome.</returns>
+    /// <summary>The rows a session's store holds, read through a connection of the test's own.</summary>
     private static async Task<string> RowsInAsync(SessionPath path)
     {
         await using var store = await SessionStore.OpenForReadingAsync(path.DataFile);
@@ -2004,68 +1428,38 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The hold this class takes after its own write waits a transient handle
-    /// out, and a handle nothing releases is still reported.
+    /// The hold that follows this process's own write waits out a handle that a peer holds for a moment, and
+    /// reports one that stays.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The handle it waits out is one the product itself opens and cannot
-    /// stop opening.</b> To be refused by a holder's <c>FileShare.Read</c> a
-    /// liveness probe must ask for access outside <c>Read</c>, and a handle
-    /// whose granted access is outside <c>Read</c> is exactly what an open
-    /// sharing only <c>Read</c> is refused by -- so detecting an owner and
-    /// blocking one are the same capability, and no share mode dissolves it.
-    /// <c>browserai_list</c> opens exactly that handle, for the length of one
-    /// <c>FileStream</c> construction, once per session on the machine.
-    /// </para>
-    /// <para>
-    /// <b>Observed, not predicted: CI run 32203064556 attempt 1.</b> A
-    /// contender wrote its record, was refused on the re-open by a peer's
-    /// pre-gate probe, and answered that it had not taken the directory; a second
-    /// contender reclaimed the same directory 61 ms later, and the record carried
-    /// two processes' holder statements.
-    /// </para>
-    /// <para>
-    /// <b>The licence for waiting is a precondition, not a guess.</b> The caller
-    /// holds the per-directory gate and the file on disk names this process, so
-    /// no second owner can exist -- becoming one means passing through the gate.
-    /// An ownership test has no such precondition and must never wait, which is
-    /// what <see cref="TheOnlyOpenThatWaitsAHandleOutIsTheOneThatFollowsOurOwnWrite"/>
-    /// holds.
-    /// </para>
+    /// A liveness probe that can see an owner also blocks one: to be refused by the owner's <c>FileShare.Read</c>
+    /// it asks for write access, and an open that shares only reading is refused while such a handle exists.
+    /// <c>browserai_list</c> opens one for every session. Waiting is safe here, because the caller has the gate and
+    /// nobody else can become the owner; an open that asks who owns the directory must never wait.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATransientHandleIsWaitedOutByTheHoldAndAPermanentOneIsStillReported()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-transient");
         var (_, path) = NewSession(scratch, "transient");
 
-        // A real guard, written by the product, then released -- so the file on
-        // disk is exactly what a hold meets.
+        // A guard written by the product, then released.
         await (await SessionLock.TryAcquireAsync(path, Request("the guard the hold is for"), NullLogger.Instance)).Acquired!.DisposeAsync();
 
         var holder = LockFileHolder.ForThisProcess();
 
-        // ⚠️ THE WINDOW IS BETWEEN THE WRITE AND THE HOLD, AND ONLY THERE. A
-        // probe handle taken BEFORE the rename is harmless: it shares Delete, so
-        // the rename succeeds and leaves that handle pointing at a file with no
-        // name while the new one has no handles at all. What cannot be dodged is
-        // a probe that lands in the instant after this process's own rename and
-        // before its own hold -- so the guard is written first, and the handle
-        // is taken on the file that is now on disk.
+        // The guard is written first, because only a probe between the write and the hold is in the way.
+        // One that was opened before the rename shares Delete, so the rename succeeds and leaves it on a
+        // file without a name.
         await LockFile.WriteAsync(path.LockFile, holder);
 
-        // The liveness probe's open, mode for mode: ReadWrite access so a holder
-        // refuses it, ReadWrite | Delete sharing so it does not refuse a
-        // concurrent rename. The granted ReadWrite is what refuses a holder's
-        // FileShare.Read open, and no share mode can take that away.
+        // The liveness probe's own open: ReadWrite, so that a holder refuses it, and sharing Delete, so
+        // that it does not refuse a rename.
         var transient = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous);
 
         try
         {
-            // The mechanism, asserted before the behaviour that absorbs it: while
-            // that handle lives, a holder's own open really is refused.
+            // While that handle lives, a holder's open is refused.
             _ = Assert.Throws<IOException>(() =>
             {
                 using var refused = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
@@ -2088,9 +1482,7 @@ internal sealed class SessionLockTests
                 + "under the per-directory gate nothing else can own the file, so a sharing violation is a peer looking, "
                 + "and answering it hands the directory to whichever contender arrives next");
 
-            // Released, and the wait clears -- which is the whole property. It is
-            // released here and not on a timer so that nothing in this test
-            // depends on how long a machine takes.
+            // Closed here and not on a timer, so that nothing depends on the speed of the machine.
             await transient.DisposeAsync();
 
             using var held = await take.WaitAsync(TestDefaults.InProcessHang);
@@ -2101,8 +1493,7 @@ internal sealed class SessionLockTests
             await transient.DisposeAsync();
         }
 
-        // The other arm. A handle nothing releases is not a peer passing over the
-        // file, and the wait is bounded so that it is still reported.
+        // A handle that nothing closes: the wait is bounded, and it is reported.
         await using var permanent = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous);
 
         var reported = await Assert.ThrowsAsync<IOException>(async () =>
@@ -2112,35 +1503,10 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// A request that refuses an existing record is answered <b>under the
-    /// gate</b>, changing nothing -- and the same directory is still reclaimed by
-    /// a request that does not.
+    /// <c>browserai_init</c> looks for a record before it takes the gate, so it can miss one that a peer is making
+    /// at that instant. It asks again under the gate, or it would take a Firefox session over and write
+    /// <c>chromium</c> into its record.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Why the question is asked twice.</b> `browserai_init`'s own look at
-    /// the record is ungated, which it has to be -- it runs before the
-    /// directory is created -- so it can land in the instant in which the guard's
-    /// name is unbound while a peer is acquiring the directory, read <see langword="null"/> as
-    /// <i>free, proceed</i>, and reach the reclaim below. The reclaim appends a
-    /// <c>mode</c> and a <c>browser</c> statement, so what the window costs is a
-    /// Firefox session's record gaining a `chromium` statement, or the reverse.
-    /// Under the gate the record has already been read and a peer replacing one
-    /// is holding this gate, so the same question cannot be asked at the wrong
-    /// instant.
-    /// </para>
-    /// <para>
-    /// <b>Both arms, because a refusal that refuses everything is not a fix.</b>
-    /// `resume`, `destroy` and `change_purpose` all take a directory that already
-    /// has a record and must keep doing so; only `init` sets the flag.
-    /// </para>
-    /// <para>
-    /// <b>And the record is read back.</b> "Nothing was taken" is the cheap half;
-    /// the half that matters is that nothing was <i>written</i>, because the
-    /// defect this closes is a rebinding and not a bad acquisition.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARequestThatRefusesAnExistingRecordIsAnsweredUnderTheGateAndChangesNothing()
     {
@@ -2173,13 +1539,10 @@ internal sealed class SessionLockTests
             await refused.Acquired.DisposeIfTakenAsync();
         }
 
-        // Byte for byte. A refusal that appended a `browser` statement would
-        // have rebound a Firefox session to Chromium and still passed every
-        // assertion above.
+        // The guard is byte for byte what it was.
         await Assert.That(await File.ReadAllTextAsync(path.LockFile)).IsEqualTo(before);
 
-        // The other arm: without the flag the same directory is reclaimed, which
-        // is what `resume`, `destroy` and `change_purpose` all depend on.
+        // Without the flag the same directory is taken over, which a resume needs.
         var reclaimed = await SessionLock.TryAcquireAsync(path, Request("a resume"), NullLogger.Instance);
 
         try
@@ -2194,38 +1557,12 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// The only open in the product that waits a sharing violation out is the
-    /// one that follows this process's own write of the guard.
+    /// Reads the source, because no test can reliably put a peer's handle between the write and the hold.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>An invariant, because the interleaving cannot be reproduced.</b> The
-    /// behaviour of the tolerant open is measured by the test above; what nothing
-    /// else can hold is <i>which</i> opens use it, because reaching a post-write
-    /// hold with a peer's handle really open needs a photo finish this suite will
-    /// not reliably win. So this reads the files as text, which is what
-    /// <c>ProcessLogTests.EveryTimedWaitForExitIsFollowedByABareOne</c> did for
-    /// the same class of pairing until 2026-10-11, when every <c>WaitForExit</c>
-    /// overload was banned and that scan was deleted.
-    /// </para>
-    /// <para>
-    /// <b>Getting it backwards in either direction is a defect.</b> An ownership
-    /// test routed through the tolerant open waits a <i>live owner</i> out for
-    /// thirty seconds and then treats it as a peer looking -- the mechanism
-    /// inverted, which is the failure <see cref="RenameWindow"/>'s own table
-    /// exists to prevent. A post-write hold routed through the bare open is the
-    /// CI failure of 2026-08-19, restored.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Retargeted 2026-08-26 (previously <c>OpenHeld</c> against
-    /// <c>ReopenHeld</c>, both inside <c>SessionLock</c>).</b> Neither exists:
-    /// the guard's open is <c>LockFile.Hold</c>, and there are two call sites
-    /// that follow a write -- <c>LockFile.TakeAndWriteAsync</c> and
-    /// <c>SessionLock.TakeOrReportAsync</c>, which writes and holds separately so that
-    /// it can tell <i>nothing was changed</i> from <i>the guard WAS written</i>.
-    /// </para>
+    /// Both mistakes are bad. An open that asks who owns the directory and waits takes a live owner for a passing
+    /// probe. A hold after a write that does not wait fails on a passing probe.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheOnlyOpenThatWaitsAHandleOutIsTheOneThatFollowsOurOwnWrite()
     {
@@ -2234,7 +1571,7 @@ internal sealed class SessionLockTests
                 && file.Extension is ".cs")
             .ToList();
 
-        // Not vacuous: a walk that found nothing would report every half clean.
+        // A walk that found nothing would call everything clean.
         await Assert.That(product.Count).IsGreaterThan(0);
 
         var tolerant = new List<string>();
@@ -2246,11 +1583,9 @@ internal sealed class SessionLockTests
 
             for (var at = 0; at < lines.Length; at++)
             {
-                // The asynchronous spellings since 2026-10-11, the maintainer's decision 54
-                // (previously WaitOutWhereNoOwnerIsPossible, Write and LockFile.Write).
                 if (lines[at].Contains("WaitOutWhereNoOwnerIsPossibleAsync(", StringComparison.Ordinal))
                 {
-                    // The write it follows: within this method, above this line.
+                    // The write it follows, at most 40 lines above it.
                     var wrote = Enumerable.Range(Math.Max(0, at - 40), Math.Min(40, at))
                         .Any(line => lines[line].Contains("WriteAsync(path, holder)", StringComparison.Ordinal)
                             || lines[line].Contains("LockFile.WriteAsync(", StringComparison.Ordinal));
@@ -2266,18 +1601,15 @@ internal sealed class SessionLockTests
             }
         }
 
-        // Every tolerant open follows a write of the guard by this process.
         await Assert.That(tolerant.Where(site => site.Contains("NOT PRECEDED", StringComparison.Ordinal)).ToArray())
             .IsEmpty()
             .Because(string.Join(" | ", tolerant));
 
-        // Two of them, and no more: LockFile.TakeAndWrite's, and the one
-        // TakeOrReport takes itself so that it can report the two failures
-        // apart.
+        // LockFile.TakeAndWriteAsync has one. SessionLock.TakeOrReportAsync has its own, so that it can
+        // tell a failed write from a failed hold.
         await Assert.That(tolerant.Count).IsEqualTo(2).Because(string.Join(" | ", tolerant));
 
-        // And the ownership tests are bare. TryHoldUnowned's is the one that may
-        // meet a real owner and must answer, not wait.
+        // The opens that ask who owns the directory do not wait.
         await Assert.That(bare.Count).IsGreaterThanOrEqualTo(1).Because(string.Join(" | ", bare));
     }
 
@@ -2294,24 +1626,19 @@ internal sealed class SessionLockTests
             var result = await SessionLock.TryAcquireAsync(path, Request("watched"), NullLogger.Instance);
             await result.Acquired.DisposeIfTakenAsync();
 
-            // Taken again with the real logger, so that both the acquire record
-            // and a record written by unrelated code inside the scope are
-            // covered.
+            // Taken again with the real logger, for the acquire's own record and for one that other code
+            // writes inside the scope.
             var watched = await SessionLock.TryAcquireAsync(path, Request("watched"), logger);
 
-            // The caller's own scope since 2026-10-11, as the product's three acquirers
-            // begin theirs: what the asynchronous acquire begins never reaches this flow.
+            // The scope has to begin here: one that begins inside the asynchronous acquire never reaches its
+            // caller.
             watched.Acquired?.ScopeTheCallersRecords();
 
             try
             {
                 await Assert.That(watched.Taken).IsTrue();
 
-                // ILogger.Log directly and not LogInformation: the
-                // extension method is what CA1848 objects to, and a
-                // [LoggerMessage] here would need the generator in a project
-                // that only references the abstractions transitively. What is
-                // under test is the scope, not the call shape.
+                // ILogger.Log and not LogInformation, which CA1848 refuses.
                 logger.Log(LogLevel.Information, default, "something a session did", null, static (state, _) => state);
             }
             finally
@@ -2329,10 +1656,8 @@ internal sealed class SessionLockTests
         {
             await Assert.That(line).Contains(scope);
 
-            // Exactly once. Two providers share one external scope provider and
-            // the composite logger calls BeginScope on each of them, so a naive
-            // wiring pushes the same scope twice and every record carries it
-            // twice. Counting is what tells the two apart.
+            // Exactly once. Two providers share one scope provider and the composite logger begins the scope
+            // on each, so a simple wiring writes it twice.
             await Assert.That(line.Split(scope, StringSplitOptions.None).Length).IsEqualTo(2);
         }
 
@@ -2341,19 +1666,8 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// Every contender's own account of the race, plus what the host can see on
-    /// disk while the winner is still holding.
+    /// What every contender said about the race, and what this process sees on disk while the winner still holds.
     /// </summary>
-    /// <remarks>
-    /// <b>The whole set, never the failing member.</b> "Exactly one acquires and
-    /// every other is told who" is a statement about all sixteen at once, and a
-    /// message naming one of them cannot say whether the other fifteen agreed. It
-    /// is rendered once and attached to every assertion in the race, so whichever
-    /// one trips carries the same complete picture.
-    /// </remarks>
-    /// <param name="outcomes">What each contender wrote.</param>
-    /// <param name="path">The session every one of them was racing for.</param>
-    /// <returns>The dossier, for a failure message.</returns>
     private static async Task<string> DossierAsync(IReadOnlyList<JsonNode> outcomes, SessionPath path)
     {
         var lines = new StringBuilder();
@@ -2376,22 +1690,12 @@ internal sealed class SessionLockTests
             _ = lines.AppendLine().Append(CultureInfo.InvariantCulture, $"    saw on disk: {report["lockFile"]?.ToJsonString()}");
         }
 
-        // The host's own look, taken while the winner still holds: a contender
-        // describing the file it could not read is one witness, and this is the
-        // second.
         _ = lines.AppendLine().Append(CultureInfo.InvariantCulture, $"The host, with the winner still holding, reads: {(await StateOfTheLockFileAsync(path.LockFile)).Description}");
 
         return lines.ToString();
     }
 
-    /// <summary>
-    /// Where <paramref name="call"/> is <b>called</b> in a source file, never
-    /// where it is declared.
-    /// </summary>
-    /// <param name="source">The file, as text.</param>
-    /// <param name="call">The call, with its opening parenthesis.</param>
-    /// <param name="declaration">The tail of the declaration, so it can be excluded.</param>
-    /// <returns>The offset of every call site, in file order.</returns>
+    /// <summary>Where <paramref name="call"/> is called in a source file, without its declaration.</summary>
     private static List<int> CallSites(string source, string call, string declaration)
     {
         var sites = new List<int>();
@@ -2410,9 +1714,6 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>The trimmed line an offset falls on, for a failure message.</summary>
-    /// <param name="source">The file, as text.</param>
-    /// <param name="at">The offset, or <c>-1</c> for nothing.</param>
-    /// <returns>The line.</returns>
     private static string LineAt(string source, int at)
     {
         if (at < 0)
@@ -2431,19 +1732,9 @@ internal sealed class SessionLockTests
         && file.FullName.Contains($"{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether nothing at all holds <c>browserai.lock</c>, asked the way a
-    /// competing BrowserAI asks it.
+    /// Whether nothing holds <c>browserai.lock</c>. Asked with an exclusive open, as a competing BrowserAI finds
+    /// out, and not by asking the lock under test. A file that is gone counts as not held.
     /// </summary>
-    /// <remarks>
-    /// <b>An exclusive open and not a question put to the object under
-    /// test.</b> Asking the lock whether it still holds the directory would be
-    /// asking the thing under test; the kernel refuses this open while -- and only
-    /// while -- a handle is really there. A file that is not there at all counts
-    /// as unheld: a destroy that unlinked it took the handle with it, which is
-    /// the outcome and not the defect.
-    /// </remarks>
-    /// <param name="lockFile">The session's <c>browserai.lock</c>.</param>
-    /// <returns>Whether it could be opened with no sharing at all.</returns>
     private static async Task<bool> NothingHoldsTheLockFileAsync(string lockFile)
     {
         if (!File.Exists(lockFile))
@@ -2463,12 +1754,7 @@ internal sealed class SessionLockTests
         }
     }
 
-    /// <summary>
-    /// Reads a lock file while its holder still has it open, which needs the
-    /// holder's own write access shared back.
-    /// </summary>
-    /// <param name="lockFile">The lock file.</param>
-    /// <returns>Its bytes, as text.</returns>
+    /// <summary>Reads a lock file that its holder has open, which needs the holder's write access shared.</summary>
     private static async Task<string> ReadBesideTheHolderAsync(string lockFile)
     {
         await using var stream = new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous);
@@ -2480,11 +1766,7 @@ internal sealed class SessionLockTests
     private static SessionLockRequest Request(string purpose) =>
         new() { Browser = "chromium", Purpose = purpose };
 
-    /// <summary>The statements an acquisition writes for a holder, as <c>SessionLock</c> composes them for a new record.</summary>
-    /// <param name="path">The session.</param>
-    /// <param name="holder">Who took it.</param>
-    /// <param name="purpose">What for.</param>
-    /// <returns>The statements, in the order they are stored.</returns>
+    /// <summary>The statements <c>SessionLock</c> writes for the first holder of a directory.</summary>
     private static List<StoredStatement> AcquisitionStatements(SessionPath path, LockFileHolder holder, string purpose)
     {
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
@@ -2527,8 +1809,7 @@ internal sealed class SessionLockTests
             pid = (int)report["pid"]!;
             created = ProcessIdentity.CreationTimeOf(pid);
 
-            // A mutex is abandoned when the thread owning it dies without
-            // releasing. Nothing short of a real process death produces that.
+            // A mutex is abandoned only when the thread that owns it dies.
             ProcessIdentity.Terminate(pid, created);
         }
 
@@ -2551,25 +1832,9 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
-    /// What the lock file looks like at the instant a read of it produced no
-    /// record.
+    /// Says why a read found no record: the name does not resolve, the file is empty, or a rename is in flight,
+    /// which the writer's temp file shows.
     /// </summary>
-    /// <remarks>
-    /// <b>Three conditions produce a null and this is what tells them apart.</b>
-    /// A name that does not resolve is a reader seeing an owned session as
-    /// unowned; a zero-length file is an atomic rename that was not atomic; a
-    /// file that reads perfectly well a microsecond later is the rename window,
-    /// which is the only one of the three that is Windows and not a defect.
-    /// The temp count is the decisive half: the writer creates
-    /// <c>browserai.lock.new-&lt;guid&gt;</c> in this directory and it exists for
-    /// exactly the length of one acquisition, so its presence is direct evidence
-    /// that a rename was in flight at this instant and not an inference
-    /// about how wide a window is. <i>(Corrected 2026-08-26, previously
-    /// "<c>browserai.json.new-&lt;guid&gt;</c> ... the length of one rewrite" --
-    /// there are no rewrites left, so the one rename is acquisition's.)</i>
-    /// </remarks>
-    /// <param name="lockFile">The lock file that read as no record.</param>
-    /// <returns>What the machine says, for the decision and for the message.</returns>
     private static async Task<LockFileState> StateOfTheLockFileAsync(string lockFile)
     {
         var exists = File.Exists(lockFile);
@@ -2609,32 +1874,10 @@ internal sealed class SessionLockTests
             + $"immediate re-read found a record: {reread}");
     }
 
-    /// <summary>
-    /// What the lock file looked like at the instant a read of it produced no
-    /// record.
-    /// </summary>
-    /// <param name="RewriteInFlight">
-    /// The writer's own <c>browserai.lock.new-&lt;guid&gt;</c> is on disk, so an
-    /// acquisition was demonstrably in progress at that instant. Direct evidence
-    /// and not an inference about how wide a window is.
-    /// </param>
-    /// <param name="RereadFoundARecord">The record was there on the next read.</param>
-    /// <param name="Description">All of it, for the failure message.</param>
+    /// <summary>The state of a lock file at one instant, and a sentence with all of it for a failure message.</summary>
     private readonly record struct LockFileState(bool RewriteInFlight, bool RereadFoundARecord, string Description);
 
-    /// <summary>
-    /// Renames a file over another, waiting out whatever outside this repository
-    /// is briefly holding the destination.
-    /// </summary>
-    /// <remarks>
-    /// <b>The bound is a hang detector and nothing asserts on it.</b> Every
-    /// observed occurrence of this transient cleared on the first retry; what the
-    /// budget is there for is a destination that is held for good, which is a
-    /// different failure and gets a message that says so.
-    /// </remarks>
-    /// <param name="from">The file to rename.</param>
-    /// <param name="to">What to rename it over.</param>
-    /// <returns>The rename.</returns>
+    /// <summary>Renames a file over another, and waits out a scanner that holds the target for a moment.</summary>
     private static async Task MoveOnceNothingElseHoldsItAsync(string from, string to)
     {
         var waited = Stopwatch.StartNew();

@@ -12,53 +12,22 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// Every start of the background makes each app's entry what BrowserAI's settings say, with one
-/// <c>register</c> that names no app, and a person's switch on the page is followed the same way,
-/// one pass at a time. Where a person switched an app off, the same one <c>register</c> leaves it out,
-/// and what it still has of ours an <c>unregister</c> takes out after it.
+/// <c>register</c> that names no app. A switch that a person sets on the page is followed the same way, one
+/// pass at a time. An app that is switched off is left out, and an <c>unregister</c> after it takes out what
+/// that app still has of ours.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's words of 2026-12-15, verbatim:</b> <i>"229 I want registration (if
-/// enabled in the browserai settings and by default it is) to make sure the registration is
-/// re-done if need be on every install, update and launch so that it follows the settings as set
-/// in browserai."</i> <b>And of 2026-12-21, verbatim:</b> <i>"231 I want this true for everything
-/// RegisterAI registers. All mcp servers all tools, all projects."</i> and <i>"232b - again, for
-/// every tool from every mcp on every harness for every llm registerd by RegisterAI."</i>
-/// </para>
-/// <para>
-/// <b>And of 2026-12-26, verbatim:</b> <i>"15 I want both browserai and outlookai to register the
-/// default registerai way (all harnesses no specific timeouts) by default. Only if the user goes
-/// into the gui of either browserai or outlookai and there specify a specific harness to be
-/// enabled/disabled do I want these apps to use the advanced registerai options to set that."</i>
-/// <i>Until that day every pass read all apps first, judged each one here, and remembered an
-/// approval an app had not kept; the arms over that judgement and that memory went with them.</i>
-/// </para>
-/// <para>
-/// <b>Every arm drives the product's <see cref="SettingsRegistration"/>,
-/// <see cref="SettingsFollower"/> or install and uninstall hooks over <see cref="FakeRegisterAi"/></b>, which decides the
-/// approval the way RegisterAI 1.0.0 does, against a scratch install and a scratch data root,
-/// so no client and no RegisterAI is started. Each arm was watched red against the tree with
-/// the behaviour it holds taken out; its remarks say how.
-/// </para>
+/// Everything runs over <see cref="FakeRegisterAi"/>, which decides an approval the way RegisterAI 1.0.0
+/// does, in a scratch install, so no app and no RegisterAI is started.
 /// </remarks>
 internal sealed class SettingsRegistrationTests
 {
-    /// <summary>The version every arm's passes run as.</summary>
     private const string Version = "9.9.9";
 
     /// <summary>
-    /// A first start with nothing set up sets up every app RegisterAI knows, one nobody has heard
-    /// of included, in one run that names no app and gives none a time limit; and with the approval
-    /// switch never used it hands RegisterAI no approval option, so RegisterAI's own default
-    /// approves the tools where it can.
+    /// RegisterAI's own default approves the tools where it can, so a switch that was never used sends no
+    /// approval option. An app that nobody here has heard of is set up too.
     /// </summary>
-    /// <remarks>
-    /// Red against the pass as it was, which read every app first and then named the ones that
-    /// differed: a <c>status</c> ran before the <c>register</c>. <i>Corrected 2026-12-26 (previously
-    /// <c>AFreshStartSetsUpEveryClientAndLeavesTheApprovalToRegisterAisDefault</c>, "in one run of
-    /// RegisterAI, after one read")</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFreshStartSetsUpEveryAppInOneRunThatNamesNoneAndLeavesTheApprovalToRegisterAisDefault()
     {
@@ -76,7 +45,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(outcome.NotFollowed).IsNull();
         await Assert.That(outcome.Wrote).IsTrue();
 
-        // The whole command line, so that nothing is in it that this does not say.
+        // The whole command line, so that nothing else is in it.
         await Assert.That(string.Join(" | ", tool.Calls.Single()))
             .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}");
 
@@ -95,16 +64,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(written.Split("\"toolApproval\": \"approve\"").Length - 1).IsEqualTo(4);
     }
 
-    /// <summary>
-    /// A start that changed nothing says nothing: one run of RegisterAI and one line in the log,
-    /// and no record, no settings and no client's entry written.
-    /// </summary>
-    /// <remarks>
-    /// Red against the pass with its early return taken out: the second start wrote the record
-    /// again, with nothing changed. <i>Corrected 2026-12-26 (previously one <c>status</c> and no
-    /// <c>register</c>)</i>: RegisterAI writes only what differs, so the register is the look.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>RegisterAI writes only what differs, so the register is the look as well.</summary>
     [Test]
     public async Task AStartThatFindsEveryEntryAsTheSettingsSayWritesNothing()
     {
@@ -137,12 +97,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(outcome.For("deepseek-harness")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
     }
 
-    /// <summary>
-    /// A PC with none of the apps is no problem either: nothing is written, and the log says it
-    /// once, as a warning, in the place of the line for a start that changed nothing.
-    /// </summary>
-    /// <remarks>Red against a pass that took RegisterAI's exit code 5 for something to say: the record was written at every start.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>No app at all is no problem: one warning in the log, and nothing is written.</summary>
     [Test]
     public async Task AStartThatFindsNoAppAtAllSaysSoInTheLogAndWritesNothing()
     {
@@ -164,14 +119,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// An entry that names a program that is not there is said, although RegisterAI kept it and
-    /// ended with exit code 0: at the start, in the record, and as something that is not as asked.
+    /// RegisterAI 1.0.0 keeps an entry whose program is gone and ends with exit code 0, so the exit code and the
+    /// action alone do not show it.
     /// </summary>
-    /// <remarks>
-    /// RegisterAI's own rule for a caller at every start, since 1.0.0. Red against a pass that
-    /// judged by the exit code and the action alone: it wrote nothing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnEntryWhoseProgramIsGoneIsSaidAtTheStart()
     {
@@ -194,16 +144,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// The approval switched on is asked for on every register and replaces a stricter word the
-    /// entry holds; never used leaves a word a person wrote as it is.
+    /// RegisterAI 1.0.0 reads an ask rule for BrowserAI alone in Claude Code as <c>ask</c>, and takes it out
+    /// under <c>approve</c>.
     /// </summary>
-    /// <remarks>
-    /// Red against a registrar that handed RegisterAI no word for the switch on: an entry of
-    /// ours reading <c>prompt</c> was left as it was. <i>Added 2026-12-25 by
-    /// addition</i>: Claude Code with an ask rule of a person's for BrowserAI alone, which
-    /// RegisterAI 1.0.0 reads as <c>ask</c> and takes out under <c>approve</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheApprovalSwitchedOnReplacesAStricterWordAndNeverUsedLeavesAPersonsWord()
     {
@@ -243,18 +186,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// The switch reaches Claude Code on its own, on and off, at an install, at a launch and at
-    /// the first start of a newer BrowserAI, whose update hook sets nothing up: each register
-    /// carries the option, and the approval in Claude Code's settings reads as the switch says.
+    /// Codex is switched off, so every register leaves an app out and still has to carry the approval option.
+    /// The update hook sets nothing up; the first start after it does.
     /// </summary>
-    /// <param name="on">Whether the switch is on.</param>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, the first that sets an approval for Claude
-    /// Code; until it the option had nothing to do there. Codex is switched off, so that every
-    /// register names the other apps. Red against a registrar that handed the option on only in a run
-    /// that names Codex: the install's register carried none.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -304,15 +238,6 @@ internal sealed class SettingsRegistrationTests
         }
     }
 
-    /// <summary>
-    /// The approval switched off is taken away with <c>unset</c>, and the next start finds the
-    /// entry as the settings say and does not bring it back.
-    /// </summary>
-    /// <remarks>
-    /// Red against the pass handing RegisterAI no word for the switch off: its register carried
-    /// no approval option.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheApprovalSwitchedOffIsTakenAwayAndTheNextStartDoesNotBringItBack()
     {
@@ -341,8 +266,8 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(off.For("codex")!.Report.ToolApproval).IsEqualTo(ApprovalWords.None);
         await Assert.That(off.For("claude-code")!.Report.ToolApproval).IsEqualTo(ApprovalWords.None);
 
-        // An app with no setting for it runs the tools without asking all the same, and says so:
-        // no problem of its own, since RegisterAI ended with exit code 0.
+        // An app with no setting for it runs the tools without asking all the same, and says so. That is no
+        // problem of its own.
         var none = off.For("deepseek-harness")!.Report;
 
         await Assert.That(none.ToolApproval).IsEqualTo(ApprovalWords.Approve);
@@ -360,17 +285,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// The switch turned off takes BrowserAI's rule out of Claude Code's settings also where a
-    /// rule of the person's hides it, so that Claude Code asks again once theirs goes; a start
-    /// under the switch off then changes nothing for either rule.
+    /// RegisterAI 1.0.0 names the one rule that wins and never a rule behind it, so <c>deny</c> or <c>ask</c>
+    /// does not show that BrowserAI's own rule is gone.
     /// </summary>
-    /// <param name="denied">Whether the person's rule is a deny rule, or an ask rule for every server.</param>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose one word names the rule that wins and
-    /// never a rule behind it. Red against the pass that took <c>deny</c> and <c>ask</c> under the
-    /// switch off for settings that follow it: the change left the rule in.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -405,18 +322,8 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A settings.json of Claude Code's that could not be written, or not read, is asked for again
-    /// at every start until it can, and each pass says why in RegisterAI's words, in its report,
-    /// its record and one line of the log.
+    /// The entry is right and the approval is not, so the pass is not done, and it says why in RegisterAI's words.
     /// </summary>
-    /// <param name="readable">Whether the file could be read, and only a write failed.</param>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose advice <c>settings-not-set</c>
-    /// says it, and since 2026-12-26 its exit code 6 and its <c>error</c> as well, so it is not
-    /// what was asked for (<i>previously it was, with the advice beside it</i>). Red against a
-    /// report that took the entry for the whole of what was asked: the pass read as done.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -473,16 +380,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// An approval that could not be taken out of Claude Code's settings with BrowserAI's entry is
-    /// said, by an app switched off and by an uninstall that found no entry any more, in the report
-    /// and as a warning in the log.
+    /// While the rule stays, Claude Code runs the tools of any server named browserai without asking. So it is
+    /// said when an app is switched off, and by an uninstall that finds no entry any more.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>: while the rule stays, Claude Code runs the
-    /// tools of any server named browserai without asking. Red against the registrar that said
-    /// only that the entry was removed, and that there was none.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnApprovalThatStayedBehindAfterTheEntryWentIsSaid()
     {
@@ -515,7 +415,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(uninstalled.For("claude-code").Status).IsEqualTo(RegistrationStatus.NothingToUnregister);
         await Assert.That(uninstalled.For("claude-code").Detail).Contains(Stayed);
 
-        // The control: once the file can be written, an uninstall takes the rule out and says nothing of it.
+        // Once the file can be written, an uninstall takes the rule out and says nothing of it.
         tool.Claude.WriteProblem = null;
 
         uninstalled = await HookAsync(RegistrationIntent.Uninstall, image, tool, data.Path);
@@ -524,20 +424,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(uninstalled.For("claude-code").Detail).DoesNotContain("could not be taken out");
     }
 
-    /// <summary>
-    /// An app switched off is left out of the one register, which names no other app, and loses
-    /// BrowserAI's own entry after it; the next start leaves it out again and says nothing; switched
-    /// on again, it is set up again in the call that names no app.
-    /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's words of 2026-12-27, verbatim:</b> <i>"16b"</i>: a register never removes
-    /// anything, and BrowserAI takes the entry out itself. Red against a register without the option,
-    /// which set the app up again, against a pass that made no <c>unregister</c>, which left the
-    /// entry, and against one that counted an app left out as a change, whose next start wrote.
-    /// <i>Corrected 2026-12-27 (previously a <c>status</c>, then a register that named every app that
-    /// is on)</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A register never removes anything, so BrowserAI takes the entry out with a call of its own.</summary>
     [Test]
     public async Task AnAppSwitchedOffLosesItsEntryAndTheNextStartLeavesItOut()
     {
@@ -559,7 +446,7 @@ internal sealed class SettingsRegistrationTests
         var calls = tool.Calls.Count;
         var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        // The three command lines whole, so that nothing is in them that this does not say.
+        // The three command lines whole, so that nothing else is in them.
         await Assert.That(string.Join(" || ", tool.Calls.Skip(calls).Select(static call => string.Join(" | ", call)))).IsEqualTo(
             "describe"
             + $" || register | --name | browserai | --except-harness | codex | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}"
@@ -593,18 +480,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
     }
 
-    /// <summary>
-    /// With every app switched off, the one register leaves every one of them out and writes nothing,
-    /// and one <c>unregister</c> that names them takes each entry of ours out, one whose program is
-    /// gone included.
-    /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-27 (previously <c>WithEveryAppSwitchedOffNoRegisterRunsAtAll</c>)</i>: the
-    /// register says of each app whether an entry of ours is there. Red against a register that left
-    /// the first one out alone: the others were set up again. The registrar's own half stays: a list
-    /// of no apps is never the call that names none, which is the call for all of them.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The entry of an app whose program is gone is taken out as well.</summary>
     [Test]
     public async Task WithEveryAppSwitchedOffTheOneRegisterLeavesThemAllOut()
     {
@@ -629,7 +505,7 @@ internal sealed class SettingsRegistrationTests
             await Assert.That(tool.UserEntry(app.Key)).IsNull().Because(app.DisplayName);
         }
 
-        // The registrar's own half: no apps is no run, and never a success of everything.
+        // A list of no apps starts no run. It must not become the call that names no app, which means all of them.
         var nothing = await McpRegistrar.ApplyAsync([], RegistrationIntent.Settings, image, tool, NullLogger.Instance);
 
         await Assert.That(nothing.Clients).IsEmpty();
@@ -637,18 +513,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// Where an app is switched off and RegisterAI does not say which apps it knows, nothing is
-    /// changed and that is said: the call that leaves nothing out would set up the one that is off.
+    /// Without the list of apps RegisterAI knows, the only call left is the one that leaves nothing out, and that
+    /// would set up the app that is off.
     /// </summary>
-    /// <param name="exitCode">How the run that was asked ended, or <see langword="null"/> when it did not.</param>
-    /// <param name="output">What it printed.</param>
-    /// <param name="failure">Why it did not start, or <see langword="null"/>.</param>
-    /// <param name="reason">What is said of it.</param>
-    /// <remarks>
-    /// Red against runs that fell back to the default call: every app was set up, the one that is
-    /// off included. The stand-in answers every other run, so that such a call would have written.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(null, "", "Access is denied.", "it could not be started: Access is denied.")]
     [Arguments(null, "", null, "it did not finish in time and was stopped")]
@@ -676,7 +543,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(outcome.Problem!).Contains("Nothing was changed, because an app is switched off in BrowserAI's settings");
         await Assert.That(TestApps.All.All(app => tool.UserEntry(app.Key) is null)).IsTrue();
 
-        // The removal the switch asked for is still to be made.
+        // The removal that the switch asked for is still to be made.
         await Assert.That(string.Join(" ", (await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("codex");
 
         using var record = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path)));
@@ -684,15 +551,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(record.RootElement.GetProperty("problem").GetString()).IsEqualTo(outcome.Problem);
     }
 
-    /// <summary>
-    /// A removal that failed is made again at the next start, with what RegisterAI said of it each
-    /// time, and once it is done a start says nothing.
-    /// </summary>
-    /// <remarks>
-    /// Red against runs that made the <c>unregister</c> only when the switch was used, by a pass that
-    /// left it out at a start: the entry stayed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Each try says what RegisterAI said of it. Once the entry is gone, a start says nothing.</summary>
     [Test]
     public async Task ARemovalThatFailedIsMadeAgainAtTheNextStart()
     {
@@ -733,19 +592,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// An app that is switched off and holds another program's entry is left alone and said to do so:
-    /// no <c>unregister</c> runs, no refusal is in the record, and the start after it has nothing to
-    /// say. One that comes there between the two runs is no refusal either.
+    /// RegisterAI refuses to remove another program's entry, so an <c>unregister</c> there would put a refusal in
+    /// the record at every start. An entry that comes there between the two runs is no refusal either.
     /// </summary>
-    /// <remarks>
-    /// Red against runs that made the <c>unregister</c> for every app left out, whatever is there:
-    /// RegisterAI refuses another program's entry, and that refusal stood in the record at every start.
-    /// <i>Corrected 2026-12-27 (previously the first start wrote nothing)</i>: since that day a switch
-    /// that goes off is owed one removal, and the pass that finds there is none to make says so, in the
-    /// settings and the record. Red against that removal kept for ever, and against the refusal of
-    /// the entry that came in between.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnotherProgramsEntryInAnAppThatIsSwitchedOffIsNoChangeAndNoRefusal()
     {
@@ -798,18 +647,10 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A switch that goes off is followed by one <c>unregister</c> that names that app alone,
-    /// whatever is read there: an approval that stayed when an entry went goes with it. No later
-    /// start makes one, and what a person writes there afterwards stays.
+    /// RegisterAI's reading says whether an entry is there and not whether an approval is, and an approval without
+    /// an entry covers any server named browserai. So the switch costs one <c>unregister</c> either way. A later
+    /// start makes none, and leaves what a person writes there.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-27.</b> RegisterAI's reading says whether an entry is there and not whether an
-    /// approval is, and an approval without an entry covers any server named browserai. Red against
-    /// runs that made the <c>unregister</c> only where an entry was read: the approval stayed; against
-    /// runs that made one for every app that is off: Codex was named too; and against one at every
-    /// start: the rule the person wrote was taken out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASwitchThatGoesOffIsFollowedByOneUnregisterWhateverIsReadThere()
     {
@@ -820,7 +661,7 @@ internal sealed class SettingsRegistrationTests
         var tool = new FakeRegisterAi();
         var file = RegistrationSettingsFile.In(data.Path);
 
-        // Codex went off before; Claude Code has an approval, and an entry in no state but gone.
+        // Codex went off before. Claude Code has an approval and no entry.
         await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false) with { ToTakeOut = [] });
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
         await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register");
@@ -845,7 +686,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(log.Logged(off.For("claude-code")!.Report.Detail)).IsTrue();
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
 
-        // The person's own rule, written since: a start leaves it, and so does the switch turned off again.
+        // The person's own rule, written afterwards: a start leaves it, and so does the switch turned off again.
         tool.Claude.Allows = true;
 
         calls = tool.Calls.Count;
@@ -862,19 +703,11 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A removal RegisterAI answered with exit code 6, the entry gone and an approval left, is made
-    /// again at every start and at an install until it is done, says so each time, and is made no
-    /// more after that.
+    /// RegisterAI answers exit code 6 when the entry is gone and an approval is left. That removal is still to be
+    /// made, and each start says so until it is done.
     /// </summary>
     /// <param name="intent">What runs the next pass: a start, or the install hook.</param>
-    /// <param name="readable">Whether the app's settings file can be read, or only not written.</param>
-    /// <remarks>
-    /// <b>Added 2026-12-27.</b> Red against runs that made the <c>unregister</c> only where an entry
-    /// was read, whose next start said that nothing was to be done; against a pass that did not write
-    /// down that it was done, whose every later start made another; and against one that kept quiet
-    /// about the repair, whose record still named it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <param name="readable">Whether the app's settings file can be read, and only not written.</param>
     [Test]
     [Arguments("Start", true)]
     [Arguments("Start", false)]
@@ -949,18 +782,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A removal RegisterAI answered with exit code 1 although the entry is gone is made again at the
-    /// next start too, and that one takes out the approval the first left.
+    /// The guide for installers of RegisterAI 1.0.1 names exit code 1 beside 6: the entry can be gone then too, with
+    /// its approval still there. One run for two apps ends so when the other app's file cannot be written.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-27</b>, from the guide for installers of RegisterAI 1.0.0, which names exit code 1
-    /// beside 6: the entry can be gone then, and its approval still there. BrowserAI made it again
-    /// before the guide said so, and nothing held that. Red against a pass that counted a removal
-    /// answered with exit code 1 as made. <i>RegisterAI 1.0.1, the same day, answers 0 and takes the
-    /// approval out where Claude Code was stopped after its write; its guide still names 1, which one
-    /// run for two apps ends with when the other app's file cannot be written.</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARemovalThatFailedWithTheEntryGoneIsMadeAgainForTheApprovalItLeft()
     {
@@ -999,16 +823,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// That a removal is still to be made is in the settings with its switch: written with the switch
-    /// that goes off, gone with the one that goes on, kept by a file nobody could write, and read as
-    /// nothing where the file holds it in another form.
+    /// The removal is written down with the switch that goes off and is gone with the one that goes on. A file that
+    /// holds it in another form is still used for everything else, or no app would be set up.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-27.</b> Red against a reader that called such a file unusable, which kept every
-    /// app from being set up for it, and against a pass that wrote back the settings it had read
-    /// when it began.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThatARemovalIsStillToBeMadeIsKeptWithItsSwitch()
     {
@@ -1041,7 +858,7 @@ internal sealed class SettingsRegistrationTests
         var tool = Registered(InstalledLayout.ServerIn(install.Path));
         var file = RegistrationSettingsFile.In(data.Path);
 
-        // A switch written while the pass runs stays, and the pass writes its own part into it.
+        // A switch written while the pass runs stays, and the pass writes only its own part into it.
         await file.WriteAsync(off);
         _ = await FollowAsync(RegistrationIntent.Settings, image, new BeforeEachRun(tool, async verb =>
         {
@@ -1054,7 +871,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("deepseek-harness");
         await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("deepseek-harness")).IsFalse();
 
-        // A file that cannot be written: said in the log, and the next start makes the removal once more.
+        // A file that cannot be written: the log says so, and the next start makes the removal once more.
         await file.WriteAsync(off);
         tool.Register("codex", InstalledLayout.ServerIn(install.Path));
 
@@ -1081,15 +898,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// An id in the settings that RegisterAI does not know is kept, is never handed to RegisterAI,
-    /// and leaves the call the one that names no app; one it does know, beside it, is left out.
+    /// The settings outlive an app and a RegisterAI, and an update may bring one that knows the app again.
+    /// RegisterAI refuses a whole call that names an id it does not know, so the id is never handed to it.
     /// </summary>
-    /// <remarks>
-    /// The settings outlive an app and a RegisterAI: an update may bring one that knows the app
-    /// again. Red against runs that passed every switched-off id of the file: RegisterAI refuses an
-    /// id it does not know, so no app was set up at all.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnIdInTheSettingsThatRegisterAiDoesNotKnowIsKeptAndChangesNothing()
     {
@@ -1127,15 +938,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// The runs a switched-off app costs share the install hook's one budget: each is given what
-    /// the runs before it left, and one with nothing left is not started and says so.
+    /// Velopack ends the hook at its limit, so each run gets what the runs before it left of the budget. A clock
+    /// that moves only while a run is under way keeps the test from depending on this PC's speed.
     /// </summary>
-    /// <remarks>
-    /// Red against runs that each got the whole budget: Velopack ends the hook at its limit,
-    /// whatever its runs were promised. <i>By a clock that moves only while a run is under way, since
-    /// 2026-12-27 (previously by runs that each took a tenth of a second)</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRunsOfAnInstallWithAnAppSwitchedOffShareItsOneBudget()
     {
@@ -1156,7 +961,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", tool.Inner.Calls.Skip(1).Select(static call => FakeRegisterAi.Option(call, "--timeout"))))
             .IsEqualTo($"{Math.Floor((budget.Timeout - TimeSpan.FromSeconds(1.5)).TotalSeconds):F0} {Math.Floor((budget.Timeout - TimeSpan.FromSeconds(5.5)).TotalSeconds):F0}");
 
-        // A budget the first run uses up: the rest is not started, and it is said.
+        // A budget that the first run uses up: the rest is not started, and it is said.
         var late = new TimedRegisterAi(Registered(server), describe: budget.Timeout, register: TimeSpan.Zero);
         var pass = await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, image, late, [], NullLogger.Instance, budget, clock: late.Clock);
 
@@ -1164,7 +969,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(pass.IsWhatWasAskedFor).IsFalse();
         await Assert.That(pass.Problem).Contains("BrowserAI's next start does the rest");
 
-        // One the register uses up: the entry stays, that is said of that app, and nothing of it is quiet.
+        // One that the register uses up: the entry stays, and that is said of that app.
         var spent = new TimedRegisterAi(Registered(server), describe: TimeSpan.Zero, register: budget.Timeout);
         var left = await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, image, spent, [], NullLogger.Instance, budget, clock: spent.Clock);
 
@@ -1174,23 +979,18 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(left.For(TestApps.Codex).Detail).IsEqualTo("BrowserAI is switched off for Codex, and its entry there was not removed. This set-up ran out of time, so BrowserAI's next start does the rest.");
         await Assert.That(left.For(TestApps.ClaudeCode).IsWhatWasAskedFor).IsTrue();
 
-        // And what is left after a wait, by itself.
+        // What is left after a wait, by itself.
         await Assert.That(RegistrationBudget.Install.After(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
         await Assert.That(RegistrationBudget.Install.After(RegistrationBudget.Install.Wait)).IsNull();
         await Assert.That(RegistrationBudget.Install.After(TimeSpan.FromSeconds(5))!.Wait).IsEqualTo(RegistrationBudget.Install.Wait - TimeSpan.FromSeconds(5));
     }
 
     /// <summary>
-    /// A stop, or an uninstall, that begins while the register runs keeps the removal after it from
-    /// starting: the entry stays, that is said, and the next start takes it out.
+    /// A stop, or an uninstall, that begins while the register runs keeps the removal after it from starting.
     /// </summary>
-    /// <param name="state">What the app has: an entry of ours, one nobody could read, or none, where an approval may still be left.</param>
-    /// <remarks>
-    /// Red against runs that asked only before the register: the <c>unregister</c> ran after the stop.
-    /// Since 2026-12-27 it is also still to be made afterwards; red against runs that took every app
-    /// they had looked at for done.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <param name="state">
+    /// What the app has: an entry of ours, one nobody could read, or none, where an approval may still be left.
+    /// </param>
     [Test]
     [Arguments("ours")]
     [Arguments("unreadable")]
@@ -1230,19 +1030,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// An entry that is not this install's, a configuration that cannot be read and an app that is
-    /// not found are left as they are, switched on or off, and the first two are said at every
-    /// start while the app is on, in the record and the log.
+    /// RegisterAI refuses what it may not touch, and that refusal is what is said. An app that cannot be read may
+    /// hold an entry of ours, so its removal is asked for all the same.
     /// </summary>
-    /// <remarks>
-    /// Red against runs that took every app switched off for one with an entry of ours: the other
-    /// install's entry was named in an <c>unregister</c>. <i>Corrected
-    /// 2026-12-26 (previously nothing but a <c>status</c> ran, and nothing was written)</i>:
-    /// RegisterAI refuses what it may not touch, and that refusal is what is said. <i>Corrected
-    /// 2026-12-27 (previously an app that could not be read was not named in an <c>unregister</c>
-    /// either)</i>: it may hold an entry of ours, so its removal is asked for, and refused with the reason.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnEntryThatIsNotOursAnUnreadableConfigurationAndAMissingAppAreLeftAsTheyAre()
     {
@@ -1279,7 +1069,7 @@ internal sealed class SettingsRegistrationTests
         var calls = tool.Calls.Count;
         var off = await FollowAsync(RegistrationIntent.Settings, image, tool, data.Path);
 
-        // The app that is not there was switched off as well, so it is asked for once: RegisterAI says that it is not there.
+        // The app that is not there was switched off too, so it is asked for once: RegisterAI says it is not there.
         await Assert.That(string.Join(" ", tool.Verbs.Skip(calls))).IsEqualTo("describe register unregister");
         await Assert.That(FakeRegisterAi.Named(tool.Calls[^1])).IsEqualTo("codex deepseek-harness");
         await Assert.That(string.Join(" ", (await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("codex");
@@ -1291,20 +1081,8 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(off.For("deepseek-harness")!.Report.Status).IsEqualTo(RegistrationStatus.ClientNotFound);
     }
 
-    /// <summary>
-    /// An approval an app does not keep, or that cannot be read back, is asked for at every start
-    /// and said each time: the entry is there, and it is not all that was asked for.
-    /// </summary>
+    /// <summary>The entry is there and it is not all that was asked for, so every start asks again and says so.</summary>
     /// <param name="readBack">Whether the approval could be read after the write.</param>
-    /// <remarks>
-    /// <i>Corrected 2026-12-26 (previously
-    /// <c>AnApprovalAClientDoesNotKeepIsAskedForOnceUntilTheClientChanges</c> and
-    /// <c>AnApprovalThatCouldNotBeReadBackIsRememberedByWhatTheEntryReadBefore</c>, over a memory in
-    /// the record that kept the next start from asking)</i>. Asking cost a start of that app then;
-    /// RegisterAI 1.0.0 answers a run that changes nothing in under a second. Red against a pass
-    /// that did not say it: RegisterAI's exit code 6 read as done.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -1342,18 +1120,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A deny rule of a person's that wins over the approval is RegisterAI's advice and no
-    /// problem: the pass that wrote BrowserAI's rule behind it says so, and a later start, which
-    /// changes nothing, says nothing and never that every app follows the settings.
+    /// A deny rule is the person's own, so it is advice and no problem. A later start changes nothing and says
+    /// nothing, and never that every app follows the settings.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-26 (previously
-    /// <c>AStartAfterAnApprovalWasNotKeptSaysWhatTheEntryReadsAndNeverThatEveryEntryFollows</c>, whose
-    /// second start named Claude Code and what its entry reads)</i>. What the entry reads is on the
-    /// page, at every reading, and a start that changed nothing says nothing by RegisterAI's own
-    /// rule. Red against the log line that said every app's entry follows BrowserAI's settings.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADenyRuleOfThePersonsIsSaidOnceAndNoStartClaimsThatEveryAppFollows()
     {
@@ -1390,16 +1159,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// Settings that cannot be read change nothing: no RegisterAI is started, the file is left
-    /// as it is, and the outcome says why.
+    /// A file with nothing in it and one of NUL bytes are the two shapes that a write which never reached the disk
+    /// leaves. Taken for the defaults, either would set up an app that the person switched off.
     /// </summary>
-    /// <remarks>
-    /// Red against a reader that took such a file for the defaults: the start ran RegisterAI.
-    /// <i>Added 2026-12-28 by addition:</i> a file with nothing in it and one of NUL bytes, which
-    /// are the two shapes a write that never reached the disk leaves. Both were refused before
-    /// that day as well.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task SettingsThatCannotBeReadChangeNothingAndAreNotWrittenOver()
     {
@@ -1430,15 +1192,6 @@ internal sealed class SettingsRegistrationTests
         }
     }
 
-    /// <summary>
-    /// A start while an uninstall is under way starts no RegisterAI at all, and nor does a pass
-    /// asked for after the background began to stop.
-    /// </summary>
-    /// <remarks>
-    /// Red against the pass that did not look for the uninstall's marker: it ran RegisterAI in
-    /// an install being taken away.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUninstallUnderWayOrAStopStartsNoRun()
     {
@@ -1468,22 +1221,16 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A build that is not installed sets up and removes nothing at its start, and starts no
-    /// RegisterAI to read either. A background the suite starts from the published slice is such
-    /// a build, so its start's pass leaves every app's settings alone, the person's own included.
+    /// The backgrounds that this suite starts from the published build are such builds, so their passes leave every
+    /// app's settings on this PC alone.
     /// </summary>
-    /// <remarks>
-    /// Red against a pass that read the apps before it judged the image: RegisterAI was asked
-    /// for their status from a folder that is no install.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABuildThatIsNotInstalledFollowsNothingAndStartsNoRegisterAi()
     {
         using var build = await ScratchDirectory.CreateAsync("follow-not-installed");
         using var data = await ScratchDirectory.CreateAsync("follow-not-installed-data");
 
-        // Where a publish puts the one executable, which is no install's current folder.
+        // Where a publish puts the executable, which is no install's current folder.
         var image = Path.Combine(build.Path, "publish", RegistrationTarget.AppFileName);
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(image)!);
@@ -1504,17 +1251,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// The install hook follows the settings: it sets up the apps they switch on, with the
-    /// approval they ask for, and takes the entry out of an app switched off. The
-    /// uninstall hook marks its root before anything else, a start then sets up and removes
-    /// nothing, and an install over it takes the mark away.
+    /// The uninstall hook marks its root before anything else, so that a start sets up nothing in an install that
+    /// is being taken away. An install over it takes the mark away.
     /// </summary>
-    /// <remarks>
-    /// Red against an install hook that registered every app with the option left out: its one
-    /// register named none, so the app switched off was set up; and against an uninstall hook that wrote no mark: its root had
-    /// none after it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheInstallHookFollowsTheSettingsAndTheUninstallMarksItsRootFirst()
     {
@@ -1557,10 +1296,11 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(during.NotFollowed).Contains("being uninstalled");
         await Assert.That(tool.Calls.Count).IsEqualTo(calls);
 
-        // The settings are kept through the uninstall, and an install over it takes the mark away.
+        // The settings are kept through the uninstall.
         await Assert.That((await RegistrationSettingsFile.In(data.Path).ReadAsync()).Settings!.IsSetUpIn("codex")).IsFalse();
 
-        // An entry of ours in the app that is off, as an older BrowserAI left it, goes with the install.
+        // An entry of ours in the app that is off, as an older BrowserAI left it, goes with the install, which also
+        // takes the mark away.
         tool.Register("codex", server);
 
         var again = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
@@ -1571,16 +1311,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(SettingsRegistration.UninstallUnderWayIn(install.Path)).IsFalse();
     }
 
-    /// <summary>
-    /// One pass runs at a time: a switch changed on the page while a start's pass reads waits
-    /// for it, the two never run RegisterAI at once, and the state they end in is the last
-    /// setting's.
-    /// </summary>
-    /// <remarks>
-    /// Red against a follower without its gate: two runs of RegisterAI were under way at once.
-    /// The start's first run is held until the change is seen to wait, or, with no gate, to end.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The start's first run is held until the change is seen to wait, or, without a gate, to end.</summary>
     [Test]
     public async Task OnePassRunsAtATimeAndTheStateTheyEndInIsTheLastSettings()
     {
@@ -1617,15 +1348,9 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A stop ends no run of RegisterAI: it waits for the run under way, and starts no other run
-    /// of the pass nor any pass after it.
+    /// RegisterAI ended while it starts an app leaves that app suspended, so a stop ends no run. It only keeps the
+    /// next one from starting.
     /// </summary>
-    /// <remarks>
-    /// <b>RegisterAI ended inside a client's start leaves that client suspended</b> (the hazard
-    /// index), so a stop only keeps the next run from starting. Red against a follower whose stop
-    /// did not reach the pass: the register ran after the stop.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopWaitsForTheRunUnderWayAndStartsNoOther()
     {
@@ -1664,10 +1389,7 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", tool.Inner.Verbs)).IsEqualTo("describe");
     }
 
-    /// <summary>Waits for an event, bounded by the suite's in-process hang detector and by no number written here.</summary>
-    /// <param name="condition">The event.</param>
-    /// <param name="whatWentWrong">What it means when it never comes.</param>
-    /// <returns>A task that completes once the event has happened.</returns>
+    /// <summary>Waits for an event, bounded by the suite's hang detector.</summary>
     private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -1686,9 +1408,7 @@ internal sealed class SettingsRegistrationTests
     /// <summary>What a pass logs that changed nothing.</summary>
     private const string InStepLine = "RegisterAI had nothing to change in any AI app (Start), so nothing was written.";
 
-    /// <summary>A RegisterAI in which every app of the suite's has an entry of this install's.</summary>
-    /// <param name="server">The command each entry names.</param>
-    /// <returns>The fake.</returns>
+    /// <summary>A RegisterAI in which every app of the suite has an entry that names <paramref name="server"/>.</summary>
     private static FakeRegisterAi Registered(string server)
     {
         var tool = new FakeRegisterAi();
@@ -1743,15 +1463,11 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>A RegisterAI whose runs take a given time by a clock that nothing else moves.</summary>
-    /// <param name="inner">The RegisterAI that answers.</param>
-    /// <param name="describe">What a <c>describe</c> takes.</param>
-    /// <param name="register">What a <c>register</c> takes.</param>
     private sealed class TimedRegisterAi(FakeRegisterAi inner, TimeSpan describe, TimeSpan register) : IRegisterAi
     {
-        /// <summary>The RegisterAI that answers.</summary>
         public FakeRegisterAi Inner { get; } = inner;
 
-        /// <summary>The clock the runs move.</summary>
+        /// <summary>The clock that the runs move.</summary>
         public ManualClock Clock { get; } = new();
 
         /// <inheritdoc/>
@@ -1767,17 +1483,14 @@ internal sealed class SettingsRegistrationTests
     }
 
     /// <summary>
-    /// A RegisterAI whose first run waits until it is released, and which counts the runs under
-    /// way at once.
+    /// A RegisterAI whose first run waits until it is released, and which counts the runs under way at once.
     /// </summary>
-    /// <param name="inner">The RegisterAI that answers.</param>
     private sealed class HeldRegisterAi(FakeRegisterAi inner) : IRegisterAi
     {
         private int _running;
         private int _mostAtOnce;
         private int _runs;
 
-        /// <summary>The RegisterAI that answers.</summary>
         public FakeRegisterAi Inner { get; } = inner;
 
         /// <summary>Set when the first run has begun.</summary>
@@ -1786,7 +1499,6 @@ internal sealed class SettingsRegistrationTests
         /// <summary>Lets the first run go on.</summary>
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>The most runs that were under way at once.</summary>
         public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
 
         /// <inheritdoc/>

@@ -10,31 +10,9 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The one time-ordered log inside <c>browserai.data</c>: what goes in it, in
-/// what order, what outcome each row carries, and what a row keeps when it
-/// fails.
+/// The one time-ordered log inside <c>browserai.data</c>: what goes in it, in what order, which outcome each
+/// row carries, and what a failed row keeps.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>One stream is the whole design, and the assertion that proves it is the
-/// ordering one.</b> A purpose change has to land <i>between</i> the calls it
-/// explains, in the same list, or a reader has two lists to merge by timestamp
-/// and will not.
-/// </para>
-/// <para>
-/// ⚠️ <b>Three things this file used to hold are gone with the shape they were
-/// about (2026-08-26).</b> The <c>arguments</c> array and its policy --
-/// withheld names, <c>&lt;object, N keys&gt;</c>, the 200-character cut -- went
-/// with the decision to drop arguments from the record entirely; the cap and
-/// its middle-trim went with the decision that there are no caps; and
-/// <c>ARefusedCallLeavesNoEntry</c> <b>inverted</b>, because a refused call is
-/// now recorded. That last one is the interesting migration: the property it
-/// was protecting was <i>the log says what the session DID</i>, and with
-/// <c>browserai.log</c> deleted the record is the only place a refusal survives
-/// at all -- so <i>the agent reached for a tool this build will not forward</i>
-/// became replay and not diagnostics.
-/// </para>
-/// </remarks>
 internal sealed class SessionLogTests
 {
     [Test]
@@ -81,10 +59,8 @@ internal sealed class SessionLogTests
 
         var log = await SettledLogOf(directory);
 
-        // ⚠️ THE CLAIM: one list, in the order the things happened, with the
-        // human's decision sitting between the calls that led to it and the
-        // calls that followed. Two arrays merged by timestamp would satisfy
-        // every other assertion in this file and fail this one.
+        // One list, in the order things happened. Two lists that a reader has to merge by time would pass
+        // every other test here.
         await Assert.That(log.Select(entry => entry.Tool).ToArray())
             .IsEquivalentTo([
                 SessionToolSurface.Init,
@@ -93,31 +69,25 @@ internal sealed class SessionLogTests
                 "browser_navigate",
             ]);
 
-        // init's row carries the PURPOSE, because init has no `why` -- and the
-        // purpose is why the session exists.
+        // init has no `why`. Its row carries the purpose, which is why the session exists.
         await Assert.That(log[0].Why).IsEqualTo("reproducing the checkout 500 on staging");
 
-        // Every other row carries its own `why`, unmodified.
         await Assert.That(log[1].Why).IsEqualTo("establishing that the page loads at all");
         await Assert.That(log[2].Why).IsEqualTo("the 500 turned out to be a redirect loop");
         await Assert.That(log[3].Why).IsEqualTo("watching where the redirect goes now that the cause is known");
 
-        // Non-decreasing in time, which is what makes "in order" a fact about
-        // the record and not about the order things were appended.
         foreach (var (earlier, later) in log.Zip(log.Skip(1)))
         {
             await Assert.That(earlier.At).IsLessThanOrEqualTo(later.At);
         }
 
-        // ⚠️ AND THE ROW ID IS THE ORDER, which is what makes a page stable: the
-        // ids are strictly increasing, so entry i names the same entry forever
-        // and an append can only ever change the last page.
+        // The ids only go up, so an entry keeps its number and a new one changes only the last page.
         foreach (var (earlier, later) in log.Zip(log.Skip(1)))
         {
             await Assert.That(earlier.Id).IsLessThan(later.Id);
         }
 
-        // Every row settled, and none of them stored a payload for succeeding.
+        // A row stores an answer only when the call failed.
         foreach (var entry in log)
         {
             await Assert.That(entry.Outcome).IsEqualTo(SessionStore.Successful);
@@ -127,10 +97,7 @@ internal sealed class SessionLogTests
 
         var record = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
 
-        // The record's standing purpose moved, and the previous one is kept --
-        // which is the half `why` is NOT: one is durable and one is disposable.
-        // The purpose change is dated, so its position in the stream survives
-        // the loss of the `arguments` array that used to carry it.
+        // The purpose moved and the previous one is kept, with a date that places it between the calls.
         await Assert.That(record.Purpose).IsEqualTo("tracking the checkout redirect loop on staging");
         await Assert.That(record.PurposeHistory.Select(statement => statement.Value).ToArray())
             .IsEquivalentTo(["reproducing the checkout 500 on staging", "tracking the checkout redirect loop on staging"]);
@@ -159,8 +126,7 @@ internal sealed class SessionLogTests
             ["idleMinutes"] = 10,
         });
 
-        // Already open in this BrowserAI, which is the arm that returns early
-        // and would have been the easy one to leave unrecorded.
+        // Already open in this BrowserAI, which is the path that returns early.
         _ = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
         {
             ["directory"] = directory,
@@ -181,29 +147,9 @@ internal sealed class SessionLogTests
     }
 
     /// <summary>
-    /// A refused call is recorded, as a <c>failed</c> row carrying the refusal
-    /// the caller was given.
+    /// The record is the only place where a refusal survives, and a reader needs it most when a session did
+    /// nothing. The row is written settled: nothing was forwarded, so the answer was never unknown.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>THIS TEST INVERTED (2026-08-26, previously
-    /// <c>ARefusedCallLeavesNoEntry</c>).</b> Its old reasoning was that the log
-    /// records what the session <i>did</i>, so a row for a call that never
-    /// reached a browser would make it a record of intent -- and it pointed the
-    /// reader at the session's own text log for <i>what was attempted and
-    /// refused</i>. <b>That file is gone.</b> With it gone, the choice is
-    /// between recording the refusal here and losing it: <i>the agent reached
-    /// for a tool this build will not forward</i> is a fact about the session,
-    /// and it is exactly the fact a reader most wants when a session did
-    /// nothing.
-    /// </para>
-    /// <para>
-    /// <b>Written and settled in one go, with no in-flight window.</b> Nothing
-    /// was forwarded, so there is no instant at which the answer is unknown --
-    /// which is what distinguishes a refusal from a call that hung.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedCallIsRecordedAsAFailedRowCarryingTheRefusal()
     {
@@ -228,37 +174,23 @@ internal sealed class SessionLogTests
         await Assert.That(after.Count).IsEqualTo(before + 1);
         await Assert.That(row.Why).IsEqualTo("reaching for a tool this server does not advertise");
 
-        // Failed, settled, and carrying what the caller was told and not a
-        // summary of it.
+        // What the caller was told, and not a summary of it.
         await Assert.That(row.Outcome).IsEqualTo(SessionStore.Failed);
         await Assert.That(row.SettledAt).IsNotNull();
         await Assert.That(row.Failure).IsEqualTo(TextOf(refused));
     }
 
     /// <summary>
-    /// A call the child answers with an error is a <c>failed</c> row, not a
-    /// successful one.
+    /// The browser's server reports a tool error inside an ordinary JSON-RPC result, so a call that timed out and
+    /// one that worked look the same to the transport.
     /// </summary>
-    /// <remarks>
-    /// <b>Upstream answers a tool error inside an ordinary JSON-RPC result</b>,
-    /// so a navigation that timed out and a navigation that worked are the same
-    /// shape at the transport. Reading them the same way would put
-    /// <i>successful</i> beside every timeout in the record, which is the
-    /// confident-wrong-answer class this repository keeps closing -- a reader
-    /// would see <c>browser_navigate</c> with a <c>why</c> and could not tell a
-    /// load from a failure.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AChildErrorIsAFailedRowAndItsPayloadIsWhatTheChildSaid()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(
             child => child.Tools["browser_navigate"] = new FakeToolBehaviour
             {
-                // The bytes the child sends, verbatim: an ordinary JSON-RPC
-                // RESULT carrying `isError`, which is how upstream reports a
-                // tool failure and is exactly why the outcome cannot be read
-                // off the transport alone.
+                // As the server sends it: a result that carries `isError`.
                 RawResult = """{"content":[{"type":"text","text":"TimeoutError: page.goto: Timeout 30000ms exceeded."}],"isError":true}""",
             },
             opensDefaultSession: false);
@@ -292,9 +224,7 @@ internal sealed class SessionLogTests
         await Assert.That(row.Failure).IsNotNull();
         await Assert.That(row.Failure!).Contains("Timeout 30000ms exceeded");
 
-        // And the control, on the same session: a call that worked stores no
-        // payload at all. Without this a version that stored every answer would
-        // pass every assertion above.
+        // The control: a call that worked stores no answer.
         var init = settledLog.Single(entry => entry.Tool == SessionToolSurface.Init);
 
         await Assert.That(init.Outcome).IsEqualTo(SessionStore.Successful);
@@ -302,36 +232,10 @@ internal sealed class SessionLogTests
     }
 
     /// <summary>
-    /// The row is on disk, readable by another process, <b>while the call is
-    /// still outstanding</b> -- and it settles only when the answer arrives.
+    /// The row is written before the call is forwarded, or it would be missing for a call that hangs, a child
+    /// that dies and a process that is killed. It is read here through a second connection, as
+    /// <c>browserai_catch_up</c> reads a live session.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>THIS IS THE ORDERING PROPERTY, AND IT IS WHY THE ROW IS WRITTEN
-    /// BEFORE THE FORWARD , NOT AFTER.</b> A navigation that hangs, a
-    /// child that dies, a process that is killed -- the calls anybody
-    /// investigates -- leave exactly this row and nothing else. A row written on
-    /// the way back would be missing from all three, which is the shape the
-    /// comment above the old append existed to prevent: *a log line written on
-    /// the way back would be missing from exactly the calls anybody
-    /// investigates*.
-    /// </para>
-    /// <para>
-    /// <b>Read from a second connection, not from the session's own.</b> The
-    /// claim is that the row is <i>durable and visible</i> at that instant, not
-    /// that some object in this process is holding it -- and a reader in another
-    /// process is what <c>browserai_catch_up</c> against a live session
-    /// actually is.
-    /// </para>
-    /// <para>
-    /// <b>The child is held open and not delayed.</b>
-    /// <c>FakeToolBehaviour.HoldUntil</c> keeps the call outstanding without
-    /// blocking the child's read loop, so nothing here depends on how long a
-    /// machine takes: the release is a <c>TaskCompletionSource</c> this test
-    /// sets, and the only duration is the suite's own in-process hang detector.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARowIsOnDiskAndInFlightWhileTheCallIsStillOutstanding()
     {
@@ -364,9 +268,7 @@ internal sealed class SessionLogTests
 
         try
         {
-            // The child really did receive it, so "in flight" is a fact and
-            // not a call that never left. Bounded by the suite's own hang
-            // detector and by nothing this test invented.
+            // The child has the call, so it really is outstanding.
             var arrived = Stopwatch.StartNew();
 
             while (!sessions.SessionChildren.Any(child => child.ToolCallsReceived.Contains("browser_navigate")))
@@ -377,8 +279,6 @@ internal sealed class SessionLogTests
                 await Task.Delay(10);
             }
 
-            // ⚠️ THE CLAIM. Another connection, reading the file on disk, sees
-            // the row with what the call was for and no answer.
             var pending = (await RecordedSession.LogOfAsync(directory)).Single(row => row.Tool is "browser_navigate");
 
             await Assert.That(pending.Outcome).IsEqualTo(SessionStore.InFlight);
@@ -393,9 +293,7 @@ internal sealed class SessionLogTests
 
         _ = await call;
 
-        // And it settles when the answer arrives, with the instant it settled at
-        // -- which is what makes a duration derivable and what tells a stale row
-        // from a finished one.
+        // It settles when the answer arrives, with the time, which gives the call its duration.
         var settled = (await SettledLogOf(directory)).Single(row => row.Tool is "browser_navigate");
 
         await Assert.That(settled.Outcome).IsEqualTo(SessionStore.Successful);
@@ -404,35 +302,11 @@ internal sealed class SessionLogTests
         await Assert.That(settled.Failure).IsNull();
     }
 
-    /// <summary>
-    /// One session's log, once every row in it has settled.
-    /// </summary>
+    /// <summary>One session's log, once every row in it has settled.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>THE SETTLE IS NOT ORDERED BEFORE THE ANSWER, and reading the row
-    /// the instant a round trip returns is a race a test loses under load.</b>
-    /// <c>BrowserProxy</c> settles in a <c>finally</c> that runs <i>after</i>
-    /// the answer has gone back to the caller -- deliberately, because that
-    /// <c>finally</c> is what covers the ways out the child never hears about,
-    /// and because the arm above asserts the in-flight window is genuinely
-    /// visible to a second reader while a call is outstanding. Nothing in the
-    /// product ever promised the settle precedes the answer.
-    /// </para>
-    /// <para>
-    /// <b>Found 2026-08-26 by a full run</b>, not by review:
-    /// <c>AChildErrorIsAFailedRowAndItsPayloadIsWhatTheChildSaid</c> read
-    /// <c>in-flight</c> where it expected <c>failed</c>, on a call whose answer
-    /// the client was already holding. Four arms in this file had the same
-    /// shape and three of them had never lost.
-    /// </para>
-    /// <para>
-    /// <b>Bounded by the suite's own hang detector and by nothing this file
-    /// invented.</b> What is asserted is still that the row settles -- never how
-    /// fast, which is a promptness claim and would be a defect.
-    /// </para>
+    /// A row settles after the answer has gone back to the caller, so a row that is read as soon as a call returns
+    /// can still be in flight.
     /// </remarks>
-    /// <param name="directory">The session directory.</param>
-    /// <returns>The rows, oldest first, none of them in flight.</returns>
     private static async Task<IReadOnlyList<SessionLogRow>> SettledLogOf(string directory)
     {
         var waited = Stopwatch.StartNew();

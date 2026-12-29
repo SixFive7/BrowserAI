@@ -12,35 +12,16 @@ using Velopack.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The one folder the shipping install may be in: a copy in another one sets nothing up,
-/// says why at every start, and its uninstall touches nothing of the standard install's.
+/// The shipping install may be in one folder only, so that a setup in a project's repository finds BrowserAI on
+/// every developer's PC. A copy in another folder sets nothing up, says why at every start, and leaves the
+/// standard install alone when it is uninstalled.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 21 of 2026-10-10, verbatim: <i>"21 refusing installing into a
-/// non-standard folder so the project specific setups always resolve on every dev's
-/// pc."</i></b>, and of the way to do it the same day, relayed in his words verbatim,
-/// <i>"that proposal sounds go"</i>. Velopack's Setup takes <c>--installto</c> and a hook
-/// that fails undoes nothing, measured at 1.2.161, so the refusal is the hook's and every
-/// start's.
-/// </para>
-/// <para>
-/// <b>In process, with every machine-wide thing a seam</b>: the standard folder is a
-/// scratch one the hook is handed, the PATH, the task scheduler and RegisterAI are the
-/// suite's fakes, and no box is shown, only the decision to show one.
-/// </para>
+/// Velopack's Setup takes <c>--installto</c>, and a hook that fails does not undo the install (checked at
+/// Velopack 1.2.161). So the hooks and every start refuse such a copy themselves.
 /// </remarks>
 internal sealed class StandardLocationTests
 {
-    /// <summary>
-    /// A shipping copy outside the standard folder is refused, and the standard folder in
-    /// any spelling, the suite's test pack and a build that is not installed are not.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a judgement that refused nothing, which is the
-    /// rule absent: the copy outside the standard folder came back allowed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AShippingCopyOutsideTheStandardFolderIsRefusedAndNothingElseIs()
     {
@@ -57,39 +38,33 @@ internal sealed class StandardLocationTests
         await Assert.That(refused.Sentence).EndsWith(StandardLocation.Remedy);
         await Assert.That(StandardLocation.Remedy).IsEqualTo("Uninstall this copy, then run BrowserAI.exe again without --installto.");
 
-        // The parts a relay answers with: the install root, why, and the remedy as a clause.
+        // The parts that a relay answers with: the install root, why, and what to do as part of a sentence.
         var parts = refused.AsRootRefusal();
 
         await Assert.That(parts.Which).IsEqualTo(JudgedRoot.Install);
         await Assert.That(parts.Root).IsEqualTo(elsewhere.Path);
         await Assert.That(parts.Remedy).IsEqualTo("uninstall this copy, then run BrowserAI.exe again without --installto.");
 
-        // The standard folder, in another case and with a trailing separator, is the standard folder.
+        // Another case and a separator at the end are still the standard folder.
         await Assert.That(StandardLocation.Judge(ReleaseLayout.PackId, standard.Path, standard.Path)).IsNull();
         await Assert.That(StandardLocation.Judge(ReleaseLayout.PackId, standard.Path.ToUpperInvariant() + "\\", standard.Path)).IsNull();
 
-        // The suite's test pack keeps its scratch folders, and a build that is not installed has no install root.
+        // The suite's test pack may be anywhere, and a build that is not installed has no install root.
         await Assert.That(StandardLocation.Judge(ReleaseLayout.TestPackId, elsewhere.Path, standard.Path)).IsNull();
         await Assert.That(StandardLocation.Judge(null, elsewhere.Path, standard.Path)).IsNull();
         await Assert.That(StandardLocation.Judge(ReleaseLayout.PackId, null, standard.Path)).IsNull();
 
-        // And the shipping install keeps its data in the default root whatever it is handed.
+        // The shipping install keeps its data in the default root, whatever it is told.
         await Assert.That(StandardLocation.DataRootFor(ReleaseLayout.PackId, elsewhere.Path)).IsNull();
         await Assert.That(StandardLocation.DataRootFor(ReleaseLayout.TestPackId, elsewhere.Path)).IsEqualTo(elsewhere.Path);
         await Assert.That(StandardLocation.DataRootFor(null, elsewhere.Path)).IsEqualTo(elsewhere.Path);
     }
 
     /// <summary>
-    /// A refused copy's install, update and uninstall hooks set nothing up and ask no
-    /// client, and its uninstall leaves the data root and the toasts' activator alone; what
-    /// an older build of the same copy put on the PATH and into the scheduler is taken off.
+    /// The standard install owns the data root, the apps' entries, the toasts' activator and the link scheme, so
+    /// the uninstall of a refused copy leaves them alone. It does take off what an older build of the same copy
+    /// added for its own folder: the PATH entry and the task.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against the hook without the judgement: the install
-    /// asked RegisterAI to register both clients and put the copy's folder on the PATH, and
-    /// the uninstall asked whether to delete the data root.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedCopysHooksSetNothingUpAndItsUninstallTouchesNeitherTheDataRootNorTheClients()
     {
@@ -132,7 +107,6 @@ internal sealed class StandardLocationTests
                 standardRoot: standardRoot,
                 linkScheme: (asking, _) =>
                 {
-                    // 55 a, 2026-10-11: a copy that sets nothing up registers no scheme either.
                     linked.Add(asking);
                     return "registered";
                 });
@@ -154,7 +128,7 @@ internal sealed class StandardLocationTests
         await Assert.That(tasks.Registered).IsEmpty();
         await Assert.That(string.Join(" | ", Directory.EnumerateFileSystemEntries(data.Path).Select(entry => Path.GetFileName(entry)))).IsEqualTo("the-standard-installs.txt");
 
-        // What an older build of the same copy set up of its own is taken off.
+        // What an older build of the same copy added for itself is taken off.
         var folder = Path.GetDirectoryName(image)!;
         store.Value = new UserPathValue(folder, RegistryValueKind.ExpandString);
         _ = await tasks.RegisterAsync(SignInTask.NameFor(ReleaseLayout.PackId, install.Path), "<Task/>");
@@ -165,8 +139,7 @@ internal sealed class StandardLocationTests
         await Assert.That(tasks.Registered).IsEmpty();
         await Assert.That(tool.Calls).IsEmpty();
 
-        // The positive control: the same copy, judged against its own folder as the standard
-        // one, is set up as any install is.
+        // With its own folder as the standard one, the same copy is set up like any install.
         var setUp = await hookAsync(RegistrationIntent.Install, install.Path);
 
         await Assert.That(setUp.NotSetUp).IsNull();
@@ -176,15 +149,9 @@ internal sealed class StandardLocationTests
     }
 
     /// <summary>
-    /// An install hook that set nothing up ends with its own exit code and says why in the
-    /// installer's log; an update or an uninstall of such a copy, and every hook that set
-    /// things up, end with Velopack's zero.
+    /// The exit code makes the installer's log say that the hook failed. An update or an uninstall of such a copy
+    /// ends as usual.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a hook that ended every run with Velopack's
-    /// zero: Setup's own log then said the hook succeeded.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallThatSetNothingUpEndsWithItsOwnCodeAndNoOtherHookDoes()
     {
@@ -205,16 +172,9 @@ internal sealed class StandardLocationTests
     }
 
     /// <summary>
-    /// A refused copy tells a person in a box at a Start Menu start, a page's start and the
-    /// installer's own start after a non-silent install, and never at a start nobody is
-    /// watching.
+    /// A start from the Start Menu, one for the page and the installer's own start have a person watching. Nobody
+    /// watches the others, so nobody would close the box.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a start that told nobody, which is where every
-    /// start of such a copy went until that day: no task, no background, and nothing on the
-    /// screen.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedCopyIsToldInABoxAtAPersonsStartAndNowhereElse()
     {
@@ -227,15 +187,7 @@ internal sealed class StandardLocationTests
         await Assert.That(App.Program.TellsThePersonItWasNotSetUp([ToastActivatorRegistration.Argument, "-Embedding"], restarted: false)).IsFalse();
     }
 
-    /// <summary>
-    /// A relay in a refused copy answers every call at once with why nothing was set up and
-    /// what puts it right, where it would have met the sentence for a task that is missing.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a finder that did not read the setting: it
-    /// answered that BrowserAI's background was not running.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Without this the relay would say that the background is not running, which does not help.</summary>
     [Test]
     public async Task ARelayInARefusedCopyAnswersEveryCallAtOnceWithWhyAndTheRemedy()
     {
@@ -273,19 +225,11 @@ internal sealed class StandardLocationTests
         await Assert.That(said).Contains("until it is put right");
     }
 
-    /// <summary>
-    /// The root judgement every background and sweep makes refuses a shipping copy outside
-    /// the standard folder before it asks the profile, in the standard location's words.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against the judgement that read the profile alone: a
-    /// scratch folder inside the profile was served.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Every background and every sweep asks this first.</summary>
     [Test]
     public async Task TheRootJudgementRefusesARefusedCopyBeforeItAsksTheProfile()
     {
-        // Both under the profile, so that only the standard folder can refuse them.
+        // Both under the profile, so that only the rule about the standard folder can refuse them.
         using var install = await ScratchDirectory.CreateUnderProfileAsync("refused-copy-scope");
         using var data = await ScratchDirectory.CreateUnderProfileAsync("refused-copy-scope-data");
 
@@ -296,7 +240,7 @@ internal sealed class StandardLocationTests
         await Assert.That(refused.Detail!.Which).IsEqualTo(JudgedRoot.Install);
         await Assert.That(refused.Detail.Remedy).StartsWith("uninstall this copy");
 
-        // The test pack in the same folder is judged against the profile alone, and served.
+        // The test pack in the same folder is judged by the profile alone, and may serve.
         await Assert.That(InstallRootScope.Judge(data.Path, install.Path, ReleaseLayout.TestPackId).MayServe).IsTrue();
     }
 }

@@ -14,23 +14,12 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A call that takes longer than 45 seconds: what its caller is told, how its result is
-/// fetched once, and what it holds while it runs. The background's half; the relay's is in
-/// <see cref="RelayTests"/>.
+/// A call that takes longer than 45 seconds: what its caller is told, how its result is fetched once, and what
+/// the call holds while it runs. This is the background's half; the relay's is in <see cref="RelayTests"/>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Decided 2026-12-28 by the maintainer, 250 and 269</b>, in his words verbatim on 269:
-/// <i>"269 the result stay in mem for max 1 hour. And can only be fetched once. Once fetched
-/// the mem is released. I see no reason why it should be able to fetch twice. Make sure the
-/// number is long random and long enough to not be guessable by other chats to prevent
-/// stealing data."</i>
-/// </para>
-/// <para>
-/// <b>Every arm runs on a <see cref="ManualClock"/></b> that it moves to the moment it is
-/// about, over the background's own pipe and a session whose browser server is a double that
-/// holds the call until the arm lets it go, so no arm waits out the 45 seconds or the hour.
-/// </para>
+/// Everything runs on a <see cref="ManualClock"/> over the background's own pipe. The session's browser server
+/// is a fake that holds a call until the test lets it go, so nothing waits out the 45 seconds or the hour.
 /// </remarks>
 internal sealed partial class SlowCallTests
 {
@@ -38,10 +27,12 @@ internal sealed partial class SlowCallTests
 
     private const string Snapshot = "browser_snapshot";
 
-    /// <summary>The page every <see cref="Navigate"/> goes to that names no other.</summary>
     private const string Page = "data:text/html,<h1>ok</h1>";
 
-    /// <summary>An answer with everything a rewrite would lose: an image, a member no contract knows, a number spelled its own way and a character outside ASCII.</summary>
+    /// <summary>
+    /// An answer with everything that parsing and writing again would lose: an image, a member that no contract
+    /// knows, a number in its own spelling and a character outside ASCII.
+    /// </summary>
     private const string RawAnswer =
         """{"content":[{"type":"text","text":"done \u00e9 é"},{"type":"image","data":"iVBORw0KGgo=","mimeType":"image/png","x-unknown":{"a":1.50}}],"isError":false,"_meta":{"k":1.0}}""";
 
@@ -49,12 +40,6 @@ internal sealed partial class SlowCallTests
     private const string RawFailure =
         """{"content":[{"type":"text","text":"### Error\nTimeoutError: page.goto: Timeout 60000ms exceeded."}],"isError":true}""";
 
-    /// <summary>
-    /// A call that is not done 45 seconds after it came answers <c>still_running</c> with the
-    /// decided text, and not a moment sooner; its value is 32 hexadecimal characters; and the
-    /// tool that takes that value answers the call's own result.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallThatIsNotDoneAfterTheBoundSaysThatItIsStillRunningAndItsResultIsFetched()
     {
@@ -92,7 +77,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(ValueIn(still)).IsEqualTo(value);
         await Assert.That(still.ToolText).IsEqualTo(answer.ToolText.Replace("\"runningSeconds\":45", "\"runningSeconds\":90", StringComparison.Ordinal));
 
-        // And once the work is done, the wait answers with the call's own result at once.
+        // Once the work is done, the wait answers with the call's own result at once.
         await relay.SendAsync(WaitCall("wait-2", value));
         await rig.WaitIsArmedAsync();
         rig.Release(Navigate);
@@ -102,11 +87,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(result.Text).IsEqualTo(FrameOf("wait-2", RawAnswer));
     }
 
-    /// <summary>
-    /// What the wait hands over is byte for byte what the call itself would have answered:
-    /// a result with an image, a tool's own error, and a browser server's JSON-RPC error.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The bytes are exactly those that the call itself would have answered.</summary>
     [Test]
     public async Task TheResultIsHandedOverUnchangedErrorsAndImagesIncluded()
     {
@@ -126,8 +107,8 @@ internal sealed partial class SlowCallTests
 
             var (fetched, _) = await FetchAsync(relay, "fetch", value);
 
-            // The same call again, now answered at once, is what the first would have been. After
-            // the fetch: before it, it would be given the first one's result.
+            // The same call again, now answered at once, shows what the first would have been. It has to come after
+            // the fetch: before it, it would get the first one's result.
             await relay.SendAsync(Call("quick", directory, Navigate));
 
             var (quick, _) = await relay.AnswerToAsync("quick");
@@ -137,17 +118,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// The same call sent again after its <c>still_running</c> runs nothing: it waits for the
-    /// first one's result, says <c>still_running</c> with the same value when that takes too
-    /// long, and gets the result with a sentence that says so. The value is gone then, and the
-    /// same call sent once more is a new one.
+    /// The repeat has another <c>why</c> and its arguments in another order, because what a call asks for is
+    /// compared and not how it is written.
     /// </summary>
-    /// <remarks>
-    /// <b>Point 3 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28. The
-    /// repeat here has another <c>why</c> and its arguments in another order, because what the
-    /// call asks for is compared and not how it is written.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSameCallSentAgainWaitsForTheFirstAndRunsNothing()
     {
@@ -173,11 +146,11 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((await relay.AnswerToAsync("again-2")).Answer.Text).IsEqualTo(FrameOf("again-2", OfTheCallBefore(RawAnswer)));
 
-        // One call reached the browser's server, and one row is in the session's record.
+        // One call reached the browser's server, and the session's record has one row.
         await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Count(static row => row.Tool == Navigate)).IsEqualTo(1);
 
-        // It was fetched by that, so there is nothing under the value any more.
+        // The repeat fetched the result, so there is nothing under the value any more, and the same call is new.
         await rig.KeepsAsync(0, "the result is kept after a repeat had it");
         await Assert.That((await relay.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
 
@@ -187,12 +160,6 @@ internal sealed partial class SlowCallTests
         await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// A call that ended and whose result nobody fetched gives that result to the same call sent
-    /// again, as long as its caller made no other call since; a wait for some result is no other
-    /// call, and another connection's call neither gets it nor stands in the way.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallThatEndedGivesItsResultToTheSameCallUntilItsCallerMadeAnother()
     {
@@ -206,8 +173,8 @@ internal sealed partial class SlowCallTests
         rig.Release(Navigate);
         await rig.IsReadyAsync(first);
 
-        // Somebody else's equal call is a call of its own, which is refused because this caller
-        // drives the session, and is not handed the result.
+        // Somebody else's equal call is a call of its own. It is refused, because this caller drives the
+        // session, and it does not get the result. A wait for another result is no other call.
         await other.SendAsync(Call("theirs", directory, Navigate));
 
         var (theirs, _) = await other.AnswerToAsync("theirs");
@@ -218,7 +185,7 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((await relay.RequestAsync("tools/call", Wait(new string('0', 32)))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
 
-        // It names the session, so the countdown starts again as with every call that does.
+        // The repeat names the session, so the countdown starts again as with every call that does.
         rig.Clock.Advance(TimeSpan.FromMinutes(1));
         await relay.SendAsync(Repeat("again", directory));
 
@@ -238,15 +205,10 @@ internal sealed partial class SlowCallTests
         await Assert.That((await relay.AnswerToAsync("runs")).Answer.Text).IsEqualTo(FrameOf("runs", RawAnswer));
         await Assert.That(rig.Received(Snapshot)).IsEqualTo(2);
 
-        // And the first one's result is still under its value.
+        // The first one's result is still under its value.
         await Assert.That((await FetchAsync(relay, "fetch", second)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
     }
 
-    /// <summary>
-    /// While the first still runs, another call in between does not make the same call a new
-    /// one; and one whose arguments ask for something else is a call of its own.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhileTheFirstRunsAnotherCallInBetweenChangesNothingAndOtherArgumentsAreAnotherCall()
     {
@@ -269,11 +231,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// Two equal calls sent before either was answered both run, because both can be meant, and
-    /// so do two of which the client cancelled the first; the next one after their
-    /// <c>still_running</c> is a repeat of the newest.
+    /// Two equal calls sent before either was answered can both be meant. After their <c>still_running</c>, the
+    /// next one is a repeat of the newest.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TwoEqualCallsSentSideBySideBothRunAndACancelledOneIsJoinedByNone()
     {
@@ -310,11 +270,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// A failure is handed to a repeat as it came with the same sentence: behind a tool's own
-    /// error as a block, and behind a browser server's JSON-RPC error in its message, which has
-    /// no blocks.
+    /// The sentence that a repeat reads is a block behind a tool's own error. A JSON-RPC error has no blocks, so
+    /// there it stands in the message.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARepeatIsToldOfAFailureInTheSameWay()
     {
@@ -346,10 +304,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// A repeat that waits in a session somebody destroys hears that its call did not get
-    /// through, and nothing runs twice; and one the client cancels has taken nothing.
+    /// A repeat that waits in a session somebody destroys is told that its call did not get through. One that the
+    /// client cancels leaves the result where it is.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARepeatIsLeftWithNothingOfACallThatWasForgottenAndTakesNothingWhenItIsCancelled()
     {
@@ -384,9 +341,8 @@ internal sealed partial class SlowCallTests
 
         await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
 
-        // The destroy ends the browser server, and with it the first call, before it forgets that
-        // call. So the repeat hears how the first one ended; and where the forgetting came first,
-        // what any call is told on a session that is gone. Both name the session.
+        // The destroy ends the browser server, and with it the first call, before it forgets that call. So the
+        // repeat hears either how the first one ended or what any call hears on a session that is gone.
         var said = told.Error is { } error ? (string?)error["message"] : told.IsToolError ? told.ToolText : null;
 
         await Assert.That(said).IsNotNull().Because(told.Text);
@@ -395,8 +351,6 @@ internal sealed partial class SlowCallTests
         await rig.KeepsAsync(0, "the destroyed session's result is kept");
     }
 
-    /// <summary>A result is fetched once: the second time there is nothing under the value, and the answer says so.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResultIsFetchedOnceAndIsGoneFromMemoryThen()
     {
@@ -418,11 +372,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(second.ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
     }
 
-    /// <summary>
-    /// A wait its client cancelled has fetched nothing, and neither has one whose client
-    /// went: the result is still there for the next.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The same holds for a wait whose client went.</summary>
     [Test]
     public async Task ACancelledWaitHasFetchedNothing()
     {
@@ -442,7 +392,7 @@ internal sealed partial class SlowCallTests
         leaving.Dispose();
         await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Roster.Count is 1, "the client that left is still on the roster");
 
-        // The cancelled request has been let go of by the time the barrier is answered.
+        // By the time the barrier is answered, the cancelled request has been let go of.
         await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty();
         await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled wait still waits");
 
@@ -456,11 +406,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(fetched.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
     }
 
-    /// <summary>
-    /// Two requests that wait for the same call when it is done both get its result, whatever
-    /// connection each came through, and the next finds nothing.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>It makes no difference which connection each of them came through.</summary>
     [Test]
     public async Task TwoWaitsForTheSameCallAtTheSameMomentBothGetTheResult()
     {
@@ -485,12 +431,6 @@ internal sealed partial class SlowCallTests
         await Assert.That((await one.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
     }
 
-    /// <summary>
-    /// A value nobody was given is an error that says what may have become of a result and
-    /// repeats nothing of the value; one that is no string, none at all, and an argument the
-    /// tool does not have are refused as with every other tool.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AValueThatStandsForNothingIsAnErrorThatDoesNotRepeatIt()
     {
@@ -526,11 +466,6 @@ internal sealed partial class SlowCallTests
         await Assert.That(more.ToolText).DoesNotContain(Unknown);
     }
 
-    /// <summary>
-    /// A result nobody fetches is released one hour after it was ready, by a timer and not by
-    /// the next call, and until then it is there.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResultNobodyFetchesIsReleasedAnHourAfterItIsReadyByATimer()
     {
@@ -562,11 +497,8 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// A session that is destroyed takes its results with it, one that is ready and one of a
-    /// call that was still running; another session's result stays, and so does the answer of
-    /// the destroy itself.
+    /// That holds for a result that is ready and for a call that still runs. The destroy's own answer still comes.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyedSessionTakesItsResultsWithItAndNoOther()
     {
@@ -601,11 +533,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// An <c>init</c> that takes longer than the bound, made by a client that then goes: its
-    /// session is let go once it is open, because nobody drives it, and its answer is there
-    /// for whoever has the value.
+    /// An <c>init</c> takes longer than the bound and its client goes. Nobody drives the session once it is open,
+    /// so it is let go.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionOpenedAfterItsClientWentIsLetGoAndItsAnswerIsKept()
     {
@@ -623,7 +553,7 @@ internal sealed partial class SlowCallTests
         await leaving.SendAsync(Request("init", Init(directory, headed: false)));
         await BackgroundServerRig.WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the init's bound was never armed");
 
-        // The bound runs before the work begins, and the answer names the folder only once it has.
+        // The bound runs before the work begins, and the answer names the folder only once it has begun.
         await BackgroundServerRig.WaitUntilAsync(() => Directory.Exists(directory), "the init never began");
         rig.Clock.Advance(RelayConstants.AnswerWithin);
 
@@ -644,11 +574,6 @@ internal sealed partial class SlowCallTests
         await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "a session opened for a client that had gone is held for nobody");
     }
 
-    /// <summary>
-    /// The result of a call whose client has gone is fetched by another, the work having gone
-    /// on without it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheResultOfACallWhoseClientWentIsFetchedByAnother()
     {
@@ -668,17 +593,13 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((await next.AnswerToAsync("fetch")).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
 
-        // And its row in the session's record says how it ended, as every call's does.
+        // Its row in the session's record says how it ended, as every call's does.
         await SlowRig.SettledAsync(directory, Navigate, SessionStore.Successful);
     }
 
     /// <summary>
-    /// The value stands in the answer to its caller and nowhere else: in no line of the log,
-    /// in nothing on the session's disk, not in what <c>browserai_catch_up</c> reads back and
-    /// not in an error. The wait is no row in the record, and the call's own row stays open
-    /// until its work is done.
+    /// Whoever has the value can take the result, so it stands in the answer to its caller and nowhere else.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheValueIsInNoLogAndNoRecordAndTheWaitIsNoRow()
     {
@@ -712,8 +633,8 @@ internal sealed partial class SlowCallTests
         await Assert.That(catchUp.ToolText).DoesNotContain(SessionToolSurface.WaitForResult);
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Select(row => row.Tool)).DoesNotContain(SessionToolSurface.WaitForResult);
 
-        // ⚠️ The SDK's own trace lines carry whole messages, and the product runs at a level
-        // that writes none of them; what is held here is every line of BrowserAI's own.
+        // Only BrowserAI's own lines count. The MCP SDK's trace lines hold whole messages, and the product runs at
+        // a level that writes none of them.
         var lines = rig.Background.Logs.Records
             .Where(record => record.Category.StartsWith("BrowserAI", StringComparison.Ordinal))
             .Select(record => $"{record.Message} {record.Exception}")
@@ -722,7 +643,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(lines.Length).IsGreaterThan(0);
         await Assert.That(lines.Where(line => line.Contains(value, StringComparison.Ordinal))).IsEmpty();
 
-        // The control for the search below: the tool's name is on the disk where the value is not.
+        // The tool's name is on the disk, which shows that the search can find something.
         await relay.RequestAsync("tools/call", new JsonObject
         {
             ["name"] = SessionToolSurface.Close,
@@ -734,18 +655,11 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// The 45 seconds count from the moment the request reached the relay: what the relay says
-    /// it had held a call for comes off them, for that call alone; and a message of BrowserAI's
-    /// own that this build does not know is dropped, with the next call counted from its own
-    /// arrival.
+    /// The 45 seconds count from the moment the request reached the relay, so the time that the relay held a call
+    /// comes off that call's bound and no other's. An unknown message cannot come from a real relay, because a
+    /// relay of another build is refused at its greeting; see
+    /// <see cref="BackgroundServerTests.EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>.
     /// </summary>
-    /// <remarks>
-    /// The second half is what a background would meet from a relay of a later build, and it
-    /// never does: a relay of any other build is refused at its greeting, which
-    /// <see cref="BackgroundServerTests.EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>
-    /// holds.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheTimeACallHadWaitedInTheRelayComesOffItsBoundAndAnUnknownMessageIsDropped()
     {
@@ -757,7 +671,7 @@ internal sealed partial class SlowCallTests
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/waited","params":{"requestId":"held","milliseconds":30000}}""");
         await rig.SendSlowAsync(relay, "held", directory, Navigate);
 
-        // Another call beside it, which the relay did not hold, behind a message no build has.
+        // Another call beside it, which the relay did not hold, behind a message that no build has.
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/of-another-build","params":{"requestId":"passed-on","milliseconds":30000}}""");
         await rig.SendSlowAsync(relay, "passed-on", directory, Snapshot);
 
@@ -774,11 +688,8 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// A call that names no session says none, and one the client cancels before the bound is
-    /// cancelled in the browser's server, as always, and is never answered; a cancel that
-    /// comes after <c>still_running</c> reaches nothing, because that request has its answer.
+    /// After <c>still_running</c> the request has its answer, so a cancel of it has nothing left to end.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACancelBeforeTheBoundEndsTheCallAndOneAfterItReachesNothing()
     {
@@ -811,11 +722,9 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// 255 b: <c>still_running</c> does not carry the reminder of a visible window, because
-    /// going back to no window would end the call; the result carries it when it is handed
-    /// over, exactly as the call's own answer would have, if the window is up at that moment.
+    /// <c>still_running</c> does not carry the reminder, because going back to no window would end the call. The
+    /// result carries it when the window is up at the moment it is handed over.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheReminderOfAVisibleWindowStandsBehindTheResultAndNotBehindStillRunning()
     {
@@ -826,7 +735,7 @@ internal sealed partial class SlowCallTests
         var said = await rig.AnsweredSlowAsync(relay, "slow-1", directory, Navigate);
         var afterwards = await rig.GoSlowAsync(relay, "slow-2", directory, Snapshot);
 
-        // The browser is up, and so the window; the answer is one block and says nothing of it.
+        // The browser is up, and so is the window; the answer is one block and says nothing of it.
         await Assert.That(said.Result!["content"]!.AsArray().Count).IsEqualTo(1);
         await Assert.That(said.Text).DoesNotContain(VisibleWindowReminder.Text);
 
@@ -848,11 +757,6 @@ internal sealed partial class SlowCallTests
         await Assert.That((await FetchAsync(relay, "fetch-2", afterwards)).Answer.Text).IsEqualTo(FrameOf("fetch-2", RawAnswer));
     }
 
-    /// <summary>
-    /// A slow call holds its session's countdown and its relay's place in an update for as
-    /// long as it runs and the client that made it is there, and the update hears when it ends.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASlowCallHoldsTheCountdownAndAnUpdateWhileItsClientIsThere()
     {
@@ -864,7 +768,7 @@ internal sealed partial class SlowCallTests
 
         await Assert.That(rig.Background.OnlyRelay().CallInFlight).IsTrue().Because("still_running was counted as the end of the call");
 
-        // The relay no longer holds a call, so its own yes says that it could end.
+        // The relay no longer holds a call, so its own answer says that it could end.
         var asked = rig.Background.Roster.AskReadyToEndAsync(rig.Background.OnlyRelay().Id, "9.9.10", CancellationToken.None);
         var question = await relay.NextAsync();
 
@@ -877,7 +781,7 @@ internal sealed partial class SlowCallTests
         }.ToJsonString());
         await Assert.That((await asked).CallInFlight).IsTrue().Because("a relay whose client's call still runs was let go for an update");
 
-        // Three hours, asked after by nobody: the client that made it is still there.
+        // Three hours in which nobody asked for the result: the client that made the call is still there.
         rig.Clock.Advance(SessionTimes.ResultKeptFor * 3);
 
         var session = rig.Background.Host.Sessions.Find(directory)!;
@@ -893,12 +797,7 @@ internal sealed partial class SlowCallTests
         await BackgroundServerRig.WaitUntilAsync(() => session.Idle!.ClosesAt is not null, "the call is done and the countdown does not run");
     }
 
-    /// <summary>
-    /// A slow call whose client went holds the countdown for one hour after somebody last
-    /// asked for it, and no longer: then the session's own countdown runs out, the browser is
-    /// closed, which ends the call, and the session is let go.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>After that hour the session's own countdown runs out, and closing the browser ends the call.</summary>
     [Test]
     public async Task ASlowCallWhoseClientWentIsHeldForAnHourAfterItWasLastAskedForAndNoLonger()
     {
@@ -925,7 +824,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(session.Closed).IsNull().Because("a call that was still wanted was cut off");
         await Assert.That(session.Idle!.ClosesAt).IsNull();
 
-        // The hour is over, and the session's own ten minutes start.
+        // The hour is over, and the session's own idle time starts.
         rig.Clock.AdvanceTicks(ManualClock.OneTick);
         await Assert.That(session.Idle!.ClosesAt).IsNotNull();
 
@@ -938,8 +837,6 @@ internal sealed partial class SlowCallTests
         await Assert.That(ended.Error?["message"]?.GetValue<string>()).IsEqualTo(SessionErrors.BrowserServerEndedDuringTheCall(Navigate, directory));
     }
 
-    /// <summary>The background's end ends the calls that still run, and each one's row says so.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBackgroundsEndEndsTheCallsThatStillRun()
     {
@@ -963,7 +860,6 @@ internal sealed partial class SlowCallTests
     private static int Cancels(FakePlaywrightChild child) =>
         child.MethodsReceived.Count(static method => method is "notifications/cancelled");
 
-    /// <summary>The value in a <c>still_running</c> answer.</summary>
     private static string ValueIn(WireFrame answer) =>
         JsonNode.Parse(answer.ToolText) is JsonObject said && (string?)said["status"] is "still_running"
             ? (string?)said["call"] ?? throw new InvalidOperationException($"The answer carries no value: {answer.Text}")
@@ -971,7 +867,7 @@ internal sealed partial class SlowCallTests
 
     private static string FrameOf(string id, string result) => $$"""{"jsonrpc":"2.0","id":"{{id}}","result":{{result}}}""";
 
-    /// <summary>Everything the background sent before it answered a request made now.</summary>
+    /// <summary>Everything that the background sent before it answered a request made now.</summary>
     private static async Task<List<WireFrame>> FramesBeforeABarrierAsync(BackgroundPipeClient relay)
     {
         var id = $"barrier-{Guid.NewGuid():N}";
@@ -1044,7 +940,7 @@ internal sealed partial class SlowCallTests
         return Request(id, new JsonObject { ["name"] = tool, ["arguments"] = arguments });
     }
 
-    /// <summary>What <see cref="Call"/> asks of <see cref="Navigate"/>, for another reason and in another order.</summary>
+    /// <summary>What <see cref="Call"/> asks of <see cref="Navigate"/>, with another reason and in another order.</summary>
     private static string Repeat(string id, string directory) =>
         Request(id, new JsonObject
         {
@@ -1056,7 +952,10 @@ internal sealed partial class SlowCallTests
     private static string OfTheCallBefore(string result) =>
         Encoding.UTF8.GetString(VisibleWindowReminder.After(Encoding.UTF8.GetBytes(result), CallAnswer.OfTheCallBefore)!);
 
-    /// <summary>A background on a clock of the arm's own, whose sessions hold every call of the two tools until the arm lets that tool go.</summary>
+    /// <summary>
+    /// A background on the test's own clock, whose sessions hold every call of the two tools until the test lets
+    /// that tool go.
+    /// </summary>
     private sealed class SlowRig : IAsyncDisposable
     {
         private readonly TaskCompletionSource _navigate = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1137,17 +1036,19 @@ internal sealed partial class SlowCallTests
             return (await relay.AnswerToAsync(id)).Answer;
         }
 
-        /// <summary>Waits until so many requests wait for a result, each with its own bound running, so the clock may move.</summary>
+        /// <summary>
+        /// Waits until so many requests wait for a result, each with its own bound running. Only then may the clock
+        /// move.
+        /// </summary>
         public Task WaitIsArmedAsync(int waiting = 1) =>
             BackgroundServerRig.WaitUntilAsync(() => Slow.Waiting == waiting, $"{waiting} request(s) should wait for a result, and that many never did");
 
-        /// <summary>Waits until a slow call's result is there to be fetched.</summary>
         public Task IsReadyAsync(string value) =>
             BackgroundServerRig.WaitUntilAsync(() => Slow.IsReady(value), "the work is done and its result is not there");
 
         /// <summary>
-        /// Waits until so many values are left. A result is let go of once its answer has been
-        /// written, so its caller can read that answer an instant before the value is gone.
+        /// Waits until so many values are left. A result is let go of only after its answer was written, so its caller
+        /// can read that answer a moment before the value is gone.
         /// </summary>
         public Task KeepsAsync(int values, string whatWentWrong) =>
             BackgroundServerRig.WaitUntilAsync(() => Slow.Count == values, whatWentWrong);
@@ -1181,7 +1082,6 @@ internal sealed partial class SlowCallTests
             await Sessions.DisposeAsync();
         }
 
-        /// <summary>How many calls of a tool reached a session's browser server.</summary>
         public int Received(string tool) =>
             Sessions.SessionChildren.Sum(child => child.ToolCallsReceived.Count(received => received == tool));
     }

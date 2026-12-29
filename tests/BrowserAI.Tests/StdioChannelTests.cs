@@ -12,21 +12,15 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Asserts the protocol channel's encoding <b>on bytes</b>.
+/// The encoding of the protocol channel, checked on the bytes. A wrong code page, CRLF line ends and a byte
+/// order mark all decode back to the same text, so only the bytes show them.
 /// </summary>
-/// <remarks>
-/// Round-tripping through a decoder would pass against every one of the three
-/// defaults this type exists to defeat: CP437 output, CRLF line endings and a
-/// leading BOM all decode back to the string that was written. Only the bytes
-/// say which one went on the wire.
-/// </remarks>
 internal sealed class StdioChannelTests
 {
     /// <summary>
-    /// One character from each failure mode: <c>é</c> is <c>0x82</c> under
-    /// CP437, the backtick and the angle brackets are what the SDK's own server
-    /// transport escapes to <c>\uXXXX</c>, and the embedded newline is what a
-    /// CRLF writer turns into <c>0x0D 0x0A</c>.
+    /// One character for each way it can go wrong: <c>é</c> is one other byte in code page 437, the MCP SDK's own
+    /// transport escapes the backtick and the angle brackets (see <see cref="DirectStdioServerTransportTests"/>),
+    /// and a CRLF writer makes two bytes of the newline.
     /// </summary>
     private const string Payload = "é`<>\n";
 
@@ -42,11 +36,11 @@ internal sealed class StdioChannelTests
 
         byte[] expected =
         [
-            0xC3, 0xA9,  // é, UTF-8. CP437 would be the single byte 0x82.
+            0xC3, 0xA9,  // é in UTF-8; in code page 437 it is the one byte 0x82.
             0x60,        // `
             0x3C, 0x3E,  // <>
-            0x0A,        // the payload's own newline, unescaped and un-CR'd
-            0x0A,        // the frame terminator
+            0x0A,        // The payload's own newline, without a carriage return.
+            0x0A,        // The end of the frame.
         ];
 
         await Assert.That(output.ToArray()).IsEquivalentTo(expected);
@@ -62,8 +56,7 @@ internal sealed class StdioChannelTests
             await channel.WriteFrameAsync("{}");
         }
 
-        // A hand-rolled StreamWriter over Encoding.UTF8 emits EF BB BF here,
-        // and the very first frame of the session is then unparseable.
+        // A StreamWriter over Encoding.UTF8 would write EF BB BF first, and no client can parse that frame.
         await Assert.That(output.ToArray()[0]).IsEqualTo((byte)'{');
     }
 
@@ -89,22 +82,14 @@ internal sealed class StdioChannelTests
 
         await channel.WriteFrameAsync("first");
 
-        // Without an explicit flush the StreamWriter's buffer holds this until
-        // dispose, and a caller that has returned would believe it had sent a
-        // frame that is still in memory.
+        // Without a flush the frame would still be in the writer's buffer, and the caller would think it was sent.
         await Assert.That(output.Length).IsGreaterThan(0);
     }
 
     /// <summary>
-    /// Every flush of the output is written by one thread for the output's life, which is
-    /// no pool worker, and the frames leave in the order they were written.
+    /// One thread writes everything for as long as the output lives. It is no pool worker, because a client that
+    /// does not read would keep that worker waiting.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12 for the maintainer's 78 b</b>, in his words verbatim:
-    /// <i>"78-82 your recommendation"</i>: one long-lived output thread fed by a queue,
-    /// instead of a new thread per frame, with the frame order and the flush kept exactly.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryFlushIsWrittenByTheOutputsOneThreadInTheOrderTheFramesWereWritten()
     {
@@ -117,7 +102,7 @@ internal sealed class StdioChannelTests
                 await output.WriteAsync(Encoding.UTF8.GetBytes($"frame {frame.ToString(CultureInfo.InvariantCulture)}\n"));
                 await output.FlushAsync();
 
-                // The flush completes once its bytes are written: the frame is there now.
+                // The flush completes only when its bytes are written, so the frame is there now.
                 await Assert.That(recorder.Text).EndsWith($"frame {frame.ToString(CultureInfo.InvariantCulture)}\n");
             }
         }
@@ -129,26 +114,16 @@ internal sealed class StdioChannelTests
     }
 
     /// <summary>
-    /// A frame written while a client that stopped reading holds the last flush on the wire
-    /// waits with its caller, and the output keeps nothing behind the stuck bytes; once the
-    /// client reads again, both frames arrive whole and in order.
+    /// The output keeps at most one flush, so a client that stopped reading cannot make it grow. The client is a
+    /// real pipe, so the write that hangs waits in Windows, as it would with a real client.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12 for the maintainer's 78 b</b>, whose condition is <i>"make sure a
-    /// stuck client cannot grow the queue without bound: decide and state a bound"</i>. The
-    /// bound is one flush's bytes, as <c>OutputPump</c>'s remarks state. The client is a real
-    /// pipe of the shape both clients hand, a synchronous end that the output writes and an
-    /// overlapped end the arm reads, so the stuck write waits in the kernel and the arm's own
-    /// read holds no thread.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFrameWrittenWhileAStuckClientHoldsTheLastWaitsWithItsCaller()
     {
         var (parent, child) = NamedPipes.CreateChildPipe(childReads: false);
 
-        // The written end as a pipe stream and not a FileStream: it is synchronous, as the
-        // clients' are, and the suite opens every FileStream for asynchronous I/O.
+        // The written end is synchronous, as the clients' own are, so it cannot be a FileStream: the suite opens
+        // each of those for asynchronous I/O.
         using var childEnd = new SafePipeHandle(child, ownsHandle: true);
         await using var client = new FileStream(parent, FileAccess.Read, bufferSize: 0, isAsync: true);
         await using var writing = new AnonymousPipeClientStream(PipeDirection.Out, childEnd);
@@ -167,7 +142,7 @@ internal sealed class StdioChannelTests
         await Assert.That(first.IsCompleted).IsFalse().Because("the client read nothing, so the flush cannot have finished");
         await Assert.That(second.IsCompleted).IsFalse().Because("the output kept a second frame behind the one a stuck client was not reading");
 
-        // The client reads again: the stuck frame arrives whole, then the one after it.
+        // The client reads again: the stuck frame arrives whole, and then the one after it.
 #pragma warning disable CA2025 // The read is awaited below, before the client is disposed: the writes it lets through are awaited first.
         var read = ReadAsync(client, stuck.Length + after.Length);
 #pragma warning restore CA2025
@@ -182,7 +157,7 @@ internal sealed class StdioChannelTests
         await Assert.That(received.AsSpan(stuck.Length).SequenceEqual(after)).IsTrue();
     }
 
-    /// <summary>Reads exactly <paramref name="count"/> bytes from a stream opened for overlapped reads.</summary>
+    /// <summary>Reads until <paramref name="count"/> bytes have come or the stream ends.</summary>
     private static async Task<byte[]> ReadAsync(Stream stream, int count)
     {
         var received = new byte[count];

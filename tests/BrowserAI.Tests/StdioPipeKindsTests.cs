@@ -10,47 +10,29 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The kinds of standard handle the clients hand a stdio server, rebuilt the way each
-/// client's source makes them, and what <c>ReOpenFile</c> with <c>FILE_FLAG_OVERLAPPED</c>
-/// answers for each.
+/// Windows refuses to reopen the pipes that Claude Code and Codex give a stdio server for overlapped I/O. That
+/// is why <c>Protocol/StdioChannel</c> keeps a thread for each direction. The day this test fails, those two
+/// threads may no longer be needed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-12 for the maintainer's 78 c</b>, in his words verbatim:
-/// <i>"78-82 your recommendation"</i>, which is a test that rebuilds both clients' pipe kinds
-/// and fails the day <c>ReOpenFile</c> with <c>FILE_FLAG_OVERLAPPED</c> stops refusing them.
-/// That refusal is why <c>Protocol/StdioChannel</c> keeps a thread for each direction (78 a):
-/// the day it fails, the relay's input and output could be read and written overlapped, and
-/// the two kept waits are worth looking at again.
+/// The pipes are built here the way each client's source builds them. Each has to give the same answers about
+/// itself as the client's own handle did: its mode, access, type, direction, instances, buffers, end and name.
+/// Otherwise this could be a pipe that no client uses. Older clients stay in use, so the older kinds stay too.
 /// </para>
 /// <para>
-/// <b>The two kinds, as measured 2026-10-11</b> (kb, windows/processes.md): Claude Code's is
-/// the client end of a libuv named pipe, one instance, duplex, 64 KiB each way, opened
-/// without <c>FILE_FLAG_OVERLAPPED</c>; Codex's is the client end of an unnamed pipe Rust's
-/// <c>child_pipe</c> makes, one instance, one way, opened <c>FILE_SYNCHRONOUS_IO_NONALERT</c>.
-/// A disk file shared for reading and writing is the positive control: it reopens, so a
-/// refusal here is the call's answer and not an arm that cannot see a success.
+/// The kinds, by the versions they were read from, and how to read them again are in
+/// <c>internals/kb/windows/processes.md</c>:
 /// </para>
-/// <para>
-/// <b>Two kinds more since 2026-12-26</b>, because both clients had moved when their handles
-/// were read again on 2026-12-25, at Claude Code 2.1.358 and codex-cli 0.180.0-alpha.5.1; the
-/// two of 2026-10-11 stay, because older clients stay in use. Claude Code's is the client end
-/// of an unnamed duplex pipe now, which Bun's <c>create_pipe_pair</c> makes
-/// (<c>src/sys/windows/pipe.rs</c>, read 2026-12-26 on <c>main</c>; which version of Bun Claude
-/// Code carries was not established). Codex's is one way and named <c>codex-mcp-</c> and 32
-/// hexadecimal digits now, from <c>rmcp-client/src/local_stdio_io/windows.rs</c>, read the same
-/// day at the measured version's tag. Its pipe is made here without its access list, which
-/// lets only its owner and the system open it.
-/// </para>
-/// <para>
-/// ⚠️ <b>Every kind is asked what it is before it is reopened</b>, and answers what the
-/// client's own handle answered: its mode, its access, its pipe type, direction, instances
-/// and quotas, which end it is, and whether it has a name. Without that an arm that built
-/// some other pipe would read as a client's. <b>Codex's pipe is a byte pipe that refuses
-/// remote clients, whose type reads 2</b>, as its source makes it, and not a message pipe,
-/// whose type reads 1: the reading of 2026-12-25 told only 0 from the rest and called the
-/// rest message pipes.
-/// </para>
+/// <list type="bullet">
+/// <item>Claude Code 2.1.296: the client end of a libuv named pipe, both ways.</item>
+/// <item>Claude Code 2.1.358: the client end of an unnamed pipe, both ways, from Bun's <c>create_pipe_pair</c>.</item>
+/// <item>Codex 0.162.0-alpha.17.2: the client end of an unnamed pipe, one way, from Rust's <c>child_pipe</c>.</item>
+/// <item>
+/// Codex 0.180.0-alpha.5.1: the client end of a pipe named <c>codex-mcp-</c> and 32 hexadecimal digits, one
+/// way, that refuses remote clients. Codex also gives it an access list, which is left out here.
+/// </item>
+/// </list>
 /// </remarks>
 internal sealed partial class StdioPipeKindsTests
 {
@@ -86,12 +68,7 @@ internal sealed partial class StdioPipeKindsTests
     private const int FilePipeLocalInformation = 24;
     private const int ErrorPipeBusy = 231;
 
-    /// <summary>
-    /// <c>ReOpenFile</c> with <c>FILE_FLAG_OVERLAPPED</c> refuses Claude Code's and Codex's
-    /// standard handle kinds, for reading and for writing, with <c>ERROR_PIPE_BUSY</c>, and
-    /// reopens a disk file.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A disk file does reopen, which shows that the test can see a reopen that works.</summary>
     [Test]
     public async Task ReOpenFileStillRefusesBothClientsPipeKindsOverlapped()
     {
@@ -135,7 +112,7 @@ internal sealed partial class StdioPipeKindsTests
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
     }
 
-    /// <summary>Every kind a client's standard input and output were measured to be, and how each is made.</summary>
+    /// <summary>Every kind that a client's standard input and output were measured to be, and how each is made.</summary>
     private static IEnumerable<ClientPipe> Kinds()
     {
         yield return new("Claude Code 2.1.296's standard input, a libuv named pipe's client end", true, LibuvPipe, new(FileSynchronousIoNonAlert, 0x16019F, ByteType, Duplex, 1, 65536, 65536, IsClientEnd: true, "uv"));
@@ -148,15 +125,12 @@ internal sealed partial class StdioPipeKindsTests
         yield return new("codex-cli 0.180.0-alpha.5.1's standard output, a named pipe's client end", false, static () => CodexPipe(childReads: false), new(FileSynchronousIoNonAlert, 0x120196, ByteTypeRefusingRemoteClients, Inbound, 1, 65536, 65536, IsClientEnd: true, "codex-mcp-"));
     }
 
-    /// <summary>What a reopen failing for a pipe kind means, for the failure message.</summary>
+    /// <summary>The failure message for a kind that Windows no longer refuses in the same way.</summary>
     private static string Changed(string kind, int answered) =>
         $"{kind} no longer answers a reopen with FILE_FLAG_OVERLAPPED by ERROR_PIPE_BUSY but by {answered.ToString(CultureInfo.InvariantCulture)}, 0 being a reopen. If it reopened, the relay's standard input and output "
         + "could be read and written overlapped, and Protocol/StdioChannel's two kept threads are worth looking at again (the maintainer's 78 a and c)";
 
-    /// <summary>
-    /// The error <c>ReOpenFile</c> with <c>FILE_FLAG_OVERLAPPED</c> answers for a handle, or
-    /// zero when it reopened it.
-    /// </summary>
+    /// <summary>The error that the reopen answers, or zero when it worked.</summary>
     private static int RefusalOf(SafeFileHandle handle, uint access)
     {
         using var reopened = ReOpenFile(handle, access, FileShareRead | FileShareWrite, FileFlagOverlapped);
@@ -164,8 +138,7 @@ internal sealed partial class StdioPipeKindsTests
         return reopened.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
     }
 
-    /// <summary>What a handle says it is, in the terms the clients' own handles were read in.</summary>
-    /// <param name="handle">A pipe's end, before anything reads or writes it.</param>
+    /// <summary>What a handle says it is. Ask before anything reads or writes the pipe.</summary>
     private static PipeKind KindOf(SafeFileHandle handle)
     {
         Require(NtQueryInformationFile(handle, out _, out uint mode, sizeof(uint), FileModeInformation), "the mode");
@@ -189,9 +162,8 @@ internal sealed partial class StdioPipeKindsTests
     }
 
     /// <summary>
-    /// A named pipe made the way libuv's <c>uv__create_pipe_pair</c> makes a child's
-    /// standard handle under Bun's flags for descriptors 0 to 2: an overlapped server end
-    /// with one instance and a client end opened with no <c>FILE_FLAG_OVERLAPPED</c>.
+    /// A named pipe as libuv's <c>uv__create_pipe_pair</c> makes it for descriptors 0 to 2 under Bun: the server's
+    /// end is overlapped and the client's end is not.
     /// </summary>
     private static (SafeFileHandle Server, SafeFileHandle Client) LibuvPipe() => NamedPipe(
         string.Create(CultureInfo.InvariantCulture, $@"\\?\pipe\uv\{Guid.NewGuid():N}-{Environment.ProcessId}"),
@@ -225,10 +197,8 @@ internal sealed partial class StdioPipeKindsTests
     }
 
     /// <summary>
-    /// An unnamed pipe made the way Rust's <c>child_pipe</c> makes a child's standard handle:
-    /// <c>NtCreateNamedPipeFile</c> under the named-pipe device with an empty name, its own
-    /// end overlapped, and the child's end opened relative to it
-    /// <c>FILE_SYNCHRONOUS_IO_NONALERT</c>.
+    /// An unnamed pipe as Rust's <c>child_pipe</c> makes it: the parent's end is overlapped, and the child's end is
+    /// opened relative to it and synchronous.
     /// </summary>
     /// <param name="oursReadable">Whether the parent's end reads, which makes the child's end its standard output.</param>
     private static (SafeFileHandle Ours, SafeFileHandle Theirs) RustChildPipe(bool oursReadable) => UnnamedPipe(
@@ -238,8 +208,7 @@ internal sealed partial class StdioPipeKindsTests
         theirsShare: 0);
 
     /// <summary>
-    /// An unnamed pipe made the way Bun's <c>create_pipe_pair</c> makes a child's standard
-    /// handle, duplex: the same two calls as Rust's, with both ends reading and writing.
+    /// An unnamed pipe as Bun's <c>create_pipe_pair</c> makes it: like Rust's, with both ends reading and writing.
     /// </summary>
     private static (SafeFileHandle Ours, SafeFileHandle Theirs) BunPipePair()
     {
@@ -249,9 +218,8 @@ internal sealed partial class StdioPipeKindsTests
     }
 
     /// <summary>
-    /// A pipe made the way Codex's <c>connected_pipe</c> makes a server's standard handle: a
-    /// named byte pipe with one instance and one direction that refuses remote clients, its
-    /// own end overlapped, and the server's end opened by name with no <c>FILE_FLAG_OVERLAPPED</c>.
+    /// A pipe as Codex's <c>connected_pipe</c> makes it: named, one way, closed to remote clients, the parent's end
+    /// overlapped and the server's end opened by name without <c>FILE_FLAG_OVERLAPPED</c>.
     /// </summary>
     /// <param name="childReads">Whether the server reads its end, which makes it its standard input.</param>
     private static (SafeFileHandle Ours, SafeFileHandle Theirs) CodexPipe(bool childReads) => NamedPipe(
@@ -262,7 +230,10 @@ internal sealed partial class StdioPipeKindsTests
         FileShareRead | FileShareWrite | FileShareDelete,
         SecurityIdentification | SecuritySqosPresent);
 
-    /// <summary>An unnamed pipe with one instance and 64 KiB each way: the parent's end overlapped, the child's opened relative to it and synchronous.</summary>
+    /// <summary>
+    /// An unnamed pipe with one instance and 64 KiB each way. The parent's end is overlapped, and the child's end is
+    /// opened relative to it and synchronous.
+    /// </summary>
     private static (SafeFileHandle Ours, SafeFileHandle Theirs) UnnamedPipe(uint ours, uint oursShare, uint theirs, uint theirsShare)
     {
         var device = Marshal.StringToHGlobalUni(@"\Device\NamedPipe\");
@@ -310,7 +281,7 @@ internal sealed partial class StdioPipeKindsTests
         }
     }
 
-    /// <summary>Throws naming what could not be made or read when an NT call did not succeed.</summary>
+    /// <summary>Throws with the name of what failed when an NT call did not succeed.</summary>
     private static void Require(int status, string what)
     {
         if (status is not 0)
@@ -380,8 +351,6 @@ internal sealed partial class StdioPipeKindsTests
     /// <param name="NamedAs">How its name begins, or nothing when it has none.</param>
     private sealed record PipeKind(uint Mode, uint Access, uint Type, uint Configuration, uint MaximumInstances, uint InboundQuota, uint OutboundQuota, bool IsClientEnd, string NamedAs)
     {
-        /// <summary>The kind as a failure says it, its mode and its access in hexadecimal.</summary>
-        /// <returns>The words.</returns>
         public override string ToString() => string.Create(
             CultureInfo.InvariantCulture,
             $"mode 0x{Mode:X}, access 0x{Access:X}, type {Type}, configuration {Configuration}, instances {MaximumInstances}, quotas {InboundQuota}/{OutboundQuota}, {(IsClientEnd ? "client" : "server")} end, name '{NamedAs}'");
