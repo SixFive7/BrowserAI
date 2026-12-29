@@ -337,6 +337,9 @@ internal sealed class SessionLookTests
         _ = await LookAsync(looker, shared, "a row between two of the holder's");
         _ = await NavigateOkAsync(opener.Client, shared);
 
+        // The answer goes out before its row is settled.
+        _ = await RecordedSession.SettledRowAsync(shared, "browser_navigate");
+
         var log = await RecordedSession.LogOfAsync(shared);
 
         await Assert.That(string.Join(", ", log.Select(row => $"{row.Tool} {row.Outcome}"))).IsEqualTo(
