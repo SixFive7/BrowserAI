@@ -114,23 +114,14 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
         int others;
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using (var asking = await TurnAsync().ConfigureAwait(false))
         {
-            return;
-        }
-
-        try
-        {
-            if (string.Equals(_raisedFor, version, StringComparison.Ordinal))
+            if (asking is null || string.Equals(_raisedFor, version, StringComparison.Ordinal))
             {
                 return;
             }
 
             others = _others;
-        }
-        finally
-        {
-            Leave();
         }
 
         // Read outside the gate: the background answers it under a lock of its own, and may call in here
@@ -140,52 +131,47 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             return;
         }
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using var turn = await TurnAsync().ConfigureAwait(false);
+
+        if (turn is null)
         {
             return;
         }
 
-        try
+        // While it was read the update may have begun to install, or have failed. The toast that says so
+        // stays.
+        if (string.Equals(_raisedFor, version, StringComparison.Ordinal)
+            || others != _others
+            || holds.State is not UpdateHoldState.Held
+            || !string.Equals(holds.Version, version, StringComparison.Ordinal))
         {
-            // While it was read the update may have begun to install, or have failed. The toast that says so
-            // stays.
-            if (string.Equals(_raisedFor, version, StringComparison.Ordinal)
-                || others != _others
-                || holds.State is not UpdateHoldState.Held
-                || !string.Equals(holds.Version, version, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            StopCounting();
-            _raisedFor = version;
-
-            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), default);
-            var waited = string.Equals(await RememberedAsync().ConfigureAwait(false), version, StringComparison.Ordinal);
-
-            _track = track;
-            _sequence = 1;
-
-            if (!await RaiseAsync(
-                UpdateToastContent.ReadyTag,
-                new ToastRequest(UpdateToastContent.Ready(version, holds), values, SuppressPopup: waited, ExpiresOnReboot: true),
-                _sequence).ConfigureAwait(false))
-            {
-                return;
-            }
-
-            Volatile.Write(ref _countdown, _clock.CreateTimer(_ => _ = CountAsync(), null, Tick, Tick));
-
-            // A dispose that ran while this raised stopped no countdown, because there was none yet: it stops
-            // this one.
-            if (Volatile.Read(ref _disposed) is not 0)
-            {
-                StopCounting();
-            }
+            return;
         }
-        finally
+
+        StopCounting();
+        _raisedFor = version;
+
+        var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), default);
+        var waited = string.Equals(await RememberedAsync().ConfigureAwait(false), version, StringComparison.Ordinal);
+
+        _track = track;
+        _sequence = 1;
+
+        if (!await RaiseAsync(
+            UpdateToastContent.ReadyTag,
+            new ToastRequest(UpdateToastContent.Ready(version, holds), values, SuppressPopup: waited, ExpiresOnReboot: true),
+            _sequence).ConfigureAwait(false))
         {
-            Leave();
+            return;
+        }
+
+        Volatile.Write(ref _countdown, _clock.CreateTimer(_ => _ = CountAsync(), null, Tick, Tick));
+
+        // A dispose that ran while this raised stopped no countdown, because there was none yet: it stops
+        // this one.
+        if (Volatile.Read(ref _disposed) is not 0)
+        {
+            StopCounting();
         }
     }
 
@@ -199,21 +185,16 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using var turn = await TurnAsync().ConfigureAwait(false);
+
+        if (turn is null)
         {
             return;
         }
 
-        try
-        {
-            StopCounting();
-            _others++;
-            _ = await RaiseAsync(UpdateToastContent.InstallingTag, new ToastRequest(UpdateToastContent.Installing(version), null, SuppressPopup: true, ExpiresOnReboot: true), 0).ConfigureAwait(false);
-        }
-        finally
-        {
-            Leave();
-        }
+        StopCounting();
+        _others++;
+        _ = await RaiseAsync(UpdateToastContent.InstallingTag, new ToastRequest(UpdateToastContent.Installing(version), null, SuppressPopup: true, ExpiresOnReboot: true), 0).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -221,23 +202,18 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using var turn = await TurnAsync().ConfigureAwait(false);
+
+        if (turn is null)
         {
             return;
         }
 
-        try
-        {
-            StopCounting();
-            _others++;
-            var ended = await EndedForAsync(version).ConfigureAwait(false);
-            await ForgetAsync().ConfigureAwait(false);
-            _ = await RaiseAsync(UpdateToastContent.InstalledTag, new ToastRequest(UpdateToastContent.Installed(version, ended), null, SuppressPopup: false, ExpiresOnReboot: false), 0).ConfigureAwait(false);
-        }
-        finally
-        {
-            Leave();
-        }
+        StopCounting();
+        _others++;
+        var ended = await EndedForAsync(version).ConfigureAwait(false);
+        await ForgetAsync().ConfigureAwait(false);
+        _ = await RaiseAsync(UpdateToastContent.InstalledTag, new ToastRequest(UpdateToastContent.Installed(version, ended), null, SuppressPopup: false, ExpiresOnReboot: false), 0).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -245,25 +221,20 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using var turn = await TurnAsync().ConfigureAwait(false);
+
+        if (turn is null)
         {
             return;
         }
 
-        try
-        {
-            StopCounting();
-            _others++;
-            await ForgetAsync().ConfigureAwait(false);
-            _ = await RaiseAsync(
-                UpdateToastContent.FailedTag,
-                new ToastRequest(UpdateToastContent.Failed(version, _facts.RunningVersion, _facts.VelopackLog, _facts.BrowserAiLog), null, SuppressPopup: false, ExpiresOnReboot: false),
-                0).ConfigureAwait(false);
-        }
-        finally
-        {
-            Leave();
-        }
+        StopCounting();
+        _others++;
+        await ForgetAsync().ConfigureAwait(false);
+        _ = await RaiseAsync(
+            UpdateToastContent.FailedTag,
+            new ToastRequest(UpdateToastContent.Failed(version, _facts.RunningVersion, _facts.VelopackLog, _facts.BrowserAiLog), null, SuppressPopup: false, ExpiresOnReboot: false),
+            0).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -272,16 +243,8 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
         ArgumentNullException.ThrowIfNull(needs);
 
-        try
-        {
-            await _memory.EndedAsync(version, needs).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A record that cannot be written costs the installed toast its reconnect line, never an update.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.MemoryFailed(_logger, failure);
-        }
+        // A record that cannot be written costs the installed toast its reconnect line, never an update.
+        await Quietly.RunAsync(() => _memory.EndedAsync(version, needs), MemoryFailed).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -353,12 +316,15 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         _gate.Dispose();
     }
 
-    /// <summary>Takes the gate, unless this has been disposed; answers whether it is held.</summary>
-    private async Task<bool> EnterAsync()
+    /// <summary>
+    /// Waits for a turn and has it until what this answers is disposed: one toast at a time. The answer is
+    /// <see langword="null"/> once this has been disposed.
+    /// </summary>
+    private async Task<Turn?> TurnAsync()
     {
         if (Volatile.Read(ref _disposed) is not 0)
         {
-            return false;
+            return null;
         }
 
         try
@@ -367,28 +333,18 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         }
         catch (ObjectDisposedException)
         {
-            return false;
+            return null;
         }
+
+        var turn = new Turn(_gate);
 
         if (Volatile.Read(ref _disposed) is not 0)
         {
-            Leave();
-            return false;
+            turn.Dispose();
+            return null;
         }
 
-        return true;
-    }
-
-    private void Leave()
-    {
-        try
-        {
-            _ = _gate.Release();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Disposed while this call was inside the gate: nothing is left to take it.
-        }
+        return turn;
     }
 
     private async Task CountAsync()
@@ -400,13 +356,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
         try
         {
-            await CountOnceAsync().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A timer's callback: a second that failed is a log record, and an exception here would end the process.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.UpdateThrew(_logger, failure);
+            await Quietly.RunAsync(CountOnceAsync, failure => UpdateToastsLog.UpdateThrew(_logger, failure)).ConfigureAwait(false);
         }
         finally
         {
@@ -418,18 +368,9 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     {
         string? version;
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using (var asking = await TurnAsync().ConfigureAwait(false))
         {
-            return;
-        }
-
-        try
-        {
-            version = _countdown is null ? null : _raisedFor;
-        }
-        finally
-        {
-            Leave();
+            version = asking is null || _countdown is null ? null : _raisedFor;
         }
 
         // Read outside the gate, for the reason HeldAsync gives, and with no conversation named: the
@@ -439,101 +380,72 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             return;
         }
 
-        if (!await EnterAsync().ConfigureAwait(false))
+        using var turn = await TurnAsync().ConfigureAwait(false);
+
+        if (turn is null)
         {
             return;
         }
 
+        if (_countdown is null || !string.Equals(_raisedFor, version, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (holds.State is UpdateHoldState.None || !string.Equals(holds.Version, version, StringComparison.Ordinal))
+        {
+            // Nothing else will replace this toast, so it goes: it would count down to an update that no longer
+            // waits.
+            StopCounting();
+            await RemoveAsync(UpdateToastContent.ReadyTag).ConfigureAwait(false);
+            UpdateToastsLog.NoLongerWaiting(_logger, version);
+            return;
+        }
+
+        if (holds.State is UpdateHoldState.Installing)
+        {
+            // The installing toast is on its way from the background.
+            StopCounting();
+            return;
+        }
+
+        var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), _track);
+
+        _track = track;
+
+        ToastUpdateResult result;
+
         try
         {
-            if (_countdown is null || !string.Equals(_raisedFor, version, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            if (holds.State is UpdateHoldState.None || !string.Equals(holds.Version, version, StringComparison.Ordinal))
-            {
-                // Nothing else will replace this toast, so it goes: it would count down to an update that no longer
-                // waits.
-                StopCounting();
-                await RemoveAsync(UpdateToastContent.ReadyTag).ConfigureAwait(false);
-                UpdateToastsLog.NoLongerWaiting(_logger, version);
-                return;
-            }
-
-            if (holds.State is UpdateHoldState.Installing)
-            {
-                // The installing toast is on its way from the background.
-                StopCounting();
-                return;
-            }
-
-            var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), _track);
-
-            _track = track;
-
-            ToastUpdateResult result;
-
-            try
-            {
-                result = await _surface.UpdateAsync(UpdateToastContent.ReadyTag, UpdateToastContent.Group, values, ++_sequence).ConfigureAwait(false);
-            }
+            result = await _surface.UpdateAsync(UpdateToastContent.ReadyTag, UpdateToastContent.Group, values, ++_sequence).ConfigureAwait(false);
+        }
 #pragma warning disable CA1031 // An update Windows threw on is a log record; the next second tries again.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                UpdateToastsLog.UpdateThrew(_logger, failure);
-                return;
-            }
-
-            if (result is ToastUpdateResult.NotificationNotFound)
-            {
-                // The person clicked it or dismissed it, or it expired.
-                StopCounting();
-                UpdateToastsLog.Gone(_logger, version);
-            }
-            else if (result is ToastUpdateResult.Failed)
-            {
-                UpdateToastsLog.UpdateFailed(_logger, _sequence);
-            }
-        }
-        finally
-        {
-            Leave();
-        }
-    }
-
-    /// <summary>What holds the update, every conversation named, for the reconnect line; or <see langword="null"/> when it could not be read.</summary>
-    private async Task<UpdateHoldSnapshot?> ReadNamedAsync()
-    {
-        try
-        {
-            return _holds is null ? null : await _holds.ReadAsync().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A read that failed is a toast not raised, never a background that stops.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            UpdateToastsLog.ReadFailed(_logger, failure);
-            return null;
+            UpdateToastsLog.UpdateThrew(_logger, failure);
+            return;
+        }
+
+        if (result is ToastUpdateResult.NotificationNotFound)
+        {
+            // The person clicked it or dismissed it, or it expired.
+            StopCounting();
+            UpdateToastsLog.Gone(_logger, version);
+        }
+        else if (result is ToastUpdateResult.Failed)
+        {
+            UpdateToastsLog.UpdateFailed(_logger, _sequence);
         }
     }
 
-    /// <summary>What holds the update with no conversation named, for a second of the countdown; or <see langword="null"/> when it could not be read.</summary>
-    private UpdateHoldSnapshot? ReadCountdown()
-    {
-        try
-        {
-            return _holds?.ReadCountdown();
-        }
-#pragma warning disable CA1031 // A read that failed is one second without an update, never a background that stops.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.ReadFailed(_logger, failure);
-            return null;
-        }
-    }
+    /// <summary>What holds the update, every conversation named, for the reconnect line; or <see langword="null"/> when it could not be read, and then no toast is raised.</summary>
+    private Task<UpdateHoldSnapshot?> ReadNamedAsync() =>
+        Quietly.ReadAsync(async () => _holds is null ? null : await _holds.ReadAsync().ConfigureAwait(false), otherwise: null, failure => UpdateToastsLog.ReadFailed(_logger, failure));
+
+    /// <summary>What holds the update with no conversation named, for a second of the countdown; or <see langword="null"/> when it could not be read, and then that second writes nothing.</summary>
+    private UpdateHoldSnapshot? ReadCountdown() =>
+        Quietly.Read(() => _holds?.ReadCountdown(), otherwise: null, failure => UpdateToastsLog.ReadFailed(_logger, failure));
 
     /// <summary>Removes every other update toast, then shows one, and answers whether Windows took it. Called inside the gate.</summary>
     private async Task<bool> RaiseAsync(string tag, ToastRequest toast, uint sequence)
@@ -543,78 +455,47 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             await RemoveAsync(other).ConfigureAwait(false);
         }
 
-        try
-        {
-            await _surface.ShowAsync(tag, UpdateToastContent.Group, toast, sequence).ConfigureAwait(false);
-            UpdateToastsLog.Shown(_logger, tag, toast.SuppressPopup);
-            return true;
-        }
-#pragma warning disable CA1031 // A toast Windows refused is a log record, never a background that stops.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.ShowThrew(_logger, tag, failure);
-            return false;
-        }
+        return await Quietly.ReadAsync(
+            async () =>
+            {
+                await _surface.ShowAsync(tag, UpdateToastContent.Group, toast, sequence).ConfigureAwait(false);
+                UpdateToastsLog.Shown(_logger, tag, toast.SuppressPopup);
+                return true;
+            },
+            otherwise: false,
+            failure => UpdateToastsLog.ShowThrew(_logger, tag, failure)).ConfigureAwait(false);
     }
 
-    private async Task RemoveAsync(string tag)
-    {
-        try
-        {
-            await _surface.RemoveAsync(tag, UpdateToastContent.Group).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A toast that could not be removed is a log record.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.RemoveThrew(_logger, tag, failure);
-        }
-    }
+    private Task RemoveAsync(string tag) =>
+        Quietly.RunAsync(() => _surface.RemoveAsync(tag, UpdateToastContent.Group), failure => UpdateToastsLog.RemoveThrew(_logger, tag, failure));
 
-    private async Task<string?> RememberedAsync()
-    {
-        try
-        {
-            return await _memory.WaitedForAsync().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A memory that cannot be read means the banner shows.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.MemoryFailed(_logger, failure);
-            return null;
-        }
-    }
+    /// <summary>The version the person chose to wait for. A record that cannot be read means that the banner shows.</summary>
+    private Task<string?> RememberedAsync() => Quietly.ReadAsync(_memory.WaitedForAsync, otherwise: null, MemoryFailed);
 
-    private async Task<IReadOnlyList<RelayReconnect>?> EndedForAsync(string version)
-    {
-        try
-        {
-            return await _memory.EndedForAsync(version).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A record that cannot be read costs the installed toast its reconnect line.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.MemoryFailed(_logger, failure);
-            return null;
-        }
-    }
+    /// <summary>What the ended relays need. A record that cannot be read costs the installed toast its reconnect line.</summary>
+    private Task<IReadOnlyList<RelayReconnect>?> EndedForAsync(string version) =>
+        Quietly.ReadAsync(() => _memory.EndedForAsync(version), otherwise: null, MemoryFailed);
 
-    private async Task ForgetAsync()
-    {
-        try
-        {
-            await _memory.ForgetAsync().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A memory that cannot be cleared costs one silent ready toast later.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            UpdateToastsLog.MemoryFailed(_logger, failure);
-        }
-    }
+    /// <summary>Clears both records. Records that cannot be cleared cost one silent ready toast later.</summary>
+    private Task ForgetAsync() => Quietly.RunAsync(_memory.ForgetAsync, MemoryFailed);
+
+    private void MemoryFailed(Exception failure) => UpdateToastsLog.MemoryFailed(_logger, failure);
 
     private void StopCounting() => Interlocked.Exchange(ref _countdown, null)?.Dispose();
+
+    /// <summary>One turn, given back when it is disposed.</summary>
+    private sealed class Turn(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                _ = gate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The toasts were disposed while this turn was under way: nothing is left to take another.
+            }
+        }
+    }
 }
