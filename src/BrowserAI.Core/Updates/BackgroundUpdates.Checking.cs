@@ -188,11 +188,11 @@ internal sealed partial class BackgroundUpdates
         {
             // Bounded by waiting and not by the token: Velopack's own check takes none. An abandoned check
             // writes nothing but the staging id.
-            candidate = await client.CheckAsync(_ending).WaitAsync(_budgets.Check, _clock, _ending).ConfigureAwait(false);
+            candidate = await client.CheckAsync(_ending).WaitAsync(UpdateBudgets.CheckBudget, _clock, _ending).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            BackgroundUpdateLog.CheckTimedOut(_logger, _budgets.Check.TotalMinutes);
+            BackgroundUpdateLog.CheckTimedOut(_logger, UpdateBudgets.CheckBudget.TotalMinutes);
             return;
         }
 
@@ -259,7 +259,7 @@ internal sealed partial class BackgroundUpdates
     /// <summary>Downloads a candidate within the absolute and the stall bound. Answers whether the package is on disk.</summary>
     private async Task<bool> DownloadAsync(IBackgroundUpdateClient client, UpdateCandidate candidate)
     {
-        using var deadlines = new DownloadDeadlines(_clock, _budgets.Absolute, _budgets.Stall, _ending);
+        using var deadlines = new DownloadDeadlines(_clock, UpdateBudgets.AbsoluteBudget, UpdateBudgets.StallBudget, _ending);
         var reported = -1;
 
         void onProgress(int percent)

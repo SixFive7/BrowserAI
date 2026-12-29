@@ -58,7 +58,6 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     private readonly Func<Task> _requestExit;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
-    private readonly UpdateBudgets _budgets;
 
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -99,7 +98,6 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     /// </param>
     /// <param name="clock">Every timer and every reading of the time.</param>
     /// <param name="logger">Where the core reports.</param>
-    /// <param name="budgets">The check's and the download's bounds, or <see langword="null"/> for the product's own.</param>
     public BackgroundUpdates(
         UpdateInstall install,
         UpdateSourceReading source,
@@ -113,8 +111,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         Action<bool> installing,
         Func<Task> requestExit,
         TimeProvider clock,
-        ILogger logger,
-        UpdateBudgets? budgets = null)
+        ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(source);
@@ -143,7 +140,6 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         _requestExit = requestExit;
         _clock = clock;
         _logger = logger;
-        _budgets = budgets ?? UpdateBudgets.Default;
         _ending = _lifetime.Token;
 
         _checkTimer = clock.CreateTimer(static state => ((BackgroundUpdates)state!).OnCheckDue(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);

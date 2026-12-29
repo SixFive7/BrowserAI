@@ -400,11 +400,6 @@ internal sealed class UpdateTests
         await Assert.That(UpdateBudgets.CheckBudget + UpdateBudgets.AbsoluteBudget)
             .IsLessThanOrEqualTo(UpdateBudgets.CrashTripwire)
             .Because("the tripwire says reaching it means an inner timer failed; that is only true while the inner timers fit inside it");
-
-        // The defaults are the three numbers that ship.
-        await Assert.That(UpdateBudgets.Default.Check).IsEqualTo(UpdateBudgets.CheckBudget);
-        await Assert.That(UpdateBudgets.Default.Absolute).IsEqualTo(UpdateBudgets.AbsoluteBudget);
-        await Assert.That(UpdateBudgets.Default.Stall).IsEqualTo(UpdateBudgets.StallBudget);
     }
 
     /// <summary>

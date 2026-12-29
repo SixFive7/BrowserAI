@@ -3,18 +3,9 @@
 
 namespace BrowserAI.Updates;
 
-/// <summary>The durations of the update path. An instance holds the bounds of one update pass, so that a test can pass others.</summary>
-internal sealed record UpdateBudgets
+/// <summary>The durations of the update path.</summary>
+internal static class UpdateBudgets
 {
-    /// <summary>How long the check may take.</summary>
-    public required TimeSpan Check { get; init; }
-
-    /// <summary>How long the download may take, however fast it is going.</summary>
-    public required TimeSpan Absolute { get; init; }
-
-    /// <summary>How long the download may make no progress at all.</summary>
-    public required TimeSpan Stall { get; init; }
-
     /// <summary>
     /// The whole download, end to end. Half an hour carries 112 MB at 500 kbit/s, more than twice the
     /// full package, and slower than any link the browser downloads would work on.
@@ -83,14 +74,6 @@ internal sealed record UpdateBudgets
 
     /// <summary>How long a caller waits for Windows to answer one toast call.</summary>
     public static TimeSpan ToastCallBound => TimeSpan.FromSeconds(10);
-
-    /// <summary>The product's own, and the only set it ever runs with.</summary>
-    public static UpdateBudgets Default { get; } = new()
-    {
-        Check = CheckBudget,
-        Absolute = AbsoluteBudget,
-        Stall = StallBudget,
-    };
 
     /// <summary>How long a version waits after a number of tries that installed nothing, counted from the last one.</summary>
     public static TimeSpan FailedUpdateWait(int tries)
