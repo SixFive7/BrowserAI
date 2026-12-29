@@ -366,6 +366,14 @@ Closing the server's standard input closes the browser cleanly and ends the serv
 - **Relied on by:** `ChildProcessSession`, `SessionTimes.BrowserCloseCap`, `SessionTimes.ChildShutdown`, `CloseOrderingTests.AgainstARealBrowserAResumeDuringASlowCloseWaitsAndTheWriteBeforeItSurvives`
 - **Check again:** `setupExitWatchdog` and `gracefullyClose` in the bundle.
 
+### Its server runs and loads nothing from its working folder
+
+That folder is the session's `output`, where downloads arrive. Node looks for modules, `package.json` and `.env` files beside the script or on request, and the server reads no settings but the file that BrowserAI names. Its other commands do look in the working folder: `codegen` reads `playwright.env`, and the browser tool for a terminal reads `.playwright/cli.config.json`. The programs it starts, a browser and ffmpeg, get the same working folder. Windows has every library that Node and ffmpeg name in System32 and looks there first. Chromium and Firefox name libraries that Windows does not have, and take none from the working folder.
+
+- **Holds for:** `@playwright/mcp` 0.0.88, Node.js 26.15.1, Chromium 160.0.8195.19, Firefox 162.0
+- **Relied on by:** `ChildLaunch`, which gives the server that folder
+- **Check again:** `OutputFolderTests.NothingInTheOutputFolderIsRunOrLoadedByASession`. `killProcessTree` in the bundle is the one place that starts a program by its bare name.
+
 ### A browser is listed for other programs only on request
 
 With `browser.bind` or `PLAYWRIGHT_MCP_BIND` the server writes a file about the browser into `%LOCALAPPDATA%\ms-playwright\b`, through which any program of the same user can drive it. BrowserAI sets neither, so nothing is written. Older BrowserAI versions carried a Playwright that always wrote one. The background removes those files, which have the title `BrowserAI` or `BrowserAI (2)`, once their browser is gone.
