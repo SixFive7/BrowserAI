@@ -27,6 +27,11 @@ internal static class SessionRecordReader
             : DateTimeOffset.MinValue;
 
     /// <summary>Assembles the record from everything the store holds. Call it on the store's own thread.</summary>
+    /// <remarks>
+    /// The texts are cleaned here as well as when they are written, because a record can come from somebody else. A folder
+    /// is not: it is compared with real ones, whose names may hold what the cleaning takes out. Show it through
+    /// <see cref="RecordText.Escape"/>, and a purpose, which may have several lines, through <see cref="RecordText.OneLine"/>.
+    /// </remarks>
     /// <exception cref="SqliteException">SQLite refused.</exception>
     public static SessionRecord Read(SessionStoreConnection store)
     {
@@ -74,15 +79,15 @@ internal static class SessionRecordReader
                     break;
 
                 case RecordFields.Browser:
-                    browser.Add(new Statement<string>(at, row.Value, order));
+                    browser.Add(new Statement<string>(at, RecordText.OneLine(row.Value), order));
                     break;
 
                 case RecordFields.Purpose:
-                    purpose.Add(new Statement<string>(at, row.Value, order));
+                    purpose.Add(new Statement<string>(at, RecordText.Sanitise(row.Value), order));
                     break;
 
                 case RecordFields.BrowserAiVersion:
-                    version.Add(new Statement<string>(at, row.Value, order));
+                    version.Add(new Statement<string>(at, RecordText.OneLine(row.Value), order));
                     break;
 
                 case RecordFields.Holder:
@@ -102,7 +107,7 @@ internal static class SessionRecordReader
                     break;
 
                 case RecordFields.DestroyBegun:
-                    destroys.Add(new Statement<string>(at, row.Value, order));
+                    destroys.Add(new Statement<string>(at, RecordText.OneLine(row.Value), order));
                     break;
 
                 default:
@@ -153,8 +158,8 @@ internal static class SessionRecordReader
             rows.Add(new SessionLogRow(
                 row.Id,
                 Moment(row.At),
-                row.Tool,
-                row.Why,
+                RecordText.OneLine(row.Tool),
+                RecordText.Sanitise(row.Why),
                 row.Outcome,
                 row.SettledAt is null ? null : Moment(row.SettledAt),
                 row.Failure is null ? null : Encoding.UTF8.GetString(row.Failure),

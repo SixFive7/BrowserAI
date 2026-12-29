@@ -1340,7 +1340,7 @@ internal static class SessionErrors
     /// </remarks>
     public static string Recorded(string? purpose)
     {
-        var text = RecordText.Sanitise(purpose ?? string.Empty).Replace('\n', ' ');
+        var text = RecordText.OneLine(purpose ?? string.Empty);
 
         if (text.Length is 0)
         {

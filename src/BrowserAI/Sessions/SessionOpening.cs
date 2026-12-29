@@ -585,7 +585,7 @@ internal sealed class SessionOpening(
             .Append("  output: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.OutputFolderName))
             .Append(" -- the files the tools write land here, a trace and a transcript in folders of their own. Pass a plain 'filename' such as login.png: a path outside this directory is refused by the browser server. A name that already exists is OVERWRITTEN.\n")
             .Append("  downloads: ").Append(Path.Combine(session.Location.FullPath, SessionLayout.DownloadsFolderName)).Append('\n')
-            .Append("  purpose: ").Append(record.Purpose).Append('\n')
+            .Append("  purpose: ").Append(RecordText.OneLine(record.Purpose)).Append('\n')
             .Append("  created: ").Append(Stamp(record.Created)).Append("   last used: ").Append(Stamp(record.LastUsed)).Append('\n')
             .Append(Size(session))
             .Append("  browserProvisioning: ").Append(await browsers.ProvisioningAsync(record.Browser).ConfigureAwait(false)).Append('\n');

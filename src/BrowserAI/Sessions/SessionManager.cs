@@ -827,7 +827,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 var original = await TheSessionAtAsync(before).ConfigureAwait(false);
 
                 notes.Add(original is SessionThere.Stands
-                    ? $"This directory is a copy of the session at '{before}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
+                    ? $"This directory is a copy of the session at '{RecordText.Escape(before)}', which still exists. The two are now separate sessions, and the process named in the copied record may still be using the original. Its recorded purpose and history describe the original, not this copy: read them below before acting on them, and call {SessionToolSurface.ChangePurpose} to say what this copy is for."
                     : original is SessionThere.CannotBeAsked
                         ? $"This directory was moved, or it is a copy: its record said '{RecordText.Escape(before)}', and the drive or volume of that path cannot be reached now. If the original is still there, the two are now separate sessions, and the recorded purpose and history describe the original, not this copy: read them below before acting on them. The record now says '{location.FullPath}'."
                         : $"This directory was moved or renamed: its record said '{RecordText.Escape(before)}', and there is no session there on this computer. The record has been repaired to '{location.FullPath}'.");
@@ -1154,7 +1154,7 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SqliteException refused)
         {
-            var told = $"The purpose of '{live.Location.FullPath}' was NOT changed. It is still: {live.Lock.Record.Purpose}\n"
+            var told = $"The purpose of '{live.Location.FullPath}' was NOT changed. It is still: {RecordText.OneLine(live.Lock.Record.Purpose)}\n"
                 + $"This call is in the session's log, but the new purpose could not be written to '{live.Location.DataFile}' ({refused.Message}). {WhatStopsARecord}";
 
             await live.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(told)).ConfigureAwait(false);
@@ -1178,7 +1178,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (claimed.Live is { } live)
         {
-            var previous = live.Lock.Record.Purpose;
+            var previous = RecordText.OneLine(live.Lock.Record.Purpose);
 
             // The row first and the statement second. A reader that comes between the two finds the
             // explanation before the change, and in the other order it would find a purpose that
@@ -1225,7 +1225,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // The new purpose goes in as the folder is taken, and the call's entry after it. When
             // the entry fails, the purpose has changed, which is an answer and no exception.
             return new ToolOutcome(
-                $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {recorded.Purpose}\n"
+                $"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {RecordText.OneLine(recorded.Purpose)}\n"
                 + $"But this call's entry could not be written to '{location.DataFile}' ({halfway.Message}), so the session's log does not show the change or why it was made. {WhatStopsARecord}",
                 IsError: true);
         }
@@ -1242,7 +1242,7 @@ internal sealed class SessionManager : IAsyncDisposable
         // The process log, because a closed session has no log of its own open. The line names the
         // folder, because it stands beside those of every other session.
         SessionToolLog.WhyForClosedSession(_logger, SessionToolSurface.ChangePurpose, location.FullPath, why);
-        var previously = taken.Holder?.Purpose ?? recorded.Purpose;
+        var previously = RecordText.OneLine(taken.Holder?.Purpose ?? recorded.Purpose);
 
         SessionToolLog.PurposeChanged(_logger, location.FullPath, previously, purpose);
 

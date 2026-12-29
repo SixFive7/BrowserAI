@@ -156,6 +156,11 @@ puts each headline on the release page, with a link to its details.
   name is now refused at once, in every tool that takes one. A drive letter of your own for a network folder
   is not affected.
 
+- 🔒 **A text in a session folder from somebody else can no longer pass for BrowserAI's own.**
+  Whoever made such a folder could write into its record that you had approved something, and an agent read
+  that as a line of BrowserAI's. Each such text now stays inside the line it belongs to. A lock file of some
+  gigabytes in such a folder is refused, and no longer read into memory.
+
 - 🔒 **A page can no longer pass itself off as another one with the text of a dialog.**
   An agent can say for which page a page's tool is meant, and BrowserAI then checks the address. The text of
   an open dialog could give it a wrong one. A tab in an isolated context can be named as well now.

@@ -460,5 +460,5 @@ internal sealed class DestroyTool(
     private static string WhatItWasFor(SessionRecord record) =>
         record.IsEmpty
             ? $"Its {SessionToolSurface.Init} had been cut off before anything was recorded."
-            : $"Its purpose was: {record.Purpose}";
+            : $"Its purpose was: {RecordText.OneLine(record.Purpose)}";
 }

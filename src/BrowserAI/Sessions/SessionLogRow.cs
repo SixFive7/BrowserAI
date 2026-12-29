@@ -8,7 +8,7 @@ namespace BrowserAI.Sessions;
 /// <summary>One row of the log, with its times parsed and its failure payload as text.</summary>
 /// <param name="Id">The row's id, which is also its order and the basis of its page number.</param>
 /// <param name="At">When the call was made, before it was forwarded.</param>
-/// <param name="Tool">The tool name, verbatim, whatever the caller said.</param>
+/// <param name="Tool">The tool name as the caller spelled it, whether or not there is such a tool, on one line.</param>
 /// <param name="Why">What the caller said it was for.</param>
 /// <param name="Outcome">One of the outcomes <see cref="SessionStore"/> spells.</param>
 /// <param name="SettledAt">When the answer arrived, or <see langword="null"/> while it has not.</param>

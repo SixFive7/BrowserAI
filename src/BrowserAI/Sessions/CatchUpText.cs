@@ -872,9 +872,9 @@ internal static class CatchUpText
     {
         var fields = new List<string>();
 
-        line(fields, room, RecordFields.Directory, record.DirectoryHistory, static value => $"'{value}'");
+        line(fields, room, RecordFields.Directory, record.DirectoryHistory, static value => $"'{RecordText.Escape(value)}'");
         line(fields, room, RecordFields.Browser, record.BrowserHistory, static value => value);
-        line(fields, room, RecordFields.Purpose, record.PurposeHistory, static value => value);
+        line(fields, room, RecordFields.Purpose, record.PurposeHistory, RecordText.OneLine);
         line(fields, room, RecordFields.BrowserAiVersion, record.BrowserAiVersionHistory, static value => value);
         line(
             fields,

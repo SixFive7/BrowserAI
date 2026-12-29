@@ -90,6 +90,13 @@ internal static class RecordText
         return cleaned.ToString().Trim();
     }
 
+    /// <summary>The same on one line, for a text that stands inside a line of BrowserAI's own.</summary>
+    /// <remarks>
+    /// A record is an ordinary file, and whoever made it can have put any text into it. A line break would let the rest of
+    /// that text pass for BrowserAI's own words.
+    /// </remarks>
+    public static string OneLine(string text) => Sanitise(text).Replace('\n', ' ');
+
     /// <summary>The same text with every character a renderer acts on shown as its code point, for quoting in a refusal.</summary>
     /// <remarks>
     /// A refusal quotes the caller's own text straight into a model's context. Nothing is dropped, so that the

@@ -28,7 +28,7 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
         ArgumentNullException.ThrowIfNull(chat);
 
         return NameOf(chat)
-            ?? (Updates.ClientFolder.NameOf(chat.Folder) is { } folder ? OneLine($"a chat in {folder} {Nameless}") : $"a chat {Nameless}");
+            ?? (Updates.ClientFolder.NameOf(chat.Folder) is { } folder ? RecordText.OneLine($"a chat in {folder} {Nameless}") : $"a chat {Nameless}");
     }
 
     /// <summary>A chat's app and folder on one line, or <see langword="null"/> when its app gave no name.</summary>
@@ -36,7 +36,7 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
     {
         ArgumentNullException.ThrowIfNull(chat);
 
-        return chat.ClientName is { Length: > 0 } ? OneLine(chat.Conversation()) : null;
+        return chat.ClientName is { Length: > 0 } ? RecordText.OneLine(chat.Conversation()) : null;
     }
 
     /// <summary>The JSON for the row's <c>look</c> column.</summary>
@@ -77,7 +77,7 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
                 ? parsed
                 : SessionLookState.Unknown;
 
-            return new SessionLook(by, state, WireJson.TextMember(read, "heldBy"), WireJson.Value<long>(read["page"]), WireJson.Value<long>(read["from"]), WireJson.Value<long>(read["to"]));
+            return new SessionLook(RecordText.OneLine(by), state, WireJson.TextMember(read, "heldBy") is { } heldBy ? RecordText.OneLine(heldBy) : null, WireJson.Value<long>(read["page"]), WireJson.Value<long>(read["from"]), WireJson.Value<long>(read["to"]));
         }
         catch (JsonException)
         {
@@ -112,6 +112,4 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
 
         return $"by {By}{state} ({read})";
     }
-
-    private static string OneLine(string text) => RecordText.Sanitise(text).Replace('\n', ' ');
 }

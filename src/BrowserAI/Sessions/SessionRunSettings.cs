@@ -106,9 +106,9 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                     Viewport = size,
 
                     // Older records have no device, and those runs had none.
-                    Device = WireJson.TextMember(read, RunSettingNames.Device),
-                    Locale = locale,
-                    TimeZone = WireJson.TextMember(read, RunSettingNames.TimeZone),
+                    Device = line(read, RunSettingNames.Device),
+                    Locale = RecordText.OneLine(locale),
+                    TimeZone = line(read, RunSettingNames.TimeZone),
                     IgnoreHttpsErrors = ignore,
                     CaptureNetwork = capture,
                 },
@@ -118,6 +118,10 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
         {
             return null;
         }
+
+        // A resume with other settings prints these.
+        static string? line(JsonObject node, string name) =>
+            WireJson.TextMember(node, name) is { } text ? RecordText.OneLine(text) : null;
 
         static IdleSetting? idle(JsonObject node) => node[IdleSetting.ParameterName] switch
         {

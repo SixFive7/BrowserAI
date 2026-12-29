@@ -72,7 +72,7 @@ internal sealed record RecordedClose(
         {
             if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read)
             {
-                return new RecordedClose(SessionCloseCause.Unknown, Detail: value);
+                return new RecordedClose(SessionCloseCause.Unknown, Detail: RecordText.OneLine(value));
             }
 
             var cause = Enum.TryParse<SessionCloseCause>(WireJson.TextMember(read, "cause"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
@@ -81,16 +81,20 @@ internal sealed record RecordedClose(
 
             return new RecordedClose(
                 cause,
-                WireJson.TextMember(read, "by"),
-                WireJson.TextMember(read, "why"),
+                line(read, "by"),
+                line(read, "why"),
                 WireJson.Value<int>(read["exitCode"]),
                 WireJson.TextMember(read, "openedAt") is { } stamp ? SessionRecordReader.Moment(stamp) : null,
-                WireJson.TextMember(read, "detail") ?? (cause is SessionCloseCause.Unknown ? WireJson.TextMember(read, "cause") : null),
+                line(read, "detail") ?? (cause is SessionCloseCause.Unknown ? line(read, "cause") : null),
                 WireJson.Value<bool>(read["unconfirmed"]) is true);
         }
         catch (JsonException)
         {
-            return new RecordedClose(SessionCloseCause.Unknown, Detail: value);
+            return new RecordedClose(SessionCloseCause.Unknown, Detail: RecordText.OneLine(value));
         }
+
+        // Each stands inside a sentence of BrowserAI's own.
+        static string? line(System.Text.Json.Nodes.JsonObject read, string name) =>
+            WireJson.TextMember(read, name) is { } text ? RecordText.OneLine(text) : null;
     }
 }
