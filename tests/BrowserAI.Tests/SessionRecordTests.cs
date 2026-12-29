@@ -241,6 +241,57 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// A call that comes after the clock was set back is dated before the opening it follows, and is the last use all the
+    /// same. A look at the session is none, and a later call counts as always.
+    /// </summary>
+    [Test]
+    public async Task ACallAfterTheClockWasSetBackIsTheLastUse()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-used-before-the-clock");
+        var path = NewSession(scratch, "used");
+        var noon = new DateTimeOffset(2030, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Directory, SessionRecordReader.Stamp(noon), path.FullPath));
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon), SessionToolSurface.Init));
+        }
+
+        async Task<DateTimeOffset> lastUsedAfterAsync(TimeSpan at, bool look)
+        {
+            var stamp = SessionRecordReader.Stamp(noon + at);
+
+            await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+            {
+                _ = await store.RunAsync(opened =>
+                {
+                    if (look)
+                    {
+                        opened.AppendLook(new StoredLook(stamp, "a look", SessionStore.Successful, stamp, Failure: null, "{}"));
+                        return 0;
+                    }
+
+                    return opened.AppendLog(stamp, "browser_snapshot", "a call", SessionStore.Successful);
+                });
+            }
+
+            return (await SessionLock.ReadRecordAsync(path))!.LastUsed;
+        }
+
+        await Assert.That(await lastUsedAfterAsync(TimeSpan.FromMinutes(-55), look: false)).IsEqualTo(noon.AddMinutes(-55));
+        await Assert.That(await lastUsedAfterAsync(TimeSpan.FromMinutes(-54), look: true)).IsEqualTo(noon.AddMinutes(-55));
+        await Assert.That(await lastUsedAfterAsync(TimeSpan.FromMinutes(-50), look: false)).IsEqualTo(noon.AddMinutes(-50));
+        await Assert.That(await lastUsedAfterAsync(TimeSpan.FromMinutes(5), look: false)).IsEqualTo(noon.AddMinutes(5));
+
+        // And the rest of the record says what it said.
+        var record = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(record.Created).IsEqualTo(noon);
+        await Assert.That(record.OpenedHistory.Count).IsEqualTo(1);
+        await Assert.That(record.LogLength).IsEqualTo(4);
+    }
+
+    /// <summary>
     /// A call that worked has given its answer to the caller, and a copy here would make the record a transcript of
     /// every page. What a failed call said cannot be found again.
     /// </summary>

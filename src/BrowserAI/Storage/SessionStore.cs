@@ -489,6 +489,12 @@ internal sealed partial class SessionStoreConnection
         Require();
         RefuseAFullLog(most);
 
+        // Asked of the times as moments, because their text also holds the PC's distance from UTC.
+        if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at))
+        {
+            Insert(new StoredStatement(RecordFields.ClockSetBack, at, string.Empty));
+        }
+
         using (var statement = _database.Prepare(
             "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);"))
         {
@@ -645,6 +651,13 @@ internal sealed partial class SessionStoreConnection
         using var statement = _database.Prepare("SELECT at FROM statements ORDER BY rowid LIMIT 1;");
 
         return statement.Step() ? statement.TextAt(0) ?? string.Empty : string.Empty;
+    }
+
+    private string? NewestStatementAt()
+    {
+        using var statement = _database.Prepare("SELECT at FROM statements ORDER BY rowid DESC LIMIT 1;");
+
+        return statement.Step() ? statement.TextAt(0) : null;
     }
 
     /// <summary>Log rows, oldest first. A negative <paramref name="take"/> means all of them.</summary>

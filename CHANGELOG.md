@@ -155,6 +155,9 @@ puts each headline on the release page, with a link to its details.
   An agent that asked for the list of sessions got an error without a reason. Every call on the damaged
   session did too, and it can now be opened and deleted like any other.
 
+- 🐛 **A session shows its last use also after the clock of your PC was set back.**
+  The list kept the time from before, until the clock had passed it again.
+
 - 🐛 **A session as a phone, made over an existing Chromium profile, opens with that profile's tabs.**
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser
   first, as a resume did.
