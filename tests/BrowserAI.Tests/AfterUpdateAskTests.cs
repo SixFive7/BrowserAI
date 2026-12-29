@@ -9,7 +9,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The start after an update asks the Task Scheduler for the background until it is there, for a minute, and
-/// registers a task that is missing. Every scheduler here is a double.
+/// registers a first task that is missing. Every scheduler here is a double.
 /// </summary>
 /// <remarks>
 /// The person was just told that the update is installed. When the task does not start, BrowserAI stays away
@@ -66,8 +66,8 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>
-    /// A task that is missing although no hook failed to register it was deleted by a person. It is not put back,
-    /// although its saved copy is there.
+    /// A task that is missing in an install that had one was deleted by a person. It is not put back, although its
+    /// saved copy is there.
     /// </summary>
     [Test]
     public async Task ATaskThatAPersonDeletedIsNotPutBack()
@@ -75,14 +75,14 @@ internal sealed class AfterUpdateAskTests
         using var log = new CapturingLoggerProvider();
         var tasks = new ScratchLogonTasks();
 
-        await Assert.That(await AskAsync(tasks, new ManualClock(), log, notRegistered: false)).IsFalse();
+        await Assert.That(await AskAsync(tasks, new ManualClock(), log, neverHadOne: false)).IsFalse();
         await Assert.That(string.Join('|', tasks.Calls)).IsEqualTo($"run {Name} after-update");
         await Assert.That(log.Records.Any(record => record.EventId.Id is 6009)).IsTrue();
 
-        // A task that is there again, from a person's own start, is started whatever the file says.
+        // A task that is there again, from a person's own start, is started like any other.
         _ = await tasks.RegisterAsync(Name, "<Task />");
 
-        await Assert.That(await AskAsync(tasks, new ManualClock(), log, notRegistered: false)).IsTrue();
+        await Assert.That(await AskAsync(tasks, new ManualClock(), log, neverHadOne: false)).IsTrue();
     }
 
     /// <summary>
@@ -99,9 +99,9 @@ internal sealed class AfterUpdateAskTests
     {
         var start = await CodeOfAsync("BrowserAI.Page", Path.Combine("Start", "Program.cs"));
 
-        await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, logger), logger).ConfigureAwait(false); return 0;");
+        await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
-            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.WasNotRegisteredByTheHook(installRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
             .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
@@ -114,12 +114,12 @@ internal sealed class AfterUpdateAskTests
             .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
 
     /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
-    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool notRegistered = true) =>
+    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool neverHadOne = true) =>
         Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
             () => Task.FromResult(definition),
-            () => notRegistered,
+            () => neverHadOne,
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
             clock,

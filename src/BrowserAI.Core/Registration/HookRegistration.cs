@@ -342,7 +342,7 @@ internal static class HookRegistration
 
                 // One logon task per install root. A failure costs this step alone.
                 signIn = located is not null
-                    ? await SignInTask.ApplyAsync(intent, located, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
+                    ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
                     : null;
                 steps.Ended("sign-in task");
 
@@ -479,7 +479,7 @@ internal static class HookRegistration
             }
 
             var pathEntry = ChangeThePath(RegistrationIntent.Uninstall, target, userPath, logger);
-            var signIn = await SignInTask.ApplyAsync(RegistrationIntent.Uninstall, target, appId, tasks, logger).ConfigureAwait(false);
+            var signIn = await SignInTask.ApplyAsync(RegistrationIntent.Uninstall, target, paths.RootAppDir, appId, tasks, logger).ConfigureAwait(false);
 
             return new HookOutcome([], null, pathEntry, signIn, notSetUp);
         }

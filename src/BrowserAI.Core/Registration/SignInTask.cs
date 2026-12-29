@@ -4,6 +4,7 @@
 using System.Security;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
@@ -31,7 +32,7 @@ internal sealed record SignInTaskReport(string? Name, TaskChange Change, string 
 /// <para>
 /// What a person did to the task outlives an update: a task they disabled stays disabled, and one
 /// they deleted stays away until they start BrowserAI themselves
-/// (<see cref="NotRegisteredMarkerFileName"/>).
+/// (<see cref="NeverHadOne"/>).
 /// </para>
 /// <para>
 /// The name carries the pack id and the install root's key, so a test pack under a scratch root
@@ -67,21 +68,20 @@ internal static partial class SignInTask
     public const string SavedDefinitionFileName = "background-task.xml";
 
     /// <summary>
-    /// The file in the install root that says that the last update could not register the first task of the install.
+    /// Whether an install has never had its task, because it comes from a version without one: no background has
+    /// run for its data yet.
     /// </summary>
     /// <remarks>
-    /// The start after an update puts a missing task back only when this file is there. A task that is missing
-    /// without it was deleted by a person, and stays away until that person starts BrowserAI. The file says the
-    /// rarer of the two, so one that could not be written brings no deleted task back.
+    /// Every version with a task has a background, and only a background installs an update. So a task that is
+    /// missing at any later update was deleted by a person, and stays away until that person starts BrowserAI.
+    /// <see cref="SavedDefinitionFileName"/> tells nothing about that, because it can fail by itself.
     /// </remarks>
-    public const string NotRegisteredMarkerFileName = "background-task-not-registered";
-
-    /// <summary>Whether the last update of an install could not register the task, which the install never had.</summary>
-    public static bool WasNotRegisteredByTheHook(string installRoot)
+    /// <param name="dataRoot">The data root of the install.</param>
+    public static bool NeverHadOne(string dataRoot)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
 
-        return File.Exists(Path.Combine(installRoot, NotRegisteredMarkerFileName));
+        return !Directory.Exists(Path.Combine(dataRoot, BackgroundRecord.DirectoryName));
     }
 
     /// <summary>The task's name for one pack id and one install root, in the scheduler's root folder.</summary>
@@ -290,6 +290,7 @@ internal static partial class SignInTask
     /// <summary>What one installer hook does to the task: register it, bring it up to date, or remove it.</summary>
     /// <param name="intent">Which hook is running.</param>
     /// <param name="target">The install the hook runs in.</param>
+    /// <param name="dataRoot">The data root of that install.</param>
     /// <param name="appId">The pack id, or <see langword="null"/> when the locator gave none.</param>
     /// <param name="tasks">The scheduler.</param>
     /// <param name="logger">Where the outcome is recorded.</param>
@@ -298,6 +299,7 @@ internal static partial class SignInTask
     public static async Task<SignInTaskReport> ApplyAsync(
         RegistrationIntent intent,
         RegistrationTarget target,
+        string dataRoot,
         string? appId,
         ILogonTasks tasks,
         ILogger logger,
@@ -318,7 +320,7 @@ internal static partial class SignInTask
         }
         else
         {
-            report = await ChangeTheTaskAndItsCopyAsync(intent, target, NameFor(appId, target.InstallRoot), tasks, arguments).ConfigureAwait(false);
+            report = await ChangeTheTaskAndItsCopyAsync(intent, target, dataRoot, NameFor(appId, target.InstallRoot), tasks, arguments).ConfigureAwait(false);
         }
 
         SignInTaskLog.Changed(logger, report.Detail);
@@ -334,17 +336,13 @@ internal static partial class SignInTask
     private static async Task<SignInTaskReport> ChangeTheTaskAndItsCopyAsync(
         RegistrationIntent intent,
         RegistrationTarget target,
+        string dataRoot,
         string name,
         ILogonTasks tasks,
         string arguments)
     {
         var saved = Path.Combine(target.InstallRoot, SavedDefinitionFileName);
-        var notRegistered = Path.Combine(target.InstallRoot, NotRegisteredMarkerFileName);
         var removing = intent is RegistrationIntent.Uninstall;
-
-        // Without a saved copy no hook ever registered the task: the update comes from a version that had none, and
-        // BrowserAI would never start again without one. Or the copy alone could not be saved, and the task is there.
-        var isTheFirst = intent is RegistrationIntent.Update && !File.Exists(saved);
         string? definition = null;
         TaskReport outcome;
 
@@ -362,7 +360,7 @@ internal static partial class SignInTask
                 definition = DefinitionFor(image, user, target.InstallRoot, arguments);
 
                 outcome = intent is RegistrationIntent.Update
-                    ? await tasks.ReplaceAsync(name, definition, DefinitionFor(image, user, target.InstallRoot, arguments, disabled: true), orCreate: isTheFirst).ConfigureAwait(false)
+                    ? await tasks.ReplaceAsync(name, definition, DefinitionFor(image, user, target.InstallRoot, arguments, disabled: true), orCreate: NeverHadOne(dataRoot)).ConfigureAwait(false)
                     : await tasks.RegisterAsync(name, definition).ConfigureAwait(false);
 
                 if (outcome.Change is TaskChange.NotRegistered)
@@ -376,23 +374,6 @@ internal static partial class SignInTask
 #pragma warning restore CA1031
         {
             return new SignInTaskReport(name, TaskChange.Failed, $"The task '{name}' was not changed: {failure.Message}");
-        }
-
-        try
-        {
-            if (isTheFirst && outcome.Change is TaskChange.Failed)
-            {
-                await File.WriteAllTextAsync(notRegistered, "The last update of BrowserAI could not register its task in the Task Scheduler. The start after the update tries it again.\n").ConfigureAwait(false);
-            }
-            else
-            {
-                await FileSystemThread.DeleteFileAsync(notRegistered).ConfigureAwait(false);
-            }
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // Without the file the start after this update leaves a missing task away.
-            outcome = outcome with { Detail = $"{outcome.Detail} {NotRegisteredMarkerFileName} could not be changed: {failure.Message}" };
         }
 
         try

@@ -1146,6 +1146,7 @@ internal sealed class PersonStartTests
         var report = await SignInTask.ApplyAsync(
             RegistrationIntent.Install,
             target!,
+            scratch.DataRoot,
             ScratchLogonTasks.AppId,
             new ScratchLogonTasks(),
             NullLogger.Instance,

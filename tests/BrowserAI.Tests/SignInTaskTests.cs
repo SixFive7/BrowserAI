@@ -204,8 +204,11 @@ internal sealed class SignInTaskTests
     /// A task that a person deleted is registered again neither by an update nor by the start after it, until the
     /// person's own start has done so.
     /// </summary>
+    /// <param name="copied">Whether the copy is there. It is saved after the task and can fail by itself, so that it is missing says nothing.</param>
     [Test]
-    public async Task AnUpdateLeavesADeletedTaskDeleted()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnUpdateLeavesADeletedTaskDeleted(bool copied)
     {
         using var install = await ScratchDirectory.CreateAsync("sign-in-deleted");
         using var data = await ScratchDirectory.CreateAsync("sign-in-deleted-data");
@@ -216,11 +219,17 @@ internal sealed class SignInTaskTests
         var name = SignInTask.NameFor(ScratchLogonTasks.AppId, install.Path);
 
         _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
+        await ABackgroundRunsAsync(data.Path, install.Path);
 
         await Assert.That(tasks.Registered.TryRemove(name, out _)).IsTrue();
 
+        if (!copied)
+        {
+            File.Delete(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName));
+        }
+
         // An update that fails runs no hook, and the same start comes after it.
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsFalse();
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
         await Assert.That(tasks.Registered.IsEmpty).IsTrue();
 
         var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
@@ -228,7 +237,7 @@ internal sealed class SignInTaskTests
         await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(updated.SignInTask.Detail).Contains("was deleted, and the update leaves it so");
         await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the update registered a task that a person had deleted");
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsFalse();
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
         await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the start after the update registered a task that a person had deleted");
 
         // A person's start registers it from the saved copy, and the next update finds it.
@@ -240,7 +249,7 @@ internal sealed class SignInTaskTests
         _ = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
 
         await Assert.That(tasks.Registered.ContainsKey(name)).IsTrue();
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsTrue();
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsTrue();
     }
 
     /// <summary>
@@ -267,43 +276,17 @@ internal sealed class SignInTaskTests
         await Assert.That(ScratchLogonTasks.IsDisabled((await SignInTask.SavedDefinitionAsync(install.Path))!)).IsFalse();
     }
 
-    /// <summary>
-    /// The start after an update leaves a deleted task deleted, also when the hook could not write a file about it. A
-    /// person's own start is what puts it back.
-    /// </summary>
-    [Test]
-    public async Task TheStartAfterAnUpdateLeavesADeletedTaskDeletedWhateverTheHookCouldWrite()
-    {
-        using var install = await ScratchDirectory.CreateAsync("sign-in-deleted-unsaid");
-        using var data = await ScratchDirectory.CreateAsync("sign-in-deleted-unsaid-data");
-        using var log = new CapturingLoggerProvider();
+    /// <summary>What a background leaves in its data folder when it runs. Only a background installs an update.</summary>
+    private static async Task ABackgroundRunsAsync(string dataRoot, string installRoot) =>
+        _ = await BackgroundRecord.StartedAsync(BackgroundRecord.PathFor(dataRoot, BackgroundPipe.NameFor(installRoot, dataRoot)), "9.9.9", "image", DateTimeOffset.UtcNow);
 
-        var image = await InstalledLayout.CreateAsync(install.Path);
-        var tasks = new ScratchLogonTasks();
-        var name = SignInTask.NameFor(ScratchLogonTasks.AppId, install.Path);
-
-        _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
-        _ = tasks.Registered.TryRemove(name, out _);
-
-        // A folder with the file's name: it can be neither written nor deleted.
-        _ = Directory.CreateDirectory(Path.Combine(install.Path, SignInTask.NotRegisteredMarkerFileName));
-
-        var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
-
-        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered);
-        await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNotNull();
-
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsFalse();
-        await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the start after the update registered a task that a person had deleted");
-    }
-
-    /// <summary>Asks for the background as the start after an update does, with what the hook left on disk.</summary>
-    private static Task<bool> AfterAnUpdateAsync(string installRoot, string name, ScratchLogonTasks tasks, CapturingLoggerProvider log) =>
+    /// <summary>Asks for the background as the start after an update does, with what is on disk.</summary>
+    private static Task<bool> AfterAnUpdateAsync(string installRoot, string dataRoot, string name, ScratchLogonTasks tasks, CapturingLoggerProvider log) =>
         Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             name,
             () => SignInTask.SavedDefinitionAsync(installRoot),
-            () => SignInTask.WasNotRegisteredByTheHook(installRoot),
+            () => SignInTask.NeverHadOne(dataRoot),
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
             new ManualClock(),
@@ -338,14 +321,19 @@ internal sealed class SignInTaskTests
         // The scheduler answers by the time of the start.
         var tasks = new ScratchLogonTasks();
 
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsTrue();
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsTrue();
         await Assert.That(tasks.Registered.ContainsKey(name)).IsTrue();
 
-        // From the next update on, a task that is missing was deleted by a person.
-        _ = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
+        // Once the background has run, a task that is missing was deleted by a person. The next update fails, so no
+        // hook runs before the start after it.
+        await ABackgroundRunsAsync(data.Path, install.Path);
         _ = tasks.Registered.TryRemove(name, out _);
 
-        await Assert.That(await AfterAnUpdateAsync(install.Path, name, tasks, log)).IsFalse();
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
+        await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the start after a failed update registered a task that a person had deleted");
+
+        await Assert.That((await HookAsync(RegistrationIntent.Update, image, data.Path, tasks)).SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered);
+        await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
         await Assert.That(tasks.Registered.IsEmpty).IsTrue();
     }
 
