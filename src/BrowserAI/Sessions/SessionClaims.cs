@@ -298,8 +298,8 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
         arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
 
     /// <summary>
-    /// Writes a refused call of BrowserAI's own tools into a session's log. The refusal goes out
-    /// all the same when that fails.
+    /// Writes a refused call into a session's log, whether it was for one of BrowserAI's own tools
+    /// or for the browser. The refusal goes out all the same when that fails.
     /// </summary>
     public static async Task RecordTheRefusalAsync(SessionLock session, ILogger logger, string tool, string why, string refusal)
     {

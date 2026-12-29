@@ -1021,19 +1021,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <param name="why">What the caller said it was for, if it said anything.</param>
     /// <param name="refusal">What the caller is told.</param>
     /// <returns>The record, which never fails.</returns>
-    private static async Task RefusedAsync(LiveSession live, string tool, string? why, string refusal)
-    {
-        try
-        {
-            var row = await live.Lock.AppendAsync(tool, why ?? string.Empty).ConfigureAwait(false);
-
-            await live.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(refusal)).ConfigureAwait(false);
-        }
-        catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
-        {
-            ProxyLog.LogEntryRefused(live.Logger, tool, live.Location.FullPath, failure);
-        }
-    }
+    private static Task RefusedAsync(LiveSession live, string tool, string? why, string refusal) =>
+        SessionClaims.RecordTheRefusalAsync(live.Lock, live.Logger, tool, why ?? string.Empty, refusal);
 
     /// <summary>How a forwarded call ended, and what the session's record keeps of it: nothing of a call that worked, the whole failure otherwise.</summary>
     /// <remarks>
