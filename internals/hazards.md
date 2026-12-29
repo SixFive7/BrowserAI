@@ -277,6 +277,13 @@ The five that can cost a user the most:
 - **Why it stays:** BrowserAI looks at the drive letter, which is local, and has to open the folders to find out more. Looking at every level for a link first would cost every ordinary call.
 - **What softens it:** no other call waits for it, though it keeps one of the program's threads until Windows answers. After 45 seconds it answers `still_running`.
 
+### A link in a session's folder can make Windows sign in to another computer
+
+- **You notice:** nothing. Windows signs in to that computer with your account.
+- **When:** a folder link inside the session's folder leads to a network share, and a tool is given a name behind that link. A web page cannot make such a link; a program that runs under your account can, and it could reach that computer by itself.
+- **Why it stays:** Playwright follows the links in a name before it says whether the file may be used. BrowserAI refuses a name that begins with two slashes by its characters alone (`FileArguments`), and would have to look at every folder in every other name to find a link.
+- **What softens it:** a session's folder that came from somebody else is held back once, before it opens.
+
 ### A link in a folder that BrowserAI may not open is not seen
 
 - **You notice:** two conversations work in one session folder without knowing of each other.
