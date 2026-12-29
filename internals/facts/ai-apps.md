@@ -1,15 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Jori Huisman -->
 <!-- SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr -->
 
-# The AI apps, and the protocol they speak
+# The AI apps
 
-This page holds what BrowserAI relies on about MCP, its .NET library, Claude Code, Codex, DeepSeek Harness and RegisterAI. [The page about this folder](README.md) says how a fact is written. The limits of the apps are also rows in [the numbers index](numbers.md).
-
-Three words are used throughout:
-
-- **The relay** is the BrowserAI process an app starts for one conversation. It speaks to the app over standard input and output.
-- **The background** is the one BrowserAI process for each user that owns the sessions. The relay passes calls on to it.
-- **The child** is Playwright's MCP server, one for each session, started by the background.
+This page holds what BrowserAI relies on about Claude Code, Codex, DeepSeek Harness and RegisterAI. The protocol they speak has [a page of its own](mcp.md). [The page about this folder](README.md) says how a fact is written. The limits of the apps are also rows in [the numbers index](numbers.md).
 
 ## How to check a fact about an app
 
@@ -148,7 +142,7 @@ The variable alone misleads, because a terminal inside VS Code inherits it. All 
 
 ### It hands every server a key to its own messages
 
-The environment of a server holds `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN`. BrowserAI writes no environment to a log or a report and hands the child only the variables on a list.
+The environment of a server holds `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN`. BrowserAI writes no environment to a log or a report and hands the browser server only the variables on a list.
 
 - **Holds for:** Claude Code 2.1.358
 - **Relied on by:** `ChildEnvironment`, `InheritedEnvironmentTests`

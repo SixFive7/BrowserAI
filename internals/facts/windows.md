@@ -7,7 +7,7 @@ This page lists how Windows behaves where BrowserAI's code or tests depend on it
 
 Each heading is a fact. Under it stand the version it was last checked with, what relies on it, and how to check it again. The installer has a page of its own, [installer.md](installer.md).
 
-A **relay** is the small server that each AI conversation starts. The **background** is the one BrowserAI process of a user that holds the sessions. A **child** is the `node.exe` of a session, which starts the browser. "Build 26300" is Windows 11 build 26300, and "the suite" is the test suite under `tests/`. Where **Check again** names a test, that test holds the fact on every run.
+[The page about this folder](README.md) explains the words. "Build 26300" is Windows 11 build 26300.
 
 ## Files and folders
 
@@ -150,7 +150,7 @@ That other process was started from a shell. One that the Task Scheduler started
 
 ### The size of the main screen can be read in real pixels, whatever the scale
 `EnumDisplaySettingsW` answers in real pixels to every program. `GetSystemMetrics` answers the scaled size to one that does not say in its manifest that it knows about scaling. With no display named, the first answers for the one that the calling thread runs on. That was the main screen on a PC with three.
-- **Holds for:** Microsoft's documentation, December 2026. It was not tried on a screen with a scale.
+- **Holds for:** Microsoft's documentation, December 2026
 - **Relied on by:** `MainMonitor`
 - **Check again:** on a screen at 150%, call both from a thread that was set to know nothing of scaling (`SetThreadDpiAwarenessContext` with -1).
 
@@ -240,5 +240,7 @@ That holds for a tab that a browser opened from its command line. Once a link in
 
 ## Not known
 
+- **Whether a folder that the background opens comes to the front.** [One did not](#a-link-of-browserais-page-is-started-by-explorer-and-a-folder-it-opens-comes-to-the-front), and why was not found.
+- **What the size of the main screen reads as on a screen with a scale.** It was read in Microsoft's documentation only.
 - **What another user of the same PC can do with the page's port.** By its design that user is refused without the token, and can take the port once BrowserAI has let it go. It takes a second account to try.
 - **What happens to a session in a folder whose path is longer than 260 characters when Windows has `LongPathsEnabled` off**, as a new PC has it. BrowserAI does not look at that setting, and a trial takes a PC where it is off.

@@ -27,7 +27,7 @@ The file is read with a plain `JSON.parse` and never checked against a schema. A
 
 ### The environment beats the file, and the command line beats both
 
-The order is defaults, file, environment, command line. The bundle reads 56 variables whose names begin with `PLAYWRIGHT_MCP_`, and most of them map to a key BrowserAI writes. So a child gets a list of allowed variables and never BrowserAI's own environment, and the ones that would undo a setting are refused by name as well.
+The order is defaults, file, environment, command line. The bundle reads 56 variables whose names begin with `PLAYWRIGHT_MCP_`, and most of them map to a key BrowserAI writes. So a browser server gets a list of allowed variables and never BrowserAI's own environment, and the ones that would undo a setting are refused by name as well.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `ChildEnvironment.InheritedWhenSet`, `ChildEnvironment.Refused`, `ChildEnvironmentTests`
@@ -99,9 +99,9 @@ Upstream adds `--disable-blink-features=AutomationControlled`, which keeps `navi
 - **Relied on by:** `BrowserConfiguration.ChromiumArguments`
 - **Check again:** `validateBrowserConfig` for the switch; `navigator.webdriver` in a page of a session has to be `false`.
 
-### It names Chromium features of its own, and only the last list counts
+### It names Chromium features of its own
 
-Upstream passes `--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies`. Chromium reads only the last `--enable-features` on its command line, and ours comes last, so BrowserAI's switch has to repeat upstream's names beside `WebMCP`.
+Upstream passes `--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies`. [Only the last such switch counts](chromium.md#only-the-last---enable-features-counts), and ours comes last, so it has to repeat upstream's names beside `WebMCP`.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `BrowserConfiguration.WebMcpFeatureSwitch`, `WebMcpLaunchTests.EveryFeaturePlaywrightsOwnSwitchEnablesIsInBrowserAisWebMcpSwitch`
@@ -262,3 +262,7 @@ An answer reports the new title, new console lines and new downloads since the a
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `LiveSession.BrowserStartSettled`, `FirefoxRestore.StartAsync`, `SessionManager.ResolvePageToolAsync`
 - **Check again:** let a page start a download by itself, take a screenshot, and see that the call after it no longer names the download.
+
+## Not known
+
+- **What a visible browser shows while its page is paused.** A caller can pause its own page with [the code tool](#the-code-tool-reaches-everything-the-other-tools-reach). Every trial was hidden.

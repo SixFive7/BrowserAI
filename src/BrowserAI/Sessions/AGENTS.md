@@ -34,14 +34,14 @@ For whoever changes how a session is found, taken, used, closed or deleted. The 
 ## What an AI sees
 
 - **Which Playwright tools are open is data, in `tool-verdicts.json`, and a tool without a row is refused.** Never refuse one by name in C#. `ToolVerdictTests` and `SessionPolicyTests`. BrowserAI's own tools are the names in `SessionToolSurface.Names`.
-- **Playwright's schemas come from `UpstreamToolList`, never typed over.** `BuiltInToolListTests` compares them with a running child.
+- **Playwright's schemas come from `UpstreamToolList`, never typed over.** `BuiltInToolListTests` compares them with a running browser server.
 - **A refusal stands in `SessionErrors`**, says what to do next, and is reached by a test. `ErrorCatalogueTests.EveryRowInTheCatalogueWasTriggeredBySomethingAbove`. No test finds a refusal written elsewhere.
 - **A value of the wrong JSON type gets a refusal that names it, not an internal error.** Read a string through `BrowserProxy.Text`. `SessionPolicyTests.AWrongJsonTypeOnNameSessionOrWhyIsANamedRefusalAndNeverAnInternalError`.
 - **No tool asks an AI to confirm.** An AI answers yes. `ModelSurfaceTests.NoAuthoredToolAsksTheCallerToConfirmAnything`. Six calls are held back once, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one for a folder inside or around another session (`SessionErrors.SessionBesideOthersHeldBack`), a resume of a session that somebody else made (`SessionErrors.SessionFromElsewhereHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for the tool list (`SessionErrors.ToolListPredatesThisServer`). `FolderHoldBackTests`, `NestedSessionTests`, `SessionPlaceTests`, `SettingsHoldBackTests`, `StaleToolListTests`.
 
 ## Closing and cleaning up
 
-- **Marking a session closed and marking its clean close as in flight is one step**, `LiveSession.BeginACleanClose`. Between two steps a shutdown would end the child before the browser was asked to save. `CloseOrderingTests.AShutdownThatMeetsAnIdleCloseThatIsStillWritingItsReasonLetsTheBrowserClose`.
+- **Marking a session closed and marking its clean close as in flight is one step**, `LiveSession.BeginACleanClose`. Between two steps a shutdown would end the browser server before the browser was asked to save. `CloseOrderingTests.AShutdownThatMeetsAnIdleCloseThatIsStillWritingItsReasonLetsTheBrowserClose`.
 - **`TearDownAsync` returns when the session is torn down, to every caller.** The process ends after a shutdown, and would take a release that still waits with it. `CloseOrderingTests.AShutdownWaitsForASessionThatIsBeingLetGo`.
 - **A destroy deletes no other session.** It looks for sessions in the folder on the disk and in the index, inside the hold on the folder. `NestedSessionTests`.
 - **`StraySweep` ends a browser only when its path is one BrowserAI installed, its window or its Firefox profile lock names a session's folder, and that session can be taken.** Anything else is reported and left running. `StraySweepTests.ACandidateNoWindowClaimsIsReportedLoudlyAndLeftRunning`.

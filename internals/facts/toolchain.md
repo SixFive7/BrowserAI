@@ -91,7 +91,7 @@ It is the root package. `ConvertFrom-Json` refuses such a file without `-AsHasht
 
 ### `npm ci` leaves the lock file as it is
 
-So the payload build deletes the lock, lets `npm install` take the newest versions, and lets `npm ci` show that the new lock is enough to make the same tree. Whether `npm install` would move a version while a lock is there has not been looked at, because the build never does that.
+So the payload build deletes the lock, lets `npm install` take the newest versions, and lets `npm ci` show that the new lock is enough to make the same tree.
 
 - **Holds for:** npm 11.19.0
 - **Relied on by:** `build/Build-Payload.ps1`
@@ -372,3 +372,8 @@ Everything behind one internet address shares those 60, so an unsigned read of t
 - **Holds for:** GitHub's REST API, October 2026
 - **Relied on by:** `build/Get-RegisterAi.ps1`, `RegisterAiPayloadTests`
 - **Check again:** `curl -s https://api.github.com/rate_limit` and `gh api rate_limit`. Neither counts.
+
+## Not known
+
+- **Whether `npm install` moves a version while a lock is there.** The build deletes the lock first, so nothing depends on it.
+- **Why `dotnet test` once found no test at all from one shell, and every test from the other, at one commit.** A run without a test writes nothing about itself, and the scripts that run the suite then say that it failed.

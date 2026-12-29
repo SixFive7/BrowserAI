@@ -7,7 +7,7 @@ This page lists how Windows starts, ends and connects processes, and how .NET do
 
 Each heading is a fact. Under it stand the version it was last checked with, what relies on it, and how to check it again.
 
-A **relay** is the small server that each AI conversation starts. The **background** is the one BrowserAI process of a user that holds the sessions. A **child** is the `node.exe` of a session, which starts the browser. "Build 26300" is Windows 11 build 26300, and "the suite" is the test suite under `tests/`. Where **Check again** names a test, that test holds the fact on every run.
+[The page about this folder](README.md) explains the words. A **child** is a program that another one started. "Build 26300" is Windows 11 build 26300.
 
 ## Starting a program
 
@@ -240,13 +240,13 @@ The scheduler first closes the process's top-level windows. What the process sta
 
 ### Only a top-level window hears that the person signs out
 A message-only window does not get `WM_QUERYENDSESSION` and `WM_ENDSESSION`, and a hidden top-level one does. Windows waits about five seconds for an answer. The background has such a window, so that it can close every browser in time.
-- **Holds for:** Windows 11, as read in Microsoft's documentation. A real sign-out has not been tried.
+- **Holds for:** Windows 11, as read in Microsoft's documentation
 - **Relied on by:** `SessionEndWindow`
 - **Check again:** `BackgroundProcessTests.ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt` sends the messages. For the rest, sign out with a session open and read the log after signing in.
 
 ### The time of the sign-in tells two starts of Windows apart
 `WTSQuerySessionInformationW` with `WTSSessionInfo` gives it as `LogonTime`. It belongs to the sign-in and not to the clock, so a sleep leaves it as it is. Fast Startup signs the person out and goes on with the old kernel: the time of the last start of Windows stays the same then, and the sign-in is another one. The session of the services has no sign-in, and its time is 0.
-- **Holds for:** build 26300 for the call and its values. Microsoft's documentation says that the value is the time of the sign-in, and that Fast Startup signs every person out. Neither a sleep nor Fast Startup was tried.
+- **Holds for:** build 26300 for the call and its values. Microsoft's documentation says that the value is the time of the sign-in, and that Fast Startup signs every person out
 - **Relied on by:** `WindowsSession.SignedInAt`, `BackgroundRecord`, `BackgroundFinder`
 - **Check again:** note the value, let the PC sleep and compare. Then shut down with Fast Startup on, start, and compare again.
 
@@ -293,3 +293,8 @@ By the clock of `TimeProvider.System` the moment has then not come yet. Code tha
 - **Holds for:** build 26300, .NET 10.0.12
 - **Relied on by:** `RelayEngine`
 - **Check again:** set a thousand one-shot timers and compare the clock at each with its due time.
+
+## Not known
+
+- **What a real sign-out does to an open session.** The messages and the five seconds are from Microsoft's documentation, and the test sends the messages itself.
+- **What a sleep and Fast Startup do to the time of the sign-in.** That is from the documentation as well.

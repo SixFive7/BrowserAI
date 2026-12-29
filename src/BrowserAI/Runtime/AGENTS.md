@@ -25,7 +25,7 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 
 `BrowserConfiguration` writes the file, and `ChildLaunch` is the one place that starts a browser server with it. Playwright checks nothing in the file: a wrong key is dropped in silence.
 
-- **A new key goes into `RequiredSessionOpinions` as well.** `ConfigRoundTripTests.TheGeneratorStillWritesEveryKeyASessionDependsOn` compares the file with that list, and `.EveryGeneratedOpinionComesBackFromTheChild` asks a running child for each one.
+- **A new key goes into `RequiredSessionOpinions` as well.** `ConfigRoundTripTests.TheGeneratorStillWritesEveryKeyASessionDependsOn` compares the file with that list, and `.EveryGeneratedOpinionComesBackFromTheChild` asks a running browser server for each one.
 - **Write a key also when it equals Playwright's default.** Only then does a changed default show.
 - **`browserName` and `channel` are both written for Chromium.** Without the channel Playwright starts the user's own Chrome.
 - **Never pass `--caps`, and never set `outputMaxSize`.** The first replaces the list of capabilities; the second deletes a session's oldest files.
@@ -34,7 +34,7 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 - **`serviceWorkers: block` stands beside `recordHar`**, because what a service worker answers never reaches the archive.
 - **The configuration file never lies in a session's folder**, which belongs to the user.
 
-What a child inherits from BrowserAI's own environment is a list of allowed names in `ChildEnvironment`, in `src/BrowserAI/Protocol`. Add a name there, never in the call. `ChildEnvironmentTests`.
+What a browser server inherits from BrowserAI's own environment is a list of allowed names in `ChildEnvironment`, in `src/BrowserAI/Protocol`. Add a name there, never in the call. `ChildEnvironmentTests`.
 
 ## Numbers
 

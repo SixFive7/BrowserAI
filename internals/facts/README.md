@@ -23,6 +23,13 @@ A fact is here because our code, a build script or a test relies on it. What Bro
 | [Toolchain](toolchain.md) | the .NET SDK, the native compiler, NuGet, npm, TUnit, SQLite, PowerShell, git, GitHub |
 | [Numbers](numbers.md) | every time, size and count that BrowserAI tunes, those that others set included |
 
+Four words come back on every page:
+
+- **The relay** is the BrowserAI process that an app starts for one conversation. It speaks with the app over standard input and output.
+- **The background** is the one BrowserAI process of a user that has the sessions. The relay passes calls on to it.
+- **The browser server** is Playwright's MCP server, `@playwright/mcp`: a `node.exe` for each open session. The background starts it, and it starts the browser.
+- **The suite** is the tests under `tests/`. Where **Check again** names a test, that test holds the fact on every run.
+
 ## How a fact is written
 
 ```markdown
@@ -55,4 +62,6 @@ Leave the old version standing for what you did not check, so that the page stay
 - Read a fact off the program itself: run it, or read its code. Documentation alone is good enough only where the fact says so.
 - When a check finds nothing, show first that it can find something.
 - A check never touches the settings, the browser or the sign-in of the person who uses the computer. Give the program a folder of its own.
+- **A fact stands on one page.** Another page that needs it links to it. Written twice, one of the two is forgotten at the next check.
+- Every page except the numbers ends with **Not known**: what somebody looked for and did not find, or could not try, with one line for each question that still matters.
 - A new fact goes on the page of its program. A new number goes in [Numbers](numbers.md) as well when BrowserAI tunes something by it.

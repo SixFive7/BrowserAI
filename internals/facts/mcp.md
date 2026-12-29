@@ -3,13 +3,13 @@
 
 # MCP, and the .NET library for it
 
-This page holds what BrowserAI relies on about MCP, the protocol it speaks with an AI app on one side and with Playwright's server on the other, and about `ModelContextProtocol`, the .NET library it does that with. What each app makes of the protocol is on [the page about the AI apps](ai-apps.md). [The page about this folder](README.md) says how a fact is written.
+This page holds what BrowserAI relies on about MCP, the protocol it speaks with an AI app on one side and with the browser server on the other, and about `ModelContextProtocol`, the .NET library it does that with. What each app makes of the protocol is on [the page about the AI apps](ai-apps.md). [The page about this folder](README.md) says how a fact is written.
 
 ## MCP
 
 ### There are two ways to open, and the revision goes with it
 
-Up to `2025-11-25` a client opens with `initialize` and names the newest revision it knows. The server answers with that one or with another, and a client that does not know the other ends the connection. At `2026-07-28` there is no `initialize` and no `ping`: a client opens with `server/discover`, every request carries the revision, the client and its capabilities in `_meta`, every result needs a `resultType`, and a server may announce a change only on a subscription the client opened with `subscriptions/listen`. The relay serves both ways, one for each connection, and answers `initialize` at `2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25`. The background and the child stay at `2025-11-25`.
+Up to `2025-11-25` a client opens with `initialize` and names the newest revision it knows. The server answers with that one or with another, and a client that does not know the other ends the connection. At `2026-07-28` there is no `initialize` and no `ping`: a client opens with `server/discover`, every request carries the revision, the client and its capabilities in `_meta`, every result needs a `resultType`, and a server may announce a change only on a subscription the client opened with `subscriptions/listen`. The relay serves both ways, one for each connection, and answers `initialize` at `2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25`. The background and the browser server stay at `2025-11-25`.
 
 A server that does not know the revision in a request answers with error `-32022` and the revisions it does know in `data.supported`.
 
@@ -17,13 +17,13 @@ A server that does not know the revision in a request answers with error `-32022
 - **Relied on by:** `RelayEngine`, `RequestEnvelope`, `ModernResult`, `BrowserProxy.HandshakeProtocolVersions`, `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered`, `ProtocolSplitTests.ACallerThatAsksForAnOlderRevisionIsServedAtThatRevision`
 - **Check again:** connect a client of the .NET library to BrowserAI once with each revision, list the tools and make a call. The test does this in every run.
 
-### Playwright's server speaks 2025-11-25 and never refuses another revision
+### The browser server speaks 2025-11-25 and never refuses another revision
 
-Offered a revision it does not know, it answers `2025-11-25`; offered an older one it knows, it echoes that. So a wrong revision shows only in what it answered, and BrowserAI compares that with the one it asked for. The child answers `server/discover` with error `-32601`.
+Offered a revision it does not know, it answers `2025-11-25`; offered an older one it knows, it echoes that. So a wrong revision shows only in what it answered, and BrowserAI compares that with the one it asked for. It answers `server/discover` with error `-32601`.
 
 - **Holds for:** @playwright/mcp 0.0.88
 - **Relied on by:** `ChildConnection.ChildProtocolVersion`, `ProtocolSplitTests.TheChildNegotiatesItsCeilingAndTheProductRecordsWhichVersionThatWas`, `ProtocolSplitTests.TheServerKnowsTheNewOpeningMethodAndTheChildDoesNot`
-- **Check again:** send the child an `initialize` with `2999-01-01` and one with `1999-01-01`. Both answers name `2025-11-25`.
+- **Check again:** send it an `initialize` with `2999-01-01` and one with `1999-01-01`. Both answers name `2025-11-25`.
 
 ## The .NET library for MCP
 
@@ -31,7 +31,7 @@ Offered a revision it does not know, it answers `2025-11-25`; offered an older o
 
 ### Its client starts every server through cmd.exe
 
-That is one process more, it expands `%NAME%` in an argument, and a path with a space and an `&` breaks. BrowserAI starts the child itself.
+That is one process more, it expands `%NAME%` in an argument, and a path with a space and an `&` breaks. BrowserAI starts the browser server itself.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `DirectStdioClientTransport`, `SdkStdioClientTransportTests.TheSdkTransportStillPutsCmdExeBetweenUsAndTheChild`
@@ -39,7 +39,7 @@ That is one process more, it expands `%NAME%` in an argument, and a path with a 
 
 ### Its server writes every answer again, with other escapes
 
-A result that the child wrote in 127 bytes leaves as 190. Backticks, quotation marks and every letter outside ASCII are escaped, and no option changes that. The model pays for each character.
+A result that the browser server wrote in 127 bytes leaves as 190. Backticks, quotation marks and every letter outside ASCII are escaped, and no option changes that. The model pays for each character.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `DirectStdioServerTransport`, `JsonLines`, `DirectStdioServerTransportTests.TheSdkServerTransportStillEscapesTheSameResult`
@@ -47,7 +47,7 @@ A result that the child wrote in 127 bytes leaves as 190. Backticks, quotation m
 
 ### Its typed results lose what they do not know
 
-A content block drops a member it does not know and throws on a kind of content it does not know. A tool drops unknown members too. So the answer of the child is passed on as the bytes the child wrote.
+A content block drops a member it does not know and throws on a kind of content it does not know. A tool drops unknown members too. So an answer of the browser server is passed on as the bytes it wrote.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `VerbatimPayload`, `LosslessPassthroughTests.AResultArrivesAtTheCallerAsTheExactBytesTheChildWrote`, `LosslessPassthroughTests.ThereIsNoTypedToolHandlerLeftToFallBackTo`
@@ -55,7 +55,7 @@ A content block drops a member it does not know and throws on a kind of content 
 
 ### Its server offers one revision or all of them
 
-`McpServerOptions.ProtocolVersion` names one, and the server then answers every `initialize` with that one. Without it the server answers with the revision the client asked for, and serves every other one the library knows as well, `2026-07-28` among them and any that a later library adds. So the relay keeps a server for each revision it offers.
+`McpServerOptions.ProtocolVersion` names one, and the server then answers every `initialize` with that one. Without it the server answers with the revision the client asked for, and serves every other one the library knows as well, `2026-07-28` among them and any that a later library adds. BrowserAI does not write its answers for such a revision, and an app then refuses the tool list. So the relay keeps a server for each revision it offers.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `SdkHandshake`, `BrowserProxy.CallerProtocolVersion`, `RelayTests.InitializeIsAnsweredAtTheRevisionTheClientAskedFor`
@@ -85,25 +85,25 @@ The client gets a success frame with `isError: true` and a text that names no ca
 - **Relied on by:** `BrowserProxy`, `ErrorCatalogueTests.TheBrowserServerEndedDuringTheCallRowIsEmittedByAChildThatDiesUnderACall`
 - **Check again:** throw from a `CallToolHandler` and read the frame that arrives.
 
-### It tells the child about a cancelled call itself
+### It tells the browser server about a cancelled call itself
 
-It sends `notifications/cancelled` once. BrowserAI chooses the id of the request, so that the child knows which call is meant, and sends no notification of its own.
+It sends `notifications/cancelled` once. BrowserAI chooses the id of the request, so that the browser server knows which call is meant, and sends no notification of its own.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `ChildConnection`, `LosslessPassthroughTests.CancellingACallIsObservedAtTheFakeChild`
-- **Check again:** cancel a call that a fake child holds open, and count the notifications the child gets. There is one.
+- **Check again:** cancel a call that a fake browser server holds open, and count the notifications it gets. There is one.
 
 ### It does not keep the order of notifications
 
-Each message is handled without waiting for the one before, so a burst of progress messages arrives shuffled. BrowserAI puts the child's notifications in a row of its own.
+Each message is handled without waiting for the one before, so a burst of progress messages arrives shuffled. BrowserAI puts the browser server's notifications in a row of its own.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `JsonLinesTransport.RelayInArrivalOrderAsync`, `LosslessPassthroughTests.ABurstOfChildNotificationsReachesTheCallerInTheOrderTheChildWroteIt`
-- **Check again:** let a child write sixteen numbered notifications at once and register an ordinary handler for them. They come out of order.
+- **Check again:** let a fake browser server write sixteen numbered notifications at once and register an ordinary handler for them. They come out of order.
 
 ### It ends the open requests once, when the connection closes
 
-The requests that are open when the child's output ends fail with `IOException`. A request made after that waits for ever. So BrowserAI watches for the end of the child and refuses a later call itself.
+The requests that are open when the browser server's output ends fail with `IOException`. A request made after that waits for ever. So BrowserAI watches for its end and refuses a later call itself.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `ChildConnection.ChildHasGone`, `SessionErrors.BrowserServerHasGone`, `DeadChildTests`
@@ -133,21 +133,13 @@ Without `Capabilities.Tools`, `initialize` announces no tools, whatever handler 
 - **Relied on by:** `BrowserProxy`, `VerticalSliceTests.ToolsListReturnsTheChildsToolsWithUpstreamsOwnNames`
 - **Check again:** leave the capability out and read the answer to `initialize`.
 
-### A server offers one revision or every one it knows
+### An error of the browser server keeps its code and its data, and gets words in front
 
-`McpServerOptions.ProtocolVersion` names one. Without it the server offers all, also a revision that BrowserAI does not write its answers for, and an app then refuses the tool list. So the relay keeps a server for each of the two revisions it speaks.
-
-- **Holds for:** ModelContextProtocol 2.5.0
-- **Relied on by:** `BrowserProxy.CallerProtocolVersion`, `SdkHandshake`
-- **Check again:** read where the library uses `ProtocolVersion` of its server options: it is one text and no list.
-
-### An error of the child keeps its code and its data, and gets words in front
-
-The message of the exception starts with `Request failed (remote): `. BrowserAI takes those words off, so that the caller reads what the child wrote.
+The message of the exception starts with `Request failed (remote): `. BrowserAI takes those words off, so that the caller reads what the browser server wrote.
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `BrowserProxy`, `SdkErrorShapeTests.TheSdkStillPrefixesARemoteErrorMessageAndStillKeepsItsData`
-- **Check again:** let a fake child answer a call with an error and print the exception's message.
+- **Check again:** let a fake browser server answer a call with an error and print the exception's message.
 
 ### A server in the test process ends only after its last call
 
@@ -156,3 +148,7 @@ Cancelling ends `RunAsync`, but the connection closes only when both writers are
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `McpTestHarness.DisposeAsync`
 - **Check again:** hold one call open in a filter and dispose the harness. It returns when the call does.
+
+## Not known
+
+- **How the library reads a list of tools that comes in pages.** The browser server sends its list whole. BrowserAI takes a list with a `nextCursor` for one that differs from its own, so a session would not open.

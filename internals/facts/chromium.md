@@ -136,7 +136,7 @@ Windows has one name for a zone, such as `W. Europe Standard Time`. A browser tu
 
 ### Only the last `--enable-features` counts
 
-Chromium does not add two such switches together. The last one replaces the others in silence, so every feature that is wanted has to stand in one list, [Playwright's own among them](playwright.md#it-names-chromium-features-of-its-own-and-only-the-last-list-counts).
+Chromium does not add two such switches together. The last one replaces the others in silence, so every feature that is wanted has to stand in one list, [Playwright's own among them](playwright.md#it-names-chromium-features-of-its-own).
 
 - **Holds for:** Chromium 158.0.8127.18
 - **Relied on by:** `BrowserConfiguration.WebMcpFeatureSwitch`, `WebMcpLaunchTests.AgainstARealChromiumASessionsBrowserRunsWebMcpBesidePlaywrightsOwnFeatures`

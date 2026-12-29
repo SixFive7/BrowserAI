@@ -203,7 +203,7 @@ An install removes every browser folder that no file in `.links` accounts for, u
 
 ### One variable stops downloads nobody asked for
 
-`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` stops the download that npm's own install and upstream's command-line tool would start, and not `install-browser`, so every child gets it.
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` stops the download that npm's own install and upstream's command-line tool would start, and not `install-browser`, so every program that BrowserAI starts from the payload gets it.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `ChildEnvironment.Forced`, `build/Build-Payload.ps1`
@@ -215,7 +215,7 @@ An install tries five times and takes the next address each time. For Chromium t
 
 The download knows no other proxy than one in the environment, `HTTPS_PROXY` and else `ALL_PROXY`, and Node trusts only its own certificates. So BrowserAI asks Windows for its proxy and sets `HTTPS_PROXY` to that, and sets `NODE_USE_SYSTEM_CA=1`, with which Node trusts those of Windows as well. A proxy that wants a sign-in answers 407, and the error of the installer then has `server returned code 407`.
 
-- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses, the names and the proxy; Node 26.15.1 for the certificates. No real proxy was tried.
+- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses, the names and the proxy; Node 26.15.1 for the certificates
 - **Relied on by:** `ChildEnvironment.Refused`, `ChildEnvironment.InheritedWhenSet`, `InstallerNetwork`, `ProvisioningTests.TheInstallerInheritsNoDownloadHostAndNoStallTimeoutOverride`
 - **Check again:** `cftUrl`, `PLAYWRIGHT_CDN_MIRRORS`, `_downloadURLs` and `getProxyForUrl` in the bundle. For the certificates, count `tls.getCACertificates('default')` in the payload's Node with the variable and without it.
 
@@ -262,3 +262,8 @@ nodejs.org also offers `node.exe` by itself, without the `LICENSE` that has to t
 - **Holds for:** Node 26.15.1
 - **Relied on by:** `build/Build-Payload.ps1`, `ThirdPartyNoticeTests`
 - **Check again:** list `https://nodejs.org/dist/v<version>/win-x64/`: there is a `node.exe` and no licence.
+
+## Not known
+
+- **Whether a browser arrives through a real proxy**, with a sign-in or without one. The names of the variables and the error were read in the code.
+- **Whether others may pass on Google's build of Chromium.** No public answer was found. BrowserAI does not: every PC downloads it from Playwright's address.
