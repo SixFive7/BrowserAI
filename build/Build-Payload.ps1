@@ -105,7 +105,7 @@ Write-Host "  browsers root: $BrowsersPath"
 
 Write-Step ($FromLock ? 'Taking the npm packages of the committed lock' : 'Resolving @playwright/mcp from the npm `latest` dist-tag')
 
-$npm = (Get-Command 'npm.cmd' -CommandType Application).Source
+$npm = (Get-Command 'npm.cmd' -CommandType Application -TotalCount 1).Source
 Write-Host "npm: $npm"
 
 New-Item -ItemType Directory -Force -Path $mcpDir | Out-Null
