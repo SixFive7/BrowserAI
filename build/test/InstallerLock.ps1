@@ -137,7 +137,8 @@ if (-not $Take) {
     exit 2
 }
 
-$deadline = (Get-Date).AddSeconds($WaitSeconds)
+# Not the clock of the PC: that one can be set back or forward while this waits.
+$waited = [System.Diagnostics.Stopwatch]::StartNew()
 
 while ($true) {
     $guard = $null
@@ -198,7 +199,7 @@ while ($true) {
         exit 0
     }
 
-    if ((Get-Date) -ge $deadline) {
+    if ($waited.Elapsed.TotalSeconds -ge $WaitSeconds) {
         [Console]::Error.WriteLine("$why for the whole wait of $WaitSeconds s. Nothing was run.")
         exit 1
     }

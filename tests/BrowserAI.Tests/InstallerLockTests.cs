@@ -131,11 +131,12 @@ internal sealed class InstallerLockTests
 
     /// <summary>
     /// A lock file that Windows will not make ends the drivers' half at its wait, with the reason. It is not
-    /// tried again for ever.
+    /// tried again for ever, and a clock that is set back or forward meanwhile changes nothing about the wait.
     /// </summary>
     /// <remarks>
     /// A full disk is the ordinary cause. Here the folder of the lock is a junction to a folder that is gone,
-    /// which fails in the same place: there is no lock file, and none can be made.
+    /// which fails in the same place: there is no lock file, and none can be made. A function that the script
+    /// finds before the cmdlet is the clock, and another counts how often it slept between two looks.
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -148,16 +149,43 @@ internal sealed class InstallerLockTests
         await PathAliases.JunctionAsync(folder, target);
         Directory.Delete(target);
 
-        var run = await RunScriptAsync(
-            "-Take",
-            "-HolderPid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
-            "-Path", Path.Combine(folder, "installer.lock"),
-            "-WaitSeconds", "1");
+        var start = Path.Combine(scratch.Path, "start.ps1");
 
-        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.StandardError);
-        await Assert.That(run.StandardError).Contains("could not be taken (");
-        await Assert.That(run.StandardError).Contains("for the whole wait of 1 s");
-        await Assert.That(run.StandardOutput.Trim()).IsEmpty();
+        await File.WriteAllTextAsync(start, """
+            param([string] $Script, [string] $Path, [int] $HolderPid)
+            foreach ($jump in -20, 20) {
+                $did = @{ Readings = 0; Sleeps = 0 }
+                function Get-Date { $did.Readings++; (Microsoft.PowerShell.Utility\Get-Date).AddSeconds($(if ($did.Readings -gt 1) { $jump } else { 0 })) }
+                function Start-Sleep { $did.Sleeps++; Microsoft.PowerShell.Utility\Start-Sleep @args }
+                $token = & $Script -Take -HolderPid $HolderPid -Path $Path -WaitSeconds 2
+                "$LASTEXITCODE $($did.Sleeps) $token"
+            }
+            """);
+
+        var run = await ChildRunner.RunAsync(
+            "pwsh",
+            [
+                "-NoProfile", "-NonInteractive", "-File", start,
+                RepositoryLayout.Script("InstallerLock.ps1"),
+                Path.Combine(folder, "installer.lock"),
+                Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            ],
+            scratch.Path,
+            TestDefaults.ProcessHang);
+
+        var said = run.StandardOutput + run.StandardError;
+        var jumps = run.StandardOutput.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.TrimEnd().Split(' ')).ToList();
+        var refusals = run.StandardError.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        // An exit code of 1 and no token, whichever way the clock went.
+        await Assert.That(jumps.Count).IsEqualTo(2).Because(said);
+        await Assert.That(jumps.TrueForAll(static jump => jump is ["1", _])).IsTrue().Because(said);
+        await Assert.That(refusals.Count(static line => line.Contains("could not be taken (", StringComparison.Ordinal) && line.Contains("for the whole wait of 2 s", StringComparison.Ordinal))).IsEqualTo(2).Because(said);
+
+        // It sleeps half a second between two looks. Twenty seconds back would make that forty times and
+        // more, and twenty seconds forward not once.
+        await Assert.That(int.Parse(jumps[0][1], CultureInfo.InvariantCulture)).IsLessThan(10).Because(said);
+        await Assert.That(int.Parse(jumps[1][1], CultureInfo.InvariantCulture)).IsGreaterThan(0).Because(said);
     }
 
     /// <summary>
