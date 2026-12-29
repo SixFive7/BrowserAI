@@ -116,6 +116,10 @@ puts each headline on the release page, with a link to its details.
   They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
   that is not closed by then can lose the last half minute of its logins.
 
+- 🐛 **When BrowserAI's page cannot start, BrowserAI says so and your browsers stay open.**
+  Before, the Start Menu waited two minutes for an answer, took BrowserAI for stuck and ended it,
+  with every browser an agent had open.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

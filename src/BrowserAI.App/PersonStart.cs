@@ -190,10 +190,11 @@ internal static partial class PersonStart
     /// the person after <see cref="PersonStartSettings.HandOutBound"/> that it has not answered yet.
     /// </summary>
     /// <remarks>
-    /// One question is kept open, so that a slow background hands out one tab and not one for each try. A
-    /// connection that closes without an answer is no silence: the background ended, and the next try finds
-    /// none, or the one that came after it. So <see cref="BackgroundAnswerOutcome.NoAnswer"/> comes back only
-    /// once the whole bound has passed.
+    /// One question is kept open, so that a slow background hands out one tab and not one for each try. When a
+    /// connection closes without an answer the background is most likely ending, so it is asked again: the
+    /// next try finds none, or the one that came after it. A background that goes on closing it is judged like
+    /// one that says nothing, and <see cref="BackgroundAnswerOutcome.NoAnswer"/> comes back only once the
+    /// whole bound has passed.
     /// </remarks>
     private static async Task<BackgroundAnswer> AskForThePageAsync(PersonStartSettings settings, string? parameters, WaitingBox box, bool endsAHungOne)
     {

@@ -10,6 +10,8 @@ namespace BrowserAI.Background;
 /// <param name="logger">Where it reports.</param>
 internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 {
+    private const string Stops = "BrowserAI's background is stopping, so it opens no page now.";
+
     private int _state = (int)BackgroundState.Serving;
 
     /// <summary>The page to hand out tabs of. Null until the background has built it.</summary>
@@ -47,7 +49,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
         {
             return (null, State is BackgroundState.Updating
                 ? "BrowserAI is installing an update, so it opens no page now. Start it again once the update is installed."
-                : "BrowserAI's background is stopping, so it opens no page now.");
+                : Stops);
         }
 
         // The background sets the page before its pipe serves, so this only answers for an instance
@@ -57,11 +59,19 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
             return (null, "BrowserAI's background is still starting, so it has no page to open yet. Start it again in a few seconds.");
         }
 
-        var address = await served.HandOutAsync(PageNames.Parse(page)).ConfigureAwait(false);
+        try
+        {
+            var address = await served.HandOutAsync(PageNames.Parse(page)).ConfigureAwait(false);
 
-        return address is null
-            ? (null, "BrowserAI's page could not start its listener; the log says why.")
-            : (address, null);
+            return address is null ? (null, Stops) : (address, null);
+        }
+#pragma warning disable CA1031 // Whatever it was, it gets an answer: a person's start takes a background that gives none for one that hangs, and ends it with every browser.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            VerbsLog.PageNotOpened(logger, failure);
+            return (null, "BrowserAI's page could not start its listener; the log says why.");
+        }
     }
 
     /// <inheritdoc />
@@ -92,5 +102,8 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
     {
         [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "The background was asked to stop: every session closes cleanly, each within a minute, and then it ends.")]
         public static partial void Stopping(ILogger logger);
+
+        [LoggerMessage(EventId = 21, Level = LogLevel.Error, Message = "The page could not be opened, so the person's start is told so. The background and its sessions go on.")]
+        public static partial void PageNotOpened(ILogger logger, Exception failure);
     }
 }
