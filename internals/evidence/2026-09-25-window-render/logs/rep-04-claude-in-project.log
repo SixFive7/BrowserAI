@@ -1,7 +1,0 @@
-[01:08:23.900] station=WinSta0 desktop=BrowserAI-render-rep-04-claude-in-project-ff3e329eb1214d9291ab97c55b9db879
-[01:08:23.928] launched pid=69248 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\04-claude-in-project.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\p\04\myrepo
-[01:08:24.070] waitexit=exited
-[01:08:24.070] exit code 0 (0x0)
-[01:08:24.071] job: total processes 3, still active 0
-[01:08:24.582] desktop BrowserAI-render-rep-04-claude-in-project-ff3e329eb1214d9291ab97c55b9db879 is gone (OpenDesktopW error 2)
-[01:08:24.585] render desktops remaining in WinSta0: 0

@@ -1,7 +1,0 @@
-[01:10:13.131] station=WinSta0 desktop=BrowserAI-render-rep-17-not-installed-a61b2f730c0e48c581ce650ecf75c09c
-[01:10:13.157] launched pid=68104 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\dev\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\17-not-installed.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\dev\current
-[01:10:13.352] waitexit=exited
-[01:10:13.352] exit code 0 (0x0)
-[01:10:13.353] job: total processes 3, still active 0
-[01:10:13.869] desktop BrowserAI-render-rep-17-not-installed-a61b2f730c0e48c581ce650ecf75c09c is gone (OpenDesktopW error 2)
-[01:10:13.873] render desktops remaining in WinSta0: 0

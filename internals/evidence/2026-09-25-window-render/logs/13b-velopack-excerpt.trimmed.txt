@@ -1,7 +1,0 @@
-Excerpt of %LOCALAPPDATA%\velopack\velopack_BrowserAI.app.render.log for pid 89824 (state 13b), copied here before that
-file was deleted as a render-pass artifact. BROWSERAI_UPDATE_FEED pointed at a directory with no releases.win.json.
-[lib-csharp:89824] [01:09:03] [Information] Loaded existing staging userId: <cut> from C:\Source\SixFive7\BrowserAI\.work\window-render\i\packages\.betaId
-[lib-csharp:89824] [01:09:03] [Debug] Retrieving latest release feed.
-[lib-csharp:89824] [01:09:03] [Warning] No local feed found at 'C:\Source\SixFive7\BrowserAI\.work\window-render\feeds\broken\releases.win.json', will search for *.nupkg in directory 'C:\Source\SixFive7\BrowserAI\.work\window-render\feeds\broken'.
-[lib-csharp:89824] [01:09:03] [Information] No remote full releases found.
-The window then said: "BrowserAI 1.1.1-alpha.0.127 is up to date." (images\13b-update-empty-directory-feed-reads-up-to-date.png)

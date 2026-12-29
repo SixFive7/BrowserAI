@@ -1,5 +1,0 @@
-2026-12-21T10:03:19.4629111Z the suite lock is held by this process, pid 66380
-2026-12-21T10:04:17.6770065Z step: RUN repro exit=0 seconds=57.5 left=0 seen=53 stillRunning=0
-2026-12-21T10:04:17.7164631Z repro exit code: 0
-2026-12-21T10:04:17.7942738Z registry after repro: 2 line(s)
-2026-12-21T10:04:17.8957472Z summary written

@@ -1,4 +1,0 @@
-# PURPOSE: re-verification rows 221 and 222: the blank-page rig's repro stage, docs/probes/2026-10-13-blank-page read in place, through the 0.0.88 payload's playwright-core alone, Firefox 162 (firefox-1588) and Chrome for Testing 160 (chromium-1259), headless, one browser at a time; the Firefox values read before and after, nothing changed
-. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
-& (Join-Path $Rows 'run\blank-page.ps1') -Stage repro -Name 'repro-0088' -Payload $Pay88 -BatchRoot (Join-Path $Rows 'out\blank-page')
-& (Join-Path $Rows 'run\Read-LauncherKey.ps1') -Out (Join-Path $Rows 'out\launcher\after-blank-repro.txt') | Select-Object -Last 12

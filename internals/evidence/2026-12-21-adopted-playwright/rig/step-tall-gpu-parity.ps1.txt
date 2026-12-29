@@ -1,6 +1,0 @@
-# PURPOSE: re-verification rows 190 and 197, one more launch for parity: Chrome for Testing 158 (chromium-1254) through payload 0.0.85's playwright-core with GPU compositing forced onto SwiftShader, read with SystemInfo.getInfo and one 16,400 px full-page screenshot, headless
-. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
-$base = Join-Path $Rows 'out\tall-diagnose'
-$out = Join-Path $base 'gpu-1254-angle-swiftshader'
-$rigEnv = New-RigEnvironment $out
-& $RunInJob -Exe (Join-Path $Pay85 'node\node.exe') -Arguments @((Join-Path $Rows 'run\gpu-info.cjs'), $Pay85, (Join-Path $BrowsersRoot 'chromium-1254\chrome-win64\chrome.exe'), (Join-Path $out 'rig'), '--use-angle=swiftshader') -OutDir $out -Environment $rigEnv -TimeoutSeconds 300

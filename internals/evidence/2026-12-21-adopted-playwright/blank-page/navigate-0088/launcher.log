@@ -1,5 +1,0 @@
-2026-12-21T10:04:18.8056840Z the suite lock is held by this process, pid 66380
-2026-12-21T10:04:40.4646499Z step: RUN navigate exit=0 seconds=20.91 left=0 seen=11 stillRunning=0
-2026-12-21T10:04:40.4932264Z navigate exit code: 0
-2026-12-21T10:04:40.5252612Z registry after navigate: 2 line(s)
-2026-12-21T10:04:40.6160329Z summary written

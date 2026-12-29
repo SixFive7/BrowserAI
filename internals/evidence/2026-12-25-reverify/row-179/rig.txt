@@ -1,4 +1,0 @@
-The rig is docs/probes/2026-09-25-management-interface/second-pass as stored, with three changes: the
-target framework is net11.0-windows, everything is built JIT and not NativeAOT, and the word its
-scratch check looks for in a path is that of this scratch folder. The browsers ran from a scratch copy of
-chromium-1259 and firefox-1588, headless or on a private desktop, inside a kill-on-close job.

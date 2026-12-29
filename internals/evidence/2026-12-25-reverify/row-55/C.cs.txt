@@ -1,6 +1,0 @@
-namespace P;
-public static class C
-{
-    public static int A() => System.Diagnostics.Process.GetProcessesByName("x").Length;
-    public static object B() => System.Console.Out;
-}

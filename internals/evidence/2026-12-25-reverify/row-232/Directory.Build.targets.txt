@@ -1,7 +1,0 @@
-<Project>
-  <!-- OldSdk=true asks for the implicit packages at the version SDK 11.0.100 bundles; without it the installed 11.0.101 asks at its own. -->
-  <ItemGroup Condition="'$(OldSdk)' == 'true'">
-    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="11.0.0" />
-    <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks" ILLinkPackVersion="11.0.0" />
-  </ItemGroup>
-</Project>

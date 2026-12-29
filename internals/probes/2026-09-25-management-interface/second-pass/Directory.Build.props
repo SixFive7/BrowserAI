@@ -1,3 +1,0 @@
-<Project>
-  <!-- Scratch isolation for the b2 probes: stops MSBuild walking up into the repository's own Directory.Build.props. -->
-</Project>

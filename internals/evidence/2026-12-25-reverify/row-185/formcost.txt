@@ -1,7 +1,0 @@
-form-fx-base-r1      lag p50=0    p95=6    p99=20   max=71    fills=261   ms/fill=16.9  cpu=  17.0s wMB=  47.3 rMB=  41.5 sessionWrites=4   (4.2 KB) idle=(8955578, 9015656)
-form-fx-ss1000-r1    lag p50=0    p95=1    p99=4    max=18    fills=267   ms/fill=14.3  cpu=  19.1s wMB=  47.8 rMB=  42.0 sessionWrites=32  (29.6 KB) idle=(9035000, 9095172)
-form-fx-ss0-r1       lag p50=0    p95=2    p99=19   max=39    fills=268   ms/fill=14.5  cpu=  19.5s wMB=  47.8 rMB=  41.9 sessionWrites=30  (30.5 KB) idle=(9113750, 9173922)
-
-base    n=1  lagP99 20-20 ms  lagMax 71-71 ms  fills 261-261  cpu 17.0-17.0 s  sessionWrites 4-4  writeMB 47.3-47.3
-ss0     n=1  lagP99 19-19 ms  lagMax 39-39 ms  fills 268-268  cpu 19.5-19.5 s  sessionWrites 30-30  writeMB 47.8-47.8
-ss1000  n=1  lagP99 4-4 ms  lagMax 18-18 ms  fills 267-267  cpu 19.1-19.1 s  sessionWrites 32-32  writeMB 47.8-47.8

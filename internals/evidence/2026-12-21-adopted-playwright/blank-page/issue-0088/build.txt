@@ -1,4 +1,0 @@
-payload=C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\_work\payload-88
-playwrightCore=1.67.0-alpha-2026-12-17
-rig=docs/probes/2026-10-13-blank-page at 2c893508534c47388027489819cbefc95a26897e, read in place
-stage=issue

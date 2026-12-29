@@ -1,1 +1,0 @@
-launched from %USERPROFILE%\AppData\Local\BrowserAI\browsers, nothing copied

@@ -1,2 +1,0 @@
-changed, left in place: Launcher|%USERPROFILE%\AppData\Local\BrowserAI\browsers\firefox-1588\firefox\firefox.exe|Launcher
-changed, left in place: Launcher|%USERPROFILE%\AppData\Local\BrowserAI\browsers\firefox-1588\firefox\firefox.exe|Browser

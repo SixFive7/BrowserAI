@@ -1,6 +1,0 @@
-.NET 11.0.1
-assembly 2.5.0.0 informational 2.5.0
-sha256 e6bba9530ae24b9e727fcf8b707aa45c342b95f653be4cd58e7d99e6a514be75
-InitializationTimeout 00:01:00
-DiscoverProbeTimeout 00:00:05
-ProtocolVersion null: True

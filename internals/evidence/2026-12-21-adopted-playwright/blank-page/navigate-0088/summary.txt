@@ -1,6 +1,0 @@
-# C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\out\blank-page\navigate-0088
-
-| Variant | The navigation | URL after it | Wait for load | ms | document.documentURI |
-|---|---|---|---|--:|---|
-| firefox: the page navigates itself to a refused address, then wait for load | committed | http://127.0.0.1:51520/ | page.waitForLoadState: Timeout 15000ms exceeded. | 15011 | about:neterror?e=connectionFailure&u=http%3A//127.0.0.1%3A51 |
-| chromium: the page navigates itself to a refused address, then wait for load | committed | chrome-error://chromewebdata/ | resolved | 40 | chrome-error://chromewebdata/ |

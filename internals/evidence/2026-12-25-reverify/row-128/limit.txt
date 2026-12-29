@@ -1,6 +1,0 @@
-openapi info.version 1.1.4
-POST /repos/{owner}/{repo}/releases body {"type": "string", "description": "Text describing the contents of the tag."}
-PATCH /repos/{owner}/{repo}/releases/{release_id} body {"type": "string", "description": "Text describing the contents of the tag."}
-POST /repos/{owner}/{repo}/issues/{issue_number}/comments body {"type": "string", "description": "The contents of the comment."}
-POST /markdown text {"description": "The Markdown text to render in HTML.", "type": "string"}
-schemas anywhere in the description that carry a maxLength (the control): 96

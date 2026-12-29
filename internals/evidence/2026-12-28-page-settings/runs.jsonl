@@ -1,9 +1,0 @@
-{"run": "s1", "started": "2026-12-28T02:42:14Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 741, "maxProcesses": 17, "seconds": 244.4}
-{"run": "s2", "started": "2026-12-28T02:47:34Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 656, "maxProcesses": 16, "seconds": 392.0}
-{"run": "d1", "started": "2026-12-28T03:10:59Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 421, "maxProcesses": 20, "seconds": 315.5}
-{"run": "d2", "started": "2026-12-28T03:22:10Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 202, "maxProcesses": 16, "seconds": 65.2}
-{"run": "k1", "started": "2026-12-28T03:59:44Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 379, "maxProcesses": 19, "seconds": 193.1}
-{"run": "k2", "started": "2026-12-28T04:09:11Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 700, "maxProcesses": 18, "seconds": 273.0}
-{"run": "x3", "started": "2026-12-28T03:43:28Z", "exit": 0, "leaked": false, "timedOut": false, "left": 2, "windowTicks": 239, "maxProcesses": 18, "seconds": 106.8}
-{"run": "x4", "started": "2026-12-28T03:45:54Z", "exit": 0, "leaked": false, "timedOut": false, "left": 0, "windowTicks": 624, "maxProcesses": 18, "seconds": 294.4}
-{"run": "x5", "started": "2026-12-28T03:52:38Z", "exit": 1, "leaked": false, "timedOut": false, "left": 5, "windowTicks": 795, "maxProcesses": 17, "seconds": 243.2}

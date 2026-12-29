@@ -1,1 +1,0 @@
-P:System.Console.Out;list B: never the console

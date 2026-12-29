@@ -1,9 +1,0 @@
-# First words of the licence files inside Firefox's omni.ja that belong to pdf.js, both revisions
-import sys, importlib.util
-spec = importlib.util.spec_from_file_location('lic', sys.argv[1])
-src = open(sys.argv[1]).read().split("browsers, payload, older")[0]
-ns = {}; exec(src, ns)
-for d in ('firefox-1553', 'firefox-1588'):
-    n, got = ns['jar'](f'{sys.argv[2]}/{d}/firefox/omni.ja', ())
-    for k, v in sorted(got.items()):
-        if 'pdfjs' in k and 'LICENSE' in k: print(d, k.rsplit('/', 1)[-1], len(v), '|', ' '.join(v.decode('utf-8', 'replace').split())[:170])

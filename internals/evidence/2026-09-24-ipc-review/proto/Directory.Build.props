@@ -1,3 +1,0 @@
-<Project>
-  <!-- Scratch isolation: stops MSBuild walking up into the repository's own Directory.Build.props. -->
-</Project>

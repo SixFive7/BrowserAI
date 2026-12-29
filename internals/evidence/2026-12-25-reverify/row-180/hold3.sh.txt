@@ -1,8 +1,0 @@
-. "$(dirname "$0")/env.sh"
-H=$(cat <worktree>/docs/evidence/2026-09-25-management-interface/second-pass/notes/hardened-flags.txt | tr -d '\r\n')
-P=$S2/out/p1probe/p1probe.exe; O=$WM/run/180
-one() { n=$1; shift; desk $n 560 180 "2000,30000,120000" "$P" "$CHROME" "$O/profiles/$n" "$O/out" $n app idle=480000 close=cdp "$@"; }
-one n1 sink=1 -- --disable-infobars &
-one n2 sink=1 -- $H &
-one n3 -- $H "--host-resolver-rules=MAP * ~NOTFOUND" "--log-net-log=$O/out/n3.netlog.json" &
-wait

@@ -1,9 +1,0 @@
-param([string] $Dll)
-[Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
-$a = [Reflection.Assembly]::LoadFrom($Dll)
-'assembly ' + $a.GetName().Version + ' informational ' + ([Diagnostics.FileVersionInfo]::GetVersionInfo($Dll).ProductVersion -replace '\+.*','')
-'sha256 ' + (Get-FileHash -Algorithm SHA256 $Dll).Hash.ToLowerInvariant()
-$o = [Activator]::CreateInstance($a.GetType('ModelContextProtocol.Client.McpClientOptions'))
-'InitializationTimeout ' + $o.InitializationTimeout
-'DiscoverProbeTimeout ' + $o.DiscoverProbeTimeout
-'ProtocolVersion null: ' + ($null -eq $o.ProtocolVersion)

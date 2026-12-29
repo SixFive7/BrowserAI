@@ -1,4 +1,0 @@
-2026-12-25T20:58:54.503Z started pid=65264 claude.exe
-2026-12-25T20:58:56.308Z turn 0: tool:mcp__probe__probe:{"word":"a"}
-2026-12-25T20:58:58.856Z turn 1: text:done
-2026-12-25T21:00:28.952Z exited code=0 signal=null

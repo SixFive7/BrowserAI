@@ -1,8 +1,0 @@
-snapshot 72 tools; denied 9: browser_close, browser_resume, browser_annotate, browser_generate_locator, browser_set_storage_state, browser_verify_element_visible, browser_verify_text_visible, browser_verify_list_visible, browser_verify_value
-published server's tools/list 72 tools, 9 of them BrowserAI's own: browserai_init, browserai_resume, browserai_close, browserai_catch_up, browserai_list, browserai_destroy, browserai_change_purpose, browserai_reinstall_browser, browserai_page_tool
-left after taking those out: 63; expected 63; same names in the same order: true
-descriptions identical after cutting 7 notes: 63 of 63
-whole tools identical, schema and annotations included: 63 of 63
-control, one space added to one description: 62 of 63
-raw child full-chromium.tools.json: 72 tools, written again as JSON, the snapshot's to the character: true
-raw child full-firefox.tools.json: 72 tools, written again as JSON, the snapshot's to the character: true

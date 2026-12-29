@@ -1,7 +1,0 @@
-# Strings of claude.exe, read as text: the bundle's code cannot be read, so the gate read at 2.1.288 could not be read again
-2.1.356 328457888 bytes: 'function ' 4488, hasCompletedOnboarding 3, listChanged 7, 'server/discover' 26
-2.1.357 328507040 bytes: 'function ' 4488, hasCompletedOnboarding 3, listChanged 7, 'server/discover' 26
-2.1.358 328540832 bytes: 'function ' 4488, hasCompletedOnboarding 3, listChanged 7, 'server/discover' 26
-2.1.281 (kept beside the installed one): 'function ' 54852
-
-What stands in its place is the run in list-changed.txt.

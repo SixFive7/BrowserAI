@@ -1,2 +1,0 @@
-{"dump": "644d7005-99df-4808-a1a2-f4c3c33d9779.dmp", "code": "0x80000003", "at": "chrome.dll+0x6511210", "thread": "CrBrowserMain", "params": ["0x0"], "pid": "73444", "ptype": "browser"}
-{"dump": "a86206cd-81a7-4b2a-92b5-fb9bf900edee.dmp", "code": "0x80000003", "at": "chrome_renderer.dll+0x9f8c3b5", "thread": "Chrome_ChildIOThread", "params": ["0x0"], "pid": "83928", "ptype": "renderer"}

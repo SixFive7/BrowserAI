@@ -1,4 +1,0 @@
-run	version	browser	browser1Open	afterClose1	browser2Open	afterClose2	afterCloseWithNoBrowser	browser4Open	afterTeardownBrowser4Open	firstArchiveSurvivedClose2	close3ProcessesCreated
-H-088-chromium-r1	088	chromium	absent	2e[/a,/b] 5338B 34d7f4a619da41b9	2e[/a,/b] 5338B 34d7f4a619da41b9	1e[/c] 2547B 4dd852859ba4b787	0e[] 322B ccc7c7260ed34b37	0e[] 322B ccc7c7260ed34b37	0e[] 322B ccc7c7260ed34b37	false	9
-H-088-chromium-r2	088	chromium	absent	2e[/a,/b] 5337B e920b61108c8a8c0	2e[/a,/b] 5337B e920b61108c8a8c0	1e[/c] 2544B 0783a2ed3b63d9c3	0e[] 322B 120b8ddaea3e2595	0e[] 322B 120b8ddaea3e2595	0e[] 322B 120b8ddaea3e2595	false	9
-H-088-firefox-r1	088	firefox	absent	2e[/a,/b] 4756B 3ff854d1026b4ff5	2e[/a,/b] 4756B 3ff854d1026b4ff5	1e[/c] 2258B 9967f2b8e668764b	0e[] 313B 7df65df410d93dcd	0e[] 313B 7df65df410d93dcd	0e[] 313B 7df65df410d93dcd	false	6

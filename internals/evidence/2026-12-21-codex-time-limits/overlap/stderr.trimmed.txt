@@ -1,3 +1,0 @@
-2026-12-21T05:54:33.989020Z ERROR codex_api::endpoint::responses_websocket: failed to connect to Responses WebSocket stage=Unknown
-2026-12-21T05:54:41.893103Z ERROR codex_mcp::connection_manager: MCP tool call failed during startup server=slow4 tool="wait"
-2026-12-21T05:55:33.882252Z ERROR codex_mcp::connection_manager: MCP tool call failed during startup server=slow tool="wait"

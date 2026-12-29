@@ -1,7 +1,0 @@
-2026-12-26T04:59:17.259Z LAUNCH shim=88748 server=94912 exe=<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe args=--mcp --data-root <data>/data-4 --pipe \\.\pipe\BrowserAI-Background-real-103916 dieAfterCalls=1
-2026-12-26T04:59:19.652Z ENDING server=94912 after 1 tools/call answer(s): Q261_DIE_AFTER_CALLS=1
-2026-12-26T04:59:19.808Z LAUNCH shim=48820 server=112060 exe=<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe args=--mcp --data-root <data>/data-4 --pipe \\.\pipe\BrowserAI-Background-real-103916 dieAfterCalls=1
-2026-12-26T04:59:20.422Z client closed its end; ending server=112060
-2026-12-26T04:59:20.423Z ENDING server=112060 after 2 tools/call answer(s): the client closed the pipe
-2026-12-26T04:59:20.695Z server=112060 exited code=null signal=SIGTERM
-2026-12-26T04:59:20.778Z EXIT shim=48820

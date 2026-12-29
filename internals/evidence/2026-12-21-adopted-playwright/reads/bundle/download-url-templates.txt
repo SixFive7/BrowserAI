@@ -1,5 +1,0 @@
-old: playwright-core 1.66.0-alpha-2026-11-09, coreBundle.js 3630243 B, sha256 9d3260b17408501ba46ca708fa870a7c95e1e3f6e9cc34d799465f17b7d78c50
-new: playwright-core 1.67.0-alpha-2026-12-17, coreBundle.js 3677231 B, sha256 7a80a1c33b10a72f91c10eea77682912bb72ddabe38405a6669ae59dda423339
-
-old: builds/ffmpeg/%s/ffmpeg-win64.zip, builds/firefox/%s/firefox-win64.zip, builds/winldd/%s/winldd-win64.zip, cftUrl("win64/chrome-headless-shell-win64.zip"), cftUrl("win64/chrome-win64.zip"), https://cdn.playwright.dev, https://cdn.playwright.dev/dbazure/download/playwright
-new: builds/ffmpeg/%s/ffmpeg-win64.zip, builds/firefox/%s/firefox-win64.zip, builds/winldd/%s/winldd-win64.zip, cftUrl("win64/chrome-headless-shell-win64.zip"), cftUrl("win64/chrome-win64.zip"), https://cdn.playwright.dev, https://cdn.playwright.dev/dbazure/download/playwright

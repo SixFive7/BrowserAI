@@ -1,8 +1,0 @@
-{"family":"chromium","first":{"connected":true,"second":{"exit":0,"ms":178}}}
-{"tab":1,"followed":false,"history":1,"opener":"false","shown":"visible","site":"none","outcome":"closed","left":true,"heardAfter":0,"replacedBy":2,"second":{"exit":0,"ms":239}}
-{"tab":2,"followed":true,"history":2,"opener":"false","shown":"visible","site":"none","outcome":"kept","left":false,"heardAfter":3,"replacedBy":3,"second":{"exit":0,"ms":2940}}
-{"tab":3,"followed":false,"history":1,"opener":"false","shown":"visible","site":"none","outcome":"closed","left":true,"heardAfter":0,"replacedBy":4,"second":{"exit":0,"ms":127}}
-{"tab":4,"followed":true,"history":2,"opener":"false","shown":"visible","site":"none","outcome":"kept","left":false,"heardAfter":3,"replacedBy":5,"second":{"exit":0,"ms":162}}
-{"openAtTheEnd":[2,4,5],"firstProcess":"runs"}
-{"ownedByProcesses": 1, "windows": 1, "titles": ["New tab ? Google Chrome for Testing", "tab 1 first ? Google Chrome for Testing", "tab 2 first ? Google Chrome for Testing", "tab 2 other ? Google Chrome for Testing", "tab 3 first ? Google Chrome for Testing", "tab 4 first ? Google Chrome for Testing", "tab 4 other ? Google Chrome for Testing", "tab 5 first ? Google Chrome for Testing"]}
-{"run": {"exit": 0, "leaked": false, "timedOut": false, "left": 15, "windowTicks": 149, "maxProcesses": 20, "seconds": 39.7}, "registry": {"removed": [], "addedByOthers": [], "changedOurs": 0, "changedOthers": []}, "personFilesUnchanged": true}

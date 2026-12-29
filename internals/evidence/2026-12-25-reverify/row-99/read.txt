@@ -1,9 +1,0 @@
-node row99-lists.mjs: one raw child per family and capability set, tools/list only, no browser started.
-
-upstream default set: 25 tools, 21,857 bytes, sha256 starts 9b849201, the same for chromium and firefox
-BrowserAI's full grant: 72 tools, 48,807 bytes, sha256 starts ea0f2f6e, the same for chromium and firefox
-control: the default list differs from the full one
-
-The two full lists as answered (file, bytes, sha256):
-runs\row99\full-chromium.tools.json 60447 105acb1503491709afed4f0f24adc43ef0d57a89b084cdc3dcce66a23207dd44
-runs\row99\full-firefox.tools.json 60447 105acb1503491709afed4f0f24adc43ef0d57a89b084cdc3dcce66a23207dd44

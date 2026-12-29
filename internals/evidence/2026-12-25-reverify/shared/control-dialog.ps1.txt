@@ -1,4 +1,0 @@
-# The positive control of the dialog reading: one message box on the desktop it was started on, ended with its job.
-Add-Type -AssemblyName System.Windows.Forms
-$t = [System.Threading.Timer]::new({ [Environment]::Exit(0) }, $null, 3000, -1)
-[void][System.Windows.Forms.MessageBox]::Show('recheck dialog text', 'recheck control')

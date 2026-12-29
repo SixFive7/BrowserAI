@@ -1,4 +1,0 @@
-2026-12-25T21:12:31.948Z started pid=26424 codex.exe
-2026-12-25T21:12:33.551Z status: {"data":[{"name":"probe","environmentId":null,"runtimeStatus":null,"pluginId":null,"httpOrigin":null,"httpUrl":null,"serverInfo":{"name":"stand-in","title":null,"version":"1.0.0","description":null,"icons":null,"websiteUrl":null},"serverCapabilities":{"tools":{}},"toolListMeta":null,"tools":{"probe":{"name":"probe","description":"Answers with a count.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}}}}},"toolsError":null,"resources":[],"resourceTemplates":[],"authStatus":"unsupported"}],"nextCursor":null}
-2026-12-25T21:12:33.555Z probe: {"content":[{"type":"text","text":"stand-in 81696 answered call 1"}]}
-2026-12-25T21:12:36.473Z exited code=0 signal=null

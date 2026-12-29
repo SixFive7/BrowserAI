@@ -1,4 +1,0 @@
-2026-12-25T22:59:08.247Z first {"isError":false,"firefoxOf":[93896,87276]}
-2026-12-25T22:59:12.267Z second starts
-2026-12-25T22:59:24.741Z second after 8 s [{"pid":85504,"headlessOnItsCommandLine":true},{"pid":90960,"headlessOnItsCommandLine":true}]
-2026-12-25T22:59:31.747Z done

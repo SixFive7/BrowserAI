@@ -1,6 +1,0 @@
-2026-12-25T22:25:51.006Z DESKTOP WinSta0\BrowserAI-behave-control-1b91b7c773b2435dba959e9789688343
-2026-12-25T22:25:51.351Z START pid=79844 app=C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe cmd=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<scratch>\rig\desk-probe.ps1" -Out "<scratch>\runs\hold94\control.txt"
-2026-12-25T22:25:54.495Z PRIVATE pids=2 windows=1 pid=79844 hwnd=0xb038a class=Static rect=-32000,-32000,-31936,-31936 title=lifetime desk probe
-2026-12-25T22:25:57.948Z PRIVATE pids=0 windows=0 
-2026-12-25T22:25:57.974Z SUMMARY exit=0 ticks=7 maxJobPids=2 ticksWithPrivateWindows=4 leaked=False
-2026-12-25T22:25:57.999Z END processes still in the job before it closed: 0

@@ -1,1 +1,0 @@
-2026-12-26T05:00:24.952Z LAUNCH shim=139512 server=108840 exe=<repository>/src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe args=--mcp --data-root <data>/data-4 --pipe \\.\pipe\BrowserAI-Background-real-103916 dieAfterCalls=0

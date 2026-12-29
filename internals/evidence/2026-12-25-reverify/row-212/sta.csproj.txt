@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><RuntimeIdentifier>win-x64</RuntimeIdentifier><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
-  <PropertyGroup Condition="'$(Sync)' == 'true'"><DefineConstants>$(DefineConstants);SYNC</DefineConstants></PropertyGroup>
-</Project>

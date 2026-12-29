@@ -1,2 +1,0 @@
-detectGlobalAgents: ["codex"]
-detectProjectAgents: ["claude-code","codex","github-copilot-cli"]

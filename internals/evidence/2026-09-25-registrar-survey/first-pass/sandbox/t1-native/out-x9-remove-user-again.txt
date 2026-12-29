@@ -1,1 +1,0 @@
-No MCP server named 'browserai' found.

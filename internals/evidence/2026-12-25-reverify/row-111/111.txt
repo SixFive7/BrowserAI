@@ -1,7 +1,0 @@
-probe mode 111 | Windows 10.0.26300.10253 26H2 | .NET 11.0.1 | 2026-12-25T21:08:12Z
-run 1: free 0.1682 ms (0 violations of 2000), held 0.1535 ms (2000 sharing violations of 2000)
-run 2: free 0.1236 ms (0 violations of 2000), held 0.1047 ms (2000 sharing violations of 2000)
-run 3: free 0.1035 ms (0 violations of 2000), held 0.1675 ms (2000 sharing violations of 2000)
-walk of the provisioned Chromium tree, cold for this process: 3.09 ms, 308 files, 714490976 bytes
-walk of the provisioned Chromium tree, again: 1.61 ms, 308 files, 714490976 bytes
-walk of the provisioned Chromium tree, again: 1.49 ms, 308 files, 714490976 bytes

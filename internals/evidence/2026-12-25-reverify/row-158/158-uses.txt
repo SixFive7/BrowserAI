@@ -1,8 +1,0 @@
-src/BrowserAI/Relay/BackgroundFinder.cs:182:        var deadline = Environment.TickCount64 + (long)BusyBound.TotalMilliseconds;
-src/BrowserAI/Relay/BackgroundFinder.cs:207:            var left = deadline - Environment.TickCount64;
-src/BrowserAI.App/PersonStart.cs:217:        var deadline = Environment.TickCount64 + (long)settings.StartBound.TotalMilliseconds;
-src/BrowserAI.App/PersonStart.cs:219:        while (Environment.TickCount64 < deadline)
-src/BrowserAI.Core/Coordination/BackgroundClient.cs:97:        var deadline = Environment.TickCount64 + (long)bound.TotalMilliseconds;
-src/BrowserAI.Core/Coordination/BackgroundClient.cs:120:            var left = deadline - Environment.TickCount64;
-src/BrowserAI.Core/Coordination/BackgroundRecord.cs:445:        var deadline = Environment.TickCount64 + (long)WriteBound.TotalMilliseconds;
-src/BrowserAI.Core/Coordination/BackgroundRecord.cs:456:                if (Environment.TickCount64 >= deadline)

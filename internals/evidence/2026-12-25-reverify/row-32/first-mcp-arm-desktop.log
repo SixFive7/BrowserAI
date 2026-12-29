@@ -1,6 +1,0 @@
-2026-12-26T04:51:44.605Z DESKTOP WinSta0\BrowserAI-behave-mcp-arm-7d4f93c547be4ca58a429ca03577de5c
-2026-12-26T04:51:44.668Z START pid=51004 app=C:\Source\SixFive7\BrowserAI\.work\wt\recheck\payload\node\node.exe cmd=C:\Source\SixFive7\BrowserAI\.work\wt\recheck\payload\node\node.exe C:\Source\SixFive7\BrowserAI\.work\round-20261225\recheck\out\P\work\r32\rig\mcp-arm.js
-2026-12-26T04:51:45.716Z PRIVATE pids=5 windows=3 pid=123336 hwnd=0x12a30fa class=UAC Input Indicator rect=3742,2062,3792,2112 title= | pid=123336 hwnd=0x1712930 class=UAC_InputIndicatorOverlayWnd rect=3742,2062,3792,2112 title= | pid=123336 hwnd=0x46616d0 class=#32770 rect=1715,998,2141,1177 title=Failed to create data directory
-2026-12-26T04:54:54.529Z PRIVATE pids=1 windows=0 
-2026-12-26T04:54:54.537Z SUMMARY exit=0 ticks=188 maxJobPids=8 ticksWithPrivateWindows=187 leaked=False
-2026-12-26T04:54:54.558Z END processes still in the job before it closed: 0

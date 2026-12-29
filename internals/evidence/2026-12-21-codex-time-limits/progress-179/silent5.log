@@ -1,8 +1,0 @@
-    0.000 started
-    0.001 received server/discover id=0 
-    0.002 received initialize id=1 
-    0.003 answered initialize
-    0.003 received notifications/initialized id=None 
-    0.003 received tools/list id=2 
-    0.005 received tools/call id=3 
-    5.007 received notifications/cancelled id=None {"requestId": 3, "reason": "MCP request cancelled by caller"}

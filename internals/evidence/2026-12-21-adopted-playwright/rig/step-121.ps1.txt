@@ -1,5 +1,0 @@
-# PURPOSE: re-verification row 121: chrome.exe of chromium-1259 launched directly, headless, twice plain and twice with --disable-field-trial-config, each stderr read for sandbox_win.cc, one browser at a time
-. 'C:\Source\SixFive7\BrowserAI\.work\round-20261221\playwright\evidence\rows-88\run\common.ps1'
-$out = Join-Path $Rows 'out\row121\new-1259'
-$rigEnv = New-RigEnvironment $out
-& $RunInJob -Exe (Join-Path $Pay88 'node\node.exe') -Arguments @((Join-Path $Rows 'run\row121.js'), '2', 'chromium-1259', (Join-Path $out 'rig')) -OutDir $out -Environment $rigEnv -TimeoutSeconds 300

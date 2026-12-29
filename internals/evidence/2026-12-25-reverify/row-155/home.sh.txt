@@ -1,7 +1,0 @@
-#!/bin/bash
-# what every codex mcp verb does under a CODEX_HOME that does not exist, and what a verb leaves in one that does (row 155)
-C=$1; D=$2; mkdir -p "$D/empty"
-for v in "list" "list --json" "get nothere" "remove nothere" "add probe -- C:\\nothing\\probe.exe"; do
-  h="$D/missing"; echo "== codex mcp $v, home missing"; CODEX_HOME="$(cygpath -w "$h")" "$C" mcp $v 2>&1 | head -4 | sed 's/^/   | /'; echo "   rc ${PIPESTATUS[0]}; home exists after: $([ -e "$h" ] && echo yes || echo no)"
-done
-i=0; for v in "list" "list --json" "add probe -- C:\\nothing\\probe.exe" "remove probe"; do i=$((i+1)); h="$D/h$i"; mkdir -p "$h"; CODEX_HOME="$(cygpath -w "$h")" "$C" mcp $v > /dev/null 2>&1; echo "== codex mcp $v, empty home: rc $?; left: $(cd "$h"; find . -mindepth 1 -printf '%P%y ' )"; done

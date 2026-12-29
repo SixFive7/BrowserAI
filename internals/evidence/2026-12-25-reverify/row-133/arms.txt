@@ -1,4 +1,0 @@
-The arms that hold the BrowserAI half, green in the gate of 2026-12-25 on d9660354, both halves, 1553 of 1553 (79f23a48 2026-12-25T17:22:30+01:00 README: 1553 tests from the two-shell gate on d9660354, none red and none skipped):
-tests/BrowserAI.Tests/PageToolTests.cs:53: public async Task APageToolAnswersWithThePagesOwnWordsAndSeesOnlyTheArgumentsTheCallerSent()
-tests/BrowserAI.Tests/PageToolTests.cs:84: public async Task TheSnapshotBlockIsWhereTheNamesComeFromAndItCarriesThePagesOwnText()
-tests/BrowserAI.Tests/PageToolTests.cs:291: public async Task APageSuppliedNameStillHasNoWayThroughTheDoorOfItsOwn()

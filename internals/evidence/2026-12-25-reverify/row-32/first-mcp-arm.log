@@ -1,6 +1,0 @@
-2026-12-26T04:51:44.818Z child pid 69356 userDataDir (a file) C:\Source\SixFive7\BrowserAI\.work\round-20261225\recheck\out\P\work\r32\out\row32\a-mcp\occupied-by-a-file
-2026-12-26T04:51:45.258Z initialize error? false ms 435
-2026-12-26T04:54:45.299Z browser_navigate isError true ms 180040 text "### Error\nTimeoutError: async initializeServer: Timeout 180000ms exceeded.\nCall log:\n  - <launching> %USERPROFILE%\\AppData\\Local\\BrowserAI\\browsers\\chromium-1259\\chrome-win64\\chrome.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-b"
-2026-12-26T04:54:51.449Z at 186644 ms after launch: {"root":69356,"browserProcesses":1,"types":"browser=1","visibleWindows":["0x1712930|123336|UAC_InputIndicatorOverlayWnd|","0x12A30FA|123336|UAC Input Indicator|","0x46616D0|123336|#32770|Failed to create data directory"],"messageWindows":["123336|%USERPROFILE%\\Downloads\\tmp-recheck-p\\home\\AppData\\Local\\Google\\Chrome for Testing\\User Data","123336|"],"restart":["pid 123336: 0x80070490"],"pids":[123336]}
-2026-12-26T04:54:53.188Z browser_close isError true
-2026-12-26T04:54:54.512Z child exited 0

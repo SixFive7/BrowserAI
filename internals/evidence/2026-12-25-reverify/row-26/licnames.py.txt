@@ -1,9 +1,0 @@
-# Row 26: how often the two license.html pages of a Firefox tree name pdf.js or its fonts. Tags stripped, white space made one blank.
-import sys,re,html
-ns={}; exec(open(sys.argv[1]).read().split("browsers, payload, older")[0],ns)
-for jar in ('firefox/omni.ja','firefox/browser/omni.ja'):
-    n,g=ns['jar'](sys.argv[2]+'/firefox-1588/'+jar,())
-    for k,v in g.items():
-        if k.endswith('license.html'):
-            t=' '.join(html.unescape(re.sub(r'<[^>]+>',' ',v.decode('utf-8','replace'))).split())
-            print(jar,k,{w:len(re.findall(w,t,re.I)) for w in ('Open Font License','OFL','pdf\\.?js','cmap','Tinos','Arimo','Noto\\b','Liberation','Mozilla Public License')})

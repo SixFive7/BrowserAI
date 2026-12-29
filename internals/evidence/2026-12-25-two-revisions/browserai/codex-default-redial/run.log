@@ -1,6 +1,0 @@
-2026-12-26T05:00:06.725Z started pid=107608 codex.exe
-2026-12-26T05:00:09.481Z browserai_list: {"content":[{"type":"text","text":"No BrowserAI sessions under '<runs>\\sessions'. That is an answer, not an error: sessions live wherever a caller put them, and this tool only reports what is under the path you named."}],"isError":false,"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"BrowserAI","version":"2.0.1-alpha.0.187"}}}
-2026-12-26T05:00:10.994Z browserai_list: {"code":-32603,"message":"tool call failed for `probe/browserai_list`: Transport closed"}
-2026-12-26T05:00:11.026Z reload: {}
-2026-12-26T05:00:11.216Z browserai_list: {"content":[{"type":"text","text":"No BrowserAI sessions under '<runs>\\sessions'. That is an answer, not an error: sessions live wherever a caller put them, and this tool only reports what is under the path you named."}],"isError":false,"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"BrowserAI","version":"2.0.1-alpha.0.187"}}}
-2026-12-26T05:00:12.749Z exited code=0 signal=null

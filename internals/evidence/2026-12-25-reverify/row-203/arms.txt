@@ -1,5 +1,0 @@
-The arms that hold the comparison, green in the gate of 2026-12-25 on d9660354, both halves, 1553 of 1553 (79f23a48 2026-12-25T17:22:30+01:00 README: 1553 tests from the two-shell gate on d9660354, none red and none skipped):
-tests/BrowserAI.Tests/BuiltInToolListTests.cs:57: public async Task ThePublishedServerAnswersTheToolListWithNoPlaywrightServerRunning()
-tests/BrowserAI.Tests/BuiltInToolListTests.cs:126: public async Task ASessionOpensInEachFamilyBecauseItsChildListsTheCompiledToolsByteForByte(string browser)
-tests/BrowserAI.Tests/BuiltInToolListTests.cs:195: public async Task TheCompiledListIsTheCommittedSnapshotsToolsWithTheIndentationTakenOut()
-tests/BrowserAI.Tests/BuiltInToolListTests.cs:219: public async Task TheBinaryCarriesTheSnapshotByteForByte()

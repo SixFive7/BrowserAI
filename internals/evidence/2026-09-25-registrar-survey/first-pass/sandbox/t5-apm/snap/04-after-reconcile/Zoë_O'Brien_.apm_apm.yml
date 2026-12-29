@@ -1,5 +1,0 @@
-name: user-scope
-version: 0.0.0
-targets: [claude, codex]
-dependencies:
-  mcp: []

@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion>
-    <NoWarn>$(NoWarn);MCPEXP001;MCPEXP002</NoWarn>
-  </PropertyGroup>
-  <ItemGroup><PackageReference Include="ModelContextProtocol.Core" Version="[2.5.0]" /><PackageReference Include="Microsoft.Extensions.Logging" Version="*" /></ItemGroup>
-</Project>

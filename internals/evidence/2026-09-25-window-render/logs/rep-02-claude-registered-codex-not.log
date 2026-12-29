@@ -1,7 +1,0 @@
-[01:08:17.028] station=WinSta0 desktop=BrowserAI-render-rep-02-claude-registered-codex-not-078a29a71a984633a2ab59734f069b78
-[01:08:17.049] launched pid=101108 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\02-claude-registered-codex-not.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
-[01:08:17.181] waitexit=exited
-[01:08:17.182] exit code 0 (0x0)
-[01:08:17.183] job: total processes 3, still active 0
-[01:08:17.696] desktop BrowserAI-render-rep-02-claude-registered-codex-not-078a29a71a984633a2ab59734f069b78 is gone (OpenDesktopW error 2)
-[01:08:17.698] render desktops remaining in WinSta0: 0

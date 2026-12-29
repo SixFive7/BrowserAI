@@ -1,7 +1,0 @@
-[{"id": "cr-base-D29-r1", "browser": "chromium", "lever": "base", "D": 29, "rep": 1, "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-hide-D3.5-r1", "browser": "chromium", "lever": "hide", "D": 3.5, "rep": 1, "extraArgs": ["--hide-crash-restore-bubble"], "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-hide-D3.5-r2", "browser": "chromium", "lever": "hide", "D": 3.5, "rep": 2, "extraArgs": ["--hide-crash-restore-bubble"], "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-patch-D3.5-r1", "browser": "chromium", "lever": "patch", "D": 3.5, "rep": 1, "patchExitType": true, "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-cycle-base-D6-r1", "browser": "chromium", "lever": "cycle-base", "D": 6, "rep": 1, "cycle": 6, "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-cycle-hide-D6-r1", "browser": "chromium", "lever": "cycle-hide", "D": 6, "rep": 1, "cycle": 6, "extraArgs": ["--hide-crash-restore-bubble"], "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true},
-{"id": "cr-cycle-hide-D6-r2", "browser": "chromium", "lever": "cycle-hide", "D": 6, "rep": 2, "cycle": 6, "extraArgs": ["--hide-crash-restore-bubble"], "warm": true, "preIdleMs": 12000, "tabs": 2, "prefsChange": true}]

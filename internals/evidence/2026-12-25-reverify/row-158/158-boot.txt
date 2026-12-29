@@ -1,9 +1,0 @@
-PowerShell 7.7.1 on .NET 11.0.1, 2026-12-25T21:15:41Z
--- boot.ps1 (its route is Environment.TickCount64, which this machine has not slept to separate from GetTickCount64)
-TickCount64 route: 100000 reads in 3838,7 ms (38,387 us each, PowerShell overhead included); boot=2026-12-25T14:07:25.4395021Z; spread=2,8 ms
-WMI Win32_OperatingSystem.LastBootUpTime: 2026-12-25T15:07:24.5000000+01:00 (local) in 1247,0 ms
-difference WMI - TickCount64 route: -940 ms
-Fast Startup (HiberbootEnabled): 0
--- logon.ps1
-session logon time: 2026-12-25T14:07:42.6625333Z (read in 10,78 ms)
-kernel boot time via GetTickCount64 P/Invoke: 2026-12-25T14:07:25.4510098Z

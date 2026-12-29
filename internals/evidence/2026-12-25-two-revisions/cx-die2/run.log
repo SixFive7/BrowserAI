@@ -1,7 +1,0 @@
-2026-12-25T20:57:07.385Z started pid=77200 codex.exe
-2026-12-25T20:57:08.436Z status: {"data":[{"name":"probe","environmentId":null,"runtimeStatus":null,"pluginId":null,"httpOrigin":null,"httpUrl":null,"serverInfo":{"name":"stand-in","title":null,"version":"1.0.0","description":null,"icons":null,"websiteUrl":null},"serverCapabilities":{"tools":{"listChanged":true}},"toolListMeta":{"io.modelcontextprotocol/serverInfo":{"name":"stand-in","version":"1.0.0"}},"tools":{"probe":{"name":"probe","description":"Answers with a count.","inputSchema":{"type":"object","properties":{"word":{"type":"string"}}}}},"toolsError":null,"resources":[],"resourceTemplates":[],"authStatus":"unsupported
-2026-12-25T20:57:08.440Z probe: {"content":[{"type":"text","text":"stand-in 33032 answered call 1"}],"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"stand-in","version":"1.0.0"}}}
-2026-12-25T20:57:09.957Z probe: {"code":-32603,"message":"tool call failed for `probe/probe`: Transport closed"}
-2026-12-25T20:57:11.460Z probe: {"code":-32603,"message":"tool call failed for `probe/probe`: Transport closed"}
-2026-12-25T20:57:12.973Z probe: {"code":-32603,"message":"tool call failed for `probe/probe`: Transport closed"}
-2026-12-25T20:57:16.661Z exited code=0 signal=null

@@ -1,6 +1,0 @@
-The process sampler beside each arm reads every 2 s from a process of its own. Where it has a hole, the machine did not run it. UTC, 2026-12-26.
-work/ff/blank/one-dead/census.jsonl samples 36 median gap 2.161591 gaps over 5 s []
-work/ff/blank/one-alive/census.jsonl samples 37 median gap 2.0724 gaps over 5 s []
-work/ff/blank/three-mixed/census.jsonl samples 44 median gap 2.224448 gaps over 5 s []
-work/ff/blank/none/census.jsonl samples 54 median gap 2.1668 gaps over 5 s [('00:01:57', 10.6), ('00:03:14', 169.9), ('00:06:06', 21.5)]
-work/ff/blank/fresh/census.jsonl samples 51 median gap 2.137557 gaps over 5 s [('00:07:33', 7.3), ('00:07:52', 5.9)]

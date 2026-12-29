@@ -1,4 +1,0 @@
-88164 parent 48072 created 2026-12-25T22:21:21.0903730Z last seen 2026-12-25T22:21:23.7627725Z current\BrowserAI.exe
-78760 parent 88164 created 2026-12-25T22:21:21.9171830Z last seen 2026-12-25T22:21:22.8777194Z current\payload\registerai\RegisterAI.exe
-54624 parent 3024 created 2026-12-25T22:21:21.9805390Z last seen 2026-12-25T22:21:24.6959965Z current\BrowserAI.exe
-79900 parent 54624 created 2026-12-25T22:21:24.7304900Z last seen 2026-12-25T22:21:24.6959965Z current\payload\registerai\RegisterAI.exe

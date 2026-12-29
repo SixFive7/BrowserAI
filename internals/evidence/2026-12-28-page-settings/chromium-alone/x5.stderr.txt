@@ -1,9 +1,0 @@
-<rig>/exp.mjs:45
-    const { sessionId } = (await b.send('Target.attachToTarget', { targetId: page.targetId, flatten: true })).result;
-                                                                                  ^
-
-TypeError: Cannot read properties of undefined (reading 'targetId')
-    at <rig>/exp.mjs:45:83
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-
-Node.js v26.15.1

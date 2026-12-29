@@ -1,9 +1,0 @@
-[22:38:39.873] === chromium chromium-1259, file version 160.0.8195.19
-[22:38:51.124] Launcher key: 50 values before, 50 after, for 10 paths; 0 new, 0 gone
-[22:38:52.639] === firefox firefox-1588, file version 162.0
-[22:39:04.037] Launcher key: 50 values before, 55 after, for 11 paths; 5 new, 0 gone
-[22:39:04.040]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Image
-[22:39:04.040]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Blocklist
-[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Launcher
-[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Browser
-[22:39:04.041]   new: <scratch>\browsers\firefox-1588\firefox\firefox.exe|Telemetry

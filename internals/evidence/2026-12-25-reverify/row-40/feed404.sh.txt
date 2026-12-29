@@ -1,7 +1,0 @@
-#!/bin/bash
-# Row 40: what a public release answers for a channel that was never published and for a wrong address.
-# Velopack's own public release is asked. A HEAD of the redirect target decides nothing, so each body is fetched.
-B=https://github.com/velopack/velopack/releases
-for p in latest/download/velopack-1.2.161.crate latest/download/releases.nosuchchannel.json download/1.2.161/releases.nosuchchannel.json download/no-such-tag/releases.nosuchchannel.json; do
-  curl -sL -o body.bin -w "%{http_code} %{size_download} B" "$B/$p"; echo "  $p  $(head -c 40 body.bin | tr -cd '[:print:]' | head -c 20)"
-done

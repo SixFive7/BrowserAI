@@ -1,7 +1,0 @@
-2026-12-26, before the removal: 55 values for 11 paths; 5 for the scratch copy's path
-removed <scratch>\...\firefox.exe|Image
-removed <scratch>\...\firefox.exe|Blocklist
-removed <scratch>\...\firefox.exe|Launcher
-removed <scratch>\...\firefox.exe|Browser
-removed <scratch>\...\firefox.exe|Telemetry
-after: 50 values for 10 paths; 5 gone, all of the scratch path: True

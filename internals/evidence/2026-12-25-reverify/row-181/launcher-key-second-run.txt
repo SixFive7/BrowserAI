@@ -1,4 +1,0 @@
-[22:51:19.324] === chromium chromium-1259, file version 160.0.8195.19
-[22:55:18.645] Launcher key: 55 values before, 55 after, for 11 paths; 0 new, 0 gone
-[22:55:18.677] === firefox firefox-1588, file version 162.0
-[22:55:24.904] Launcher key: 55 values before, 55 after, for 11 paths; 0 new, 0 gone

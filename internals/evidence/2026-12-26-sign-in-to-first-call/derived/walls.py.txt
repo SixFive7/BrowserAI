@@ -1,3 +1,0 @@
-import json, re, sys
-for r in map(json.loads, open(sys.argv[1], encoding="utf-8")):
-    if r["kind"] == "codex" and r["answer"]: print(r["case"], r["run"], "first request", r["first_request_after_relay_ms"], "answer back", r["call_answered_after_first_request_ms"], "Codex's own wall time of the call, s:", re.findall(r"Wall time: ([\d.]+)", str(r["answer"])))

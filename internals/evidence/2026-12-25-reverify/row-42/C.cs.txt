@@ -1,7 +1,0 @@
-using System.Text;
-namespace P;
-public class C
-{
-    public static int Unreachable() { return 1; System.GC.Collect(); }
-    public int CouldBeStatic(int x) => x + 1;
-}

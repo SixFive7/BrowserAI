@@ -1,7 +1,0 @@
-[01:14:52.100] station=WinSta0 desktop=BrowserAI-render-rep-13-update-check-failed-90966ccc68d3404da441df3b4e31356a
-[01:14:52.123] launched pid=87520 exe=C:\Source\SixFive7\BrowserAI\.work\window-render\i\current\BrowserAI.exe args=[--report C:\Source\SixFive7\BrowserAI\.work\window-render\reports\13-update-check-failed.json] cwd=C:\Source\SixFive7\BrowserAI\.work\window-render\i
-[01:14:52.268] waitexit=exited
-[01:14:52.268] exit code 0 (0x0)
-[01:14:52.269] job: total processes 3, still active 0
-[01:14:52.770] desktop BrowserAI-render-rep-13-update-check-failed-90966ccc68d3404da441df3b4e31356a is gone (OpenDesktopW error 2)
-[01:14:52.773] render desktops remaining in WinSta0: 0

@@ -1,7 +1,0 @@
-2026-12-26T04:59:14.679Z started pid=142328 claude.exe
-2026-12-26T04:59:17.902Z turn 0: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
-2026-12-26T04:59:19.643Z turn 1: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
-2026-12-26T04:59:19.700Z turn 2: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
-2026-12-26T04:59:19.932Z turn 3: tool:mcp__probe__browserai_list:{"directory":"<runs>/sessions
-2026-12-26T04:59:19.991Z turn 4: text:done
-2026-12-26T04:59:20.866Z exited code=0 signal=null

@@ -1,9 +1,0 @@
-# rig: fieldstarts-2.0.0.py, read 2026-12-25 over the installed 2.0.0's process logs. The counts are one person's use and are left out; the shares are of the starts that reached the background, seven in ten of about 1,200.
-with a "serving stdio" record: 0
-  over 0.1 s: 14.9%
-  over 0.5 s: 5.4%
-  over 1.0 s: 4.3%
-  over 1.3 s: 4.2%
-  over 2.0 s: 3.5%
-  over 5.0 s: 0.2%
-  median 0.019 s, p90 0.167 s, p99 3.486 s, max 11.459 s

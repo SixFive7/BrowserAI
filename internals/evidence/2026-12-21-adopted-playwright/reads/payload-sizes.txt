@@ -1,9 +1,0 @@
-== 0.0.88: @playwright/mcp 0.0.88, playwright-core 1.67.0-alpha-2026-12-17, node v26.15.1
-node.exe             100,523,336 B   payload.json  100,523,336 B
-mcp tree              19,402,620 B   payload.json   19,402,620 B   204 files
-.cache (not mcp)      88,415,107 B   6 files, the payload build's download cache
-
-== 0.0.85: @playwright/mcp 0.0.85, playwright-core 1.66.0-alpha-2026-11-09, node v26.13.1
-node.exe             100,089,160 B   payload.json  100,089,160 B
-mcp tree              19,164,522 B   payload.json   19,164,522 B   195 files
-

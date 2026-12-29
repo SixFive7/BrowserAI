@@ -1,3 +1,0 @@
-<Project>
-  <!-- Stops MSBuild's upward search so the repository's own props do not apply to this scratch tooling. -->
-</Project>

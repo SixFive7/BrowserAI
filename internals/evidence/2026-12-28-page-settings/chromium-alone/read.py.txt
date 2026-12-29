@@ -1,7 +1,0 @@
-import re,sys
-t=open(f'out-{sys.argv[1]}/stdout.txt',encoding='utf-8').read(); bad=0; n=0
-for m in re.finditer(r"^(\w+) (first|1 after a tab|2 after a tab) (\[.*?\])", t, re.S|re.M):
-    a,w,l=m.groups(); u=re.findall(r"'([^']+)'",l); got=sorted(x.split(a)[-1] if a in x else x for x in u)
-    n+=1
-    if not {'a','b','c'}<=set(got): bad+=1; print('LOST',a,w,got)
-print(n,'lists,',bad,'without a tab')

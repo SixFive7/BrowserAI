@@ -1,8 +1,0 @@
-ModelContextProtocol 2.5.0.0 (2.5.0+4e4544d127659e0966aeaa404c12932cc0e1572f), .NET 11.0.1, DiscoverProbeTimeout default 00:00:05
---exact      CONNECTED negotiated=2025-11-25
-2025-06-18   ModelContextProtocol.McpException: Server protocol version mismatch. Expected 2025-11-25, got 2025-06-18
-2024-11-05   ModelContextProtocol.McpException: Server protocol version mismatch. Expected 2025-11-25, got 2024-11-05
-2026-07-28   ModelContextProtocol.McpException: Server protocol version mismatch. Expected 2025-11-25, got 2026-07-28
-1999-01-01   ModelContextProtocol.McpException: Server protocol version mismatch. Expected 2025-11-25, got 1999-01-01
---null       ModelContextProtocol.McpException: Server protocol version mismatch. Expected 2025-11-25, got 
---omit       System.Text.Json.JsonException: JSON deserialization for type 'ModelContextProtocol.Protocol.InitializeResult' was missing required properties including: 'protocolVersion'.

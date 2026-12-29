@@ -1,3 +1,0 @@
-[mcp_servers.demo]
-command = "C:\\Windows\\System32\\cmd.exe"
-args = ["/c", "exit"]

@@ -1,8 +1,0 @@
-# Suspends one process by pid, a pid the caller started, so that it cannot answer anything.
-param([Parameter(Mandatory)] [int] $Id, [Parameter(Mandatory)] [string] $MustStartWith)
-$ErrorActionPreference = 'Stop'
-$p = Get-Process -Id $Id
-if (-not $p.Path.StartsWith($MustStartWith, [StringComparison]::OrdinalIgnoreCase)) { throw "pid $Id is $($p.Path)" }
-Add-Type -Namespace N -Name T -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);'
-$status = [N.T]::NtSuspendProcess($p.Handle)
-"NtSuspendProcess status $status"

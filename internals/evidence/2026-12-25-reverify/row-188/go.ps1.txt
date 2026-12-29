@@ -1,4 +1,0 @@
-param([string[]]$Scenarios, [int]$Reps)
-foreach ($n in @([Environment]::GetEnvironmentVariables().Keys)) { if ($n -match '^(CLAUDE|ANTHROPIC|ELECTRON_|VSCODE_|MCP_|CODEX|OPENAI)') { Remove-Item -LiteralPath "Env:$n" } }
-(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
-& "$PSScriptRoot\drive.ps1" -Scenarios $Scenarios -Reps $Reps

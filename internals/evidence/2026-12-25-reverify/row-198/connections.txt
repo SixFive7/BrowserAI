@@ -1,2 +1,0 @@
-# rig: count.py of docs/probes/2026-10-08-protocol-pin, over the days since 2.0.0. How many connections, projects and days is one person's use and is left out.
-every connection to the installed server: ('worked', '2.0.0', 'legacy', '2025-11-25')
