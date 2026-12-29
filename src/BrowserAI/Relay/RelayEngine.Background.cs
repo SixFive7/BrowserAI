@@ -12,7 +12,9 @@ namespace BrowserAI.Relay;
 internal sealed partial class RelayEngine
 {
     private readonly Dictionary<RequestId, Forwarded> _forwarded = [];
-    private readonly HashSet<RequestId> _answeredByRelay = [];
+
+    /// <summary>The calls the relay answered in the background's place, each with the value its result is fetched under when it was a wait for one.</summary>
+    private readonly Dictionary<RequestId, string?> _answeredByRelay = [];
     private readonly HashSet<RequestId> _probes = [];
 
     private LinkPhase _phase = LinkPhase.NotLooking;
@@ -166,8 +168,8 @@ internal sealed partial class RelayEngine
         _link = new BackgroundLink(this, _epoch, pipe);
         _phase = LinkPhase.Greeting;
 
-        const string Hello = RelayWire.IdPrefix + "hello";
-        _helloId = new RequestId(Hello);
+        var hello = RelayWire.IdPrefix + "hello";
+        _helloId = new RequestId(hello);
 
         var greeting = new JsonObject
         {
@@ -192,7 +194,7 @@ internal sealed partial class RelayEngine
             greeting[ConversationFacts.WindowMember] = window;
         }
 
-        _link.Send(RelayWire.Request(Hello, RelayProtocol.Hello, greeting));
+        _link.Send(RelayWire.Request(hello, RelayProtocol.Hello, greeting));
 
         // The greeting tells the background the countdown, so the next activity report is spaced from it.
         _reportedIdleAt = _idle.Planned;
@@ -275,8 +277,14 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (_answeredByRelay.Remove(id))
+        if (_answeredByRelay.Remove(id, out var waitedFor))
         {
+            if (waitedFor is not null && IsAResult(frame))
+            {
+                await HandOnAsync(waitedFor, id, frame).ConfigureAwait(false);
+                return;
+            }
+
             RelayLog.LateAnswerDropped(_logger, id);
             return;
         }
@@ -395,7 +403,7 @@ internal sealed partial class RelayEngine
                 new JsonObject { ["requestId"] = Value(id), ["milliseconds"] = (long)(Now - arrivedAt).TotalMilliseconds }));
         }
 
-        _forwarded[id] = new Forwarded(id, tool, arrivedAt);
+        _forwarded[id] = new Forwarded(id, tool, arrivedAt, ValueWaitedFor(frame, tool));
         _link?.Send(frame.Bytes);
         UpdateProbing();
         ArmAnswerTimer();
@@ -612,7 +620,8 @@ internal sealed partial class RelayEngine
     /// <param name="Id">Its id.</param>
     /// <param name="Tool">The tool it named.</param>
     /// <param name="ArrivedAt">When it reached the relay, from which its bound counts.</param>
-    private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt);
+    /// <param name="WaitsFor">For a wait: the value it wants the result of.</param>
+    private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt, string? WaitsFor);
 
     /// <summary>One connection to the background: a task that reads its frames into the loop, and a task that writes what the loop queues.</summary>
     /// <remarks>

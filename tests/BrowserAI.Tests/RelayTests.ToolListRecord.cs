@@ -33,6 +33,9 @@ internal sealed partial class RelayTests
     /// <summary>The event id of the line a relay writes when the record could not be read.</summary>
     private const int RecordUnreadLine = 29;
 
+    /// <summary>The event id of the line a relay writes when the record was not read in time.</summary>
+    private const int RecordSlowLine = 35;
+
     /// <summary>
     /// A relay started again for a client that listed this same tool list through an earlier relay
     /// passes its first call on, with no refusal and no notification, also after a second handshake.
@@ -214,6 +217,69 @@ internal sealed partial class RelayTests
 
         await Assert.That(lines.Count).IsEqualTo(1).Because("a record the relay could not read went unsaid in its log");
         await Assert.That(lines[0].Message).Contains(nameof(InvalidOperationException));
+    }
+
+    /// <summary>
+    /// A record that a disk does not hand over in time is no record. While the relay waits for it nothing else is
+    /// answered, so it waits <see cref="RelayConstants.RecordedListBound"/> and no longer.
+    /// </summary>
+    [Test]
+    public async Task ARecordThatIsNotReadInTimeIsNoneAndTheRelayGoesOn()
+    {
+        var reading = new TaskCompletionSource<ListedToolList?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var record = new FakeToolListRecord { HeldRead = reading.Task };
+
+        await using var rig = RelayRig.Start(record: record);
+
+        try
+        {
+            _ = await rig.InitializeAsync(KnownClients.ClaudeCode, "2.1.290");
+            await rig.SendAsync(RelayRig.CallFrame("1"));
+
+            var said = rig.BarrierAsync();
+
+            // The engine does not settle while the read runs, so the clock goes on by itself until the ping is answered.
+            while (!said.IsCompleted)
+            {
+                rig.Clock.Advance(RelayConstants.RecordedListBound / 20);
+                await Task.Delay(TimeSpan.FromMilliseconds(1));
+            }
+
+            var answered = await said;
+
+            await Assert.That(answered.Count).IsEqualTo(2);
+            await Assert.That(answered[0].Method).IsEqualTo("notifications/tools/list_changed");
+            await Assert.That(answered[1].IdText).IsEqualTo("1");
+            await Assert.That(answered[1].ToolText).IsEqualTo(SessionErrors.ToolListPredatesThisServer(
+                "browser_navigate",
+                RelayRig.Facts.Build,
+                KnownClients.ClaudeCode,
+                ToolSignatures.From(RelayRig.ToolList())));
+            await Assert.That(rig.Logs.Count(logged => logged.EventId.Id == RecordSlowLine)).IsEqualTo(1);
+        }
+        finally
+        {
+            reading.SetResult(null);
+        }
+    }
+
+    /// <summary>A client whose answer could not be written holds no list, so none is recorded for it.</summary>
+    [Test]
+    public async Task AListThatCouldNotBeWrittenToTheClientIsNotRecorded()
+    {
+        var record = new FakeToolListRecord();
+
+        await using (var rig = RelayRig.Start(gated: true, record: record))
+        {
+            _ = await rig.ConnectedAsync(KnownClients.ClaudeCode);
+
+            rig.Gate!.Break();
+            await rig.SendAsync("""{"jsonrpc":"2.0","id":"l1","method":"tools/list"}""");
+
+            await Assert.That((await rig.EndedAsync()).Reason).IsEqualTo(RelayEnding.ClientWentAway);
+        }
+
+        await Assert.That(record.Writes).IsEqualTo(0);
     }
 
     /// <summary>

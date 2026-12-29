@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
@@ -18,8 +19,9 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal static class RelayWire
 {
-    /// <summary>What the relay's own request ids start with. Nothing it passes on to the client may carry one.</summary>
-    public const string IdPrefix = "browserai-relay-";
+    /// <summary>What the relay's own request ids start with. No answer to one of them goes to the client.</summary>
+    /// <remarks>It has a random part, because an id is the client's to choose, and a call whose id began like this would lose its answer.</remarks>
+    public static string IdPrefix { get; } = $"browserai-relay-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))}-";
 
     /// <summary>Encodes one message as one frame, without a newline.</summary>
     public static byte[] Encode(JsonRpcMessage message)
@@ -52,14 +54,14 @@ internal static class RelayWire
     public static byte[] Result(RequestId id, JsonNode result) =>
         Encode(new JsonRpcResponse { Id = id, Result = result });
 
-    /// <summary>A result spliced in as the bytes it already is.</summary>
-    public static byte[] VerbatimResult(RequestId id, ReadOnlySpan<byte> result)
+    /// <summary>An answer whose <c>result</c> or <c>error</c> is spliced in as the bytes it already is.</summary>
+    public static byte[] Verbatim(RequestId id, ReadOnlySpan<byte> payload, bool isError = false)
     {
         var buffer = new ArrayBufferWriter<byte>();
 
         using (var writer = JsonLines.CreateWriter(buffer))
         {
-            JsonLines.WriteVerbatim(writer, id, result, isError: false);
+            JsonLines.WriteVerbatim(writer, id, payload, isError);
         }
 
         return buffer.WrittenSpan.ToArray();

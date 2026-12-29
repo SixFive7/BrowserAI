@@ -421,6 +421,9 @@ internal sealed class FakeToolListRecord : IToolListRecord
         }
     }
 
+    /// <summary>What a read returns in place of the record, for one that takes as long as a test wants.</summary>
+    public Task<ListedToolList?>? HeldRead { get; init; }
+
     /// <summary>Whether a write fails, as on a full disk.</summary>
     public bool FailsToWrite
     {
@@ -447,6 +450,11 @@ internal sealed class FakeToolListRecord : IToolListRecord
         lock (_gate)
         {
             _reads++;
+
+            if (HeldRead is { } held)
+            {
+                return held;
+            }
 
             return _failsToRead
                 ? Task.FromException<ListedToolList?>(new InvalidOperationException("The suite's record could not be read."))

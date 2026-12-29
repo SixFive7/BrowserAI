@@ -169,6 +169,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `RelayConstants.IdleCountdown` | `10 min` | How long after its last message a conversation still holds an update | **Chosen** | Never measured. The relay goes on after it. |
 | `RelayConstants.FirstListBound` | `30 s` | How long a relay keeps its normal priority when the app does not ask for the tools | **Derived**: the longer of `ClientLimits.CodexStartup` and `ClientLimits.ClaudeCodeStartup` | Follows those rows. |
 | `RelayConstants.ToolListTimeToLive` | `0 s` | How long an app may keep the list of tools without asking again | **Chosen** | The next relay can be another version with other tools. Claude Code asked again also when it was told an hour. |
+| `RelayConstants.RecordedListBound` | `2 s` | How long the first call of an app that did not ask for the tools waits for the record of the list it had before | **Chosen** | Never measured. The record is one small file, which the relay begins to read before the app's first message. |
 | `RelayConstants.ActivityReportGap` | `1 s` | The least time between two reports of activity to the background | **Chosen** | The page and the notification count in seconds. |
 
 ## The limits of the apps: `ClientLimits`

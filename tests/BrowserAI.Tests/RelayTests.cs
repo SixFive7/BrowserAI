@@ -354,7 +354,7 @@ internal sealed partial class RelayTests
         // and an answer to an id of its own. The marker after them is the first thing the client sees.
         await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/something-new","params":{}}""");
         await background.SendAsync("""{"jsonrpc":"2.0","id":"q1","method":"browserai/what-is-this"}""");
-        await background.SendAsync("""{"jsonrpc":"2.0","id":"browserai-relay-nothing","result":{}}""");
+        await background.SendAsync(Frames.Empty(RelayWire.IdPrefix + "nothing"));
 
         const string Marker = """{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"marker","progress":2}}""";
         await background.SendAsync(Marker);

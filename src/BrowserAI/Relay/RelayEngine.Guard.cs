@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
@@ -28,6 +31,10 @@ internal sealed partial class RelayEngine
     /// called hung when nothing is outstanding any more.
     /// </summary>
     private bool _doubted;
+
+    /// <summary>The results that came for a wait the relay had answered itself, by the value they are fetched under.</summary>
+    /// <remarks>The background lets go of a result once it has written it, so these are the only copies. They outlive the connection.</remarks>
+    private readonly Dictionary<string, RelayFrame> _lateResults = [with(StringComparer.Ordinal)];
 
     /// <summary>How long after its arrival an open call is answered by the relay at the latest.</summary>
     private static TimeSpan LastAnswer => RelayConstants.AnswerWithin + RelayConstants.AnswerGrace;
@@ -116,8 +123,9 @@ internal sealed partial class RelayEngine
     /// </summary>
     /// <remarks>
     /// Only a wait is cancelled. The background lets go of a result once it has answered a wait with it, so
-    /// without the cancellation the result would be lost to a wait nobody hears any more. Any other call may
-    /// be at work, and its reader is told so.
+    /// without the cancellation it would answer one nobody hears any more. A result that was on its way
+    /// already goes to the next wait (<see cref="HandOnAsync"/>). Any other call may be at work, and its reader
+    /// is told so.
     /// </remarks>
     /// <param name="call">The call.</param>
     /// <param name="sentence">The sentence.</param>
@@ -126,7 +134,7 @@ internal sealed partial class RelayEngine
     private async Task AnswerForTheBackgroundAsync(Forwarded call, string sentence, string reason)
     {
         _ = _forwarded.Remove(call.Id);
-        _ = _answeredByRelay.Add(call.Id);
+        _answeredByRelay[call.Id] = call.WaitsFor;
 
         if (RelayErrors.IsTheWait(call.Tool))
         {
@@ -136,5 +144,50 @@ internal sealed partial class RelayEngine
         }
 
         await AnswerInPlaceAsync(call.Id, sentence, reason).ConfigureAwait(false);
+    }
+
+    /// <summary>The value that a wait for a result names, or <see langword="null"/> for any other call.</summary>
+    private static string? ValueWaitedFor(RelayFrame frame, string tool) =>
+        RelayErrors.IsTheWait(tool)
+            ? RelayFrame.StringMember(RelayFrame.ValueOf(frame.Params, "arguments"u8), Encoding.UTF8.GetBytes(SessionToolSurface.CallParameter))
+            : null;
+
+    /// <summary>Whether the answer to a wait is the result, and not the word that there is none yet or none at all.</summary>
+    private static bool IsAResult(RelayFrame answer) =>
+        answer.IsError
+        || Member(RelayFrame.Node(answer.Payload), "content") is not JsonArray { Count: > 0 } content
+        || Text(Member(content[0], "text")) is not { } text
+        || !(text.StartsWith(StillRunningText.Opening, StringComparison.Ordinal) || string.Equals(text, SessionErrors.NoResultUnderThatCall(), StringComparison.Ordinal));
+
+    /// <summary>Gives a result that came for a wait the relay had answered to the client's next wait for it: the one that is open, or the one that comes.</summary>
+    private async Task HandOnAsync(string value, RequestId answered, RelayFrame late)
+    {
+        RelayLog.LateResultKept(_logger, answered);
+
+        if (_forwarded.Values.FirstOrDefault(call => string.Equals(call.WaitsFor, value, StringComparison.Ordinal)) is not { } open)
+        {
+            _lateResults[value] = late;
+            return;
+        }
+
+        // Its own answer may only say that there is no such result any more.
+        _ = _forwarded.Remove(open.Id);
+        _answeredByRelay[open.Id] = null;
+        UpdateProbing();
+
+        await AnswerClientAsync(open.Id, RelayFrame.Read(RelayWire.Verbatim(open.Id, late.Payload, late.IsError))).ConfigureAwait(false);
+    }
+
+    /// <summary>Answers a wait whose result came after the relay had answered the wait before it.</summary>
+    /// <returns><see langword="true"/> when the wait has its answer.</returns>
+    private async Task<bool> AnswerFromALateResultAsync(RelayFrame frame, RequestId id, string tool)
+    {
+        if (ValueWaitedFor(frame, tool) is not { } value || !_lateResults.Remove(value, out var late))
+        {
+            return false;
+        }
+
+        await AnswerClientAsync(id, RelayFrame.Read(RelayWire.Verbatim(id, late.Payload, late.IsError))).ConfigureAwait(false);
+        return true;
     }
 }

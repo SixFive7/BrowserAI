@@ -77,6 +77,13 @@ internal static class RelayConstants
     public static TimeSpan FirstListBound { get; } =
         ClientLimits.CodexStartup > ClientLimits.ClaudeCodeStartup ? ClientLimits.CodexStartup : ClientLimits.ClaudeCodeStartup;
 
+    /// <summary>How long the first call of a client that has not listed waits for the record of the list it was last answered.</summary>
+    /// <remarks>
+    /// The relay starts to read the record before it reads the client's first message, so only a disk that
+    /// hangs gets here. A client whose record is not there in time is refused once, as one without a record.
+    /// </remarks>
+    public static TimeSpan RecordedListBound { get; } = TimeSpan.FromSeconds(2);
+
     /// <summary>The least time between two activity reports to the background.</summary>
     /// <remarks>
     /// The countdowns are shown to the second, so nobody can see a finer change, and a burst of messages

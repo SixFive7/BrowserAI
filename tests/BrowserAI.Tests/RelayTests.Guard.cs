@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Proxy;
 using BrowserAI.Relay;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -106,6 +108,39 @@ internal sealed partial class RelayTests
 
         Match(answered.ToolText, nameof(RelayErrors.Unanswered), RelayErrors.Unanswered("browser_navigate", WithTheGrace));
         await Assert.That(answered.ToolText).Contains("in the 50 seconds since that call came in");
+    }
+
+    /// <summary>
+    /// The time the PC slept is not time the background had: a call that ran when it fell asleep is the
+    /// background's to answer after the wake, for as long as any other.
+    /// </summary>
+    /// <remarks>
+    /// The call after the wake sets the guard's timer anew, which is what shows a relay that counts the
+    /// sleep: it would answer the first call at once.
+    /// </remarks>
+    [Test]
+    public async Task ACallThatRunsWhileThePcSleepsIsStillTheBackgroundsToAnswer()
+    {
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
+
+        await rig.StepAsync(TimeSpan.FromSeconds(1));
+        rig.Clock.Sleep(TimeSpan.FromHours(8));
+
+        await rig.SendAsync(RelayRig.CallFrame("2"));
+        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("2");
+        await Assert.That(await rig.BarrierAsync()).IsEmpty().Because("the relay gave a call up for the hours the PC slept");
+
+        await KeepAnsweringAsync(rig, background, RelayConstants.ProbeInterval * 4);
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        const string StillRunning = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"still_running"}]}}""";
+        await background.SendAsync(StillRunning);
+        await Assert.That((await rig.NextAsync()).Text).IsEqualTo(StillRunning);
     }
 
     /// <summary>
@@ -275,7 +310,7 @@ internal sealed partial class RelayTests
 
         var answered = await OnlyAnswerAsync(rig, "2");
 
-        Match(answered.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung(Wait, wasPassedOn: true, RelayRig.Facts.LogPath));
+        Match(answered.ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung(Wait, wasPassedOn: true, RelayRig.LogPath));
         await Assert.That(answered.ToolText).Contains("Once it answers again, call browserai_wait_for_result again with the same 'call'.");
         await Assert.That(answered.ToolText).DoesNotContain("part of it may have happened");
 
@@ -284,6 +319,90 @@ internal sealed partial class RelayTests
         await Assert.That(said.Count).IsEqualTo(1);
         await Assert.That(said[0].Method).IsEqualTo("notifications/cancelled");
         await Assert.That(said[0].Params!["requestId"]!.ToJsonString()).IsEqualTo("2");
+    }
+
+    /// <summary>
+    /// A result can be fetched once, and the background lets go of it when it has written it. One that comes
+    /// after the relay has answered the wait itself goes to the client's next wait for it, whether that one
+    /// is open by then or still has to come.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AResultThatComesForAWaitTheRelayAnsweredGoesToTheNextWaitForIt(bool open)
+    {
+        const string Result = """{"content":[{"type":"text","text":"the page"}],"isError":false}""";
+
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(WaitFrame("1", "abc"));
+        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("1");
+        await rig.StepAsync(RelayConstants.AnswerWithin);
+        Match((await OnlyAnswerAsync(rig, "1")).ToolText, nameof(RelayErrors.Unanswered), RelayErrors.Unanswered(Wait, RelayConstants.AnswerWithin));
+
+        if (open)
+        {
+            await rig.SendAsync(WaitFrame("2", "abc"));
+            await Assert.That(await rig.BarrierAsync()).IsEmpty();
+        }
+
+        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" + Result + "}");
+        _ = await SaidButProbesAsync(background, "r1");
+
+        if (!open)
+        {
+            await Assert.That(await rig.BarrierAsync()).IsEmpty();
+            await rig.SendAsync(WaitFrame("2", "abc"));
+        }
+
+        await Assert.That((await rig.NextAsync()).Text).IsEqualTo("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":" + Result + "}");
+
+        if (open)
+        {
+            // What the background says to the open one is dropped, because that one has its answer.
+            await background.SendAsync(Frames.Result("2", BrowserProxy.TextResult(SessionErrors.NoResultUnderThatCall(), isError: true)).Replace("\"2\"", "2", StringComparison.Ordinal));
+            _ = await SaidButProbesAsync(background, "r2");
+        }
+
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        // Once, and only under that value.
+        foreach (var (id, value) in new[] { ("3", "abc"), ("4", "another") })
+        {
+            await rig.SendAsync(WaitFrame(id, value));
+            await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo(id);
+        }
+    }
+
+    /// <summary>
+    /// A background that answers a wait late with the word that there is no result yet, or none at all, has given
+    /// nothing to hand on: the next wait goes to it.
+    /// </summary>
+    /// <param name="yet">Whether the word is that there is none yet.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ALateWordThatThereIsNoResultIsNotHandedOn(bool yet)
+    {
+        var word = yet ? StillRunningText.Of("abc", "browser_navigate", RelayConstants.AnswerWithin, @"C:\s") : SessionErrors.NoResultUnderThatCall();
+
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(WaitFrame("\"one\"", "abc"));
+        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("one");
+        await rig.StepAsync(RelayConstants.AnswerWithin);
+        _ = await OnlyAnswerAsync(rig, "one");
+
+        await background.SendAsync(Frames.Result("one", BrowserProxy.TextResult(word, isError: false)));
+        _ = await SaidButProbesAsync(background, "r1");
+
+        await rig.SendAsync(WaitFrame("\"two\"", "abc"));
+        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("two");
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
     }
 
     /// <summary>
@@ -395,7 +514,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.HangBound);
         await rig.SendAsync(RelayRig.CallFrame("2"));
 
-        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
+        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.LogPath));
     }
 
     /// <summary>
@@ -498,7 +617,7 @@ internal sealed partial class RelayTests
         await Assert.That(old).StartsWith(
             "BrowserAI's background process (pid 4321) has been running for more than 150 seconds and never opened its pipe in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. ");
         await Assert.That(old).Contains("end that process (pid 4321) in Task Manager");
-        Match(old, nameof(RelayErrors.NoPipe), RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.Facts.LogPath, RelayConstants.HoldBound));
+        Match(old, nameof(RelayErrors.NoPipe), RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.LogPath, RelayConstants.HoldBound));
 
         foreach (var starting in new[] { new BackgroundAbsence.Starting(4321, oldEnough + OneTick), new BackgroundAbsence.Starting(4321) })
         {
@@ -606,6 +725,10 @@ internal sealed partial class RelayTests
         // The end of the pipe is the next thing the background reads.
         await Assert.That(await background.ClosedAsync()).IsTrue();
     }
+
+    /// <summary>A client's wait for the result under a value. The id is JSON.</summary>
+    private static string WaitFrame(string id, string value) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + Wait + "\",\"arguments\":{\"call\":\"" + value + "\"}}}";
 
     /// <summary>The one frame the client has been sent, which must answer this call.</summary>
     private static async Task<WireFrame> OnlyAnswerAsync(RelayRig rig, string id)

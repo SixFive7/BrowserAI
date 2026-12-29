@@ -216,4 +216,16 @@ internal static partial class RelayLog
         Level = LogLevel.Warning,
         Message = "Relay: Windows refused this relay low processor or disk priority (0x{Status:X8}), so it keeps the one it was started with.")]
     public static partial void GivingWayRefused(ILogger logger, int status);
+
+    [LoggerMessage(
+        EventId = 35,
+        Level = LogLevel.Warning,
+        Message = "Relay: the record of the tool list this client was last answered could not be read within {Seconds} s, so it counts as none.")]
+    public static partial void ToolListRecordSlow(ILogger logger, double seconds);
+
+    [LoggerMessage(
+        EventId = 36,
+        Level = LogLevel.Information,
+        Message = "Relay: the result that wait {Id} was for came after the relay had answered that wait, so it goes to the next wait for it.")]
+    public static partial void LateResultKept(ILogger logger, RequestId id);
 }

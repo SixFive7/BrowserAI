@@ -117,6 +117,9 @@ internal static class StillRunningText
 {
     public const string Status = "still_running";
 
+    /// <summary>What the text begins with, by which the relay tells it from a result.</summary>
+    public const string Opening = $"{{\"status\":\"{Status}\"";
+
     // A model reads this JSON as text, so quotes and non-ASCII letters are not escaped.
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

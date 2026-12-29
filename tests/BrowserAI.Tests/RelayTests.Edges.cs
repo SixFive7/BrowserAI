@@ -131,7 +131,7 @@ internal sealed partial class RelayTests
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
         await rig.StepAsync(OneTick);
-        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.Facts.LogPath));
+        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.LogPath));
     }
 
     /// <summary>
@@ -166,6 +166,36 @@ internal sealed partial class RelayTests
         _ = await next.GreetAsync();
 
         await PassedOnAfterWaitingAsync(next, call, RelayConstants.LookWhileHolding);
+    }
+
+    /// <summary>A request id is the client's to choose, also one that looks like the relay's own.</summary>
+    [Test]
+    public async Task ACallWhoseIdLooksLikeTheRelaysOwnKeepsItsAnswer()
+    {
+        string[] ids = ["browserai-relay-pickup", "browserai-relay-hello", "browserai-relay-ping-1"];
+
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        foreach (var id in ids)
+        {
+            await rig.SendAsync(RelayRig.CallFrame($"\"{id}\""));
+            await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo(id);
+        }
+
+        // The relay's own first question to the background is open beside them.
+        await rig.StepAsync(RelayConstants.ProbeInterval);
+        await Assert.That((await background.NextAsync()).Method).IsEqualTo("ping");
+
+        foreach (var id in ids)
+        {
+            var answer = Frames.Empty(id);
+            await background.SendAsync(answer);
+            await Assert.That((await rig.NextAsync()).Text).IsEqualTo(answer);
+        }
+
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
     }
 
     /// <summary>A client whose output cannot be written has gone, and the relay ends.</summary>
@@ -227,7 +257,7 @@ internal sealed partial class RelayTests
         const string Argument = "relay-suite-secret-argument-0815";
 
         await using var rig = RelayRig.Start(readClient: _ => throw new InvalidOperationException($"CLAUDE_CODE_MESSAGING_SOCKET_TOKEN={Token}"));
-        rig.Finder.Absence = new BackgroundAbsence.Crashed(DateTimeOffset.UnixEpoch, 1, RelayRig.Facts.LogPath);
+        rig.Finder.Absence = new BackgroundAbsence.Crashed(DateTimeOffset.UnixEpoch, 1, RelayRig.LogPath);
 
         _ = await rig.InitializeAsync();
         _ = await rig.ListAsync();

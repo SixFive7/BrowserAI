@@ -248,9 +248,14 @@ internal sealed partial class RelayEngine
     /// <summary>Answers <c>tools/list</c> from the list built into the binary, and records that the client was answered it.</summary>
     private async Task AnswerToolListAsync(RequestId id)
     {
-        await AnswerClientAsync(id, RelayFrame.Read(RelayWire.VerbatimResult(id, ToolsResult))).ConfigureAwait(false);
+        await AnswerClientAsync(id, RelayFrame.Read(RelayWire.Verbatim(id, ToolsResult))).ConfigureAwait(false);
         GiveWay("the client has its tool list");
-        RecordTheList();
+
+        // An answer that could not be written gave the client no list.
+        if (!_clientGone)
+        {
+            RecordTheList();
+        }
     }
 
     /// <summary>No <c>tools/list</c> came in <see cref="RelayConstants.FirstListBound"/>.</summary>
@@ -359,6 +364,11 @@ internal sealed partial class RelayEngine
             return;
         }
 
+        if (await AnswerFromALateResultAsync(frame, id, tool).ConfigureAwait(false))
+        {
+            return;
+        }
+
         // Before the agreement: a background that hung during one settles nothing, so holding the call
         // would only make it wait.
         if (_hung)
@@ -457,7 +467,10 @@ internal sealed partial class RelayEngine
         return reading;
     }
 
-    /// <summary>What the record said, once its read has finished. A read that failed is logged and counts as no record.</summary>
+    /// <summary>
+    /// What the record said, once its read has finished. A read that failed, or that takes longer than
+    /// <see cref="RelayConstants.RecordedListBound"/>, is logged and counts as no record.
+    /// </summary>
     private async Task<ListedToolList?> RecordedListAsync()
     {
         if (_recordedList is not { } reading)
@@ -465,7 +478,14 @@ internal sealed partial class RelayEngine
             return null;
         }
 
-        await ((Task)reading).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        // Bounded, because the relay answers nothing else while it waits here.
+        await ((Task)reading).WaitAsync(RelayConstants.RecordedListBound, _clock).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        if (!reading.IsCompleted)
+        {
+            RelayLog.ToolListRecordSlow(_logger, RelayConstants.RecordedListBound.TotalSeconds);
+            return null;
+        }
 
         if (!reading.IsCompletedSuccessfully)
         {
