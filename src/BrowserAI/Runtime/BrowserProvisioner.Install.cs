@@ -158,9 +158,8 @@ internal sealed partial class BrowserProvisioner
     {
         var deadline = AttemptClock.Start(_timers.Clock);
         var watched = new WatchedTime(deadline, _timers.LongestLook);
-        var bytes = await WeighAsync(0).ConfigureAwait(false);
         var own = await WeighOwnAsync(browser, directory, 0).ConfigureAwait(false);
-        var lastChange = watched.Read();
+        var root = await RootWeight.StartAsync(WeighAsync, watched).ConfigureAwait(false);
 
         phase.Observed(own, deadline.Elapsed, extracting: false);
 
@@ -185,19 +184,12 @@ internal sealed partial class BrowserProvisioner
                 return (null, held);
             }
 
-            var sample = await WeighAsync(bytes).ConfigureAwait(false);
-            var now = watched.Read();
-
-            if (sample != bytes)
-            {
-                bytes = sample;
-                lastChange = now;
-            }
+            var now = await root.LookAsync().ConfigureAwait(false);
 
             own = await WeighOwnAsync(browser, directory, own).ConfigureAwait(false);
             phase.Observed(own, deadline.Elapsed, Directory.Exists(directory));
 
-            if (now - lastChange > _timers.StallCap)
+            if (now - root.LastChange > _timers.StallCap)
             {
                 // The holder lives and has written nothing for the whole cap. It belongs to another process and
                 // cannot be stopped from here, so only the waiting ends.
@@ -206,7 +198,7 @@ internal sealed partial class BrowserProvisioner
                 return (
                     new ProvisioningResult(
                         false,
-                        $"Another BrowserAI process still holds the provisioning lock for {browser} and has written nothing at all under '{BrowsersDirectory}' for {Minutes(_timers.StallCap)} minutes; the root has weighed {Bytes(bytes)} since {Seconds(lastChange)} s in, out of {Seconds(now)} s of waiting. Nothing was downloaded here, and nothing was stopped -- that install belongs to another process. Close it, or wait for it."),
+                        $"Another BrowserAI process still holds the provisioning lock for {browser} and has written nothing at all under '{BrowsersDirectory}' for {Minutes(_timers.StallCap)} minutes; the root has weighed {Bytes(root.Bytes)} since {Seconds(root.LastChange)} s in, out of {Seconds(now)} s of waiting. Nothing was downloaded here, and nothing was stopped -- that install belongs to another process. Close it, or wait for it."),
                     null);
             }
 
@@ -285,9 +277,7 @@ internal sealed partial class BrowserProvisioner
     private async Task<(ProvisioningResult? Refused, MutexHold? Held)> WaitForTheTurnAsync(string browser, MachineMutex turn)
     {
         var patience = _timers.StallCap + _timers.LongestLook;
-        var watched = new WatchedTime(AttemptClock.Start(_timers.Clock), _timers.LongestLook);
-        var bytes = await WeighAsync(0).ConfigureAwait(false);
-        var lastChange = watched.Read();
+        var root = await RootWeight.StartAsync(WeighAsync, new WatchedTime(AttemptClock.Start(_timers.Clock), _timers.LongestLook)).ConfigureAwait(false);
 
         using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
 
@@ -300,16 +290,7 @@ internal sealed partial class BrowserProvisioner
                 return (null, held);
             }
 
-            var sample = await WeighAsync(bytes).ConfigureAwait(false);
-            var now = watched.Read();
-
-            if (sample != bytes)
-            {
-                bytes = sample;
-                lastChange = now;
-            }
-
-            if (now - lastChange > patience)
+            if (await root.LookAsync().ConfigureAwait(false) - root.LastChange > patience)
             {
                 ProvisioningLog.TurnNeverCame(_logger, browser, BrowsersDirectory, (int)patience.TotalMinutes);
 
@@ -480,9 +461,8 @@ internal sealed partial class BrowserProvisioner
         // Both caps read this and not the clock, so that the hours a computer slept do not count.
         var watched = new WatchedTime(deadline, _timers.LongestLook);
         var extraction = default(TimeSpan?);
-        var bytes = await WeighAsync(0).ConfigureAwait(false);
         var own = await WeighOwnAsync(browser, directory, 0).ConfigureAwait(false);
-        var lastChange = watched.Read();
+        var root = await RootWeight.StartAsync(WeighAsync, watched).ConfigureAwait(false);
 
         // What was counted while this attempt waited for another one is not this download's.
         phase.CountFromHere();
@@ -506,24 +486,16 @@ internal sealed partial class BrowserProvisioner
                 ProvisioningLog.Extracting(_logger, browser, (int)deadline.Elapsed.TotalSeconds);
             }
 
-            var sample = await WeighAsync(bytes).ConfigureAwait(false);
-            var now = watched.Read();
-
-            if (sample != bytes)
-            {
-                // Any change counts, a smaller number too: upstream removes the archive once it is unpacked.
-                bytes = sample;
-                lastChange = now;
-            }
+            var now = await root.LookAsync().ConfigureAwait(false);
 
             own = await WeighOwnAsync(browser, directory, own).ConfigureAwait(false);
             phase.Observed(own, deadline.Elapsed, extraction is not null);
 
-            if (now - lastChange > _timers.StallCap)
+            if (now - root.LastChange > _timers.StallCap)
             {
                 ProvisioningLog.CapReached(_logger, browser, "stall", (int)_timers.StallCap.TotalMinutes);
 
-                return $"Provisioning {browser} wrote nothing at all under '{BrowsersDirectory}' for {Minutes(_timers.StallCap)} minutes and was stopped; the root has weighed {Bytes(bytes)} since {Seconds(lastChange)} s in, out of {Seconds(now)} s elapsed.";
+                return $"Provisioning {browser} wrote nothing at all under '{BrowsersDirectory}' for {Minutes(_timers.StallCap)} minutes and was stopped; the root has weighed {Bytes(root.Bytes)} since {Seconds(root.LastChange)} s in, out of {Seconds(now)} s elapsed.";
             }
 
             if (extraction is { } began && now - began > _timers.ExtractionCap)
