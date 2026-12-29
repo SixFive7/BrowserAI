@@ -14,7 +14,7 @@ namespace BrowserAI.Tests;
 /// <summary>
 /// The pages for whoever builds BrowserAI leave nothing out of the lists they give: what makes a publish old,
 /// the arguments of the program, the calls that are held back, and the variables, scripts and rules of the tests. The
-/// commands and limits they show are those of the code.
+/// commands and limits they show are those of the code, and none is too long to be read whole.
 /// </summary>
 /// <remarks>
 /// <see cref="DocumentedSymbolTests"/> looks the other way: whether what a page names is there. No test sees
@@ -24,6 +24,15 @@ internal sealed partial class BuildersPagesTests
 {
     /// <summary>A variable that a test makes up to show that the program does not pass it on.</summary>
     private const string MadeUp = "BROWSERAI_UNLISTED_VARIABLE";
+
+    /// <summary>The most lines a page for builders may have. Whoever changes something reads the page about it first, and skims a longer one.</summary>
+    private const int PageLines = 400;
+
+    /// <summary>The most lines for a page that is a table: a reader looks one row up in it.</summary>
+    private const int TableLines = 600;
+
+    /// <summary>The folder whose rules hold for the folders of the same names in the other projects.</summary>
+    private const string RulesBesideTheCode = "src/BrowserAI/";
 
     /// <summary>Where BrowserAI's own part of <c>.gitignore</c> begins. What stands above it is a template.</summary>
     private const string OwnPartOfTheIgnoreFile = "\n# BrowserAI\n";
@@ -230,6 +239,76 @@ internal sealed partial class BuildersPagesTests
         await Assert.That(IsHeld(".vscode/mcp.json", held)).IsFalse();
     }
 
+    [Test]
+    public async Task NoPageForBuildersIsTooLongToBeReadWhole()
+    {
+        var pages = BuildersPages().ToList();
+        var offences = new List<string>();
+
+        foreach (var page in pages)
+        {
+            offences.AddRange(TooLong(page, await PageAsync(page)));
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
+        await Assert.That(pages.Count).IsGreaterThan(30);
+
+        // A page over the limit, a table that may be longer, and a table over its own limit.
+        static string lines(string line, int count) => string.Concat(Enumerable.Repeat(line + "\n", count));
+
+        await Assert.That(TooLong("a.md", lines("a line", PageLines))).IsEmpty();
+        await Assert.That(TooLong("a.md", lines("a line", PageLines + 1))).IsNotEmpty();
+        await Assert.That(TooLong("a.md", lines("| a | row |", PageLines + 1))).IsEmpty();
+        await Assert.That(TooLong("a.md", lines("| a | row |", TableLines + 1))).IsNotEmpty();
+        await Assert.That(TooLong("a.md", lines("| a | row |", PageLines / 2) + lines("a line", (PageLines / 2) + 1))).IsNotEmpty();
+    }
+
+    /// <summary>What was looked for and not found is lost when no page has it, and the next builder takes the silence for an answer.</summary>
+    [Test]
+    public async Task EveryPageWithFactsEndsWithWhatIsNotKnown()
+    {
+        var pages = BuildersPages().Where(static page => page.StartsWith("internals/facts/", StringComparison.Ordinal) && page is not ("internals/facts/README.md" or "internals/facts/numbers.md")).ToList();
+        var offences = new List<string>();
+
+        foreach (var page in pages)
+        {
+            if (LastSection().Match(await PageAsync(page)).Groups["title"].Value is not "Not known")
+            {
+                offences.Add(page);
+            }
+        }
+
+        await Assert.That(string.Join(", ", offences)).IsEmpty().Because("the last part of a page with facts is '## Not known'");
+        await Assert.That(pages.Count).IsGreaterThan(8);
+        await Assert.That(LastSection().Match("# A\n\n## Not known\n\n- x\n\n## More\n\nb\n").Groups["title"].Value).IsEqualTo("More");
+    }
+
+    /// <summary>The rules of a folder hold for the folders of its name in the other projects too, and whoever works there does not know that.</summary>
+    [Test]
+    public async Task EveryFolderWithRulesElsewhereLeadsToThem()
+    {
+        var source = Path.Combine(RepositoryLayout.Root.FullName, "src");
+        var withRules = Directory.EnumerateFiles(Path.Combine(source, "BrowserAI"), "AGENTS.md", SearchOption.AllDirectories)
+            .Select(static file => Path.GetFileName(Path.GetDirectoryName(file)!))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var others = Directory.EnumerateDirectories(source)
+            .Where(static project => Path.GetFileName(project) is not "BrowserAI")
+            .SelectMany(Directory.EnumerateDirectories)
+            .Where(folder => withRules.Contains(Path.GetFileName(folder)))
+            .Select(static folder => Path.GetRelativePath(RepositoryLayout.Root.FullName, folder).Replace('\\', '/'))
+            .ToList();
+
+        foreach (var folder in others)
+        {
+            await Assert.That(File.Exists(Path.Combine(RepositoryLayout.Root.FullName, folder, "AGENTS.md"))).IsTrue().Because(folder);
+            await Assert.That(await PageAsync(folder + "/AGENTS.md")).Contains($"`{RulesBesideTheCode}{Path.GetFileName(folder)}/AGENTS.md`");
+        }
+
+        await Assert.That(withRules.Count).IsGreaterThan(3);
+        await Assert.That(others.Count).IsGreaterThan(3);
+    }
+
     /// <summary><c>internals</c> is looked things up in and not read from front to back. The index is the one way through it.</summary>
     [Test]
     public async Task NoPageOfInternalsNamesANextOne()
@@ -305,11 +384,25 @@ internal sealed partial class BuildersPagesTests
     /// <summary>Every page for builders as one text: those of <c>internals</c>, and the rules beside the code.</summary>
     private static async Task<string> EveryPageAsync()
     {
-        var pages = RepositoryLayout.LinkBearingFiles.Select(Relative)
+        return string.Join('\n', await Task.WhenAll(BuildersPages().Select(PageAsync)));
+    }
+
+    private static IEnumerable<string> BuildersPages() =>
+        RepositoryLayout.LinkBearingFiles.Select(Relative)
             .Where(static name => name.EndsWith(".md", StringComparison.Ordinal))
             .Where(static name => name is "AGENTS.md" or "CONTRIBUTING.md" || name.StartsWith("internals/", StringComparison.Ordinal) || name.StartsWith("src/", StringComparison.Ordinal));
 
-        return string.Join('\n', await Task.WhenAll(pages.Select(PageAsync)));
+    /// <summary>What to do about a page over its limit, or nothing. It is a table when two thirds of what is written on it are rows.</summary>
+    private static IEnumerable<string> TooLong(string page, string text)
+    {
+        var written = text.Split('\n').Where(static line => line.Length > 0).ToList();
+        var limit = written.Count(static line => line.StartsWith('|', StringComparison.Ordinal)) * 3 > written.Count * 2 ? TableLines : PageLines;
+        var lines = text.Count(static letter => letter is '\n');
+
+        if (lines > limit)
+        {
+            yield return string.Create(CultureInfo.InvariantCulture, $"{page}: {lines} lines, and it may have {limit}. Divide it by subject, and let the index name both");
+        }
     }
 
     private static string Relative(FileInfo file) =>
@@ -332,6 +425,10 @@ internal sealed partial class BuildersPagesTests
 
     [GeneratedRegex(@"\bgit push\b|\bgh (?:api|release (?:create|edit|upload))\b")]
     private static partial Regex Sends();
+
+    /// <summary>The last heading of the second level.</summary>
+    [GeneratedRegex(@"\n## (?<title>[^\n]+)(?!.*\n## )", RegexOptions.Singleline)]
+    private static partial Regex LastSection();
 
     [GeneratedRegex(@"\b(?:Next|Previous): \[[^\]]+\]")]
     private static partial Regex Neighbour();

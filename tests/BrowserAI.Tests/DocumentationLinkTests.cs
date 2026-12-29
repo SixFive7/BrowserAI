@@ -57,6 +57,22 @@ internal sealed partial class DocumentationLinkTests
         await Assert.That(links.Count(link => link.Path.Length > 0)).IsGreaterThan(200);
     }
 
+    /// <summary>Windows opens a file whatever the case of its name, and GitHub does not. So a link that works here can be dead there.</summary>
+    [Test]
+    public async Task EveryRelativeLinkIsSpelledAsItsFileIs()
+    {
+        var names = NamesOnDisk();
+        var offenders = (await LinksAsync())
+            .Where(static link => link.Path.Length > 0)
+            .Select(link => (Link: link, Name: Path.GetRelativePath(RepositoryLayout.Root.FullName, link.Target).Replace('\\', '/').TrimEnd('/')))
+            .Where(entry => names.TryGetValue(entry.Name, out var spelled) && !string.Equals(spelled, entry.Name, StringComparison.Ordinal))
+            .Select(entry => entry.Link.Offence($"it is '{names[entry.Name]}'"));
+
+        await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+        await Assert.That(names["readme.MD"]).IsEqualTo("README.md");
+        await Assert.That(names["INTERNALS/facts"]).IsEqualTo("internals/facts");
+    }
+
     [Test]
     public async Task EveryLinkFragmentResolvesToAHeadingThatExists()
     {
@@ -206,6 +222,22 @@ internal sealed partial class DocumentationLinkTests
 
         await Assert.That(string.Join(Environment.NewLine, found.Where(link => !File.Exists(link.Target)).Select(link => link.Offence($"'{link.Path}' names a file that is not there")))).IsEmpty();
         await Assert.That(found.Count).IsGreaterThan(4);
+    }
+
+    /// <summary>Every file and folder by its path from the root, whatever the case of the question, with the path as the disk has it.</summary>
+    private static Dictionary<string, string> NamesOnDisk()
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in RepositoryLayout.AllFiles)
+        {
+            for (var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/'); name.Length > 0; name = name[..Math.Max(0, name.LastIndexOf('/'))])
+            {
+                names[name] = name;
+            }
+        }
+
+        return names;
     }
 
     private static bool IsAsset(string path) => AssetKinds.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);

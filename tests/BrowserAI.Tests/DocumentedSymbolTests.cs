@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Text.RegularExpressions;
+using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
@@ -58,6 +59,46 @@ internal sealed partial class DocumentedSymbolTests
         await Assert.That(checkedNames).IsGreaterThan(100);
     }
 
+    /// <summary>
+    /// A comment or a script that sends somebody to a page names one that is there, in the case it has. In a source
+    /// file only the comments count, because a text in the code can be an example. The record of a release names the
+    /// pages of its day.
+    /// </summary>
+    [Test]
+    public async Task EveryPageThatACommentOrAScriptNamesIsThere()
+    {
+        var pages = RepositoryLayout.AllFiles.Select(static file => Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        var offences = new List<string>();
+        var named = 0;
+
+        foreach (var file in RepositoryLayout.AllFiles)
+        {
+            var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/');
+            var suffix = Path.GetExtension(name).ToLowerInvariant();
+
+            if (name.StartsWith("internals/releases/", StringComparison.Ordinal) || suffix is not (".cs" or ".ps1" or ".sh" or ".mjs" or ".json" or ".csproj" or ".props" or ".targets" or ".gitattributes" or ".gitignore"))
+            {
+                continue;
+            }
+
+            var text = await File.ReadAllTextAsync(file.FullName);
+
+            foreach (var page in PagesIn(suffix is ".cs" ? Commentary.Of(text, suffix) : text))
+            {
+                named++;
+
+                if (!pages.Contains(page))
+                {
+                    offences.Add($"{name}: {page}");
+                }
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offences.Distinct())).IsEmpty();
+        await Assert.That(named).IsGreaterThan(80);
+        await Assert.That(string.Join("|", PagesIn("See <c>internals/facts/windows.md</c>, (docs/README.md) and tests/a/internals/b.md."))).IsEqualTo("internals/facts/windows.md|docs/README.md");
+    }
+
     [Test]
     [Arguments("DocumentedSymbolTests.NobodyWroteThis", true)]
     [Arguments("NobodyWroteThisTests", true)]
@@ -80,6 +121,9 @@ internal sealed partial class DocumentedSymbolTests
         && (name is "AGENTS.md" or "CONTRIBUTING.md" or "TODO.md"
             || name.StartsWith("internals/", StringComparison.Ordinal)
             || name.StartsWith("src/", StringComparison.Ordinal));
+
+    private static IEnumerable<string> PagesIn(string text) =>
+        NamedPage().Matches(text).Select(static match => match.Value);
 
     private static IEnumerable<string> SpansIn(string page) =>
         CodeSpan().Matches(FencedBlock().Replace(page, string.Empty)).Select(match => match.Groups["code"].Value.Trim());
@@ -112,13 +156,17 @@ internal sealed partial class DocumentedSymbolTests
             && OurTypes[named.Groups["type"].Value].All(type => type.GetMember(named.Groups["member"].Value, Any).Length is 0);
     }
 
+    /// <summary>A page of ours by its path from the root.</summary>
+    [GeneratedRegex(@"(?<![\w./\\-])(?:internals|docs|changelog)/(?:[\w.-]+/)*[\w.-]+\.md\b")]
+    private static partial Regex NamedPage();
+
     [GeneratedRegex(@"`(?<code>[^`\n]+)`")]
     private static partial Regex CodeSpan();
 
     [GeneratedRegex(@"(?ms)^\s*```.*?^\s*```")]
     private static partial Regex FencedBlock();
 
-    [GeneratedRegex(@"^(?:src|tests|build|docs|internals|assets|third-party|upstream-snapshots)/[\w./\-]*$")]
+    [GeneratedRegex(@"^(?:src|tests|build|docs|internals|changelog|assets|third-party|upstream-snapshots)/[\w./\-]*$")]
     private static partial Regex RepositoryPath();
 
     [GeneratedRegex(@"^(?<type>[A-Z]\w*Tests)(?:\.\w+)?$")]

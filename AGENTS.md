@@ -19,7 +19,7 @@ This page holds the rules for working here, for people and for AI agents. The re
 | Making a release | [`internals/releasing.md`](internals/releasing.md) |
 | Work that is decided and not done | [`TODO.md`](TODO.md) |
 
-Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.App` too. Read the one you work in first.
+Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.App` too, and the `AGENTS.md` there says so. Read the one you work in first.
 
 ## Write what is true now
 
@@ -91,8 +91,9 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | No dates and no history in comments and documents. | `HouseRuleTests.NoCommentOrDocumentTellsItsHistory` |
 | No stock phrases, and no characters that people do not type. | `HouseRuleTests.NoMaintainedProseCarriesATell`, `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | Every source file opens with the two licence lines. | `HouseRuleTests.EverySourceFileCarriesTheTwoLineSpdxHeader` |
-| Every link leads somewhere, and every type and member that a document names exists. | `DocumentationLinkTests`, `DocumentedSymbolTests` |
+| Every link leads somewhere and is spelled as the file is, and every type, member and page that a document, a comment or a script names exists. | `DocumentationLinkTests`, `DocumentedSymbolTests` |
 | One thing has one name on every page. [The list of words](internals/README.md#words-and-their-names-in-the-code) says which. | `HouseRuleTests.EveryPageCallsAThingByItsOneName` |
+| A page for builders has at most 400 lines, and one that is a table 600. A longer one is divided by subject. | `BuildersPagesTests` |
 | Nothing is stated on an assumption. What is not checked yet is marked `[ASSUMED]`, and that marker has to be gone before the change is done: check the claim, name its source, or take it out. | `HouseRuleTests.NoClaimInTheTreeIsMarkedAssumed` |
 | The section of a released version in the changelog does not change. | `AppendOnlyRecordTests` |
 

@@ -24,7 +24,7 @@ CallTurnsTests 2
 CallsThatOutlastTheEndTests 1
 CanonicalPathTests 28
 CatchUpTests 21
-ChangelogPageTests 11
+ChangelogPageTests 12
 ChangelogTests 23
 ChildEnvironmentTests 10
 ClaudeCodeTitleTests 5
@@ -49,8 +49,8 @@ DestroyBesideALookTests 13
 DeviceTests 18
 DirectStdioClientTransportTests 11
 DirectStdioServerTransportTests 7
-DocumentationLinkTests 20
-DocumentedSymbolTests 11
+DocumentationLinkTests 21
+DocumentedSymbolTests 12
 DosDeviceAliasTests 2
 DownloadWaitTests 19
 EndedTreeTests 2

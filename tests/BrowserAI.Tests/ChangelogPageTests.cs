@@ -37,7 +37,7 @@ internal sealed partial class ChangelogPageTests
         ### Fixed
 
         - 🐛 **A fix.** It also says more on the same line.
-          A detail with `code`, *a quotation*, **bold**, [a page](https://example.invalid/x?a=1&b=2) and [a file](../../internals/kb/README.md).
+          A detail with `code`, *a quotation*, **bold**, [a page](https://example.invalid/x?a=1&b=2) and [a file](../../internals/facts/README.md).
 
           A second paragraph with <script>alert(1)</script> in it.
 
@@ -90,7 +90,7 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(text).Contains("<p>A second paragraph with &lt;script&gt;alert(1)&lt;/script&gt; in it.</p>");
         await Assert.That(text).Contains($"<p class=\"entry\">{PageContent.Text("📝")} <strong>Only a headline.</strong></p>");
         await Assert.That(text).DoesNotContain("<script>");
-        await Assert.That(text).DoesNotContain("kb/README.md");
+        await Assert.That(text).DoesNotContain("facts/README.md");
     }
 
     [Test]
