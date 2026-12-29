@@ -198,6 +198,36 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
+    /// A ready notification whose reading of the names took so long that a newer version is ready by then does not take
+    /// the place of that one's.
+    /// </summary>
+    [Test]
+    public async Task AReadyToastThatComesTooLateDoesNotTakeThePlaceOfANewerVersions()
+    {
+        using var rig = new Rig();
+        var names = new TaskCompletionSource();
+
+        rig.Holds.NamedReadWaitsFor = names.Task;
+
+        var older = rig.Toasts.HeldAsync("1.2.0");
+
+        rig.Holds.Snapshot = rig.Holds.Snapshot with { Version = "1.3.0" };
+        rig.Holds.NamedReadWaitsFor = Task.CompletedTask;
+        await rig.Toasts.HeldAsync("1.3.0");
+        names.SetResult();
+        await older;
+
+        await Assert.That(rig.Surface.Shown.Count).IsEqualTo(1).Because("the older version's notification was shown over the newer one's");
+        await Assert.That(rig.Surface.Shown[0].Xml).Contains("BrowserAI 1.3.0 is ready to install");
+
+        rig.Surface.Clear();
+        rig.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        await Assert.That(rig.Surface.Lines()).StartsWith("update ready seq=2 ");
+        await Assert.That(rig.Toasts.Counting).IsTrue();
+    }
+
+    /// <summary>
     /// While Windows does not answer a second of the countdown, the seconds after it are left out and do not wait
     /// behind it. The countdown goes on once it has answered.
     /// </summary>

@@ -59,6 +59,9 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     /// <summary>1 while a second of the countdown is being written, so that seconds do not pile up while Windows does not answer.</summary>
     private int _writing;
 
+    /// <summary>How many ready toasts were asked for. The last one asked for is the one that counts.</summary>
+    private int _readyRequests;
+
     private CountdownTrack _track;
     private uint _sequence;
     private int _disposed;
@@ -113,6 +116,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         }
 
         int others;
+        int request;
 
         using (var asking = await TurnAsync().ConfigureAwait(false))
         {
@@ -122,6 +126,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             }
 
             others = _others;
+            request = ++_readyRequests;
         }
 
         // Read outside the gate: the background answers it under a lock of its own, and may call in here
@@ -138,10 +143,11 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             return;
         }
 
-        // While it was read the update may have begun to install, or have failed. The toast that says so
-        // stays.
+        // While it was read the update may have begun to install, or have failed, and the toast that says so
+        // stays. Or a newer version is ready, whose toast has the same place.
         if (string.Equals(_raisedFor, version, StringComparison.Ordinal)
             || others != _others
+            || request != _readyRequests
             || holds.State is not UpdateHoldState.Held
             || !string.Equals(holds.Version, version, StringComparison.Ordinal))
         {
