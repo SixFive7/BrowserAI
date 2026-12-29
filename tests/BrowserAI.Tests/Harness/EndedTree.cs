@@ -8,29 +8,29 @@ using BrowserAI.Interop;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The end of everything in a job: what was in it, which process went last and how long after
-/// the job was closed, and what is still there.
+/// The end of everything in a job: what was in it, which process went last and how long after the
+/// job was closed, and what is still there.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-12-26, after
-/// <c>LowPriorityTests.EveryProcessAroundABrowserIsLowHoweverHighItsStarterIs</c> was red in a full
-/// run from each shell.</b> The arm ended a background by closing its job, waited for the one process
-/// it had started itself, and opened the same sessions in a new background. Some 24 s later files of
-/// the first browser's could still not be deleted, and a destroy named them. Closing a kill-on-close job
-/// returns before its processes are gone, and a process that is going can have its files open
-/// (<see href="../../../internals/kb/windows/processes.md">kb</see>), so an arm that uses a profile again, or
-/// renames a folder, waits for every process here.
+/// Closing a kill-on-close job returns before its processes are gone, and a process that is going
+/// can still have files open. A test that uses a profile again or renames a folder waits for every
+/// process here.
 /// </para>
 /// <para>
-/// <b>A nested job's processes are among them</b>, because a job lists what the jobs inside it hold,
-/// and a session's Node and browser run in one of their own. Each is held by a handle from before the
-/// close, because a closed job answers nothing.
+/// Processes in nested jobs count too, because a job lists them. Each is held by a handle from
+/// before the close, because a closed job answers nothing.
 /// </para>
 /// </remarks>
-/// <param name="Held">Every process the job held when it was closed, as its image's name and its pid.</param>
-/// <param name="Slowest">The one that went last, or <see langword="null"/> when the job held none.</param>
-/// <param name="Took">How long after the close the last one went, or the bound where one is still there.</param>
+/// <param name="Held">
+/// Every process the job held when it was closed, as its image's name and its pid.
+/// </param>
+/// <param name="Slowest">
+/// The one that went last, or <see langword="null"/> when the job held none.
+/// </param>
+/// <param name="Took">
+/// How long after the close the last one went, or the bound where one is still there.
+/// </param>
 /// <param name="StillThere">Those that had not gone within the bound.</param>
 internal sealed record EndedTree(IReadOnlyList<string> Held, string? Slowest, TimeSpan Took, IReadOnlyList<string> StillThere)
 {
@@ -38,11 +38,13 @@ internal sealed record EndedTree(IReadOnlyList<string> Held, string? Slowest, Ti
     private static int _trees;
     private static EndedTree? _slowestOfTheRun;
 
-    /// <summary>How long the processes of a closed job may take to go: a hang detector, and never a claim about how fast they go.</summary>
+    /// <summary>How long the processes of a closed job may take to go: a hang detector.</summary>
     public static TimeSpan Bound => TestDefaults.ProcessHang;
 
-    /// <summary>The coverage block's row: the slowest end of the run, so that a gate's log says what the machine did.</summary>
-    /// <remarks>What an arm that passed writes to its own output reaches no log of a <c>dotnet test</c> run.</remarks>
+    /// <summary>
+    /// The coverage block's row: the slowest end of the run. What a passing test writes to its own
+    /// output reaches no log of a <c>dotnet test</c> run.
+    /// </summary>
     public static string CoverageRow
     {
         get
@@ -56,11 +58,18 @@ internal sealed record EndedTree(IReadOnlyList<string> Held, string? Slowest, Ti
         }
     }
 
-    /// <summary>Closes a job and waits until every process it held is gone.</summary>
-    /// <param name="job">The job, which is closed when this returns. One that is closed already has nothing left to wait for.</param>
-    /// <param name="bound">How long to wait, or <see langword="null"/> for <see cref="Bound"/>.</param>
-    /// <param name="counted">Whether it is one of the ends the coverage block speaks of. An arm that holds a process at its end itself says no, or its own wait would be the slowest of the run.</param>
-    /// <returns>What was in it and what is left. It throws for nothing that is still there: the caller says what that means.</returns>
+    /// <summary>
+    /// Closes a job and waits until every process it held is gone. It does not throw for one that
+    /// is still there: the caller says what that means.
+    /// </summary>
+    /// <param name="job">The job, which is closed when this returns.</param>
+    /// <param name="bound">
+    /// How long to wait, or <see langword="null"/> for <see cref="Bound"/>.
+    /// </param>
+    /// <param name="counted">
+    /// Whether it counts for the coverage block. A test that holds a process on purpose says no, or
+    /// its own wait would be the slowest of the run.
+    /// </param>
     public static async Task<EndedTree> CloseAsync(JobObject job, TimeSpan? bound = null, bool counted = true)
     {
         ArgumentNullException.ThrowIfNull(job);

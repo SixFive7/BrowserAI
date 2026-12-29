@@ -7,40 +7,27 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// How an update toast's text lies in its banner: how wide a line is, and how many
-/// lines a text element takes once the banner wraps it.
+/// How an update toast's text lies in its banner: how wide a line is, and how many lines a text
+/// element takes once the banner wraps it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Read 2026-10-10 off the screen crops of the run of 2026-10-08</b>, on the
-/// maintainer's screen, Windows 11 Pro 10.0.26300.9550 at 3840x2160. The banner wraps
-/// a text element at about 331 px of Segoe UI at 14 px: every line it showed whole
-/// measures at most <see cref="LinePixels"/> through GDI's
-/// <c>GetTextExtentPoint32W</c>, and every text it moved on to another line, or cut,
-/// measures 337 px or more. <see cref="ShownWhole"/>, <see cref="DidNotFit"/> and
-/// <see cref="Wrapped"/> are those lines, so a test that uses this measures them
-/// first (<c>internals/kb/windows/notifications.md</c>). <i>Added 2026-10-10 by addition</i>: the
-/// crops of that day's on-screen check, seven toasts db50964e composed, agree, the widest
-/// line shown whole 321 px and the narrowest text moved on 338 px, and
-/// <see cref="WrappedExactly"/> holds five of their texts to the lines the banner gave
-/// each, line by line (<c>internals/evidence/2026-10-10-toast-screen</c>).
+/// The width comes from screen crops of real toasts on Windows 11 build 26300 at 3840x2160,
+/// measured with GDI's <c>GetTextExtentPoint32W</c> in Segoe UI at 14 px. Every line shown whole is
+/// at most <see cref="LinePixels"/> wide, and every text that was cut or moved on is at least 337
+/// px wide. <see cref="ShownWhole"/>, <see cref="DidNotFit"/>, <see cref="Wrapped"/> and
+/// <see cref="WrappedExactly"/> are lines from those crops, so a test that uses this measures them
+/// first. How to check it again is in <c>internals/kb/windows/notifications.md</c>.
 /// </para>
 /// <para>
-/// <b>It breaks a line where the banner breaks one</b>: at a space, which goes, and after
-/// a slash or a hyphen that a letter follows, which stays at the end of the line; a piece
-/// wider than a line is cut where it stops fitting. The banner also breaks inside a path,
-/// before a <c>%</c>, so it can take fewer lines than this counts: the failed toast's
-/// third line of 2026-10-08 took three lines on screen and takes four here. <i>Corrected
-/// 2026-10-10 (previously "It breaks a line at spaces only")</i>, off that day's crops,
-/// where the banner ended a line with <i>need /</i> before <i>mcp</i> and with
-/// <i>1.1.1-</i> before <i>alpha.0.325</i>.
+/// The banner breaks a line at a space, which goes, and after a slash or a hyphen that a letter
+/// follows, which stays at the end of the line. A piece wider than a line is cut where it stops
+/// fitting. The banner also breaks inside a path, before a <c>%</c>, which this does not do, so it
+/// can count more lines than the banner shows and never fewer.
 /// </para>
 /// <para>
-/// <b>A title has two lines and the other two text elements four between them</b>, in
-/// Microsoft's words <i>"The default (and maximum) is up to 2 lines of text for the
-/// title, and up to 4 lines (combined) for the two additional description elements"</i>,
-/// read 2026-10-10 in <i>App notification content</i> on Microsoft Learn. The failed
-/// toast showed all four of its description lines that night.
+/// Microsoft's <c>App notification content</c> page gives a title two lines, and the other two text
+/// elements four lines between them.
 /// </para>
 /// </remarks>
 internal static partial class BannerText
@@ -58,7 +45,7 @@ internal static partial class BannerText
     private const int NormalWeight = 400;
     private const uint DefaultCharacterSet = 1;
 
-    /// <summary>Lines the banner showed whole, each one line of its crop: those of 2026-10-08, then those of 2026-10-10.</summary>
+    /// <summary>Lines the banner showed whole, each one line of a crop.</summary>
     public static IReadOnlyList<string> ShownWhole { get; } =
     [
         "In use by 3 agents, 2 hidden browsers and 1 visible wi",
@@ -76,10 +63,8 @@ internal static partial class BannerText
     ];
 
     /// <summary>
-    /// Texts the banner did not fit on one line: on 2026-10-08 it cut the first inside its
-    /// last character and moved the last word of the next two on to the next line, and on
-    /// 2026-10-10 it moved the last piece of each of the others on, a word or what follows
-    /// a slash or a hyphen.
+    /// Texts the banner did not fit on one line: it cut the first inside its last character, and
+    /// moved the last piece of each of the others to the next line.
     /// </summary>
     public static IReadOnlyList<string> DidNotFit { get; } =
     [
@@ -93,7 +78,7 @@ internal static partial class BannerText
         "BrowserAI 1.1.1-alpha.0.323, older than 1.1.1-alpha.0.325,",
     ];
 
-    /// <summary>The two text elements of 2026-10-08 whose wrapping the crops show, with the lines each took on screen.</summary>
+    /// <summary>Two text elements with the number of lines each took on screen.</summary>
     public static IReadOnlyList<(string Text, int Lines)> Wrapped { get; } =
     [
         ("After the update: 1 Claude Code terminal needs /mcp, BrowserAI, Reconnect.", 2),
@@ -101,10 +86,8 @@ internal static partial class BannerText
     ];
 
     /// <summary>
-    /// Five text elements of 2026-10-10, each with the lines the banner gave it, which the
-    /// wrapping here must give too, line for line: the counted reconnect line, the
-    /// reconnect line with names, the older version's title, the failed toast's third line
-    /// and the broken install's second.
+    /// Text elements with the lines the banner gave each. The wrapping here must give the same
+    /// lines.
     /// </summary>
     public static IReadOnlyList<(string Text, string[] Lines)> WrappedExactly { get; } =
     [
@@ -130,9 +113,7 @@ internal static partial class BannerText
         ),
     ];
 
-    /// <summary>How wide a text is on one line.</summary>
-    /// <param name="text">The text.</param>
-    /// <returns>Its width in pixels.</returns>
+    /// <summary>How wide a text is on one line, in pixels.</summary>
     public static int Width(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -141,8 +122,6 @@ internal static partial class BannerText
     }
 
     /// <summary>The lines a text element wraps into at <see cref="LinePixels"/>.</summary>
-    /// <param name="text">The text element's text.</param>
-    /// <returns>Its lines.</returns>
     public static IReadOnlyList<string> Lines(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -151,18 +130,11 @@ internal static partial class BannerText
     }
 
     /// <summary>
-    /// The parts of a text element that the banner would split across two lines: each
-    /// piece given, at every place it occurs, that a line ends inside.
+    /// Every one of the given pieces that a line ends inside, once for each place where that
+    /// happens, in the order given.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10</b>, for the three breaks of that day's crops: <i>/mcp</i> after
-    /// its slash, <i>1.1.1-alpha.0.325</i> after its hyphen and <i>"Summarise the open
-    /// issues"</i> after <i>the</i>. A line ends inside a piece when the next line begins
-    /// after the piece's first character and before its end.
-    /// </remarks>
     /// <param name="text">The text element's text.</param>
     /// <param name="pieces">What must not be split: a command, a version, a quoted name.</param>
-    /// <returns>Every piece split, once for each place it is split, in the order given.</returns>
     public static IReadOnlyList<string> SplitInside(string text, IEnumerable<string> pieces)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -186,13 +158,9 @@ internal static partial class BannerText
     }
 
     /// <summary>
-    /// Breaks a text into lines no wider than <see cref="LinePixels"/>, where the banner
-    /// breaks: at a space, which goes, and after a slash or a hyphen that a letter
-    /// follows, which stays.
+    /// Breaks a text into lines no wider than <see cref="LinePixels"/>, where the banner breaks
+    /// them. A line is given as where it starts and ends in the text.
     /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="width">How wide a piece of it is.</param>
-    /// <returns>Each line as where it starts in the text and where it ends.</returns>
     private static List<(int Start, int End)> Wrap(string text, Func<string, int> width)
     {
         var lines = new List<(int Start, int End)>();
@@ -214,7 +182,6 @@ internal static partial class BannerText
                 line = (start, end);
             }
 
-            // A piece wider than a line is cut where it stops fitting.
             while (line is { } wide && width(text[wide.Start..wide.End]) > LinePixels)
             {
                 var fits = 1;
@@ -238,11 +205,9 @@ internal static partial class BannerText
     }
 
     /// <summary>
-    /// The pieces a line is built of: what lies between two places the banner may break,
-    /// a space dropped from the end of the piece before it, a slash or a hyphen kept.
+    /// The pieces a line is built of: what lies between two places where the banner may break. A
+    /// space is dropped, and a slash or a hyphen stays at the end of its piece.
     /// </summary>
-    /// <param name="text">The text.</param>
-    /// <returns>Each piece as where it starts and where it ends.</returns>
     private static IEnumerable<(int Start, int End)> Pieces(string text)
     {
         var start = 0;
@@ -264,21 +229,13 @@ internal static partial class BannerText
         yield return (start, text.Length);
     }
 
-    /// <summary>One measuring at a time in this process: see <see cref="Measured{T}"/>.</summary>
     private static readonly Lock Gate = new();
 
-    /// <summary>Measures with Segoe UI at 14 px selected into a memory device context, and lets both go after.</summary>
+    /// <summary>Measures with Segoe UI at 14 px selected into a memory device context.</summary>
     /// <remarks>
-    /// ⚠️ <b>One at a time, under <see cref="Gate"/>, since 2026-10-10.</b> Measured that day in
-    /// the test host: one text wrapped 3,000 times on eight threads came back the same 3,000
-    /// times alone, and 3 times of 3,000 with a line ended early while
-    /// <c>UpdateToastContentTests</c> measured beside it, so a width read on one thread is
-    /// sometimes wrong while another thread creates and selects a font of its own. With the
-    /// gate the same pair gave 3,000 of 3,000. Why GDI does this was not found.
+    /// One at a time, under <see cref="Gate"/>: a width read on one thread is sometimes wrong while
+    /// another thread creates and selects a font of its own. Why GDI does this is not known.
     /// </remarks>
-    /// <typeparam name="T">What the measuring returns.</typeparam>
-    /// <param name="measure">The measuring, handed how wide a text is.</param>
-    /// <returns>What it returned.</returns>
     private static T Measured<T>(Func<Func<string, int>, T> measure)
     {
         lock (Gate)
@@ -287,10 +244,6 @@ internal static partial class BannerText
         }
     }
 
-    /// <summary>The measuring itself, which <see cref="Measured{T}"/> runs under its gate.</summary>
-    /// <typeparam name="T">What the measuring returns.</typeparam>
-    /// <param name="measure">The measuring, handed how wide a text is.</param>
-    /// <returns>What it returned.</returns>
     private static T MeasuredAlone<T>(Func<Func<string, int>, T> measure)
     {
         var context = CreateCompatibleDC(nint.Zero);
@@ -327,10 +280,6 @@ internal static partial class BannerText
         }
     }
 
-    /// <summary>How wide a text is in the font a device context has selected.</summary>
-    /// <param name="context">The device context.</param>
-    /// <param name="text">The text.</param>
-    /// <returns>Its width in pixels.</returns>
     private static int WidthIn(nint context, string text) =>
         text.Length is 0
             ? 0

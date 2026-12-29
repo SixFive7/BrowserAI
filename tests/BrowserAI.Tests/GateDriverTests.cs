@@ -9,32 +9,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Each gate driver finishes its run while a child the run left behind still holds what
-/// the run wrote, copies every kept folder into its run's records, and runs nothing on a
-/// machine whose before snapshot flags what must be absent.
+/// The gate drivers under <c>build/</c>: each finishes while a child its run left behind still
+/// holds the run's output, copies every kept folder to its run's records, and runs nothing when its
+/// before snapshot flags something that must be absent.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>64 c (a), the maintainer's words verbatim: <i>"64 c now"</i>.</b> Until
-/// 2026-10-11 every driver read <c>dotnet test</c> through a pipe, a <c>Tee-Object</c> in
-/// PowerShell and a <c>tee</c> in Git Bash, and a pipe ends only when every process that
-/// holds its write end has closed it. Twice that day a frozen child of a test host held it
-/// after the run had printed its summary, and the driver waited with nothing in any log to
-/// say why: a suspended git a real Claude Code's git launcher left behind, pid 102292, and a
-/// suspended <c>cmd.exe</c> of a test host that had crashed, pid 23920 (internals/HAZARDS.md, the
-/// frozen-child wedge). Since then a driver hands the run a file, waits for the run's own
-/// process, and copies the file into its own output as the file grows.
+/// A driver hands the run a file and waits for the run's own process. A pipe ends only when every
+/// process that holds its write end has closed it, so with a pipe a frozen grandchild would keep
+/// the driver waiting, with nothing in any log to say why.
 /// </para>
 /// <para>
-/// <b>Each arm runs the real driver</b>, copied into a scratch tree beside stand-ins for
-/// the three scripts it calls, with a <c>dotnet</c> of its own first on its search path.
-/// The first arm's is the test probe: it writes a line, starts a process that inherits its
-/// standard output and holds it for twice <see cref="TestDefaults.ProcessHang"/>, writes
-/// that process's pid and creation time, and exits. The wait for the driver is that hang
-/// detector, so a driver that waits for the end of a pipe fails it and one that waits for
-/// the process is done in seconds. Everything an arm starts is in a job of the arm's own,
-/// whose close ends the holder when the arm ends. The second arm's keeps a folder, as a red
-/// arm does, and exits.
+/// Each test runs the real driver in a scratch tree, beside stand-ins for the three scripts it
+/// calls and with a <c>dotnet</c> of its own first on the PATH. Everything it starts is in a job of
+/// the test's own.
 /// </para>
 /// </remarks>
 internal sealed class GateDriverTests
@@ -43,11 +31,11 @@ internal sealed class GateDriverTests
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
     /// <summary>
-    /// A driver finishes, says it is done and has copied what the run wrote, while the
-    /// process the run left behind is still alive and still holds the run's output.
+    /// The stand-in <c>dotnet</c> is the test probe. It starts a process that inherits its standard
+    /// output and holds it for twice <see cref="TestDefaults.ProcessHang"/>, and exits. The wait
+    /// for the driver is one such hang detector, so a driver that waits for the end of a pipe
+    /// fails.
     /// </summary>
-    /// <param name="driver">The driver's file name under <c>build/</c>.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
@@ -132,8 +120,7 @@ internal sealed class GateDriverTests
         await Assert.That(finished).IsTrue()
             .Because($"{driver} had not finished {TestDefaults.ProcessHang.TotalMinutes:F0} minutes after it started, while process {pid} its run left behind held the run's output; a driver that waits for the end of a pipe waits for that process. It said: {said}");
 
-        // ⚠️ THE PREMISE, AFTER THE DRIVER HAS FINISHED: the process holding the run's
-        // output was still alive, or the driver finishing proves nothing about it.
+        // The holder is still alive after the driver finished, or this proves nothing.
         await Assert.That(ProcessLiveness.IsAlive(pid, created)).IsTrue()
             .Because($"the holder, pid {pid}, had already gone when {driver} finished, so nothing held the run's output");
 
@@ -145,31 +132,19 @@ internal sealed class GateDriverTests
         await Assert.That(File.Exists(log)).IsTrue().Because($"{driver} keeps each run's output in .work/suite/{runTag}.log");
         await Assert.That(await ReadSharedAsync(log)).Contains(marker);
 
-        // A run that kept nothing says so, 119: this tree has no .work\kept at all.
+        // A run that kept nothing says so: this tree has no .work\kept.
         await Assert.That(said).Contains(@"kept folders: none under .work\kept").Because(said);
     }
 
     /// <summary>
-    /// A driver copies every folder under <c>.work\kept</c> into its run's records, beside
-    /// the run's log, and names each one in its own output and in the run's log, with
-    /// whether its run kept it, and names a folder it could not copy whole as well.
+    /// A driver copies every folder under <c>.work\kept</c> to its run's records and names each
+    /// one, in its own output and in the run's log, with whether this run kept it. A folder it
+    /// could not copy whole is named too.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The maintainer's 119, 2026-10-12, in his words verbatim:</b> <i>"119 your
-    /// recommendation"</i>, which has the drivers collect what a red arm keeps
-    /// (<see cref="KeptOnRed"/>). Until then nothing did, so a kept folder reached a gate's
-    /// records only when somebody read the failure and copied the folder it named.
-    /// </para>
-    /// <para>
-    /// <b>Three folders</b>: one kept before the driver started; one the stand-in run keeps
-    /// while it runs, as a red arm does; and one kept before whose one file this arm holds
-    /// open with no sharing while the driver runs, so its copy fails. Planted red against
-    /// the four drivers before they copied anything.
-    /// </para>
+    /// Three folders: one kept before the driver started, one that the stand-in run keeps, and one
+    /// whose only file this test holds open without sharing, so that its copy fails.
     /// </remarks>
-    /// <param name="driver">The driver's file name under <c>build/</c>.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
@@ -291,21 +266,9 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
-    /// A driver whose before snapshot flags a reading that must be absent runs nothing:
-    /// no test pack and no run. It prints the reading and the command that removes it,
-    /// ends with its refusal and lets the installer lock go.
+    /// A driver that only compared the snapshots before and after would call a machine clean that
+    /// was not clean either time.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>The maintainer's 212 c, 2026-11-18, in his words verbatim:</b> <i>"212 c"</i>.
-    /// Until then a driver took its before snapshot after the test pack and compared it
-    /// with the after snapshot, and a reading flagged on both sides compared equal: that
-    /// day a gate's driver called its clearance clean while both of its snapshots flagged
-    /// <c>browserai-test</c>. The stand-in snapshot here flags that reading, with the
-    /// removal line the real snapshot prints beside it; the stand-in test pack and the
-    /// stand-in run each leave a file behind if they are reached.
-    /// </remarks>
-    /// <param name="driver">The driver's file name under <c>build/</c>.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
@@ -342,9 +305,8 @@ internal sealed class GateDriverTests
         await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", driver), Path.Combine(build, driver));
         await WriteStandInsAsync(build);
 
-        // The three stand-ins this arm needs to see reached or not: a lock that records
-        // its take and its release, a test pack that leaves a file, and a snapshot that
-        // flags one reading with its removal line, both before and after.
+        // The stand-ins: a lock that records its take and its release, a test pack that leaves a
+        // file, and a snapshot that flags one reading with its removal line.
         await File.WriteAllTextAsync(
             Path.Combine(build, "InstallerLock.ps1"),
             "param([switch] $Take, [switch] $Release, [int] $HolderPid)\n"
@@ -411,28 +373,13 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
-    /// A driver runs nothing while the user PATH holds an entry under the suite's scratch
-    /// folder, and prints the entry and the line that removes it, as the real clearance
-    /// script reads them.
+    /// Like the test above, with the real clearance script over scratch registry keys, so that the
+    /// driver's pattern is held to what the script really prints.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>230 a, 2026-12-15, the maintainer's words verbatim: <i>"230 *"</i>.</b> The arm
-    /// above holds the refusal with a stand-in snapshot. This one runs the real script,
-    /// copied beside the driver under another name, over a scratch key that holds such an
-    /// entry, so that what the driver's own pattern picks up is what the real reading
-    /// prints. <c>SuiteCoverageTests.TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt</c>
-    /// holds the reading and its removal line.
-    /// </para>
-    /// <para>
-    /// <b>The script's other readings read this machine</b>, as they do in a gate, except
-    /// the three that <c>-ClassesKey</c> and <c>-DataRoot</c> point at scratch. So the
-    /// assertions are on the PATH reading's two lines, which this arm planted, and on the
-    /// refusal, which any flagged reading gives.
-    /// </para>
+    /// The script's other readings read this machine, so only the two lines of the PATH reading and
+    /// the refusal are asserted.
     /// </remarks>
-    /// <param name="driver">The driver's file name under <c>build/</c>.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
@@ -474,8 +421,8 @@ internal sealed class GateDriverTests
         await CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ScratchProcesses.ps1"), Path.Combine(build, "Get-ScratchProcesses.ps1"));
         await WriteStandInsAsync(build);
 
-        // The lock and the test pack as the arm above has them, and a snapshot that is the
-        // real script over the scratch keys.
+        // The lock and the test pack as in the test above, and the real snapshot script over the
+        // scratch keys.
         await File.WriteAllTextAsync(
             Path.Combine(build, "InstallerLock.ps1"),
             "param([switch] $Take, [switch] $Release, [int] $HolderPid)\n"
@@ -555,8 +502,6 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>The line a driver ends with when its before snapshot is not clean.</summary>
-    /// <param name="driver">The driver's file name.</param>
-    /// <returns>The line.</returns>
     private static string Refusal(string driver) => driver switch
     {
         "Invoke-OrdinaryGate.ps1" => "ORDINARY-PS-REFUSED-ON-CLEARANCE",
@@ -565,15 +510,10 @@ internal sealed class GateDriverTests
         _ => "RELEASE-BASH-REFUSED-ON-CLEARANCE",
     };
 
-    /// <summary>The one file of a kept folder these arms write: its session's record.</summary>
-    /// <param name="kept">The folder the kept folder is in.</param>
-    /// <param name="name">The kept folder's name.</param>
-    /// <returns>The file's path.</returns>
+    /// <summary>The one file in a kept folder here: its session's record.</summary>
     private static string RecordIn(string kept, string name) => Path.Combine(kept, name, "a-session", "browserai.data");
 
     /// <summary>The line a driver ends a clean gate with.</summary>
-    /// <param name="driver">The driver's file name.</param>
-    /// <returns>The line.</returns>
     private static string Outcome(string driver) => driver switch
     {
         "Invoke-OrdinaryGate.ps1" => "ORDINARY-PS-DONE",
@@ -583,8 +523,6 @@ internal sealed class GateDriverTests
     };
 
     /// <summary>A process's pid and creation time, as the probe wrote them.</summary>
-    /// <param name="line">The probe's line.</param>
-    /// <returns>The two numbers.</returns>
     private static (int Pid, long Created) Identity(string line)
     {
         var parts = line.Trim().Split(' ');
@@ -593,9 +531,6 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>Copies one file, asynchronously at both ends.</summary>
-    /// <param name="source">The file to copy.</param>
-    /// <param name="destination">Where the copy goes; it must not exist yet.</param>
-    /// <returns>The copy.</returns>
     private static async Task CopyAsync(string source, string destination)
     {
         await using var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
@@ -604,9 +539,7 @@ internal sealed class GateDriverTests
         await from.CopyToAsync(to);
     }
 
-    /// <summary>A file another process may still hold, read without taking it.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>Reads a file that another process may still hold.</summary>
     private static async Task<string> ReadSharedAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
@@ -616,18 +549,10 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
-    /// The three scripts a driver calls, as stand-ins that take nothing and change nothing
-    /// outside the scratch tree.
+    /// Stand-ins for the three scripts a driver calls, which answer as they do in a clean gate. The
+    /// real lock is held by the suite itself while it runs, the real test pack needs a publish, and
+    /// the real snapshot reads the machine.
     /// </summary>
-    /// <remarks>
-    /// <b>The installer lock is the suite's own while this host runs</b>, so a real take would
-    /// wait for this very process; the test pack needs a publish this arm has no reason to
-    /// make; and the clearance snapshot reads the machine. The stand-ins answer the way the
-    /// real ones answer a clean gate: a token, a pack that worked, and two snapshots that are
-    /// the same.
-    /// </remarks>
-    /// <param name="build">The scratch tree's <c>build</c> directory.</param>
-    /// <returns>The writes.</returns>
     private static async Task WriteStandInsAsync(string build)
     {
         await File.WriteAllTextAsync(

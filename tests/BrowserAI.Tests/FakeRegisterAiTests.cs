@@ -10,28 +10,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The stand-ins the registration arms are driven through answer with documents the payload's
-/// RegisterAI could have written: each is held to the JSON Schema <c>RegisterAI.exe describe</c>
-/// publishes of its own output.
+/// The stand-ins for RegisterAI answer with documents the real one could write: each is held to the
+/// JSON Schema that <c>RegisterAI.exe describe</c> publishes of its own output.
 /// </summary>
 /// <remarks>
-/// <b>Added 2026-12-26 with RegisterAI 1.0.0's contract.</b> Every arm about what BrowserAI makes of
-/// an answer reads one of these documents, so a stand-in that drifts from the tool would keep those
-/// arms green over a tool that answers something else. The schema is read from the payload in the
-/// run, and never copied here.
+/// Every other test about RegisterAI's answers reads such a document, so a stand-in that drifts
+/// from the tool would keep those tests green. The schema is read from the payload during the run
+/// and not copied here.
 /// </remarks>
 internal sealed class FakeRegisterAiTests
 {
     /// <summary>
-    /// Every document <see cref="FakeRegisterAi"/> writes, over every state, verb and approval it
-    /// models, and the ones the second process's stand-in writes, are valid by the published schema.
+    /// Every state, verb and approval the stand-ins model. One allowance: the schema lists the ids
+    /// of the apps this RegisterAI knows, and the invented app is not one of them.
     /// </summary>
-    /// <remarks>
-    /// One allowance, and it is stated: the schema lists the ids of the apps this RegisterAI knows,
-    /// and the invented app is not one of them. Red against a fake without <c>dryRun</c> or an
-    /// entry's <c>enabled</c>, and against one that gave a status an <c>action</c> in place of a state.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryDocumentTheStandInsWriteIsOneRegisterAiPublishes()
     {
@@ -64,7 +56,7 @@ internal sealed class FakeRegisterAiTests
                         $"{verb} over {what} with {approval ?? "no word"}");
                 }
 
-                // And with apps left out, since 2026-12-27: one, and every one.
+                // And with apps left out: one, and every one.
                 foreach (var leftOut in new List<string>[] { [TestApps.Codex.Key], Ids })
                 {
                     tool = make();
@@ -103,26 +95,20 @@ internal sealed class FakeRegisterAiTests
 
             faults.AddRange(schema.FaultsOf(document.RootElement).Select(fault => $"{what}: {fault}"));
 
-            // The exit code of the process is the one in the document, by the contract.
+            // The exit code of the process is the one in the document.
             await Assert.That(run.ExitCode).IsEqualTo(document.RootElement.GetProperty("exitCode").GetInt32()).Because(what);
         }
     }
 
     /// <summary>
-    /// What RegisterAI refuses as a usage error the stand-in refuses too, with the same exit code, no
-    /// result and a sentence of its own, and the stand-in's <c>describe</c> names the apps the way
-    /// RegisterAI's does.
+    /// An app id that RegisterAI does not know ends the whole call. A stand-in that let one through
+    /// would hide a pass that does not ask first which apps RegisterAI knows.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-27, for the maintainer's 16 b</b>: an id RegisterAI does not know, passed to
-    /// the option that leaves an app out, ends the whole call, so BrowserAI asks which it knows
-    /// first; a stand-in that let such an id through would keep a pass that never asks green. The
-    /// real one is asked in the run and changes nothing: a usage error starts no app. <i>Corrected
-    /// the same day (previously <c>WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesInTheSameWords</c>,
-    /// which compared the sentences)</i>: RegisterAI may word a refusal otherwise in any version, and
-    /// BrowserAI reads the code.
+    /// The real RegisterAI is asked too and changes nothing, because a usage error starts no app.
+    /// The sentences are not compared: RegisterAI may word a refusal differently in any version,
+    /// and BrowserAI reads the code.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatRegisterAiRefusesAsAUsageErrorTheStandInRefusesToo()
     {
@@ -176,10 +162,9 @@ internal sealed class FakeRegisterAiTests
     }
 
     /// <summary>
-    /// The control: a document that is not what the schema says is found out, for each kind of
-    /// rule the schema uses, and a schema with a rule this reader does not know is refused.
+    /// The control: a faulty document is found out for each kind of rule the schema uses, and a
+    /// schema with a rule this reader does not know is refused.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADocumentThatIsNotWhatIsPublishedIsFoundOut()
     {
@@ -221,9 +206,10 @@ internal sealed class FakeRegisterAiTests
         await Assert.That(() => PublishedSchema.Of(later.RootElement).FaultsOf(plain.RootElement)).Throws<NotSupportedException>().WithMessageContaining("minProperties", StringComparison.Ordinal);
     }
 
-    /// <summary>The apps the suite speaks of are ones the payload's RegisterAI knows, each by the name it publishes.</summary>
-    /// <remarks>An app RegisterAI learns later needs nothing here: this holds the names that are used, and lists none that are not.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// Only the names the suite uses are held, so an app that RegisterAI learns later needs nothing
+    /// here.
+    /// </summary>
     [Test]
     public async Task TheAppsTheSuiteSpeaksOfAreRegisterAisByIdAndName()
     {
@@ -236,7 +222,7 @@ internal sealed class FakeRegisterAiTests
         await Assert.That(known).DoesNotContain(TestApps.Unheard);
     }
 
-    /// <summary>Every state the fake models, each made anew for one run.</summary>
+    /// <summary>Every state the stand-in models, each made anew for one run.</summary>
     private static IEnumerable<(string What, Func<FakeRegisterAi> Make)> States(string server)
     {
         const string Theirs = @"D:\someone\else\current\BrowserAI.exe";
@@ -294,23 +280,20 @@ internal sealed class FakeRegisterAiTests
     }
 
     /// <summary>
-    /// The part of JSON Schema 2020-12 that RegisterAI's published schema uses, and nothing more:
-    /// a rule it does not know is refused, so that a later schema is never read for less than it says.
+    /// The part of JSON Schema 2020-12 that RegisterAI's schema uses. A rule it does not know is
+    /// refused, so that a later schema is never read for less than it says.
     /// </summary>
-    /// <param name="root">The schema.</param>
     private sealed class PublishedSchema(JsonElement root)
     {
         /// <summary>What a schema says about itself, which no document is held to.</summary>
         private static readonly HashSet<string> Annotations = [with(StringComparer.Ordinal), "$schema", "$defs", "title", "description"];
 
-        /// <summary>Reads the schema out of what <c>describe</c> prints.</summary>
-        /// <param name="describe">The document.</param>
-        /// <returns>The schema of RegisterAI's own output.</returns>
+        /// <summary>
+        /// Reads the schema of RegisterAI's own output from what <c>describe</c> prints.
+        /// </summary>
         public static PublishedSchema Of(JsonElement describe) => new(describe.GetProperty("output"));
 
-        /// <summary>What of a document is not as the schema says.</summary>
-        /// <param name="document">The document.</param>
-        /// <returns>One sentence per fault.</returns>
+        /// <summary>What of a document is not as the schema says, one sentence per fault.</summary>
         public List<string> FaultsOf(JsonElement document)
         {
             var faults = new List<string>();
@@ -345,7 +328,7 @@ internal sealed class FakeRegisterAiTests
                         break;
 
                     case "enum":
-                        // The invented app's id, which is what no RegisterAI has heard of.
+                        // The invented app's id, which no RegisterAI knows.
                         if (!rule.Value.EnumerateArray().Any(allowed => JsonElement.DeepEquals(value, allowed)) && !(at.EndsWith(".harness", StringComparison.Ordinal) && value.ValueEquals(TestApps.Unheard.Key)))
                         {
                             faults.Add($"{at} is {value.GetRawText()}, and not one of {rule.Value.GetRawText()}");

@@ -8,14 +8,13 @@ using BrowserAI.Protocol;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A process that, once it is told to end, is held there until the arm lets it go: every
-/// thread of it is gone and its exit code is set, and it is not gone.
+/// A process that is held at its end until the test lets it go: its threads are gone and its exit
+/// code is set, but the process still exists.
 /// </summary>
 /// <remarks>
-/// <b>Added 2026-12-26.</b> A debugger in a process of its own holds it
-/// (<c>EndingProbe</c>), and letting go is ending that debugger, so an arm says when the end
-/// is over and nothing in it depends on how long one takes. <b>What it does not show is an
-/// open file</b>: the files of a process held this way were free when it was measured.
+/// A debugger in a process of its own holds it (<c>EndingProbe</c>), and ending that debugger lets
+/// it go, so the test says when the end is over. It cannot stand in for a process with an open
+/// file: the files of a process held like this are already free.
 /// </remarks>
 internal sealed class HeldAtItsEnd : IDisposable
 {
@@ -32,13 +31,12 @@ internal sealed class HeldAtItsEnd : IDisposable
         _endingPath = endingPath;
     }
 
-    /// <summary>The process that is held.</summary>
     public int ProcessId => _process.ProcessId;
 
-    /// <summary>Starts a process in a job, and its debugger outside it.</summary>
-    /// <param name="job">The job, a session child's own.</param>
-    /// <param name="scratch">Where the reports go.</param>
-    /// <returns>The process, running, with the debugger attached.</returns>
+    /// <summary>
+    /// Starts a process in a job, and its debugger outside that job. The reports go into
+    /// <paramref name="scratch"/>.
+    /// </summary>
     public static async Task<HeldAtItsEnd> StartAsync(JobObject job, string scratch)
     {
         var ready = Path.Combine(scratch, "ready.json");
@@ -49,10 +47,10 @@ internal sealed class HeldAtItsEnd : IDisposable
         return await AttachAsync(process.Id, scratch);
     }
 
-    /// <summary>Attaches a debugger to a process the arm started itself.</summary>
-    /// <param name="processId">The process.</param>
-    /// <param name="scratch">Where the reports go.</param>
-    /// <returns>The process, running, with the debugger attached.</returns>
+    /// <summary>
+    /// Attaches a debugger to a process the test started itself. The reports go into
+    /// <paramref name="scratch"/>.
+    /// </summary>
     public static async Task<HeldAtItsEnd> AttachAsync(int processId, string scratch)
     {
         var attached = Path.Combine(scratch, "attached.json");
@@ -76,19 +74,18 @@ internal sealed class HeldAtItsEnd : IDisposable
         }
     }
 
-    /// <summary>Waits until the process has been told to end and is held there.</summary>
-    /// <returns>The wait.</returns>
+    /// <summary>Waits until the process has been told to end and is held.</summary>
     public async Task IsEndingAsync() => _ = await ProbeReport.ReadAsync(_endingPath, TestDefaults.ProcessHang);
 
-    /// <summary>Whether the process is gone: its handle is signalled, and not only its exit code set.</summary>
-    /// <returns><see langword="true"/> once it is gone.</returns>
+    /// <summary>
+    /// Whether the process is gone: its handle is signalled, and not only its exit code set.
+    /// </summary>
     public Task<bool> IsGoneAsync() => HandleWaits.WhenSignaledAsync(_process, TimeSpan.Zero);
 
     /// <summary>
-    /// Lets the process finish a second from now, for an arm whose subject has to be waiting
-    /// on it by then.
+    /// Lets the process go after a second, for a test whose subject has to be waiting for it by
+    /// then.
     /// </summary>
-    /// <returns>The second and the end of the debugger.</returns>
     public async Task LetGoInAMomentAsync()
     {
         await Task.Delay(TimeSpan.FromSeconds(1));

@@ -10,26 +10,11 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// An <c>init</c> in a folder that already holds files is held back once, and says how many
-/// there are and that <c>browserai_destroy</c> takes them too.
+/// An <c>init</c> in a folder that already holds files is held back once and says what is there,
+/// because a session is its whole folder and <c>browserai_destroy</c> deletes all of it.
 /// </summary>
-/// <remarks>
-/// <b>The maintainer's 258 a.</b> A session is its whole folder. An agent that named a
-/// person's own folder at <c>browserai_init</c> made that folder the session, and the destroy
-/// that ends the work deleted it whole, which
-/// <c>SessionDestroyTests.ASessionMadeInAFolderThatHeldOtherFilesTakesThemWithIt</c> holds.
-/// </remarks>
 internal sealed class FolderHoldBackTests
 {
-    /// <summary>
-    /// The call is held back once, leaves the folder as it was, and goes through when it is
-    /// sent again, with the files still there.
-    /// </summary>
-    /// <remarks>
-    /// Planted red by asking nothing of the folder, and by making the session's folders before
-    /// the question.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitInAFolderThatHoldsFilesIsHeldBackOnceAndChangesNothingInIt()
     {
@@ -59,15 +44,9 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// Nothing is held back for a folder that is missing or empty, or that holds only what an
-    /// <c>init</c> of BrowserAI's own leaves when it ends before the session's record.
+    /// The folders that an <c>init</c> makes before it writes the session's record do not count, so
+    /// one that ended early can be sent again.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red by counting those too.</b> The folders are made by the product's own
-    /// <see cref="SessionLayout.CreateAsync"/>, which is what runs before the record is
-    /// written; the lock's file is what the start of the record's own write leaves.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderThatIsMissingOrEmptyOrHoldsOnlyAnEndedInitsFoldersIsNotHeldBack()
     {
@@ -104,9 +83,7 @@ internal sealed class FolderHoldBackTests
         await Assert.That(TextOf(held)).Contains(" already holds 1 file and 1 folder, ");
     }
 
-    /// <summary>The memory of what was said is the connection's own: another one is held back too.</summary>
-    /// <remarks>Planted red by sharing one memory between every connection.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The memory of what was said is the connection's own.</summary>
     [Test]
     public async Task AnotherConnectionIsHeldBackForTheSameFolder()
     {
@@ -131,16 +108,9 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// A call held back for its idle time as well is answered once for both, so what the
-    /// answer says of the same call sent again is true.
+    /// Every reason that applies stands in the one answer, so what it says about sending the same
+    /// call again is true.
     /// </summary>
-    /// <remarks>
-    /// Planted red by leaving the idle time out of the first answer and of its memory. The
-    /// second half is of 2026-12-28, the contract with OutlookAI (<i>previously the idle time
-    /// that was asked for later had an answer of its own, which did not say the folder
-    /// again</i>): every reason that applies stands in the one answer.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALongerIdleTimeIsSaidInTheSameAnswerAndTheSameCallThenGoesThrough()
     {
@@ -158,7 +128,7 @@ internal sealed class FolderHoldBackTests
 
         await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(TextOf(through));
 
-        // With another idle time it is another call, which has not been said yet.
+        // With another idle time it is another call, which has not been held back yet.
         var later = await FolderWithFilesAsync(sessions, "one-after-the-other");
 
         await Assert.That(TextOf(await CallAsync(rig, InitArguments(later)))).DoesNotContain("idle time");
@@ -175,22 +145,15 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// A repeat that fails for another reason is not held back again: the hold-back is used up
-    /// when the call has gone through, and not when it was repeated.
+    /// The hold-back is used up when the call has gone through, and not when it was repeated.
     /// </summary>
-    /// <remarks>
-    /// <b>Point 7 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.
-    /// <i>Previously a repeat forgot the folder before it was made</i>, so its caller was told of
-    /// the folder a second time.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARepeatThatFailsForAnotherReasonIsNotHeldBackAgain()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // A file where the session needs a folder, so the init is refused by Windows.
+        // A file where the session needs a folder, so Windows refuses the init.
         var directory = Path.Combine(sessions.Root, "in-the-way");
         var inTheWay = Path.Combine(directory, SessionLayout.ProfileFolderName);
 
@@ -213,11 +176,9 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// What the folder holds is a part of the call that was held back: with one file more its
-    /// caller has not been told what a destroy would take.
+    /// What the folder holds is part of the call: with one more file, the caller has not been told
+    /// what a destroy would take.
     /// </summary>
-    /// <remarks><b>Point 8 of the contract with OutlookAI</b>, the maintainer's 267 of 2026-12-28.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARepeatInAFolderThatHoldsMoreByThenIsHeldBackForWhatItHoldsNow()
     {
@@ -240,16 +201,9 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// A folder that is there and whose contents this account may not see is refused, with what
-    /// Windows said, every time and with nothing made; and once it can be seen it is held back
-    /// for what it holds.
+    /// A folder that cannot be listed must not pass for an empty one. Once it can be listed, it is
+    /// held back for what it holds.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 260.13, 2026-12-28</b>, in his words verbatim: <i>"should we not tell
-    /// the agent that we cannot read it by returning an error?"</i> <i>Previously such a folder
-    /// was read as an empty one and the session was made in it.</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitInAFolderThatCannotBeListedIsRefusedEveryTime()
     {
@@ -287,9 +241,8 @@ internal sealed class FolderHoldBackTests
 
     /// <summary>
     /// A folder inside it that cannot be listed counts as one folder, also under a name that is
-    /// BrowserAI's own, so the init is held back and says what it knows.
+    /// BrowserAI's own.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderInItThatCannotBeListedCountsAsOne()
     {
@@ -312,12 +265,7 @@ internal sealed class FolderHoldBackTests
         }
     }
 
-    /// <summary>
-    /// The count is every file and folder under the folder, hidden ones too, a link as one and
-    /// not followed, and it stops at a thousand.
-    /// </summary>
-    /// <remarks>Planted red by following links, and by counting on past the thousand.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Hidden files count too, and a link counts as one and is not followed.</summary>
     [Test]
     public async Task TheCountTakesEveryFileAndFolderAndStopsAtAThousand()
     {
@@ -356,11 +304,6 @@ internal sealed class FolderHoldBackTests
         await Assert.That(over.Describe()).IsEqualTo("more than 1,000 files and folders");
     }
 
-    /// <summary>The count reads as a sentence at one and at none of either.</summary>
-    /// <param name="files">How many files.</param>
-    /// <param name="folders">How many folders.</param>
-    /// <param name="said">What is said.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(1, 0, "1 file")]
     [Arguments(0, 1, "1 folder")]
@@ -371,9 +314,6 @@ internal sealed class FolderHoldBackTests
         await Assert.That(new FolderContents(files, folders, More: false).Describe()).IsEqualTo(said);
 
     /// <summary>A folder with two files and one folder in it, one file in that folder.</summary>
-    /// <param name="sessions">The rig whose scratch it is made in.</param>
-    /// <param name="name">The folder's name.</param>
-    /// <returns>Its path.</returns>
     private static async Task<string> FolderWithFilesAsync(RigSessionEnvironment sessions, string name)
     {
         var directory = Path.Combine(sessions.Root, name);
@@ -394,8 +334,9 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
-    /// The folder and all that is in it, each with its last write, so a file that came and went
-    /// shows too. The time is asked of each path by itself: a listing gave a folder's own late.
+    /// The folder and all that is in it, each with its last write time, so that a file that came
+    /// and went shows too. The time is asked of each path by itself, because a listing can give an
+    /// old one for a folder.
     /// </summary>
     private static string EntriesOf(string directory) =>
         string.Join('\n', Directory

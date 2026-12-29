@@ -9,31 +9,22 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A call of a browser tool that is asked for again as long as upstream answers it with its own
-/// action timeout, and what every one of those answers said.
+/// A browser tool's answer, asked for again as long as upstream answers with its own action
+/// timeout, and what every answer said.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 171 of 2026-10-14</b>: a screenshot waits the 5,000 ms upstream gives an
-/// action, which BrowserAI does not set, and a full run's load can spend them. The answer is then
-/// upstream's <c>TimeoutError</c>, which is true, and the session's next screenshot is whole
-/// (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
-/// </para>
-/// <para>
-/// <b>Here since 2026-12-26 (previously in <see cref="FirefoxSessionTests"/>, for its front-door arm
-/// alone)</b>, when <c>FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands</c>, whose
-/// screenshot is a Chromium's, met the same answer in a full run. Every arm that needs a real browser's
-/// screenshot asks through here. Any other error is the answer the arm judges, on its first ask.
-/// </para>
+/// Upstream gives a screenshot 5 seconds, which BrowserAI does not set and a busy machine can use
+/// up. The answer is then upstream's <c>TimeoutError</c>, and the next screenshot is whole. Any
+/// other error counts on the first ask. How to check it again is in
+/// <c>internals/kb/playwright/tools-and-artifacts.md</c>.
 /// </remarks>
-/// <param name="Envelope">The last answer, which is the one the arm judges.</param>
+/// <param name="Envelope">The last answer, which is the one that counts.</param>
 /// <param name="Said">What every answer said, in order, for a failure message.</param>
 internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
 {
-    /// <summary>Asks, and asks again while the answer is upstream's action timeout and the hang detector has not run out.</summary>
-    /// <param name="tool">The tool's name, for the arm's output.</param>
-    /// <param name="ask">Makes the call once and answers its envelope.</param>
-    /// <returns>The last answer, with what each said.</returns>
+    /// <summary>
+    /// Asks until the answer is not upstream's action timeout, or until the hang detector runs out.
+    /// </summary>
     public static async Task<AskedAgain> WhileUpstreamsTimeRunsOutAsync(string tool, Func<Task<JsonObject>> ask)
     {
         ArgumentNullException.ThrowIfNull(ask);
@@ -50,8 +41,8 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
 
             answers.Add(SaidIn(envelope, took));
 
-            // On every run and not only on a red: upstream gives the call its action timeout, and a
-            // gate's report then says how close this one came to it under the gate's own load.
+            // Written on every run and not only on a failure, so that a report shows how close this
+            // call came to the limit.
             await (TestContext.Current?.OutputWriter.WriteLineAsync($"{tool} answered in {took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms{(timedOut ? ", with upstream's action timeout, so it is asked for again" : string.Empty)}") ?? Task.CompletedTask);
 
             if (!timedOut || asking.Elapsed > TestDefaults.ProcessHang)
@@ -64,12 +55,9 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
     }
 
     /// <summary>
-    /// What a <c>tools/call</c> envelope said, for a failure message: its text, or the
-    /// whole envelope when it carries no result, and how long the call took.
+    /// What an answer said, for a failure message: its text, or the whole envelope when it has no
+    /// result, and how long it took.
     /// </summary>
-    /// <param name="envelope">The response envelope.</param>
-    /// <param name="took">How long the call took to be answered.</param>
-    /// <returns>The sentence.</returns>
     public static string SaidIn(JsonObject envelope, TimeSpan took)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -78,19 +66,12 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
             + (envelope["result"] is JsonObject result ? TextOf(result) : envelope.ToJsonString());
     }
 
-    /// <summary>
-    /// Whether a <c>tools/call</c> envelope is upstream's own action timeout: an error
-    /// whose text names Playwright's <c>TimeoutError</c> of an action that ran past its
-    /// time.
-    /// </summary>
+    /// <summary>Whether an answer is upstream's own action timeout.</summary>
     /// <remarks>
-    /// <b>Held to upstream's real text on every run</b> by
+    /// Held to upstream's real text by
     /// <c>FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole</c>,
-    /// which provokes the timeout with the browser suspended, so a text upstream changes
-    /// is a red there and never a screenshot an arm stops asking for again.
+    /// so a text that upstream changes fails there.
     /// </remarks>
-    /// <param name="envelope">The response envelope.</param>
-    /// <returns>Whether it is that timeout.</returns>
     public static bool IsUpstreamsActionTimeout(JsonObject envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -103,7 +84,9 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
     private static string TextOf(JsonObject result) =>
         string.Join('\n', (result["content"]?.AsArray() ?? []).Where(static block => (string?)block!["type"] is "text").Select(static block => (string?)block!["text"] ?? string.Empty));
 
-    /// <summary>Upstream's own words for an action that ran past its time, as 0.0.83 answers a screenshot with them.</summary>
+    /// <summary>
+    /// Upstream's words for an action that ran past its time, as @playwright/mcp 0.0.83 says them.
+    /// </summary>
     [GeneratedRegex(@"TimeoutError: browserBackend\.callTool: Timeout \d+ms exceeded\.")]
     private static partial Regex UpstreamsActionTimeout();
 }

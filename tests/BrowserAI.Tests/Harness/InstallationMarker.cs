@@ -7,39 +7,22 @@ using BrowserAI.Runtime;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Writes Playwright's <c>INSTALLATION_COMPLETE</c> sentinel the way this suite
-/// needs it written: by more than one writer at once, without either being
-/// refused.
+/// Writes Playwright's <c>INSTALLATION_COMPLETE</c> marker, also when several writers do so at the
+/// same time.
 /// </summary>
 /// <remarks>
-/// <para>
-/// ⚠️ <b>Found by running the suite ten times, 2026-08-16, at build-order
-/// step 16.</b> <c>ReinstallBrowserTests</c> writes the marker to set up a
-/// complete tree, and the rig's own default session <i>legitimately</i> starts
-/// an install against the same empty root at the same moment -- so the fake
-/// installer writes the same file. <c>File.WriteAllText</c> opens
-/// <c>FileShare.Read</c>, so the second writer is refused with <i>"the process
-/// cannot access the file ... because it is being used by another process"</i>.
-/// It reproduced <b>once in ten runs of that class alone</b>, which is a red
-/// build wearing a disguise and had nothing to do with the change that found it.
-/// </para>
-/// <para>
-/// The content is the empty string from every writer, so there is nothing to
-/// serialise and nothing that can be torn: sharing the write is the whole fix,
-/// and the retry covers the instant in which a <i>previous</i> writer holds it
-/// without sharing.
-/// </para>
+/// A test that sets up a complete tree and the fake installer can write the same marker at the same
+/// moment, and <c>File.WriteAllText</c> would refuse the second writer. The file is empty, so the
+/// writers can share it. The loop waits out a holder that does not share.
 /// </remarks>
 internal static class InstallationMarker
 {
     private static readonly TimeSpan Budget = TestDefaults.ProcessHang;
 
     /// <summary>
-    /// Marks the two helpers every install brings beside the browser, <c>ffmpeg</c> and
+    /// Marks the two helpers that every install brings beside the browser, <c>ffmpeg</c> and
     /// <c>winldd</c>.
     /// </summary>
-    /// <param name="browsersRoot">The browsers root, absolute.</param>
-    /// <returns>The writes.</returns>
     public static async Task WriteHelpersAsync(string browsersRoot)
     {
         foreach (var directory in BrowserAiPaths.SharedComponentDirectoriesIn(browsersRoot))
@@ -48,8 +31,9 @@ internal static class InstallationMarker
         }
     }
 
-    /// <summary>Writes the marker into a browser revision directory.</summary>
-    /// <param name="directory">The revision directory. Created if absent.</param>
+    /// <summary>
+    /// Writes the marker into a browser's revision folder, which is created when it is not there.
+    /// </summary>
     public static async Task WriteAsync(string directory)
     {
         _ = Directory.CreateDirectory(directory);
@@ -61,9 +45,7 @@ internal static class InstallationMarker
         {
             try
             {
-                // FileShare.ReadWrite | Delete: another writer of the same empty
-                // file must not be refused, and neither must a tree delete that
-                // is about to remove the whole directory.
+                // Shared for deleting too, so that a tree delete at the same moment is not refused.
                 await using var stream = new FileStream(
                     path,
                     FileMode.Create,

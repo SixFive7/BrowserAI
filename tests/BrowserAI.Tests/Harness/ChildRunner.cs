@@ -8,55 +8,52 @@ using BrowserAI.Interop;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Runs a child to its end through the product's launcher, and hands back how it ended
-/// and what it wrote.
+/// Runs a child to its end through the product's launcher, and returns how it ended and what it
+/// wrote.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-11 with the maintainer's decision 54</b>, in his words verbatim:
-/// <i>"Never block a worker anywhere."</i> A <c>System.Diagnostics.Process</c>'s redirected
-/// streams are synchronous <c>FileStream</c>s (kb, windows/processes.md, measured that day),
-/// so every read of one is a pool thread parked for as long as the child is quiet, and a
-/// suite that ran its tools through them held a worker per stream per child. The product's
-/// launcher, <c>Interop/JobLauncher</c>, hands its child the client ends of named pipes whose
-/// server ends are overlapped, so these reads park no thread.
+/// The launcher and not <c>Process.Start</c>: the redirected streams of a
+/// <c>System.Diagnostics.Process</c> are synchronous, so every read parks a pool thread for as long
+/// as the child is quiet. <c>JobLauncher</c> reads through overlapped pipes, which park none.
 /// </para>
 /// <para>
-/// <b>Outside any job, as <c>Process.Start</c> started it</b>: a child a test runs to its
-/// end is awaited and not contained, and some leave a process behind on purpose, an
-/// installer the app it installed. The spawn record names it, as it named the ones before.
+/// The child runs outside any job, because it is awaited and not contained, and some leave a
+/// process behind on purpose, as an installer leaves the app it installed.
 /// </para>
 /// <para>
-/// <b>Its standard input is closed at once</b> unless the caller hands it text: the launcher
-/// gives every child a pipe where <c>Process.Start</c> with no redirection gave it the test
-/// host's own input, and a child that read an open pipe would wait for the test.
-/// </para>
-/// <para>
-/// <b>Its output is read in the console's own encoding</b> unless the caller names one,
-/// which is what <c>Process</c> reads it in when <c>StandardOutputEncoding</c> is unset.
+/// Its standard input is closed at once, or after the text the caller gives. The launcher gives
+/// every child a pipe, and a child that reads an open one waits for ever.
 /// </para>
 /// </remarks>
 internal static class ChildRunner
 {
-    /// <summary>How a child ended and what it wrote.</summary>
-    /// <param name="ExitCode">Its exit code, or <see langword="null"/> when it did not end within the patience.</param>
-    /// <param name="StandardOutput">Everything it wrote to standard output.</param>
-    /// <param name="StandardError">Everything it wrote to standard error.</param>
     internal sealed record Result(int? ExitCode, string StandardOutput, string StandardError)
     {
-        /// <summary>Whether it ended within the patience.</summary>
         public bool Exited => ExitCode is not null;
     }
 
     /// <summary>Runs a child to its end.</summary>
-    /// <param name="command">The executable: a full path, or a name looked up on <c>PATH</c> with <c>.exe</c>.</param>
+    /// <param name="command">
+    /// The executable: a full path, or a name that is looked up on <c>PATH</c>, with or without
+    /// <c>.exe</c>.
+    /// </param>
     /// <param name="arguments">Its arguments, each passed whole.</param>
-    /// <param name="workingDirectory">Its working directory, never inherited.</param>
-    /// <param name="patience">A hang detector: past it the child is terminated and its result carries no exit code.</param>
-    /// <param name="changes">Variables to set over this process's own, a <see langword="null"/> value removing one; or <see langword="null"/>.</param>
-    /// <param name="standardInput">What to write to its standard input before closing it, or <see langword="null"/> for nothing.</param>
-    /// <param name="encoding">What its output is read in, or <see langword="null"/> for the console's.</param>
-    /// <returns>How it ended and what it wrote.</returns>
+    /// <param name="workingDirectory">Its working directory. It is never inherited.</param>
+    /// <param name="patience">
+    /// A hang detector. After it the child is ended, and the result has no exit code.
+    /// </param>
+    /// <param name="changes">
+    /// Variables to set on top of this process's own. A <see langword="null"/> value removes one.
+    /// </param>
+    /// <param name="standardInput">
+    /// What to write to its standard input before closing it, or <see langword="null"/> for
+    /// nothing.
+    /// </param>
+    /// <param name="encoding">
+    /// What its output is read in, or <see langword="null"/> for the console's encoding, which is
+    /// also what <c>Process</c> uses.
+    /// </param>
     public static async Task<Result> RunAsync(
         string command,
         IEnumerable<string> arguments,
@@ -70,8 +67,8 @@ internal static class ChildRunner
 
         using var process = await JobLauncher.StartOutsideAnyJob(Resolve(command), [.. arguments], workingDirectory, EnvironmentWith(changes));
 
-        // Started outside a job object, so the spawn record is what names it if this
-        // run is killed while it is running.
+        // Outside a job object nothing ends it when this run is killed. The record names it for the
+        // next run.
         await SpawnRecord.AddAsync(process.Id);
 
         var reading = encoding ?? Console.OutputEncoding;
@@ -90,7 +87,7 @@ internal static class ChildRunner
         }
         catch (IOException)
         {
-            // A child that ended without reading its input: its exit below says how.
+            // The child ended without reading its input. Its exit code below says how.
         }
         finally
         {
@@ -105,19 +102,17 @@ internal static class ChildRunner
             _ = await process.WaitForExitAsync(patience);
         }
 
-        // The readers end when the last writer of each pipe has gone, which a process
-        // the child left behind can postpone; what was read by the patience is what is
-        // handed back.
+        // A reader ends when the last writer of its pipe is gone, which a process the child left
+        // behind can put off. After the patience, what was read so far is returned.
         var standardOutput = await Bounded(output, said, patience);
         var standardError = await Bounded(error, complained, patience);
 
         return new Result(exited ? process.TryReadExitCode() : null, standardOutput, standardError);
     }
 
-    /// <summary>A command as the launcher needs it: a full path.</summary>
-    /// <param name="command">A full path, or a name on <c>PATH</c>.</param>
-    /// <returns>The full path.</returns>
-    /// <exception cref="FileNotFoundException">No directory on <c>PATH</c> holds it.</exception>
+    /// <summary>
+    /// The full path the launcher needs, from a full path or a name on <c>PATH</c>.
+    /// </summary>
     public static string Resolve(string command)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
@@ -142,9 +137,10 @@ internal static class ChildRunner
         throw new FileNotFoundException($"'{command}' is on no directory of PATH.", name);
     }
 
-    /// <summary>This process's environment with some variables changed.</summary>
-    /// <param name="changes">The changes, a <see langword="null"/> value removing one; or <see langword="null"/>.</param>
-    /// <returns>The block.</returns>
+    /// <summary>
+    /// This process's environment with some variables changed. A <see langword="null"/> value
+    /// removes one.
+    /// </summary>
     public static Dictionary<string, string> EnvironmentWith(IReadOnlyDictionary<string, string?>? changes)
     {
         var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -172,11 +168,6 @@ internal static class ChildRunner
         return environment;
     }
 
-    /// <summary>Reads a stream to its end as text.</summary>
-    /// <param name="stream">One of the child's streams.</param>
-    /// <param name="encoding">What it is read in.</param>
-    /// <param name="into">Where the text goes, as it arrives.</param>
-    /// <returns>The read.</returns>
     private static async Task ReadAllAsync(Stream stream, Encoding encoding, StringBuilder into)
     {
         try
@@ -195,15 +186,10 @@ internal static class ChildRunner
         }
         catch (IOException)
         {
-            // A pipe broken under the read is an end like any other.
+            // A pipe that breaks during the read is an end like any other.
         }
     }
 
-    /// <summary>A read's text once it ends, or what it holds when the patience runs out.</summary>
-    /// <param name="reading">The read.</param>
-    /// <param name="text">What it has read.</param>
-    /// <param name="patience">The hang detector.</param>
-    /// <returns>The text.</returns>
     private static async Task<string> Bounded(Task reading, StringBuilder text, TimeSpan patience)
     {
         var ended = true;

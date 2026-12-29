@@ -7,56 +7,38 @@ using System.Globalization;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Keeps a red arm's scratch folder where no reclaim reaches it, and puts where it went
-/// into the failure.
+/// Keeps the scratch folder of a failed test, and says in the failure where it is.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The maintainer's 94 a, 2026-10-12, in his words verbatim:</b> <i>"94 your
-/// recommendation"</i>, which keeps the real Chromium arm of <c>ScreenshotLimitTests</c>'s
-/// session folder in the run's evidence when the arm fails. The folder holds the session's
-/// record, and the record holds how the browser ended: the close's reason and the browser's
-/// exit code. Until then it went with the scratch, which the next run's reclaim deletes
-/// whole and every gate driver clears before its run, so seven reds in 77 full runs left
-/// nothing that said how the browser had ended.
+/// The folder holds each session's record, with how its browser ended, and the next run would
+/// delete it with the rest of the scratch. It is moved and not copied: a move within a volume is a
+/// rename, whatever the size of the browser profile in it. The move is tried again until the last
+/// handle in the folder is closed, because a process that has just ended can still have some open.
+/// If it never succeeds, the message says so beside the test's own failure.
 /// </para>
 /// <para>
-/// <b>Moved, not copied</b>, into <see cref="Root"/>, under a folder named for the moment,
-/// the test host, the arm and eight characters of a GUID, so two kept folders never share
-/// a name. A move inside one volume is a rename, so the folder is kept
-/// whole however large the browser's profile in it is. It is tried until the folder's
-/// last handle has gone, because a process its job has just ended is signalled before the
-/// kernel has closed its handles, and bounded by <see cref="TestDefaults.ProcessHang"/>,
-/// a hang detector; a move that never succeeds is said in the failure, beside the arm's
-/// own message, and replaces nothing.
-/// </para>
-/// <para>
-/// <b>Nothing deletes a kept folder.</b> ⚠️ <b>Every gate driver copies it into its run's
-/// records</b> since 2026-10-12, the maintainer's 119, in his words verbatim: <i>"119 your
-/// recommendation"</i>: after each run, into <c>.work\suite\&lt;tag&gt;-kept</c> beside the
-/// run's log, named in the driver's output and in the run's log (previously the gate
-/// drivers did not copy it, so whoever collected a red run's evidence copied the folder the
-/// failure named).
+/// Nothing deletes a kept folder. A gate driver copies it into the records of its run.
 /// </para>
 /// </remarks>
 internal static class KeptOnRed
 {
     /// <summary>
-    /// <c>&lt;repo&gt;\.work\kept</c>: outside <c>.work\test-scratch</c>, so neither the
-    /// reclaim at the head of a run nor a gate driver's clearing of the scratch reaches it.
+    /// Where kept folders go. It is outside <c>.work\test-scratch</c>, which every run clears.
     /// </summary>
     public static string Root => Path.Combine(RepositoryLayout.Root.FullName, ".work", "kept");
 
     /// <summary>
-    /// Moves <paramref name="folder"/> under <paramref name="keptRoot"/> and answers the
-    /// failure to throw in place of <paramref name="failure"/>: its message first, then
-    /// where the folder is now.
+    /// Moves a failed test's folder under <paramref name="keptRoot"/>, and returns the exception to
+    /// throw in place of <paramref name="failure"/>: the same message, and then where the folder
+    /// is.
     /// </summary>
-    /// <param name="folder">The arm's scratch folder.</param>
-    /// <param name="failure">What the arm failed with, which stays the failure's inner exception.</param>
-    /// <param name="arm">A short name for the arm, which the kept folder's name carries.</param>
-    /// <param name="keptRoot">Where kept folders go; <see cref="Root"/> unless an arm about this class says otherwise.</param>
-    /// <returns>The failure to throw.</returns>
+    /// <param name="folder">The test's scratch folder.</param>
+    /// <param name="failure">What the test failed with. It becomes the inner exception.</param>
+    /// <param name="arm">A short name for the test, which goes into the kept folder's name.</param>
+    /// <param name="keptRoot">
+    /// Where kept folders go, or <see langword="null"/> for <see cref="Root"/>.
+    /// </param>
     public static async Task<Exception> KeepAsync(string folder, Exception failure, string arm, string? keptRoot = null)
     {
         ArgumentNullException.ThrowIfNull(failure);
@@ -67,20 +49,15 @@ internal static class KeptOnRed
     }
 
     /// <summary>
-    /// Moves <paramref name="folder"/> under <paramref name="keptRoot"/> for an arm that
-    /// has not failed, and answers the sentence that says where it went, or why it could
-    /// not be kept.
+    /// Moves a test's folder under <paramref name="keptRoot"/>, and returns a sentence that says
+    /// where it is, or why it could not be kept. A test that passes and wants to keep its folder
+    /// calls this one.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-14 for the stop of <c>BackgroundProcessTests</c></b>, the
-    /// maintainer's 171, which keeps its rig when the stop outlasts the uninstall hook's
-    /// 45 s and still passes, so that the next slow close names what it waited on. The
-    /// overload above, for a red arm, puts the same sentence after the arm's failure.
-    /// </remarks>
-    /// <param name="folder">The arm's scratch folder.</param>
-    /// <param name="arm">A short name for the arm, which the kept folder's name carries.</param>
-    /// <param name="keptRoot">Where kept folders go; <see cref="Root"/> unless an arm about this class says otherwise.</param>
-    /// <returns>The sentence, for the arm's output or its failure.</returns>
+    /// <param name="folder">The test's scratch folder.</param>
+    /// <param name="arm">A short name for the test, which goes into the kept folder's name.</param>
+    /// <param name="keptRoot">
+    /// Where kept folders go, or <see langword="null"/> for <see cref="Root"/>.
+    /// </param>
     public static async Task<string> KeepAsync(string folder, string arm, string? keptRoot = null)
     {
         ArgumentNullException.ThrowIfNull(folder);
@@ -103,13 +80,9 @@ internal static class KeptOnRed
     }
 
     /// <summary>
-    /// Renames <paramref name="from"/> to <paramref name="to"/> once the processes that held
-    /// files in it have let go.
+    /// Renames a folder once nothing holds a file in it any more. The parent of the new name has to
+    /// exist.
     /// </summary>
-    /// <param name="from">The folder.</param>
-    /// <param name="to">Its new name, whose parent exists.</param>
-    /// <returns>The move.</returns>
-    /// <exception cref="TimeoutException">Something still held the folder when the hang detector ran out.</exception>
     private static async Task MoveOnceReleasedAsync(string from, string to)
     {
         var waited = Stopwatch.StartNew();

@@ -6,33 +6,23 @@ using System.Text;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Newline-delimited UTF-8 framing over a pair of streams, retaining every
-/// frame's raw bytes.
+/// Newline-delimited UTF-8 frames over a pair of streams, with the bytes of every frame kept.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Both in-process doubles are built on this and neither uses a product
-/// type.</b> <see cref="FakePlaywrightChild"/> stands in for the child and
-/// <see cref="RawPipeClient"/> stands in for the caller; if either framed its
-/// bytes with <c>BrowserAI.Protocol</c> code, a symmetric framing mistake --
-/// made on the way out and again on the way in -- would pass green.
+/// The in-process doubles use this and no product type. A framing mistake that the product makes
+/// both when it writes and when it reads would otherwise pass.
 /// </para>
 /// <para>
-/// <b>The read is buffered, and that is not a micro-optimisation.</b> Reading a
-/// byte at a time through <c>PipeReader.AsStream()</c> is quadratic; measured
-/// during the 2026-08-15 spike, a one-megabyte payload turned into what looked
-/// like a hang. The oversized-payload capability this harness exists to offer
-/// is precisely the case that would trip it.
+/// The read is buffered, because reading single bytes through <c>PipeReader.AsStream()</c> is
+/// quadratic, and a frame of a megabyte then looks like a hang.
 /// </para>
 /// </remarks>
 /// <param name="input">Where frames are read from.</param>
 /// <param name="output">Where frames are written to.</param>
 internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
 {
-    /// <summary>
-    /// UTF-8 with no byte-order mark. A harness that emits one fails the
-    /// product for the harness's own defect.
-    /// </summary>
+    /// <summary>Without a byte-order mark, which the product would rightly refuse.</summary>
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -41,23 +31,17 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
     private int _start;
     private int _end;
 
-    /// <summary>Every frame written, in order, exactly as it went on the wire.</summary>
+    /// <summary>Every frame written, in order, byte for byte.</summary>
     public List<byte[]> Sent { get; } = [];
 
-    /// <summary>Every frame read, in order, with the terminator removed.</summary>
+    /// <summary>Every frame read, in order, without its newline.</summary>
     public List<byte[]> Received { get; } = [];
 
-    /// <summary>Writes one frame and flushes it.</summary>
-    /// <param name="json">The frame body. Must contain no newline.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>A task that completes once the bytes are on the wire.</returns>
+    /// <summary>Writes one frame, which must hold no newline, and flushes it.</summary>
     public async Task WriteFrameAsync(string json, CancellationToken cancellationToken) =>
         await WriteFrameAsync(Utf8NoBom.GetBytes(json), cancellationToken);
 
-    /// <summary>Writes one already-encoded frame and flushes it.</summary>
-    /// <param name="payload">The frame body. Must contain no newline.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>A task that completes once the bytes are on the wire.</returns>
+    /// <summary>Writes one encoded frame, which must hold no newline, and flushes it.</summary>
     public async Task WriteFrameAsync(byte[] payload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -81,9 +65,9 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
         }
     }
 
-    /// <summary>Reads one frame, or <see langword="null"/> at end of stream.</summary>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The frame body without its terminator, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// Reads one frame without its newline, or <see langword="null"/> at the end of the stream.
+    /// </summary>
     public async Task<byte[]?> ReadFrameAsync(CancellationToken cancellationToken)
     {
         while (true)
@@ -94,9 +78,7 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
             {
                 var length = newline - _start;
 
-                // Tolerant on the way in, like the product's own read loop: a
-                // peer that frames with CRLF is answerable, not
-                // mysterious.
+                // CRLF is accepted too, as the product's own read loop does.
                 if (length > 0 && _buffer[_start + length - 1] is (byte)'\r')
                 {
                     length--;
@@ -119,9 +101,8 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
                     return null;
                 }
 
-                // A last frame with no terminator, for the same reason the
-                // product's read loop keeps one: a peer that closes mid-write
-                // would otherwise have its final message vanish.
+                // A last frame without a newline is kept, as the product's read loop does: a peer
+                // that closes in the middle of a write would otherwise lose it.
                 var tail = _buffer[_start.._end];
                 _start = _end;
                 Record(tail);
@@ -133,12 +114,9 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
     }
 
     /// <summary>
-    /// Closes the write end so the peer observes EOF.
+    /// Closes the write end, so that the peer sees the end of the stream. Without this it cannot
+    /// tell a dead peer from a slow one.
     /// </summary>
-    /// <remarks>
-    /// Without this a dead peer is indistinguishable from a slow one, which is
-    /// the shape every hang in this layer has taken.
-    /// </remarks>
     public void CloseOutput()
     {
         try
@@ -152,9 +130,9 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
         }
     }
 
-    /// <summary>Decodes a frame for a message, never for an assertion on bytes.</summary>
-    /// <param name="frame">The frame to decode.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>
+    /// A frame's text, for a message. Use the bytes themselves for an assertion about bytes.
+    /// </summary>
     public static string TextOf(byte[] frame) => Utf8NoBom.GetString(frame);
 
     /// <inheritdoc />

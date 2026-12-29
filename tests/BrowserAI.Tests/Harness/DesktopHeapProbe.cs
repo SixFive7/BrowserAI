@@ -7,86 +7,39 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// One <c>CreateWindowExW</c>, taken on this desktop at the instant a launched
-/// browser was found dead, so that a death nothing else can explain can say
-/// whether the desktop heap was spent.
+/// One <c>CreateWindowExW</c> on this desktop at the moment a browser was found dead, so that a
+/// death nothing else explains can say whether the desktop heap was full.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>For failure messages, and only for them</b> -- the same bar
-/// <see cref="MachineLoad"/> is held to, for the same reason. What this returns
-/// is a property of whatever else is on the machine's desktop, so an assertion
-/// on the verdict would be a test that passes or fails depending on the
-/// developer's other windows. What may be asserted is that the reading was
-/// <i>taken</i>, which is what
-/// <c>StraySweepTests.ABrowserGoneBeforeItsWindowAppearedIsAskedWhetherTheDesktopHeapWasSpent</c>
-/// holds.
+/// On a full desktop heap Chromium dies before it has a window and logs nothing, because a refused
+/// <c>CreateWindowExW</c> ends in a check in <c>ui/gfx/win/window_impl.cc</c>. Windows reports the
+/// size of a desktop heap (<c>UOI_HEAPSIZE</c>) and not its use, so trying an allocation is the
+/// only reading there is. It has to be taken at that moment, because the windows that filled the
+/// heap come and go.
 /// </para>
 /// <para>
-/// <b>Why this exists at all.</b> A desktop heap spent to the byte kills a
-/// Chromium before it creates a single window: <c>CreateWindowExW</c> is
-/// refused, and <c>WindowImpl::Init</c> in <c>ui/gfx/win/window_impl.cc</c> ends
-/// that path in a <c>NOTREACHED()</c> and a check, not an error return --
-/// and a check does not log. What comes out is a browser that died with nothing
-/// on either stream, a five-line log and a clean bill of health from every
-/// system-wide counter, because the resource that ran out is the one nothing can
-/// be asked about: <c>UOI_HEAPSIZE</c> reports a desktop heap's <b>size</b> and
-/// no documented API reports its <b>usage</b>. Reproduced deliberately over
-/// eighty launches on 2026-08-27; the whole of it is in
-/// [question 8](../../../internals/QUESTIONS.md) and in
-/// [kb: desktop heap](../../../internals/kb/windows/processes.md).
+/// This is for failure messages only. A test may assert that the reading was taken and never what
+/// it says, which depends on what else is on the desktop.
 /// </para>
 /// <para>
-/// <b>Trying the allocation is the only reading there is</b>, and this is the
-/// only moment it can be taken: a heap that was full when the browser died is
-/// commonly not full a second later, because the windows that filled it belong
-/// to processes that come and go.
+/// The title has 2,048 characters, because window text lives in the desktop heap. A heap with 4 KB
+/// left still kills a browser, and a short title would fit in it.
 /// </para>
 /// <para>
-/// <b>The title is 2,048 characters, and that is the measured regime and not
-/// a round number.</b> Window text lives in the desktop heap, so the length of
-/// the title <i>is</i> the size of the allocation being attempted -- and the rig
-/// established that a heap with one window of headroom (≈4.4 KB) still kills a
-/// browser, while a one-character window fits in far less than that. A probe
-/// that asked for the smallest possible allocation would report a clean create
-/// on a desktop that is already killing browsers.
+/// With long titles, a refusal for want of desktop heap sets no last error, so a zero has a verdict
+/// of its own. The zero is this call's own answer: .NET clears the error before it calls a function
+/// with <c>SetLastError</c>.
 /// </para>
 /// <para>
-/// ⚠️ <b>A refusal for want of desktop heap does not reliably set a last error,
-/// and this is the trap the wording below exists for.</b> Measured 2026-08-27:
-/// filling with 2,048-character titles, the refusing <c>CreateWindowExW</c>
-/// reported <c>GetLastError</c> = <b>0</b> on both a 512 KB heap and a
-/// 20,480 KB one, while filling with one-character titles reported
-/// <c>ERROR_NOT_ENOUGH_MEMORY</c>, and a desktop out of USER handles reported
-/// <c>ERROR_NO_MORE_USER_HANDLES</c>. The long-title regime is the one that
-/// reproduces the shape seen in the wild, so <b>a zero here is the signature and
-/// not a gap in the reading</b>, and it gets a verdict of its own that says so
-/// instead of being folded into "refused, cause unknown".
-/// </para>
-/// <para>
-/// <b>The zero is this call's answer and not a stale one</b>, which is what
-/// makes the paragraph above safe to act on: on .NET -- and unlike .NET
-/// Framework -- the error information is cleared to 0 <i>before</i> the callee is
-/// invoked whenever <c>SetLastError</c> is set, so
-/// <see cref="Marshal.GetLastPInvokeError"/> afterwards is what this call set,
-/// including when what it set is nothing. *Verified 2026-08-29 against
-/// Microsoft's own reference for <c>SetLastError</c> and
-/// <c>Marshal.GetLastWin32Error</c>; **read and not run** -- the generated
-/// stub is not emitted to disk in this build, so nothing here has looked at it.*
-/// </para>
-/// <para>
-/// <b>What it cannot see, said here and not implied.</b> It reads the
-/// desktop <i>this thread</i> is on, which is the desktop a browser launched by
-/// this suite inherits -- so it is the right desktop today and would silently
-/// become the wrong one if a launcher ever gave its browsers a desktop of their
-/// own. And it is one sample: a heap that was refilled between the death and the
-/// probe reads clean, which is a false negative it cannot distinguish from a
-/// healthy machine.
+/// It reads the desktop of this thread, which is the one a browser started by the suite inherits. A
+/// heap that has room again by then reads clean. How to check all this again is in
+/// <c>internals/kb/windows/processes.md</c>.
 /// </para>
 /// </remarks>
 internal static partial class DesktopHeapProbe
 {
-    /// <summary>The block's own heading, which is what a message is searched for.</summary>
+    /// <summary>The heading of the block, which a test looks for in a message.</summary>
     public const string Heading = "--- one CreateWindowExW of our own, on this desktop, at this instant ---";
 
     /// <summary>The window was created: this desktop's heap had room.</summary>
@@ -95,24 +48,21 @@ internal static partial class DesktopHeapProbe
     /// <summary>Refused, and the refusal named the shortage.</summary>
     public const string ExhaustedVerdict = "DESKTOP HEAP EXHAUSTED, named by the refusal";
 
-    /// <summary>Refused with no last error at all, which is the measured signature.</summary>
+    /// <summary>
+    /// Refused without a last error, which is what a full heap answers to a long title.
+    /// </summary>
     public const string ExhaustedSilentlyVerdict = "DESKTOP HEAP EXHAUSTED, and the refusal named nothing";
 
-    /// <summary>Refused for a reason that is not one of the measured signatures.</summary>
+    /// <summary>Refused for a reason that is not one of the known ones.</summary>
     public const string RefusedElsewhereVerdict = "REFUSED FOR SOMETHING ELSE";
 
-    /// <summary>The probe itself could not run, which is a gap and says so.</summary>
+    /// <summary>The probe itself could not run.</summary>
     public const string NotTakenVerdict = "READING NOT TAKEN";
 
     /// <summary>
-    /// Every verdict this probe may report, so a test can require that a message
-    /// carries exactly one.
+    /// Every verdict, so that a test can require exactly one in a message. None may be a part of
+    /// another.
     /// </summary>
-    /// <remarks>
-    /// <b>Deliberately disjoint strings.</b> None is a substring of another, so
-    /// "exactly one of these appears" is a question about which reading was taken
-    /// and not about how the sentences were worded.
-    /// </remarks>
     public static IReadOnlyList<string> Verdicts { get; } =
     [
         NotDesktopHeapVerdict,
@@ -129,22 +79,18 @@ internal static partial class DesktopHeapProbe
     private const int ErrorNoMoreUserHandles = 1158;
 
     /// <summary>
-    /// <c>HWND_MESSAGE</c>: the parent that makes a window message-only --
-    /// invisible, never enumerated, and scoped to this window station and
-    /// desktop, which is the scope being asked about.
+    /// <c>HWND_MESSAGE</c>, the parent that makes a window message-only: invisible, and on this
+    /// desktop.
     /// </summary>
     private static readonly nint HwndMessage = -3;
 
-    /// <summary>Takes the reading, and says what it means.</summary>
+    /// <summary>
+    /// Takes the reading and says what it means, as a block for a failure message.
+    /// </summary>
     /// <remarks>
-    /// <b><c>STATIC</c> and not a class of our own</b>, so that this really
-    /// is one call: a registration would be a second desktop-heap allocation
-    /// taken before the one being measured, and it could fail first and for the
-    /// same reason, which would put a second failure mode inside a diagnostic
-    /// written to remove one. <c>STATIC</c> is a system global class every
-    /// process already has.
+    /// The class is <c>STATIC</c>, which every process has. Registering a class of its own would be
+    /// another allocation in the same heap, which could fail first.
     /// </remarks>
-    /// <returns>The block, headed and indented to sit inside a failure message.</returns>
     public static string Describe()
     {
         string verdict;
@@ -170,8 +116,7 @@ internal static partial class DesktopHeapProbe
 
             if (window != nint.Zero)
             {
-                // Destroyed straight away: a diagnostic that leaked a window
-                // would consume the resource it was written to measure.
+                // Destroyed at once: a leaked window would use up what this measures.
                 _ = DestroyWindow(window);
 
                 verdict = NotDesktopHeapVerdict;
@@ -186,7 +131,7 @@ internal static partial class DesktopHeapProbe
                 (verdict, reading) = Refusal(error);
             }
         }
-#pragma warning disable CA1031 // Anything that stops the reading being taken is part of the finding, and none of it may replace the failure being reported.
+#pragma warning disable CA1031 // Whatever stops the reading is part of the finding, and must not replace the failure being reported.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -203,9 +148,9 @@ internal static partial class DesktopHeapProbe
             $"  reading: {reading}");
     }
 
-    /// <summary>Reads a refused <c>CreateWindowExW</c> against the measured signatures.</summary>
-    /// <param name="error">What the call set, or did not set.</param>
-    /// <returns>The verdict and the sentence that justifies it.</returns>
+    /// <summary>
+    /// Reads the error of a refused <c>CreateWindowExW</c> against the known ones.
+    /// </summary>
     private static (string Verdict, string Reading) Refusal(int error) => error switch
     {
         0 => (

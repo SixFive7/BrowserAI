@@ -4,79 +4,26 @@
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A <see cref="TimeProvider"/> whose clock only moves when a test moves it.
+/// A <see cref="TimeProvider"/> that moves only when a test moves it. A test that waited on real
+/// time would measure how busy the machine is.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This exists because the product's timers make claims about <i>when</i>, and
-/// a test that establishes one by letting real time pass is measuring the
-/// machine.</b> ⚠️ <i>Corrected 2026-10-14 (previously "the one timer in the product
-/// makes claims"), with the row of <c>internals/ARCHITECTURE.md</c> that said the same</i>: the
-/// update core and its toasts, the relay, the page, the provisioner and a kept window's
-/// look arm timers on the clock they are handed as well as the idle countdown.
-/// Measured 2026-08-17 with every test in this suite
-/// running at once: a single in-process round trip took <b>1.51 s</b> and
-/// <b>2.27 s</b> against an 800 ms idle period, so
-/// <c>BrowserIdleTimerTests</c>'s driving loop could not achieve its own
-/// premise and failed five times in twenty runs -- every time with the product
-/// behaving correctly. Four retries and a budget already raised from two
-/// seconds to ten had been spent on that, which is two of the three moves this
-/// repository forbids.
+/// Callbacks run on the thread that moves the clock, in the order they are due. A callback may arm
+/// its timer again, and that is honoured within the same step, because
+/// <c>BrowserIdleTimer.OnIdle</c> does so.
 /// </para>
 /// <para>
-/// <b>Hand-written and not taken from
-/// <c>Microsoft.Extensions.TimeProvider.Testing</c>.</b> What is needed is
-/// forty lines of it -- advance, and fire whatever is due -- and the package
-/// would be a floating dependency, a licence entry and an upstream review
-/// surface for a type the suite can own outright. That trade is the same one
-/// this suite already made for <c>RawStdioClient</c> and
-/// <see cref="RawPipeClient"/>.
+/// Code under test can arm a timer on a thread of its own while a test moves the clock. A timer's
+/// <c>Change</c> adds its delay to what the clock reads at that moment. If the code took that delay
+/// from an earlier reading, the timer is late by the move. So a rig moves the clock only when the
+/// code under test is settled, as <c>RelayRig.StepAsync</c> does.
 /// </para>
 /// <para>
-/// <b>Callbacks fire on the advancing thread, in due-time order, and a callback
-/// that re-arms inside its own callback is honoured.</b> That last property is
-/// not incidental: <c>BrowserIdleTimer.OnIdle</c> re-arms for the remaining
-/// time whenever a call has moved the deadline on, so a clock that ignored a
-/// re-arm made during dispatch would silently change the behaviour under test.
-/// </para>
-/// <para>
-/// <b>What it deliberately does not model.</b> There is no automatic advance,
-/// no wall-clock component and no thread of its own -- a test that forgets to
-/// advance sees a timer that never fires, which is a visible failure and
-/// not a flaky one.
-/// </para>
-/// <para>
-/// ⚠️ <b>A timer armed on another thread meets the moves made on this one</b>, added
-/// 2026-10-14 by addition. A timer's <c>Change</c> adds its delay to the clock as it
-/// reads at that moment, so code that took the delay from an earlier reading, on a
-/// thread of its own while a test moved the clock, has its timer late by the move. The
-/// relay's rig moves the clock only while its relay is settled for that reason
-/// (<c>RelayRig.StepAsync</c>).
-/// </para>
-/// <para>
-/// ⚠️ <b>And the clock answers the orders such a thread can meet in the clock itself</b>,
-/// added 2026-10-14 by addition, for the maintainer's 170 a: a timer disarmed after the clock
-/// chose it ends the step without an error, a due written after a step had passed it is
-/// fired at the clock's own reading, late, with the clock never moving back, and a timer
-/// re-armed after the clock chose it runs the chosen tick and fires again at its new due
-/// (<see cref="FireTheNextDueBy"/>, <c>ManualClockTests</c>).
-/// </para>
-/// <para>
-/// <b>Read the same day for the other places that take a timer's delay from one reading of
-/// this clock and arm it at another</b>: the update core's next look and next check
-/// (<c>BackgroundUpdates.WakeAt</c> and <c>ArmCheck</c>), the page's linger
-/// (<c>PageTabs</c>) and the idle countdown (<c>BrowserIdleTimer.ArmFor</c>). A step can
-/// meet each of them in that gap, and no arm depends on it. The update rig's seams answer at
-/// once, so the core arms on the stepping thread, except after the record of the last check
-/// is written to disk, where the one step that can meet it comes just before the arm
-/// disposes that core. Nothing a test reads waits on the linger, which only wakes a page that
-/// no longer stops on it. And the idle countdown restarts after a forwarded call's answer is
-/// sent: an arm that steps straight after one holds only that nothing closed at that step, or
-/// goes on stepping until the close comes, and an arm that holds the countdown to its deadline
-/// reads it or steps to it only after a call whose restart is done before its answer. Since
-/// the same day the four arms of <c>IdleCountdownTests</c> that step to a deadline also wait
-/// first until no call holds the countdown, so a forwarded call that lets go of it late cannot
-/// meet the step either.
+/// What such a thread can do in the middle of a step is defined, and <c>ManualClockTests</c> holds
+/// it: a timer that is disarmed after the clock chose it still fires once, a due time the clock has
+/// already passed fires at the clock's own reading, and a timer that is armed again after the
+/// choice keeps its new due time.
 /// </para>
 /// </remarks>
 internal sealed class ManualClock : TimeProvider
@@ -92,22 +39,19 @@ internal sealed class ManualClock : TimeProvider
     private Action? _atTheNextReading;
     private Action<ITimer>? _atTheNextChoice;
 
-    /// <summary>One tick, in this clock's units, for "just short of" arithmetic.</summary>
-    /// <remarks>
-    /// The unit is deliberately the same as <see cref="TimestampFrequency"/>'s,
-    /// so a test can say <i>one tick short of the period</i> and mean exactly
-    /// that, not approximately that.
-    /// </remarks>
+    /// <summary>One tick of this clock, for a test that stops just short of a moment.</summary>
     public const long OneTick = 1;
 
     /// <inheritdoc />
     /// <remarks>
-    /// Ticks, so a <see cref="TimeSpan"/> converts without rounding: one tick is
-    /// 100 ns, and every duration this suite uses is a whole number of them.
+    /// In ticks of 100 ns, so that a <see cref="TimeSpan"/> converts without rounding.
     /// </remarks>
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    /// <summary>What the clock reads, for its own bookkeeping and its timers': no reading an action waits for.</summary>
+    /// <summary>
+    /// What the clock reads, for itself and its timers. It does not count as a reading for
+    /// <see cref="AtTheNextReading"/>.
+    /// </summary>
     private long Ticks
     {
         get
@@ -131,24 +75,9 @@ internal sealed class ManualClock : TimeProvider
         return now;
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// <para>
-    /// The Unix epoch plus the clock's ticks, so it moves with the clock. ⚠️ <i>Corrected
-    /// 2026-10-14 (previously "A fixed instant. Nothing under test reads it; it is
-    /// implemented and not thrown from so that a future reader of the clock gets a coherent
-    /// answer instead of an exception.")</i>: product code a rig hands this clock to reads the
-    /// time of day here. The relay engine read its every <c>Now</c> here as well, until
-    /// 2026-12-28, and reads its deadlines from <see cref="GetTimestamp"/> since.
-    /// </para>
-    /// <para>
-    /// <see cref="SetTheWallClock"/> moves this reading alone.
-    /// </para>
-    /// <para>
-    /// An action handed to <see cref="AtTheNextReading"/> runs here once, after the reading
-    /// and before it is returned.
-    /// </para>
-    /// </remarks>
+    /// <summary>
+    /// The Unix epoch plus the clock's ticks, and what <see cref="SetTheWallClock"/> added.
+    /// </summary>
     public override DateTimeOffset GetUtcNow()
     {
         var now = DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(Ticks + Volatile.Read(ref _wallClockOffset));
@@ -157,27 +86,22 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// Sets the time of day forward or back, as Windows does when it corrects the PC's clock:
-    /// <see cref="GetUtcNow"/> reads it from here on, and <see cref="GetTimestamp"/> and every
-    /// timer go on as they were.
+    /// Moves the time of day, as Windows does when it corrects the PC's clock. Only
+    /// <see cref="GetUtcNow"/> changes: <see cref="GetTimestamp"/> and every timer go on as they
+    /// were.
     /// </summary>
-    /// <remarks><b>Added 2026-12-28</b> for the relay's deadlines, which a clock set back held up.</remarks>
-    /// <param name="by">How far, negative for back; it adds to what was set before.</param>
+    /// <param name="by">How far, and negative for back. It adds to what was set before.</param>
     public void SetTheWallClock(TimeSpan by) => _ = Interlocked.Add(ref _wallClockOffset, by.Ticks);
 
     /// <summary>
-    /// Runs <paramref name="action"/> once, on the thread that next reads
-    /// <see cref="GetUtcNow"/> or <see cref="GetTimestamp"/>, after that reading is taken and
-    /// before it is returned. The clock's own timers read neither.
+    /// Runs an action once, on the thread that next reads <see cref="GetUtcNow"/> or
+    /// <see cref="GetTimestamp"/>, after the reading is taken and before it is returned.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-10-14 to force an order no timing can</b>: what code under test does
-    /// between two readings of this clock. The relay engine reads it for the delay of a
-    /// timer it arms, and the timer reads the clock itself for the moment the
-    /// delay is added to, so an action that moves the clock here moves it between the two,
-    /// as a step the arm takes on its own thread can.
+    /// This forces an order that timing cannot: code under test reads the clock for the delay of a
+    /// timer, and the timer reads the clock again when it is armed. An action that moves the clock
+    /// here moves it between those two.
     /// </remarks>
-    /// <param name="action">What to run.</param>
     public void AtTheNextReading(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -189,25 +113,19 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// Runs <paramref name="action"/> once, on the thread that steps the clock, with the timer
-    /// <see cref="FireTheNextDueBy"/> has chosen to fire next, after the choice and before the
-    /// clock moves to that timer's due.
+    /// Runs an action once, on the thread that steps the clock, with the timer that was chosen to
+    /// fire next, before the clock moves to that timer's due time.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Added 2026-10-14 to force an order no timing can</b>, the maintainer's 170 a: what
-    /// code under test does to a timer of this clock on a thread of its own while a step is
-    /// under way. A thread that disarms a timer, or arms one from a reading the step has
-    /// already left behind, can do it at any moment of a step, and this is the one moment of
-    /// it an arm can name.
+    /// This forces the order in which another thread arms or disarms the timer in the middle of a
+    /// step.
     /// </para>
     /// <para>
-    /// <b>It runs with the clock's lock held</b>, which a timer of this clock takes again on
-    /// the same thread without waiting, so the action may arm, disarm or dispose one; it must
+    /// It runs with the clock's lock held. The action may arm, disarm or dispose a timer, and must
     /// not wait for another thread.
     /// </para>
     /// </remarks>
-    /// <param name="action">What to run, handed the chosen timer.</param>
     public void AtTheNextChoice(Action<ITimer> action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -236,14 +154,11 @@ internal sealed class ManualClock : TimeProvider
         return timer;
     }
 
-    /// <summary>How many timers have been created on this clock, disposed ones included.</summary>
-    /// <remarks>
-    /// <b>Added 2026-10-03 for the idle close's cap, Q367 a.</b> The close arms a
-    /// timer of its own on the session's clock when it asks the browser to close,
-    /// so a count that grows is the one synchronous sign an arm can read that the
-    /// close has got that far -- and an arm that went on moving the clock after it
-    /// would run the cap down by however far it moved.
-    /// </remarks>
+    /// <summary>
+    /// How many timers were made on this clock, disposed ones included. A count that grows tells a
+    /// test that the code under test has armed its timer, so that it must not move the clock
+    /// further.
+    /// </summary>
     public int TimersCreated
     {
         get
@@ -256,15 +171,10 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// How far this clock has to move before the timer created last fires, or
-    /// <see langword="null"/> when that timer is not armed.
+    /// How far the clock has to move before the timer that was made last fires, or
+    /// <see langword="null"/> when that one is not armed. With this a test can stop one tick before
+    /// a deadline the product set.
     /// </summary>
-    /// <remarks>
-    /// What lets an arm stop <i>one tick short</i> of a deadline the product
-    /// set by itself, which is the only reading of "not before" that cannot be
-    /// satisfied by a clock that happened not to move far enough.
-    /// </remarks>
-    /// <returns>The time left, or <see langword="null"/>.</returns>
     public TimeSpan? UntilTheNewestTimerFires()
     {
         lock (_gate)
@@ -274,20 +184,14 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// Fires, once each and without moving the clock, every timer due within
-    /// <paramref name="window"/> of now: a real timer that runs its callback a little
-    /// before its moment by the clock the product reads.
+    /// Fires every timer that is due within <paramref name="window"/> of now, once each, without
+    /// moving the clock.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-10-09 for the relay's look timer</b>, which stopped looking for
-    /// good the first time that happened. Measured that day on .NET 10.0.12 and Windows
-    /// 10.0.26300: 146 of 200 two-second timers armed through
-    /// <see cref="TimeProvider.System"/> ran their callback while
-    /// <see cref="TimeProvider.GetUtcNow"/> was still before the moment. A callback that
-    /// finds its moment not yet come has to arm itself again, and this is how an arm
-    /// holds that one does. A callback that re-arms is not fired a second time here.
+    /// A real timer can run its callback a little before its moment by
+    /// <see cref="TimeProvider.GetUtcNow"/>, so a callback that finds its moment not yet come has
+    /// to arm itself again.
     /// </remarks>
-    /// <param name="window">How far ahead of now a due timer is fired.</param>
     public void FireEarly(TimeSpan window)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
@@ -313,21 +217,14 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// Runs, once each, the callback of every timer disposed since the last call: the
-    /// tick a system timer had already queued when its <c>Dispose</c> was called.
+    /// Runs the callback of every timer that was disposed since the last call, once each, and
+    /// returns how many ran.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-10-11</b>, after the second PowerShell run of the release gate at
-    /// <c>d1bae44f</c> ended on such a tick: <c>BrowserProvisioner.PollTicker</c>'s timer
-    /// called <c>Set</c> on the event its <c>Dispose</c> had already closed, on a pool
-    /// thread, and the exception ended the test host. A system timer's <c>Dispose</c>
-    /// does not wait for a tick already handed to the thread pool, and the
-    /// documentation of <c>Timer.Dispose</c> says so: <i>"Callbacks can occur after the
-    /// Dispose() method overload has been called, because the timer queues callbacks for
-    /// execution by thread pool threads."</i> A timer of this clock never fires once it is
-    /// disposed, so this is the one way an arm can deliver that tick.
+    /// A system timer's <c>Dispose</c> does not wait for a tick that the thread pool already has,
+    /// so a callback can run after it. A timer of this clock never fires once it is disposed, so
+    /// this is how a test delivers that tick.
     /// </remarks>
-    /// <returns>How many callbacks ran.</returns>
     public int FireAfterDispose()
     {
         List<ManualTimer> late;
@@ -346,73 +243,41 @@ internal sealed class ManualClock : TimeProvider
         return late.Count;
     }
 
-    /// <summary>
-    /// Moves the clock forward and fires everything that becomes due, in order.
-    /// </summary>
-    /// <param name="by">How far to move.</param>
+    /// <summary>Moves the clock forward and fires everything that becomes due, in order.</summary>
     public void Advance(TimeSpan by) => AdvanceTicks(by.Ticks);
 
-    /// <summary>Moves the clock forward by a raw tick count.</summary>
-    /// <param name="ticks">How many ticks. Never negative: the clock is monotonic.</param>
     public void AdvanceTicks(long ticks)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ticks);
 
         var target = Ticks + ticks;
 
-        // One due timer at a time, re-reading the set after every callback: a
-        // callback may arm a new deadline inside this window, and the whole
-        // point of the class under test is that it does exactly that.
+        // One timer at a time, because a callback can arm another within this window.
         while (FireTheNextDueBy(target))
         {
         }
     }
 
     /// <summary>
-    /// Moves the clock to the earliest moment at or before <paramref name="target"/> at
-    /// which a timer is due and fires that one timer; or, when none is due by then, moves
-    /// the clock to <paramref name="target"/>. The clock never moves back: a due it has
-    /// already passed is fired at its own reading, and a target it already reads past
-    /// leaves it where it is.
+    /// Fires the one timer that is due first, at or before <paramref name="target"/>, and moves the
+    /// clock to its due time. When none is due by then, it moves the clock to
+    /// <paramref name="target"/>. It returns whether a timer fired.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>One step of <see cref="AdvanceTicks"/>, added 2026-10-14</b> for a caller that
-    /// must let what a callback set off finish before the clock moves again:
-    /// <c>RelayRig.StepAsync</c>, whose relay arms its next timers on a thread of its
-    /// own, from readings of this clock.
+    /// This is one step of <see cref="AdvanceTicks"/>, for a caller that has to let the callback's
+    /// work finish before the clock moves on.
     /// </para>
     /// <para>
-    /// ⚠️ <b>The due a timer is chosen by is read once and kept</b>, since 2026-10-14, the
-    /// maintainer's 170 a (previously the step read the chosen timer's due a second time to
-    /// move the clock). A timer's <c>Change</c> and <c>Dispose</c> take the timer's own lock
-    /// and not this clock's, so a thread of the code under test can disarm the chosen timer
-    /// in between, and the second read came back empty and threw out of the step. A timer
-    /// disarmed after the choice is still fired once, as a real timer's tick already handed
-    /// to the thread pool is and as this clock already did for a disarm after the move; one
-    /// disposed there is not, as no disposed timer of this clock is.
+    /// The chosen timer's due time is read once, because another thread can disarm the timer right
+    /// after. That timer still fires, as a real one does whose tick the thread pool already has. A
+    /// timer that is disposed there does not.
     /// </para>
     /// <para>
-    /// ⚠️ <b>And the clock moves only forward</b>, since the same day (previously it moved to
-    /// the due of the timer it fired, and to the target when nothing was due). A timer's
-    /// <c>Change</c> reads the clock before it takes its own lock and writes the due after
-    /// it, so a timer armed on another thread while a step goes on can be due at a moment
-    /// the step has already passed, and the callbacks of that step read a moment before
-    /// one the clock had already read. A real clock never does, and a real timer whose
-    /// moment has passed fires at once.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>And a re-arm made after the choice stands</b>, since the same day, the build's
-    /// choice, for the maintainer's review, within his 170 a (previously the fire wrote the
-    /// timer's next due over it, so a one-shot timer re-armed there never fired again). The fire is handed how
-    /// many times the timer had been armed when the clock chose it, writes the next due only
-    /// when nothing armed the timer since, and runs the chosen tick either way, as a real
-    /// timer runs a tick already handed to the thread pool and keeps the due a later
-    /// <c>Change</c> gave it. <c>ManualClockTests</c> forces all three orders.
+    /// The clock never moves back. A due time it has already passed fires at its own reading, as a
+    /// real timer fires at once when its moment has passed.
     /// </para>
     /// </remarks>
-    /// <param name="target">The tick the clock is being moved to.</param>
-    /// <returns><see langword="true"/> when a timer fired; <see langword="false"/> once the clock reads <paramref name="target"/> or later with nothing due by it.</returns>
     public bool FireTheNextDueBy(long target)
     {
         ManualTimer? next = null;
@@ -450,7 +315,7 @@ internal sealed class ManualClock : TimeProvider
     {
         lock (_gate)
         {
-            // Kept for FireAfterDispose, once: a second Dispose finds it gone.
+            // For FireAfterDispose, and only at the first Dispose.
             if (_timers.Remove(timer))
             {
                 _disposed.Add(timer);
@@ -458,7 +323,6 @@ internal sealed class ManualClock : TimeProvider
         }
     }
 
-    /// <summary>One timer on a <see cref="ManualClock"/>.</summary>
     private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
     {
         private readonly Lock _gate = new();
@@ -466,24 +330,17 @@ internal sealed class ManualClock : TimeProvider
         private bool _disposed;
 
         /// <summary>
-        /// How many times <see cref="Change(TimeSpan, TimeSpan)"/> has armed or disarmed this
-        /// timer. Guarded by <see cref="_gate"/>.
+        /// How many times <see cref="Change(TimeSpan, TimeSpan)"/> was called on this timer.
         /// </summary>
         private long _armings;
 
-        /// <summary>When this timer next fires, or null when it is disarmed.</summary>
         public long? DueAt => Next?.At;
 
         /// <summary>
-        /// When this timer next fires and how many times it had been armed by then, or null
-        /// when it is disarmed.
+        /// When this timer next fires and how often it had been armed by then, or
+        /// <see langword="null"/> when it is not armed. The count tells <see cref="Fire(long)"/>
+        /// whether a <c>Change</c> came after the clock chose the tick.
         /// </summary>
-        /// <remarks>
-        /// Read under the same lock the arming path writes it under, so a
-        /// dispatch can never act on a due time a concurrent
-        /// <see cref="Change(TimeSpan, TimeSpan)"/> has half-written, and the count tells
-        /// <see cref="Fire(long)"/> whether a <c>Change</c> came after the clock chose the tick.
-        /// </remarks>
         public (long At, long Arming)? Next
         {
             get
@@ -495,18 +352,13 @@ internal sealed class ManualClock : TimeProvider
             }
         }
 
-        /// <summary>The raw due time. Guarded by <see cref="_gate"/>.</summary>
         private long? Due { get; set; }
 
         /// <inheritdoc />
         /// <remarks>
-        /// ⚠️ <b>The clock is read BEFORE this timer's lock is taken, and that
-        /// ordering is the whole of what keeps this class from deadlocking.</b>
-        /// <see cref="ManualClock.AdvanceTicks"/> holds the clock's lock and asks
-        /// every timer for its due time, so a timer that took its own lock and
-        /// then reached for the clock's would close the cycle -- and it would
-        /// close it exactly when a callback re-armed during a dispatch, which is
-        /// the one path this clock exists to model.
+        /// The clock is read before this timer's lock is taken. <see cref="FireTheNextDueBy"/>
+        /// holds the clock's lock while it asks every timer for its due time, so taking the two
+        /// locks the other way round here would be a deadlock.
         /// </remarks>
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
@@ -516,10 +368,8 @@ internal sealed class ManualClock : TimeProvider
             {
                 if (_disposed)
                 {
-                    // The product catches ObjectDisposedException on this path
-                    // and treats it as "teardown already stopped everything", so
-                    // answering false instead of throwing keeps the manual
-                    // clock from exercising a path the real timer would not.
+                    // False and no exception, because the product must not be tested on an
+                    // exception that a real timer does not throw here.
                     return false;
                 }
 
@@ -531,13 +381,15 @@ internal sealed class ManualClock : TimeProvider
         }
 
         /// <summary>
-        /// Runs the callback for the tick the clock chose, and re-arms this timer when it is
-        /// periodic and nothing armed it since the choice.
+        /// Runs the callback for the tick the clock chose. A periodic timer is armed again, unless
+        /// something armed it after the choice.
         /// </summary>
-        /// <param name="arming">How many times the timer had been armed when the clock chose the tick.</param>
+        /// <param name="arming">
+        /// How often the timer had been armed when the clock chose the tick.
+        /// </param>
         public void Fire(long arming)
         {
-            // Read before the lock, for the reason on Change.
+            // Before the lock, for the reason given at Change.
             var now = clock.Ticks;
 
             lock (_gate)
@@ -547,7 +399,8 @@ internal sealed class ManualClock : TimeProvider
                     return;
                 }
 
-                // A Change after the choice set the due this timer has now, and it stands.
+                // A Change after the choice has set the due time this timer has now, and that one
+                // stays.
                 if (_armings == arming)
                 {
                     Due = _period == Timeout.InfiniteTimeSpan || _period == TimeSpan.Zero
@@ -559,7 +412,10 @@ internal sealed class ManualClock : TimeProvider
             callback(state);
         }
 
-        /// <summary>Runs the callback once, disposed or not, for <see cref="ManualClock.FireAfterDispose"/>.</summary>
+        /// <summary>
+        /// Runs the callback once, also when the timer is disposed, for
+        /// <see cref="ManualClock.FireAfterDispose"/>.
+        /// </summary>
         public void FireLate() => callback(state);
 
         /// <inheritdoc />

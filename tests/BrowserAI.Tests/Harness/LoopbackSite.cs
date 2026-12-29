@@ -9,21 +9,12 @@ using System.Text;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Named pages on a loopback port, for the arms whose subject is which pages a
-/// browser reopens and what a page it reopens still holds.
+/// Pages with a name on a loopback port, for tests about which pages a browser opens again and what
+/// those pages still hold.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Loopback and HTTP, never a <c>data:</c> URL</b>: the restore measured on
-/// 2026-10-03 was measured against pages served this way, a URL that carries its
-/// own content would leave a reader unable to tell a restored page from a
-/// navigation, and a cookie needs an origin to belong to.
-/// </para>
-/// <para>
-/// <b>Moved here from <c>SessionCloseTests</c> on 2026-10-04</b>, when the arms that
-/// hold the ordering of a close and a reopen needed the same pages; nothing in it
-/// changed.
-/// </para>
+/// Over HTTP and not as <c>data:</c> URLs, because cookies need an origin, and a page that is
+/// restored has to be told from one that is loaded again.
 /// </remarks>
 internal sealed class LoopbackSite : IDisposable
 {
@@ -43,18 +34,14 @@ internal sealed class LoopbackSite : IDisposable
 
     /// <summary>Binds a loopback port and starts answering.</summary>
     /// <param name="bodies">
-    /// The whole HTML of the pages that need more than a title and a heading, by name; every
-    /// other name is answered with its title and heading. <b>Added 2026-11-17</b> for the
-    /// page-tool arms, whose pages register their tools through the browser's own WebMCP,
-    /// which a browser offers a secure origin, and loopback is one where a <c>data:</c> URL
-    /// is not.
+    /// The whole HTML of some pages, by name. Any other name gets a page with that name as its
+    /// title and heading. A page that registers tools through WebMCP needs this, and a secure
+    /// origin too, which loopback is and a <c>data:</c> URL is not.
     /// </param>
     /// <param name="noStore">
-    /// Whether every page is answered with <c>Cache-Control: no-store</c>, so that a browser
-    /// that reopens one asks this site for it again and does not take it from its cache.
-    /// <b>Added 2026-12-26</b> for the arm that reads the headers of a restored tab's request.
+    /// Whether every page is sent with <c>Cache-Control: no-store</c>, so that a browser that opens
+    /// one again asks this site for it.
     /// </param>
-    /// <returns>The running site.</returns>
     public static LoopbackSite Start(IReadOnlyDictionary<string, string>? bodies = null, bool noStore = false)
     {
         for (var port = 54_300; port < 54_400; port++)
@@ -82,21 +69,11 @@ internal sealed class LoopbackSite : IDisposable
         throw new InvalidOperationException("no loopback port between 54300 and 54399 could be bound");
     }
 
-    /// <summary>
-    /// Every request the site has answered, in order: the page's name and the
-    /// headers that came with it.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-04 for 6 b</b>, whose arm reads what a server sees of a
-    /// hidden browser's user agent and client hints.
-    /// </remarks>
+    /// <summary>Every request, in order: the page's name and the headers.</summary>
     public IReadOnlyList<(string Name, IReadOnlyDictionary<string, string> Headers)> Requests => [.. _requests];
 
     private readonly ConcurrentQueue<(string Name, IReadOnlyDictionary<string, string> Headers)> _requests = new();
 
-    /// <summary>The address of one page.</summary>
-    /// <param name="name">The page's name.</param>
-    /// <returns>Its URL.</returns>
     public string Url(string name) => $"{_root}{name}";
 
     /// <inheritdoc />

@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>What became of the installer lock for this run.</summary>
+/// <summary>What became of the installer lock in this run.</summary>
 internal enum InstallerLockState
 {
     /// <summary>Nothing has asked yet.</summary>
@@ -18,16 +18,18 @@ internal enum InstallerLockState
     Taken,
 
     /// <summary>
-    /// A live holder that declared itself in this process's environment has it:
-    /// a gate driver, or the test host that started this one.
+    /// It is held by a live process that this one was told about in its environment: a gate driver,
+    /// or the test host that started this one.
     /// </summary>
     Declared,
 
-    /// <summary>Somebody else held it past the wait, so the installer arms do not run.</summary>
+    /// <summary>
+    /// Another process held it for longer than the wait, so the installer tests do not run.
+    /// </summary>
     NotTaken,
 }
 
-/// <summary>What one reading of the lock file says to do next.</summary>
+/// <summary>What to do after one reading of the lock file.</summary>
 internal enum InstallerLockStep
 {
     /// <summary>There is no lock: create it.</summary>
@@ -39,56 +41,48 @@ internal enum InstallerLockStep
     /// <summary>A holder that is gone left it behind: remove it and look again.</summary>
     Stale,
 
-    /// <summary>Somebody else alive has it: wait.</summary>
+    /// <summary>Another live process has it: wait.</summary>
     Wait,
 }
 
-/// <summary>Who a lock file names.</summary>
-/// <param name="ProcessId">The holder's pid.</param>
-/// <param name="CreatedFileTime">Its creation time, when the holder wrote one.</param>
+/// <summary>
+/// The holder a lock file names. The creation time is <see langword="null"/> when the holder wrote
+/// none.
+/// </summary>
 internal readonly record struct InstallerLockHolder(int ProcessId, long? CreatedFileTime);
 
 /// <summary>
-/// <c>.work\installer.lock</c>, taken by the suite itself for the whole session.
+/// <c>.work\installer.lock</c>, which the suite holds for a whole session, because
+/// <c>RealInstallerTests</c> installs a test pack on this machine. Two runs at once would share one
+/// Add/Remove key, one Start Menu title and one user PATH.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>Q291, decided 2026-09-24 by the maintainer, verbatim: <i>"Q291 a"</i>.</b>
-/// <i>Previously a convention nothing in the tree read</i>: every run that included
-/// <c>RealInstallerTests</c> was to be started by somebody who had taken the file by
-/// hand, and a run started without it installed the test pack beside whatever else
-/// was installing it. Those arms share one Add/Remove key, one Start Menu title and,
-/// since Q294 b, one user PATH; two of them at once is the collision the test id was
-/// split to prevent.
+/// A holder creates the file with <c>FileMode.CreateNew</c>, writes one line with its pid and
+/// creation time, and deletes the file when it is done. The file of a holder that is gone is taken
+/// over. A live holder is waited for, for <see cref="TestDefaults.InstallerLockWait"/> at most, and
+/// after that the installer tests do not run in this session.
 /// </para>
 /// <para>
-/// <b>The protocol is the file and the holder it names.</b> A holder creates the file
-/// with <c>FileMode.CreateNew</c> and writes one line naming its pid and, where it
-/// can, its creation time as a FILETIME; it deletes the file when it is done. A file
-/// whose holder is gone is stale and is taken over. A live holder is waited for, up to
-/// <see cref="TestDefaults.InstallerLockWait"/>, and past that the run does not run
-/// the installer arms: the <c>release installer</c> capability reads absent and names
-/// the holder. <b>A gate driver takes the file before its first clearance snapshot and
-/// declares itself in <see cref="DeclarationVariable"/></b>, so the test host it starts
-/// finds a holder it was told about and neither waits for it nor lets it go. The host
-/// declares itself the same way when it takes the lock, so the child test hosts some
-/// arms start are covered by their parent.
+/// A gate driver takes the lock before it starts the test host and names itself in
+/// <see cref="DeclarationVariable"/>. The host then neither waits for the lock nor lets it go. A
+/// host that takes the lock does the same for the test hosts it starts.
 /// </para>
 /// <para>
-/// <b>One file for every checkout of this repository.</b> A linked worktree's own
-/// <c>.work</c> would be a second lock over the same machine-wide state, so a worktree
-/// resolves the main checkout through its <c>.git</c> file and uses that one's.
+/// There is one file for every checkout of this repository: a linked worktree uses the main
+/// checkout's, because what is installed is shared by the whole machine.
 /// </para>
 /// </remarks>
 internal static partial class InstallerLock
 {
-    /// <summary>The variable a holder names itself in for the processes it starts.</summary>
+    /// <summary>The variable in which a holder names itself for the processes it starts.</summary>
     public const string DeclarationVariable = "BROWSERAI_INSTALLER_LOCK_HELD";
 
-    /// <summary>The label this row carries in the coverage block.</summary>
     public const string Title = "installer lock";
 
-    /// <summary>How long a file with no holder in it is given to be a holder mid-write.</summary>
+    /// <summary>
+    /// How long a file that names no holder may be one that is still being written.
+    /// </summary>
     private static readonly TimeSpan UnreadableGrace = TimeSpan.FromSeconds(10);
 
     private static readonly Lock Gate = new();
@@ -96,20 +90,12 @@ internal static partial class InstallerLock
     private static string _detail = "not asked";
     private static InstallerLockHolder? _mine;
 
-    /// <summary>The lock file.</summary>
-    /// <remarks>
-    /// <b>Awaited since 2026-10-11</b>, because finding the work directory reads the
-    /// checkout's <c>.git</c> file with an asynchronous read (decision 63). <i>Previously
-    /// the property <c>FilePath</c>, read once by a static initialiser.</i>
-    /// </remarks>
-    /// <returns>The path.</returns>
     public static Task<string> FilePathAsync() => LazyFilePath.Value;
 
     private static readonly Lazy<Task<string>> LazyFilePath = new(
         async () => Path.Combine(await WorkDirectoryAsync(), "installer.lock"),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>What became of the lock for this run.</summary>
     public static InstallerLockState State
     {
         get
@@ -121,10 +107,10 @@ internal static partial class InstallerLock
         }
     }
 
-    /// <summary>Whether this run may run the installer arms.</summary>
+    /// <summary>Whether this run may run the installer tests.</summary>
     public static bool IsHeldForThisRun => State is InstallerLockState.Taken or InstallerLockState.Declared;
 
-    /// <summary>One clause for the capability's witness.</summary>
+    /// <summary>What happened, in one clause, for the coverage block and the capability.</summary>
     public static string Detail
     {
         get
@@ -136,7 +122,6 @@ internal static partial class InstallerLock
         }
     }
 
-    /// <summary>This run's row in the coverage block.</summary>
     public static string CoverageRow
     {
         get
@@ -156,22 +141,17 @@ internal static partial class InstallerLock
         }
     }
 
-    /// <summary>The token a holder declares: its pid and its creation time.</summary>
-    /// <param name="holder">The holder.</param>
-    /// <returns>The token.</returns>
+    /// <summary>What a holder writes to name itself: its pid and its creation time.</summary>
     public static string TokenOf(InstallerLockHolder holder) =>
         holder.CreatedFileTime is { } created
             ? string.Create(CultureInfo.InvariantCulture, $"pid={holder.ProcessId} created={created}")
             : string.Create(CultureInfo.InvariantCulture, $"pid={holder.ProcessId}");
 
-    /// <summary>Who a lock file's text or a declaration names, or null when neither parses.</summary>
-    /// <remarks>
-    /// <b>Two spellings of the pid</b>: <c>pid=123</c>, which this protocol writes, and
-    /// <c>pid 123</c>, which the rigs that took the file by hand before it existed
-    /// wrote. A holder that wrote no creation time is judged alive by its pid alone.
-    /// </remarks>
-    /// <param name="text">The file's text or the declared token.</param>
-    /// <returns>The holder.</returns>
+    /// <summary>
+    /// The holder that a lock file's text or a declaration names, or <see langword="null"/> when it
+    /// names none. The pid can be written as <c>pid=123</c> or as <c>pid 123</c>, which somebody
+    /// who makes the file by hand may write.
+    /// </summary>
     public static InstallerLockHolder? Parse(string? text)
     {
         if (text is null || PidPattern().Match(text) is not { Success: true } pid
@@ -189,13 +169,16 @@ internal static partial class InstallerLock
     }
 
     /// <summary>
-    /// What one reading of the lock says to do, as a pure function of what was read.
+    /// What to do after one reading of the lock, as a pure function of what was read.
     /// </summary>
-    /// <param name="fileText">The lock file's text, or null when there is no file.</param>
-    /// <param name="declared">The declaration in this process's environment, or null.</param>
+    /// <param name="fileText">
+    /// The lock file's text, or <see langword="null"/> when there is no file.
+    /// </param>
+    /// <param name="declared">
+    /// The declaration in this process's environment, or <see langword="null"/>.
+    /// </param>
     /// <param name="isAlive">Whether a holder is a live process.</param>
     /// <param name="age">How long ago the file was last written.</param>
-    /// <returns>The step.</returns>
     public static InstallerLockStep Decide(string? fileText, string? declared, Func<InstallerLockHolder, bool> isAlive, TimeSpan age)
     {
         ArgumentNullException.ThrowIfNull(isAlive);
@@ -207,10 +190,9 @@ internal static partial class InstallerLock
 
         if (Parse(fileText) is not { } holder)
         {
-            // ⚠️ A file with no holder in it is a holder mid-write for a moment and
-            // debris after that: it is created, then written, and a reader can land
-            // between the two. Removing it inside that moment would take a lock away
-            // from a holder that believes it has it.
+            // A holder creates the file and then writes into it, so for a moment the file names
+            // nobody. Removing it then would take the lock away from a holder that thinks it has
+            // it.
             return age < UnreadableGrace ? InstallerLockStep.Wait : InstallerLockStep.Stale;
         }
 
@@ -225,8 +207,8 @@ internal static partial class InstallerLock
     }
 
     /// <summary>
-    /// Takes the lock for this session, waits for a live holder, or finds that it
-    /// is covered. Called once, from the session hook.
+    /// Takes the lock for this session, or waits for a live holder, or finds that the lock is
+    /// covered. The session hook calls this once.
     /// </summary>
     public static async Task TakeAsync()
     {
@@ -249,7 +231,7 @@ internal static partial class InstallerLock
 
             if (busy)
             {
-                // Open for writing by its holder this instant: read it again.
+                // Its holder has it open for writing right now.
                 await Task.Delay(TimeSpan.FromMilliseconds(200));
                 continue;
             }
@@ -263,8 +245,7 @@ internal static partial class InstallerLock
                 case InstallerLockStep.Create:
                     if (await TryCreateAsync(me))
                     {
-                        // Declared for the child test hosts some arms start, which
-                        // inherit this block and would otherwise wait for their parent.
+                        // For the test hosts this one starts. They would otherwise wait for it.
                         Environment.SetEnvironmentVariable(DeclarationVariable, TokenOf(me));
                         Settle(
                             InstallerLockState.Taken,
@@ -296,7 +277,6 @@ internal static partial class InstallerLock
         }
     }
 
-    /// <summary>Lets the lock go if this process took it. Called once, from the session hook.</summary>
     public static async Task ReleaseAsync()
     {
         InstallerLockHolder? mine;
@@ -311,17 +291,13 @@ internal static partial class InstallerLock
             return;
         }
 
-        // Only a file that still names this process: a holder that took over a lock
-        // this one had somehow lost must not have it deleted from under it.
+        // Only a file that still names this process: another holder's file must stay.
         if (await TryReadAsync() is ({ } text, false, _) && Parse(text) == mine)
         {
             await TryRemoveIfStillAsync(text);
         }
     }
 
-    /// <summary>Whether a holder is a live process.</summary>
-    /// <param name="holder">The holder.</param>
-    /// <returns>Whether it is.</returns>
     public static bool IsAlive(InstallerLockHolder holder)
     {
         if (holder.CreatedFileTime is { } created)
@@ -340,8 +316,9 @@ internal static partial class InstallerLock
         }
     }
 
-    /// <summary>The <c>.work</c> directory of the main checkout, whichever checkout this is.</summary>
-    /// <returns>The directory.</returns>
+    /// <summary>
+    /// The <c>.work</c> folder of the main checkout, also from a linked worktree.
+    /// </summary>
     private static async Task<string> WorkDirectoryAsync()
     {
         var root = RepositoryLayout.Root.FullName;
@@ -349,8 +326,8 @@ internal static partial class InstallerLock
 
         try
         {
-            // A linked worktree's .git is a FILE naming its own git directory, and
-            // that directory's `commondir` names the main one.
+            // A linked worktree's .git is a file that names its git directory, and the `commondir`
+            // file there names the main one.
             if (File.Exists(dotGit)
                 && (await File.ReadAllTextAsync(dotGit)).Trim() is { } pointer
                 && pointer.StartsWith("gitdir:", StringComparison.OrdinalIgnoreCase))
@@ -387,8 +364,8 @@ internal static partial class InstallerLock
     }
 
     /// <summary>
-    /// The lock file's text and age, or no text when there is no file, or busy when
-    /// it could not be opened this instant.
+    /// The lock file's text and age. The text is <see langword="null"/> when there is no file, and
+    /// busy means that it could not be opened right now.
     /// </summary>
     private static async Task<(string? Text, bool Busy, TimeSpan Age)> TryReadAsync()
     {
@@ -431,7 +408,7 @@ internal static partial class InstallerLock
         }
         catch (IOException)
         {
-            // Somebody created it between the read and the create.
+            // Another process created it after the read.
             return false;
         }
     }

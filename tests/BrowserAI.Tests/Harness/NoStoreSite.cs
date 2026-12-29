@@ -9,26 +9,17 @@ using System.Text;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// One page on a loopback port, answered with <c>Cache-Control: no-store</c>, whose
-/// port refuses every connection once the site is disposed.
+/// One page on a loopback port, sent with <c>Cache-Control: no-store</c>. The port refuses every
+/// connection once the site is stopped.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-13 with the maintainer's 161</b>, for the arm whose subject is a
-/// resumed Firefox session whose page can neither load nor come back from Firefox's cache:
-/// <c>no-store</c> keeps the page out of the cache, and a socket of its own makes the end of
-/// the server a refused connection, the state the two sightings of 2026-10-12 and every
-/// stalled resume of 2026-10-13 had.
-/// </para>
-/// <para>
-/// <b>A socket and not <see cref="LoopbackSite"/>'s <see cref="HttpListener"/></b>, whose
-/// port is the HTTP service's and not this process's, so whether it refuses a connection
-/// once the listener closes is the service's decision and was not measured.
-/// </para>
+/// A test of a resumed Firefox session uses it for a page that can neither be loaded nor come back
+/// from the browser's cache. It is a socket and not <see cref="LoopbackSite"/>'s
+/// <see cref="HttpListener"/>, whose port belongs to Windows' HTTP service, so that whether a
+/// closed site refuses a connection would not be this process's to say.
 /// </remarks>
 internal sealed class NoStoreSite : IAsyncDisposable
 {
-    /// <summary>The title the page carries.</summary>
     public const string Title = "no-store page";
 
     private readonly TcpListener _listener;
@@ -42,20 +33,16 @@ internal sealed class NoStoreSite : IAsyncDisposable
     {
         _listener = listener;
 
-        // Read while the listener is bound: once it stops, its endpoint is the one it was
-        // asked for, port 0.
+        // Read while the listener is bound. Once it stops, its endpoint says port 0.
         Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture)}/no-store";
         _serving = ServeAsync();
     }
 
-    /// <summary>The page's address, the same before and after the site is disposed.</summary>
+    /// <summary>The page's address, which stays the same after the site is stopped.</summary>
     public string Url { get; }
 
-    /// <summary>How many requests the site has answered.</summary>
     public int Requests => Volatile.Read(ref _requests);
 
-    /// <summary>Binds a loopback port of the system's choosing and starts answering.</summary>
-    /// <returns>The running site.</returns>
     public static NoStoreSite Start()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -65,10 +52,8 @@ internal sealed class NoStoreSite : IAsyncDisposable
     }
 
     /// <summary>
-    /// Ends the site: the listener stops, so the port refuses every connection from this
-    /// moment on, and the loop ends with it. Asked again, it does nothing.
+    /// Stops the site. From then on the port refuses every connection. A second call does nothing.
     /// </summary>
-    /// <returns>A task that completes once the loop has ended.</returns>
     public async Task StopAsync()
     {
         if (Interlocked.Exchange(ref _stopped, 1) is not 0)
@@ -85,7 +70,7 @@ internal sealed class NoStoreSite : IAsyncDisposable
         }
         catch (Exception failure) when (failure is OperationCanceledException or SocketException or ObjectDisposedException)
         {
-            // The loop ends on the stop, which is the ordinary way out of it.
+            // The stop is how the loop ends.
         }
     }
 
@@ -130,7 +115,7 @@ internal sealed class NoStoreSite : IAsyncDisposable
                 var buffer = new byte[8192];
                 var read = 0;
 
-                // The request, up to the blank line that ends its headers.
+                // The request, up to the empty line that ends its headers.
                 while (read < buffer.Length)
                 {
                     var got = await stream.ReadAsync(buffer.AsMemory(read), _stopping.Token);
@@ -163,7 +148,7 @@ internal sealed class NoStoreSite : IAsyncDisposable
             }
             catch (Exception failure) when (failure is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
             {
-                // A browser that hung up, or the site stopping: nothing is owed either way.
+                // The browser hung up, or the site is stopping.
             }
         }
     }

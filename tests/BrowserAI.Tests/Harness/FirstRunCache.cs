@@ -10,31 +10,30 @@ using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>Where a first-run test's couple of hundred megabytes actually came from.</summary>
+/// <summary>Where the browsers of a first-run test came from.</summary>
 internal enum FirstRunSource
 {
     /// <summary>
-    /// Upstream's own installer, over the network, into an empty root. The only
-    /// mode that can say anything about the CDN, the mirror, or whether the
-    /// revision the payload pins still resolves.
+    /// Upstream's own installer, over the network, into an empty root. Only this one says anything
+    /// about the CDN and about whether the pinned revision can still be downloaded.
     /// </summary>
     Cdn,
 
     /// <summary>
-    /// A tree a <see cref="Cdn"/> run downloaded within the last hour, copied in
-    /// by the test while BrowserAI watched for the marker.
+    /// A tree that a <see cref="Cdn"/> run downloaded within the last hour, copied in by the test
+    /// while BrowserAI waited for the marker.
     /// </summary>
     Cache,
 }
 
-/// <summary>One cached provisioned tree, and the stamp that describes it.</summary>
-/// <param name="Path">The entry directory.</param>
+/// <summary>One cached tree of provisioned browsers, and what its stamp says about it.</summary>
+/// <param name="Path">The entry's folder.</param>
 /// <param name="BrowsersDirectory">The browsers root inside it.</param>
 /// <param name="DownloadedUtc">
-/// When the CDN run that produced it <b>downloaded</b>, never when it was last
-/// read. A cache whose clock is reset by use never expires.
+/// When it was downloaded, and never when it was last used, or an entry in use would never get too
+/// old.
 /// </param>
-/// <param name="ChromiumRevision">The revision it holds, which must match this build's.</param>
+/// <param name="ChromiumRevision">The revision it holds, which has to be this build's.</param>
 /// <param name="Files">How many files the stamp recorded.</param>
 /// <param name="Bytes">How many bytes the stamp recorded.</param>
 internal sealed record FirstRunCacheEntry(
@@ -47,192 +46,94 @@ internal sealed record FirstRunCacheEntry(
 
 /// <summary>What the first-run test is about to do, and why.</summary>
 /// <param name="Source">Where the tree will come from.</param>
-/// <param name="Entry">The entry to seed from, or <see langword="null"/> for a CDN run.</param>
-/// <param name="Reason">
-/// One sentence naming why, for the run's own output. Never empty: a run that
-/// did not download has to say what it did instead.
-/// </param>
+/// <param name="Entry">The entry to copy from, or <see langword="null"/> for a download.</param>
+/// <param name="Reason">Why, in one sentence for the run's own output. It is never empty.</param>
 internal sealed record FirstRunPlan(FirstRunSource Source, FirstRunCacheEntry? Entry, string Reason);
 
 /// <summary>
-/// A once-an-hour ceiling on how often the suite asks Playwright's CDN for a
-/// whole browser.
+/// Keeps the suite from asking Playwright's CDN for a whole browser more than once an hour.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The problem it solves is bandwidth, not time.</b>
-/// <see cref="FirstRunProvisioningTests"/> provisions a browser from an empty
-/// root on every run, which is 207.3 MB down at chromium 1244
-/// ([kb](../../../internals/kb/playwright/provisioning-and-timings.md#first-run-provisioning)) --
-/// <i>corrected 2026-09-17, previously "203.8 MB down" with no revision beside
-/// it, which is how a figure goes stale in a comment nobody re-reads</i>.
-/// That was one run a day; it is about to be dozens, and pointing that at a
-/// public CDN is not something to do because nobody stopped us.
+/// <see cref="FirstRunProvisioningTests"/> provisions a browser from an empty root, which downloads
+/// about 200 MB, and the suite can run dozens of times a day. Within an hour of a download the test
+/// copies that tree in. After that it downloads again and replaces the entry.
 /// </para>
 /// <para>
-/// <b>What is cached is the provisioned tree, and the TTL is one hour measured
-/// from the download.</b> Inside the hour the test copies that tree in instead
-/// of downloading; outside it, the test downloads for real and refreshes the
-/// entry. So the genuinely cold path still runs -- at most hourly, and at least
-/// hourly -- and <b>no cached run can extend the TTL</b>, because the stamp
-/// records when the bytes were fetched and not when they were last used.
+/// A run from the cache proves less than a download. So a release run never uses it, every run says
+/// in the coverage block which of the two it did, and <c>BROWSERAI_FIRST_RUN_CACHE=off</c> forces a
+/// download.
 /// </para>
 /// <para>
-/// ⚠️ <b>A cached run proves less than a CDN run, and the difference is stated
-/// on the test and not here.</b> Four mechanisms keep that from becoming
-/// silent, and the first is the one that matters:
-/// </para>
-/// <list type="number">
-/// <item>
-/// <description>
-/// <b>A release run never uses the cache.</b> <c>BROWSERAI_RELEASE_RUN=1</c>
-/// forces <see cref="FirstRunSource.Cdn"/>, so no release can be cut on
-/// evidence that came out of <c>.work\</c>.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// <b>Every run says which path it took</b>, in the coverage block
-/// <see cref="SuiteEnvironment.SummaryAsync"/> prints unconditionally -- the same
-/// block, and for the same reason, that makes a degraded run distinguishable
-/// from a real one.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// <b>The ceiling is a ceiling.</b> One hour, and an entry stamped in the
-/// future is refused and not trusted forever, which is what a clock change
-/// or a hand-edited stamp would otherwise buy.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// <b><c>BROWSERAI_FIRST_RUN_CACHE=off</c></b> forces a cold run on demand,
-/// without editing anything.
-/// </description>
-/// </item>
-/// </list>
-/// <para>
-/// <b>Publishing is committed by a rename and never by a write, which is this
-/// repository's standing answer to a concurrent writer.</b> The tree is copied
-/// into <c>.staging-&lt;guid&gt;\</c> -- a name readers do not enumerate -- and
-/// then moved to its final <c>entry-&lt;stamp&gt;-&lt;guid&gt;\</c> name in one
-/// <c>MoveFileEx</c>. The destination name carries a GUID, so two publishers
-/// cannot collide and neither has to wait for a lock; a reader either sees a
-/// complete entry or does not see it at all, exactly as the session index
-/// answers the same question with an atomic replace and not a mutex.
-/// </para>
-/// <para>
-/// <b>Completeness is not assumed from the rename.</b>
-/// <see cref="PlanAsync"/> re-establishes it before every use: the stamp must name
-/// this build's revision, <c>chromium-&lt;rev&gt;\INSTALLATION_COMPLETE</c> and
-/// an <c>ffmpeg-*</c> marker must both be present, <c>chrome.exe</c> must be
-/// where the payload says, no <c>chromium_headless_shell-*</c> may exist -- a
-/// cache carrying one would make the test's negative assertion pass for the
-/// wrong reason -- and the census must match the stamp file for file and byte for
-/// byte. A tree that fails any of those is refused with the reason, and the run
-/// goes to the CDN.
+/// An entry is copied into a staging folder, whose name no reader looks for, and then renamed to
+/// its final name. A reader sees a whole entry or none, and the name holds a GUID, so two
+/// publishers need no lock. The rename does not prove that the entry is still whole, so
+/// <see cref="PlanAsync"/> inspects it before every use.
 /// </para>
 /// </remarks>
 internal static class FirstRunCache
 {
-    /// <summary>The variable that forces a cold run without editing anything.</summary>
-    /// <remarks>Any value other than <c>off</c> or <c>0</c> leaves the cache on.</remarks>
+    /// <summary>
+    /// The variable that switches the cache off, with the value <c>off</c> or <c>0</c>.
+    /// </summary>
     public const string DisableVariable = "BROWSERAI_FIRST_RUN_CACHE";
 
-    /// <summary>The stamp file inside an entry.</summary>
     public const string StampFile = "entry.json";
 
     private const string EntryPrefix = "entry-";
     private const string StagingPrefix = ".staging-";
 
     /// <summary>
-    /// How long <see cref="CommitAsync"/> waits out a scanner's handle before giving
-    /// up and reporting the refusal as itself.
+    /// How long <see cref="CommitAsync"/> goes on trying while something holds a file in the tree:
+    /// a hang detector.
     /// </summary>
-    /// <remarks>
-    /// Two seconds, the same figure <see cref="InstallationMarker"/> uses
-    /// against the same class of transient. Every observed occurrence cleared
-    /// inside one retry.
-    /// </remarks>
     private static readonly TimeSpan CommitBudget = TestDefaults.ProcessHang;
 
     /// <summary>
-    /// The coverage row, written once by the first-run test and read once by
-    /// the session hook that prints the block.
+    /// The coverage row. The first-run test writes it and the session's end reads it, after every
+    /// test. <see cref="Volatile"/> is enough, because the two never run at the same time.
     /// </summary>
-    /// <remarks>
-    /// <b><see cref="Volatile"/> and not a lock, because there is exactly
-    /// one writer and one reader and they never overlap.</b> The read happens in
-    /// an <c>[After(TestSession)]</c> hook, after every test has finished; what
-    /// is needed is that the write be <i>visible</i> there, not that it be
-    /// serialised against anything. A lock would say the opposite about the
-    /// contention this has.
-    /// </remarks>
     private static string _row = Row("NOT RUN", "no first-run test has run in this session yet");
 
-    /// <summary>
-    /// How old a cached tree may be before the CDN is asked again.
-    /// </summary>
-    /// <remarks>
-    /// One hour, which is the maintainer's instruction of 2026-08-17 verbatim:
-    /// <i>"only download once per hour. I don't want to hammer the servers."</i>
-    /// </remarks>
+    /// <summary>How old a cached tree may be before the CDN is asked again.</summary>
     public static TimeSpan Ttl { get; } = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Where entries live: <c>&lt;repo&gt;\.work\first-run-cache</c>.
+    /// Where the entries are: in the repository's ignored <c>.work</c> folder, and away from
+    /// <c>%LocalAppData%\BrowserAI</c>, because old entries are deleted here and the real browsers
+    /// are there.
     /// </summary>
-    /// <remarks>
-    /// <b>Under the repository's own gitignored scratch root, and nowhere near
-    /// <c>%LocalAppData%\BrowserAI</c>.</b> That directory holds the developer's
-    /// real provisioned browsers; a cache that wrote there -- or worse, pruned
-    /// there -- would be a destructive operation against the one tree this
-    /// repository's rules put out of bounds.
-    /// </remarks>
     public static string Root { get; } = Path.Combine(RepositoryLayout.Root.FullName, ".work", "first-run-cache");
 
-    /// <summary>Whether this run was told to bypass the cache.</summary>
     public static bool IsDisabled { get; } =
         Environment.GetEnvironmentVariable(DisableVariable) is { } value
         && (value.Equals("off", StringComparison.OrdinalIgnoreCase) || value.Equals("0", StringComparison.Ordinal));
 
-    /// <summary>The coverage block's row for this run.</summary>
     public static string CoverageRow => Volatile.Read(ref _row);
 
     /// <summary>
-    /// The decision, as a pure function of its three inputs, so the release
-    /// branch is exercised and not only written.
+    /// Decides where the tree comes from. A pure function, so that the release branch is tested in
+    /// every run.
     /// </summary>
-    /// <remarks>
-    /// Shaped after <see cref="SuiteEnvironment.Decide"/> and for the same
-    /// reason: a policy that only runs on release day is a mechanism nobody
-    /// exercises until it matters.
-    /// </remarks>
     /// <param name="age">
-    /// How long ago the newest usable entry was downloaded, or
-    /// <see langword="null"/> when there is no usable entry.
+    /// How long ago the newest usable entry was downloaded, or <see langword="null"/> when there is
+    /// none.
     /// </param>
     /// <param name="isReleaseRun">Whether <c>BROWSERAI_RELEASE_RUN</c> is set.</param>
     /// <param name="cacheDisabled">Whether <c>BROWSERAI_FIRST_RUN_CACHE=off</c> is set.</param>
-    /// <returns>Where the tree must come from.</returns>
     public static FirstRunSource Decide(TimeSpan? age, bool isReleaseRun, bool cacheDisabled) =>
         !isReleaseRun
         && !cacheDisabled
         && age is { } elapsed
 
-        // Negative means the stamp is in the future, which is a clock change or
-        // an edited file and not a fresh download. Refused, because the
-        // alternative is an entry that never expires.
+        // A negative age is a stamp in the future, from a changed clock or an edited file. It is
+        // refused, because such an entry would stay fresh too long.
         && elapsed >= TimeSpan.Zero
         && elapsed <= Ttl
             ? FirstRunSource.Cache
             : FirstRunSource.Cdn;
 
-    /// <summary>
-    /// Chooses this run's source, and says why in a sentence the run prints.
-    /// </summary>
-    /// <returns>The plan.</returns>
+    /// <summary>Chooses this run's source, and says why in a sentence the run prints.</summary>
     public static async Task<FirstRunPlan> PlanAsync()
     {
         var (entry, refusal) = await NewestAsync(Root);
@@ -259,28 +160,16 @@ internal static class FirstRunCache
     }
 
     /// <summary>
-    /// The coverage block's CDN sentence, with the download size RENDERED from
-    /// the same constant the provisioning refusal quotes.
+    /// The coverage block's sentence for a download. The size comes from the constant that the
+    /// provisioning refusal quotes, so that the two cannot differ.
     /// </summary>
-    /// <remarks>
-    /// <b>It was a literal until 2026-09-17 and it had been wrong since
-    /// 2026-09-16.</b> The re-measurement that moved
-    /// <see cref="BrowserProvisioner.FirstRunDownloadBytes"/> to 207,274,189 B
-    /// moved every quotation of the figure except this one, which sits in the
-    /// one place that reads like a measurement -- beside the elapsed seconds and
-    /// the file count the run actually observed. A number written at a sentence
-    /// cannot be corrected by re-running anything, which is what makes it worse
-    /// than a number nobody wrote down.
-    /// </remarks>
-    /// <param name="why">Why the cache was bypassed.</param>
-    /// <returns>The sentence the coverage block prints.</returns>
     public static string DownloadedFromTheCdn(string why) =>
         $"downloaded {BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser)} from the CDN because {why}";
 
-    /// <summary>Records what the first-run test did, for the coverage block.</summary>
-    /// <param name="plan">The plan it took.</param>
-    /// <param name="elapsed">How long the whole first-run sequence took.</param>
-    /// <param name="note">What publishing the tree afterwards did, or nothing.</param>
+    /// <summary>
+    /// Records what the first-run test did, for the coverage block. <paramref name="note"/> says
+    /// what publishing the tree did.
+    /// </summary>
     public static void Record(FirstRunPlan plan, TimeSpan elapsed, string note)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -293,27 +182,13 @@ internal static class FirstRunCache
     }
 
     /// <summary>
-    /// Copies a cached tree into a browsers root, <b>writing the completion
-    /// markers last</b>.
+    /// Copies a cached tree into a browsers root, and writes the completion markers last.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The ordering is the whole contract, and it is upstream's own.</b>
-    /// BrowserAI decides a browser is present by looking for
-    /// <c>INSTALLATION_COMPLETE</c> and nothing else, and a BrowserAI process is
-    /// watching this directory while the copy runs. A marker that arrived before
-    /// the bytes underneath it would hand that process a half-copied Chromium
-    /// and produce <c>spawn EFTYPE</c> -- which is precisely the tree upstream
-    /// never checks for and this product does.
-    /// </para>
-    /// <para>
-    /// Every marker is written through <see cref="InstallationMarker"/>, which
-    /// shares the write, and each is empty -- verified 2026-08-17 against a real
-    /// provisioned root, where all four markers are 0 bytes.
-    /// </para>
+    /// A BrowserAI process is watching the folder during the copy, and it takes a browser for
+    /// installed as soon as <c>INSTALLATION_COMPLETE</c> is there. A marker that came before the
+    /// files would make it start half a Chromium.
     /// </remarks>
-    /// <param name="browsersDirectory">The browsers root to fill. Created if absent.</param>
-    /// <param name="entry">The entry to copy from.</param>
     public static async Task SeedIntoAsync(string browsersDirectory, FirstRunCacheEntry entry)
     {
         ArgumentNullException.ThrowIfNull(browsersDirectory);
@@ -330,24 +205,19 @@ internal static class FirstRunCache
     }
 
     /// <summary>
-    /// Publishes a freshly downloaded tree as the newest entry, and prunes the
-    /// rest.
+    /// Publishes a tree that was just downloaded as the newest entry, and removes the others. It
+    /// returns a sentence that says where the tree went, or why it did not.
     /// </summary>
     /// <remarks>
-    /// <b>Never fatal.</b> A publish that fails costs the next run a download,
-    /// which is the safe direction; failing the test that just proved
-    /// provisioning works would be the unsafe one. What it must never do is
-    /// leave a half-written tree under a name a reader trusts, and the rename is
-    /// what makes that impossible and not unlikely.
+    /// It never throws: without an entry the next run downloads again, and the test that just
+    /// proved the provisioning must not fail for that.
     /// </remarks>
-    /// <param name="browsersDirectory">The root the CDN run filled.</param>
-    /// <param name="downloadedUtc">When that download happened.</param>
+    /// <param name="browsersDirectory">The root that the download filled.</param>
+    /// <param name="downloadedUtc">When it was downloaded.</param>
     /// <param name="root">
-    /// The cache root. <see cref="Root"/> in a real run; a scratch directory in
-    /// the tests that drive this machinery with a three-file tree, which must
-    /// never prune the real cache out from under a run in flight.
+    /// The cache root: <see cref="Root"/>, or a scratch folder in the tests of this type, which
+    /// must not remove the real entries.
     /// </param>
-    /// <returns>One sentence saying where it went, or why it did not go anywhere.</returns>
     public static async Task<string> PublishAsync(string browsersDirectory, DateTimeOffset downloadedUtc, string root)
     {
         ArgumentNullException.ThrowIfNull(browsersDirectory);
@@ -376,9 +246,7 @@ internal static class FirstRunCache
                     ["bytes"] = bytes,
                 }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-            // The commit, and the only instant at which this entry becomes
-            // visible. The destination name carries a GUID, so no two publishers
-            // can name the same directory and neither needs a lock.
+            // From here on readers see the entry.
             var published = Path.Combine(
                 root,
                 $"{EntryPrefix}{downloadedUtc.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}");
@@ -388,7 +256,7 @@ internal static class FirstRunCache
 
             return $"Cached {files} files / {bytes} B for the next {Minutes(Ttl)}.";
         }
-#pragma warning disable CA1031 // A cache that will not publish costs a download and must never fail the test that just proved provisioning works.
+#pragma warning disable CA1031
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -398,15 +266,11 @@ internal static class FirstRunCache
         }
     }
 
-    /// <summary>The newest structurally complete entry, or why there is none.</summary>
-    /// <remarks>
-    /// The age is <b>not</b> applied here. An entry that is merely old is
-    /// refused by <see cref="Decide"/> with a different sentence from one that
-    /// is broken, and telling those two apart is the difference between "the
-    /// cache is working" and "the cache has been silently dead for a week".
-    /// </remarks>
-    /// <param name="root">The cache root to look in.</param>
-    /// <returns>The entry and an empty reason, or no entry and the reason.</returns>
+    /// <summary>
+    /// The newest whole entry, or why there is none. An entry that is only too old is returned as
+    /// well: <see cref="Decide"/> refuses it, with a sentence of its own, so that the output tells
+    /// an old entry from a broken one.
+    /// </summary>
     public static async Task<(FirstRunCacheEntry? Entry, string Reason)> NewestAsync(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -439,18 +303,9 @@ internal static class FirstRunCache
     }
 
     /// <summary>
-    /// Establishes that one entry is complete, instead of inferring it from the
-    /// rename that published it.
+    /// Checks that an entry is whole, and returns it, or says what is wrong with it. An entry can
+    /// lose a file after it was published.
     /// </summary>
-    /// <remarks>
-    /// <b>Public because it is the half worth testing directly.</b> The rename
-    /// makes a torn entry unreachable; this is what catches an entry that was
-    /// complete once and is not now -- a file deleted out of the cache, a disk
-    /// that lost one, a revision that moved under it -- and every refusal it
-    /// returns names what it found instead of saying no.
-    /// </remarks>
-    /// <param name="candidate">The entry directory.</param>
-    /// <returns>The entry and an empty reason, or no entry and the reason.</returns>
     public static async Task<(FirstRunCacheEntry? Entry, string Reason)> InspectAsync(string candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
@@ -477,7 +332,7 @@ internal static class FirstRunCache
             files = document.RootElement.GetProperty("files").GetInt32();
             bytes = document.RootElement.GetProperty("bytes").GetInt64();
         }
-#pragma warning disable CA1031 // A stamp that cannot be read for ANY reason is a stamp that cannot be trusted, and the answer is the same for all of them: download instead.
+#pragma warning disable CA1031 // Whatever is wrong with the stamp, the answer is to download.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -507,9 +362,8 @@ internal static class FirstRunCache
             return (null, $"{name} carries no completed ffmpeg-*");
         }
 
-        // A cache carrying a headless shell would make the test's negative
-        // assertion pass for the wrong reason -- and worse, would keep passing
-        // after `--no-shell` stopped working.
+        // The first-run test asserts that BrowserAI installs no headless shell. An entry that held
+        // one would make that fail, or hide what the install did.
         if (Directory.EnumerateDirectories(browsers, "chromium_headless_shell-*").Any())
         {
             return (null, $"{name} carries a chromium_headless_shell-*, which no BrowserAI install ever produces");
@@ -523,42 +377,14 @@ internal static class FirstRunCache
     }
 
     /// <summary>
-    /// Renames a staging directory to its published name, against a scanner that
-    /// may be holding a file inside it.
+    /// Renames a staging folder to its published name, and tries again while something holds a file
+    /// inside it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>A directory rename is refused while <i>anything</i> inside the tree
-    /// is open, and the thing holding it is not another test.</b> Windows fails
-    /// <c>MoveFileEx</c> on a directory with <c>ERROR_ACCESS_DENIED</c> when a
-    /// handle is open below it; a real-time scanner opens every file the copy
-    /// above has just written, milliseconds after it is written. The publish is
-    /// therefore racing a filter driver and not a peer, and no amount of
-    /// locking between publishers can close it.
-    /// </para>
-    /// <para>
-    /// <b>Measured 2026-08-17 with the suite running every test at once:</b>
-    /// <c>FirstRunCacheTests</c> failed in <b>five of twenty-one</b> full-suite
-    /// runs, always inside milliseconds of the copy, and always with
-    /// <i>"Access to the path '...\.staging-&lt;guid&gt;' is denied"</i>. It never
-    /// failed once in the same twenty-one runs at four-way parallelism, because
-    /// the scanner was never that far behind.
-    /// </para>
-    /// <para>
-    /// <b>This is the same shape, and the same justification, as
-    /// <see cref="InstallationMarker"/>'s retry</b> -- a bounded wait against a
-    /// transient sharing state that resolves on its own, not a sleep inserted to
-    /// let a peer finish. The budget is small and the last failure is
-    /// <b>rethrown</b>, so a rename that is genuinely blocked still surfaces as
-    /// itself and not as an empty directory. The product meets the identical
-    /// condition in <c>InstanceDirectory.Claim</c> and answers it differently and
-    /// correctly: there the refusal <i>means</i> "somebody holds it", the
-    /// directory is skipped, and the next startup reclaims it -- a retry there
-    /// would weaken a liveness test, where here it protects a commit.
-    /// </para>
+    /// Windows refuses to rename a folder while a file below it is open, and a virus scanner opens
+    /// every file right after it is written. A lock between publishers would not help against that.
+    /// When the time is up the last failure is thrown.
     /// </remarks>
-    /// <param name="staging">The staging directory.</param>
-    /// <param name="published">The name that makes it visible.</param>
     private static async Task CommitAsync(string staging, string published)
     {
         var clock = Stopwatch.StartNew();
@@ -582,18 +408,10 @@ internal static class FirstRunCache
         }
     }
 
-    /// <summary>Keeps the entry just published and removes every other one.</summary>
-    /// <remarks>
-    /// <b>One entry, because each is ~430 MiB and a second buys nothing.</b> The
-    /// window in which this could delete a tree another process is reading needs
-    /// one run to be seeding from an entry while a second finishes a cold
-    /// download -- that is, for the same entry to be inside the TTL for one
-    /// process and outside it for another, within the seconds a copy takes. A
-    /// staging directory older than the TTL is swept too: it belongs to a run
-    /// that died mid-publish, and nothing will ever come back for it.
-    /// </remarks>
-    /// <param name="root">The cache root to sweep.</param>
-    /// <param name="keep">The entry to keep.</param>
+    /// <summary>
+    /// Removes every entry but the one just published, because each is about 430 MB. A staging
+    /// folder older than <see cref="Ttl"/> goes too: it is from a run that died while it published.
+    /// </summary>
     private static void Prune(string root, string keep)
     {
         foreach (var directory in Directory.EnumerateDirectories(root))
@@ -612,14 +430,10 @@ internal static class FirstRunCache
         }
     }
 
-    /// <summary>Copies a tree, optionally holding the completion markers back.</summary>
-    /// <param name="source">The directory to copy.</param>
-    /// <param name="destination">Where it goes. Created if absent.</param>
-    /// <param name="markers">
-    /// When given, every <c>INSTALLATION_COMPLETE</c> is skipped and its
-    /// destination path appended here instead, for the caller to write last.
-    /// When <see langword="null"/>, markers are copied like anything else.
-    /// </param>
+    /// <summary>
+    /// Copies a tree. With <paramref name="markers"/> given, every <c>INSTALLATION_COMPLETE</c> is
+    /// left out and its destination is added to that list, for the caller to write last.
+    /// </summary>
     private static async Task CopyTreeAsync(string source, string destination, List<string>? markers)
     {
         _ = Directory.CreateDirectory(destination);
@@ -629,15 +443,8 @@ internal static class FirstRunCache
             var name = Path.GetFileName(file);
             var target = Path.Combine(destination, name);
 
-            // ⚠️ THE CLAIM FILE IS NOT PART OF A PROVISIONED TREE, and skipping
-            // it is a correctness requirement and not tidiness. Since
-            // 2026-08-20 every open session holds `<browsers root>\reinstall.lock`
-            // shared until its browser is closed -- see `Runtime/MaintenanceLock` -- so a
-            // seed that copied one over it fails with a sharing violation
-            // against the very session the seed exists to unblock. It carries no
-            // information either: what it says is which process was last
-            // reinstalling, which is meaningless in a cache captured from
-            // somewhere else.
+            // The claim file is not part of a provisioned tree. An open session holds it in the
+            // browsers root, so copying over it would fail.
             if (string.Equals(name, MaintenanceLock.FileName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -658,9 +465,6 @@ internal static class FirstRunCache
         }
     }
 
-    /// <summary>Counts what is actually on disk, which is what the stamp is checked against.</summary>
-    /// <param name="directory">The tree to measure.</param>
-    /// <returns>The file count and the total size.</returns>
     private static (int Files, long Bytes) Census(string directory)
     {
         var files = 0;

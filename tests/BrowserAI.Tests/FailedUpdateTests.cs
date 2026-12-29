@@ -10,31 +10,25 @@ using Velopack.Locators;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// An update that did not install: one message, and then a wait that grows with every further
-/// try of that version, whichever background holds the package next.
+/// An update that did not install is followed by a wait that grows with every further try of that
+/// version, whichever background holds the package next.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-12-28.</b> When a program outside BrowserAI has something in the program folder
-/// open, <c>Update.exe</c> cannot replace it, and it starts the old version again. The background
-/// that start asks for found the same package staged, nobody connected, because the update had
-/// ended every relay, and installed it at once: about every fifteen seconds, a message each time,
-/// for as long as that program stayed open.
+/// When another program has a file of the program folder open, <c>Update.exe</c> cannot replace it
+/// and starts the old version again. The background of that start finds the same package staged and
+/// nobody connected. Without the wait it would install at once, over and over, with a message each
+/// time.
 /// </para>
 /// <para>
-/// <b>Nothing is installed here.</b> A new process is a new core over the same record and the
-/// same packages, and the clock is the arm's.
+/// Nothing is installed here: a new process is a new core over the same record and the same
+/// packages, and the clock is the test's.
 /// </para>
 /// </remarks>
 internal sealed class FailedUpdateTests
 {
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(ManualClock.OneTick);
 
-    /// <summary>
-    /// The background that comes after a try that installed nothing holds the package for ten
-    /// minutes, asks no relay and shows nothing, and then installs it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUpdateThatDidNotInstallIsTriedAgainAfterAWaitAndNotAtOnce()
     {
@@ -65,7 +59,7 @@ internal sealed class FailedUpdateTests
         await Assert.That(rig.EventsStartingWith("toast")).IsEmpty().Because("the message that the update failed is the one that stands");
         await Assert.That(Applied(rig)).IsEqualTo(1);
 
-        // And then it goes as any update does: the app's process is asked, and it installs.
+        // After the wait it goes as any update does: the app's process is asked, and it installs.
         rig.Relays.Answer = _ => new RelayReadiness(true, now, CallInFlight: false);
         rig.Clock.Advance(OneTick);
 
@@ -73,17 +67,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(Applied(rig)).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// The update core tells the page when the last try failed, by the background that comes after
-    /// it as well, and why where the package could not be handed over; and tells it nothing of an
-    /// update that waits for its first try.
-    /// </summary>
-    /// <remarks>
-    /// <b>Red with <c>LastFailure = failed</c> taken out of <c>BackgroundUpdates.Snapshot</c></b>, at
-    /// the first assertion, <b>and with <c>with { LastFailure = failed }</c> taken out beside
-    /// <c>UpdateHoldSnapshot.Nothing</c></b>, at the one about a package that is gone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePageIsToldWhenTheLastTryFailedAndWhyWhereThatIsKnown()
     {
@@ -137,11 +120,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(held.ReadCountdown().LastFailure).IsNull();
     }
 
-    /// <summary>
-    /// The wait is ten minutes after the first try of one version and twice as long after every
-    /// further one, up to eight hours, his question 260 of 2026-12-28.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWaitGrowsWithEveryFurtherTryOfTheSameVersion()
     {
@@ -165,8 +143,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(UpdateBudgets.FailedUpdateWait(int.MaxValue)).IsEqualTo(UpdateBudgets.FailedUpdateLongestWait);
     }
 
-    /// <summary>A background that starts after the wait has passed installs at once, as after a night in which the PC was off.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABackgroundThatStartsAfterTheWaitInstallsAtOnce()
     {
@@ -179,8 +155,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(Applied(rig)).IsEqualTo(1);
     }
 
-    /// <summary>Another version does not wait for the one that did not install.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ANewerVersionStartsAfresh()
     {
@@ -196,8 +170,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(tries.Reading.Last).IsEqualTo(new UpdateTry("1.3.0", 1, rig.Clock.GetUtcNow()));
     }
 
-    /// <summary>The person's own <i>Install now</i> does not wait, and is a try like any other.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InstallNowDoesNotWait()
     {
@@ -217,11 +189,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(tries.Reading.Last?.Count).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// A record that cannot be read, that is not written or that lies in the future keeps no
-    /// update away for good, and without any record a failed try is still followed by a wait.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordThatCannotBeUsedNeverStopsAnUpdateForGood()
     {
@@ -257,8 +224,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(Applied(ahead)).IsEqualTo(1);
     }
 
-    /// <summary>The background of the version that installed removes the record of its tries.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheVersionThatInstalledRemovesTheRecord()
     {
@@ -272,8 +237,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(tries.Reading).IsEqualTo(new UpdateTriesReading(null, null));
     }
 
-    /// <summary>The file gives back what was written, is no failure when it is missing, and says why it cannot be used.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRecordIsOneLineInTheDataRoot()
     {
@@ -305,10 +268,8 @@ internal sealed class FailedUpdateTests
     }
 
     /// <summary>
-    /// The real client deletes the package it is asked to, one that is gone already is no
-    /// failure, and a name with a folder in front of it reaches nothing outside the packages.
+    /// A name with a folder in front of it reaches nothing outside the packages folder.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePackageThatCouldNotBeHandedOverIsDeletedAndNothingElseIs()
     {
@@ -336,8 +297,6 @@ internal sealed class FailedUpdateTests
         await Assert.That(File.Exists(outside)).IsTrue();
     }
 
-    /// <summary>A package that cannot be deleted is a log line: the failed update is told as always and tried again after the wait.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APackageThatCannotBeDeletedStopsNothing()
     {
@@ -357,9 +316,9 @@ internal sealed class FailedUpdateTests
         await Assert.That(Applied(rig)).IsEqualTo(1);
     }
 
-    /// <summary>A rig with a package an earlier run downloaded, which its source still offers.</summary>
-    /// <param name="version">The package's version.</param>
-    /// <returns>The rig.</returns>
+    /// <summary>
+    /// A rig with a package an earlier run downloaded, which its source still offers.
+    /// </summary>
     private static BackgroundUpdateRig Staged(string version)
     {
         var rig = new BackgroundUpdateRig();

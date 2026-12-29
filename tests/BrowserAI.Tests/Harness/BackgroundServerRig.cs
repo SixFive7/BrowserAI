@@ -20,29 +20,19 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The background's pipe in this process: one <see cref="BackgroundServer"/> over a
-/// <see cref="SessionHost"/> on a rig's session doubles, on a pipe name of its own.
+/// The background's pipe in this process: a <see cref="BackgroundServer"/> over a
+/// <see cref="SessionHost"/> on a rig's session doubles.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Everything behind the pipe is the product's</b>: the server, the relay link, the
-/// roster and the MCP server over the session host, exactly as
-/// <c>Program.RunTheBackgroundAsync</c> composes them. What stands in is what a test cannot
-/// let the background do: <see cref="FakeBackgroundVerbs"/> answers <c>show</c> and
-/// <c>stop</c> where the background's page and its wait would, and the sessions are
-/// <see cref="RigSessionEnvironment"/>'s doubles, so no browser and no published
-/// binary is ever started.
+/// Everything behind the pipe is the product's, composed as <c>Program.RunTheBackgroundAsync</c>
+/// does it. <see cref="FakeBackgroundVerbs"/> answers <c>show</c> and <c>stop</c>, and the sessions
+/// are <see cref="RigSessionEnvironment"/>'s doubles, so no browser and no published binary starts.
 /// </para>
 /// <para>
-/// <b>The pipe is named for the arm</b>, under <see cref="BackgroundPipe.NamePrefix"/>
-/// with a GUID in it (<see cref="PublishedBackground.NewPipeName"/>), unless an arm
-/// needs the name the product composes from two roots, as the uninstall hook does.
-/// So no two arms of a run, and no real install, ever share one.
-/// </para>
-/// <para>
-/// <b>The roster is wired to counters</b>, the way the background wires it to the
-/// update core, so an arm reads how often it was told of a change and which relays
-/// withdrew a yes.
+/// The pipe has a name of the test's own, a GUID behind <see cref="BackgroundPipe.NamePrefix"/>,
+/// unless a test needs the name the product composes from two roots. So no two tests and no real
+/// install share one.
 /// </para>
 /// </remarks>
 internal sealed class BackgroundServerRig : IAsyncDisposable
@@ -80,30 +70,24 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     }
 
     /// <summary>
-    /// The clock the roster reads a relay that cannot be asked against, and the one the
-    /// bound on a connection's first message runs on when the arm asks for it.
+    /// The clock the roster reads, and the one that bounds a connection's first message when the
+    /// test asks for it.
     /// </summary>
     public ManualClock Clock { get; } = new();
 
-    /// <summary>The sessions behind the host.</summary>
     public RigSessionEnvironment Sessions { get; }
 
-    /// <summary>The host every relay's MCP server answers from.</summary>
     public SessionHost Host { get; }
 
-    /// <summary>Who the background says it is.</summary>
     public BackgroundIdentity Identity { get; }
 
     /// <summary>The relays, as the update core reads them.</summary>
     public RelayRoster Roster { get; }
 
-    /// <summary>What <c>show</c> and <c>stop</c> are answered with.</summary>
     public FakeBackgroundVerbs Verbs { get; }
 
-    /// <summary>The server under test.</summary>
     public BackgroundServer Server => _server ?? throw new InvalidOperationException("The rig's background was never made.");
 
-    /// <summary>Everything the product logged.</summary>
     public CapturingLoggerProvider Logs { get; } = new();
 
     /// <summary>How many times the roster told the update core of a change.</summary>
@@ -113,40 +97,43 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     public IReadOnlyList<string> Withdrawn => [.. _withdrawn];
 
     /// <summary>Starts a background over a rig's sessions.</summary>
-    /// <param name="pipeName">The pipe, or <see langword="null"/> for one of the arm's own.</param>
-    /// <param name="dataRoot">The data root it says it serves, or <see langword="null"/> for the rig's.</param>
-    /// <param name="sessions">The sessions, which the caller then owns; or <see langword="null"/> for a rig of doubles this rig owns.</param>
-    /// <param name="verbs">The verbs, or <see langword="null"/> for ones that hand out <see cref="FakeBackgroundVerbs.DefaultAddress"/>.</param>
+    /// <remarks>
+    /// The server is made once the rig is, so that the rig's own disposal cleans up after a server
+    /// that cannot be made.
+    /// </remarks>
+    /// <param name="pipeName">
+    /// The pipe, or <see langword="null"/> for one of the test's own.
+    /// </param>
+    /// <param name="dataRoot">
+    /// The data root it says it serves, or <see langword="null"/> for the rig's.
+    /// </param>
+    /// <param name="sessions">
+    /// The sessions, which the caller then owns, or <see langword="null"/> for doubles that this
+    /// rig owns.
+    /// </param>
+    /// <param name="verbs">
+    /// The verbs, or <see langword="null"/> for ones that hand out
+    /// <see cref="FakeBackgroundVerbs.DefaultAddress"/>.
+    /// </param>
     /// <param name="accepted">
-    /// What the listener awaits once it has accepted a connection and before it serves it:
-    /// <see cref="BackgroundServer.Accepted"/>, the seam that holds it there; or
-    /// <see langword="null"/>.
+    /// Awaited once a connection is accepted and before it is served
+    /// (<see cref="BackgroundServer.Accepted"/>).
     /// </param>
     /// <param name="serving">
-    /// What an accepted connection's conversation awaits before it reads its first message:
-    /// <see cref="BackgroundServer.Serving"/>, the seam that holds it open there; or
-    /// <see langword="null"/>.
+    /// Awaited before a connection's first message is read
+    /// (<see cref="BackgroundServer.Serving"/>).
     /// </param>
     /// <param name="boundOnTheClock">
-    /// Whether the bound on a connection's first message runs on <see cref="Clock"/>, which
-    /// only the arm moves, through <see cref="BackgroundServer.Clock"/>; otherwise it runs
-    /// on the machine's clock, as the product's does.
+    /// Whether the bound on a connection's first message runs on <see cref="Clock"/> and not on the
+    /// machine's clock.
     /// </param>
     /// <param name="beforeItAccepts">
-    /// What runs once the pipe has its name and before the listener waits for a client, handed
-    /// the pipe's name; or <see langword="null"/>.
+    /// Runs with the pipe's name before the listener waits for a client.
     /// </param>
     /// <param name="nextInstance">
-    /// What makes the pipe's every instance after the first:
-    /// <see cref="BackgroundServer.NextInstance"/>, the seam that makes one fail; or
-    /// <see langword="null"/> for the product's.
+    /// Makes every instance of the pipe after the first
+    /// (<see cref="BackgroundServer.NextInstance"/>), so that a test can make one fail.
     /// </param>
-    /// <returns>The background, accepting.</returns>
-    /// <remarks>
-    /// <b>The server is made once the rig is</b>, since 2026-10-11, so that a server that
-    /// cannot be made is cleaned up by the rig's own awaited disposal. <i>Previously the
-    /// constructor made it and disposed the host by blocking on its disposal.</i>
-    /// </remarks>
     public static async Task<BackgroundServerRig> StartAsync(
         string? pipeName = null,
         string? dataRoot = null,
@@ -161,9 +148,8 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         var pipe = pipeName ?? PublishedBackground.NewPipeName();
         var owns = sessions is null;
 
-        // The rig owns these when it made them and disposes them with itself, or below
-        // when it could not be made; the rule's dataflow does not follow the move into
-        // the rig.
+        // The rig owns what it made and disposes it, or it is disposed below. The rule does not
+        // follow the move into the rig.
 #pragma warning disable CA2000
         var used = sessions ?? await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
 #pragma warning restore CA2000
@@ -205,24 +191,16 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         }
     }
 
-    /// <summary>Opens a connection to this background's pipe, as a relay or a start does.</summary>
-    /// <returns>The connection.</returns>
     public Task<BackgroundPipeClient> ConnectAsync() => BackgroundPipeClient.ConnectAsync(Identity.PipeName);
 
-    /// <summary>A relay's greeting, as the relay engine writes it, to this background.</summary>
-    /// <param name="build">The relay's build, or <see langword="null"/> for this background's.</param>
-    /// <param name="dataRoot">The data root it was registered for, or <see langword="null"/> for this background's.</param>
-    /// <param name="idleAt">When its countdown runs out.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>A relay's greeting to this background, as the relay engine writes it.</summary>
     public string Hello(string? build = null, string? dataRoot = null, DateTimeOffset? idleAt = null) =>
         BackgroundPipeClient.Hello(build ?? Identity.Build, dataRoot ?? Identity.DataRoot, idleAt ?? Clock.GetUtcNow());
 
     /// <summary>
-    /// A relay whose greeting this background accepted and whose client has listed the
-    /// tools: the state every relay is in once its client has made its first turn.
+    /// A relay whose greeting was accepted and whose client has listed the tools, which is the
+    /// state after a client's first turn.
     /// </summary>
-    /// <param name="idleAt">The countdown the greeting carries.</param>
-    /// <returns>The relay's connection.</returns>
     public async Task<BackgroundPipeClient> ConnectARelayAsync(DateTimeOffset? idleAt = null)
     {
         var relay = await ConnectAsync();
@@ -251,25 +229,22 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     }
 
     /// <summary>
-    /// Waits until the background has armed the bound on the first message of as many
-    /// connections as are given, on <see cref="Clock"/>.
+    /// Waits until the background has armed the first-message bound of
+    /// <paramref name="connections"/> connections on <see cref="Clock"/>.
     /// </summary>
     /// <remarks>
-    /// <b>Armed and not only made</b>: the clock counts a timer when it is made and gives it
-    /// its moment a step later, and a clock moved in between would arm it from the moved
-    /// time. <see cref="ManualClock.UntilTheNewestTimerFires"/> reads the timer made last,
-    /// so an arm opens its connections one at a time and waits after each.
+    /// Armed and not only made: the clock counts a timer when it is made and gives it its moment a
+    /// step later, and a clock moved in between would arm it from the moved time. Only the newest
+    /// timer is read, so a test opens its connections one at a time and waits after each.
     /// </remarks>
-    /// <param name="connections">How many connections' bounds are armed by now, counting from this rig's first.</param>
-    /// <returns>A task that completes once they are.</returns>
     public Task FirstMessageBoundsArmedAsync(int connections) =>
         WaitUntilAsync(
             () => Clock.TimersCreated >= connections && Clock.UntilTheNewestTimerFires() is not null,
             $"the background never armed the bound on the first message of connection {connections.ToString(CultureInfo.InvariantCulture)}");
 
-    /// <summary>The one relay the roster holds, as the update core reads it.</summary>
-    /// <returns>Its state.</returns>
-    /// <exception cref="InvalidOperationException">The roster holds no relay, or more than one.</exception>
+    /// <summary>
+    /// The one relay the roster holds. It throws when there is none, or more than one.
+    /// </summary>
     public RelayState OnlyRelay() => Roster.Connected().Single();
 
     /// <inheritdoc />
@@ -299,10 +274,9 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         Logs.Dispose();
     }
 
-    /// <summary>Waits until a condition on the background holds.</summary>
-    /// <param name="condition">The condition.</param>
-    /// <param name="whatWentWrong">What a timeout means.</param>
-    /// <returns>A task that completes once it holds.</returns>
+    /// <summary>
+    /// Waits until a condition on the background holds, up to the suite's hang detector.
+    /// </summary>
     public static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -311,8 +285,6 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
 
         while (!condition())
         {
-            // A hang detector, never a promptness claim: the bound is the suite's
-            // own and nothing here asserts on how long the wait took.
             if (waited.Elapsed > TestDefaults.InProcessHang)
             {
                 throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
@@ -324,13 +296,16 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
 }
 
 /// <summary>
-/// What a background answers a person's start and a stop with, as an arm sets it:
-/// an address, a refusal, a state, and a record of every call.
+/// What a background answers a person's start and a stop with, as the test sets it, and a record of
+/// every call.
 /// </summary>
-/// <param name="events">A queue several doubles write to, so an arm reads one order across them; or <see langword="null"/>.</param>
+/// <param name="events">
+/// A queue that several doubles write to, so that a test reads one order across them, or
+/// <see langword="null"/>.
+/// </param>
 internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null) : IBackgroundVerbs
 {
-    /// <summary>The address handed out unless an arm says otherwise.</summary>
+    /// <summary>The address handed out unless a test says otherwise.</summary>
     public const string DefaultAddress = "http://127.0.0.1:47110/background-tests";
 
     private readonly ConcurrentQueue<string?> _pages = new();
@@ -365,7 +340,6 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
     /// <summary>Every page asked for, in order; <see langword="null"/> for the status page.</summary>
     public IReadOnlyList<string?> Pages => [.. _pages];
 
-    /// <summary>How many times <see cref="Stop"/> was called.</summary>
     public int Stops => Volatile.Read(ref _stops);
 
     /// <inheritdoc />
@@ -396,11 +370,13 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
         Events.Enqueue("stop");
     }
 
-    /// <summary>What a folder link's start is answered with, as the arm sets it; every link is refused unless it does.</summary>
+    /// <summary>
+    /// What the start of a folder link is answered with. Every link is refused unless the test says
+    /// otherwise.
+    /// </summary>
     public Func<LinkAsk, Task<LinkAnswer>> Link { get; set; } =
         static _ => Task.FromResult<LinkAnswer>(new LinkAnswer.Refused("The suite's background refuses every folder link."));
 
-    /// <summary>Every folder link asked about, in order.</summary>
     public IReadOnlyList<LinkAsk> Links => [.. _links];
 
     private readonly ConcurrentQueue<LinkAsk> _links = new();
@@ -418,10 +394,13 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
 }
 
 /// <summary>
-/// The Task Scheduler as a person's start and the hooks meet it: it records every
-/// call, registers into memory, and starts what the arm says a start starts.
+/// The Task Scheduler as a person's start and the hooks meet it. It records every call, registers
+/// into memory, and starts what the test says a start starts.
 /// </summary>
-/// <param name="events">A queue several doubles write to, so an arm reads one order across them; or <see langword="null"/>.</param>
+/// <param name="events">
+/// A queue that several doubles write to, so that a test reads one order across them, or
+/// <see langword="null"/>.
+/// </param>
 internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null) : ILogonTasks
 {
     /// <summary>Every call, as <c>verb name [argument]</c>, in the order asked.</summary>
@@ -431,8 +410,8 @@ internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null)
     public ConcurrentDictionary<string, string> Registered { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// What a run answers instead of the default (started when registered, otherwise
-    /// not registered), or <see langword="null"/> for the default.
+    /// What a run answers in place of the default, which is started for a registered name and not
+    /// registered for any other.
     /// </summary>
     public Func<string, string, TaskReport>? RunAnswer { get; set; }
 
@@ -481,14 +460,12 @@ internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null)
 }
 
 /// <summary>
-/// One connection to a background's pipe, opened the way a relay and a person's
-/// start open it, and read and written frame by frame with no product type.
+/// One connection to a background's pipe, opened as a relay opens it, and read and written frame by
+/// frame with no product type.
 /// </summary>
 /// <remarks>
-/// <b>The framing is the suite's own <see cref="FrameChannel"/></b>, so a symmetric
-/// mistake in the product's framing cannot pass for a correct one; only the open is
-/// the product's interop, because the pipe's client end is a Win32 call and the
-/// product's is the one whose flags the background was written against.
+/// The framing is the suite's own <see cref="FrameChannel"/>, so that a mistake the product makes
+/// on both sides cannot pass for correct. Only the open is the product's.
 /// </remarks>
 internal sealed class BackgroundPipeClient : IDisposable
 {
@@ -513,15 +490,9 @@ internal sealed class BackgroundPipeClient : IDisposable
         _channel = new FrameChannel(_stream, _stream);
     }
 
-    /// <summary>Opens the client end of a background's pipe, waiting while every instance is busy.</summary>
-    /// <remarks>
-    /// <b>A busy name is asked again after <see cref="ProcessBounds.PipeBusyRetry"/></b>, as
-    /// the product's own client asks, since 2026-10-11. <i>Previously
-    /// <c>WaitNamedPipeW</c> parked the caller until an instance was free.</i>
-    /// </remarks>
-    /// <param name="pipeName">The full pipe name.</param>
-    /// <returns>The connection.</returns>
-    /// <exception cref="IOException">No background serves the name.</exception>
+    /// <summary>
+    /// Opens the client end of a background's pipe, and tries again while every instance is busy.
+    /// </summary>
     public static async Task<BackgroundPipeClient> ConnectAsync(string pipeName)
     {
         var waited = Stopwatch.StartNew();
@@ -547,8 +518,8 @@ internal sealed class BackgroundPipeClient : IDisposable
                 handle?.Dispose();
             }
 
-            // A hang detector: the listener makes its next instance right after it
-            // accepts one, so a busy name frees within the moment that takes.
+            // A hang detector: the listener makes its next instance right after it accepts one, so
+            // a busy name is soon free.
             if (error is not NamedPipes.ErrorPipeBusy || waited.Elapsed > TestDefaults.InProcessHang)
             {
                 throw new IOException($"No background serves '{pipeName}': Win32 error {error.ToString(CultureInfo.InvariantCulture)}.");
@@ -558,11 +529,7 @@ internal sealed class BackgroundPipeClient : IDisposable
         }
     }
 
-    /// <summary>A relay's greeting, every member the relay engine writes.</summary>
-    /// <param name="build">The relay's build.</param>
-    /// <param name="dataRoot">The data root it was registered for.</param>
-    /// <param name="idleAt">When its countdown runs out.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>A relay's greeting, with every member the relay engine writes.</summary>
     public static string Hello(string build, string? dataRoot, DateTimeOffset idleAt) => new JsonObject
     {
         ["jsonrpc"] = "2.0",
@@ -581,30 +548,22 @@ internal sealed class BackgroundPipeClient : IDisposable
         },
     }.ToJsonString();
 
-    /// <summary>The client pid every greeting names.</summary>
     public const int ClientPid = 2424;
 
-    /// <summary>The client every greeting names.</summary>
     public const string ClientName = "claude-code";
 
-    /// <summary>The client's version every greeting names.</summary>
     public const string ClientVersion = "2.1.290";
 
-    /// <summary>The folder every greeting names.</summary>
     public const string Folder = @"C:\Projects\BackgroundTests";
 
-    /// <summary>Writes one frame.</summary>
-    /// <param name="json">The frame, without its newline.</param>
-    /// <returns>The write.</returns>
+    /// <summary>Writes one frame, given without its newline.</summary>
     public async Task SendAsync(string json)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
         await _channel.WriteFrameAsync(json, hang.Token);
     }
 
-    /// <summary>Writes bytes as they are, with no newline: part of a frame.</summary>
-    /// <param name="text">The bytes, as UTF-8 text.</param>
-    /// <returns>The write.</returns>
+    /// <summary>Writes part of a frame: the text as it is, with no newline.</summary>
     public async Task SendPartAsync(string text)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -612,9 +571,9 @@ internal sealed class BackgroundPipeClient : IDisposable
         await _stream.FlushAsync(hang.Token);
     }
 
-    /// <summary>Reads the next frame the background wrote.</summary>
-    /// <returns>The frame.</returns>
-    /// <exception cref="InvalidOperationException">The background closed the connection instead.</exception>
+    /// <summary>
+    /// Reads the next frame, and throws when the background closed the connection.
+    /// </summary>
     public async Task<WireFrame> NextAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -625,9 +584,10 @@ internal sealed class BackgroundPipeClient : IDisposable
             : new WireFrame(frame);
     }
 
-    /// <summary>Reads frames until one answers the request with this id.</summary>
-    /// <param name="id">The id, as <see cref="WireFrame.IdText"/> spells it.</param>
-    /// <returns>The answer, and every frame that came before it.</returns>
+    /// <summary>
+    /// Reads frames until one answers the request with this id, and returns the ones before it as
+    /// well.
+    /// </summary>
     public async Task<(WireFrame Answer, List<WireFrame> Before)> AnswerToAsync(string id)
     {
         var before = new List<WireFrame>();
@@ -646,9 +606,6 @@ internal sealed class BackgroundPipeClient : IDisposable
     }
 
     /// <summary>Sends a request and reads up to its answer.</summary>
-    /// <param name="method">The method.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <returns>The answer.</returns>
     public async Task<WireFrame> RequestAsync(string method, JsonObject? parameters)
     {
         var id = $"suite-{Interlocked.Increment(ref _requests).ToString(CultureInfo.InvariantCulture)}";
@@ -658,15 +615,12 @@ internal sealed class BackgroundPipeClient : IDisposable
         return (await AnswerToAsync(id)).Answer;
     }
 
-    /// <summary>Asks for the tool list, as a relay's client would through it.</summary>
-    /// <returns>The answer.</returns>
     public Task<WireFrame> ListAsync() => RequestAsync("tools/list", []);
 
     /// <summary>
     /// The handshake a relay replays for its client: <c>initialize</c>, its answer, and
     /// <c>notifications/initialized</c>.
     /// </summary>
-    /// <returns>The answer to <c>initialize</c>.</returns>
     public async Task<WireFrame> InitializeAsync()
     {
         var answer = await RequestAsync("initialize", new JsonObject
@@ -680,8 +634,9 @@ internal sealed class BackgroundPipeClient : IDisposable
         return answer;
     }
 
-    /// <summary>Whether the background has closed this connection with nothing more written.</summary>
-    /// <returns><see langword="true"/> when the next read is the end of the pipe.</returns>
+    /// <summary>
+    /// Whether the background has closed this connection with nothing more written.
+    /// </summary>
     public async Task<bool> ClosedAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -710,29 +665,19 @@ internal sealed class BackgroundPipeClient : IDisposable
     }
 }
 
-/// <summary>
-/// A background's record written by hand, in the shape the background writes it, for
-/// identities no running background of this suite has.
-/// </summary>
+/// <summary>A background's record written by hand, in the shape the background writes.</summary>
 /// <remarks>
-/// <b>A gone background is this process's pid with a creation time it never had</b>,
-/// which is the standing shape of a pid Windows has handed to somebody else: the record
-/// names a process that is not alive, and no process has to be started and ended to
-/// make one.
+/// A background that is gone is this process's pid with a creation time it never had. Windows gives
+/// pids out again, so that is what the record of an ended process looks like.
 /// </remarks>
 internal static class HandWrittenRecord
 {
-    /// <summary>When every hand-written background started.</summary>
     public static DateTimeOffset StartedAt { get; } = new(2026, 10, 9, 6, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Writes a record.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <param name="processId">The pid it names.</param>
-    /// <param name="createdFileTime">The creation time it names.</param>
-    /// <param name="ended">How it ended cleanly, or <see langword="null"/>.</param>
-    /// <param name="exitCode">The exit code a relay saw, or <see langword="null"/>.</param>
-    /// <param name="exitedAt">When a relay saw it go, or <see langword="null"/>.</param>
-    /// <param name="build">The version that wrote it, or <see langword="null"/> for the rig's own.</param>
+    /// <summary>
+    /// Writes a record. What is <see langword="null"/> is left out, except the build, which is then
+    /// the rig's own.
+    /// </summary>
     public static async Task WriteAsync(string path, int processId, long createdFileTime, string? ended = null, int? exitCode = null, DateTimeOffset? exitedAt = null, string? build = null)
     {
         var record = new JsonObject
@@ -764,10 +709,9 @@ internal static class HandWrittenRecord
         await File.WriteAllTextAsync(path, record.ToJsonString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    /// <summary>Writes the record of a background that is gone and recorded no clean end: a crash.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <param name="exitCode">The exit code a relay saw, or <see langword="null"/>.</param>
-    /// <param name="exitedAt">When a relay saw it go, or <see langword="null"/>.</param>
+    /// <summary>
+    /// Writes the record of a background that is gone and recorded no clean end: a crash.
+    /// </summary>
     public static async Task GoneAsync(string path, int? exitCode = null, DateTimeOffset? exitedAt = null) =>
         await WriteAsync(path, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: null, exitCode, exitedAt);
 }

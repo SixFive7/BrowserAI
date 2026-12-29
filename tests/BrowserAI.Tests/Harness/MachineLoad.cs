@@ -6,47 +6,21 @@ using System.Runtime.InteropServices;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>
-/// What the machine was carrying at the instant something failed on it.
-/// </summary>
+/// <summary>What the machine was carrying when something failed on it.</summary>
 /// <remarks>
 /// <para>
-/// <b>For failure messages, and only for them.</b> No assertion may read any of
-/// this: every number here is a property of whatever else is running on the
-/// machine, so an assertion on one would be a test that passes or fails
-/// depending on the developer's other windows. What it is for is the sentence a
-/// test prints when a process it launched died for no reason it can see --
-/// <i>"a real Chromium exited with code 1 having written nothing"</i> is a
-/// finding with no content until you know whether the machine was idle or was
-/// carrying eight hundred processes at the time.
+/// For failure messages only: the numbers depend on what else is running, so no test may assert on
+/// them. They are totals for the whole system, and no process is looked up by name.
 /// </para>
 /// <para>
-/// <b>One call, and no process is ever named.</b> <c>GetPerformanceInfo</c>
-/// answers the whole system in a single syscall: the process, thread and handle
-/// counts, and the commit and physical figures a launch failure is most likely
-/// to be about. Deliberately <i>not</i> a walk that groups processes by image
-/// name -- the house rule forbids matching, counting or terminating by name, and
-/// a diagnostic is not an exception to it. The system-wide totals answer the
-/// question that matters ("was this machine saturated") without asking the one
-/// that is forbidden.
-/// </para>
-/// <para>
-/// ⚠️ <b>Desktop heap is the one ceiling this cannot see, and it is named as a
-/// gap and not left to be assumed covered.</b> A Chromium that cannot create
-/// a window station object fails in exactly the way being investigated, and
-/// there is no documented API that reports desktop-heap usage -- it is readable
-/// only with a kernel debugger extension. So a launch failure with these numbers
-/// all healthy does not exonerate the machine. <b>Since 2026-08-29 there is a
-/// reading for it</b>, and it is not a column here: <see cref="DesktopHeapProbe"/>
-/// <i>tries</i> the allocation instead of asking about it, which can only be
-/// done at the instant of a failure and is therefore taken at the failure site
-/// instead of on every describe.
+/// The desktop heap is not in them, because Windows does not report how much of it is used. A
+/// browser that cannot start can have hit that limit while everything here looks healthy.
+/// <see cref="DesktopHeapProbe"/> tries an allocation there instead, at the moment of a failure.
 /// </para>
 /// </remarks>
 internal static partial class MachineLoad
 {
-    /// <summary>The whole system, in one line per figure.</summary>
-    /// <returns>What the machine was carrying, or why it could not be read.</returns>
+    /// <summary>The figures, one on each line, or why they could not be read.</summary>
     public static string Describe()
     {
         var information = default(PerformanceInformation);
@@ -75,25 +49,9 @@ internal static partial class MachineLoad
     }
 
     /// <summary>
-    /// The machine's commit charge and its limit, in bytes.
+    /// The machine's commit charge and its limit, in bytes, or <see langword="null"/> when Windows
+    /// gave no answer. Windows counts both in pages.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Here and not in <see cref="CommitCharge"/>, because there is one
-    /// declaration of <c>GetPerformanceInfo</c> in this assembly and there
-    /// should stay one.</b> Two <c>[LibraryImport]</c>s naming one export are
-    /// two chances to disagree about <c>DllImportSearchPath</c>, and the second
-    /// one always works -- the module is already loaded by the time it runs.
-    /// </para>
-    /// <para>
-    /// <b>This is the same figure as <c>Get-Counter '\Memory\Committed
-    /// Bytes'</c></b>, which is what [the hazard row that asks for
-    /// it](../../../internals/HAZARDS.md#hazard-index) names: <c>CommitTotal</c> and
-    /// <c>CommitLimit</c> are counts of pages, so both are multiplied by the
-    /// system page size here and not by an assumed 4,096.
-    /// </para>
-    /// </remarks>
-    /// <returns>The pair in bytes, or <see langword="null"/> when Windows would not answer.</returns>
     public static (ulong Committed, ulong Limit)? ReadCommitCharge()
     {
         var information = default(PerformanceInformation);

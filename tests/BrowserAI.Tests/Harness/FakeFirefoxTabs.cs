@@ -8,29 +8,21 @@ using System.Text.Json.Nodes;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Upstream's <c>browser_tabs</c> as a resumed Firefox session's child answers it: the
-/// browser comes up on Playwright's blank page, and the tabs Firefox's session restore
-/// reopens are listed once they are up.
+/// Upstream's <c>browser_tabs</c> as the child of a resumed Firefox session answers it: the browser
+/// starts on a blank page, and the tabs that Firefox restores are listed once they are up.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-13 with the maintainer's 161.</b> The child lists a tab once its page
-/// has come up, and the blank page comes up first, so the first list a resume makes holds
-/// the blank page alone and a later one the reopened tabs beside it, in the order their
-/// pages came up. Every answer is the tab list as the action left it, as upstream's is.
+/// The rules are upstream's, from <c>coreBundle.js</c> of <c>playwright-core</c>
+/// 1.64.0-alpha-1790635538000. Every answer is the tab list as the action left it. A list adds
+/// nothing, a select makes a tab current, and closing the current tab makes the tab that is now at
+/// its index current, or the last one.
 /// </para>
 /// <para>
-/// <b>The rules are upstream's, read in <c>coreBundle.js</c> at
-/// <c>playwright-core</c> 1.64.0-alpha-1790635538000</b>: a list adds nothing, a select
-/// makes a tab current, and a close of the current tab makes the tab now at its index
-/// current, or the last one (<c>Context._onPageClosed</c>). The line is
-/// <c>renderTabsMarkdown</c>'s.
-/// </para>
-/// <para>
-/// <b>Upstream reads its tabs twice for one answer</b>, read there at 1.67.0-alpha-2026-12-17:
-/// the tool writes its list under <c>### Result</c>, and the answer is then built, which reads
-/// every tab again and adds a second list under <c>### Open tabs</c> when one of them changed in
-/// between. A page is a tab from the moment it exists, before it has an address.
+/// Upstream reads its tabs twice for one answer (checked at 1.67.0-alpha-2026-12-17): the tool
+/// writes its list under <c>### Result</c>, and building the answer reads every tab again and adds
+/// a second list under <c>### Open tabs</c> when one changed in between. A page is a tab from the
+/// moment it exists, before it has an address.
 /// </para>
 /// </remarks>
 internal sealed class FakeFirefoxTabs
@@ -46,11 +38,22 @@ internal sealed class FakeFirefoxTabs
     private bool _restored;
 
     /// <summary>Makes the double.</summary>
-    /// <param name="reopened">The tabs Firefox reopens, in the order they come up.</param>
-    /// <param name="listsBeforeTheRestore">How many lists hold the blank page alone before the reopened tabs are up.</param>
-    /// <param name="errorPages">The addresses whose tab shows Firefox's network error page, which the read of every tab's document URI says.</param>
-    /// <param name="listsWithoutAnAddress">How many lists hold the last reopened tab without a title or an address, the first of them as an answer that holds the list from before the tabs and the one with them.</param>
-    /// <param name="blankPageFirst">Whether the reopened tabs are listed after the blank page, as every resume of the rig of 2026-10-13 listed them, or before it.</param>
+    /// <param name="reopened">The tabs Firefox restores, in the order they come up.</param>
+    /// <param name="listsBeforeTheRestore">
+    /// How many lists hold the blank page alone before the restored tabs are up.
+    /// </param>
+    /// <param name="errorPages">
+    /// The addresses whose tab shows Firefox's network error page, which only the tab's document
+    /// URI tells.
+    /// </param>
+    /// <param name="listsWithoutAnAddress">
+    /// How many lists hold the last restored tab without a title or an address. The first of them
+    /// holds two lists: the one from before the tabs and the one with them.
+    /// </param>
+    /// <param name="blankPageFirst">
+    /// Whether the restored tabs are listed after the blank page, as a real Firefox lists them, or
+    /// before it.
+    /// </param>
     public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true)
     {
         ArgumentNullException.ThrowIfNull(reopened);
@@ -72,11 +75,9 @@ internal sealed class FakeFirefoxTabs
     private int _documentReads;
 
     /// <summary>
-    /// The behaviour to install on a double's <c>browser_run_code_unsafe</c>: the answer the
-    /// start's one read of every tab's <c>document.documentURI</c> gets, as upstream returns a
-    /// snippet's value, in the tabs' order.
+    /// The behaviour for <c>browser_run_code_unsafe</c>: the document URI of every tab, in the
+    /// tabs' order, as upstream returns a snippet's value.
     /// </summary>
-    /// <returns>The behaviour.</returns>
     public FakeToolBehaviour DocumentRead() => new() { RawResultFor = _ => ReadDocuments() };
 
     private string ReadDocuments()
@@ -103,7 +104,9 @@ internal sealed class FakeFirefoxTabs
         }
     }
 
-    /// <summary>Every action asked of the tool, in order, with its index when it had one.</summary>
+    /// <summary>
+    /// Every action the tool was asked for, in order, with its index when it had one.
+    /// </summary>
     public IReadOnlyList<string> Actions
     {
         get
@@ -115,7 +118,6 @@ internal sealed class FakeFirefoxTabs
         }
     }
 
-    /// <summary>The tabs as they stand now, with the index of the current one.</summary>
     public (IReadOnlyList<(string Title, string Url)> Tabs, int Current) Now
     {
         get
@@ -127,18 +129,16 @@ internal sealed class FakeFirefoxTabs
         }
     }
 
-    /// <summary>The behaviour to install on a double's <c>browser_tabs</c>.</summary>
-    /// <param name="holdUntil">Holds every call until it completes, or <see langword="null"/>.</param>
-    /// <returns>The behaviour.</returns>
+    /// <summary>
+    /// The behaviour for <c>browser_tabs</c>. Every call waits until <paramref name="holdUntil"/>
+    /// completes, if one is given.
+    /// </summary>
     public FakeToolBehaviour Behaviour(Task? holdUntil = null) => new()
     {
         RawResultFor = Answer,
         HoldUntil = holdUntil,
     };
 
-    /// <summary>The literal result one call is answered with.</summary>
-    /// <param name="arguments">The call's arguments.</param>
-    /// <returns>The JSON of the result.</returns>
     public string Answer(JsonNode? arguments)
     {
         lock (_gate)
@@ -207,7 +207,6 @@ internal sealed class FakeFirefoxTabs
         }
     }
 
-    /// <summary>The tab list as it stands, a line each, in upstream's words.</summary>
     private string List()
     {
         var text = new StringBuilder();
@@ -232,9 +231,7 @@ internal sealed class FakeFirefoxTabs
         return text.ToString();
     }
 
-    /// <summary>An upstream tool error, as upstream answers one: a result with <c>isError</c>.</summary>
-    /// <param name="message">What went wrong.</param>
-    /// <returns>The JSON of the result.</returns>
+    /// <summary>An error of an upstream tool: a result with <c>isError</c>.</summary>
     public static string Error(string message) =>
         new JsonObject
         {

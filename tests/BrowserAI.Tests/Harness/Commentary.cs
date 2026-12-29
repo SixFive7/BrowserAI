@@ -5,42 +5,24 @@ using System.Text;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>
-/// The comments a file carries, and the string literals it carries, lexed out of
-/// it by the same walk read in either direction.
-/// </summary>
+/// <summary>The comments of a file and its string literals, found by one lexer.</summary>
 /// <remarks>
 /// <para>
-/// <b>A lexer and not a pattern, and the difference was measured.</b> A URL in a
-/// string literal begins with two slashes, so a regular expression looking for
-/// <c>//</c> pulls <c>//example.invalid/browserai/</c> out of
-/// <c>UpdateTests</c> and into what a prose scan then reads. Worse than the
-/// noise, the stray quote characters that come with it desynchronise every
-/// quotation after them: the first run of
-/// <c>HouseRuleTests.NoMaintainedProseCarriesATell</c> reported <b>114</b>
-/// offences that way, of which the real number was two.
+/// A pattern does not do. A URL in a string literal holds <c>//</c>, and one wrong quote character
+/// shifts every quotation after it. Each language's literals are skipped by their own escape rules,
+/// and a file without code, such as Markdown, is prose and comes back whole.
 /// </para>
 /// <para>
-/// <b>It skips what a comment cannot be inside.</b> For C# that is the four
-/// literal forms -- ordinary, verbatim, raw and character -- each with its own
-/// escape rule; for PowerShell and shell, single and double quoted strings; for
-/// a project file, everything outside <c>&lt;!-- --&gt;</c>. Anything else is
-/// prose and is returned whole, because a Markdown file has no code to skip.
-/// </para>
-/// <para>
-/// <b>Both halves matter, and they are complements.</b> <see cref="Of"/> returns
-/// what a maintainer reads and <see cref="LiteralsOf"/> what a user, a model and
-/// a compiler read, so a prose rule applied to only one of them covers half of
-/// what the tree says. Neither is a superset of the other and nothing appears in
-/// both.
+/// <see cref="Of"/> gives what a maintainer reads, and <see cref="LiteralsOf"/> what a user, a
+/// model and a compiler read, so a rule about wording needs both.
 /// </para>
 /// </remarks>
 internal static class Commentary
 {
-    /// <summary>The comments in one file, or the whole text when it is prose.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <param name="suffix">Its extension, lower-case, with the dot.</param>
-    /// <returns>What a person wrote as commentary.</returns>
+    /// <summary>
+    /// The comments of a file, or its whole text when it is prose. <paramref name="suffix"/> is the
+    /// extension in lower case, with its dot.
+    /// </summary>
     public static string Of(string text, string suffix)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -55,22 +37,10 @@ internal static class Commentary
         return found.ToString();
     }
 
-    /// <summary>Where the commentary is, as half-open ranges into the text.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The same walk as <see cref="Of"/>, which is built on this one.</b> A
-    /// reader that needs to know whether a given CHARACTER is inside a comment
-    /// cannot use the concatenated string -- the offsets are gone -- and a second
-    /// walk written for the purpose would be a second answer to the same question.
-    /// </para>
-    /// <para>
-    /// For prose the whole file is one span, because a Markdown file has no code
-    /// to skip and every character in it is something a person wrote.
-    /// </para>
-    /// </remarks>
-    /// <param name="text">The file's text.</param>
-    /// <param name="suffix">Its extension, lower-case, with the dot.</param>
-    /// <returns>One range per comment, in order.</returns>
+    /// <summary>
+    /// Where the comments are, as half-open ranges into the text, for a reader that has to know
+    /// whether one character is inside a comment.
+    /// </summary>
     public static List<(int Start, int End)> SpansOf(string text, string suffix)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -85,17 +55,11 @@ internal static class Commentary
         };
     }
 
-    /// <summary>Whether one position in a file is inside its commentary.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <param name="suffix">Its extension, lower-case, with the dot.</param>
-    /// <param name="index">The position to ask about.</param>
-    /// <returns>Whether a person reading the comments would read this character.</returns>
+    /// <summary>Whether the character at <paramref name="index"/> is inside a comment.</summary>
     public static bool IsCommentary(string text, string suffix, int index) =>
         SpansOf(text, suffix).Any(span => index >= span.Start && index < span.End);
 
     /// <summary>Every <c>//</c> and <c>/* */</c> comment, skipping every literal.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>One range per comment.</returns>
     private static List<(int Start, int End)> CStyle(string text)
     {
         var found = new List<(int Start, int End)>();
@@ -179,9 +143,6 @@ internal static class Commentary
     }
 
     /// <summary>Every <c>#</c> comment, and PowerShell's block form.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <param name="powershell">Whether <c>&lt;# #&gt;</c> and the backtick escape apply.</param>
-    /// <returns>One range per comment.</returns>
     private static List<(int Start, int End)> Shell(string text, bool powershell)
     {
         var found = new List<(int Start, int End)>();
@@ -227,9 +188,6 @@ internal static class Commentary
         return found;
     }
 
-    /// <summary>Every XML comment.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>One range per comment.</returns>
     private static List<(int Start, int End)> Xml(string text)
     {
         var found = new List<(int Start, int End)>();
@@ -250,30 +208,15 @@ internal static class Commentary
         }
     }
 
-    /// <summary>The string literals in one file, or the whole text when it is prose.</summary>
+    /// <summary>
+    /// The string literals of a file, or its whole text when it is prose: what the file says at run
+    /// time.
+    /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The inverse of <see cref="Of"/>, over the same lexer.</b> What a person
-    /// reads at run time is not in the comments: the server instructions, every
-    /// tool and parameter description, every refusal and every log line are
-    /// string literals, and a scan that reads only commentary cannot see one of
-    /// them. This walks the same states and keeps what the other one skips.
-    /// </para>
-    /// <para>
-    /// <b>A character literal is not returned.</b> It holds one character and can
-    /// carry no sentence, and returning it would put every escape and delimiter
-    /// this repository spells that way in front of a prose reader.
-    /// </para>
-    /// <para>
-    /// For a project file it is the attribute values and the element bodies,
-    /// which is where an <c>&lt;Error Text="..." /&gt;</c> lives. For anything
-    /// else there is no code to skip, so the text is returned whole and is its
-    /// own literal.
-    /// </para>
+    /// A character literal is left out, because it holds no sentence. For a project file these are
+    /// the attribute values and the element bodies, which is where an
+    /// <c>&lt;Error Text="..." /&gt;</c> stands.
     /// </remarks>
-    /// <param name="text">The file's text.</param>
-    /// <param name="suffix">Its extension, lower-case, with the dot.</param>
-    /// <returns>What the file says at run time.</returns>
     public static IReadOnlyList<string> LiteralsOf(string text, string suffix)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -289,17 +232,12 @@ internal static class Commentary
         };
     }
 
-    /// <summary>Every string literal, skipping every comment.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <param name="script">
-    /// Whether a single-quoted run and a backtick template are strings. In
-    /// JavaScript both are, and the second is where a thrown message with a
-    /// placeholder in it lives; in C# the first holds one character and the
-    /// second is nothing, so a C# file's single quotes are stepped over and
-    /// never returned. <b>Getting this wrong is silent</b>: the reader stays
-    /// synchronised either way and simply returns less than the file says.
-    /// </param>
-    /// <returns>One entry per literal, without its delimiters.</returns>
+    /// <summary>Every string literal without its delimiters, skipping every comment.</summary>
+    /// <remarks>
+    /// In JavaScript (<paramref name="script"/>) a single-quoted run and a backtick template are
+    /// strings as well. In C# they are stepped over. A mistake here fails nothing: the reader
+    /// returns less than the file says.
+    /// </remarks>
     private static List<string> CStyleLiterals(string text, bool script)
     {
         var found = new List<string>();
@@ -404,10 +342,9 @@ internal static class Commentary
         return found;
     }
 
-    /// <summary>Every quoted string and here-string, skipping every comment.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <param name="powershell">Whether the block comment and here-string forms apply.</param>
-    /// <returns>One entry per literal, without its delimiters.</returns>
+    /// <summary>
+    /// Every quoted string and here-string without its delimiters, skipping every comment.
+    /// </summary>
     private static List<string> ShellLiterals(string text, bool powershell)
     {
         var found = new List<string>();
@@ -460,8 +397,6 @@ internal static class Commentary
     }
 
     /// <summary>Every attribute value and element body outside a comment.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>One entry per value.</returns>
     private static List<string> XmlText(string text)
     {
         var without = new StringBuilder();

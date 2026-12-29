@@ -7,64 +7,40 @@ using BrowserAI.Registration;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// RegisterAI in process: it reads the command line BrowserAI builds, decides the way
-/// RegisterAI decides, keeps the entries in memory, and answers with a document
-/// of RegisterAI 1.0.0's contract, schema 1. Every call is recorded.
+/// RegisterAI in this process: it reads the command line BrowserAI builds, decides as RegisterAI
+/// does, keeps the entries in memory, and answers with a document of RegisterAI 1.0.0's contract,
+/// schema 1. It records every call.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-03 with the switch to RegisterAI, in place of the double that
-/// played each client's command line.</b> What RegisterAI does against real apps is
-/// RegisterAI's own suite's to hold, and <c>RegisterAiTests</c> drives the real one
-/// from the payload; what this models is enough of its contract for BrowserAI's side
-/// to be driven: which command line goes out, and what BrowserAI makes of each answer.
+/// It is for BrowserAI's side: which command line goes out, and what BrowserAI makes of each
+/// answer. <c>RegisterAiTests</c> runs the real one from the payload, and
+/// <c>FakeRegisterAiTests</c> checks what this answers against the schema that
+/// <c>RegisterAI.exe describe</c> prints, for every state, verb and approval modelled here. The
+/// sentences are RegisterAI's too, and nothing checks those.
 /// </para>
 /// <para>
-/// ⚠️ <b>Held to the contract the shipped tool publishes</b>, since 2026-12-26:
-/// <c>FakeRegisterAiTests</c> checks what this answers against the schema
-/// <c>RegisterAI.exe describe</c> prints, for every state, verb and approval it models, so a
-/// fake that drifts from the tool is a red run.
+/// It knows the harnesses in <see cref="Knows"/>, to which a test can add one. A run that names
+/// none is for all of them. An option that BrowserAI has no reason to pass throws, and a
+/// combination that RegisterAI refuses is a usage error.
 /// </para>
 /// <para>
-/// <b>It knows the harnesses in <see cref="Knows"/></b>, the three of RegisterAI 1.0.0 by default,
-/// and an arm adds one nobody has heard of. A run that names none is for all of them; one that names
-/// a harness it does not know is a usage error. ⚠️ <b>An option BrowserAI has no business
-/// passing throws</b>, a time limit and the draft contract's <c>--client</c> and <c>--scope</c>
-/// among them.
+/// Ownership is RegisterAI's rule, reduced. An entry that names the command given, or a file under
+/// an <c>--owned-root</c>, is ours. Ours is stale when its file is gone or when it names something
+/// other than the command. Anything else is foreign. Claude Code's <c>${NAME}</c> is read from this
+/// process's environment, and nothing is looked up on PATH.
 /// </para>
 /// <para>
-/// <b><c>--except-harness</c> is a register's alone</b>, since 2026-12-27: the harness it names is
-/// read and not written, its action is <c>excepted</c>, and <c>describe</c> says which ids there are.
-/// An id it does not know, the option beside <c>--harness</c> and the option on another verb are usage
-/// errors, which <c>FakeRegisterAiTests</c> holds each to. <i>Corrected the same day (previously "in the
-/// shipped tool's own words, which <c>FakeRegisterAiTests</c> holds each to")</i>: the sentences here
-/// are copied from RegisterAI's source at 6b827f6 and are held to nothing, because its words are its own
-/// to change.
+/// The approval is RegisterAI's rule, reduced. Claude Code's is a rule in <see cref="Claude"/>.
+/// DeepSeek Harness has no setting for it and always reads <c>approve</c>. Any other holds a word
+/// beside its entry, in <see cref="Approvals"/>. A register with <c>--tool-approval approve</c>
+/// writes it over any word, with <c>unset</c> takes it away, and without the option writes it where
+/// there is none. When an entry is kept and only its approval is written, the action is
+/// <c>updated</c>.
 /// </para>
 /// <para>
-/// <b>Ownership is RegisterAI's rule, reduced:</b> an entry naming exactly the command
-/// given, case aside, or naming a file under an <c>--owned-root</c>, is ours; ours and
-/// naming a file that is gone, or naming something other than the command, is stale;
-/// anything else is foreign. Claude Code's <c>${NAME}</c> is expanded from this
-/// process's environment; nothing is looked up on PATH, so a bare name is ours only by
-/// naming the command, and stale.
-/// </para>
-/// <para>
-/// <b>The approval is RegisterAI 1.0.0's rule, reduced.</b> Claude Code's is a rule in its
-/// user's settings.json, <see cref="Claude"/>. DeepSeek Harness has no setting for it and always
-/// reads <c>approve</c>, and says so when asked to take it away. Any other holds a word beside its
-/// entry, in <see cref="Approvals"/>, and reads <c>none</c> without one. An absent entry and a
-/// foreign one read nothing.
-/// A register with <c>--tool-approval approve</c> writes the approval over any word, with
-/// <c>unset</c> takes it away and nothing else, and with the option left out writes it where
-/// there is none. A kept entry whose approval was written is <c>updated</c>. One in
-/// <see cref="NotKeeping"/> keeps none of it: the entry stays, the result's <c>error</c> and the
-/// advice <c>settings-not-set</c> say so, and the exit code is 6.
-/// </para>
-/// <para>
-/// <b>A change of an entry carries the advice about when it is seen</b>, as
-/// RegisterAI's does, and a kept Claude Code entry whose rule was written carries none: an open
-/// session reads the rule at its next turn.
+/// A change of an entry carries advice about when it is seen. A kept Claude Code entry whose rule
+/// was written carries none, because an open session reads the rule at its next turn.
 /// </para>
 /// </remarks>
 internal sealed class FakeRegisterAi : IRegisterAi
@@ -92,10 +68,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
         new("deepseek-harness", "DeepSeek Harness", @"C:\fake\clients\dsh.cmd", @"C:\fake\profile\.dsh\cordis.patch.yml", null),
     ];
 
-    /// <summary>Where the fake says it is.</summary>
     public string Executable { get; set; } = @"C:\fake\current\payload\registerai\RegisterAI.exe";
 
-    /// <summary>Every harness's entry, by its id: the command it names.</summary>
     private readonly Dictionary<string, string> _entries = [with(StringComparer.Ordinal)];
 
     /// <summary>Harnesses whose program is not found, by id.</summary>
@@ -108,74 +82,86 @@ internal sealed class FakeRegisterAi : IRegisterAi
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>
-    /// Of those in <see cref="Failing"/>, the ones whose entry is gone all the same, by id: a removal that
-    /// ended in an error after it had removed, and a replacement whose second half was not made. RegisterAI
-    /// then looks at no approval.
+    /// Those of <see cref="Failing"/> whose entry is gone all the same, by id: a removal that
+    /// failed after it had removed, or a replacement whose second half was not made.
     /// </summary>
     public HashSet<string> LosingTheEntry { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Harnesses in which a person switched the entry off, by id: it reads <c>enabled</c> false, and a register says so.</summary>
+    /// <summary>
+    /// Harnesses in which a person switched the entry off, by id: it reads <c>enabled</c> false,
+    /// and a register says so.
+    /// </summary>
     public HashSet<string> SwitchedOff { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Harnesses whose entry names a program that is not there, by id: an entry of ours reads stale, before a register and after it.</summary>
+    /// <summary>
+    /// Harnesses whose entry names a program that is not there, by id: an entry of ours reads
+    /// stale, before a register and after it.
+    /// </summary>
     public HashSet<string> ProgramIsGone { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>More that a register advises, by harness id: a code and a text, one of a later RegisterAI included.</summary>
+    /// <summary>
+    /// More advice that a register gives, by harness id: a code and a text. The code can be one
+    /// that BrowserAI does not know.
+    /// </summary>
     public Dictionary<string, List<(string Code, string Text)>> Advises { get; } = [];
 
-    /// <summary>What <c>status</c> says is wrong with a harness's settings, by id, the entry itself read.</summary>
+    /// <summary>
+    /// What <c>status</c> says is wrong with a harness's settings, by id, while the entry itself
+    /// was read.
+    /// </summary>
     public Dictionary<string, string> StatusErrors { get; } = [];
 
-    /// <summary>The approval of a harness that keeps it beside its entry, by id: the word the entry holds, or none when it is not named. Claude Code's is in <see cref="Claude"/>.</summary>
     public Dictionary<string, string> Approvals { get; } = [];
 
     /// <summary>Claude Code's user settings.json, where its approval is a rule.</summary>
     public FakeClaudeSettings Claude { get; } = new();
 
-    /// <summary>Harnesses that keep no approval written to them, by id: the write does not read back.</summary>
+    /// <summary>
+    /// Harnesses that do not keep an approval that is written to them, by id. The result then has
+    /// an error and exit code 6, and the entry stays.
+    /// </summary>
     public HashSet<string> NotKeeping { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>Harnesses whose approval cannot be read back after a register, by id: the run's <c>after</c> reads nothing.</summary>
+    /// <summary>Harnesses whose approval cannot be read back after a register, by id.</summary>
     public HashSet<string> ReadBackSpent { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>A real file standing in for a harness's program, by id, where an arm needs one on disk.</summary>
+    /// <summary>
+    /// A real file in place of a harness's program, by id, for a test that needs one on disk.
+    /// </summary>
     public Dictionary<string, string> ClientPaths { get; } = [];
 
-    /// <summary>What a harness's command prints when it fails, which RegisterAI repeats up to 300 characters of.</summary>
+    /// <summary>
+    /// What a harness's command prints when it fails. RegisterAI repeats up to 300 characters of
+    /// it.
+    /// </summary>
     public string Printed { get; set; } = "the fake client failed";
 
-    /// <summary>A run that replaces the model's answer for every call, when set.</summary>
+    /// <summary>The answer to every call, in place of the model's, when set.</summary>
     public ToolRun? Answer { get; set; }
 
-    /// <summary>A run that replaces the model's answer to <c>describe</c> alone, when set.</summary>
+    /// <summary>The answer to <c>describe</c> alone, in place of the model's, when set.</summary>
     public ToolRun? Described { get; set; }
 
-    /// <summary>Whether every call throws, the way a defect in the runner would.</summary>
+    /// <summary>Whether every call throws, as a mistake in the runner would.</summary>
     public bool Throws { get; set; }
 
-    /// <summary>Every command line, in order.</summary>
     public List<IReadOnlyList<string>> Calls { get; } = [];
 
-    /// <summary>How long the caller would have waited for each run, in the order of <see cref="Calls"/>.</summary>
+    /// <summary>
+    /// How long the caller would have waited for each run, in the order of <see cref="Calls"/>.
+    /// </summary>
     public List<TimeSpan> Waits { get; } = [];
 
-    /// <summary>The verb of each call.</summary>
     public List<string> Verbs => [.. Calls.Select(call => call[0])];
 
-    /// <summary>The entry a harness has, or null.</summary>
-    /// <param name="client">The harness's id.</param>
-    /// <returns>The command.</returns>
     public string? UserEntry(string client) => _entries.GetValueOrDefault(client);
 
-    /// <summary>Gives a harness an entry, as somebody would have registered it.</summary>
-    /// <param name="client">The harness's id.</param>
-    /// <param name="command">The command.</param>
     public void Register(string client, string command) => _entries[client] = command;
 
-    /// <summary>The value of one option in a recorded call, or null.</summary>
-    /// <param name="call">The call.</param>
-    /// <param name="option">The option, with its dashes.</param>
-    /// <returns>Its value.</returns>
+    /// <summary>
+    /// The value of one option in a recorded call, or <see langword="null"/>. The option is given
+    /// with its dashes.
+    /// </summary>
     public static string? Option(IReadOnlyList<string> call, string option)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -191,9 +177,10 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return null;
     }
 
-    /// <summary>The harnesses a recorded call names, by id and joined with a space; empty for a call that names none.</summary>
-    /// <param name="call">The call.</param>
-    /// <returns>The ids.</returns>
+    /// <summary>
+    /// The ids of the harnesses a recorded call names, joined with a space, and empty for a call
+    /// that names none.
+    /// </summary>
     public static string Named(IReadOnlyList<string> call)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -201,9 +188,10 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return string.Join(' ', Options(call, "--harness"));
     }
 
-    /// <summary>The harnesses a recorded call leaves out, by id and joined with a space; empty for a call that leaves none out.</summary>
-    /// <param name="call">The call.</param>
-    /// <returns>The ids.</returns>
+    /// <summary>
+    /// The ids of the harnesses a recorded call leaves out, joined with a space, and empty for a
+    /// call that leaves none out.
+    /// </summary>
     public static string LeftOutOf(IReadOnlyList<string> call)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -211,9 +199,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return string.Join(' ', Options(call, "--except-harness"));
     }
 
-    /// <summary>The command after <c>--</c> in a recorded call, or null.</summary>
-    /// <param name="call">The call.</param>
-    /// <returns>The command.</returns>
+    /// <summary>
+    /// The command after <c>--</c> in a recorded call, or <see langword="null"/>.
+    /// </summary>
     public static string? Command(IReadOnlyList<string> call)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -230,9 +218,6 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return AnsweredAsync(arguments);
     }
 
-    /// <summary>What a run answers, decided the way RegisterAI decides.</summary>
-    /// <param name="arguments">The command line.</param>
-    /// <returns>The run.</returns>
     private async Task<ToolRun> AnsweredAsync(IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
@@ -274,8 +259,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
         var leftOut = Options(arguments, "--except-harness");
         var forAll = asked.Count is 0 || asked.Contains("all");
 
-        // The version is the one the committed stamp names, so the fake reports the
-        // RegisterAI the payload carries and a new release needs no edit here.
+        // The version of the committed stamp, which is the RegisterAI in the payload, so that a new
+        // release needs no edit here.
         var document = new JsonObject
         {
             ["tool"] = "registerai",
@@ -317,7 +302,10 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return new ToolRun(code, document.ToJsonString(), string.Empty, TimedOut: false, null);
     }
 
-    /// <summary>Why a command line is not understood, in RegisterAI's words and in the order it looks, or <see langword="null"/>.</summary>
+    /// <summary>
+    /// Why a command line is not understood, in RegisterAI's words and in the order it looks, or
+    /// <see langword="null"/>.
+    /// </summary>
     private string? UsageError(string verb, List<string> asked, List<string> leftOut)
     {
         var ids = Knows.ConvertAll(static harness => harness.Id);
@@ -331,7 +319,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         static string either(List<string> words) => $"{string.Join(", ", words[..^1])} or {words[^1]}";
     }
 
-    /// <summary>What <c>describe</c> prints, reduced to what says which harnesses there are.</summary>
+    /// <summary>What <c>describe</c> prints, reduced to which harnesses there are.</summary>
     private async Task<JsonObject> DescribeAsync() => new()
     {
         ["tool"] = "registerai",
@@ -341,7 +329,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
         ["harnesses"] = new JsonArray([.. Knows.Select(static harness => (JsonNode)new JsonObject { ["id"] = harness.Id, ["name"] = harness.Name })]),
     };
 
-    /// <summary>A harness a register leaves out: read, and neither written nor judged, whatever is there.</summary>
+    /// <summary>
+    /// A harness that a register leaves out: it is read, and nothing is written, whatever is there.
+    /// </summary>
     private (JsonObject Result, int Code) LeftOut(FakeHarness harness, string? command, List<string> roots)
     {
         var client = harness.Id;
@@ -369,17 +359,23 @@ internal sealed class FakeRegisterAi : IRegisterAi
         ["config"] = harness.Config,
     };
 
-    /// <summary>What a harness's entry is. Claude Code's is read from its file, which needs no program; the others are asked.</summary>
+    /// <summary>
+    /// What a harness's entry is. Claude Code's is read from its file, which needs no program. The
+    /// others are asked.
+    /// </summary>
     private string StateOf(string client, string? command, List<string> roots) =>
         Missing.Contains(client) && client is not "claude-code" ? "unknown"
         : Unreadable.Contains(client) ? "unreadable"
         : _entries.TryGetValue(client, out var entry) ? Classify(client, entry, command, roots)
         : "absent";
 
-    /// <summary>The one exit code of a run: the first of 1, 4, 3, 5, 6 and 0 that applies.</summary>
+    /// <summary>
+    /// The one exit code of a run: the first of 1, 4, 3, 5 and 6 that applies, or 0.
+    /// </summary>
     private static int CodeOf(string verb, bool forAll, IReadOnlyList<int> codes)
     {
-        // For every harness, one that is not there changes the code only when none is, and never for a read.
+        // In a run for every harness, a harness that is not there does not count, unless it is a
+        // register and none is there.
         var counted = forAll && (verb is not "register" || !codes.All(static code => code is 5)) ? codes.Where(static code => code is not 5).ToList() : [.. codes];
 
         return Precedence.FirstOrDefault(counted.Contains);
@@ -486,8 +482,8 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         if (verb is "register" && action is "added" or "replaced" or "none")
         {
-            // What could not be written or read is the error too, and exit code 6; a rule of the
-            // person's that wins, and an app without a setting, are an advice alone.
+            // What could not be written or read is an error too, with exit code 6. A person's rule
+            // that wins, and an app without the setting, are advice only.
             var (written, notTaken, problem) = client switch
             {
                 "claude-code" => Claude.Register(approval),
@@ -539,8 +535,10 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return (place, code);
     }
 
-    /// <summary>The approval of a harness that holds a word beside its entry, kept or not by it.</summary>
-    /// <returns>Whether it was written, what is not as asked, and whether that is a problem.</returns>
+    /// <summary>
+    /// The approval of a harness that holds a word beside its entry. It returns whether it was
+    /// written, what is not as asked, and whether that is a problem.
+    /// </summary>
     private (bool Written, string? NotTaken, bool Problem) BesideTheEntry(string client, string? approval)
     {
         const string NotSet = "Codex did not take this setting for the entry: default_tools_approval_mode should be \"approve\" and is not set: Codex took the write and does not show it afterwards, as a Codex does that does not know the setting. The server itself is registered.";
@@ -597,7 +595,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         };
     }
 
-    /// <summary>What an entry reads about its approval, as RegisterAI 1.0.0 reports it.</summary>
+    /// <summary>What an entry reads about its approval.</summary>
     private string? ApprovalReading(string client, string state) =>
         state is not ("ours" or "ours-stale") ? null
         : client switch
@@ -607,7 +605,9 @@ internal sealed class FakeRegisterAi : IRegisterAi
             _ => Approvals.GetValueOrDefault(client) ?? ApprovalWords.None,
         };
 
-    /// <summary>The advice a change of an entry carries about when it is seen, in RegisterAI's words for that harness.</summary>
+    /// <summary>
+    /// The advice about when a change of an entry is seen, in RegisterAI's words for that harness.
+    /// </summary>
     private static JsonObject SeenWhen(FakeHarness harness) => Advice("restart-session", harness.Id switch
     {
         "codex" => "Start a new Codex thread to use the change.",
@@ -634,7 +634,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return resolved is null || ProgramIsGone.Contains(client) || !File.Exists(resolved) || (command is not null && !namesCommand) ? "ours-stale" : "ours";
     }
 
-    /// <summary>What a command names, the way RegisterAI resolves it.</summary>
+    /// <summary>What a command names, resolved as RegisterAI does it.</summary>
     private static string? Resolve(string command, string client)
     {
         var text = command;
@@ -659,10 +659,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
     }
 }
 
-/// <summary>One harness <see cref="FakeRegisterAi"/> knows.</summary>
+/// <summary>One harness that <see cref="FakeRegisterAi"/> knows.</summary>
 /// <param name="Id">Its id.</param>
 /// <param name="Name">The name a person reads.</param>
 /// <param name="Program">Where its program is, when it is found.</param>
 /// <param name="Config">The file its entry is in.</param>
-/// <param name="ByHand">What the line that changes an entry by hand starts with, or <see langword="null"/> for a harness that has no command for it.</param>
+/// <param name="ByHand">
+/// How the line begins that changes an entry by hand, or <see langword="null"/> for a harness that
+/// has no command for it.
+/// </param>
 internal sealed record FakeHarness(string Id, string Name, string Program, string Config, string? ByHand);

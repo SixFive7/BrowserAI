@@ -6,46 +6,24 @@ using System.Text;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>
-/// The <c>RT_MANIFEST</c> resource of a built binary, as text.
-/// </summary>
+/// <summary>The <c>RT_MANIFEST</c> resource of a built binary, as text.</summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>The manifest is the reason the configuration app has a window at
-/// all.</b> <c>TaskDialogIndirect</c> lives in the side-by-side version 6
-/// <c>comctl32</c>, which a process does <b>not</b> get by default: without the
-/// <c>Microsoft.Windows.Common-Controls</c> 6.0.0.0 dependency the loader binds
-/// version 5, the export is absent, and the call fails at run time with no
-/// compile-time signal of any kind. It presents as <i>the app starts and nothing
-/// happens</i> -- which is the hardest shape of failure to diagnose and the one
-/// nothing in this repository could see until 2026-09-16.
+/// <c>TaskDialogIndirect</c> is only in version 6 of <c>comctl32</c>, which a process gets through
+/// the <c>Microsoft.Windows.Common-Controls</c> dependency in its manifest. Without it the call
+/// fails at run time and the app shows nothing. The manifest is read from the built file, because
+/// <c>app.manifest</c> in the tree says nothing about what was embedded.
 /// </para>
 /// <para>
-/// <b>Read out of the built file and not out of <c>app.manifest</c>.</b> The
-/// source file is what a person edits; what matters is what the SDK embedded,
-/// and a project that stopped carrying <c>ApplicationManifest</c> would leave the
-/// source file sitting in the tree saying the right thing about a binary that no
-/// longer carries it.
-/// </para>
-/// <para>
-/// <b>Hand-written P/Invoke, like every other harness that talks to Windows.</b>
-/// <c>NativeMethods.txt</c> is deliberately structs-only -- a generated function
-/// there would be a second way to call Windows living in the test assembly -- so
-/// the four resource calls are declared here.
-/// <c>LOAD_LIBRARY_AS_IMAGE_RESOURCE</c> maps the file for its resources alone:
-/// nothing is relocated, no entry point runs, and it works on a binary for
-/// another architecture.
+/// <c>LOAD_LIBRARY_AS_IMAGE_RESOURCE</c> maps the file for its resources only: nothing in it runs,
+/// and it works on a binary for another architecture.
 /// </para>
 /// </remarks>
 internal static partial class EmbeddedManifest
 {
-    /// <summary><c>RT_MANIFEST</c>.</summary>
     private const int ManifestType = 24;
 
-    /// <summary>
-    /// <c>CREATEPROCESS_MANIFEST_RESOURCE_ID</c>: the id an executable's own
-    /// manifest is written under.
-    /// </summary>
+    /// <summary>The id that an executable's own manifest is written under.</summary>
     private const int ExecutableManifestId = 1;
 
     /// <summary>Map it for resources; do not relocate it and do not run it.</summary>
@@ -54,11 +32,7 @@ internal static partial class EmbeddedManifest
     /// <summary>Do not call <c>DllMain</c> and do not resolve imports.</summary>
     private const uint LoadLibraryAsDatafileExclusive = 0x0000_0040;
 
-    /// <summary>
-    /// The manifest embedded in a binary at the executable manifest id.
-    /// </summary>
-    /// <param name="path">The binary.</param>
-    /// <returns>Its manifest, or <see langword="null"/> when it carries none.</returns>
+    /// <summary>The manifest of a binary, or <see langword="null"/> when it has none.</summary>
     public static string? Of(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

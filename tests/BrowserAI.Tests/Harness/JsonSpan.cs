@@ -5,34 +5,23 @@ using System.Text.Json;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>
-/// Finds a top-level member's exact byte span in a JSON-RPC frame, by token
-/// offset.
-/// </summary>
+/// <summary>Finds the exact bytes of a top-level member in a JSON-RPC frame.</summary>
 /// <remarks>
 /// <para>
-/// <b>This is deliberately a second implementation of something the product
-/// already has</b>, and that is the only reason it earns its place. The
-/// assertion "the bytes the child wrote are the bytes the caller received"
-/// compares a span the product sliced with a span the product sliced; if both
-/// came from <c>JsonLines.TryReadPayload</c>, an off-by-one in it would move
-/// both sides equally and the test would agree with the bug.
+/// The product has code for this too, and a test must not use it here: a mistake in it would shift
+/// both sides of a comparison by the same amount, and the test would pass.
 /// </para>
 /// <para>
-/// <b>And it is a span comparison, never a re-serialised one.</b> Parsing both
-/// frames and comparing the resulting objects -- or their
-/// <c>ToJsonString()</c> -- normalises away escaping, whitespace and numeric
-/// form, which is the entire set of differences a lossless proxy has to not
-/// introduce. That assertion passes while the bug ships.
+/// Tests compare these bytes, and not parsed objects. Parsing drops the escaping, the whitespace
+/// and the way a number is written, and those are what a proxy that changes nothing has to keep.
 /// </para>
 /// </remarks>
 internal static class JsonSpan
 {
-    /// <summary>Slices a top-level member's value out of a frame.</summary>
-    /// <param name="frame">A whole JSON-RPC frame, terminator removed.</param>
-    /// <param name="member">The member name, such as <c>result</c>.</param>
-    /// <returns>The member's value, exactly as it appears in <paramref name="frame"/>.</returns>
-    /// <exception cref="InvalidOperationException">The frame has no such top-level member.</exception>
+    /// <summary>
+    /// The value of a top-level member, byte for byte. The frame is given without its newline. It
+    /// throws when there is no such member.
+    /// </summary>
     public static byte[] MemberOf(byte[] frame, string member)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -68,10 +57,7 @@ internal static class JsonSpan
         throw new InvalidOperationException($"That frame has no top-level '{member}': {Preview(frame)}");
     }
 
-    /// <summary>Whether a frame carries a top-level member at all.</summary>
-    /// <param name="frame">A whole JSON-RPC frame, terminator removed.</param>
-    /// <param name="member">The member name.</param>
-    /// <returns><see langword="true"/> when the member is present.</returns>
+    /// <summary>Whether a frame has this top-level member.</summary>
     public static bool Has(byte[] frame, string member)
     {
         try
