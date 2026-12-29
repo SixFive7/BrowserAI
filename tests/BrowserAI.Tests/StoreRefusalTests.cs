@@ -17,7 +17,8 @@ namespace BrowserAI.Tests;
 /// <remarks>
 /// A second connection puts a trigger in the live store that refuses one kind of write, so the refusal
 /// comes from SQLite at that write and at no other. An access rule would not do, because Windows does
-/// not check one again for a file that is open.
+/// not check one again for a file that is open. A record is looked through when it is opened, and one
+/// that holds a trigger is not opened, so the trigger comes in after that and goes before the next.
 /// </remarks>
 internal sealed class StoreRefusalTests
 {
@@ -64,14 +65,14 @@ internal sealed class StoreRefusalTests
 
         await Assert.That(TheRefusalLoggedAs(rig, OutcomeMissing)).Contains(Refusal);
 
+        Execute(session, $"DROP TRIGGER {Trigger};");
+
         var rows = await RecordedSession.LogOfAsync(session);
 
         await Assert.That(rows.Single(static row => row.Tool == "browser_navigate").Outcome).IsEqualTo(SessionStore.InFlight);
         await Assert.That(rows.Single(static row => row.Tool == SessionToolSurface.Close).Outcome).IsEqualTo(SessionStore.InFlight);
 
         // The control: without the trigger the next call's outcome is in the record again.
-        Execute(session, $"DROP TRIGGER {Trigger};");
-
         _ = await CloseAsync(rig);
 
         await Assert.That((await RecordedSession.LogOfAsync(session))[^1].Outcome).IsEqualTo(SessionStore.Successful);
@@ -129,7 +130,7 @@ internal sealed class StoreRefusalTests
 
         _ = await CloseAsync(rig);
 
-        RefuseTheField(rig.Session!, RecordFields.Opened);
+        RefuseTheFieldOnceTheFolderIsTaken(rig, RecordFields.Opened);
 
         var resumed = await ResumeAsync(rig);
 
@@ -147,7 +148,7 @@ internal sealed class StoreRefusalTests
 
         var session = rig.Session!;
 
-        RefuseTheField(session, RecordFields.DestroyBegun);
+        RefuseTheFieldOnceTheFolderIsTaken(rig, RecordFields.DestroyBegun);
 
         var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
         {
@@ -171,6 +172,27 @@ internal sealed class StoreRefusalTests
     /// <summary>Makes the live store refuse every statement about one field.</summary>
     private static void RefuseTheField(string session, string field) =>
         Execute(session, $"CREATE TRIGGER {Trigger} BEFORE INSERT ON statements WHEN NEW.field = '{field}' BEGIN SELECT RAISE(ABORT, '{Refusal}'); END;");
+
+    /// <summary>
+    /// Makes the store refuse every statement about one field, from the moment the next call has taken the
+    /// session's folder again.
+    /// </summary>
+    /// <remarks>
+    /// The call writes a log line once it has the folder and its record is open, and this runs inside that
+    /// line, so the trigger is there before the call goes on to its next statement.
+    /// </remarks>
+    private static void RefuseTheFieldOnceTheFolderIsTaken(McpTestHarness rig, string field)
+    {
+        var planted = 0;
+
+        rig.Logs.Written = record =>
+        {
+            if (record.Message.StartsWith("Session lock re-acquired for ", StringComparison.Ordinal) && Interlocked.Exchange(ref planted, 1) is 0)
+            {
+                RefuseTheField(rig.Session!, field);
+            }
+        };
+    }
 
     /// <summary>Runs one statement in a session's store over a connection of the test's own.</summary>
     private static void Execute(string session, string statement)
