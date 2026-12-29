@@ -68,8 +68,6 @@ internal sealed class InstallerHandoffTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var root = await ScratchDirectory.CreateUnderProfileAsync("installer-variable-serves");
 
         var environment = PublishedSlice.InheritedEnvironment();
@@ -101,7 +99,7 @@ internal sealed class InstallerHandoffTests
 
         await Assert.That(client.ExitCode).IsNull().Because(said);
         await Assert.That(said).Contains(ConnectedSentence);
-        await Assert.That(said).DoesNotContain(RetiredInstallerExitSentence);
+        await Assert.That(said).DoesNotContain(OrphanedConsoleStart.RetiredInstallerExitSentence);
 
         // It ends the way a served conversation ends: on end-of-file.
         await Assert.That(await client.CloseAndWaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
@@ -110,11 +108,6 @@ internal sealed class InstallerHandoffTests
 
     /// <summary>The line a relay writes once it has reached its background and been answered.</summary>
     private const string ConnectedSentence = "Relay: connected to the background";
-
-    /// <summary>
-    /// The line of a start that ends because of the installer's variable, which no build may write.
-    /// </summary>
-    private const string RetiredInstallerExitSentence = "started by the installer";
 
     /// <summary>
     /// A client's start with no pipe on standard input is nobody to serve, and the program exits saying so.
@@ -179,7 +172,8 @@ internal sealed class InstallerHandoffTests
 
     /// <summary>
     /// A launcher that is gone and a console standard input: the program exits, with and without the
-    /// installer's own variable.
+    /// installer's own variable, and whether or not the launcher's pid still opens. It starts no child,
+    /// sweeps nothing, checks no feed and leaves nothing but its log.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -191,30 +185,33 @@ internal sealed class InstallerHandoffTests
     /// install root, which a person double-clicks, does not. The test asserts which decision was taken,
     /// because with a launcher that could still be watched the program would end for the ordinary reason.
     /// </para>
+    /// <para>
+    /// What it left is looked at after its end, so that a step after the decision is seen too. A child's working
+    /// directory is inside <c>instances\</c>, so without that folder no child was started.
+    /// </para>
     /// </remarks>
     [Test]
     [Property("Ring", "Program")]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole(bool startedByTheInstaller)
+    [Arguments(false, LauncherCorpse.Freed)]
+    [Arguments(true, LauncherCorpse.Freed)]
+    [Arguments(false, LauncherCorpse.Openable)]
+    public async Task ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole(bool startedByTheInstaller, LauncherCorpse launcher)
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         using var root = await ScratchDirectory.CreateUnderProfileAsync("orphan-console");
-        await using var run = await OrphanedConsoleStart.BeginAsync(root.Path, startedByTheInstaller, TestDefaults.ProcessHang);
+        await using var run = await OrphanedConsoleStart.BeginAsync(root.Path, startedByTheInstaller, TestDefaults.ProcessHang, launcher);
 
-        await Assert.That(run.Started).IsTrue();
+        await run.HoldThatItEndsWithNobodyToServeAsync();
 
-        // The other outcomes are awaited as well, so that a wrong decision is a named failure at once, and not
-        // a wait for a sentence that never arrives.
-        const string Decision = "standard input is not a pipe, so there is no client to serve";
+        var said = await run.RecordsAsync();
 
-        await Assert.That(await run.WaitUntilItSaysOneOfAsync(TestDefaults.ProcessHang, Decision, RetiredInstallerExitSentence, "Watching the MCP client"))
-            .IsEqualTo(Decision)
-            .Because(await run.RecordsAsync());
+        await Assert.That(said).DoesNotContain("playwright-mcp[surface]: started");
+        await Assert.That(said).DoesNotContain("Stray sweep:");
+        await Assert.That(said).DoesNotContain("Checking for updates at");
 
-        // And then the exit itself.
-        await Assert.That(await run.WaitUntilItExitsAsync(TestDefaults.ProcessHang)).IsTrue();
+        // Anything here but the log was made by a step that belongs after the check.
+        await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(root.Path).Select(Path.GetFileName))).IsEqualTo("logs");
     }
 
     /// <summary>
@@ -237,8 +234,6 @@ internal sealed class InstallerHandoffTests
     public async Task ARelayWhoseLauncherExitedButStillOpensWatchesNothingAndServesItsInputToTheEnd()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
-
-        PublishedSlice.EnsureFresh();
 
         using var root = await ScratchDirectory.CreateUnderProfileAsync("orphan-corpse");
 
@@ -342,52 +337,5 @@ internal sealed class InstallerHandoffTests
         }
 
         throw new InvalidOperationException($"The relay closed its standard output before answering request {id}.");
-    }
-
-    /// <summary>
-    /// A run with nobody to serve starts no child, sweeps nothing, checks no feed and creates nothing but
-    /// its log.
-    /// </summary>
-    /// <remarks>
-    /// The order is what this holds: the program has to know that there is somebody to serve before it does
-    /// any of these. A child's working directory is inside <c>instances\</c>, so without that folder no
-    /// child was started.
-    /// </remarks>
-    [Test]
-    [Property("Ring", "Program")]
-    public async Task ARunWithNobodyToServeStartsNothingAndCreatesNothingButItsLog()
-    {
-        await SuiteEnvironment.RequirePublishedSliceAsync();
-
-        using var root = await ScratchDirectory.CreateUnderProfileAsync("orphan-costs");
-
-        // The one shape of a gone launcher that the rig can guarantee. Both shapes are nobody to serve.
-        await using var run = await OrphanedConsoleStart.BeginAsync(
-            root.Path,
-            startedByTheInstaller: false,
-            TestDefaults.ProcessHang,
-            LauncherCorpse.Openable);
-
-        await Assert.That(run.Started).IsTrue();
-
-        await Assert.That(await run.WaitUntilItSaysOneOfAsync(
-            TestDefaults.ProcessHang,
-            "standard input is not a pipe, so there is no client to serve",
-            "Watching the MCP client"))
-            .IsEqualTo("standard input is not a pipe, so there is no client to serve");
-
-        var said = await run.RecordsAsync();
-
-        await Assert.That(said).DoesNotContain("playwright-mcp[surface]: started");
-        await Assert.That(said).DoesNotContain("Stray sweep:");
-        await Assert.That(said).DoesNotContain("Checking for updates at");
-
-        // Anything here but the log was made by a step that belongs after the check.
-        var created = Directory.EnumerateFileSystemEntries(root.Path)
-            .Select(Path.GetFileName)
-            .Where(name => !string.Equals(name, "logs", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        await Assert.That(string.Join(", ", created)).IsEmpty();
     }
 }

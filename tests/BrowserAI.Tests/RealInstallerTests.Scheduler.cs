@@ -95,6 +95,24 @@ internal sealed partial class RealInstallerTests
         // A copy of the suite's own Chromium, so that the session below downloads nothing.
         await SeedTheProvisionedChromiumAsync(install.DataRoot);
 
+        // The way Setup.exe starts what it installed: a console, a launcher that is gone and the installer's variable.
+        // Velopack reads and clears that variable in an installed program only, so a copy outside an install
+        // still has it. Both end.
+        using (var elsewhere = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-copy"))
+        {
+            var copy = Path.Combine(elsewhere.Path, Path.GetFileName(install.App));
+
+            await TestFiles.CopyAsync(install.App, copy);
+
+            foreach (var program in (string[])[install.App, copy])
+            {
+                using var data = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-console");
+                await using var run = await OrphanedConsoleStart.BeginAsync(program, data.Path, startedByTheInstaller: true, TestDefaults.ProcessHang);
+
+                await run.HoldThatItEndsWithNobodyToServeAsync();
+            }
+        }
+
         // No background runs, so a person's start asks the scheduler for one.
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
 

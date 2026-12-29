@@ -33,6 +33,11 @@ namespace BrowserAI.Tests.Harness;
 /// </remarks>
 internal sealed partial class OrphanedConsoleStart : IAsyncDisposable
 {
+    /// <summary>
+    /// The line of a start that ends because of the installer's variable, which no build may write.
+    /// </summary>
+    public const string RetiredInstallerExitSentence = "started by the installer";
+
     private readonly string _executable;
     private readonly string _appRoot;
 
@@ -246,6 +251,24 @@ internal sealed partial class OrphanedConsoleStart : IAsyncDisposable
     /// <summary>Waits until the product exits by itself, and returns whether it did.</summary>
     public async Task<bool> WaitUntilItExitsAsync(TimeSpan patience) =>
         !Started || await ProcessIdentity.WaitUntilGoneAsync(ProcessId, CreatedFileTime, patience);
+
+    /// <summary>
+    /// Holds that the product found nobody to serve and then ended by itself, and not at the hand of this rig.
+    /// </summary>
+    public async Task HoldThatItEndsWithNobodyToServeAsync()
+    {
+        await Assert.That(Started).IsTrue();
+
+        // The other outcomes are awaited as well, so that a wrong decision is a named failure at once, and not
+        // a wait for a sentence that never arrives.
+        const string Decision = "standard input is not a pipe, so there is no client to serve";
+
+        await Assert.That(await WaitUntilItSaysOneOfAsync(TestDefaults.ProcessHang, Decision, RetiredInstallerExitSentence, "Watching the MCP client"))
+            .IsEqualTo(Decision)
+            .Because(await RecordsAsync());
+
+        await Assert.That(await WaitUntilItExitsAsync(TestDefaults.ProcessHang)).IsTrue();
+    }
 
     public bool IsAlive() => Started && ProcessIdentity.IsAlive(ProcessId, CreatedFileTime);
 

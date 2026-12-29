@@ -8,8 +8,8 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What the product makes of variables in its own environment: which of them a session's browser server gets, and
-/// when the installer is taken for the one that started it.
+/// What the product makes of variables in its own environment: which of them a session's browser server gets,
+/// when the installer is taken for the one that started it, and that it hands neither of the installer's on.
 /// </summary>
 /// <remarks>
 /// Both have to be set in this process, so the class runs beside nothing: every program that another test starts
@@ -80,5 +80,24 @@ internal sealed class HostEnvironmentTests
         using var host = new EnvironmentScope(VelopackStartup.FirstRunVariable, value);
 
         await Assert.That(VelopackStartup.StartedByTheInstaller()).IsEqualTo(installer);
+    }
+
+    /// <summary>
+    /// Both variables of the installer are gone after the call that clears them, so that no process BrowserAI starts
+    /// inherits one. Where in the start that call stands is held by
+    /// <see cref="InstallerHandoffTests.TheInstallersVariablesAreClearedAfterVelopackReadsThemAndBeforeAnythingStarts"/>.
+    /// </summary>
+    [Test]
+    public async Task BothVariablesOfTheInstallerAreCleared()
+    {
+        string[] names = [VelopackStartup.FirstRunVariable, Page.Start.Program.RestartVariable];
+
+        using var host = new EnvironmentScope(names.ToDictionary(static name => name, static _ => (string?)"true"));
+
+        await Assert.That(string.Join(", ", names.Select(static name => Environment.GetEnvironmentVariable(name)))).IsEqualTo("true, true");
+
+        Page.Start.Program.ClearTheInstallersOwnVariables();
+
+        await Assert.That(string.Join(", ", names.Where(static name => Environment.GetEnvironmentVariable(name) is not null))).IsEmpty();
     }
 }
