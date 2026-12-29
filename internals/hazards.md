@@ -308,9 +308,9 @@ The five that can cost a user the most:
 ### A session in the program folder goes with an uninstall
 
 - **You notice:** a session is gone, with its logins and files.
-- **When:** BrowserAI 2.1.0 or older made it inside `%LocalAppData%\BrowserAI.app`, and somebody uninstalls BrowserAI or runs an installer.
-- **Why it stays:** both empty that folder before BrowserAI's own part of them starts, and BrowserAI moves no session by itself.
-- **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`).
+- **When:** BrowserAI 2.1.0 or older made it inside `%LocalAppData%\BrowserAI.app`, and somebody uninstalls BrowserAI or runs an installer. Or it lies in a folder that the new version has too, such as `current` itself, and 2.1.0 or older installs an update.
+- **Why it stays:** an uninstall and an installer empty that folder, and BrowserAI moves no session out of it by itself.
+- **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`). 2.1.0 and older do not look, and their update takes such a session along; the hook of the new version puts it back (`ReplacedProgramFolder`).
 
 ### A long job on files holds up every other
 

@@ -234,6 +234,14 @@ internal static class HookRegistration
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
                 steps.Ended("start");
 
+                // First of all, because Velopack ends a hook that takes too long, and deletes the old program folder
+                // after it.
+                if (intent is RegistrationIntent.Update && located is not null)
+                {
+                    await ReplacedProgramFolder.PutSessionsBackAsync(located.InstallRoot, logger).ConfigureAwait(false);
+                    steps.Ended("sessions");
+                }
+
                 // The marker of an uninstall is written before the background is asked to stop, so that no
                 // background sets up again what this hook removes. An install takes it away first.
                 if (located is not null)
@@ -647,4 +655,10 @@ internal static partial class RegistrationHookLog
     /// <summary>Where the time of a slow hook went.</summary>
     [LoggerMessage(EventId = 8, Level = LogLevel.Information, Message = "The {Intent} hook took {Seconds:0.0} s for these steps: {Steps}.")]
     public static partial void Slow(ILogger logger, RegistrationIntent intent, double seconds, string steps);
+
+    [LoggerMessage(EventId = 9, Level = LogLevel.Information, Message = "The update took the session in {Session} out of the program folder, and it is back in its place.")]
+    public static partial void SessionPutBack(ILogger logger, string session);
+
+    [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "The update took the session in {Session} out of the program folder, and it could not be put back. The installer deletes it now.")]
+    public static partial void SessionNotPutBack(ILogger logger, string session, Exception failure);
 }

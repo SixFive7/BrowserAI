@@ -3,6 +3,7 @@
 
 using System.Security.AccessControl;
 using System.Security.Principal;
+using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
@@ -105,8 +106,65 @@ internal sealed class InstallFolderLookTests
     }
 
     /// <summary>
-    /// A folder that Windows does not let BrowserAI list leaves the look for a program unfinished. No session of this
-    /// user is in it, so the look for one gets to its end: it would keep every update away otherwise.
+    /// An update by a version that does not look for sessions moves them away with the old program folder. The hook of
+    /// this version puts them back where they were, and leaves everything else of that folder to the installer.
+    /// </summary>
+    /// <remarks>
+    /// The folders are laid out as Velopack 1.2.161 has them while the hook runs. No installer runs here.
+    /// </remarks>
+    [Test]
+    public async Task TheHookOfAnUpdatePutsBackTheSessionsThatTheUpdateTook()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back");
+        var install = new Install(Path.Combine(scratch.Path, "app"), Path.Combine(scratch.Path, "data"));
+        var image = await InstalledLayout.CreateAsync(install.Root);
+        var old = Path.Combine(install.Root, "packages", "VelopackTemp", "tmp_0123456789abcdef");
+        var program = await File.ReadAllBytesAsync(image);
+
+        await saveAsync(Path.Combine(old, "BrowserAI.exe"), "the old program");
+        await saveAsync(Path.Combine(old, "payload", "index.js"), "// a file of the old version");
+        await saveAsync(Path.Combine(old, "work", "one", SessionLayout.LockFileName), "{}");
+        await saveAsync(Path.Combine(old, "work", "one", SessionLayout.ProfileFolderName, "Cookies"), "a login");
+        await saveAsync(Path.Combine(old, "two", SessionLayout.LegacyRecordFileName), "{}");
+
+        // The new version has a folder of this name too, so the session cannot go there.
+        await saveAsync(Path.Combine(old, "taken", SessionLayout.DataFileName), "of the session");
+        await saveAsync(Path.Combine(install.Current, "taken", "mine.txt"), "of the new version");
+
+        _ = await HookRegistration.RunAsync(
+            RegistrationIntent.Update,
+            "9.9.9",
+            image,
+            new FakeRegisterAi(),
+            new LocalAppDataPaths(install.Data),
+            new ScratchUserPath(),
+            new ScratchLogonTasks(),
+            ScratchLogonTasks.AppId);
+
+        await Assert.That(await readAsync(Path.Combine(install.Current, "work", "one", SessionLayout.ProfileFolderName, "Cookies"))).IsEqualTo("a login");
+        await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.LockFileName))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(install.Current, "two", SessionLayout.LegacyRecordFileName))).IsTrue();
+        await Assert.That(await File.ReadAllBytesAsync(image)).IsEquivalentTo(program);
+        await Assert.That(File.Exists(Path.Combine(install.Current, "payload", "index.js"))).IsFalse();
+        await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(Path.Combine(install.Current, "taken")).Select(Path.GetFileName))).IsEqualTo("mine.txt");
+        await Assert.That(File.Exists(Path.Combine(old, "BrowserAI.exe"))).IsTrue();
+        await Assert.That(Directory.Exists(Path.Combine(old, "work", "one"))).IsFalse();
+
+        // From here on this version keeps an update waiting for them.
+        await Assert.That((await install.SessionAsync()).Session).IsNotNull();
+
+        static async Task saveAsync(string path, string text)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, text);
+        }
+
+        static async Task<string?> readAsync(string path) => File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+    }
+
+    /// <summary>
+    /// A folder that Windows does not let BrowserAI list leaves both looks unfinished: a session can be in it, and the
+    /// next moment nothing keeps the update from deleting that one.
     /// </summary>
     [Test]
     public async Task AFolderThatCannotBeListedLeavesTheLookUnfinished()
@@ -114,6 +172,12 @@ internal sealed class InstallFolderLookTests
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-unlisted");
         var install = await PlantAsync(scratch);
         var closed = new DirectoryInfo(Path.Combine(install.Current, "payload"));
+        var session = Path.Combine(closed.FullName, "one");
+
+        _ = Directory.CreateDirectory(session);
+        await File.WriteAllTextAsync(Path.Combine(session, SessionLayout.LockFileName), "{}");
+        await Assert.That((await install.SessionAsync()).Session).IsEqualTo(session);
+
         var rights = closed.GetAccessControl();
         var refusal = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
 
@@ -123,7 +187,7 @@ internal sealed class InstallFolderLookTests
         try
         {
             await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Unfinished);
-            await Assert.That(await install.SessionAsync()).IsEqualTo(InstallFolderReading.Clear);
+            await Assert.That(await install.SessionAsync()).IsEqualTo(InstallFolderReading.Unfinished);
         }
         finally
         {
@@ -132,6 +196,7 @@ internal sealed class InstallFolderLookTests
         }
 
         await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
+        await Assert.That((await install.SessionAsync()).Session).IsEqualTo(session);
     }
 
     [Test]

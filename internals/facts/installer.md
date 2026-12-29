@@ -193,6 +193,12 @@ The updater tries the rename eleven times, one second apart, and gives up with t
 - **Relied on by:** `InstallFolderLook`, `UpdateTriesFile`, `UpdateBudgets.FailedUpdateFirstWait`, `UpdateBudgets.FailedUpdateLongestWait`
 - **Check again:** `InstallFolderLookTests`, `FailedUpdateTests.TheWaitGrowsWithEveryFurtherTryOfTheSameVersion`, and `RealInstallerTests.AnInstalledBackgroundTakesTheUpdateInItsFeedAndComesBackAsTheNewVersionOverTheSameData`, which holds a file open in a real install.
 
+### The old program folder is still there while the hook of an update runs
+The updater moves `current\` to a folder with another name each time under `packages\VelopackTemp`, puts the new one in its place, runs the hook of the new version, and only then deletes the old one. So the hook can still save something out of it, by moving it back. An uninstall has nothing like it.
+- **Holds for:** Velopack 1.2.161
+- **Relied on by:** `ReplacedProgramFolder`
+- **Check again:** read `apply_windows_impl.rs`. `InstallFolderLookTests.TheHookOfAnUpdatePutsBackTheSessionsThatTheUpdateTook` holds BrowserAI's side.
+
 ### If the second rename fails, no program is left
 The old `current\` has been moved away and the new one cannot take its place, for example because a virus scanner has a file in it open for more than 30 seconds. Velopack then deletes both. Nothing starts any more and the uninstall refuses. Running the installer again repairs it, and the data is untouched.
 

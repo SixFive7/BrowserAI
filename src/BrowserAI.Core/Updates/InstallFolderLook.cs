@@ -89,9 +89,22 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             ? Task.FromResult(InstallFolderReading.Clear)
             : FileSystemThread.RunAsync(() => LookForAProgram(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName), [installRoot, dataRoot], cancellationToken));
 
-    private static InstallFolderReading LookForASession(string top, CancellationToken cancellationToken)
+    private static InstallFolderReading LookForASession(string top, CancellationToken cancellationToken) =>
+        SessionsUnder(top, cancellationToken) switch
+        {
+            { Sessions: [var first, ..] } => new InstallFolderReading(Program: null, first, Finished: false),
+            { Finished: true } => InstallFolderReading.Clear,
+            _ => InstallFolderReading.Unfinished,
+        };
+
+    /// <summary>
+    /// The folders of the sessions under a folder, and whether all of it could be looked at. It does not look inside a
+    /// session's own folder. Only on the file system's thread.
+    /// </summary>
+    internal static (IReadOnlyList<string> Sessions, bool Finished) SessionsUnder(string top, CancellationToken cancellationToken)
     {
         var folders = new Stack<string>([top]);
+        var sessions = new List<string>();
         var finished = true;
 
         while (folders.TryPop(out var folder))
@@ -104,21 +117,22 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             {
                 entries = FileSystemThread.Here.Entries(folder, int.MaxValue);
             }
-            catch (Exception failure) when (failure is DirectoryNotFoundException or UnauthorizedAccessException)
+            catch (DirectoryNotFoundException)
             {
-                // Gone since it was listed, or closed to this user, who then has no session in it. Such a folder
-                // stays closed, and a look that never got to its end would keep every update away.
+                // Gone since it was listed, or BrowserAI has no program folder at all.
                 continue;
             }
-            catch (IOException)
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
+                // A session can be in it. A folder that is refused now can be open again when the update is installed.
                 finished = false;
                 continue;
             }
 
             if (entries.Any(static entry => entry is FileInfo && FilesOfASession.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)))
             {
-                return new InstallFolderReading(Program: null, folder, Finished: false);
+                sessions.Add(folder);
+                continue;
             }
 
             foreach (var entry in entries.Where(static entry => entry is DirectoryInfo && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))
@@ -127,7 +141,7 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             }
         }
 
-        return finished ? InstallFolderReading.Clear : InstallFolderReading.Unfinished;
+        return (sessions, finished);
     }
 
     private static InstallFolderReading LookForAProgram(string top, string[] ownRoots, CancellationToken cancellationToken)

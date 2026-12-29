@@ -305,7 +305,8 @@ puts each headline on the release page, with a link to its details.
   An install empties that folder, `%LocalAppData%\BrowserAI.app`, and the logins of such a session went
   with it. The **Update** page now names the session's folder. Move that folder to another place or let an
   agent destroy the session, and the update goes on. Nothing is installed before BrowserAI has looked for
-  such a session in the whole folder.
+  such a session in the whole folder. BrowserAI 2.1.0 does not look yet, so the update to this version
+  takes such a session along and puts it back in its place at once.
 
 - 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
   With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts
