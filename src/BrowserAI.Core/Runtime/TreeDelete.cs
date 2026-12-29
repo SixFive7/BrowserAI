@@ -50,7 +50,7 @@ internal static class TreeDelete
 
     /// <summary>
     /// Deletes a directory and everything under it but what is to be kept: what is under it first, and the files
-    /// directly in it last, only when nothing was kept.
+    /// directly in it last, only when no directory was kept.
     /// </summary>
     /// <remarks>
     /// The caller is asked at the moment the walk comes to a directory, so that one which came there after the
@@ -58,8 +58,11 @@ internal static class TreeDelete
     /// </remarks>
     /// <param name="directory">The directory to remove. The caller is not asked about this one.</param>
     /// <param name="failures">As for <see cref="RemoveAsync"/>. A directory that something kept lies in is not among them.</param>
-    /// <param name="keep">Whether a directory stays, with all that is in it. It is not asked about a link, which is removed as one.</param>
-    /// <returns>Whether something was kept.</returns>
+    /// <param name="keep">
+    /// Whether a directory stays, with all that is in it. It is not asked about a link, which is removed as one. Of
+    /// the files it is asked about those directly in it, each when its turn comes.
+    /// </param>
+    /// <returns>Whether a directory was kept.</returns>
     /// <exception cref="InvalidOperationException">The caller is not on the file-system thread.</exception>
     internal static bool RemoveAroundHere(string directory, List<string> failures, Func<string, bool> keep)
     {
@@ -89,7 +92,10 @@ internal static class TreeDelete
 
         foreach (var file in SafeEnumerate(() => calls.Files(directory)))
         {
-            RemoveOneFile(file, failures, calls);
+            if (!keep(file))
+            {
+                RemoveOneFile(file, failures, calls);
+            }
         }
 
         RemoveOneDirectory(directory, failures, calls);

@@ -24,6 +24,8 @@ internal readonly record struct FoundRecord(SessionRecord? Record, bool FileIsTh
     {
         ArgumentNullException.ThrowIfNull(location);
 
-        return FileIsThere ? SessionErrors.NothingWasEverRecorded(location.FullPath, so) : withoutTheFile;
+        return !FileIsThere ? withoutTheFile
+            : File.Exists(location.LockFile) ? SessionErrors.NothingWasEverRecorded(location.FullPath, so)
+            : SessionErrors.NothingShowsWhoMadeTheFolder(location.FullPath, so);
     }
 }

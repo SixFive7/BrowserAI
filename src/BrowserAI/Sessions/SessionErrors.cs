@@ -141,6 +141,14 @@ internal static class SessionErrors
         + $"Call {SessionToolSurface.Init} on it to make the session, or {SessionToolSurface.Destroy} to delete the directory.";
 
     /// <summary>
+    /// The same without the lock file, which an <c>init</c> writes first. A destroy takes such a folder by that file
+    /// only, so none works there. <c>so</c> says what that means for the call.
+    /// </summary>
+    public static string NothingShowsWhoMadeTheFolder(string path, string so) =>
+        $"Nothing is recorded in the '{SessionLayout.DataFileName}' of '{path}', and the '{SessionLayout.LockFileName}' that a {SessionToolSurface.Init} puts beside it is not there, so nothing shows that BrowserAI made this folder, and {so}. "
+        + $"{SessionToolSurface.Destroy} will not delete it, however often it is called. Call {SessionToolSurface.Init} on it to make a session of it, which can be destroyed, or have the person delete the folder.";
+
+    /// <summary>
     /// The path is a session, and this process is not driving it. <c>lastClose</c> says why its
     /// browser was last closed, or is <c>null</c> when nobody knows.
     /// </summary>

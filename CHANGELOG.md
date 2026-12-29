@@ -446,7 +446,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A session whose making was cut off can be made again or destroyed.**
   A full disk or a crash at that moment left a folder that every call refused. Some of the answers also
-  said that its `browserai.data` was missing, while it was there. They now say what is wrong with it.
+  said that its `browserai.data` was missing, while it was there. They now say what is wrong with it, and
+  whether a destroy can delete it.
 
 - 🐛 **One odd name no longer blocks all the tools of a page.**
   A page names its own tools, and can cut a name in the middle of a character, such as an emoji.

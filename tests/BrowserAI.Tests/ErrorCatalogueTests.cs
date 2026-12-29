@@ -98,6 +98,14 @@ internal sealed partial class ErrorCatalogueTests
         _ = Directory.CreateDirectory(unrecorded);
         await File.WriteAllBytesAsync(Path.Combine(unrecorded, SessionLayout.DataFileName), []);
 
+        // Without the lock file that an init writes first, and then with it.
+        Match(
+            TextOf(await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = unrecorded, ["why"] = "the suite exercising this call" })),
+            nameof(SessionErrors.NothingShowsWhoMadeTheFolder),
+            SessionErrors.NothingShowsWhoMadeTheFolder(unrecorded, "'browser_navigate' was not run and nothing was changed"));
+
+        await File.WriteAllBytesAsync(Path.Combine(unrecorded, SessionLayout.LockFileName), []);
+
         var nothingRecorded = await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = unrecorded, ["why"] = "the suite exercising this call" });
 
         Match(
@@ -3132,6 +3140,7 @@ internal sealed partial class ErrorCatalogueTests
             (nameof(SessionErrors.SessionMissing), SessionErrors.SessionMissing("browser_navigate")),
             (nameof(SessionErrors.SessionNamesNoSession), SessionErrors.SessionNamesNoSession("browser_navigate", @"C:\work\x")),
             (nameof(SessionErrors.NothingWasEverRecorded), SessionErrors.NothingWasEverRecorded(@"C:\work\x", "there is nothing to resume")),
+            (nameof(SessionErrors.NothingShowsWhoMadeTheFolder), SessionErrors.NothingShowsWhoMadeTheFolder(@"C:\work\x", "there is nothing to resume")),
             (nameof(SessionErrors.SessionNotOpen), SessionErrors.SessionNotOpen("browser_navigate", @"C:\work\x")),
             (nameof(SessionErrors.NoResultUnderThatCall), SessionErrors.NoResultUnderThatCall()),
         };

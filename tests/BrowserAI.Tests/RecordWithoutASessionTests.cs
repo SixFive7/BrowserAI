@@ -130,6 +130,72 @@ internal sealed class RecordWithoutASessionTests
     }
 
     /// <summary>
+    /// Somebody who has the file open keeps a destroy from deleting it. The answer says to call again, and that call
+    /// then has to work, so what the next one needs to take the folder stays with the file.
+    /// </summary>
+    [Test]
+    public async Task ADestroyThatWasHeldUpThereIsFinishedByTheNextOne()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TimeSpan.FromMilliseconds(300));
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        foreach (var (name, write) in NothingRecorded)
+        {
+            var directory = await FolderAsync(sessions, name, write);
+            JsonObject heldUp;
+
+            await using (var reader = new FileStream(SessionPath.For(directory).DataFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
+            {
+                heldUp = await CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, directory));
+            }
+
+            await Assert.That((bool?)heldUp["isError"]).IsTrue().Because($"{name}: {TextOf(heldUp)}");
+            await Assert.That(TextOf(heldUp)).Contains("The session is NOT destroyed yet: its record, 'browserai.data', is still there").Because(name);
+            await Assert.That(TextOf(heldUp)).Contains("'browserai.lock' was left with it").Because(name);
+
+            var finished = await CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, directory));
+
+            await Assert.That((bool?)finished["isError"]).IsNotEqualTo(true).Because($"{name}: {TextOf(finished)}");
+            await Assert.That(Directory.Exists(directory)).IsFalse().Because(name);
+        }
+    }
+
+    /// <summary>
+    /// Without the lock file nothing shows that BrowserAI made the folder, so a destroy leaves it, and no answer names a
+    /// destroy as the way out.
+    /// </summary>
+    [Test]
+    [Arguments(SessionToolSurface.CatchUp, "there is nothing to catch up on")]
+    [Arguments(SessionToolSurface.ChangePurpose, "there is no purpose to set and nothing was changed")]
+    [Arguments(SessionToolSurface.Close, "'browserai_close' was not run and nothing was changed")]
+    [Arguments(BrowserTool, "'browser_snapshot' was not run and nothing was changed")]
+    [Arguments(SessionToolSurface.Resume, "there is nothing to resume")]
+    [Arguments(SessionToolSurface.Destroy, "it was not destroyed")]
+    public async Task WithoutTheLockFileNoAnswerPromisesThatADestroyWorks(string tool, string so)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await FolderAsync(sessions, "no-lock-file", static file => File.WriteAllBytesAsync(file, []));
+        var path = SessionPath.For(directory);
+
+        File.Delete(path.LockFile);
+
+        var answer = await CallAsync(rig, tool, ArgumentsOf(tool, directory));
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+        await Assert.That(TextOf(answer)).IsEqualTo(
+            $"Nothing is recorded in the 'browserai.data' of '{directory}', and the 'browserai.lock' that a browserai_init puts beside it is not there, so nothing shows that BrowserAI made this folder, and {so}. "
+            + "browserai_destroy will not delete it, however often it is called. Call browserai_init on it to make a session of it, which can be destroyed, or have the person delete the folder.");
+        await Assert.That(File.Exists(path.DataFile)).IsTrue();
+
+        // The way out that it names.
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, directory)))["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, directory)))["isError"]).IsNotEqualTo(true);
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+    }
+
+    /// <summary>
     /// The answer gives the reason, calls what is there no record of BrowserAI's, and leaves it as it was. A destroy leaves
     /// the folder too.
     /// </summary>
