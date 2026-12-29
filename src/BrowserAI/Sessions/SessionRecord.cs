@@ -87,7 +87,7 @@ internal sealed class SessionRecord
     /// </remarks>
     public string DirectoryWhenLastOpened => OpenedHistory.Count is 0 && DirectoryHistory.Count > 0 ? DirectoryHistory[0].Value : AtTheLastOpening(DirectoryHistory);
 
-    /// <summary>The build that last opened the session, by the same rule.</summary>
+    /// <summary>The build that last opened the session, and the newest one when no opening is recorded.</summary>
     public string BrowserAiVersionWhenLastOpened => AtTheLastOpening(BrowserAiVersionHistory);
 
     /// <summary>The family the newest <c>browser</c> statement names.</summary>
