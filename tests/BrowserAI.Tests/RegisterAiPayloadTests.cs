@@ -33,6 +33,7 @@ internal sealed partial class RegisterAiPayloadTests
     /// written. With the release's own list the file is taken and both records are written.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ThePayloadTakesRegisterAiOnlyWhenItMatchesItsChecksumList()
     {
         var exe = await RequireTheRegisterAiThePayloadCarriesAsync();
@@ -150,6 +151,7 @@ internal sealed partial class RegisterAiPayloadTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ThePayloadTakesTheNewestRegisterAiReleaseWithNoGitHubSignIn()
     {
         using var scratch = await ScratchDirectory.CreateAsync("registerai-public");
@@ -258,6 +260,7 @@ internal sealed partial class RegisterAiPayloadTests
     /// it beside its own image.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedSliceCarriesTheRegisterAiOfThePayload()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

@@ -29,6 +29,7 @@ internal sealed class SandboxFlagTests
     private const string NoSandbox = "--no-sandbox";
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task NoProcessOfOurBrowserRunsWithTheSandboxDisabled()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -97,6 +98,7 @@ internal sealed class SandboxFlagTests
     }
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task TheConfigKeyIsHonouredByUpstreamNow()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

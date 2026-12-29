@@ -63,6 +63,7 @@ internal sealed class InstallerHandoffTests
     /// A client that hands the installer's variable on from its own environment is served like any other.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedBinaryServesTheClientThatStartedItWithTheInstallersVariableSet()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -200,6 +201,7 @@ internal sealed class InstallerHandoffTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     [Arguments(false)]
     [Arguments(true)]
     public async Task ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole(bool startedByTheInstaller)
@@ -239,6 +241,7 @@ internal sealed class InstallerHandoffTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ARelayWhoseLauncherExitedButStillOpensWatchesNothingAndServesItsInputToTheEnd()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -359,6 +362,7 @@ internal sealed class InstallerHandoffTests
     /// child was started.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ARunWithNobodyToServeStartsNothingAndCreatesNothingButItsLog()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

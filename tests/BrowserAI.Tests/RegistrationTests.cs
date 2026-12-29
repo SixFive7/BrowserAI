@@ -814,6 +814,7 @@ internal sealed class RegistrationTests
     /// limits and not the product's, because how fast the apps start is not what this test asks.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     [NotInParallel]
     public async Task ThePayloadsRegisterAiRegistersBrowserAiWithEveryRealAppItFinds()
     {

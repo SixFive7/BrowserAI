@@ -674,6 +674,7 @@ internal sealed class ThirdPartyNoticeTests
 
     /// <summary>Every notice is in the publish output, which is what <c>vpk pack</c> is handed.</summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task EveryNoticeIsInThePublishOutput()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -696,6 +697,7 @@ internal sealed class ThirdPartyNoticeTests
     /// <summary>Every notice is inside the packed <c>.nupkg</c>, which a user's machine unpacks.</summary>
     /// <remarks><c>vpk</c> puts the publish output under <c>lib/app/</c>.</remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task EveryNoticeIsInsideThePackedRelease()
     {
         var package = await SuiteEnvironment.RequirePackagedReleaseAsync();

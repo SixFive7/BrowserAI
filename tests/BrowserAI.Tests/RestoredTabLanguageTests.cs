@@ -62,6 +62,7 @@ internal sealed class RestoredTabLanguageTests
     /// tab Playwright attached to in time sends <c>ja-JP</c>.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumATabAResumeBringsBackAsksItsServerInTheSessionsLanguage()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

@@ -46,6 +46,7 @@ internal sealed class ReleaseScriptTests
     /// reads the shape the tree really keeps. The current copy is the positive control.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheDriftCheckRefusesAStaleStampAndEveryDriftedRowAndPassesACurrentOne()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-drift-check");
@@ -145,6 +146,7 @@ internal sealed class ReleaseScriptTests
     /// pack.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AReleaseIsRefusedFirstWhenTheDriftCheckIsNotCurrentAndATestPackDoesNotReadIt()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-drift-refusal");
@@ -208,6 +210,7 @@ internal sealed class ReleaseScriptTests
     /// scripts over the clone's. The run stops for want of a publish, so nothing is packed.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheVersionIsDerivedInACheckoutThatWasNeverRestored()
     {
         await SuiteEnvironment.RequireGitAsync();
@@ -251,6 +254,7 @@ internal sealed class ReleaseScriptTests
     /// here in a scratch tree, beside a release script that only throws.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AGateWhoseTestPackStopsWithAnErrorSaysSoAndLetsGoOfTheLock()
     {
         (string Driver, string Aborted)[] drivers =
@@ -343,6 +347,7 @@ internal sealed class ReleaseScriptTests
     /// was never published has no manifest at all, so this state is ordinary.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AnEmptyChannelAcceptsTheFirstRelease()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-first");
@@ -353,6 +358,7 @@ internal sealed class ReleaseScriptTests
     }
 
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AHigherVersionIsMonotonicAndPasses()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-monotonic");
@@ -370,6 +376,7 @@ internal sealed class ReleaseScriptTests
     /// higher version.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ALowerVersionIsAlwaysRefusedAndNoSwitchLetsItThrough()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-lower");
@@ -633,6 +640,7 @@ internal sealed class ReleaseScriptTests
     /// the answer is to clear those files, and not that the version is too low.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AReleaseCutOverLocalPreReleasePacksIsRefusedAndNamesWhatToClear()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-stale-feed");
@@ -679,6 +687,7 @@ internal sealed class ReleaseScriptTests
     }
 
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task RepublishingTheNewestVersionOverItselfIsRefused()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-same");
@@ -696,6 +705,7 @@ internal sealed class ReleaseScriptTests
     /// gives.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AFourPartVersionAndAZeroVersionAreBothRefused()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-shape");
@@ -906,6 +916,7 @@ internal sealed class ReleaseScriptTests
     }
 
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheResolvedSetManifestIsEmittedWithAllEightFilesAndWhatEachStates()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest");
@@ -994,6 +1005,7 @@ internal sealed class ReleaseScriptTests
     /// nothing else.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task APayloadWithNoOverrideInForceSaysSoRatherThanSayingNothing()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-no-override");
@@ -1025,6 +1037,7 @@ internal sealed class ReleaseScriptTests
     /// compilation happens. A line count would depend on the verbosity, the project and the SDK.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task APublishLogWithNoIlcPassIsRefusedAndOneWithAPassIsAccepted()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-ilc");
@@ -1175,6 +1188,7 @@ internal sealed class ReleaseScriptTests
     /// <c>archive/</c> and any other file under <c>test-pack/</c> have to stay as they are.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheSecondFeedIsClearedBeforeItIsPackedIntoAndNothingElseIs()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-clear-test-feed");
@@ -1294,6 +1308,7 @@ internal sealed class ReleaseScriptTests
     /// takes a minute and gives the same answer.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ATestPackOnlyRunPacksTheSuitesInstallerAndItsTwinAndNothingElse()
     {
         _ = await SuiteEnvironment.RequirePackagedReleaseAsync();
@@ -1496,6 +1511,7 @@ internal sealed class ReleaseScriptTests
     /// complete one later. The refusal names the file.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AMissingFileRefusesTheManifestRatherThanWritingAPartialOne()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-partial");
@@ -1518,6 +1534,7 @@ internal sealed class ReleaseScriptTests
     /// could not register BrowserAI in any client.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task APayloadWithoutRegisterAiRefusesTheManifestAndWritesNothing()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-registerai");
@@ -1572,6 +1589,7 @@ internal sealed class ReleaseScriptTests
     /// says <c>null</c>. A key that is left out would also be what a build writes that cannot say.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheManifestStatesWhetherTheReleaseWasACrunchOverride()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-override");
@@ -1621,6 +1639,7 @@ internal sealed class ReleaseScriptTests
     /// complete account later.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AnOverrideStatedInPartRefusesTheManifestRatherThanWritingHalfAClaim()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-manifest-half-override");
@@ -1769,6 +1788,7 @@ internal sealed class ReleaseScriptTests
     /// about a second.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task EveryReleasePacksFullPackagesOnlyAndTheFeedCarriesNoDeltaRow()
     {
         _ = await SuiteEnvironment.RequirePackagedReleaseAsync();
@@ -2140,6 +2160,7 @@ internal sealed class ReleaseScriptTests
     /// <c>gh release create</c> from the declared set.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ThePackersOwnAssetListIsRewrittenToTheDeclaredUploadSet()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-upload-assets");
@@ -2238,6 +2259,7 @@ internal sealed class ReleaseScriptTests
     /// empty, so its capability is not enough here.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task NothingElseInTheReleaseDirectoryIsPublished()
     {
         _ = await SuiteEnvironment.RequireShippingReleaseAsync();

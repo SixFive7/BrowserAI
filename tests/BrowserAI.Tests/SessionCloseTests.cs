@@ -1067,6 +1067,7 @@ internal sealed class SessionCloseTests
     /// mean that a browser is up. The answer shows in the close: with nothing up none is sent.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ARealChildWithNoBrowserReadsAsNoneAndOneWithAPageReadsAsOne()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
@@ -1140,6 +1141,7 @@ internal sealed class SessionCloseTests
     /// pages, because one restored or blank tab would look right with a single page.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task AResumeReopensTheTabsThatWereOpenWhenTheBrowserWasClosed(string browser)
@@ -1290,6 +1292,7 @@ internal sealed class SessionCloseTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AResumeAfterTheBrowserWasKilledReopensTheTabsItHadOnDisk()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

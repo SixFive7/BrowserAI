@@ -70,6 +70,7 @@ internal sealed partial class WebMcpLaunchTests
     }
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumASessionsBrowserRunsWebMcpBesidePlaywrightsOwnFeatures()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

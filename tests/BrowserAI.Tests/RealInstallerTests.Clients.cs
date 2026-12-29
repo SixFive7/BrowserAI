@@ -41,6 +41,7 @@ internal sealed partial class RealInstallerTests
     /// test's own cleaning up is never what ended it. How each server said it ended goes to the output.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ASessionGoesFromOneRealClientToTheNextWithItsPageStillLoaded()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();

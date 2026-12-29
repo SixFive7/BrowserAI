@@ -23,6 +23,7 @@ internal sealed partial class SuiteCoverageTests
     /// the file a run must not change is the one under the profile.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesEveryRuleAboutBrowserAiInClaudeCodesOwnSettings()
     {
         using var profile = await ScratchDirectory.CreateAsync("clearance-claude-rules");

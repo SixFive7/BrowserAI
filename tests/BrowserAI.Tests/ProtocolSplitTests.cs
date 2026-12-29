@@ -47,6 +47,7 @@ internal sealed class ProtocolSplitTests
     /// <c>internals/kb/ai-apps.md</c>.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -126,6 +127,7 @@ internal sealed class ProtocolSplitTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheChildNegotiatesItsCeilingAndTheProductRecordsWhichVersionThatWas()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -192,6 +194,7 @@ internal sealed class ProtocolSplitTests
     /// It is answered at its own, and its calls reach the background, which speaks the newer one.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ACallerThatAsksForAnOlderRevisionIsServedAtThatRevision()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -226,6 +229,7 @@ internal sealed class ProtocolSplitTests
     /// </summary>
     /// <remarks>A revision's name can be repeated by a child that does not know it, and a method cannot.</remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheServerKnowsTheNewOpeningMethodAndTheChildDoesNot()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

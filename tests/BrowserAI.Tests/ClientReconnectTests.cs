@@ -57,6 +57,7 @@ internal sealed class ClientReconnectTests
     /// <param name="negotiation">What <c>MCP_PROTOCOL_NEGOTIATION</c> is set to, or null for a client left to itself.</param>
     /// <param name="opening">The request the client opens with.</param>
     [Test]
+    [Property("Ring", "Installed")]
     [Arguments(null, NewOpening)]
     [Arguments("legacy", OldOpening)]
     public async Task ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough(string? negotiation, string opening)
@@ -232,6 +233,7 @@ internal sealed class ClientReconnectTests
     /// <param name="revision">What <c>CODEX_MCP_PROTOCOL_VERSION</c> is set to in the server's table, or null for a client left to itself.</param>
     /// <param name="opening">The request the client opens with.</param>
     [Test]
+    [Property("Ring", "Installed")]
     [Arguments(null, NewOpening)]
     [Arguments("2025-06-18", OldOpening)]
     public async Task ARealCodexThreadListsAtFirstConnectAndIsNeverRefused(string? revision, string opening)
@@ -354,6 +356,7 @@ internal sealed class ClientReconnectTests
     /// and says so in a file, and every other wait is a hang detector.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ABrowserAiRegisteredInCodexServesACallAndLeavesNothingThatHoldsAnUpdate()
     {
         var codex = await SuiteEnvironment.RequireCodexCommandLineAsync();

@@ -28,6 +28,7 @@ namespace BrowserAI.Tests;
 internal sealed class PlaywrightRegistryTests
 {
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task ABrowserASessionOpensIsNotListedInPlaywrightsRegistry(string browser)

@@ -149,6 +149,7 @@ internal sealed class StandardErrorClassifierTests
     }
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ARealHealthyStartPrintsTheBenignSessionLineAndIsNotWarnedAbout()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

@@ -19,6 +19,7 @@ namespace BrowserAI.Tests;
 internal sealed class CrashUploadTests
 {
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumACrashsMinidumpHasNowhereToGo()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

@@ -1376,6 +1376,7 @@ internal sealed partial class SuiteCoverageTests
     /// compared, so a change elsewhere on the machine does not matter.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceComparesOnlyEachClientsBrowserAiEntry()
     {
         using var profile = await ScratchDirectory.CreateAsync("clearance-tag");
@@ -1436,6 +1437,7 @@ internal sealed partial class SuiteCoverageTests
     /// so no installer test runs beside it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     [NotInParallel("installer")]
     public async Task TheClearanceReadsTheUserPathByteForByte()
     {
@@ -1495,6 +1497,7 @@ internal sealed partial class SuiteCoverageTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesAUserPathEntryUnderTheSuitesScratchFolderWithTheLineThatRemovesIt()
     {
         var key = $@"Software\BrowserAI.Tests\ClearancePath-{Guid.NewGuid():N}";
@@ -1637,6 +1640,7 @@ internal sealed partial class SuiteCoverageTests
     /// build derives one, so a pattern that ends at the test pack's id would miss it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesATestPackTaskLeftBehind()
     {
         using var root = await ScratchDirectory.CreateAsync("clearance-task");
@@ -1702,6 +1706,7 @@ internal sealed partial class SuiteCoverageTests
     /// drift apart.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesATestPacksActivatorLeftBehind()
     {
         var key = $@"Software\BrowserAI.Tests\ClearanceClasses-{Guid.NewGuid():N}";
@@ -1748,6 +1753,7 @@ internal sealed partial class SuiteCoverageTests
     /// <c>browserai</c>. Driven against a scratch key.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesATestPacksLinkSchemeLeftBehind()
     {
         var key = $@"Software\BrowserAI.Tests\ClearanceSchemes-{Guid.NewGuid():N}";

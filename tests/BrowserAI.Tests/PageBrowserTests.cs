@@ -37,6 +37,7 @@ namespace BrowserAI.Tests;
 internal sealed class PageBrowserTests
 {
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserThePageConnectsPostsThroughTheGateAndAsksToCloseWhenReplaced(string browser)
@@ -194,6 +195,7 @@ internal sealed class PageBrowserTests
     /// tab that could not open one is never connected.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserEightCopiesOfOneTabStayConnectedAndAButtonWorksInEach(string browser)
@@ -332,6 +334,7 @@ internal sealed class PageBrowserTests
     /// still. Then it takes one and says one thing on it, which the tab shows.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserATabSaysThatBrowserAIIsGoneAndIsConnectedAgainOnceItIsBack(string browser)
@@ -513,6 +516,7 @@ internal sealed class PageBrowserTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserTheMapDrawsItsLinesAndANewStateKeepsTheFocusAndTheChoice(string browser)
@@ -651,6 +655,7 @@ internal sealed class PageBrowserTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserAPressOutlivesANewStateAndTheInspectorStaysWhereItWasScrolled(string browser)
@@ -846,6 +851,7 @@ internal sealed class PageBrowserTests
     /// or a version, would be gone each time.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserASelectionOutlivesANewStateAndAMovedCountdownDrawsNothing(string browser)
@@ -963,6 +969,7 @@ internal sealed class PageBrowserTests
     }
 
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserTheFolderButtonsAreLinksAndTheFirstCarriesTheLineAboutTheBrowsersQuestion(string browser)
@@ -1051,6 +1058,7 @@ internal sealed class PageBrowserTests
     /// The markup is held by <see cref="ConversationsMapTests"/>.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserEachLineNamesItsStateAndAConversationsHalfCarriesEveryStateOfItsSessions(string browser)
@@ -1206,6 +1214,7 @@ internal sealed class PageBrowserTests
     /// tab at one window size.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserAMapOfManyRowsGrowsInHeightOnlyAndKeepsBrowserAIAndTheInspectorInView(string browser)

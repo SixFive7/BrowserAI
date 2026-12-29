@@ -560,6 +560,7 @@ internal sealed partial class StraySweepTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [NotInParallel]
     public async Task TheSweeperFindsARealBrowserItLaunchedItselfInTheInteractiveSession()
     {

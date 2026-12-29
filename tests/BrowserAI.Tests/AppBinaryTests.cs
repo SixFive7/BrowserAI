@@ -60,6 +60,7 @@ internal sealed class AppBinaryTests
     /// repository's folder, and the PDB's own name.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedExecutableNamesNoFolderOfTheMachineItWasBuiltOn()
     {
         PublishedSlice.EnsureFresh();
@@ -229,6 +230,7 @@ internal sealed class AppBinaryTests
     /// nothing about NativeAOT. <c>--report</c> reads state, writes the report and exits.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedConfigurationAppRunsInASingleThreadedApartment()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

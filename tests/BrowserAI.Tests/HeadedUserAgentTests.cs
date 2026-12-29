@@ -219,6 +219,7 @@ internal sealed class HeadedUserAgentTests
 
     /// <summary>What a page and its server see, with a real Chromium. The client hints name the same build.</summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumAHiddenSessionSendsTheHeadedUserAgent()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
@@ -336,6 +337,7 @@ internal sealed class HeadedUserAgentTests
     /// BrowserAI expects. When it fails, <see cref="HeadedUserAgent.Expected"/> needs a new look.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumTheExpectedUserAgentIsTheOneItSends()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

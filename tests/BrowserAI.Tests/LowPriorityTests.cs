@@ -44,6 +44,7 @@ internal sealed class LowPriorityTests
     /// background was ended and started anew.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task EveryProcessAroundABrowserIsLowHoweverHighItsStarterIs()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -138,6 +139,7 @@ internal sealed class LowPriorityTests
     /// <c>RelayTests.ARelayThatIsNeverAskedForItsToolsGivesWayAtTheBound</c>.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task AClientsServerGivesWayOnceItHasAnsweredItsFirstToolList()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

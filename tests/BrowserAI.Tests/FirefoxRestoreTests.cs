@@ -612,6 +612,7 @@ internal sealed partial class FirefoxRestoreTests
     /// that waits out its timeout fails the call itself.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AResumedFirefoxSessionWhosePageCannotBeReachedStartsAndSaysSo()
     {
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();

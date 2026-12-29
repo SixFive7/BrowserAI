@@ -21,6 +21,7 @@ namespace BrowserAI.Tests;
 internal sealed class HomeBrowserTests
 {
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserEachReadingIsWrittenWhereItsFigureStandsAndTheDismissFoldsTheNoticeAway(string browser)

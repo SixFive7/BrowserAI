@@ -588,6 +588,7 @@ internal sealed class CloseOrderingTests
     /// waits before it saves a cookie by itself, so only a clean close keeps it.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealBrowserAResumeDuringASlowCloseWaitsAndTheWriteBeforeItSurvives()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
@@ -713,6 +714,7 @@ internal sealed class CloseOrderingTests
     /// The same against a session the background kept after its client went, resumed by the client that comes back.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealBrowserInTheHostAKeptSessionsSlowCloseIsWaitedForByTheNextClient()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

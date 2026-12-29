@@ -77,6 +77,7 @@ internal sealed partial class FirefoxSessionTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AFirefoxSessionRunsFromInitThroughAnArtifactToDestroy()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -206,6 +207,7 @@ internal sealed partial class FirefoxSessionTests
     /// <see cref="AskedAgain.IsUpstreamsActionTimeout"/> to upstream's text.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

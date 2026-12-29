@@ -22,6 +22,7 @@ namespace BrowserAI.Tests;
 internal sealed partial class FileAccessRootTests
 {
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AWriteOutsideTheSessionIsRefusedAndOneInsideItLands()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -176,6 +177,7 @@ internal sealed partial class FileAccessRootTests
     /// new one, and its pointers would name lines that are not there.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task EveryPointerARealChildPublishesResolvesBecauseNothingMovesIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

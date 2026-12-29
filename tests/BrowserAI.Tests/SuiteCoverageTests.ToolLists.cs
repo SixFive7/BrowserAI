@@ -136,6 +136,7 @@ internal sealed partial class SuiteCoverageTests
     /// client no session recorded.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesAToolListRecordATestHostLeftBehind()
     {
         using var data = await ScratchDirectory.CreateAsync("clearance-tool-lists");

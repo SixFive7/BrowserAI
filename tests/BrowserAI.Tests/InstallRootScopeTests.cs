@@ -188,6 +188,7 @@ internal sealed class InstallRootScopeTests
     /// input.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedBinaryRefusesToServeOutOfASharedRootAndSaysWhyInTheLog()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

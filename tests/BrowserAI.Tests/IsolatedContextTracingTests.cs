@@ -25,6 +25,7 @@ internal sealed partial class IsolatedContextTracingTests
     private const string Apart = "apart";
 
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task ATabInAnIsolatedContextIsTracedOnItsOwn(string browser)

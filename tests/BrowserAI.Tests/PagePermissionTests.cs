@@ -67,6 +67,7 @@ internal sealed class PagePermissionTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task APageOfAChromiumSessionMayDoWhatAPlainChromiumAllowsWithoutAsking()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

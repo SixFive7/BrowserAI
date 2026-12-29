@@ -308,6 +308,7 @@ internal sealed class DestroyBesideALookTests
 
     /// <summary>Eight rounds, because each meets other orders of the same steps. It takes four times as long.</summary>
     [Test]
+    [Property("Ring", "Long")]
     public async Task InEightRoundsLooksNeverStopADestroyAndAreToldWhatIsTrue() =>
         await Assert.That(await RaceAsync(rounds: 8)).IsGreaterThan(0).Because("no look was in time, so none was read beside a destroy");
 

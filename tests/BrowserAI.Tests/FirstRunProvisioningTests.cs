@@ -68,6 +68,7 @@ internal sealed class FirstRunProvisioningTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task AnEmptyBrowsersRootIsProvisionedAndTheSameChildThenNavigates()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

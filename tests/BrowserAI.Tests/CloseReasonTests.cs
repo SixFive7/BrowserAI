@@ -803,6 +803,7 @@ internal sealed class CloseReasonTests
     /// reach it.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumAKilledBrowserClosesTheSessionWithItsExitCode()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

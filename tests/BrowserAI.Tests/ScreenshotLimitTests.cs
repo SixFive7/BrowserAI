@@ -193,6 +193,7 @@ internal sealed class ScreenshotLimitTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumAPageOnePixelPastTheLineIsRefusedAndOneAtItIsNot()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

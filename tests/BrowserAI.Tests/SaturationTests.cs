@@ -53,6 +53,7 @@ internal sealed partial class SaturationTests
     private static readonly TimeSpan Conversation = TestDefaults.BrowserHang;
 
     [Test]
+    [Property("Ring", "Browser")]
     // Without a key it runs beside nothing at all. The test is about a machine that BrowserAI
     // itself keeps busy, and beside other tests their time bounds would fail and not its own claims.
     [NotInParallel]

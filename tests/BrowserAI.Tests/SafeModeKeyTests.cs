@@ -28,6 +28,7 @@ internal sealed class SafeModeKeyTests
     private const string BrowsersPathPrefix = "PLAYWRIGHT_BROWSERS_PATH=";
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealFirefoxASessionsBrowserStartsWithItsSafeModeKeySwitchedOff()
     {
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();

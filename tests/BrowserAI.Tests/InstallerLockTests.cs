@@ -61,6 +61,7 @@ internal sealed class InstallerLockTests
     /// A run that could not hold the lock skips the installer tests. This says that the lock was asked for.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ThisRunHoldsTheInstallerLock()
     {
         await Assert.That(InstallerLock.State is InstallerLockState.Taken or InstallerLockState.Declared)
@@ -85,6 +86,7 @@ internal sealed class InstallerLockTests
     /// the dead one.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheDriversHalfWritesWhatTheSuitesHalfReads()
     {
         using var scratch = await ScratchDirectory.CreateAsync("installer-lock");

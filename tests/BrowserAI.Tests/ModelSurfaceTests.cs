@@ -742,6 +742,7 @@ internal sealed class ModelSurfaceTests
     /// held and not the sentences.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheAgentIsToldThatDestroyingTheSessionsItMakesIsItsOwnJob()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -786,6 +787,7 @@ internal sealed class ModelSurfaceTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheOnlyFolderAFileCanBeUploadedFromIsNamedWhereTheSessionDirectoryIs()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -825,6 +827,7 @@ internal sealed class ModelSurfaceTests
     /// the session and not about its own work, so the text names them.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task DestroyingASessionIsSaidToTakeTheScreenshotsAndDownloadsWithIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -859,6 +862,7 @@ internal sealed class ModelSurfaceTests
     /// already holds the same logins.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task MovingASessionDirectoryByHandIsOnTheResumeDescription()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -948,6 +952,7 @@ internal sealed class ModelSurfaceTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task EveryModelFacingStringFitsTheClientsSilentTruncationBudget()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

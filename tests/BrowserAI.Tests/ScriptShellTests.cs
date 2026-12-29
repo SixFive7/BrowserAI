@@ -17,6 +17,7 @@ internal sealed class ScriptShellTests
     /// are those of <c>pwsh -File</c>.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AScriptGivesInTheSharedPowerShellWhatItGivesUnderPwshFile()
     {
         using var scratch = await ScratchDirectory.CreateAsync("script-shell-same");

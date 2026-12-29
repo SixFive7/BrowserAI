@@ -28,6 +28,7 @@ internal sealed class PageToolTests
     public static Task EndTheSharedRunAsync() => PageToolRun.EndTheSharedOneAsync();
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task APageToolAnswersWithThePagesOwnWordsAndSeesOnlyTheArgumentsTheCallerSent()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -47,6 +48,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheSnapshotBlockIsWhereTheNamesComeFromAndItCarriesThePagesOwnText()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -60,6 +62,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task NamingThePageItWasReadOnIsAcceptedWhenTheTabIsStillThere()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -72,6 +75,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task ANameThePageDoesNotOfferIsRefusedAndTheRefusalNamesWhatItDoesOffer()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -85,6 +89,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task ATabThatHasNavigatedAwayRefusesTheOldPagesToolAndListsTheNewPages()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -98,6 +103,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheSameNameOnAnotherPageIsRefusedWhenTheCallerSaidWhichPageItReadItOn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -117,6 +123,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task TwoToolsWithOneNameOnOnePageAreRefusedAsAmbiguousRatherThanGuessedAt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -133,6 +140,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task ADisplayTitleIsNotTheNameAndTheRefusalSaysWhichOneToPass()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -151,6 +159,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task APageToolThatNeverAnswersIsAbandonedOnBrowserAiSOwnClockAndTheSessionSurvivesIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -235,6 +244,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task APageSuppliedNameStillHasNoWayThroughTheDoorOfItsOwn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

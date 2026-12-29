@@ -41,6 +41,7 @@ internal sealed class GateDriverTests
     /// fails.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -105,6 +106,7 @@ internal sealed class GateDriverTests
     /// refuses the run, so a release half does not count it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -177,6 +179,7 @@ internal sealed class GateDriverTests
     /// was not clean either time.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -210,6 +213,7 @@ internal sealed class GateDriverTests
     /// the refusal are asserted.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]

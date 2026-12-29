@@ -31,6 +31,7 @@ internal sealed class SqliteTargetsTests
     /// nothing: the compiler, <c>vswhere</c> and the installation of Visual Studio are command files.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task EveryFaultOfTheSqliteStepRaisesItsOwnError()
     {
         using var scratch = await ScratchDirectory.CreateAsync("sqlite-targets");

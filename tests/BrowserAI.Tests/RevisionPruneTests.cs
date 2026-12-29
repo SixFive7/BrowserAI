@@ -796,6 +796,7 @@ internal sealed class RevisionPruneTests
     /// is one that no BrowserAI has ever named.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ABackgroundPrunesItsBrowsersRootAsItStarts()
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();

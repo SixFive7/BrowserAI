@@ -36,6 +36,7 @@ internal sealed class BackgroundProcessTests
     private const string StopFile = "stop.txt";
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ASessionOutlivesARelayThatIsKilledAndTheNextRelayFindsItsPageAsItWasLeft()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -97,6 +98,7 @@ internal sealed class BackgroundProcessTests
     }
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ASessionOutlivesARelayWhoseClientClosedItsInputAndTheNextRelayTakesItOver()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -173,6 +175,7 @@ internal sealed class BackgroundProcessTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ClientEnd.TreeKilled)]
     [Arguments(ClientEnd.InputClosed)]
     [Arguments(ClientEnd.JobTerminated)]
@@ -423,6 +426,7 @@ internal sealed class BackgroundProcessTests
     /// starts nothing.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task KillingTheBackgroundTakesEveryChildWithItAndEveryRelayAnswersWithTheCrashAtOnce()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -518,6 +522,7 @@ internal sealed class BackgroundProcessTests
     /// log only then.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ABackgroundStoppedThroughItsPipeRecordsTheStopForEverySessionItHeld()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -598,6 +603,7 @@ internal sealed class BackgroundProcessTests
     /// within Windows' five seconds is not tested.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

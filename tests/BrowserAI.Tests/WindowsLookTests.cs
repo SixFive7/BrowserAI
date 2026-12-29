@@ -131,6 +131,7 @@ internal sealed partial class WindowsLookTests
     /// </summary>
     /// <remarks>When Playwright stops doing either, BrowserAI's half of it can go.</remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task PlaywrightStillLetsEveryPageOpenWindowsByItself()
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
@@ -178,6 +179,7 @@ internal sealed partial class WindowsLookTests
     /// is stopped, and one the AI opens is not.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task APageOfASessionReadsThePersonsScreenAndThemeAndOpensNothingByItself(string browser)

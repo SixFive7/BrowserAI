@@ -23,6 +23,7 @@ internal sealed class RouteBodyFileTests
     private const string Served = "served from a file in the session's output folder";
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AFileInTheOutputFolderIsServedAndOneOutsideItIsRefused()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

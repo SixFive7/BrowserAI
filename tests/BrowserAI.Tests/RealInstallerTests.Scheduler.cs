@@ -82,6 +82,7 @@ internal sealed partial class RealInstallerTests
     /// that is killed. The page still opens at that address after its last tab.
     /// </summary>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task APersonsStartRunsTheTaskAndTheBackgroundServesThePageAndKeepsASessionAcrossItsRelays()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -231,6 +232,7 @@ internal sealed partial class RealInstallerTests
     /// moment. Each has a root, a data root, a task and a pipe of its own.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ARelayHoldsACallAndThenNamesAMissingOrADisabledTaskAndAPersonsStartRegistersOnlyTheMissingOne()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -407,6 +409,7 @@ internal sealed partial class RealInstallerTests
     /// the person to a bug report, because this is a matter of configuration.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ABackgroundWhoseDataRootIsRefusedIsARecordedRefusalThatEveryCallIsToldAtOnce()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();

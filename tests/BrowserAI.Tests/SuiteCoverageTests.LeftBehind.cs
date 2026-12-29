@@ -32,6 +32,7 @@ internal sealed partial class SuiteCoverageTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesAProcessLeftRunningFromTheScratchFolder()
     {
         using var folder = await ScratchDirectory.CreateUnderProfileAsync("clearance-process");
@@ -80,6 +81,7 @@ internal sealed partial class SuiteCoverageTests
     /// WMI misses it, while it holds its image and the folder around it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesAProcessLeftSuspendedInTheScratchFolder()
     {
         using var folder = await ScratchDirectory.CreateUnderProfileAsync("clearance-suspended");
@@ -150,6 +152,7 @@ internal sealed partial class SuiteCoverageTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task AReadingOfWhatMustBeAbsentThatFailsIsFlagged()
     {
         const string Mark = "  UNREADABLE <<< MUST BE ABSENT, and this reading failed: ";
@@ -264,6 +267,7 @@ internal sealed partial class SuiteCoverageTests
     /// title there fails here.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesTheSuitesOwnShortcutLeftBehind()
     {
         using var roaming = await ScratchDirectory.CreateAsync("clearance-shortcut");

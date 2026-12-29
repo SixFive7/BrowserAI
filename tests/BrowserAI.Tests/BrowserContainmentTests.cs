@@ -44,10 +44,12 @@ internal sealed class BrowserContainmentTests
     private static readonly TimeSpan TeardownPatience = TestDefaults.ProcessHang;
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AChromiumTreeIsContainedAndItsProfileDeletesCleanly() =>
         await RunAsync("chromium", BrowserAiPaths.ExpectedChromiumExecutable);
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AFirefoxTreeIsContainedAndItsProfileDeletesCleanly() =>
         await RunAsync("firefox", BrowserAiPaths.FirefoxExecutable);
 

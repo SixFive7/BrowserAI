@@ -29,6 +29,7 @@ internal sealed partial class RealInstallerTests
     /// find.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task AnInstalledBackgroundTakesTheUpdateInItsFeedAndComesBackAsTheNewVersionOverTheSameData()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();

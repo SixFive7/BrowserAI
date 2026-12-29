@@ -214,6 +214,7 @@ internal sealed partial class DeviceTests
     /// the first page it meets, which <see cref="DeviceTabs"/> has to make up for, and it need not be the first tab.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task ASessionResumedAsAPhoneComesBackWithEveryTab(string browser)

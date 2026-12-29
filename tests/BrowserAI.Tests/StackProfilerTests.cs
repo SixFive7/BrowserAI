@@ -31,6 +31,7 @@ internal sealed class StackProfilerTests
     private const string MainThread = "CrBrowserMain";
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumASessionsBrowserStartsNoStackSamplingProfiler()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

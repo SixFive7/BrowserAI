@@ -277,6 +277,7 @@ internal sealed class LinkStartTests
     /// any window.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedBinaryStartedForALinkWithNoBackgroundWritesOneLineAndExits()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

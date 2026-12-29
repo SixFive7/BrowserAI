@@ -47,6 +47,7 @@ internal sealed partial class RealInstallerTests
     /// byte for byte, and an uninstall takes back all that the hooks put on the PC.
     /// </summary>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task InstallingTwiceOverOneRootLeavesTheDataRootByteIdentical()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -192,6 +193,7 @@ internal sealed partial class RealInstallerTests
     /// comparing <c>InstallLocation</c>. That is why the suite's pack needs an id of its own.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task TwoRootsOfOnePackIdShareOneUninstallKeyAndEitherUninstallDeletesIt()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -901,6 +903,7 @@ internal sealed partial class RealInstallerTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task TheSuitesPackAndTheShippingPackDifferOnlyWhereTheIdAppears()
     {
         _ = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -939,6 +942,7 @@ internal sealed partial class RealInstallerTests
     /// executable.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task TheSuitesInstallerIsTheBuildThisRunTested()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -962,6 +966,7 @@ internal sealed partial class RealInstallerTests
     /// what the Start Menu shortcut points at.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ThePackNamesTheOneExecutableAsItsMainExeAndCarriesItAlone()
     {
         _ = await SuiteEnvironment.RequireReleaseInstallerAsync();

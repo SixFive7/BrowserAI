@@ -250,6 +250,7 @@ internal sealed class JobContainmentTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("process-start")]
     [Arguments("start-process")]
     public async Task ThePowerShellOfTheGateDriversAndEverythingItStartsAreContained(string how)

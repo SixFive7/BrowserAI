@@ -89,6 +89,7 @@ internal sealed partial class SqliteTests
     /// outside, and stderr loses what the console logger had not written yet.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedBinaryReportsTheStaticallyLinkedSqliteVersion()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -169,6 +170,7 @@ internal sealed partial class SqliteTests
     /// this.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task TheStaticallyLinkedLibraryReportsTheIntendedBuild()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

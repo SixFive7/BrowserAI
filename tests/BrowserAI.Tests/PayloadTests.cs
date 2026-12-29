@@ -206,6 +206,7 @@ internal sealed partial class PayloadTests
     private static partial Regex UsersFolder();
 
     [Test]
+    [Property("Ring", "Browser")]
     public async Task TheBrowsersRootHoldsFullChromiumAndNoHeadlessShell()
     {
         // BrowserAI uses full Chromium in every mode, so `--no-shell` has to stay: without it every

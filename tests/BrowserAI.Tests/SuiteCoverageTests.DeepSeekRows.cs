@@ -22,6 +22,7 @@ internal sealed partial class SuiteCoverageTests
     /// may hold one, and the files a run must not change are the ones under the profile.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheClearanceNamesEveryLineAboutBrowserAiInDeepSeekHarnessesOwnSettings()
     {
         const string Home = "cordis.patch.yml";

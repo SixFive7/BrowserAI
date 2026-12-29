@@ -548,6 +548,7 @@ internal sealed partial class BrowserIdleTimerTests
     /// once out of the same folder.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AnIdleSessionEndsItsWholeChildAndTheNextCallIsRefusedUntilResume()
     {
         // On a PC with no provisioned Chromium this is SKIPPED and not passed, and a release run refuses that.
@@ -735,6 +736,7 @@ internal sealed partial class BrowserIdleTimerTests
     /// pass.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task StdinEofEndsTheRelayAndLeavesItsSessionToTheBackground()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -813,6 +815,7 @@ internal sealed partial class BrowserIdleTimerTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task KillingTheClientEndsTheRelayWithoutWaitingForEofAndLeavesTheSessionToTheBackground()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

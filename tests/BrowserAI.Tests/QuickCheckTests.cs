@@ -16,6 +16,7 @@ internal sealed class QuickCheckTests
 
     /// <summary>Each kind of change asks for its groups. A path that no line of the table knows asks for all of them.</summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("docs/updates.md;README.md;src/BrowserAI/AGENTS.md", "")]
     [Arguments("CHANGELOG.md", "Scripts")]
     [Arguments("build/New-Release.ps1", "Scripts")]
@@ -52,6 +53,7 @@ internal sealed class QuickCheckTests
     /// files among it. Without a main branch only the second counts, and the script says so.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheChangeIsReadFromGit()
     {
         using var scratch = await ScratchDirectory.CreateAsync("quick-check-git");
@@ -105,6 +107,7 @@ internal sealed class QuickCheckTests
 
     /// <summary>With <c>-Owed</c> the groups run too, except the one that needs the installer lock.</summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task TheOwedGroupsRunWhenAskedForAndTheInstallersNever()
     {
         var run = await ScriptShell.RunAsync(Script, "-Plan", "-Owed", "-Paths", "src/BrowserAI/Program.cs");

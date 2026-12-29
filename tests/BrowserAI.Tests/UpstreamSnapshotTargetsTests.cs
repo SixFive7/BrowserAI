@@ -34,6 +34,7 @@ internal sealed class UpstreamSnapshotTargetsTests
     /// the time it had, so that the next build sees no change from it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task ADeletedSnapshotIsComparedInTheNextBuildAndAnUnchangedSetIsNot()
     {
         using var scratch = await ScratchDirectory.CreateAsync("snapshot-targets");

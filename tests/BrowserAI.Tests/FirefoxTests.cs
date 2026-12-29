@@ -274,6 +274,7 @@ internal sealed class FirefoxTests
     /// lock.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     // This runs a sweep, so it must not run beside another one.
     [NotInParallel("stray-sweep")]
     public async Task AFirefoxWeLaunchedIsAttributedToItsSessionAndIsNotRegisteredForRestart()

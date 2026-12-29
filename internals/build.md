@@ -80,7 +80,7 @@ The last line opens BrowserAI's page in your browser. When nothing opens, the ba
 The publish writes down what it was made from, in `publish-inputs.txt` beside its folder. The tests compare the contents of those files with the tree and refuse a program that was made from others. Publish again after a change to:
 
 - a file under `src/`, except a page (`.md`) or a `BannedSymbols.txt`;
-- a build file: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
+- a build file: `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
 - a file under `third-party/`, `assets/BrowserAI.ico` or `THIRD-PARTY-NOTICES.txt`;
 - the payload, which changes `build/payload/package-lock.json`. Build first: only the build of step 2 sees that the payload and `upstream-snapshots` differ, and a program made from two that differ opens no session;
 - a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.

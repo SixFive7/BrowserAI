@@ -174,6 +174,7 @@ internal sealed class SessionTimeZoneTests
     /// read there too. Where the region has no name of its own for the zone, it shows nothing about that.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedToolListNamesThisMachinesZoneWithItsRegion()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -196,6 +197,7 @@ internal sealed class SessionTimeZoneTests
     /// The clock is compared on every machine, and the name only where Firefox lists the one that Windows gives.
     /// </summary>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealFirefoxADefaultSessionIsInThisMachinesTimeZone()
     {
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();

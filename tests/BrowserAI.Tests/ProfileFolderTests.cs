@@ -135,6 +135,7 @@ internal sealed class ProfileFolderTests
     /// without the window's title nothing would see a policy that moves the profile.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task AgainstARealChromiumASessionsBrowserIsOnTheSessionsOwnProfile()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();

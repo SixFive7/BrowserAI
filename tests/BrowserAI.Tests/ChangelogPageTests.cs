@@ -459,6 +459,7 @@ internal sealed partial class ChangelogPageTests
     /// fails only on a stamped changelog fails before the release does.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task EveryReleaseTheChangelogHoldsIsReadInItsOrder()
     {
         var releases = ChangelogPageContent.Releases(Sample);

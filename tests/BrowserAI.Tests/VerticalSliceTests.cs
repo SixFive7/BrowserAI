@@ -19,6 +19,7 @@ namespace BrowserAI.Tests;
 internal sealed class VerticalSliceTests
 {
     [Test]
+    [Property("Ring", "Program")]
     public async Task ToolsListReturnsTheChildsToolsWithUpstreamsOwnNames()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -99,6 +100,7 @@ internal sealed class VerticalSliceTests
     /// schema a model sends what upstream refuses, and nothing else in a run shows it.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task EveryUpstreamToolGainsBothInjectedParametersAndNoneLosesItsOwn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -219,6 +221,7 @@ internal sealed class VerticalSliceTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task NavigatingToADataUrlReturnsANonErrorResultThatNamesThePage()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -241,6 +244,7 @@ internal sealed class VerticalSliceTests
     /// is used, because a fake one could not show that these are the bytes upstream made.
     /// </remarks>
     [Test]
+    [Property("Ring", "Program")]
     public async Task AScreenshotComesBackInlineAsWellAsAsAFileWithALegibleName()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -325,6 +329,7 @@ internal sealed class VerticalSliceTests
     }
 
     [Test]
+    [Property("Ring", "Program")]
     public async Task KillingThePublishedBinaryLeavesNoNodeAndNoBrowser()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

@@ -41,6 +41,7 @@ internal sealed class PasswordPromptTests
     /// because which window Chromium opens is upstream's choice.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     public async Task NoWindowOpensOnASignInPostAndAControlChildProvesTheProbeCanSeeOne()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
@@ -100,6 +101,7 @@ internal sealed class PasswordPromptTests
     /// fresh profile without the preference either, so such a test could never fail.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
 
     // The key every test with a real Firefox carries: one in FirefoxTests asserts that no Firefox
     // appears while it runs.

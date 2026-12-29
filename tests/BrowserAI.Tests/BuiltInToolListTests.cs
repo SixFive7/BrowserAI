@@ -19,6 +19,7 @@ internal sealed class BuiltInToolListTests
     /// the server's own stray sweep can run that <c>node.exe</c> in this job for its registry reap.
     /// </summary>
     [Test]
+    [Property("Ring", "Program")]
     public async Task ThePublishedServerAnswersTheToolListWithNoPlaywrightServerRunning()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -65,6 +66,7 @@ internal sealed class BuiltInToolListTests
     /// <c>ErrorCatalogueTests.TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers</c> does.
     /// </remarks>
     [Test]
+    [Property("Ring", "Browser")]
     [Arguments("chromium")]
     [Arguments("firefox")]
     public async Task ASessionOpensInEachFamilyBecauseItsChildListsTheCompiledToolsByteForByte(string browser)
