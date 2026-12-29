@@ -69,10 +69,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     private string _currentDay = string.Empty;
     private int _currentIndex;
 
-    /// <summary>
-    /// The first file for records of every level that could not be opened, while the one in use is for warnings and
-    /// errors only.
-    /// </summary>
+    /// <summary>The first file that could not be opened and that a record went past, or <see langword="null"/> when there is none.</summary>
     private int? _heldIndex;
 
     private bool _saidThatTheDayIsFull;
@@ -137,11 +134,14 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         }
 
         var day = DayOf(moment.UtcDateTime);
-        var first = FileNamed(directory, day, 0);
 
-        return !File.Exists(first) ? directory
-            : File.Exists(FileNamed(directory, day, 1)) ? Path.Combine(directory, $"{FilePrefix}{day}-*{FileSuffix}")
-            : first;
+        // Every number, because one can be missing: a writer goes past a file that it cannot open.
+        return Enumerable.Range(0, FilesForWarnings).Select(index => FileNamed(directory, day, index)).Where(File.Exists).Take(2).ToArray() switch
+        {
+            [] => directory,
+            [var only] => only,
+            _ => Path.Combine(directory, $"{FilePrefix}{day}-*{FileSuffix}"),
+        };
     }
 
     /// <summary>
@@ -172,7 +172,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
                 {
                     _ = TryWrite(record, FilesForWarnings);
                 }
-                else if (!TryWrite(record, FilesForEverything) && _currentIndex >= FilesForEverything && !_saidThatTheDayIsFull)
+                else if (!TryWrite(record, FilesForEverything) && _currentIndex >= FilesForEverything && _heldIndex is not < FilesForEverything && !_saidThatTheDayIsFull)
                 {
                     // Not when one of those files could not be opened: the next record tries it again.
                     _saidThatTheDayIsFull = true;
@@ -213,20 +213,41 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// </summary>
     private bool TryWrite(string record, int files)
     {
-        // Turns over at most once for each file that is full or whose lock is not to be had. That lock is
-        // not waited for again: whoever holds it may never let go.
-        while (EnsureOpen(files) is { } handle)
+        if (writeInTheFirstThatTakesIt())
         {
-            if (TryAppend(handle, _lockHandle!, record))
-            {
-                return true;
-            }
-
-            Close();
-            _currentIndex++;
+            return true;
         }
 
-        return false;
+        if (_currentIndex < files || _heldIndex is not { } held || held >= files)
+        {
+            return false;
+        }
+
+        // Back to the file that a record went past, because it may be free again. Once for each record: with every
+        // other file full and that one still held, this would go round without end.
+        Close();
+        _currentIndex = held;
+        _heldIndex = null;
+
+        return writeInTheFirstThatTakesIt();
+
+        bool writeInTheFirstThatTakesIt()
+        {
+            // Turns over at most once for each file that is full or whose lock is not to be had. That lock is
+            // not waited for again: whoever holds it may never let go.
+            while (EnsureOpen(files) is { } handle)
+            {
+                if (TryAppend(handle, _lockHandle!, record))
+                {
+                    return true;
+                }
+
+                Close();
+                _currentIndex++;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
@@ -321,15 +342,6 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// </summary>
     private SafeFileHandle? EnsureOpen(int files)
     {
-        // Back to the file that a warning went past. Only for a record that has no place behind it: a warning would
-        // go round without end once every file is full.
-        if (files is FilesForEverything && _currentIndex >= files && _heldIndex is { } held)
-        {
-            Close();
-            _currentIndex = held;
-            _heldIndex = null;
-        }
-
         if (_currentIndex >= files)
         {
             return null;
@@ -373,10 +385,8 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
                 continue;
             }
 
-            if (index >= FilesForEverything && firstRefused < FilesForEverything)
-            {
-                _heldIndex = firstRefused;
-            }
+            // One that was gone past before stands before this one.
+            _heldIndex ??= firstRefused;
 
             CurrentFile = candidate;
             _currentIndex = index;

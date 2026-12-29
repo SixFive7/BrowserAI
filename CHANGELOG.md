@@ -274,8 +274,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
-  lost before. A BrowserAI process that stands still while it writes no longer holds up the others.
-  And one old file that is open somewhere no longer keeps the other old files from being removed.
+  lost before. Once the others are full, BrowserAI comes back to that one. A BrowserAI process that stands
+  still while it writes no longer holds up the others. And one old file that is open somewhere no longer
+  keeps the other old files from being removed.
 
 - 🐛 **Your browsers stay open when BrowserAI's page cannot start.**
   Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
@@ -389,7 +390,7 @@ puts each headline on the release page, with a link to its details.
   conversation that was open past midnight named the log file of the day it began. The same goes for the
   sentence that BrowserAI does not answer any more. A conversation that asks days after the crash now
   names the time of the crash too, and no longer the time at which it asked. On a day with more than one
-  log file it names them all.
+  log file it names them all, also when one in between is missing.
 
 - 🐛 **A clock that is set back no longer keeps an update waiting.**
   A conversation counted as busy until the clock had caught up with its last call.

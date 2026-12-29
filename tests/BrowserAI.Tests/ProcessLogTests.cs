@@ -1054,6 +1054,44 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
+    /// A line can go past a file that another program holds and find the ones behind it full. The day is not full then
+    /// either: the next line goes back to the held file, and nothing says that ordinary lines end.
+    /// </summary>
+    [Test]
+    [Arguments(LogLevel.Information, RollingFileWriter.FilesForEverything)]
+    [Arguments(LogLevel.Warning, RollingFileWriter.FilesForWarnings)]
+    public async Task AHeldFileIsTriedAgainAfterALineWentPastIt(LogLevel level, int files)
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-past");
+
+        var last = files - 1;
+
+        for (var index = 0; index <= last; index++)
+        {
+            // The last one has room for a single byte, so it opens and takes no line.
+            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', index == last ? FileBytes - 1 : FileBytes));
+        }
+
+        var held = TodaysFile(scratch.Path, last - 1);
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                writer.Write(level, "a line while it is held");
+                writer.Write(level, "a line while it is still held");
+            }
+
+            writer.Write(level, "a line once it is free");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(held)).Contains("a line once it is free").And.DoesNotContain("held");
+        await Assert.That(File.Exists(TodaysFile(scratch.Path, last + 1))).IsFalse().Because("the log says that the day is full although one of its files has room");
+    }
+
+    /// <summary>
     /// A record goes into the next file when today's is open in a program that shares it with nobody, and
     /// once that program is gone, a new process uses the first file again.
     /// </summary>
@@ -1175,6 +1213,13 @@ internal sealed partial class ProcessLogTests
             .IsEqualTo(Path.Combine(scratch.Path, "browserai-20261229-*.log"));
 
         await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(scratch.Path);
+
+        // A number can be missing: a file that could not be opened is left out, and one can be deleted.
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "browserai-20261227-002.log"), "a record");
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261227-002.log"));
+
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "browserai-20261227-000.log"), "a record");
+        await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261227-*.log"));
 
         // The names are the writer's own. Read on both sides of the write, for one that meets midnight.
         const int FileBytes = 4096;
