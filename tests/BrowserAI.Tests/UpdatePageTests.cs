@@ -355,7 +355,7 @@ internal sealed class UpdatePageTests
         var installing = Render(new UpdateHoldSnapshot(Now, UpdateHoldState.Installing, "1.2.0", [], [], []));
 
         await Assert.That(installing).Contains("<h1 class=\"page-title\">Update 1.2.0 is installing</h1>");
-        await Assert.That(installing).Contains("<p class=\"lede\">This page stops when BrowserAI closes, and BrowserAI starts again by itself.</p>");
+        await Assert.That(installing).Contains("<p class=\"lede\">This page stops when BrowserAI closes. A notification says when the update is installed.</p>");
         await Assert.That(installing).DoesNotContain("data-action=\"install-now\"");
 
         var unread = Render(null);
@@ -381,7 +381,7 @@ internal sealed class UpdatePageTests
     {
         var said = Section(Render(Held()), "install-now");
 
-        await Assert.That(said).Contains("BrowserAI starts again by itself once 1.2.0 is installed, and a notification says so.");
+        await Assert.That(said).Contains("A notification says when 1.2.0 is installed.");
         await Assert.That(said).Contains("Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect.");
         await Assert.That(said).DoesNotContain("new version");
     }

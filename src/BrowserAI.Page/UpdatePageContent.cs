@@ -22,13 +22,14 @@ internal static class UpdatePageContent
 {
     /// <summary>
     /// What installing now does, one sentence per line. The last line names the version that is installed,
-    /// because it is not always the newest one.
+    /// because it is not always the newest one. It does not say that BrowserAI starts again: it does not when the
+    /// person has disabled or deleted its task.
     /// </summary>
     public static IReadOnlyList<string> InstallNowEffects(string version) =>
     [
         "Every browser closes cleanly, windows included, with what is open in them. Each session comes back where it was when its agent resumes it.",
         "Every conversation loses BrowserAI. Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect. A Codex conversation gets BrowserAI back only in a new conversation. DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.",
-        $"BrowserAI starts again by itself once {version} is installed, and a notification says so.",
+        $"A notification says when {version} is installed.",
     ];
 
     /// <summary>
@@ -58,7 +59,7 @@ internal static class UpdatePageContent
                 break;
 
             case { State: UpdateHoldState.Installing, Version: { } installing }:
-                _ = html.Append(PageContent.Title($"Update {installing} is installing", "This page stops when BrowserAI closes, and BrowserAI starts again by itself."));
+                _ = html.Append(PageContent.Title($"Update {installing} is installing", "This page stops when BrowserAI closes. A notification says when the update is installed."));
                 PageContent.AppendNote(html, view.Note);
                 break;
 

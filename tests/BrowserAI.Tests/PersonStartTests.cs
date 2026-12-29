@@ -744,7 +744,7 @@ internal sealed class PersonStartTests
         await Assert.That(updating).IsNull();
         await Assert.That(tasks.Events).IsEmpty().Because("the updater would have ended the background the task started");
         await Assert.That(Lines(logs, 6115)).IsEqualTo("BrowserAI's updater is running, so this start waits up to 1 s for it to end before it starts a background.");
-        await Assert.That(Lines(logs, 6117)).IsEqualTo("BrowserAI's updater still runs after 1 s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.");
+        await Assert.That(Lines(logs, 6117)).IsEqualTo("BrowserAI's updater still runs after 1 s, so this start opens no page and starts no background. An update that was installed starts one, unless its task is disabled or deleted.");
 
         // An updater that is gone at the third look, as the one behind Velopack's stub is.
         var looked = new ConcurrentQueue<string>();

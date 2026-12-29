@@ -614,7 +614,7 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6115, Level = LogLevel.Information, Message = "BrowserAI's updater is running, so this start waits up to {Seconds} s for it to end before it starts a background.")]
     public static partial void WaitsForTheUpdater(ILogger logger, double seconds);
 
-    [LoggerMessage(EventId = 6117, Level = LogLevel.Warning, Message = "BrowserAI's updater still runs after {Seconds} s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.")]
+    [LoggerMessage(EventId = 6117, Level = LogLevel.Warning, Message = "BrowserAI's updater still runs after {Seconds} s, so this start opens no page and starts no background. An update that was installed starts one, unless its task is disabled or deleted.")]
     public static partial void UpdaterStillRuns(ILogger logger, double seconds);
 
     [LoggerMessage(EventId = 6118, Level = LogLevel.Error, Message = "This start opens no page and starts no background. {Why}")]

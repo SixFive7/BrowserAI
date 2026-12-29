@@ -247,7 +247,7 @@ internal static class OverviewContent
                 break;
 
             case { State: UpdateHoldState.Installing, Version: { } installing }:
-                _ = html.Append("<p class=\"big\">").Append(PageContent.Text($"{installing} is installing")).Append("</p>\n<p>BrowserAI closes for a moment and starts again by itself.</p>\n");
+                _ = html.Append("<p class=\"big\">").Append(PageContent.Text($"{installing} is installing")).Append("</p>\n<p>BrowserAI closes for it. A notification says when the update is installed.</p>\n");
                 break;
 
             case { State: UpdateHoldState.Held, Version: { } version } holds:
