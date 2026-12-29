@@ -871,9 +871,6 @@ internal sealed class SessionManager : IAsyncDisposable
 
         /// <summary>Why the call cannot go on, or <c>null</c>.</summary>
         public string? Refusal { get; init; }
-
-        /// <summary>The session another connection drives, when that is the refusal.</summary>
-        public LiveSession? DrivenElsewhere { get; init; }
     }
 
     /// <summary>
@@ -886,6 +883,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// deleted it and made a new one. A new one is refused: the caller asked about the first.
     /// </remarks>
     /// <param name="tool">The tool that names the session.</param>
+    /// <param name="why">Its reason, for the log of a session that another conversation drives.</param>
     /// <param name="location">The folder.</param>
     /// <param name="connection">The connection that asks.</param>
     /// <param name="cutTheCloseShort">
@@ -894,7 +892,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </param>
     /// <param name="origin">What an earlier look of the same call found, or <c>null</c>.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
-    private async Task<ClaimedSession> ClaimAsync(string tool, SessionPath location, CallerConnection connection, bool cutTheCloseShort, string? origin, CancellationToken cancellationToken)
+    private async Task<ClaimedSession> ClaimAsync(string tool, string why, SessionPath location, CallerConnection connection, bool cutTheCloseShort, string? origin, CancellationToken cancellationToken)
     {
         while (_live.TryGetValue(location.Key, out var found))
         {
@@ -921,12 +919,11 @@ internal sealed class SessionManager : IAsyncDisposable
                     continue;
 
                 case SessionClaim.HeldElsewhere:
-                    return new ClaimedSession
-                    {
-                        Origin = origin,
-                        Refusal = SessionErrors.SessionDrivenByAnotherClient(tool, location.FullPath, holder!.Conversation()),
-                        DrivenElsewhere = found,
-                    };
+                    var driven = SessionErrors.SessionDrivenByAnotherClient(tool, location.FullPath, holder!.Conversation());
+
+                    await RecordTheRefusalAsync(found.Lock, found.Logger, tool, why, driven).ConfigureAwait(false);
+
+                    return new ClaimedSession { Origin = origin, Refusal = driven };
 
                 case SessionClaim.TakenOver:
                     if (found.Logger.IsEnabled(LogLevel.Information))
@@ -1110,7 +1107,7 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             if (claim is null && denial is MaintenanceDenial.Unreachable)
             {
-                return TheRootCouldNotBeOpened(SessionToolSurface.Init, denialDetail);
+                return await TheRootCouldNotBeOpenedAsync(SessionToolSurface.Init, arguments, denialDetail).ConfigureAwait(false);
             }
 
             var named = Required(arguments, "directory");
@@ -1127,7 +1124,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // file.
             if (await ExistingAsync(location).ConfigureAwait(false) is { } existing)
             {
-                return new ToolOutcome(existing, IsError: true);
+                return await RefuseAsync(SessionToolSurface.Init, arguments, existing).ConfigureAwait(false);
             }
 
             if (FolderWithoutSessionsAround(location) is { } emptied)
@@ -1179,7 +1176,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // made. Then from the start, because the folder can hold something else by then.
             if (claim is null)
             {
-                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Init, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Init, arguments, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
             // A folder that was there can hold a profile with tabs, for which the same goes as in a
@@ -1189,7 +1186,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 claim.Dispose();
                 claim = null;
 
-                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Init, location, browser, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Init, arguments, location, browser, () => InitAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
             try
@@ -1278,7 +1275,7 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             if (claim is null && denial is MaintenanceDenial.Unreachable)
             {
-                return TheRootCouldNotBeOpened(SessionToolSurface.Resume, denialDetail);
+                return await TheRootCouldNotBeOpenedAsync(SessionToolSurface.Resume, arguments, denialDetail).ConfigureAwait(false);
             }
 
             var named = Required(arguments, "directory");
@@ -1290,7 +1287,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (SessionLayout.FolderThatIsALink(location) is { } link)
             {
-                return new ToolOutcome(SessionErrors.SessionFolderIsALink(link), IsError: true);
+                return await RefuseAsync(SessionToolSurface.Resume, arguments, SessionErrors.SessionFolderIsALink(link)).ConfigureAwait(false);
             }
 
             var notes = new List<string>();
@@ -1303,7 +1300,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // Who drives it comes first. Another open connection's session is refused, one whose
             // client went is taken over, and one that is being let go is waited for, because this
             // process holds its lock until then.
-            var claimed = await ClaimAsync(SessionToolSurface.Resume, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
+            var claimed = await ClaimAsync(SessionToolSurface.Resume, why, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
 
             if (claimed.Refusal is { } notToHave)
             {
@@ -1386,7 +1383,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 // the session is touched before that has ended.
                 if (claim is null)
                 {
-                    return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
 
                 // Nothing of the session is touched before the browser that prepares its tabs is
@@ -1398,7 +1395,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     claim.Dispose();
                     claim = null;
 
-                    return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
 
                 // A resume sent again after its settings were held back closes the browser itself,
@@ -1506,7 +1503,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (claim is null)
             {
-                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
             // After the hold-back, which answers at once: a call that waited first would hear only
@@ -1517,7 +1514,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 claim.Dispose();
                 claim = null;
 
-                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, location, record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
 
             string? movedFrom = null;
@@ -1642,15 +1639,10 @@ internal sealed class SessionManager : IAsyncDisposable
         var location = Resolve(Required(arguments, SessionToolSurface.SessionParameter), SessionToolSurface.SessionParameter);
         var why = Why(arguments, SessionToolSurface.Close);
 
-        var claimed = await ClaimAsync(SessionToolSurface.Close, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
+        var claimed = await ClaimAsync(SessionToolSurface.Close, why, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
 
         if (claimed.Refusal is { } refused)
         {
-            if (claimed.DrivenElsewhere is { } elsewhere)
-            {
-                await RecordTheRefusalAsync(elsewhere, SessionToolSurface.Close, why, refused).ConfigureAwait(false);
-            }
-
             return new ToolOutcome(refused, IsError: true);
         }
 
@@ -1773,19 +1765,61 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes a refused call of BrowserAI's own tools into the log of the session it named.
+    /// Refuses a call of BrowserAI's own tools, and writes it into the log of the session that is
+    /// open in the folder it names, when there is one.
     /// </summary>
-    private static async Task RecordTheRefusalAsync(LiveSession live, string tool, string why, string refusal)
+    /// <remarks>
+    /// For a refusal that comes before the call has claimed a session. A person reads that log to
+    /// learn what was tried, so a refused call is in it as every other is.
+    /// </remarks>
+    /// <param name="tool">The tool.</param>
+    /// <param name="arguments">The call's arguments, which may be what is refused.</param>
+    /// <param name="refusal">What the caller is told.</param>
+    private async Task<ToolOutcome> RefuseAsync(string tool, JsonObject? arguments, string refusal)
+    {
+        if (NamedBy(arguments) is { } location && _live.TryGetValue(location.Key, out var open))
+        {
+            // An init gives its reason as the session's purpose.
+            var why = Said(arguments, tool is SessionToolSurface.Init ? "purpose" : SessionToolSurface.WhyParameter) ?? string.Empty;
+
+            await RecordTheRefusalAsync(open.Lock, open.Logger, tool, why, refusal).ConfigureAwait(false);
+        }
+
+        return new ToolOutcome(refusal, IsError: true);
+    }
+
+    /// <summary>The folder a call names, or <c>null</c> when what it names cannot be one.</summary>
+    private static SessionPath? NamedBy(JsonObject? arguments)
     {
         try
         {
-            var row = await live.Lock.AppendAsync(tool, why).ConfigureAwait(false);
+            return (Said(arguments, SessionToolSurface.SessionParameter) ?? Said(arguments, "directory")) is { } named ? Resolve(named, "directory") : null;
+        }
+        catch (SessionToolException)
+        {
+            return null;
+        }
+    }
 
-            await live.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(refusal)).ConfigureAwait(false);
+    /// <summary>An argument's text, or <c>null</c> when it is missing or is no text.</summary>
+    private static string? Said(JsonObject? arguments, string name) =>
+        arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+
+    /// <summary>
+    /// Writes a refused call of BrowserAI's own tools into a session's log. The refusal goes out
+    /// all the same when that fails.
+    /// </summary>
+    private static async Task RecordTheRefusalAsync(SessionLock session, ILogger logger, string tool, string why, string refusal)
+    {
+        try
+        {
+            var row = await session.AppendAsync(tool, why).ConfigureAwait(false);
+
+            await session.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(refusal)).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
         {
-            ProxyLog.LogEntryRefused(live.Logger, tool, live.Location.FullPath, failure);
+            ProxyLog.LogEntryRefused(logger, tool, session.Location.FullPath, failure);
         }
     }
 
@@ -3244,7 +3278,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // A session that another open client drives is refused. One whose client went is taken
             // over and destroyed, and one that is being let go is waited for, after which the path
             // below finds the folder free.
-            var claimed = await ClaimAsync(SessionToolSurface.Destroy, location, connection, cutTheCloseShort: true, origin, CancellationToken.None).ConfigureAwait(false);
+            var claimed = await ClaimAsync(SessionToolSurface.Destroy, why, location, connection, cutTheCloseShort: true, origin, CancellationToken.None).ConfigureAwait(false);
 
             if (claimed.Refusal is { } refused)
             {
@@ -3258,7 +3292,14 @@ internal sealed class SessionManager : IAsyncDisposable
             if (File.Exists(location.DataFile)
                 && await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false) is { Inside: { Count: > 0 } inTheWay })
             {
-                return new ToolOutcome(SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, inTheWay), IsError: true);
+                var others = SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, inTheWay);
+
+                if (live is not null)
+                {
+                    await RecordTheRefusalAsync(live.Lock, live.Logger, SessionToolSurface.Destroy, why, others).ConfigureAwait(false);
+                }
+
+                return new ToolOutcome(others, IsError: true);
             }
 
             // Exactly the session that was claimed. When another call closed it or opened one while
@@ -3311,11 +3352,17 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (madeMeanwhile.Count > 0)
         {
+            var others = SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, madeMeanwhile) + (live is null ? string.Empty : ClosedBeforeTheRefusal);
+
+            // It was open when the call named it, and its log is what says who closed its browser.
+            if (live is not null)
+            {
+                await RecordTheRefusalAsync(held, _logger, SessionToolSurface.Destroy, why, others).ConfigureAwait(false);
+            }
+
             await held.DisposeAsync().ConfigureAwait(false);
 
-            return new ToolOutcome(
-                SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, madeMeanwhile) + (live is null ? string.Empty : ClosedBeforeTheRefusal),
-                IsError: true);
+            return new ToolOutcome(others, IsError: true);
         }
 
         mark.Begin();
@@ -3506,7 +3553,7 @@ internal sealed class SessionManager : IAsyncDisposable
         var purpose = RecordText.Sanitise(Required(arguments, "purpose"));
         var why = Why(arguments, SessionToolSurface.ChangePurpose);
 
-        var claimed = await ClaimAsync(SessionToolSurface.ChangePurpose, location, connection, cutTheCloseShort: false, origin: null, CancellationToken.None).ConfigureAwait(false);
+        var claimed = await ClaimAsync(SessionToolSurface.ChangePurpose, why, location, connection, cutTheCloseShort: false, origin: null, CancellationToken.None).ConfigureAwait(false);
 
         if (claimed.Refusal is { } refused)
         {
@@ -3700,9 +3747,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// long. A sharing violation is another holder, and that is waited for.
     /// </remarks>
     /// <param name="tool">The tool being refused.</param>
+    /// <param name="arguments">The call's arguments.</param>
     /// <param name="detail">Windows' own message.</param>
-    private ToolOutcome TheRootCouldNotBeOpened(string tool, string detail) =>
-        new(SessionErrors.TheBrowsersRootCouldNotBeClaimed(tool, _environment.Paths.BrowsersDirectory, detail), IsError: true);
+    private Task<ToolOutcome> TheRootCouldNotBeOpenedAsync(string tool, JsonObject? arguments, string detail) =>
+        RefuseAsync(tool, arguments, SessionErrors.TheBrowsersRootCouldNotBeClaimed(tool, _environment.Paths.BrowsersDirectory, detail));
 
     /// <summary>
     /// Waits until no reinstall holds this machine's browsers, and then makes the call from its
@@ -3715,10 +3763,11 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="call">The call.</param>
     /// <param name="tool">Its tool.</param>
+    /// <param name="arguments">Its arguments.</param>
     /// <param name="again">The call, from its start.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>The call's own answer, or why it was not made.</returns>
-    private async Task<ToolOutcome> OnceTheReinstallIsOverAsync(CallInHand call, string tool, Func<Task<ToolOutcome>> again, CancellationToken cancellationToken)
+    private async Task<ToolOutcome> OnceTheReinstallIsOverAsync(CallInHand call, string tool, JsonObject? arguments, Func<Task<ToolOutcome>> again, CancellationToken cancellationToken)
     {
         var logged = false;
         long? unknownSince = null;
@@ -3740,7 +3789,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                 if (shared.Denial is MaintenanceDenial.Unreachable)
                 {
-                    return TheRootCouldNotBeOpened(tool, shared.Detail);
+                    return await TheRootCouldNotBeOpenedAsync(tool, arguments, shared.Detail).ConfigureAwait(false);
                 }
 
                 if (await MaintenanceLock.IsHeldByAReinstallAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false))
@@ -3765,7 +3814,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                     if (_environment.Clock.GetElapsedTime(unknownSince.Value) >= SessionTimes.BrowserCloseCap)
                     {
-                        return new ToolOutcome(SessionErrors.TheBrowsersClaimIsHeldByAStranger(tool, _environment.Paths.BrowsersDirectory), IsError: true);
+                        return await RefuseAsync(tool, arguments, SessionErrors.TheBrowsersClaimIsHeldByAStranger(tool, _environment.Paths.BrowsersDirectory)).ConfigureAwait(false);
                     }
                 }
             }
@@ -3776,7 +3825,7 @@ internal sealed class SessionManager : IAsyncDisposable
             call.WaitsFor(null);
         }
 
-        return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(tool), IsError: true);
+        return await RefuseAsync(tool, arguments, SessionErrors.TheClientWentWhileTheCallWaited(tool)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -4501,6 +4550,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     /// <param name="call">The call.</param>
     /// <param name="tool">Its tool.</param>
+    /// <param name="arguments">Its arguments, for the log of the session it names.</param>
     /// <param name="location">The session.</param>
     /// <param name="browser">Its browser's family.</param>
     /// <param name="again">The call, from its start.</param>
@@ -4509,6 +4559,7 @@ internal sealed class SessionManager : IAsyncDisposable
     private async Task<ToolOutcome> OnceTheBrowserIsThereAsync(
         CallInHand call,
         string tool,
+        JsonObject? arguments,
         SessionPath location,
         string browser,
         Func<Task<ToolOutcome>> again,
@@ -4521,12 +4572,12 @@ internal sealed class SessionManager : IAsyncDisposable
         // Nobody is left to open it for.
         if (status is null || !call.Connection.IsOpen)
         {
-            return new ToolOutcome(SessionErrors.TheClientWentWhileTheCallWaited(tool), IsError: true);
+            return await RefuseAsync(tool, arguments, SessionErrors.TheClientWentWhileTheCallWaited(tool)).ConfigureAwait(false);
         }
 
         return status.State is ProvisioningState.Installed
             ? await again().ConfigureAwait(false)
-            : new ToolOutcome(SessionErrors.DeviceNeedsTheBrowser(tool, location.FullPath, status.Detail, status.NextAttemptIn), IsError: true);
+            : await RefuseAsync(tool, arguments, SessionErrors.DeviceNeedsTheBrowser(tool, location.FullPath, status.Detail, status.NextAttemptIn)).ConfigureAwait(false);
 
         void waits(string? sentence)
         {

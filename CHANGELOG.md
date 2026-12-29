@@ -286,7 +286,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The log of a session has every call to it that BrowserAI refused.**
   A `browserai_close` without its reason, or with an argument it does not take, left no trace there. The
-  same went for BrowserAI's other tools, so the next agent could not see that somebody had tried.
+  same went for BrowserAI's other tools, and for a resume, a destroy or a change of the purpose by a chat
+  while another one had the session open. So the next agent could not see that somebody had tried.
 
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing

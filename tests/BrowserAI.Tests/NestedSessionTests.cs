@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -228,6 +229,57 @@ internal sealed class NestedSessionTests
         _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
     }
 
+    /// <summary>The same for a session that was open, whose browser is closed by then. Its log says who asked and what came of it.</summary>
+    [Test]
+    public async Task ADestroyOfAnOpenSessionThatIsStoppedIsInItsLog()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = SessionPath.For(Path.Combine(sessions.Root, "open-around-another"));
+        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"));
+        var inner = Path.Combine(outer.FullPath, "made-meanwhile");
+        Task<JsonObject> destroying;
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(outer.FullPath));
+
+        using (var gate = MachineMutex.Create(outer.MutexName))
+        {
+            var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
+
+            try
+            {
+                destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+                // The first look comes before the browser server is ended, and the folder is taken after it.
+                await WaitUntilAsync(() => sessions.SessionChildren.Single().HasStopped, "the destroy never ended the session's browser server");
+                Directory.Move(ready.FullPath, inner);
+            }
+            finally
+            {
+                await hold.DisposeAsync();
+            }
+        }
+
+        var stopped = await destroying.WaitAsync(TestDefaults.InProcessHang);
+        var row = (await RecordedSession.LogOfAsync(outer))[^1];
+
+        await Assert.That((bool?)stopped["isError"]).IsTrue().Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).StartsWith(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [inner]));
+        await Assert.That((row.Tool, row.Why, row.Outcome, row.Failure))
+            .IsEqualTo((SessionToolSurface.Destroy, (string)Destroy(outer.FullPath)["why"]!, SessionStore.Failed, TextOf(stopped)));
+
+        // Opened again, it is refused at the first look, which leaves the session open.
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(outer.FullPath));
+
+        var refused = await CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+        row = (await RecordedSession.LogOfAsync(outer))[^1];
+
+        await Assert.That((row.Tool, row.Outcome, row.Failure)).IsEqualTo((SessionToolSurface.Destroy, SessionStore.Failed, TextOf(refused)));
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [inner]));
+    }
+
     /// <summary>A session that was opened and closed before the test, by a BrowserAI that left no trace of it.</summary>
     private static async Task<SessionPath> PlantAsync(string directory)
     {
@@ -251,6 +303,16 @@ internal sealed class NestedSessionTests
         [RunSettingNames.CaptureNetwork] = false,
         [IdleSetting.ParameterName] = 10,
     };
+
+    private static JsonObject Resume(string directory)
+    {
+        var arguments = Init(directory);
+
+        _ = arguments.Remove("purpose");
+        arguments["why"] = "the suite opening a session beside another";
+
+        return arguments;
+    }
 
     private static JsonObject Destroy(string directory) => new()
     {

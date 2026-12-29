@@ -101,6 +101,31 @@ internal sealed class SessionPlaceTests
         await Assert.That(Directory.EnumerateFileSystemEntries(elsewhere)).IsEmpty();
     }
 
+    /// <summary>One that is open keeps running, and its log says that the resume was refused.</summary>
+    [Test]
+    public async Task AResumeOfAnOpenSessionWithALinkForAFolderIsRefusedAndInItsLog()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var elsewhere = Directory.CreateDirectory(Path.Combine(sessions.Root, "elsewhere")).FullName;
+        var directory = Path.Combine(sessions.Root, "open-with-a-link");
+        var link = Path.Combine(directory, SessionLayout.DownloadsFolderName);
+
+        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, Init(directory)))["isError"]).IsNotEqualTo(true);
+
+        Directory.Delete(link);
+        await PathAliases.JunctionAsync(link, elsewhere);
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, Resume(directory));
+        var row = (await RecordedSession.LogOfAsync(directory))[^1];
+
+        await Assert.That((bool?)resumed["isError"]).IsTrue();
+        await Assert.That(TextOf(resumed)).IsEqualTo(SessionErrors.SessionFolderIsALink(link));
+        await Assert.That((row.Tool, row.Outcome, row.Failure)).IsEqualTo((SessionToolSurface.Resume, SessionStore.Failed, TextOf(resumed)));
+        await Assert.That(sessions.SessionChildren.Single().HasStopped).IsFalse();
+    }
+
     /// <summary>
     /// A session that somebody else made can bring a prepared browser. This BrowserAI knows that it never opened it,
     /// and its record names another folder. One that a person moved here from a folder it was opened in is their own.

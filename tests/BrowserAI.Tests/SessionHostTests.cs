@@ -7,6 +7,7 @@ using BrowserAI.Coordination;
 using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -542,6 +543,80 @@ internal sealed class SessionHostTests
             SessionErrors.SessionDrivenByAnotherClient("browserai_destroy", directory, driving.Proxy.Connection.Conversation()));
         await Assert.That(Directory.Exists(directory)).IsTrue();
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
+    }
+
+    /// <summary>The person who reads the log learns from it what another client tried, and why.</summary>
+    [Test]
+    [Arguments(SessionToolSurface.Init, "directory")]
+    [Arguments(SessionToolSurface.Resume, "directory")]
+    [Arguments(SessionToolSurface.Destroy, "directory")]
+    [Arguments(SessionToolSurface.ChangePurpose, SessionToolSurface.SessionParameter)]
+    [Arguments(SessionToolSurface.Close, SessionToolSurface.SessionParameter)]
+    public async Task ACallThatIsRefusedForTheClientThatDrivesTheSessionIsInTheSessionsLog(string tool, string names)
+    {
+        const string Reason = "the suite naming a session another client drives";
+
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var driving = await rig.ConnectAsync("the client that opened it");
+        var directory = await OpenAsync(driving, sessions, "refused-and-recorded");
+        var other = await rig.ConnectAsync("another client");
+
+        // An init says in the purpose what a session is for, and has no other reason. A change of purpose has both.
+        var arguments = ResumeArguments(directory, Reason);
+
+        if (tool is SessionToolSurface.Init)
+        {
+            _ = arguments.Remove("why");
+            arguments["purpose"] = Reason;
+        }
+        else if (tool is not SessionToolSurface.Resume)
+        {
+            arguments = new JsonObject { [names] = directory, ["why"] = Reason };
+
+            if (tool is SessionToolSurface.ChangePurpose)
+            {
+                arguments["purpose"] = "a purpose that is not to be recorded";
+            }
+        }
+
+        var refused = await other.CallAsync(tool, arguments);
+        var row = (await RecordedSession.LogOfAsync(directory))[^1];
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That((row.Tool, row.Why, row.Outcome, row.Failure))
+            .IsEqualTo((tool, Reason, SessionStore.Failed, HostConnection.TextOf(refused)));
+        await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
+    }
+
+    /// <summary>The refusals that come before a call has looked at the session.</summary>
+    [Test]
+    [Arguments(SessionToolSurface.Resume, "directory")]
+    [Arguments(SessionToolSurface.Destroy, "directory")]
+    [Arguments(SessionToolSurface.ChangePurpose, SessionToolSurface.SessionParameter)]
+    [Arguments(SessionToolSurface.Close, SessionToolSurface.SessionParameter)]
+    [Arguments(SessionToolSurface.CatchUp, SessionToolSurface.SessionParameter)]
+    public async Task ACallWithoutAReasonIsInTheLogOfTheOpenSessionItNames(string tool, string names)
+    {
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync();
+        var directory = await OpenAsync(client, sessions, "asked-without-a-reason");
+        var arguments = new JsonObject { [names] = directory };
+
+        if (tool is SessionToolSurface.ChangePurpose)
+        {
+            arguments["purpose"] = "a purpose that is not to be recorded";
+        }
+
+        var refused = await client.CallAsync(tool, arguments);
+        var row = (await RecordedSession.LogOfAsync(directory))[^1];
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That((row.Tool, row.Why, row.Outcome, row.Failure))
+            .IsEqualTo((tool, string.Empty, SessionStore.Failed, HostConnection.TextOf(refused)));
     }
 
     [Test]
