@@ -320,28 +320,11 @@ internal sealed class PageGate
         return null;
     }
 
-    /// <summary>Whether a raw target begins with <c>/&lt;token&gt;/</c>, compared in constant time over the token.</summary>
-    private bool CarriesTheToken(string target)
-    {
-        if (target.Length < _token.Length + 2 || target[0] != '/' || target[_token.Length + 1] != '/')
-        {
-            return false;
-        }
+    /// <summary>Whether a raw target begins with <c>/&lt;token&gt;/</c>.</summary>
+    private bool CarriesTheToken(string target) =>
+        target.Length >= _token.Length + 2 && target[0] == '/' && target[_token.Length + 1] == '/' && IsToken(target.AsSpan(1, _token.Length));
 
-        Span<byte> candidate = stackalloc byte[_token.Length];
-
-        for (var index = 0; index < _token.Length; index++)
-        {
-            var character = target[index + 1];
-
-            // A character outside ASCII becomes a byte that no token has, so the comparison still runs whole.
-            candidate[index] = character < 0x80 ? (byte)character : (byte)0;
-        }
-
-        return CryptographicOperations.FixedTimeEquals(candidate, _token);
-    }
-
-    /// <summary>Whether a request carries this port's cookie with this listener's token, compared in constant time.</summary>
+    /// <summary>Whether a request carries this port's cookie with this listener's token.</summary>
     private bool CookieCarriesTheToken(IReadOnlyList<string> cookies)
     {
         var found = false;
@@ -357,35 +340,27 @@ internal sealed class PageGate
                     continue;
                 }
 
-                var value = pair[(equals + 1)..].Trim();
-                var candidate = new byte[_token.Length];
-
-                for (var index = 0; index < candidate.Length && index < value.Length; index++)
-                {
-                    candidate[index] = value[index] < 0x80 ? (byte)value[index] : (byte)0;
-                }
-
-                // Every cookie of this name is compared whole, so the time taken does not tell how much of a
-                // guess was right.
-                found |= value.Length == _token.Length & CryptographicOperations.FixedTimeEquals(candidate, _token);
+                // Every cookie of this name is compared, also after one that was right.
+                found |= IsToken(pair.AsSpan(equals + 1).Trim());
             }
         }
 
         return found;
     }
 
-    /// <summary>Whether the token that a folder link carried is this listener's, compared in constant time.</summary>
-    public bool IsToken(string? candidate)
+    /// <summary>
+    /// Whether a text is this listener's token. It is compared whole and in constant time, so the time taken does not
+    /// tell how much of a guess was right.
+    /// </summary>
+    public bool IsToken(ReadOnlySpan<char> candidate)
     {
-        if (candidate is null)
-        {
-            return false;
-        }
+        Span<byte> bytes = stackalloc byte[_token.Length];
 
-        var bytes = new byte[_token.Length];
+        bytes.Clear();
 
         for (var index = 0; index < bytes.Length && index < candidate.Length; index++)
         {
+            // A character outside ASCII stays a byte that no token has.
             bytes[index] = candidate[index] < 0x80 ? (byte)candidate[index] : (byte)0;
         }
 

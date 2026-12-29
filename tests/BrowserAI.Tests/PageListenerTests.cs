@@ -158,7 +158,7 @@ internal sealed class PageListenerTests
         await Assert.That(gate.IsToken(token)).IsTrue();
         await Assert.That(gate.IsToken(token + "A")).IsFalse();
         await Assert.That(gate.IsToken(new string('A', token.Length))).IsFalse();
-        await Assert.That(gate.IsToken(token[..20])).IsFalse();
+        await Assert.That(gate.IsToken(token.AsSpan(0, 20))).IsFalse();
         await Assert.That(gate.IsToken(beyondAscii)).IsFalse();
         await Assert.That(gate.IsToken(string.Empty)).IsFalse();
         await Assert.That(gate.IsToken(null)).IsFalse();
