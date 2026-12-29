@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json;
 using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
@@ -68,13 +67,8 @@ internal sealed record RecordedClose(
     /// <summary>A <c>closed</c> statement back out of its value. Unreadable text becomes a close of unknown cause, because refusing it would cost the session.</summary>
     public static RecordedClose Read(string value)
     {
-        try
+        return WireJson.AsAWhole(value, static read =>
         {
-            if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read)
-            {
-                return new RecordedClose(SessionCloseCause.Unknown, Detail: RecordText.OneLine(value));
-            }
-
             var cause = Enum.TryParse<SessionCloseCause>(WireJson.TextMember(read, "cause"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
                 ? parsed
                 : SessionCloseCause.Unknown;
@@ -87,11 +81,7 @@ internal sealed record RecordedClose(
                 WireJson.TextMember(read, "openedAt") is { } stamp ? SessionRecordReader.Moment(stamp) : null,
                 line(read, "detail") ?? (cause is SessionCloseCause.Unknown ? line(read, "cause") : null),
                 WireJson.Value<bool>(read["unconfirmed"]) is true);
-        }
-        catch (JsonException)
-        {
-            return new RecordedClose(SessionCloseCause.Unknown, Detail: RecordText.OneLine(value));
-        }
+        }) ?? new RecordedClose(SessionCloseCause.Unknown, Detail: RecordText.OneLine(value));
 
         // Each stands inside a sentence of BrowserAI's own.
         static string? line(System.Text.Json.Nodes.JsonObject read, string name) =>

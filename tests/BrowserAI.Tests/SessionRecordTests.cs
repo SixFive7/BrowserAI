@@ -352,7 +352,8 @@ internal sealed class SessionRecordTests
 
     /// <summary>
     /// What an older BrowserAI wrote about a close reads as it always did: a member that is missing or of another kind is
-    /// not there. A name twice and half of a surrogate pair throw; no BrowserAI has written either.
+    /// not there. With a name twice or half of a surrogate pair in it, which no BrowserAI has written, the whole of it is
+    /// a close of unknown cause.
     /// </summary>
     [Test]
     [Arguments("""{"cause":"Caller","by":"b","why":"w","exitCode":5,"detail":"d","unconfirmed":true}""", "Caller b w 5 d True")]
@@ -366,8 +367,8 @@ internal sealed class SessionRecordTests
     [Arguments("null", "Unknown null False")]
     [Arguments("cut {", "Unknown cut { False")]
     [Arguments("""{"cause":"Caller","openedAt":"no time"}""", "Caller 01/01/0001 00:00:00 +00:00 False")]
-    [Arguments("""{"cause":"Caller","by":"\ud83d"}""", nameof(InvalidOperationException))]
-    [Arguments("""{"cause":"Caller","by":"a","by":"b"}""", nameof(ArgumentException))]
+    [Arguments("""{"cause":"Caller","by":"\ud83d"}""", """Unknown {"cause":"Caller","by":"\ud83d"} False""")]
+    [Arguments("""{"cause":"Caller","by":"a","by":"b"}""", """Unknown {"cause":"Caller","by":"a","by":"b"} False""")]
     public async Task ACloseReadsAsItWasWrittenAndAnOddMemberOfItIsNotThere(string value, string reads) =>
         await Assert.That(await Json.ReadingAsync(() =>
         {
@@ -386,8 +387,8 @@ internal sealed class SessionRecordTests
     [Arguments("{}", "(none)")]
     [Arguments("[]", "(none)")]
     [Arguments("cut {", "(none)")]
-    [Arguments("""{"by":"\ud83d"}""", nameof(InvalidOperationException))]
-    [Arguments("""{"by":"b","by":"c"}""", nameof(ArgumentException))]
+    [Arguments("""{"by":"\ud83d"}""", "(none)")]
+    [Arguments("""{"by":"b","by":"c"}""", "(none)")]
     public async Task ALookReadsAsItWasWrittenAndAnOddMemberOfItIsNotThere(string value, string reads) =>
         await Assert.That(await Json.ReadingAsync(() => SessionLook.Read(value) is { } look
             ? string.Join(' ', new object?[] { look.By, look.State, look.HeldBy, look.Page, look.From, look.To }.Where(static part => part is not null))

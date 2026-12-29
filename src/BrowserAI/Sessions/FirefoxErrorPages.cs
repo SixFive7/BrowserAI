@@ -133,9 +133,10 @@ internal static class FirefoxErrorPages
                     continue;
                 }
 
+                // One at a time, because a page can change what its document says about itself.
                 return [.. array.Select(entry => (
-                    Url: WireJson.TextMember(entry, "url") ?? string.Empty,
-                    DocumentUri: WireJson.TextMember(entry, "documentURI")))];
+                    Url: WireJson.Text(WireJson.Member(entry, "url")) ?? string.Empty,
+                    DocumentUri: WireJson.Text(WireJson.Member(entry, "documentURI"))))];
             }
             catch (JsonException)
             {

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Logging;
 using BrowserAI.Protocol;
@@ -97,7 +96,7 @@ internal static class DeviceTabs
 
             return WireJson.Value<int>(settings?["session"]?["restore_on_startup"]) is ContinueWhereYouLeftOff;
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException || WireJson.IsUnreadable(failure))
         {
             return false;
         }

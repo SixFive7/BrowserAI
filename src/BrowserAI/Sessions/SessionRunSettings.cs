@@ -77,10 +77,9 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
     /// </remarks>
     public static SessionRunSettings? Read(string value)
     {
-        try
+        return WireJson.AsAWhole(value, static read =>
         {
-            if (JsonNode.Parse(value) is not JsonObject read
-                || WireJson.Value<bool>(read[RunSettingNames.Headed]) is not { } headed
+            if (WireJson.Value<bool>(read[RunSettingNames.Headed]) is not { } headed
                 || WireJson.Value<bool>(read[RunSettingNames.Transcript]) is not { } transcript
                 || WireJson.Value<bool>(read[RunSettingNames.CaptureNetwork]) is not { } capture
                 || WireJson.Value<bool>(read[RunSettingNames.IgnoreHttpsErrors]) is not { } ignore
@@ -89,8 +88,6 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                 || WireJson.TextMember(read, RunSettingNames.Viewport) is not { } viewport
                 || !ViewportSize.TryParse(viewport, out var size)
                 || idle(read) is not { } setting
-                // Before the device, whose text throws on half a character.
-                || read[RunSettingNames.TimeZone] is not (null or JsonValue)
                 || (read[RunSettingNames.Device] is not null && WireJson.TextMember(read, RunSettingNames.Device) is null)
                 || (read[RunSettingNames.TimeZone] is not null && WireJson.TextMember(read, RunSettingNames.TimeZone) is null))
             {
@@ -113,11 +110,7 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                     CaptureNetwork = capture,
                 },
                 setting);
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return null;
-        }
+        });
 
         // A resume with other settings prints these.
         static string? line(JsonObject node, string name) =>

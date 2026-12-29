@@ -190,7 +190,7 @@ internal sealed partial class DeviceTests
     [Arguments("""{"session":null}""", "False")]
     [Arguments("null", "False")]
     [Arguments("cut {", "False")]
-    [Arguments("""{"session":{"restore_on_startup":1,"restore_on_startup":1}}""", nameof(ArgumentException))]
+    [Arguments("""{"session":{"restore_on_startup":1,"restore_on_startup":1}}""", "False")]
     public async Task TheTabsOfAPhoneAreKeptOnlyWhereChromiumsSettingSaysSo(string settings, string reads)
     {
         using var profile = await ScratchDirectory.CreateAsync("device-kept-tabs");

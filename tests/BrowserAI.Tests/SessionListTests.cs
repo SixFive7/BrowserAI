@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -154,6 +155,63 @@ internal sealed class SessionListTests
 
         await Assert.That(block).Contains($"  its record could not be read: '{SessionPath.For(damaged).DataFile}' is there and BrowserAI could not read it: ");
         await Assert.That(block).Contains("in use: no -- nothing held ");
+    }
+
+    /// <summary>
+    /// A record is a file that anybody can write. A value in it that .NET cannot hand over costs its session that value
+    /// and nothing else, and no other session anything.
+    /// </summary>
+    /// <param name="value">The JSON that stands where BrowserAI wrote its own.</param>
+    [Test]
+    [Arguments("""{"by":"a","by":"b"}""")]
+    [Arguments("""{"by":"\ud800"}""")]
+    public async Task ARecordWithAValueThatCannotBeReadIsListedAndUsedLikeAnyOther(string value)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var odd = Path.Combine(sessions.Root, "a-record-somebody-wrote-into");
+        var beside = Path.Combine(sessions.Root, "a-session-beside-it");
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+        await PlantAsync(index, odd, "a session whose record holds something odd");
+        await PlantAsync(index, beside, "a session that has nothing to do with it");
+
+        await using (var store = await SessionStore.OpenForWritingAsync(SessionPath.For(odd).DataFile))
+        {
+            var now = SessionRecordReader.Stamp(DateTimeOffset.Now);
+
+            await store.AppendAsync(new StoredStatement(RecordFields.Settings, now, value));
+            await store.AppendAsync(new StoredStatement(RecordFields.Closed, now, value));
+            _ = await store.RunAsync(opened =>
+            {
+                opened.AppendLook(new StoredLook(now, "a look", SessionStore.Successful, now, Failure: null, value));
+                return true;
+            });
+        }
+
+        var listed = await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root });
+
+        await Assert.That((bool?)listed["isError"]).IsNotEqualTo(true).Because(TextOf(listed));
+        await Assert.That(BlockFor(TextOf(listed), beside)).Contains("a session that has nothing to do with it");
+        await Assert.That(BlockFor(TextOf(listed), odd)).Contains("a session whose record holds something odd");
+
+        var caughtUp = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["session"] = odd, ["why"] = "the suite reading it" });
+
+        await Assert.That((bool?)caughtUp["isError"]).IsNotEqualTo(true).Because(TextOf(caughtUp));
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = odd,
+            ["why"] = "the suite opening it",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains("for a reason this build of BrowserAI cannot read");
     }
 
     /// <summary>

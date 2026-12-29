@@ -128,6 +128,30 @@ internal static partial class WireJson
         }
     }
 
+    /// <summary>What is read out of one JSON object, or <see langword="null"/> when there is no object or it holds something .NET cannot hand over.</summary>
+    /// <remarks>
+    /// All the JSON in a session's record is read through here. Anybody can write into that file, and a failure would cost
+    /// the whole session, and the list it stands in every other session.
+    /// </remarks>
+    /// <typeparam name="T">What it is read as.</typeparam>
+    /// <param name="json">The text.</param>
+    /// <param name="read">Reads the object, or answers <see langword="null"/> for one that is not what it should be.</param>
+    public static T? AsAWhole<T>(string json, Func<JsonObject, T?> read)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(read);
+
+        try
+        {
+            return JsonNode.Parse(json) is JsonObject owner ? read(owner) : null;
+        }
+        catch (Exception failure) when (IsUnreadable(failure))
+        {
+            return null;
+        }
+    }
+
     /// <summary>Every text block of a tool's result, joined.</summary>
     /// <remarks>Half a character reads as U+FFFD, as Chromium gives it in a page's title, so that one cut title does not cost the whole list of tabs.</remarks>
     public static string TextOf(JsonNode? result) =>

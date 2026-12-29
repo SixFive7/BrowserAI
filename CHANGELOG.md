@@ -151,6 +151,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **When another program holds the browsers' folder, an agent is told so after a minute.**
   Opening a session waited for as long as that took, and called it a reinstall.
 
+- 🐛 **One session with a damaged record no longer hides all the others.**
+  An agent that asked for the list of sessions got an error without a reason. Every call on the damaged
+  session did too, and it can now be opened and deleted like any other.
+
 - 🐛 **A session as a phone, made over an existing Chromium profile, opens with that profile's tabs.**
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser
   first, as a resume did.

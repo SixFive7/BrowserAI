@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
-using System.Text.Json;
 using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
@@ -64,11 +63,10 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
     }
 
     /// <summary>A look back out of its row, or <see langword="null"/> when the text is unreadable or names nobody.</summary>
-    public static SessionLook? Read(string value)
-    {
-        try
+    public static SessionLook? Read(string value) =>
+        WireJson.AsAWhole(value, static read =>
         {
-            if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read || WireJson.TextMember(read, "by") is not { } by)
+            if (WireJson.TextMember(read, "by") is not { } by)
             {
                 return null;
             }
@@ -78,12 +76,7 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
                 : SessionLookState.Unknown;
 
             return new SessionLook(RecordText.OneLine(by), state, WireJson.TextMember(read, "heldBy") is { } heldBy ? RecordText.OneLine(heldBy) : null, WireJson.Value<long>(read["page"]), WireJson.Value<long>(read["from"]), WireJson.Value<long>(read["to"]));
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+        });
 
     /// <summary>The look as a reader of the log meets it: <c>by Codex in OutlookAI while it was closed (page 1, entries 1 to 40)</c>.</summary>
     public string Describe()

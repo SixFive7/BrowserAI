@@ -196,9 +196,9 @@ internal sealed partial class TabRestoreTests
     [Test]
     [Arguments("""[{"url":"u","documentURI":"d"}]""", "u d")]
     [Arguments("""[{"url":7,"documentURI":7},{"url":null},{},null]""", " (none), (none), (none), (none)")]
-    [Arguments("""[7]""", nameof(InvalidOperationException))]
-    [Arguments("""[{"url":"\ud83d"}]""", nameof(InvalidOperationException))]
-    [Arguments("""[{"url":"u","documentURI":"\ud83d"}]""", nameof(InvalidOperationException))]
+    [Arguments("""[7]""", " (none)")]
+    [Arguments("""[{"url":"\ud83d"}]""", " (none)")]
+    [Arguments("""[{"url":"u","documentURI":"\ud83d"},{"url":"v","documentURI":"d"}]""", "u (none),v d")]
     public async Task AnOddMemberInTheDocumentReadIsNoAddress(string list, string reads) =>
         await Assert.That(await Json.ReadingAsync(() => string.Join(',', FirefoxErrorPages.ParsePages("### Result\n" + list).Select(static page => $"{page.Url} {page.DocumentUri ?? "(none)"}"))))
             .IsEqualTo(reads);
