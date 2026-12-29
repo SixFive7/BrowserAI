@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -180,11 +182,38 @@ internal sealed class RawPipeClient : IAsyncDisposable
     /// Sends a request and returns the whole response, so a test can assert on
     /// a JSON-RPC error without it being thrown.
     /// </summary>
+    /// <remarks>
+    /// A tool call that answers <c>still_running</c> is followed to its own result, as
+    /// <see cref="RawStdioClient.EnvelopeAsync"/> does, because on a busy PC a call can take
+    /// longer than the time it is answered in. A test about that answer itself uses
+    /// <see cref="BeginAsync"/> and <see cref="AwaitAsync"/>, which follow nothing.
+    /// </remarks>
     /// <param name="method">The JSON-RPC method.</param>
     /// <param name="parameters">Its parameters, or null for none.</param>
     /// <returns>The response, as bytes and as an envelope.</returns>
-    public async Task<RawResponse> SendAsync(string method, JsonNode? parameters = null) =>
-        await AwaitAsync(await BeginAsync(method, parameters), method);
+    public async Task<RawResponse> SendAsync(string method, JsonNode? parameters = null)
+    {
+        var response = await AwaitAsync(await BeginAsync(method, parameters), method);
+        var began = Stopwatch.StartNew();
+
+        while (method is "tools/call" && StillRunning.Under(response.Envelope) is { } call)
+        {
+            if (began.Elapsed > TestDefaults.BrowserHang)
+            {
+                throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {response.Envelope.ToJsonString()}");
+            }
+
+            var wait = new JsonObject
+            {
+                ["name"] = SessionToolSurface.WaitForResult,
+                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
+            };
+
+            response = await AwaitAsync(await BeginAsync(method, wait), method);
+        }
+
+        return response;
+    }
 
     /// <summary>
     /// Sends a request and returns its id <b>without</b> waiting for the

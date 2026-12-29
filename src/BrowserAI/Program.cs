@@ -192,7 +192,9 @@ internal static partial class Program
     /// <returns>The exit code of the job the arguments named.</returns>
     private static async Task<int> Main(string[] args)
     {
-        args ??= [];
+        // Before anything else reads the arguments, Velopack's hooks included: a link is a
+        // stranger's text, and a quote in it can put arguments of its own behind the link.
+        args = App.LinkStart.WithNothingAddedToALink(args ?? []);
 
         var firstRun = VelopackStartup.StartedByTheInstaller();
         var restarted = Environment.GetEnvironmentVariable(App.Program.RestartVariable) is { Length: > 0 };

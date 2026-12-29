@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
-using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
@@ -389,7 +388,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
         {
             var envelope = await ExchangeAsync(method, request, id, deadline.Token).ConfigureAwait(false);
 
-            while (method is "tools/call" && StillRunningUnder(envelope) is { } call)
+            while (method is "tools/call" && StillRunning.Under(envelope) is { } call)
             {
                 var next = Interlocked.Increment(ref _nextId);
 
@@ -425,21 +424,6 @@ internal sealed class RawStdioClient : IAsyncDisposable
                     + "That is a hang detector with more than a hundred times the cost of a cold browser launch in it, so a busy machine cannot reach it: the peer is alive and has stopped answering.")
                     .ConfigureAwait(false));
         }
-    }
-
-    /// <summary>The value a <c>still_running</c> answer's result is fetched under.</summary>
-    /// <param name="envelope">The answer to a tool call.</param>
-    /// <returns>The value, or <see langword="null"/> for any other answer.</returns>
-    private static string? StillRunningUnder(JsonObject envelope)
-    {
-        if (envelope["result"]?["content"] is not JsonArray { Count: 1 } content
-            || (string?)content[0]?["text"] is not { } text
-            || !text.StartsWith($$"""{"status":"{{StillRunningText.Status}}",""", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        return (string?)JsonNode.Parse(text)?[SessionToolSurface.CallParameter];
     }
 
     private async Task<JsonObject> ExchangeAsync(string method, JsonObject request, int id, CancellationToken cancellationToken)

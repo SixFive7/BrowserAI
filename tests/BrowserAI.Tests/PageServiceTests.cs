@@ -886,6 +886,38 @@ internal sealed class PageServiceTests
         await Assert.That(logs.Logged("port 49152")).IsTrue();
     }
 
+    /// <summary>An address that is not the page's is opened nowhere and written nowhere, whoever answered on the pipe.</summary>
+    /// <param name="address">The address.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("file:///C:/Windows/System32/calc.exe")]
+    [Arguments("C:\\Windows\\System32\\calc.exe")]
+    [Arguments("ms-settings:about")]
+    [Arguments("http://example.invalid:1/")]
+    [Arguments("https://127.0.0.1:1/")]
+    [Arguments("not an address")]
+    public async Task AnAddressThatIsNotThePagesIsNeverOpened(string address)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-opener-other");
+        using var logs = new CapturingLoggerProvider();
+
+        var opened = new List<string>();
+        var file = Path.Combine(scratch.Path, "address.txt");
+
+        Task<bool> open(string url)
+        {
+            opened.Add(url);
+            return Task.FromResult(true);
+        }
+
+        await Assert.That(await PageOpener.DeliverAsync(address, null, open, logs.CreateLogger("opener"))).IsFalse();
+        await Assert.That(await PageOpener.DeliverAsync(address, file, open, logs.CreateLogger("opener"))).IsFalse();
+
+        await Assert.That(opened).IsEmpty();
+        await Assert.That(File.Exists(file)).IsFalse();
+        await Assert.That(logs.Records.Count).IsEqualTo(2);
+    }
+
     /// <summary>Reads states off a stream until one carries the text.</summary>
     private static async Task<string?> StateContainingAsync(RawEventStream stream, string text)
     {

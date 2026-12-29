@@ -276,6 +276,18 @@ BrowserAI open.
 
 ### Fixed
 
+- 🔒 **A file that a website downloads can no longer be started in place of a Windows program.**
+  When a browser does not close by itself, Playwright ends it with Windows' own `taskkill`, and
+  Windows looked for that program first in the folder a session's downloads go to. So a website could
+  start a download with that name, and its file then ran with your rights. This was possible in 2.0.0.
+  No program that a browser session starts is looked for in that folder any more.
+
+- 🔒 **A link that opens a session's folder can do nothing else.**
+  BrowserAI's pages show such links. A link that somebody else made could hold more than the folder,
+  such as another address to get BrowserAI's updates from, and BrowserAI took it when the program you
+  clicked it in passed a quote in it on. Now it reads nothing but the link. And when you open BrowserAI
+  from the Start Menu, only its own page on this PC can open.
+
 - 🐛 **An update no longer closes your sessions for nothing when another program stops it.**
   A program that has a file or a folder of BrowserAI open stops an update. BrowserAI found that out
   only after it had closed everything, and then tried again about every fifteen seconds, with a

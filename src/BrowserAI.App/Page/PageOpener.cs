@@ -70,7 +70,15 @@ internal static partial class PageOpener
             return false;
         }
 
-        var port = new Uri(address).Port.ToString(CultureInfo.InvariantCulture);
+        // The shell starts whatever an address names, so nothing but the page goes to it, whoever
+        // answered on the pipe.
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || page.Scheme != Uri.UriSchemeHttp || page.Host != "127.0.0.1")
+        {
+            OpenerLog.NotThePage(logger);
+            return false;
+        }
+
+        var port = page.Port.ToString(CultureInfo.InvariantCulture);
 
         if (writeTo is { Length: > 0 })
         {
@@ -124,5 +132,8 @@ internal static partial class PageOpener
 
         [LoggerMessage(EventId = 7033, Level = LogLevel.Warning, Message = "No address was handed out for BrowserAI's page, so no tab was opened.")]
         public static partial void NoAddress(ILogger logger);
+
+        [LoggerMessage(EventId = 7034, Level = LogLevel.Warning, Message = "The address handed out is not one of BrowserAI's own page, so nothing was opened.")]
+        public static partial void NotThePage(ILogger logger);
     }
 }

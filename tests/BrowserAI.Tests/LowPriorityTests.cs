@@ -412,7 +412,7 @@ internal sealed class LowPriorityTests
         await Assert.That(outOfOrder(main)).IsEqualTo(string.Empty);
 
         // Moved in front of the hooks, and behind the first choice of a mode.
-        await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal).Replace("args ??= [];", Lowering, StringComparison.Ordinal)))
+        await Assert.That(outOfOrder(main.Replace(Lowering, string.Empty, StringComparison.Ordinal).Replace("var firstRun = ", Lowering + " var firstRun = ", StringComparison.Ordinal)))
             .IsEqualTo("the hooks run after the lowering");
         await Assert.That(outOfOrder(main.Replace(Lowering, "if (ServesStdio(args)) { return 0; } " + Lowering, StringComparison.Ordinal)))
             .IsEqualTo("a start can end or choose its mode before the lowering");

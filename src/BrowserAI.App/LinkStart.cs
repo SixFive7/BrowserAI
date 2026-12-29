@@ -49,6 +49,45 @@ internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder)
 /// </remarks>
 internal static partial class LinkStart
 {
+    /// <summary>The arguments of a start, and for a link's start only the ones a link's start can have.</summary>
+    /// <remarks>
+    /// Windows puts the link between quotes into the registered command, so a program that hands
+    /// Windows a link with a quote in it unescaped lets the link's author end that argument and
+    /// write further ones. Whatever is neither the link, nor the data root an install can write
+    /// behind it, nor the pipe the suite names, is dropped here, and so none of it can make this
+    /// start the background, a relay, or a hook of the installer. A pipe has to be a background's
+    /// on this PC, because Windows signs in to the other PC a pipe's name can point at.
+    /// </remarks>
+    /// <param name="args">The command line.</param>
+    /// <returns>The arguments to go by; <paramref name="args"/> itself for a start that is no link's.</returns>
+    public static string[] WithNothingAddedToALink(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        if (args.Length is 0 || !string.Equals(args[0], LinkScheme.LinkArgument, StringComparison.Ordinal))
+        {
+            return args;
+        }
+
+        List<string> kept = [.. args.Take(2)];
+
+        for (var index = 2; index < args.Length - 1; index += 2)
+        {
+            var ours = args[index] is Program.DataRootArgument
+                || (args[index] is BackgroundPipe.PipeArgument && args[index + 1].StartsWith(BackgroundPipe.NamePrefix, StringComparison.Ordinal));
+
+            if (!ours)
+            {
+                break;
+            }
+
+            kept.Add(args[index]);
+            kept.Add(args[index + 1]);
+        }
+
+        return [.. kept];
+    }
+
     /// <summary>The link a start was handed, or <see langword="null"/> for a start that is no link's.</summary>
     /// <param name="args">The command line.</param>
     /// <returns>The link.</returns>

@@ -236,6 +236,57 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
+    /// What a quote in a link writes behind it is dropped, so that a stranger's link cannot make the start
+    /// a background with an update address of its own, a relay, or a hook of the installer.
+    /// </summary>
+    /// <param name="given">The command line, with a space between two arguments.</param>
+    /// <param name="kept">What is left of it.</param>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    [Arguments("--link browserai:x", "--link browserai:x")]
+    [Arguments("--link browserai:x --data-root D:\\data", "--link browserai:x --data-root D:\\data")]
+    [Arguments("--link browserai:x --pipe \\\\.\\pipe\\BrowserAI-Background-p --data-root D:\\data", "--link browserai:x --pipe \\\\.\\pipe\\BrowserAI-Background-p --data-root D:\\data")]
+    [Arguments("--link browserai:x --pipe \\\\other-pc\\pipe\\p", "--link browserai:x")]
+    [Arguments("--link browserai:x --background --pipe p --update-source https://example.invalid/feed", "--link browserai:x")]
+    [Arguments("--link browserai:x --pipe \\\\.\\pipe\\BrowserAI-Background-p --background --update-source https://example.invalid/feed", "--link browserai:x --pipe \\\\.\\pipe\\BrowserAI-Background-p")]
+    [Arguments("--link browserai:x --mcp", "--link browserai:x")]
+    [Arguments("--link browserai:x --veloapp-uninstall 9.9.9", "--link browserai:x")]
+    [Arguments("--link --background", "--link --background")]
+    [Arguments("--link", "--link")]
+    [Arguments("--background --pipe p", "--background --pipe p")]
+    [Arguments("--mcp --link", "--mcp --link")]
+    public async Task ALinksStartKeepsOnlyTheLinkAndWhatAnInstallWritesBehindIt(string given, string kept) =>
+        await Assert.That(string.Join(' ', LinkStart.WithNothingAddedToALink(given.Split(' ')))).IsEqualTo(kept);
+
+    /// <summary>The published binary, started with a link that carries a background's arguments, starts no background.</summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task ThePublishedBinaryStartedForALinkThatCarriesArgumentsStartsNoBackground()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+
+        PublishedSlice.EnsureFresh();
+
+        using var root = await ScratchDirectory.CreateAsync("link-start-arguments");
+
+        var pipe = PublishedBackground.NewPipeName();
+        List<string> arguments =
+        [
+            BrowserAI.Registration.LinkScheme.LinkArgument, $"browserai:open-folder?folder=data&t={PageGate.NewToken()}",
+            BackgroundPipe.PipeArgument, pipe, BrowserAI.App.Program.DataRootArgument, root.Path,
+            "--background",
+        ];
+
+        using var job = JobObject.CreateKillOnClose();
+        using var process = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, root.Path, PublishedSlice.InheritedEnvironment());
+
+        // A background would go on running; the link's start ends by itself.
+        await Assert.That(await process.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+        await Assert.That(process.TryReadExitCode()).IsEqualTo(1);
+        await Assert.That(File.Exists(BackgroundRecord.PathFor(root.Path, pipe))).IsFalse();
+    }
+
+    /// <summary>
     /// The published binary started for a link with no background writes one line in its data
     /// root's log, exits with 1, and starts nothing: no background record, no window.
     /// </summary>

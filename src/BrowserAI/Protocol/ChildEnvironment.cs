@@ -260,6 +260,12 @@ internal static class ChildEnvironment
     {
         ["PLAYWRIGHT_SKIP_BROWSER_GC"] = "1",
         ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1",
+
+        // cmd.exe looks for a program named without a path in the working folder first, and node's
+        // is the folder a site's downloads land in. Playwright ends a browser with `taskkill`,
+        // named that way, so a file of that name would run in its place. With this set, cmd.exe
+        // and node look on the PATH only.
+        ["NoDefaultCurrentDirectoryInExePath"] = "1",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

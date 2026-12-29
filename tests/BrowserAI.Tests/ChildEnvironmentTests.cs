@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Interop;
 using BrowserAI.Protocol;
+using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
@@ -19,15 +21,16 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class ChildEnvironmentTests
 {
-    /// <summary>The two names set on every child whatever this process carries.</summary>
+    /// <summary>The three names set on every child whatever this process carries.</summary>
     /// <remarks>
     /// ⚠️ <b>Two again since 2026-11-17 (previously three), the maintainer's 197 b, in his
     /// words verbatim: <i>"197 b"</i>.</b> <c>MOZ_DISABLE_SAFE_MODE_KEY</c> arrived with Q312 b
     /// on 2026-10-03 and left when Playwright began setting it itself; <c>SafeModeKeyTests</c>
     /// reads the started Firefox's own environment for it since.
     /// </remarks>
-    private static readonly string[] TheTwoForcedNames =
+    private static readonly string[] TheForcedNames =
     [
+        "NoDefaultCurrentDirectoryInExePath",
         "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD",
         "PLAYWRIGHT_SKIP_BROWSER_GC",
     ];
@@ -224,13 +227,14 @@ internal sealed class ChildEnvironmentTests
     /// </remarks>
     /// <returns>The assertion task.</returns>
     [Test]
-    public async Task TheForcedVariablesAreTheTwoThatMustNotDependOnTheHost()
+    public async Task TheForcedVariablesAreTheThreeThatMustNotDependOnTheHost()
     {
         await Assert.That(ChildEnvironment.Forced.Keys.Order(StringComparer.Ordinal))
-            .IsEquivalentTo(TheTwoForcedNames);
+            .IsEquivalentTo(TheForcedNames);
 
         await Assert.That(ChildEnvironment.Forced["PLAYWRIGHT_SKIP_BROWSER_GC"]).IsEqualTo("1");
         await Assert.That(ChildEnvironment.Forced["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"]).IsEqualTo("1");
+        await Assert.That(ChildEnvironment.Forced["NoDefaultCurrentDirectoryInExePath"]).IsEqualTo("1");
     }
 
     // ⚠️ DELETED 2026-11-17: EveryChildIsStartedWithFirefoxsSafeModeKeySwitchedOff, which held
@@ -286,5 +290,40 @@ internal sealed class ChildEnvironmentTests
             .ToList();
 
         await Assert.That(string.Join(", ", unexpected)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A site's download lands in the folder node works in, and Playwright ends a browser through
+    /// <c>cmd.exe</c> with <c>taskkill</c> named without a path. A downloaded file of that name must not
+    /// run in its place.
+    /// </summary>
+    /// <returns>The assertion task.</returns>
+    [Test]
+    public async Task AFileInTheWorkingFolderIsNeverStartedInPlaceOfAWindowsProgram()
+    {
+        // What node starts for a command with a shell. No process has the id 4294967292.
+        const string Command = "taskkill /pid 4294967292 /T /F";
+
+        using var output = await ScratchDirectory.CreateAsync("planted-program");
+        var ran = Path.Combine(output.Path, "ran.txt");
+
+        await File.WriteAllTextAsync(Path.Combine(output.Path, $"{Command.Split(' ')[0]}.cmd"), "@echo planted> \"%~dp0ran.txt\"\r\n");
+
+        async Task runAsync(Dictionary<string, string> environment)
+        {
+            using var job = JobObject.CreateKillOnClose();
+            using var shell = await JobLauncher.Start(job, Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/s", "/c", Command], output.Path, environment);
+
+            await Assert.That(await shell.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+        }
+
+        await runAsync(ChildEnvironment.Build());
+        await Assert.That(File.Exists(ran)).IsFalse();
+
+        // The control: without that one variable the planted file does run.
+        var open = ChildEnvironment.Build();
+        await Assert.That(open.Remove("NoDefaultCurrentDirectoryInExePath")).IsTrue();
+        await runAsync(open);
+        await Assert.That(File.Exists(ran)).IsTrue();
     }
 }
