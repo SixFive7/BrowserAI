@@ -288,6 +288,7 @@ internal static class Program
             ScheduledTasks.Instance,
             name,
             () => SignInTask.SavedDefinitionAsync(installRoot),
+            () => SignInTask.WasDeletedBeforeTheUpdate(installRoot),
             startedBy,
             ProcessBounds.AfterUpdateAskPause,
             TimeProvider.System,
@@ -303,12 +304,13 @@ internal static class Program
     /// It asks more than once, because the update ended every BrowserAI and nothing else starts the
     /// background before the next sign-in or a person's own start. A second ask after one that answered too
     /// late starts no second background: the task ignores a start while it runs. A disabled task stays
-    /// disabled.
+    /// disabled, and one that a person had deleted before the update stays deleted.
     /// </remarks>
     internal static async Task<bool> AskTheTaskForTheBackgroundAsync(
         ILogonTasks tasks,
         string name,
         Func<Task<string?>> definition,
+        Func<bool> deletedBeforeTheUpdate,
         string startedBy,
         TimeSpan pause,
         TimeProvider clock,
@@ -316,6 +318,7 @@ internal static class Program
     {
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(deletedBeforeTheUpdate);
         ArgumentNullException.ThrowIfNull(clock);
 
         var began = clock.GetTimestamp();
@@ -327,6 +330,12 @@ internal static class Program
 
             if (run.Change is TaskChange.NotRegistered)
             {
+                if (deletedBeforeTheUpdate())
+                {
+                    AppLog.TaskStaysDeleted(logger, name);
+                    return false;
+                }
+
                 if (await definition().ConfigureAwait(false) is not { } saved)
                 {
                     PersonStartLog.NoDefinition(logger, name);
@@ -415,6 +424,12 @@ internal static partial class AppLog
         Level = LogLevel.Error,
         Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Seconds} seconds of asking. {Detail} BrowserAI starts at the next sign-in, or when it is opened from the Start Menu.")]
     public static partial void BackgroundNotStarted(ILogger logger, double seconds, string detail);
+
+    [LoggerMessage(
+        EventId = 6009,
+        Level = LogLevel.Warning,
+        Message = "The task '{TaskName}' was deleted before this update, so the update does not put it back and BrowserAI does not start by itself. It starts when it is opened from the Start Menu, which registers the task again.")]
+    public static partial void TaskStaysDeleted(ILogger logger, string taskName);
 
     // Ids 6001 and 6005 belonged to other events in released versions. Do not use them again, or a query
     // over older logs mixes the two.

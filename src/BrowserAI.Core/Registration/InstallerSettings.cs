@@ -11,7 +11,8 @@ namespace BrowserAI.Registration;
 /// into the logon task and the registrations.
 /// </summary>
 /// <param name="DataRoot">
-/// The data root the installer named, or <see langword="null"/> for the default.
+/// The data root the installer named, or <see langword="null"/> for the default. A pack other than the
+/// shipping one always has one (<see cref="StandardLocation.DataRootFor"/>).
 /// </param>
 /// <param name="UpdateSource">
 /// The update source the installer named, or <see langword="null"/> for the production feed.
@@ -49,7 +50,7 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// </summary>
     /// <param name="installRoot">The install whose saved definition is read, or <see langword="null"/>.</param>
     /// <param name="packId">
-    /// The pack id the install came from: the shipping install's saved data root is never read.
+    /// The pack id the install came from: the shipping install takes no data root and no update source.
     /// </param>
     /// <returns>What the install saved, or <see cref="None"/>.</returns>
     public static async Task<InstallerSettings> SavedForAsync(string? installRoot, string? packId)
@@ -58,7 +59,7 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
 
         return new(
             StandardLocation.DataRootFor(packId, SignInTask.DataRootIn(saved)),
-            SignInTask.UpdateSourceIn(saved),
+            StandardLocation.UpdateSourceFor(packId, SignInTask.UpdateSourceIn(saved)),
             HarnessHomes.For(packId, SignInTask.HarnessHomesIn(saved)));
     }
 
@@ -79,8 +80,8 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// The install the hook runs in, whose saved definition is read, or <see langword="null"/>.
     /// </param>
     /// <param name="packId">
-    /// The pack id the install came from. The shipping install takes no data root, from the environment
-    /// or from its task.
+    /// The pack id the install came from. The shipping install takes no data root and no update source,
+    /// from the environment or from its task.
     /// </param>
     /// <param name="environment">
     /// Reads a variable; the process's own environment when <see langword="null"/>.
@@ -90,8 +91,8 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// <para>
     /// The saved value is what keeps a setting fixed. The update hook runs under a background that the
     /// Task Scheduler started, and an uninstall is started by Windows, and neither has the installer's
-    /// environment. Without it the first update would move the install to the default data root and the
-    /// public feed.
+    /// environment. Without it the first update would move a test pack's install to the default data
+    /// root and the public feed.
     /// </para>
     /// <para>
     /// The only read of a <c>BROWSERAI_</c> variable in the product, which
@@ -115,7 +116,9 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
             StandardLocation.DataRootFor(
                 packId,
                 environment(LocalAppDataPaths.RootVariable) is { Length: > 0 } named && Path.IsPathFullyQualified(named) ? named : SignInTask.DataRootIn(saved)),
-            environment(UpdateConfiguration.FeedVariable) is { Length: > 0 } source ? source : SignInTask.UpdateSourceIn(saved),
+            StandardLocation.UpdateSourceFor(
+                packId,
+                environment(UpdateConfiguration.FeedVariable) is { Length: > 0 } source ? source : SignInTask.UpdateSourceIn(saved)),
             HarnessHomes.For(packId, homes));
     }
 }

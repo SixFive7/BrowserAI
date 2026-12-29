@@ -66,6 +66,25 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>
+    /// A task that the update hook found deleted is not put back, although its saved copy is there.
+    /// </summary>
+    [Test]
+    public async Task ATaskThatWasDeletedBeforeTheUpdateIsNotPutBack()
+    {
+        using var log = new CapturingLoggerProvider();
+        var tasks = new ScratchLogonTasks();
+
+        await Assert.That(await AskAsync(tasks, new ManualClock(), log, deleted: true)).IsFalse();
+        await Assert.That(string.Join('|', tasks.Calls)).IsEqualTo($"run {Name} after-update");
+        await Assert.That(log.Records.Any(record => record.EventId.Id is 6009)).IsTrue();
+
+        // A task that is there again, from a person's own start, is started whatever the file says.
+        _ = await tasks.RegisterAsync(Name, "<Task />");
+
+        await Assert.That(await AskAsync(tasks, new ManualClock(), log, deleted: true)).IsTrue();
+    }
+
+    /// <summary>
     /// The start Velopack makes asks the real Task Scheduler with the real times and says that it is that start,
     /// and the background it starts tells its update core so.
     /// </summary>
@@ -81,7 +100,7 @@ internal sealed class AfterUpdateAskTests
 
         await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
-            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.WasDeletedBeforeTheUpdate(installRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
             .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
@@ -94,11 +113,12 @@ internal sealed class AfterUpdateAskTests
             .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
 
     /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
-    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />") =>
+    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool deleted = false) =>
         App.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
             () => Task.FromResult(definition),
+            () => deleted,
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
             clock,
@@ -115,6 +135,8 @@ internal sealed class AfterUpdateAskTests
         public int Asked { get; private set; }
 
         public Task<TaskReport> RegisterAsync(string name, string definition) => throw new InvalidOperationException("A task that is there is not registered again.");
+
+        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition) => throw new InvalidOperationException("The start after an update replaces no task.");
 
         public Task<TaskReport> RemoveAsync(string name) => throw new InvalidOperationException("The start after an update removes no task.");
 

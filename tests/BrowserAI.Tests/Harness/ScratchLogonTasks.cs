@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.Xml.Linq;
 using BrowserAI.Registration;
 
 namespace BrowserAI.Tests.Harness;
@@ -14,6 +15,14 @@ internal sealed class ScratchLogonTasks : ILogonTasks
 {
     /// <summary>A pack id that no install on any machine has.</summary>
     public const string AppId = "BrowserAI.app.scratch";
+
+    /// <summary>
+    /// How a relay of an install with that id is registered when nothing names a data root: with a folder of the
+    /// pack's own, which is never the shipping install's. Nothing creates the folder.
+    /// </summary>
+    public static string RelayArguments { get; } =
+        $"{Program.McpArgument} | {Program.DataRootArgument} | "
+        + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppId + ".data");
 
     /// <summary>The definition each name was registered with.</summary>
     public ConcurrentDictionary<string, string> Registered { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +46,31 @@ internal sealed class ScratchLogonTasks : ILogonTasks
         Registered[name] = definition;
         return Task.FromResult(new TaskReport(TaskChange.Registered, $"registered {name}"));
     }
+
+    /// <inheritdoc />
+    /// <remarks>A task is disabled when the definition it was last registered with says so, as in the real scheduler.</remarks>
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    {
+        Calls.Enqueue($"replace {name}");
+
+        if (FailWith is { } why)
+        {
+            return Task.FromResult(new TaskReport(TaskChange.Failed, why));
+        }
+
+        if (!Registered.TryGetValue(name, out var before))
+        {
+            return Task.FromResult(new TaskReport(TaskChange.NotRegistered, $"no {name}"));
+        }
+
+        Registered[name] = IsDisabled(before) ? disabledDefinition : definition;
+        return Task.FromResult(new TaskReport(TaskChange.Registered, $"registered {name}"));
+    }
+
+    /// <summary>Whether a definition is one of a disabled task: <c>Enabled</c> in its settings, not in its trigger.</summary>
+    public static bool IsDisabled(string definition) =>
+        XDocument.Parse(definition).Descendants()
+            .Any(element => element is { Name.LocalName: "Enabled", Parent.Name.LocalName: "Settings", Value: "false" });
 
     /// <inheritdoc />
     public Task<TaskReport> RemoveAsync(string name)

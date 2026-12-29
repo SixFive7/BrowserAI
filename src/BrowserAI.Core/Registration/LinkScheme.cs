@@ -90,12 +90,20 @@ internal static class LinkScheme
             : command;
     }
 
-    /// <summary>Registers a scheme for one install, over whatever stood there before.</summary>
-    public static void Register(RegistryKey classes, string scheme, string command)
+    /// <summary>
+    /// Registers a scheme for one install, over another BrowserAI's. <see langword="false"/> when the scheme
+    /// is another program's, which is left as it is.
+    /// </summary>
+    public static bool Register(RegistryKey classes, string scheme, string command)
     {
         ArgumentNullException.ThrowIfNull(classes);
         ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
+
+        if (IsAnotherPrograms(classes, scheme))
+        {
+            return false;
+        }
 
         using (var key = classes.CreateSubKey(scheme, writable: true))
         {
@@ -106,29 +114,88 @@ internal static class LinkScheme
         using var open = classes.CreateSubKey($@"{scheme}\{CommandKey}", writable: true);
 
         open.SetValue(string.Empty, command, RegistryValueKind.String);
+        return true;
     }
 
     /// <summary>Takes a scheme's registration back, when its command starts this install's program.</summary>
     /// <remarks>
-    /// Two installs of one pack id share one scheme, and the one that registered last owns it.
-    /// <see langword="false"/> when another program's command was left alone.
+    /// Two installs of one pack id share one scheme, and the one that registered last owns it. Only the values
+    /// <see cref="Register"/> writes are removed, and only the keys that are empty then: another program can
+    /// have put a verb of its own under the scheme.
     /// </remarks>
+    /// <returns><see langword="false"/> when another program's command was left alone.</returns>
     public static bool Unregister(RegistryKey classes, string scheme, string executable)
     {
         ArgumentNullException.ThrowIfNull(classes);
         ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
 
-        using (var open = classes.OpenSubKey($@"{scheme}\{CommandKey}", writable: false))
+        if (CommandOf(classes, scheme) is { } command
+            && !command.StartsWith($"\"{executable}\" ", StringComparison.OrdinalIgnoreCase))
         {
-            if (open?.GetValue(string.Empty) is string command
-                && !command.StartsWith($"\"{executable}\" ", StringComparison.OrdinalIgnoreCase))
+            return false;
+        }
+
+        using (var open = classes.OpenSubKey($@"{scheme}\{CommandKey}", writable: true))
+        {
+            open?.DeleteValue(string.Empty, throwOnMissingValue: false);
+        }
+
+        using (var key = classes.OpenSubKey(scheme, writable: true))
+        {
+            if (key?.GetValue(string.Empty) is Description)
+            {
+                key.DeleteValue(string.Empty, throwOnMissingValue: false);
+                key.DeleteValue(UrlProtocolValue, throwOnMissingValue: false);
+            }
+        }
+
+        for (var path = $@"{scheme}\{CommandKey}"; path is not null; path = Path.GetDirectoryName(path) is { Length: > 0 } parent ? parent : null)
+        {
+            if (!DeleteWhenEmpty(classes, path))
+            {
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a scheme's key is another program's: its command starts something else than a BrowserAI, or it
+    /// has none and does not carry <see cref="Description"/>.
+    /// </summary>
+    private static bool IsAnotherPrograms(RegistryKey classes, string scheme)
+    {
+        if (CommandOf(classes, scheme) is { Length: > 0 } command)
+        {
+            return !command.Contains($@"\{RegistrationTarget.AppFileName}"" {LinkArgument} ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        using var key = classes.OpenSubKey(scheme, writable: false);
+
+        return key is not null
+            && key.GetValue(string.Empty) is not Description
+            && (key.ValueCount > 0 || key.SubKeyCount > 0);
+    }
+
+    /// <summary>Deletes a key that holds nothing, and answers whether it is gone.</summary>
+    private static bool DeleteWhenEmpty(RegistryKey classes, string path)
+    {
+        using (var key = classes.OpenSubKey(path, writable: false))
+        {
+            if (key is null)
+            {
+                return true;
+            }
+
+            if (key.ValueCount > 0 || key.SubKeyCount > 0)
             {
                 return false;
             }
         }
 
-        classes.DeleteSubKeyTree(scheme, throwOnMissingSubKey: false);
+        classes.DeleteSubKey(path, throwOnMissingSubKey: false);
         return true;
     }
 
@@ -197,8 +264,9 @@ internal static class LinkSchemeStep
 
             var command = LinkScheme.CommandFor(executable, settings);
 
-            LinkScheme.Register(classes, scheme, command);
-            return $"Registered '{scheme}:', starting {command}.";
+            return LinkScheme.Register(classes, scheme, command)
+                ? $"Registered '{scheme}:', starting {command}."
+                : $"Left '{scheme}:': it is another program's, so a folder button on BrowserAI's page opens nothing.";
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

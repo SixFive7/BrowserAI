@@ -25,6 +25,9 @@ namespace BrowserAI.Interop;
 /// </remarks>
 internal static partial class TaskSchedulerInterop
 {
+    /// <summary><c>TASK_UPDATE</c>: replace a task that is there, and make none.</summary>
+    public const int Update = 4;
+
     /// <summary><c>TASK_CREATE_OR_UPDATE</c>.</summary>
     public const int CreateOrUpdate = 6;
 

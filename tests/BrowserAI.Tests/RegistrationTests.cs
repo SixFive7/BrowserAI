@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
@@ -284,6 +285,7 @@ internal sealed class RegistrationTests
         await Assert.That(written).Contains($"\"displayName\": \"{TestApps.Unheard.DisplayName}\"");
         await Assert.That(written).Contains("\"manual\": \"quietly add");
         await Assert.That(written).Contains("\"isWhatWasAskedFor\": false");
+        await Assert.That(written).DoesNotContain("\r").Because("the record has line feeds, as every other file that BrowserAI writes in JSON");
     }
 
     /// <summary>
@@ -466,6 +468,7 @@ internal sealed class RegistrationTests
         await Assert.That(questions[0]).Contains("Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it.");
 
         await Assert.That(questions[0]).Contains("A session you made inside this folder is deleted with it, its logins included.");
+        await Assert.That(questions[0]).Contains("except one inside BrowserAI's program folder, which goes with the program");
 
         await Assert.That(outcome.Disposal!.Choice).IsEqualTo(DataRootChoice.Keep);
         await Assert.That(outcome.Disposal.Asked).IsTrue();
@@ -510,6 +513,173 @@ internal sealed class RegistrationTests
         await Assert.That(File.Exists(planted)).IsFalse();
         await Assert.That(Directory.Exists(paths.LogDirectory)).IsFalse();
         await Assert.That(Directory.Exists(data.Path)).IsFalse();
+    }
+
+    /// <summary>
+    /// Velopack ends the hook after 60 seconds, wherever it is. With too little of them left to ask and to delete,
+    /// nobody is asked and the data stays.
+    /// </summary>
+    [Test]
+    public async Task AnUninstallWithTooLittleTimeLeftAsksNothingAndKeepsTheDataRoot()
+    {
+        using var install = await ScratchDirectory.CreateAsync("uninstall-late");
+        using var data = await ScratchDirectory.CreateAsync("uninstall-late-data");
+
+        var paths = new LocalAppDataPaths(data.Path);
+        var planted = await PlantADataRootAsync(paths);
+        var asked = 0;
+
+        async Task<HookOutcome> uninstallAsync(TimeSpan elapsed) => await HookRegistration.RunAsync(
+            RegistrationIntent.Uninstall,
+            "9.9.9",
+            await InstalledLayout.CreateAsync(install.Path),
+            new FakeRegisterAi(),
+            paths,
+            new ScratchUserPath(),
+            new ScratchLogonTasks(),
+            ScratchLogonTasks.AppId,
+            silent: false,
+            ask: _ =>
+            {
+                asked++;
+                return Task.FromResult(false);
+            },
+            elapsed: () => elapsed);
+
+        var latest = ProcessBounds.VelopackUninstallHookLimit - ProcessBounds.HookMargin - ProcessBounds.DataRootRemovalReserve - ProcessBounds.DataRootQuestionLeast;
+
+        var late = await uninstallAsync(latest + TimeSpan.FromTicks(1));
+
+        await Assert.That(asked).IsEqualTo(0);
+        await Assert.That(late.Disposal!.Choice).IsEqualTo(DataRootChoice.Keep);
+        await Assert.That(late.Disposal.Asked).IsFalse();
+        await Assert.That(File.Exists(planted)).IsTrue();
+
+        // The positive control: one tick earlier there is time.
+        _ = await uninstallAsync(latest);
+
+        await Assert.That(asked).IsEqualTo(1);
+    }
+
+    /// <summary>A question nobody answers in the time it states keeps the data, and the hook goes on.</summary>
+    [Test]
+    public async Task AQuestionThatNobodyAnswersInTimeKeepsTheDataRoot()
+    {
+        using var data = await ScratchDirectory.CreateAsync("uninstall-unanswered-data");
+        using var log = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(data.Path);
+        var planted = await PlantADataRootAsync(paths);
+        var clock = new ManualClock();
+        var patience = DataRootDisposal.PatienceAfter(TimeSpan.Zero);
+        string? question = null;
+
+        var choosing = DataRootDisposal.ChooseAsync(
+            paths,
+            silent: false,
+            message =>
+            {
+                question = message;
+                return new TaskCompletionSource<bool>().Task;
+            },
+            log.CreateLogger("uninstall"),
+            () => patience,
+            clock);
+
+        await BackgroundServerRig.WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null, "nobody was asked");
+        await Assert.That(question).Contains(string.Create(CultureInfo.InvariantCulture, $"Without an answer in {patience.TotalSeconds:0} seconds it is kept."));
+
+        clock.Advance(patience);
+
+        var decision = await choosing.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(decision.Choice).IsEqualTo(DataRootChoice.Keep);
+        await Assert.That(decision.Asked).IsTrue();
+        await Assert.That(File.Exists(planted)).IsTrue();
+    }
+
+    /// <summary>
+    /// The deletion of thousands of files can outlast what is left of the hook's time. The data root is moved aside
+    /// before the first of them goes, so none of it is left under its own name, and the next background deletes the
+    /// rest.
+    /// </summary>
+    [Test]
+    public async Task ADeletionThatIsCutOffLeavesNothingUnderTheDataRootsNameAndIsFinishedLater()
+    {
+        using var data = await ScratchDirectory.CreateAsync("uninstall-cut-off-data");
+        using var log = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(data.Path);
+        _ = await PlantADataRootAsync(paths);
+
+        var aside = DataRootDisposal.SetAsideFor(data.Path);
+        var there = new List<bool>();
+
+        // The hook that is ended here deletes nothing.
+        _ = await DataRootDisposal.RemoveAsync(
+            new DataRootDisposalReport(DataRootChoice.Remove, data.Path, 1, Asked: true, []),
+            (_, _) =>
+            {
+                there.Add(Directory.Exists(data.Path));
+                return Task.CompletedTask;
+            });
+
+        await Assert.That(there).IsNotEmpty();
+        await Assert.That(there).DoesNotContain(true);
+        await Assert.That(Directory.EnumerateFiles(aside, "chrome.exe", SearchOption.AllDirectories).Count()).IsEqualTo(1);
+
+        await DataRootDisposal.FinishAsync(data.Path, log.CreateLogger("start"));
+
+        await Assert.That(Directory.Exists(aside)).IsFalse();
+    }
+
+    /// <summary>
+    /// Data that another program has open stays, and it can hold logins. The person who asked for the deletion is
+    /// told where it is, and not only the log.
+    /// </summary>
+    [Test]
+    public async Task APersonIsToldWhatADeletionLeftBehind()
+    {
+        using var install = await ScratchDirectory.CreateAsync("uninstall-held");
+        using var data = await ScratchDirectory.CreateAsync("uninstall-held-data");
+
+        var paths = new LocalAppDataPaths(data.Path);
+        var planted = await PlantADataRootAsync(paths);
+        var told = new List<string>();
+
+        await using (new FileStream(planted, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            var outcome = await HookRegistration.RunAsync(
+                RegistrationIntent.Uninstall,
+                "9.9.9",
+                await InstalledLayout.CreateAsync(install.Path),
+                new FakeRegisterAi(),
+                paths,
+                new ScratchUserPath(),
+                new ScratchLogonTasks(),
+                ScratchLogonTasks.AppId,
+                silent: false,
+                ask: _ => Task.FromResult(true),
+                tell: message =>
+                {
+                    told.Add(message);
+                    return Task.CompletedTask;
+                });
+
+            await Assert.That(outcome.Disposal!.LeftIn).IsNotEmpty();
+            await Assert.That(told.Count).IsEqualTo(1);
+
+            foreach (var left in outcome.Disposal.LeftIn)
+            {
+                await Assert.That(told[0]).Contains(left);
+                await Assert.That(Directory.Exists(left)).IsTrue();
+            }
+
+            await Assert.That(File.Exists(planted)).IsTrue();
+
+            // What could go is gone.
+            await Assert.That(Directory.Exists(paths.LogDirectory)).IsFalse();
+        }
     }
 
     /// <summary>

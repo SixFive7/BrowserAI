@@ -137,4 +137,79 @@ internal sealed class LinkSchemeTests
             Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
         }
     }
+
+    /// <summary>
+    /// Another program can have had the scheme first, and can put a verb of its own under BrowserAI's. Neither is
+    /// BrowserAI's to write over or to delete.
+    /// </summary>
+    [Test]
+    public async Task WhatAnotherProgramHasUnderTheSchemeStays()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("link-scheme-foreign");
+        var path = $@"Software\BrowserAI.Tests\LinkClasses-{Guid.NewGuid():N}";
+        const string Foreign = @"""C:\Elsewhere\other.exe"" ""%1""";
+
+        try
+        {
+            using var classes = Registry.CurrentUser.CreateSubKey(path, writable: true);
+
+            using (var key = classes.CreateSubKey("browserai-test", writable: true))
+            {
+                key.SetValue(string.Empty, "URL:Something else");
+                key.SetValue(LinkScheme.UrlProtocolValue, string.Empty);
+            }
+
+            using (var open = classes.CreateSubKey(@"browserai-test\shell\open\command", writable: true))
+            {
+                open.SetValue(string.Empty, Foreign);
+            }
+
+            using (var verb = classes.CreateSubKey(@"browserai-test\shell\edit\command", writable: true))
+            {
+                verb.SetValue(string.Empty, Foreign);
+            }
+
+            var said = LinkSchemeStep.ApplyTo(classes, RegistrationIntent.Install, scratch.Path, ReleaseLayout.TestPackId, InstallerSettings.None);
+
+            await Assert.That(said).StartsWith("Left 'browserai-test:'");
+            await Assert.That(LinkScheme.CommandOf(classes, "browserai-test")).IsEqualTo(Foreign);
+
+            // The same without a command: it is still not BrowserAI's to delete.
+            classes.DeleteSubKeyTree(@"browserai-test\shell\open");
+            _ = LinkSchemeStep.ApplyTo(classes, RegistrationIntent.Uninstall, scratch.Path, ReleaseLayout.TestPackId, InstallerSettings.None);
+
+            using (var key = classes.OpenSubKey("browserai-test"))
+            {
+                await Assert.That(key?.GetValue(string.Empty) as string).IsEqualTo("URL:Something else");
+            }
+
+            // BrowserAI's own, with a verb that another program added to it.
+            classes.DeleteSubKeyTree("browserai-test");
+
+            await Assert.That(LinkSchemeStep.ApplyTo(classes, RegistrationIntent.Install, scratch.Path, ReleaseLayout.TestPackId, InstallerSettings.None)).StartsWith("Registered");
+
+            using (var verb = classes.CreateSubKey(@"browserai-test\shell\edit\command", writable: true))
+            {
+                verb.SetValue(string.Empty, Foreign);
+            }
+
+            _ = LinkSchemeStep.ApplyTo(classes, RegistrationIntent.Uninstall, scratch.Path, ReleaseLayout.TestPackId, InstallerSettings.None);
+
+            await Assert.That(LinkScheme.CommandOf(classes, "browserai-test")).IsNull();
+
+            using (var verb = classes.OpenSubKey(@"browserai-test\shell\edit\command"))
+            {
+                await Assert.That(verb?.GetValue(string.Empty) as string).IsEqualTo(Foreign);
+            }
+
+            using (var open = classes.OpenSubKey(@"browserai-test\shell\open"))
+            {
+                await Assert.That(open).IsNull();
+            }
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+        }
+    }
 }

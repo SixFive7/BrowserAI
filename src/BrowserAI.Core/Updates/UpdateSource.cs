@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Hosting;
+
 namespace BrowserAI.Updates;
 
 /// <summary>
 /// Where the background takes its updates from: the folder or the URL that the install's hooks wrote
-/// into its arguments, or the production feed when they named none.
+/// into its arguments, or the production feed when they named none. The shipping install takes the
+/// production feed whatever its arguments name (<see cref="StandardLocation.UpdateSourceFor"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -46,9 +49,18 @@ internal sealed class UpdateSource
     /// production feed: an install that named a folder and spelled it wrong would then update from
     /// GitHub.
     /// </summary>
-    public static UpdateSourceReading Read(IReadOnlyList<string> arguments)
+    /// <param name="packId">
+    /// The pack id the install came from, or <see langword="null"/> for a build that is not installed.
+    /// </param>
+    /// <param name="arguments">The background's arguments.</param>
+    public static UpdateSourceReading Read(string? packId, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+
+        if (StandardLocation.IsShipping(packId))
+        {
+            return new UpdateSourceReading(Production, null);
+        }
 
         var at = -1;
 

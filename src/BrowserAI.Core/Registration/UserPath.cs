@@ -132,9 +132,17 @@ internal sealed record UserPathReport(UserPathChange Change, string Entry, strin
 /// Appended after a separator even when the value already ends in one, so that taking the entry
 /// off gives back the value it was added to, byte for byte. The value's kind is kept.
 /// </para>
+/// <para>
+/// Windows has no lock for this value, and other installers write it too. So it is read once more
+/// right before it is written, and the change is made anew when it moved. A value that keeps moving is
+/// left alone.
+/// </para>
 /// </remarks>
 internal static class UserPath
 {
+    /// <summary>How often a change is made anew because somebody else wrote the value meanwhile.</summary>
+    private const int Attempts = 5;
+
     /// <summary>The separator Windows uses between PATH entries.</summary>
     private const char Separator = ';';
 
@@ -153,26 +161,19 @@ internal static class UserPath
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
 
-        try
+        return Change(store, entry, $"Could not put '{entry}' on the PATH at {store.Where}", value =>
         {
-            var value = store.Read();
-
             if (value is not null && Segments(value.Text).Any(segment => Names(segment, entry)))
             {
-                return new UserPathReport(UserPathChange.AlreadyThere, entry, $"'{entry}' is already on the PATH at {store.Where}, so nothing was written.");
+                return (value, new UserPathReport(UserPathChange.AlreadyThere, entry, $"'{entry}' is already on the PATH at {store.Where}, so nothing was written."));
             }
 
-            store.Write(value is null
-                ? new UserPathValue(entry, RegistryValueKind.ExpandString)
-                : value with { Text = value.Text + Separator + entry });
-            store.Announce();
-
-            return new UserPathReport(UserPathChange.Added, entry, $"Put '{entry}' on the PATH at {store.Where}, so a program started from now on finds BrowserAI.exe by name.");
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return new UserPathReport(UserPathChange.Failed, entry, $"Could not put '{entry}' on the PATH at {store.Where}: {failure.Message}");
-        }
+            return (
+                value is null
+                    ? new UserPathValue(entry, RegistryValueKind.ExpandString)
+                    : value with { Text = value.Text + Separator + entry },
+                new UserPathReport(UserPathChange.Added, entry, $"Put '{entry}' on the PATH at {store.Where}, so a program started from now on finds BrowserAI.exe by name."));
+        });
     }
 
     /// <summary>Takes an entry off the PATH, as <see cref="Add"/> wrote it. Never throws.</summary>
@@ -181,11 +182,11 @@ internal static class UserPath
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
 
-        try
+        return Change(store, entry, $"Could not take '{entry}' off the PATH at {store.Where}", value =>
         {
-            if (store.Read() is not { } value)
+            if (value is null)
             {
-                return new UserPathReport(UserPathChange.NotThere, entry, $"There is no PATH at {store.Where}, so '{entry}' was not on it.");
+                return (null, new UserPathReport(UserPathChange.NotThere, entry, $"There is no PATH at {store.Where}, so '{entry}' was not on it."));
             }
 
             var segments = Segments(value.Text);
@@ -193,27 +194,61 @@ internal static class UserPath
 
             if (kept.Count == segments.Count)
             {
-                return new UserPathReport(UserPathChange.NotThere, entry, $"'{entry}' was not on the PATH at {store.Where}, so nothing was written.");
+                return (value, new UserPathReport(UserPathChange.NotThere, entry, $"'{entry}' was not on the PATH at {store.Where}, so nothing was written."));
             }
 
             // A value that held this entry and nothing else was created by Add, and goes. A value that is
             // empty text now was empty text before the entry was appended, and stays.
-            if (kept.Count is 0)
+            return (
+                kept.Count is 0 ? null : value with { Text = string.Join(Separator, kept) },
+                new UserPathReport(UserPathChange.Removed, entry, $"Took '{entry}' off the PATH at {store.Where}."));
+        });
+    }
+
+    /// <summary>
+    /// Makes one change to the value as it stands when it is written. Never throws.
+    /// </summary>
+    /// <param name="store">Where the PATH lives.</param>
+    /// <param name="entry">The folder it is about.</param>
+    /// <param name="refused">How the sentence of a failure begins.</param>
+    /// <param name="edit">The value after the change, <see langword="null"/> for none, and what to report.</param>
+    private static UserPathReport Change(IUserPathStore store, string entry, string refused, Func<UserPathValue?, (UserPathValue? After, UserPathReport Report)> edit)
+    {
+        try
+        {
+            for (var attempt = 0; attempt < Attempts; attempt++)
             {
-                store.Delete();
-            }
-            else
-            {
-                store.Write(value with { Text = string.Join(Separator, kept) });
+                var before = store.Read();
+                var (after, report) = edit(before);
+
+                if (after == before)
+                {
+                    return report;
+                }
+
+                if (store.Read() != before)
+                {
+                    continue;
+                }
+
+                if (after is null)
+                {
+                    store.Delete();
+                }
+                else
+                {
+                    store.Write(after);
+                }
+
+                store.Announce();
+                return report;
             }
 
-            store.Announce();
-
-            return new UserPathReport(UserPathChange.Removed, entry, $"Took '{entry}' off the PATH at {store.Where}.");
+            return new UserPathReport(UserPathChange.Failed, entry, $"{refused}: another program changed the PATH {Attempts} times meanwhile, and overwriting it could lose what that program put there.");
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new UserPathReport(UserPathChange.Failed, entry, $"Could not take '{entry}' off the PATH at {store.Where}: {failure.Message}");
+            return new UserPathReport(UserPathChange.Failed, entry, $"{refused}: {failure.Message}");
         }
     }
 

@@ -141,6 +141,15 @@ internal static class ProcessBounds
     /// </summary>
     public static TimeSpan HookMargin { get; } = TimeSpan.FromSeconds(3);
 
+    /// <summary>What the uninstall hook keeps of its time for deleting the data after a yes.</summary>
+    public static TimeSpan DataRootRemovalReserve { get; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>The least time a person gets to answer whether the data goes. With less left nobody is asked.</summary>
+    public static TimeSpan DataRootQuestionLeast { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a hook waits for a program that has the saved copy of the sign-in task open.</summary>
+    public static TimeSpan SavedTaskPatience { get; } = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// How long the background waits before a registration pass, after an install or an update hook has
     /// ended and after another process's pass it waited for. Velopack ends every BrowserAI process in

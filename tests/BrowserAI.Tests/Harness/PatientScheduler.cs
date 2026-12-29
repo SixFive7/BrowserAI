@@ -19,6 +19,10 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
         (await AskAsync(() => inner.RegisterAsync(name, definition))).Report;
 
     /// <inheritdoc />
+    public async Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition) =>
+        (await AskAsync(() => inner.ReplaceAsync(name, definition, disabledDefinition))).Report;
+
+    /// <inheritdoc />
     /// <remarks>
     /// A call that ran past the bound can still be made, so a removal that finds no task on a
     /// second ask removed it on the first.

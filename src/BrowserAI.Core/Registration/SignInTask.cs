@@ -24,9 +24,14 @@ internal sealed record SignInTaskReport(string? Name, TaskChange Change, string 
 /// </summary>
 /// <remarks>
 /// <para>
-/// One task per install root, registered by the install and update hooks and removed by the
-/// uninstall hook. Its trigger names the installing user, because Windows refuses a token that is
-/// not elevated a trigger for any user (<c>0x80070005</c>).
+/// One task per install root, registered by the install hook, brought up to date by the update hook
+/// and removed by the uninstall hook. Its trigger names the installing user, because Windows
+/// refuses a token that is not elevated a trigger for any user (<c>0x80070005</c>).
+/// </para>
+/// <para>
+/// What a person did to the task outlives an update: a task they disabled stays disabled, and one
+/// they deleted stays away until they start BrowserAI themselves
+/// (<see cref="DeletedMarkerFileName"/>).
 /// </para>
 /// <para>
 /// The name carries the pack id and the install root's key, so a test pack under a scratch root
@@ -61,6 +66,24 @@ internal static partial class SignInTask
     /// </remarks>
     public const string SavedDefinitionFileName = "background-task.xml";
 
+    /// <summary>
+    /// The file in the install root that says that the last update found the task deleted.
+    /// </summary>
+    /// <remarks>
+    /// The start after an update puts a missing task back, because an update hook that failed can be
+    /// why it is missing. This file tells it that a person deleted the task before the update. The
+    /// update hook knows that by the saved copy: every hook that registered a task has written one.
+    /// </remarks>
+    public const string DeletedMarkerFileName = "background-task-deleted";
+
+    /// <summary>Whether the last update of an install found the task deleted.</summary>
+    public static bool WasDeletedBeforeTheUpdate(string installRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
+
+        return File.Exists(Path.Combine(installRoot, DeletedMarkerFileName));
+    }
+
     /// <summary>The task's name for one pack id and one install root, in the scheduler's root folder.</summary>
     /// <param name="appId">The Velopack pack id: <c>BrowserAI.app</c>, or the tests' <c>BrowserAI.app.test</c>.</param>
     /// <param name="installRoot">The install root.</param>
@@ -91,7 +114,8 @@ internal static partial class SignInTask
     /// <param name="userSid">The installing user's SID.</param>
     /// <param name="installRoot">The install root, for the description.</param>
     /// <param name="arguments">The action's arguments: <see cref="ArgumentsFor"/>, or <see cref="Arguments"/> when the installer named no setting.</param>
-    public static string DefinitionFor(string appImage, string userSid, string installRoot, string arguments = Arguments)
+    /// <param name="disabled">Whether the task is registered as disabled, for one that a person disabled.</param>
+    public static string DefinitionFor(string appImage, string userSid, string installRoot, string arguments = Arguments, bool disabled = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appImage);
         ArgumentException.ThrowIfNullOrWhiteSpace(userSid);
@@ -128,7 +152,7 @@ internal static partial class SignInTask
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <AllowStartOnDemand>true</AllowStartOnDemand>
                 <StartWhenAvailable>false</StartWhenAvailable>
-                <Enabled>true</Enabled>
+                <Enabled>{(disabled ? "false" : "true")}</Enabled>
                 <Hidden>false</Hidden>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
                 <Priority>5</Priority>
@@ -250,14 +274,19 @@ internal static partial class SignInTask
     [GeneratedRegex(@"(^|\s)--harness-home\s+""(?<value>[^""]+)""")]
     private static partial Regex SavedHarnessHome();
 
-    /// <summary>The definition the hooks last wrote for an install, whether or not the scheduler took it, or <see langword="null"/> when there is none.</summary>
+    /// <summary>
+    /// The definition the hooks last wrote for an install, whether or not the scheduler took it, or
+    /// <see langword="null"/> when there is none. A file without text is none.
+    /// </summary>
     public static async Task<string?> SavedDefinitionAsync(string installRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
 
         try
         {
-            return await File.ReadAllTextAsync(Path.Combine(installRoot, SavedDefinitionFileName)).ConfigureAwait(false);
+            var saved = await File.ReadAllTextAsync(Path.Combine(installRoot, SavedDefinitionFileName)).ConfigureAwait(false);
+
+            return string.IsNullOrWhiteSpace(saved) ? null : saved;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -265,7 +294,7 @@ internal static partial class SignInTask
         }
     }
 
-    /// <summary>What one installer hook does to the task: register it, or remove it.</summary>
+    /// <summary>What one installer hook does to the task: register it, bring it up to date, or remove it.</summary>
     /// <param name="intent">Which hook is running.</param>
     /// <param name="target">The install the hook runs in.</param>
     /// <param name="appId">The pack id, or <see langword="null"/> when the locator gave none.</param>
@@ -317,6 +346,7 @@ internal static partial class SignInTask
         string arguments)
     {
         var saved = Path.Combine(target.InstallRoot, SavedDefinitionFileName);
+        var deleted = Path.Combine(target.InstallRoot, DeletedMarkerFileName);
         var removing = intent is RegistrationIntent.Uninstall;
         string? definition = null;
         TaskReport outcome;
@@ -329,13 +359,21 @@ internal static partial class SignInTask
             }
             else
             {
-                definition = DefinitionFor(
-                    Path.Combine(target.InstallRoot, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName),
-                    NamedPipes.CurrentUserSid(),
-                    target.InstallRoot,
-                    arguments);
+                var image = Path.Combine(target.InstallRoot, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
+                var user = NamedPipes.CurrentUserSid();
 
-                outcome = await tasks.RegisterAsync(name, definition).ConfigureAwait(false);
+                definition = DefinitionFor(image, user, target.InstallRoot, arguments);
+
+                // Without a saved copy no hook ever registered the task: the update comes from a version that had
+                // none, and BrowserAI would never start again without one.
+                outcome = intent is RegistrationIntent.Update && File.Exists(saved)
+                    ? await tasks.ReplaceAsync(name, definition, DefinitionFor(image, user, target.InstallRoot, arguments, disabled: true)).ConfigureAwait(false)
+                    : await tasks.RegisterAsync(name, definition).ConfigureAwait(false);
+
+                if (outcome.Change is TaskChange.NotRegistered)
+                {
+                    outcome = outcome with { Detail = $"The task '{name}' was deleted, and the update leaves it so. A start from the Start Menu registers it again." };
+                }
             }
         }
 #pragma warning disable CA1031 // A hook must not fail on the task: a sentence in the installer's log, and the install goes on.
@@ -347,11 +385,32 @@ internal static partial class SignInTask
 
         try
         {
+            if (outcome.Change is TaskChange.NotRegistered)
+            {
+                await File.WriteAllTextAsync(deleted, "The last update of BrowserAI found its task in the Task Scheduler deleted, and left it so. A start from the Start Menu registers it again.\n").ConfigureAwait(false);
+            }
+            else
+            {
+                await FileSystemThread.DeleteFileAsync(deleted).ConfigureAwait(false);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // The start after this update then does what it does without the file, or with an older one.
+            outcome = outcome with { Detail = $"{outcome.Detail} {DeletedMarkerFileName} could not be changed: {failure.Message}" };
+        }
+
+        try
+        {
             if (definition is { } written)
             {
                 // Saved whatever the scheduler said: a task the hook could not register is exactly the one a
-                // person's start will find missing.
-                await File.WriteAllTextAsync(saved, written).ConfigureAwait(false);
+                // person's start will find missing. Moved into place, so that a full disk or a hook that is ended
+                // meanwhile leaves the old copy or the new one, and never an empty one.
+                var temporary = saved + ".partial";
+
+                await File.WriteAllTextAsync(temporary, written).ConfigureAwait(false);
+                await FileSystemThread.ReplaceFileAsync(temporary, saved, ProcessBounds.SavedTaskPatience).ConfigureAwait(false);
             }
             else
             {

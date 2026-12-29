@@ -12,9 +12,8 @@ using Velopack.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The shipping install may be in one folder only, so that a setup in a project's repository finds BrowserAI on
-/// every developer's PC. A copy in another folder sets nothing up, says why at every start, and leaves the
-/// standard install alone when it is uninstalled.
+/// The shipping install may be in one folder only, because each Windows user has one copy. A copy in another
+/// folder sets nothing up, says why at every start, and leaves the standard install alone when it is uninstalled.
 /// </summary>
 /// <remarks>
 /// Velopack's Setup takes <c>--installto</c>, and a hook that fails does not undo the install (checked at
@@ -35,6 +34,7 @@ internal sealed class StandardLocationTests
         await Assert.That(refused).IsNotNull();
         await Assert.That(refused!.Sentence).Contains($"is in '{elsewhere.Path}'");
         await Assert.That(refused.Sentence).Contains($"installs only into '{standard.Path}'");
+        await Assert.That(refused.Sentence).Contains("because each Windows user has one copy");
         await Assert.That(refused.Sentence).EndsWith(StandardLocation.Remedy);
         await Assert.That(StandardLocation.Remedy).IsEqualTo("Uninstall this copy, then run BrowserAI.exe again without --installto.");
 
@@ -58,6 +58,19 @@ internal sealed class StandardLocationTests
         await Assert.That(StandardLocation.DataRootFor(ReleaseLayout.PackId, elsewhere.Path)).IsNull();
         await Assert.That(StandardLocation.DataRootFor(ReleaseLayout.TestPackId, elsewhere.Path)).IsEqualTo(elsewhere.Path);
         await Assert.That(StandardLocation.DataRootFor(null, elsewhere.Path)).IsEqualTo(elsewhere.Path);
+
+        // Another pack that was handed none has a folder of its own, and never the shipping install's.
+        var other = StandardLocation.DataRootFor(ReleaseLayout.TestPackId, null);
+
+        await Assert.That(other).IsNotNull();
+        await Assert.That(other).IsNotEqualTo(LocalAppDataPaths.Default);
+        await Assert.That(Path.GetDirectoryName(other)).IsEqualTo(Path.GetDirectoryName(LocalAppDataPaths.Default));
+        await Assert.That(StandardLocation.DataRootFor(null, null)).IsNull();
+
+        // And it takes its updates from the production feed.
+        await Assert.That(StandardLocation.UpdateSourceFor(ReleaseLayout.PackId, elsewhere.Path)).IsNull();
+        await Assert.That(StandardLocation.UpdateSourceFor(ReleaseLayout.TestPackId, elsewhere.Path)).IsEqualTo(elsewhere.Path);
+        await Assert.That(StandardLocation.UpdateSourceFor(null, elsewhere.Path)).IsEqualTo(elsewhere.Path);
     }
 
     /// <summary>

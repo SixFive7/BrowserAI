@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
@@ -113,6 +114,41 @@ internal sealed class UserPathTests
         _ = UserPath.Add(created, Entry);
 
         await Assert.That(created.Value).IsEqualTo(new UserPathValue(Entry, RegistryValueKind.ExpandString));
+    }
+
+    /// <summary>
+    /// Another installer writes the same value and takes no lock. What it adds between BrowserAI's read and its
+    /// write stays, also where BrowserAI's own entry was the only one and the value would go.
+    /// </summary>
+    [Test]
+    public async Task WhatAnotherProgramAddsMeanwhileStaysOnThePath()
+    {
+        const string Entry = @"C:\Users\someone\AppData\Local\BrowserAI.app\current";
+        const string Others = @"C:\OtherTool";
+
+        var removing = new ScratchUserPath { Value = new UserPathValue(Entry, RegistryValueKind.ExpandString) };
+        removing.AfterReads.Enqueue(static store => store.Value = store.Value! with { Text = $"{store.Value.Text};{Others}" });
+
+        await Assert.That(UserPath.Remove(removing, Entry).Change).IsEqualTo(UserPathChange.Removed);
+        await Assert.That(removing.Value).IsEqualTo(new UserPathValue(Others, RegistryValueKind.ExpandString));
+
+        var adding = new ScratchUserPath { Value = new UserPathValue(@"C:\Tools", RegistryValueKind.String) };
+        adding.AfterReads.Enqueue(static store => store.Value = store.Value! with { Text = $"{store.Value.Text};{Others}" });
+
+        await Assert.That(UserPath.Add(adding, Entry).Change).IsEqualTo(UserPathChange.Added);
+        await Assert.That(adding.Value).IsEqualTo(new UserPathValue($@"C:\Tools;{Others};{Entry}", RegistryValueKind.String));
+
+        // A value that never stands still is left as it is.
+        var restless = new ScratchUserPath { Value = new UserPathValue("0", RegistryValueKind.String) };
+
+        for (var write = 1; write <= 20; write++)
+        {
+            var text = write.ToString(CultureInfo.InvariantCulture);
+            restless.AfterReads.Enqueue(store => store.Value = new UserPathValue(text, RegistryValueKind.String));
+        }
+
+        await Assert.That(UserPath.Add(restless, Entry).Change).IsEqualTo(UserPathChange.Failed);
+        await Assert.That(restless.Writes).IsEqualTo(0);
     }
 
     /// <summary>The registry store keeps a value's kind and gives its text back unexpanded.</summary>

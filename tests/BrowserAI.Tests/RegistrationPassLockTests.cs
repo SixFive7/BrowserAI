@@ -149,6 +149,39 @@ internal sealed partial class RegistrationPassLockTests
         await Assert.That(tasks.Registered.Count).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// The pass that has the lock can be a switch a person flips on the page, and it writes the same settings. An
+    /// install without the lock leaves that file alone, and the next pass writes down what it removed.
+    /// </summary>
+    [Test]
+    public async Task AnInstallThatDoesNotGetTheLockWritesNothingIntoTheSettings()
+    {
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-settings");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-settings-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var file = RegistrationSettingsFile.In(data.Path);
+
+        _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+
+        await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
+        await using (await HeldByAnotherAsync(install.Path, data.Path))
+        {
+            _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, passWait: TimeSpan.Zero);
+
+            await Assert.That(tool.UserEntry("codex")).IsNull();
+            await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("codex");
+        }
+
+        // With the lock it is written down.
+        _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+        await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("codex")).IsFalse();
+    }
+
     [Test]
     public async Task AnUninstallThatDoesNotGetTheLockTakesTheEntriesOutAllTheSame()
     {

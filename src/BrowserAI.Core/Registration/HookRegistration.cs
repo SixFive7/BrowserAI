@@ -121,6 +121,7 @@ internal static class HookRegistration
             DataRootDisposal.IsSilent(ProcessLiveness.ParentCommandLine()),
             message => UserPrompt.AskYesNoAsync(DataRootDisposal.PromptTitle, message),
             settings: overridden,
+            tell: message => UserPrompt.TellAsync(DataRootDisposal.PromptTitle, message),
             toastActivator: ToastActivatorStep.Apply,
             linkScheme: (intent, installRoot) => LinkSchemeStep.Apply(intent, installRoot, InstallLocation.AppId, overridden));
 
@@ -165,6 +166,13 @@ internal static class HookRegistration
     /// How long another pass is waited for, or <see langword="null"/> for what the hook's own limit
     /// leaves (<see cref="RegistrationBudget"/>).
     /// </param>
+    /// <param name="tell">
+    /// Tells the person that something is left of the data they asked to delete, or <see langword="null"/>
+    /// to tell nobody.
+    /// </param>
+    /// <param name="elapsed">
+    /// How much of Velopack's limit the hook has used, or <see langword="null"/> to count from this call.
+    /// </param>
     /// <returns>What happened.</returns>
     public static async Task<HookOutcome> RunAsync(
         RegistrationIntent intent,
@@ -181,15 +189,19 @@ internal static class HookRegistration
         Func<RegistrationIntent, string, string>? toastActivator = null,
         string? standardRoot = null,
         Func<RegistrationIntent, string, string>? linkScheme = null,
-        TimeSpan? passWait = null)
+        TimeSpan? passWait = null,
+        Func<string, Task>? tell = null,
+        Func<TimeSpan>? elapsed = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(userPath);
         ArgumentNullException.ThrowIfNull(tasks);
 
-        // Counts what the hook has spent of Velopack's limit; an uninstall's registration gets the rest.
+        // Counts what the hook has spent of Velopack's limit; an uninstall's registration and its question get
+        // the rest.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        elapsed ??= () => System.Diagnostics.Stopwatch.GetElapsedTime(started);
 
         // A shipping copy outside the standard folder sets nothing up. The refusal is here because Setup
         // accepts --installto and a hook that fails undoes nothing. On an uninstall such a copy must not
@@ -226,8 +238,9 @@ internal static class HookRegistration
                     await MarkAsync(intent, located.InstallRoot, logger).ConfigureAwait(false);
                 }
 
-                // The background stops first, and through its pipe: ending the task would end every browser without
-                // a clean close.
+                // The background stops first, and through its pipe, so that its browsers close and are not killed.
+                // Velopack has ended every process of the install before it runs this hook, so this only finds a
+                // background that was started since.
                 if (intent is RegistrationIntent.Uninstall && located is not null)
                 {
                     var pipe = BackgroundPipe.NameFor(located.InstallRoot, paths.RootAppDir);
@@ -243,12 +256,12 @@ internal static class HookRegistration
                 // beside it.
                 if (located is not null)
                 {
-                    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                    var spent = elapsed();
                     var wait = passWait ?? intent switch
                     {
                         RegistrationIntent.Install => RegistrationBudget.InstallPassWait,
-                        RegistrationIntent.Update => RegistrationBudget.UpdatePassWaitAfter(elapsed),
-                        _ => RegistrationBudget.UninstallPassWaitAfter(elapsed),
+                        RegistrationIntent.Update => RegistrationBudget.UpdatePassWaitAfter(spent),
+                        _ => RegistrationBudget.UninstallPassWaitAfter(spent),
                     };
 
 #pragma warning disable CA2000 // The finally below disposes it, which the rule does not see through an await.
@@ -287,7 +300,14 @@ internal static class HookRegistration
                     var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
 
                     pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
-                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger).ConfigureAwait(false);
+
+                    // Only under the lock: the pass that has it writes the settings as well, and writing them here
+                    // could undo a switch that a person flips at this moment. What stays noted costs the next pass
+                    // one more removal of an entry that is gone.
+                    if (held?.NotHeld is null)
+                    {
+                        await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger).ConfigureAwait(false);
+                    }
 
                     if (pass.FoundNoApp)
                     {
@@ -298,7 +318,7 @@ internal static class HookRegistration
                 }
                 else if (intent is RegistrationIntent.Uninstall)
                 {
-                    var budget = RegistrationBudget.ForUninstallAfter(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+                    var budget = RegistrationBudget.ForUninstallAfter(elapsed());
 
                     pass = await McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
 
@@ -341,7 +361,7 @@ internal static class HookRegistration
                         await held.DisposeAsync().ConfigureAwait(false);
                     }
 
-                    disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger).ConfigureAwait(false);
+                    disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger, () => DataRootDisposal.PatienceAfter(elapsed())).ConfigureAwait(false);
                 }
                 else if (located is not null)
                 {
@@ -351,7 +371,17 @@ internal static class HookRegistration
                 }
             }
 
-            return new HookOutcome(pass.Clients, disposal is null ? null : await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false), pathEntry, signIn, Problem: pass.Problem);
+            if (disposal is not null)
+            {
+                disposal = await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false);
+
+                if (disposal.LeftIn.Count > 0 && tell is not null)
+                {
+                    await TellWhatIsLeftAsync(tell, disposal.LeftIn, elapsed()).ConfigureAwait(false);
+                }
+            }
+
+            return new HookOutcome(pass.Clients, disposal, pathEntry, signIn, Problem: pass.Problem);
         }
 #pragma warning disable CA1031 // The outermost boundary of a hook: nothing may escape into the installer, not even a log that could not be opened.
         catch (Exception failure)
@@ -378,6 +408,26 @@ internal static class HookRegistration
             {
                 await held.DisposeAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>Tells the person what is left of the data, for as long as Velopack lets the hook run.</summary>
+    private static async Task TellWhatIsLeftAsync(Func<string, Task> tell, IReadOnlyList<string> leftIn, TimeSpan elapsed)
+    {
+        var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.HookMargin;
+
+        if (left <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            await tell(DataRootDisposal.LeftBehind(leftIn)).WaitAsync(left).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // The window goes with this process. The installer's log names the folders too.
         }
     }
 

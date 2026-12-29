@@ -22,7 +22,7 @@ internal enum TaskChange
     /// <summary>The task was started on demand.</summary>
     Started,
 
-    /// <summary>There is no task of that name to start.</summary>
+    /// <summary>There is no task of that name to start or to replace.</summary>
     NotRegistered,
 
     /// <summary>The scheduler refused, or did not answer in time.</summary>
@@ -75,6 +75,13 @@ internal interface ILogonTasks
     /// of the same name.
     /// </summary>
     Task<TaskReport> RegisterAsync(string name, string definition);
+
+    /// <summary>
+    /// Replaces a task that is there, and leaves it as a person left it: a disabled one gets the
+    /// second definition, and one that is gone is <see cref="TaskChange.NotRegistered"/> and is not
+    /// made.
+    /// </summary>
+    Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition);
 
     /// <summary>
     /// Removes a task from the root folder. A task that was not there is
@@ -139,6 +146,46 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
                 default);
 
             return new TaskReport(TaskChange.Registered, $"The task '{name}' is registered.");
+        });
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The look and the change are one call with one <see cref="CallBound"/>, which is all the time
+    /// the update hook counts on.
+    /// </remarks>
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(disabledDefinition);
+
+        return Call($"replace '{name}'", folder =>
+        {
+            var (task, other) = Look(folder, name, user);
+
+            if (other is not null)
+            {
+                return NotOurs($"replace '{name}'", other);
+            }
+
+            if (task is null)
+            {
+                return new TaskReport(TaskChange.NotRegistered, $"There is no task '{name}' to replace.");
+            }
+
+            var disabled = IsDisabled(task);
+
+            _ = folder.RegisterTask(
+                name,
+                disabled ? disabledDefinition : definition,
+                TaskSchedulerInterop.Update,
+                default,
+                default,
+                TaskSchedulerInterop.InteractiveToken,
+                default);
+
+            return new TaskReport(TaskChange.Registered, disabled ? $"The task '{name}' is registered, and stays disabled." : $"The task '{name}' is registered.");
         });
     }
 
@@ -258,8 +305,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     /// Where a task stands, read without changing it: a relay asks this when no background answers.
     /// </summary>
     /// <remarks>
-    /// The state and the enabled flag are both read, and either one makes a task disabled. A scheduler
-    /// that could not be asked is <see cref="ScheduledTaskState.Unknown"/>.
+    /// A scheduler that could not be asked is <see cref="ScheduledTaskState.Unknown"/>.
     /// </remarks>
     public static Task<ScheduledTaskReading> StateOfAsync(string name) => StateOfAsync(name, user: null);
 
@@ -277,7 +323,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
             reading =
                 other is not null ? new ScheduledTaskReading(ScheduledTaskState.NotOurs, other.Name is { } account ? $"That account is '{account}'." : null)
                 : task is null ? new ScheduledTaskReading(ScheduledTaskState.Missing, null)
-                : task.GetEnabled() is 0 || task.GetState() is TaskSchedulerInterop.StateDisabled
+                : IsDisabled(task)
                     ? new ScheduledTaskReading(ScheduledTaskState.Disabled, null)
                     : new ScheduledTaskReading(ScheduledTaskState.Ready, null);
 
@@ -319,6 +365,10 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     private static TaskReport NotOurs(string what, OtherAccount other) => Failed(what, other.Name is { } account
         ? $"the task of that name belongs to another Windows account, '{account}'"
         : "the task of that name belongs to another Windows account, which does not let this one read it");
+
+    /// <summary>The state and the enabled flag are both read, and either one makes a task disabled.</summary>
+    private static bool IsDisabled(IRegisteredTask task) =>
+        task.GetEnabled() is 0 || task.GetState() is TaskSchedulerInterop.StateDisabled;
 
     /// <summary>Runs one call against the root folder on a thread of its own, and awaits it.</summary>
     /// <remarks>

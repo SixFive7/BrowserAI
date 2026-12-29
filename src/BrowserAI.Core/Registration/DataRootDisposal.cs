@@ -32,7 +32,11 @@ internal sealed record DataRootDisposalReport(
     string DataRoot,
     long Bytes,
     bool Asked,
-    IReadOnlyList<string> Failures);
+    IReadOnlyList<string> Failures)
+{
+    /// <summary>The folders in which a removal left something behind, usually none.</summary>
+    public IReadOnlyList<string> LeftIn { get; init; } = [];
+}
 
 /// <summary>
 /// The one question an uninstall asks: whether BrowserAI's data goes with the program. Velopack
@@ -46,7 +50,10 @@ internal sealed record DataRootDisposalReport(
 /// </para>
 /// <para>
 /// It runs inside the uninstall hook, which Velopack ends after 60 seconds. So
-/// <see cref="HookRegistration"/> asks only when everything an uninstall must do is done.
+/// <see cref="HookRegistration"/> asks only when everything an uninstall must do is done, the question
+/// waits no longer than leaves time for the deletion, and the data root is moved aside in one step
+/// before it is deleted. A hook that is ended during the deletion leaves nothing under the data root's
+/// own name, and the next background deletes the rest (<see cref="FinishAsync"/>).
 /// </para>
 /// </remarks>
 internal static class DataRootDisposal
@@ -89,15 +96,41 @@ internal static class DataRootDisposal
         return false;
     }
 
+    /// <summary>What a data root's name gets while it is deleted.</summary>
+    public const string SetAsideSuffix = ".deleting";
+
+    /// <summary>The folder beside a data root that it is moved into before it is deleted.</summary>
+    public static string SetAsideFor(string dataRoot) => Path.TrimEndingDirectorySeparator(dataRoot) + SetAsideSuffix;
+
+    /// <summary>
+    /// How long the question may wait for an answer: what is left of Velopack's 60 s after
+    /// <see cref="ProcessBounds.DataRootRemovalReserve"/> and <see cref="ProcessBounds.HookMargin"/>, or
+    /// nothing when that is too short to read a question and answer it.
+    /// </summary>
+    /// <param name="elapsed">How long the hook has run.</param>
+    public static TimeSpan PatienceAfter(TimeSpan elapsed)
+    {
+        var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.HookMargin - ProcessBounds.DataRootRemovalReserve;
+
+        return left >= ProcessBounds.DataRootQuestionLeast ? left : TimeSpan.Zero;
+    }
+
     /// <summary>
     /// The whole question. It names the directory and its size, so that the person sees what would have
-    /// to be downloaded again.
+    /// to be downloaded again, and how long it waits.
     /// </summary>
-    public static string Question(string dataRoot, long bytes) =>
+    public static string Question(string dataRoot, long bytes, TimeSpan patience) =>
         $"BrowserAI's data is kept separately from the program and has not been removed:\n\n"
         + $"{dataRoot}\n{Describe(bytes)} -- downloaded browsers, the index of your session directories, and the log.\n\n"
         + "Delete it as well?\n\n"
-        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. A session you made inside this folder is deleted with it, its logins included. Sessions anywhere else stay as they are.";
+        + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. A session you made inside this folder is deleted with it, its logins included. Sessions anywhere else stay as they are, except one inside BrowserAI's program folder, which goes with the program.\n\n"
+        + string.Create(CultureInfo.InvariantCulture, $"Without an answer in {Math.Floor(patience.TotalSeconds):0} seconds it is kept.");
+
+    /// <summary>What the person who asked for the deletion is told when something is left.</summary>
+    /// <param name="leftIn">The folders that are left.</param>
+    public static string LeftBehind(IReadOnlyList<string> leftIn) =>
+        $"BrowserAI could not delete all of its data, because another program has a part of it open. What is left is in:\n\n{string.Join('\n', leftIn)}\n\n"
+        + "Close that program, and delete the folder in Explorer. It can hold the logins of a session you made inside it.";
 
     /// <summary>
     /// Keep or remove. A function of its own, so that a test reaches it without a real uninstall.
@@ -120,16 +153,22 @@ internal static class DataRootDisposal
     /// <see cref="UserPrompt.AskYesNoAsync"/>.
     /// </param>
     /// <param name="logger">Where the decision is recorded.</param>
+    /// <param name="patience">
+    /// How long the answer may take, read just before the question (<see cref="PatienceAfter"/>). Nobody is
+    /// asked when that is nothing.
+    /// </param>
+    /// <param name="clock">The clock the wait runs on, or <see langword="null"/> for the PC's.</param>
     /// <returns>What was decided.</returns>
     /// <remarks>
     /// The hook's own log lies in the data root and is open while this runs, so the caller closes it
     /// first and then calls <see cref="RemoveAsync"/>.
     /// </remarks>
-    public static async Task<DataRootDisposalReport> ChooseAsync(IAppPaths paths, bool silent, Func<string, Task<bool>> ask, ILogger logger)
+    public static async Task<DataRootDisposalReport> ChooseAsync(IAppPaths paths, bool silent, Func<string, Task<bool>> ask, ILogger logger, Func<TimeSpan> patience, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ask);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(patience);
 
         var dataRoot = paths.RootAppDir;
 
@@ -145,11 +184,29 @@ internal static class DataRootDisposal
         var bytes = await BytesUnderAsync(dataRoot).ConfigureAwait(false);
         var size = Describe(bytes);
         var asked = false;
+        var wait = patience();
 
-        var choice = await DecideAsync(silent, () =>
+        if (!silent && wait <= TimeSpan.Zero)
+        {
+            DataRootLog.NoTimeToAsk(logger, dataRoot, size);
+
+            return new DataRootDisposalReport(DataRootChoice.Keep, dataRoot, bytes, Asked: false, []);
+        }
+
+        var choice = await DecideAsync(silent, async () =>
         {
             asked = true;
-            return ask(Question(dataRoot, bytes));
+
+            try
+            {
+                return await ask(Question(dataRoot, bytes, wait)).WaitAsync(wait, clock ?? TimeProvider.System).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // The window goes with this process.
+                DataRootLog.NotAnswered(logger, wait.TotalSeconds);
+                return false;
+            }
         }).ConfigureAwait(false);
 
         if (choice is DataRootChoice.Keep)
@@ -169,11 +226,20 @@ internal static class DataRootDisposal
     /// <see cref="DataRootChoice.Keep"/>.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The data root is moved aside first, which is one step, so that a hook that is ended meanwhile does
+    /// not leave half a data root that a later install takes for its own. Windows refuses that move while a
+    /// program has something open inside; then what can go goes from where it is.
+    /// </para>
+    /// <para>
     /// Through <see cref="TreeDelete"/>, which removes a junction itself and never what it points at,
     /// and names everything it could not remove. A junction inside a browser profile would otherwise
     /// empty a folder nobody named.
+    /// </para>
     /// </remarks>
-    public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision)
+    /// <param name="decision">What was decided.</param>
+    /// <param name="delete">Deletes a tree, or <see langword="null"/> for <see cref="TreeDelete.RemoveAsync"/>. A test hands another.</param>
+    public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision, Func<string, List<string>, Task>? delete = null)
     {
         ArgumentNullException.ThrowIfNull(decision);
 
@@ -182,11 +248,48 @@ internal static class DataRootDisposal
             return decision;
         }
 
+        delete ??= TreeDelete.RemoveAsync;
+
+        var aside = SetAsideFor(decision.DataRoot);
         var failures = new List<string>();
 
-        await TreeDelete.RemoveAsync(decision.DataRoot, failures).ConfigureAwait(false);
+        try
+        {
+            // Into a folder of its own name, so that it goes beside whatever an earlier uninstall left there.
+            _ = await FileSystemThread.CreateDirectoryAsync(aside).ConfigureAwait(false);
+            await FileSystemThread.MoveDirectoryAsync(decision.DataRoot, Path.Combine(aside, Guid.CreateVersion7().ToString("N"))).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            await delete(decision.DataRoot, failures).ConfigureAwait(false);
+        }
 
-        return decision with { Failures = failures };
+        await delete(aside, failures).ConfigureAwait(false);
+
+        return decision with
+        {
+            Failures = failures,
+            LeftIn = failures.Count is 0 ? [] : [.. new[] { decision.DataRoot, aside }.Where(Directory.Exists)],
+        };
+    }
+
+    /// <summary>Deletes what an uninstall moved aside and did not get to delete. Nothing when there is none.</summary>
+    /// <param name="dataRoot">The data root, which itself is not touched.</param>
+    /// <param name="logger">Where it reports.</param>
+    public static async Task FinishAsync(string dataRoot, ILogger logger)
+    {
+        var aside = SetAsideFor(dataRoot);
+
+        if (!Directory.Exists(aside))
+        {
+            return;
+        }
+
+        var failures = new List<string>();
+
+        await TreeDelete.RemoveAsync(aside, failures).ConfigureAwait(false);
+
+        DataRootLog.Finished(logger, aside, failures.Count);
     }
 
     /// <summary>
@@ -252,11 +355,11 @@ internal static class DataRootDisposal
 /// <summary>The log messages about the data root at an uninstall.</summary>
 internal static partial class DataRootLog
 {
-    /// <summary>The data root holds nothing to ask about.</summary>
+    /// <summary>The data root holds nothing to ask about. The folder is there, because this log is in it.</summary>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
-        Message = "Uninstall: the data root '{DataRoot}' holds no browser, no list of sessions and no files of a run, so nothing was asked and it stays.")]
+        Message = "Uninstall: the data root '{DataRoot}' holds no browsers, no sessions and no list of them, only the log and the records, so nobody is asked and it stays.")]
     public static partial void NothingToDispose(ILogger logger, string dataRoot);
 
     /// <summary>The data root stays.</summary>
@@ -276,4 +379,25 @@ internal static partial class DataRootLog
         Level = LogLevel.Information,
         Message = "Uninstall: removing BrowserAI's data root '{DataRoot}' ({Size}) at the user's request. This log is inside it and goes with it.")]
     public static partial void Removing(ILogger logger, string dataRoot, string size);
+
+    /// <summary>The hook has too little time left for a question.</summary>
+    [LoggerMessage(
+        EventId = 4,
+        Level = LogLevel.Warning,
+        Message = "Uninstall: keeping BrowserAI's data root '{DataRoot}' ({Size}) without a question, because the steps before it left too little of the time Velopack gives. Delete it by hand to reclaim the space.")]
+    public static partial void NoTimeToAsk(ILogger logger, string dataRoot, string size);
+
+    /// <summary>Nobody answered in time.</summary>
+    [LoggerMessage(
+        EventId = 5,
+        Level = LogLevel.Information,
+        Message = "Uninstall: nobody answered whether the data goes within {Seconds:0} s, so it is kept.")]
+    public static partial void NotAnswered(ILogger logger, double seconds);
+
+    /// <summary>What an earlier uninstall moved aside was deleted.</summary>
+    [LoggerMessage(
+        EventId = 6,
+        Level = LogLevel.Information,
+        Message = "The data that an earlier uninstall was asked to delete and did not finish was deleted from '{Directory}'. Left behind: {Left} files and folders.")]
+    public static partial void Finished(ILogger logger, string directory, int left);
 }

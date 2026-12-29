@@ -124,6 +124,12 @@ internal static class ToastActivatorRegistration
                 return true;
             }
 
+            if (id.GetValue(CustomActivatorValue) is string named && !string.Equals(named, activator, StringComparison.OrdinalIgnoreCase))
+            {
+                // Somebody else's class, which this registration never wrote.
+                return true;
+            }
+
             id.DeleteValue(CustomActivatorValue, throwOnMissingValue: false);
             empty = id.ValueCount is 0 && id.SubKeyCount is 0;
         }

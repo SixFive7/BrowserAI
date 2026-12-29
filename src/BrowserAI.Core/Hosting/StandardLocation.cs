@@ -8,10 +8,11 @@ namespace BrowserAI.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// One folder, so that a project's registration finds BrowserAI on every developer's PC. Velopack's
-/// Setup offers no way to switch <c>--installto</c> off, and a hook that fails does not undo an
-/// install (Velopack 1.2.161, <c>internals/kb/installer.md</c>), so all a hook can do is
-/// set nothing up; every later start of that copy refuses too.
+/// One folder, because each Windows user has one copy: Velopack keeps one entry in Windows' list of
+/// apps and one shortcut for each pack id, and a second copy would take both over. Velopack's Setup
+/// offers no way to switch <c>--installto</c> off, and a hook that fails does not undo an install
+/// (Velopack 1.2.161, <c>internals/kb/installer.md</c>), so all a hook can do is set nothing up;
+/// every later start of that copy refuses too.
 /// </para>
 /// <para>
 /// Another pack id, such as the suite's test pack, may be anywhere.
@@ -46,11 +47,26 @@ internal static class StandardLocation
     public static bool IsShipping(string? packId) =>
         string.Equals(packId, ShippingPackId, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>What the folder of another pack's data is called when nothing names one: its id with this behind it.</summary>
+    public const string OtherPackDataSuffix = ".data";
+
     /// <summary>
-    /// The data root a start uses, or <see langword="null"/> for the default. The shipping install
-    /// always takes the default, whatever it is handed.
+    /// The data root a start uses, or <see langword="null"/> for the default. The shipping install always
+    /// takes the default, whatever it is handed, and so does a build that is not installed when it is handed
+    /// none. Another pack never does: its default is a folder named for itself, so that its uninstall, when
+    /// what its hooks saved is lost, does not offer to delete the shipping install's data.
     /// </summary>
     public static string? DataRootFor(string? packId, string? handed) =>
+        IsShipping(packId) ? null
+        : handed is { Length: > 0 } || packId is not { Length: > 0 } ? handed
+        : Path.Combine(Path.GetDirectoryName(LocalAppDataPaths.Default)!, packId + OtherPackDataSuffix);
+
+    /// <summary>
+    /// The update source an install takes, or <see langword="null"/> for the production feed. The
+    /// shipping install always takes that feed, whatever it is handed: a program that can change its
+    /// arguments must not be able to choose what it installs.
+    /// </summary>
+    public static string? UpdateSourceFor(string? packId, string? handed) =>
         IsShipping(packId) ? null : handed;
 
     /// <summary>
@@ -97,13 +113,13 @@ internal sealed record StandardLocationRefusal(string InstallRoot, string Standa
 {
     /// <summary>The whole sentence, for the log, the installer's log and the box.</summary>
     public string Sentence =>
-        $"This copy of BrowserAI is in '{InstallRoot}', and BrowserAI installs only into '{StandardRoot}', so that a project's registration finds it on every developer's PC. Nothing was set up, and this copy does not start. {StandardLocation.Remedy}";
+        $"This copy of BrowserAI is in '{InstallRoot}', and BrowserAI installs only into '{StandardRoot}', because each Windows user has one copy. Nothing was set up, and this copy does not start. {StandardLocation.Remedy}";
 
     /// <summary>The refusal in the parts a relay answers each call with.</summary>
     public RootRefusal AsRootRefusal() =>
         new(
             JudgedRoot.Install,
             InstallRoot,
-            $"BrowserAI installs only into '{StandardRoot}', so that a project's registration finds it on every developer's PC, and nothing was set up for this copy",
+            $"BrowserAI installs only into '{StandardRoot}', because each Windows user has one copy, and nothing was set up for this copy",
             "uninstall this copy, then run BrowserAI.exe again without --installto.");
 }

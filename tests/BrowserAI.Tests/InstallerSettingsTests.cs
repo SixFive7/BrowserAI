@@ -69,11 +69,11 @@ internal sealed class InstallerSettingsTests
         await Assert.That(read.DataRoot).IsEqualTo(named);
         await Assert.That(read.UpdateSource).IsEqualTo(@"C:\another-feed");
 
-        // A fresh install has no saved definition: nothing named, nothing saved.
+        // A fresh install has no saved definition: no data root but the pack's own, and no update source.
         using var fresh = await ScratchDirectory.CreateAsync("installer-settings-fresh");
         var nothing = await InstallerSettings.ReadAsync(fresh.Path, ReleaseLayout.TestPackId, NoVariables);
 
-        await Assert.That(nothing.DataRoot).IsNull();
+        await Assert.That(nothing.DataRoot).IsEqualTo(TestPacksOwn);
         await Assert.That(nothing.UpdateSource).IsNull();
 
         // A task written with neither setting names neither.
@@ -81,7 +81,7 @@ internal sealed class InstallerSettingsTests
 
         var plain = await InstallerSettings.ReadAsync(fresh.Path, ReleaseLayout.TestPackId, NoVariables);
 
-        await Assert.That(plain.DataRoot).IsNull();
+        await Assert.That(plain.DataRoot).IsEqualTo(TestPacksOwn);
         await Assert.That(plain.UpdateSource).IsNull();
     }
 
@@ -99,25 +99,26 @@ internal sealed class InstallerSettingsTests
 
         var read = await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.TestPackId, name => name == LocalAppDataPaths.RootVariable ? "also\\relative" : null);
 
-        await Assert.That(read.DataRoot).IsNull();
+        await Assert.That(read.DataRoot).IsEqualTo(TestPacksOwn);
 
+        // What is lost is not looked for in the shipping install's data: an uninstall offers to delete what it finds.
         await File.WriteAllTextAsync(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName), "not a task <");
+
+        await Assert.That((await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.TestPackId, NoVariables)).DataRoot).IsEqualTo(TestPacksOwn);
 
         await Assert.That(SignInTask.DataRootIn(await SignInTask.SavedDefinitionAsync(install.Path))).IsNull();
         await Assert.That(SignInTask.UpdateSourceIn(await SignInTask.SavedDefinitionAsync(install.Path))).IsNull();
     }
 
     /// <summary>
-    /// The shipping install reads no data root at all: not the installer's <c>BROWSERAI_ROOT</c>, and not
-    /// one that the task of an older build saved. It still reads the update source, and the suite's test
-    /// pack keeps both.
+    /// The shipping install takes no data root and no update source: not from the installer's environment,
+    /// and not from what the task of an older build saved. The suite's test pack keeps both.
     /// </summary>
     /// <remarks>
-    /// The shipping install always uses <c>%LOCALAPPDATA%\BrowserAI</c>, so that a project's own setup
-    /// resolves on every developer's PC.
+    /// The shipping install always uses <c>%LOCALAPPDATA%\BrowserAI</c> and the production feed.
     /// </remarks>
     [Test]
-    public async Task TheShippingInstallReadsNoDataRootFromTheInstallerOrFromItsTask()
+    public async Task TheShippingInstallTakesNoDataRootAndNoUpdateSourceFromTheInstallerOrFromItsTask()
     {
         using var install = await ScratchDirectory.CreateAsync("installer-settings-shipping");
         var saved = Path.Combine(install.Path, "saved");
@@ -128,6 +129,7 @@ internal sealed class InstallerSettingsTests
         string? installers(string name) => name switch
         {
             LocalAppDataPaths.RootVariable => named,
+            UpdateConfiguration.FeedVariable => "https://example.invalid/browserai",
             _ => null,
         };
 
@@ -136,18 +138,32 @@ internal sealed class InstallerSettingsTests
         var shipping = await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.PackId, installers);
 
         await Assert.That(shipping.DataRoot).IsNull();
-        await Assert.That(shipping.UpdateSource).IsEqualTo(Folder);
+        await Assert.That(shipping.UpdateSource).IsNull();
         await Assert.That(shipping.RelayArguments).IsEquivalentTo([RegistrationTarget.McpArgument]);
 
+        // An update has no installer's environment, and what is saved counts for nothing either.
+        await Assert.That((await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.PackId, NoVariables)).UpdateSource).IsNull();
+
         // What a page's Register reads for the shipping install names none either.
-        await Assert.That((await InstallerSettings.SavedForAsync(install.Path, ReleaseLayout.PackId)).DataRoot).IsNull();
+        var read = await InstallerSettings.SavedForAsync(install.Path, ReleaseLayout.PackId);
+
+        await Assert.That(read.DataRoot).IsNull();
+        await Assert.That(read.UpdateSource).IsNull();
 
         // The positive control: the test pack keeps both.
-        await Assert.That((await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.TestPackId, installers)).DataRoot).IsEqualTo(named);
-        await Assert.That((await InstallerSettings.SavedForAsync(install.Path, ReleaseLayout.TestPackId)).DataRoot).IsEqualTo(saved);
+        var test = await InstallerSettings.ReadAsync(install.Path, ReleaseLayout.TestPackId, installers);
+        var testSaved = await InstallerSettings.SavedForAsync(install.Path, ReleaseLayout.TestPackId);
+
+        await Assert.That(test.DataRoot).IsEqualTo(named);
+        await Assert.That(test.UpdateSource).IsEqualTo("https://example.invalid/browserai");
+        await Assert.That(testSaved.DataRoot).IsEqualTo(saved);
+        await Assert.That(testSaved.UpdateSource).IsEqualTo(Folder);
     }
 
     private static readonly Func<string, string?> NoVariables = static _ => null;
+
+    /// <summary>The test pack's data root when nothing names one.</summary>
+    private static readonly string TestPacksOwn = StandardLocation.DataRootFor(ReleaseLayout.TestPackId, null)!;
 
     /// <summary>Saves a definition the way the hooks do, beside the install.</summary>
     private static async Task SaveAsync(string installRoot, string arguments) =>

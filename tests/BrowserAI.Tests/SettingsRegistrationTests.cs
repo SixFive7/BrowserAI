@@ -47,7 +47,7 @@ internal sealed class SettingsRegistrationTests
 
         // The whole command line, so that nothing else is in it.
         await Assert.That(string.Join(" | ", tool.Calls.Single()))
-            .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}");
+            .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {ScratchLogonTasks.RelayArguments}");
 
         foreach (var app in TestApps.All.Append(TestApps.Unheard))
         {
@@ -449,7 +449,7 @@ internal sealed class SettingsRegistrationTests
         // The three command lines whole, so that nothing else is in them.
         await Assert.That(string.Join(" || ", tool.Calls.Skip(calls).Select(static call => string.Join(" | ", call)))).IsEqualTo(
             "describe"
-            + $" || register | --name | browserai | --except-harness | codex | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}"
+            + $" || register | --name | browserai | --except-harness | codex | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {ScratchLogonTasks.RelayArguments}"
             + $" || unregister | --name | browserai | --harness | codex | --owned-root | {install.Path} | --timeout | 30 | -- | {server} | {Program.McpArgument}");
         await Assert.That(tool.UserEntry("codex")).IsNull();
         await Assert.That(tool.UserEntry("claude-code")).IsEqualTo(server);
@@ -923,7 +923,7 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register");
         await Assert.That(string.Join(" | ", tool.Calls[^1]))
-            .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --tool-approval | approve | --timeout | 30 | -- | {InstalledLayout.ServerIn(install.Path)} | {Program.McpArgument}");
+            .IsEqualTo($"register | --name | browserai | --owned-root | {install.Path} | --tool-approval | approve | --timeout | 30 | -- | {InstalledLayout.ServerIn(install.Path)} | {ScratchLogonTasks.RelayArguments}");
         await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("from-a-later-one")).IsFalse();
 
         // Beside one it knows: that one alone is left out, and both stay in the settings.

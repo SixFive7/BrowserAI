@@ -93,6 +93,43 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
+    /// Windows starts the class that the application id names. When another program has put its own class there, an
+    /// uninstall leaves that name where it is.
+    /// </summary>
+    [Test]
+    public async Task UnregisteringLeavesTheClassAnotherProgramNamed()
+    {
+        var path = $@"Software\BrowserAI.Tests\ToastClasses-{Guid.NewGuid():N}";
+
+        try
+        {
+            using var classes = Registry.CurrentUser.CreateSubKey(path, writable: true);
+
+            const string Id = "velopack.BrowserAI.app.test";
+            const string Executable = @"C:\elsewhere\current\BrowserAI.exe";
+            const string Theirs = "{6F2D1C1E-0F3B-4B52-9A55-2B7C3E0F9D11}";
+
+            ToastActivatorRegistration.Register(classes, Id, Executable);
+
+            using (var id = classes.OpenSubKey($@"AppUserModelId\{Id}", writable: true)!)
+            {
+                id.SetValue(ToastActivatorRegistration.CustomActivatorValue, Theirs);
+            }
+
+            await Assert.That(ToastActivatorRegistration.Unregister(classes, Id, Executable)).IsTrue();
+
+            var ours = ToastActivatorRegistration.ClassFor(Id).ToString("B").ToUpperInvariant();
+
+            await Assert.That(Exists(classes, $@"CLSID\{ours}")).IsFalse();
+            await Assert.That(Value(classes, $@"AppUserModelId\{Id}", "CustomActivator")).IsEqualTo(Theirs);
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+        }
+    }
+
+    /// <summary>
     /// Two installs of one pack id share one class, which starts the program of the install that
     /// registered last. Uninstalling the other leaves it whole, and uninstalling the one it starts takes
     /// it out.

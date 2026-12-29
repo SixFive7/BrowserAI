@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
@@ -18,7 +19,7 @@ internal sealed class UpdateSourceTests
     [Test]
     public async Task NoArgumentMeansTheProductionFeed()
     {
-        var reading = UpdateSource.Read(["--background"]);
+        var reading = UpdateSource.Read(ReleaseLayout.TestPackId, ["--background"]);
 
         await Assert.That(reading.Refusal).IsNull();
         await Assert.That(reading.Source).IsNotNull();
@@ -31,7 +32,7 @@ internal sealed class UpdateSourceTests
     [Test]
     public async Task AFolderIsAFolderSourceAndAUrlIsNot()
     {
-        var folder = UpdateSource.Read([UpdateSource.Argument, @"C:\feeds\dev\"]);
+        var folder = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, @"C:\feeds\dev\"]);
 
         await Assert.That(folder.Source).IsNotNull();
         await Assert.That(folder.Source!.IsFolder).IsTrue();
@@ -39,12 +40,12 @@ internal sealed class UpdateSourceTests
         await Assert.That(folder.Source.Feed.BaseUrl).IsEqualTo(@"C:\feeds\dev");
         await Assert.That(folder.Source.Feed.Channel).IsEqualTo(UpdateFeed.DefaultChannel);
 
-        var share = UpdateSource.Read([UpdateSource.Argument, @"\\server\share\feed"]);
+        var share = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, @"\\server\share\feed"]);
 
         await Assert.That(share.Source).IsNotNull();
         await Assert.That(share.Source!.IsFolder).IsTrue();
 
-        var url = UpdateSource.Read(["--background", UpdateSource.Argument, "https://example.invalid/browserai/"]);
+        var url = UpdateSource.Read(ReleaseLayout.TestPackId, ["--background", UpdateSource.Argument, "https://example.invalid/browserai/"]);
 
         await Assert.That(url.Source).IsNotNull();
         await Assert.That(url.Source!.IsFolder).IsFalse();
@@ -73,10 +74,37 @@ internal sealed class UpdateSourceTests
 
         foreach (var arguments in refused)
         {
-            var reading = UpdateSource.Read(arguments);
+            var reading = UpdateSource.Read(ReleaseLayout.TestPackId, arguments);
 
             await Assert.That(reading.Source).IsNull().Because(string.Join(' ', arguments));
             await Assert.That(reading.Refusal).IsNotNull().Because(string.Join(' ', arguments));
         }
+    }
+
+    /// <summary>
+    /// The shipping install takes the production feed whatever its arguments name, also when they name
+    /// nothing usable. A build that is not installed takes the argument, as the test pack does.
+    /// </summary>
+    [Test]
+    public async Task TheShippingInstallAlwaysTakesTheProductionFeed()
+    {
+        string[][] handed =
+        [
+            [],
+            [UpdateSource.Argument, @"C:\feeds\dev"],
+            [UpdateSource.Argument, "https://example.invalid/browserai"],
+            [UpdateSource.Argument],
+            [UpdateSource.Argument, @"C:\feeds\a", UpdateSource.Argument, @"C:\feeds\b"],
+        ];
+
+        foreach (var arguments in handed)
+        {
+            var reading = UpdateSource.Read(ReleaseLayout.PackId, arguments);
+
+            await Assert.That(reading.Refusal).IsNull().Because(string.Join(' ', arguments));
+            await Assert.That(reading.Source).IsSameReferenceAs(UpdateSource.Production).Because(string.Join(' ', arguments));
+        }
+
+        await Assert.That(UpdateSource.Read(packId: null, [UpdateSource.Argument, @"C:\feeds\dev"]).Source!.Feed.BaseUrl).IsEqualTo(@"C:\feeds\dev");
     }
 }

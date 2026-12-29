@@ -22,8 +22,21 @@ internal sealed class ScratchUserPath : IUserPathStore
     /// <inheritdoc/>
     public string Where => "the suite's own scratch PATH";
 
+    /// <summary>What another program does to the value right after a read, once for each entry.</summary>
+    public Queue<Action<ScratchUserPath>> AfterReads { get; } = new();
+
     /// <inheritdoc/>
-    public UserPathValue? Read() => Value;
+    public UserPathValue? Read()
+    {
+        var read = Value;
+
+        if (AfterReads.TryDequeue(out var others))
+        {
+            others(this);
+        }
+
+        return read;
+    }
 
     /// <inheritdoc/>
     public void Write(UserPathValue value)

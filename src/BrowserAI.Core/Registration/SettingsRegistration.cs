@@ -171,8 +171,9 @@ internal static class SettingsRegistration
     /// takes BrowserAI out of it once more.
     /// </summary>
     /// <remarks>
-    /// The file is read again first, because a hook that did not wait any longer for the lock may
-    /// have changed it.
+    /// Only for a caller that has the lock of <see cref="RegistrationPassLock"/>: the file is read, changed and
+    /// written, and another writer in between would lose its change. It is read again and not taken from
+    /// the start of the pass, because the pass can have taken minutes.
     /// </remarks>
     internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger)
     {

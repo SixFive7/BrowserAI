@@ -32,7 +32,7 @@ internal static class RegistrationRecord
         return Path.Combine(dataRoot, FileName);
     }
 
-    /// <summary>The record as it is written to disk: UTF-8 without a byte order mark.</summary>
+    /// <summary>The record as it is written to disk: UTF-8 without a byte order mark and with line feeds.</summary>
     /// <remarks>
     /// One entry per app, and no single outcome for the pass, because one word could not say which app
     /// it is about. The relaxed encoder keeps the <c>+</c> of a time zone readable, which the default
@@ -53,6 +53,7 @@ internal static class RegistrationRecord
         {
             Indented = true,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            NewLine = "\n",
         }))
         {
             writer.WriteStartObject();

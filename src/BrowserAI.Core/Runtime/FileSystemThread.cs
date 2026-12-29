@@ -54,10 +54,13 @@ internal static class FileSystemThread
     /// without the retry one reader passing through makes the write fail. A refusal of another kind
     /// is answered at once.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException">The destination was still held when <see cref="SessionTimes.RenameBudget"/> ran out.</exception>
+    /// <param name="from">The file written beside the one it replaces.</param>
+    /// <param name="to">The file it replaces.</param>
+    /// <param name="budget">How long a holder is waited out, or <see langword="null"/> for <see cref="SessionTimes.RenameBudget"/>.</param>
+    /// <exception cref="UnauthorizedAccessException">The destination was still held when the budget ran out.</exception>
     /// <exception cref="IOException">The move failed for another reason, or a sharing violation outlasted the budget.</exception>
-    public static Task ReplaceFileAsync(string from, string to) =>
-        WaitOutABusyDestinationAsync(() => MoveFileAsync(from, to, overwrite: true));
+    public static Task ReplaceFileAsync(string from, string to, TimeSpan? budget = null) =>
+        WaitOutABusyDestinationAsync(() => MoveFileAsync(from, to, overwrite: true), budget);
 
     /// <summary>
     /// Makes a move, and makes it again after each refusal that a held file gives, until it goes

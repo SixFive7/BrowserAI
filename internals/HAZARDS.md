@@ -118,7 +118,7 @@ The five that can cost a user the most:
 ### A browser that is killed loses what it wrote last
 
 - **You notice:** a site asks for a login again that was made just before.
-- **When:** the browser is ended without being asked to close: BrowserAI crashes, somebody ends it in the Task Manager or the Task Scheduler, the power fails, or a close takes longer than its minute. The table was measured with browsers that were ended. A power failure can take more, and was not tried.
+- **When:** the browser is ended without being asked to close: BrowserAI crashes, somebody ends it in the Task Manager or the Task Scheduler, the power fails, a close takes longer than its minute, or BrowserAI is uninstalled or installed over while the browser is open. Velopack ends every process of the program folder before BrowserAI's own part of an uninstall or an install starts, so nothing of BrowserAI's can close the browser first. The table was measured with browsers that were ended. A power failure can take more, and was not tried.
 
 | What | Chromium | Firefox |
 |---|---|---|
