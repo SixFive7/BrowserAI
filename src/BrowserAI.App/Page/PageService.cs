@@ -1393,11 +1393,19 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         try
         {
-            UsageReading reading;
+            PageEvent figures;
 
             try
             {
-                reading = await Usage.ReadAsync().ConfigureAwait(false);
+                var reading = await Usage.ReadAsync().ConfigureAwait(false);
+                PageUsage usage;
+
+                lock (_gate)
+                {
+                    usage = _usage = PageUsage.Next(_usage, reading, _clock.GetUtcNow(), UsageWindow);
+                }
+
+                figures = new PageEvent(PageEvents.Usage, UsageContent.EventData(usage, UsageWindow));
             }
             catch (ObjectDisposedException)
             {
@@ -1411,15 +1419,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 PageServiceLog.UsageUnread(_logger, failure);
                 return;
             }
-
-            PageUsage usage;
-
-            lock (_gate)
-            {
-                usage = _usage = PageUsage.Next(_usage, reading, _clock.GetUtcNow(), UsageWindow);
-            }
-
-            var figures = new PageEvent(PageEvents.Usage, UsageContent.EventData(usage, UsageWindow));
 
             Tabs?.Broadcast(stream => ShowsUsage(stream.Page) ? figures : null);
         }

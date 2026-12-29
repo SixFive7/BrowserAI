@@ -99,6 +99,29 @@ internal sealed partial class UsageTests
         await Assert.That(usage.SessionOf("c")).IsNull();
     }
 
+    /// <summary>
+    /// One relay process stands in a reading twice while its lost connection still ends and it has dialled
+    /// again. It is counted once, and the readings after it go on.
+    /// </summary>
+    [Test]
+    public async Task ARelayThatStandsInAReadingTwiceIsCountedOnceAndTheReadingsGoOn()
+    {
+        PageUsage? usage = null;
+
+        for (var second = 0; second <= 4; second += 2)
+        {
+            var relay = new RelayReading(7, 70, new ProcessCounters(second * 1_000_000L, 12 * Megabyte, 0));
+
+            usage = PageUsage.Next(usage, Reading(relays: [relay, relay]), Start.AddSeconds(second), Window);
+
+            await Assert.That(usage.Own.Connections).IsEqualTo(12 * Megabyte);
+        }
+
+        // 0.2 s more in two seconds on four processors.
+        await Assert.That(Rounded(usage!.Cpu)).IsEqualTo(0.025);
+        await Assert.That(Rounded(usage.Relays[7].Cpu)).IsEqualTo(0.025);
+    }
+
     [Test]
     public async Task TheChartsKeepTheReadingsOfTheLastWindowAndNoOlder()
     {

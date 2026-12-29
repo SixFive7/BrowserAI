@@ -117,6 +117,9 @@ internal sealed record PageUsage
     {
         ArgumentNullException.ThrowIfNull(reading);
 
+        // A relay stands in a reading twice while its lost connection still ends and it has dialled again.
+        reading = reading with { Relays = [.. reading.Relays.DistinctBy(static relay => (relay.ProcessId, relay.CreatedFileTime))] };
+
         var previous = before?.Reading;
         var elapsed = before is null ? TimeSpan.Zero : at - before.At;
         var compared = previous is not null && elapsed > TimeSpan.Zero && elapsed <= window;

@@ -133,6 +133,10 @@ puts each headline on the release page, with a link to its details.
   One from your browser's history, or one that the browser restored, said that a newer tab had
   replaced it, although that tab was closed long ago.
 
+- 🐛 **The CPU and memory figures on BrowserAI's page no longer stop for good.**
+  That could happen when an AI app had just lost its connection to BrowserAI and made a new one: the
+  figures and charts then stood still until BrowserAI started again.
+
 - 🐛 **A browser that stands still no longer makes BrowserAI use more and more memory.**
   When a tab with BrowserAI's page takes nothing in for about a minute, BrowserAI ends the
   connection. The tab connects again by itself once its browser wakes up, and shows how things are then.

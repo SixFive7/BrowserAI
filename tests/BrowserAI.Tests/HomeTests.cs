@@ -229,6 +229,30 @@ internal sealed class HomeTests
         await Assert.That(logs.Logged("What BrowserAI's processes use could not be read for the page, so it shows the last reading.")).IsTrue();
     }
 
+    /// <summary>A reading that came and cannot be worked out is a reading that failed, and the log says so.</summary>
+    [Test]
+    public async Task AReadingThatCannotBeWorkedOutIsLogged()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var rig = await PageRig.CreateAsync(logs: logs);
+
+        // One session twice, which the background never hands over and the next reading cannot compare with.
+        var session = new SessionReading("0123456789abcdef", 0, 0, 0, 0);
+
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [session, session], 4);
+
+        await Assert.That((await PageRig.GetAsync(await rig.HandOutAsync())).Status).IsEqualTo(200);
+
+        using var stream = await rig.StreamAsync(rig.Gate.Root, 1);
+
+        await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
+        await Assert.That(logs.Records.Any(record => record.EventId.Id == 7020)).IsFalse();
+
+        rig.Clock.Advance(PageService.UsageInterval);
+
+        await Assert.That(logs.Records.Any(record => record.EventId.Id == 7020)).IsTrue();
+    }
+
     /// <summary>Two conversations, one of them working, each with a hidden browser.</summary>
     private static SessionsSnapshot Hidden() =>
         CensusPageSessions.Compose(
