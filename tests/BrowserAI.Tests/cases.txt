@@ -158,7 +158,7 @@ ScreenshotLimitTests 7
 ScriptShellTests 3
 SdkErrorShapeTests 1
 SdkStdioClientTransportTests 1
-ServerRegistryResidueTests 4
+ServerRegistryResidueTests 5
 SessionCloseTests 17
 SessionDestroyTests 8
 SessionHostTests 13

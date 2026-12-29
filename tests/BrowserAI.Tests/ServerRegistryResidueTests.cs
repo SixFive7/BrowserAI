@@ -115,8 +115,37 @@ internal sealed class ServerRegistryResidueTests
     }
 
     /// <summary>
-    /// A descriptor in which a member is missing or of another kind is not BrowserAI's to remove, and of a name twice the
-    /// last one counts.
+    /// Another program's descriptor can hold half a character, which .NET parses and cannot hand over. It stays, and
+    /// what BrowserAI left beside it still goes.
+    /// </summary>
+    [Test]
+    public async Task ADescriptorWithHalfACharacterInItStaysAndTheOthersStillGo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("registry-residue-half");
+        using var records = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => _ = builder.AddProvider(records));
+
+        var registry = Path.Combine(scratch.Path, "b");
+        _ = Directory.CreateDirectory(registry);
+
+        var library = PayloadLibrary(scratch.Path);
+        var half = Path.Combine(registry, "browser@0");
+
+        await File.WriteAllTextAsync(half, Descriptor("cut", library, PipeNobodyServes()).Replace("\"cut\"", "\"cut \\ud83d\"", StringComparison.Ordinal));
+
+        var gone = await PlantAsync(registry, ServerRegistryResidue.ClientName, library, PipeNobodyServes());
+
+        var result = await new ServerRegistryResidue(registry, factory.CreateLogger<ServerRegistryResidueTests>()).RemoveAsync();
+
+        await Assert.That(await File.ReadAllTextAsync(half)).Contains("\\ud83d");
+        await Assert.That(File.Exists(gone)).IsFalse();
+        await Assert.That(result).IsEqualTo(new ServerRegistryResidueResult(Listed: 2, Removed: 1, Failed: 0));
+        await Assert.That(records.Records.Any(record => record.Level >= LogLevel.Warning)).IsFalse();
+    }
+
+    /// <summary>
+    /// A descriptor in which a member is missing, of another kind or no text is not BrowserAI's to remove, and of a name
+    /// twice the last one counts.
     /// </summary>
     [Test]
     public async Task ADescriptorWithAnOddMemberNamesNoPipe()
@@ -134,12 +163,13 @@ internal sealed class ServerRegistryResidueTests
             ($"{{\"title\":7,{Library},{Endpoint}}}", "(none)"),
             ($"{{\"title\":null,{Library},{Endpoint}}}", "(none)"),
             ($"{{{Library},{Endpoint}}}", "(none)"),
-            ($"{{\"title\":\"\\ud83d\",{Library},{Endpoint}}}", nameof(InvalidOperationException)),
+            ($"{{\"title\":\"\\ud83d\",{Library},{Endpoint}}}", "(none)"),
             ($"{{{Title},\"playwrightLib\":[1],{Endpoint}}}", "(none)"),
             ($"{{{Title},{Library},\"endpoint\":7}}", "(none)"),
             ($"{{{Title},{Library},\"endpoint\":null}}", "(none)"),
             ($"{{{Title},{Library}}}", "(none)"),
-            ($"{{{Title},{Library},\"endpoint\":\"\\ud83d\"}}", nameof(InvalidOperationException)),
+            ($"{{{Title},\"playwrightLib\":\"\\ud83d\",{Endpoint}}}", "(none)"),
+            ($"{{{Title},{Library},\"endpoint\":\"\\ud83d\"}}", "(none)"),
             ($"[{Endpoint.Split(':')[0]}]", "(none)"),
         ];
 

@@ -151,8 +151,8 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
     }
 
     /// <summary>
-    /// The pipe a descriptor's text names, or <c>null</c> when it is not BrowserAI's or its
-    /// endpoint is no named pipe.
+    /// The pipe a descriptor's text names, or <c>null</c> when it is not BrowserAI's, its endpoint is
+    /// no named pipe, or .NET cannot hand over one of its texts.
     /// </summary>
     internal static string? PipeOf(string text)
     {
@@ -170,7 +170,7 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
                 ? endpoint
                 : null;
         }
-        catch (JsonException)
+        catch (Exception failure) when (WireJson.IsUnreadable(failure))
         {
             return null;
         }
