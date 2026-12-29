@@ -596,8 +596,8 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// Two presses can be answered the wrong way round, because Windows takes its own time over each folder. The page
-    /// keeps what it says about the later one, and what it says last of all.
+    /// Two presses can be answered the wrong way round, because Windows takes its own time over each folder, and one can
+    /// get no answer at all. The page keeps what it says about the later one, and what it says last of all.
     /// </summary>
     [Test]
     [Property("Ring", "Browser")]
@@ -613,10 +613,11 @@ internal sealed class PageBrowserTests
 
         await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
         {
+            var lost = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var data = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var logs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var again = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var answers = new Queue<TaskCompletionSource<bool>>([data, logs, again]);
+            var answers = new Queue<TaskCompletionSource<bool>>([lost, data, logs, again]);
 
             rig.Host.Answers = () => answers.Dequeue().Task;
 
@@ -632,10 +633,14 @@ internal sealed class PageBrowserTests
             // The states a tab gets as it connects come before the presses.
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-            _ = await evaluateAsync(press("data"));
+            // The first press can be cut off here while BrowserAI still has it.
+            _ = await evaluateAsync("() => { const real = fetch; window.fetch = (...request) => { window.fetch = real; return Promise.race([real(...request), new Promise((_, lose) => { window.lose = lose; })]); }; return 'wrapped'; }");
+            _ = await evaluateAsync(press("install"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 1)).IsTrue();
-            _ = await evaluateAsync(press("logs"));
+            _ = await evaluateAsync(press("data"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
+            _ = await evaluateAsync(press("logs"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 3)).IsTrue();
 
             logs.SetResult(false);
             await isAnsweredAsync("logs");
@@ -648,9 +653,14 @@ internal sealed class PageBrowserTests
             await isAnsweredAsync("data");
             await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("the first press was answered after the second");
 
+            _ = await evaluateAsync("() => { lose(new TypeError('the suite cut this request off')); return 'lost'; }");
+            await isAnsweredAsync("install");
+            await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("a press before that one got no answer");
+            lost.SetResult(false);
+
             // The page's last word is its last.
             _ = await evaluateAsync(press("data"));
-            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 3)).IsTrue();
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 4)).IsTrue();
             rig.Page.Tell(Goodbye);
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Goodbye, StringComparison.Ordinal))).IsTrue();
             again.SetResult(false);

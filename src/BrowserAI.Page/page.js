@@ -11,9 +11,10 @@
   // or 0.
   let told = 0;
   const say = (text, press = 0) => { banner.textContent = text; banner.hidden = false; told = press; };
-  // An answer can come late: it takes away neither that to a later press nor the page's
-  // last word.
-  const reply = (press, text) => { if (press >= told && !finished) { say(text, press); } };
+  // An answer can come late, or not at all: what is said of a press takes away neither the
+  // answer to a later one nor the page's last word. Until is the press it stays for, or 0
+  // for words that a new state takes away.
+  const reply = (press, text, until = press) => { if (press >= told && !finished) { say(text, until); } };
   const unanswered = body.dataset.unanswered;
   const subject = body.dataset.subject ? '&id=' + encodeURIComponent(body.dataset.subject) : '';
   const stream = new URL('events?tab=' + encodeURIComponent(body.dataset.tab) + '&page=' + encodeURIComponent(body.dataset.page) + subject, location.href);
@@ -434,7 +435,7 @@
       // An answer with words says what did not work. One without has nothing to say.
       if (response.status === 200) { reply(mine, await response.text()); }
     } catch {
-      if (!finished) { say(unanswered); }
+      reply(mine, unanswered, 0);
     } finally {
       button.disabled = false;
     }
