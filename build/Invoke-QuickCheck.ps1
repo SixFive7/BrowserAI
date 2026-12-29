@@ -220,8 +220,15 @@ function Test-Publish {
 # changed: after a build here, the next ordinary one would pass without the three.
 $configuration = 'Quick'
 $buildLog = Join-Path $logs 'quick-build.log'
+
+# One version for all commits since the last tag. The version is compiled into every
+# program and has the number of commits in it, so each commit would compile all of them
+# again.
+$version = @()
+$tag = Invoke-Git @('describe', '--tags', '--abbrev=0', '--match', 'v*')
+if ($tag) { $version = @("-p:MinVerVersionOverride=$($tag[0].Substring(1))-alpha.0") }
 Write-Host 'Compiling the tests ...'
-$code = Invoke-Logged 'dotnet' @('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403') $buildLog
+$code = Invoke-Logged 'dotnet' (@('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403') + $version) $buildLog
 if ($code -ne 0) {
     Select-String -LiteralPath $buildLog -Pattern ': error ' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 40 | Write-Host
     Write-Host "NOT COMPILED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $buildLog"
