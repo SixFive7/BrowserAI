@@ -60,7 +60,8 @@ internal static partial class ProxyLog
     {
         if (logger.IsEnabled(LogLevel.Information))
         {
-            WriteUnknownSession(logger, tool, Short(session));
+            var named = Short(session);
+            WriteUnknownSession(logger, tool, named);
         }
     }
 
@@ -140,7 +141,8 @@ internal static partial class ProxyLog
     {
         if (logger.IsEnabled(LogLevel.Information))
         {
-            WriteToolDoesNotExist(logger, Short(tool));
+            var named = Short(tool);
+            WriteToolDoesNotExist(logger, named);
         }
     }
 
@@ -154,7 +156,8 @@ internal static partial class ProxyLog
     {
         if (logger.IsEnabled(LogLevel.Warning))
         {
-            WriteUnrecognisedArguments(logger, tool, Short(arguments));
+            var named = Short(arguments);
+            WriteUnrecognisedArguments(logger, tool, named);
         }
     }
 
@@ -168,7 +171,8 @@ internal static partial class ProxyLog
     {
         if (logger.IsEnabled(LogLevel.Warning))
         {
-            WriteCallCannotBeRead(logger, Short(tool));
+            var named = Short(tool);
+            WriteCallCannotBeRead(logger, named);
         }
     }
 
@@ -183,7 +187,9 @@ internal static partial class ProxyLog
     {
         if (logger.IsEnabled(LogLevel.Information))
         {
-            WriteCallRefused(logger, Short(tool), Short(reason));
+            var named = Short(tool);
+            var why = Short(reason);
+            WriteCallRefused(logger, named, why);
         }
     }
 

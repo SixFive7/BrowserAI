@@ -467,8 +467,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         if (verdict?.Switch is { } behind && await behind.RefusalAsync(tool, _host.OwnCode).ConfigureAwait(false) is { } off)
         {
             ProxyLog.ToolSwitchedOff(live.Logger, tool, live.Location.FullPath);
-            await RefusedAsync(live, tool, why, off).ConfigureAwait(false);
-            await RefuseAsync(live, call, off).ConfigureAwait(false);
+            await RecordAndRefuseAsync(live, call, tool, why, off).ConfigureAwait(false);
             return;
         }
 
