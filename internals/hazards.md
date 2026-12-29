@@ -388,4 +388,5 @@ The five that can cost a user the most:
 | The command line of the MCP Inspector cannot start `npx` or another `.cmd` file on Windows | Give it `node` and the full path of the `cli.js` you want to start. |
 | Firefox's crash reporter and background tasks log "access denied" | They ask to leave BrowserAI's job and may not. That is meant: whatever may leave the job outlives BrowserAI. Do not allow it. |
 | The first start of Firefox, and one each month, takes a third of a second longer | Playwright checks the files of Firefox then, and remembers it for 30 days. |
+| A BrowserAI process that is suspended while it writes the last log file for ordinary lines keeps those lines of every other process out of the log for the rest of that day | It holds the file's lock. Trying again would cost every line two seconds. Warnings and errors still go into the files behind it. End or resume the process. |
 | Every version of Firefox leaves five values under `HKCU\Software\Mozilla\Firefox\Launcher` | Firefox writes them, for each folder it was started from. They are small, and the key is not BrowserAI's to clean. |
