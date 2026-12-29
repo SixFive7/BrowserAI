@@ -105,23 +105,65 @@ internal sealed class ProgramInTheWayTests
         await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
     }
 
-    /// <summary>A look that fails stops no update, and one that never answers stops it for thirty seconds and is told to end.</summary>
+    /// <summary>
+    /// A look that did not get to its end is no clear folder: nothing is closed for it, and it is made again
+    /// after ten minutes. The third in a row lets the update go on, and it starts to count again after one
+    /// that did get there.
+    /// </summary>
     [Test]
-    public async Task ALookThatFailsOrNeverAnswersStopsNoUpdate()
+    public async Task ALookThatDoesNotFinishKeepsTheUpdateWaitingAndTheThirdLetsItGoOn()
     {
-        using var failing = Staged();
+        using var rig = Staged();
+        var began = rig.Clock.GetUtcNow();
 
-        failing.Folder.Failure = new UnauthorizedAccessException("not yours");
+        rig.Folder.Failure = new UnauthorizedAccessException("not yours");
 
-        _ = await failing.StartAsync();
+        var updates = await rig.StartAsync();
 
-        await Assert.That(failing.EventsStartingWith("apply").Count).IsEqualTo(1);
+        await Assert.That(rig.Folder.Looks).IsEqualTo(1);
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+        await Assert.That(rig.Logged(80)).IsTrue().Because("event 80 says that the look did not get to its end");
+        await Assert.That(updates.ReadCountdown().InTheWay).IsEqualTo(new UpdateObstacle(null, began + TimeSpan.FromMinutes(10)));
 
+        // Install now waits for it too, and says so.
+        await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None)).StartsWith("BrowserAI could not find out whether another program is in the way");
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+
+        // One that finished in between starts the count again.
+        rig.Folder.Failure = null;
+        rig.Folder.InTheWay = Program;
+        rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.That(rig.Folder.Looks).IsEqualTo(3);
+
+        rig.Folder.InTheWay = null;
+        rig.Folder.Finishes = false;
+
+        for (var look = 4; look < 6; look++)
+        {
+            rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+            await Assert.That(rig.Folder.Looks).IsEqualTo(look);
+            await Assert.That(OtherThanChecks(rig)).IsEmpty();
+            await Assert.That(rig.Logged(81)).IsFalse();
+        }
+
+        rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.That(rig.Folder.Looks).IsEqualTo(6);
+        await Assert.That(rig.Logged(81)).IsTrue().Because("event 81 says that the update goes on without the answer");
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
+    /// <summary>A look that never answers is given up after thirty seconds, is told to end, and counts as one that did not finish.</summary>
+    [Test]
+    public async Task ALookThatNeverAnswersIsGivenUpAfterThirtySeconds()
+    {
         using var hanging = Staged();
 
-        hanging.Folder.Waits = new TaskCompletionSource<ProgramInTheWay?>();
+        hanging.Folder.Waits = new TaskCompletionSource<InstallFolderReading>();
 
-        _ = await hanging.StartAsync();
+        var updates = await hanging.StartAsync();
 
         await Assert.That(hanging.Folder.Looks).IsEqualTo(1);
 
@@ -132,18 +174,72 @@ internal sealed class ProgramInTheWayTests
 
         hanging.Clock.Advance(OneTick);
 
-        // The bound ends the wait on a thread of the pool, and what follows is due on the clock.
-        await BackgroundServerRig.WaitUntilAsync(
-            () =>
-            {
-                hanging.Settle();
-                return hanging.EventsStartingWith("apply").Count is 1;
-            },
-            "a look that never answered kept the update away");
+        // The bound ends the wait on a thread of the pool.
+        await BackgroundServerRig.WaitUntilAsync(() => hanging.Logged(80), "a look that never answered was not given up");
 
         await Assert.That(hanging.Logged(79)).IsTrue().Because("event 79 says the look took too long");
         await Assert.That(hanging.Folder.Token.IsCancellationRequested).IsTrue();
-        await Assert.That(hanging.Folder.Looks).IsEqualTo(1);
+        await Assert.That(updates.ReadCountdown().InTheWay?.By).IsNull();
+        await Assert.That(updates.ReadCountdown().InTheWay).IsNotNull();
+        await Assert.That(OtherThanChecks(hanging)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A session inside the program folder keeps the update waiting, by itself and through "Install now", and
+    /// both name its folder.
+    /// </summary>
+    [Test]
+    public async Task ASessionInTheProgramFolderKeepsTheUpdateWaiting()
+    {
+        using var rig = Staged();
+
+        rig.Folder.Session = @"C:\app\current\work";
+
+        var updates = await rig.StartAsync();
+
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+        await Assert.That(rig.Logged(82)).IsTrue().Because("event 82 names the session's folder");
+        await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(@"C:\app\current\work");
+        await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None))
+            .StartsWith(@"The session in C:\app\current\work is inside BrowserAI's own program folder, and installing BrowserAI 1.2.0 would delete it.");
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+
+        // However often it looks, the session stays.
+        rig.Clock.Advance(TimeSpan.FromHours(1));
+
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+
+        rig.Folder.Session = null;
+        rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A program that "Install now" finds in the way while the apps are being asked calls that question off:
+    /// no app loses BrowserAI, and the yes that comes afterwards starts nothing.
+    /// </summary>
+    [Test]
+    public async Task AProgramFoundWhileTheAppsAreAskedCallsTheQuestionOff()
+    {
+        using var rig = Staged();
+        var began = rig.Clock.GetUtcNow();
+
+        rig.Relays.Connect(Relay(rig, "a", began - TimeSpan.FromMinutes(1)));
+
+        var updates = await rig.StartAsync();
+
+        await Assert.That(string.Join('|', OtherThanChecks(rig))).IsEqualTo("ask a 1.2.0");
+
+        rig.Folder.InTheWay = Program;
+
+        await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None)).StartsWith("cmd.exe has ");
+
+        _ = rig.Relays.AnswerLater("a", new RelayReadiness(true, began, CallInFlight: false));
+        rig.Settle();
+
+        await Assert.That(string.Join('|', OtherThanChecks(rig))).IsEqualTo("ask a 1.2.0|call off 1.2.0");
+        await Assert.That(updates.ReadCountdown().State).IsEqualTo(UpdateHoldState.Held);
     }
 
     /// <summary>

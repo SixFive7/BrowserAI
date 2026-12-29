@@ -167,6 +167,77 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
+    /// A ready notification whose reading of the conversations' names took longer than the update itself is not shown
+    /// over the failed one.
+    /// </summary>
+    [Test]
+    public async Task AReadyToastThatComesTooLateDoesNotTakeThePlaceOfTheFailedOne()
+    {
+        using var rig = new Rig();
+        var names = new TaskCompletionSource();
+
+        rig.Holds.NamedReadWaitsFor = names.Task;
+
+        var held = rig.Toasts.HeldAsync("1.2.0");
+
+        await rig.Toasts.InstallingAsync("1.2.0");
+        await rig.Toasts.FailedAsync("1.2.0");
+        names.SetResult();
+        await held;
+
+        await Assert.That(rig.Surface.Lines().Split('\n')[^1]).IsEqualTo("show failed seq=0 banner=yes reboot=no");
+        await Assert.That(rig.Toasts.Counting).IsFalse();
+
+        // Nor for a version that is no longer waiting when it was read.
+        using var gone = new Rig();
+
+        gone.Holds.Snapshot = UpdateHoldSnapshot.Nothing(gone.Clock.GetUtcNow());
+        await gone.Toasts.HeldAsync("1.2.0");
+
+        await Assert.That(gone.Surface.Lines()).IsEmpty();
+    }
+
+    /// <summary>
+    /// While Windows does not answer a second of the countdown, the seconds after it are left out and do not wait
+    /// behind it. The countdown goes on once it has answered.
+    /// </summary>
+    [Test]
+    public async Task SecondsOfTheCountdownDoNotPileUpWhileWindowsDoesNotAnswer()
+    {
+        using var rig = new Rig();
+
+        await rig.Toasts.HeldAsync("1.2.0");
+        rig.Surface.Clear();
+
+        var answers = new TaskCompletionSource<ToastUpdateResult>();
+        rig.Surface.SlowAnswer = answers.Task;
+
+        for (var second = 0; second < 5; second++)
+        {
+            rig.Clock.Advance(UpdateToasts.Tick);
+        }
+
+        await Assert.That(rig.Surface.Lines().Split('\n').Length).IsEqualTo(1);
+
+        rig.Surface.SlowAnswer = null;
+        answers.SetResult(ToastUpdateResult.Succeeded);
+
+        // None of the four seconds that were left out is written after the answer, and the next one is.
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        await Assert.That(rig.Surface.Lines().Split('\n').Length).IsEqualTo(1);
+
+        await BackgroundServerRig.WaitUntilAsync(
+            () =>
+            {
+                rig.Clock.Advance(UpdateToasts.Tick);
+                return rig.Surface.Lines().Split('\n').Length > 1;
+            },
+            "the countdown did not go on once Windows answered");
+
+        await Assert.That(rig.Surface.Lines().Split('\n')[1]).StartsWith("update ready seq=3 ");
+    }
+
+    /// <summary>
     /// An update that installs at once shows nothing before the installed notification. One that has to wait shows the
     /// ready one, and then the installing one in its place without a banner.
     /// </summary>
@@ -516,6 +587,9 @@ internal sealed class UpdateToastsTests
 
         public bool UpdateThrows { get; set; }
 
+        /// <summary>An answer to an update that comes only when the test gives it.</summary>
+        public Task<ToastUpdateResult>? SlowAnswer { get; set; }
+
         public string Lines() => string.Join('\n', _lines);
 
         public void Clear() => _lines.Clear();
@@ -538,6 +612,12 @@ internal sealed class UpdateToastsTests
             if (UpdateThrows)
             {
                 throw new InvalidOperationException("Windows said no.");
+            }
+
+            if (SlowAnswer is { } slow)
+            {
+                _lines.Add($"update {tag} seq={sequence} unanswered");
+                return slow;
             }
 
             LastWritten = values;
@@ -566,10 +646,17 @@ internal sealed class UpdateToastsTests
         /// <summary>How many reads were for a second of the countdown.</summary>
         public int CountdownReads => Volatile.Read(ref _countdown);
 
-        public Task<UpdateHoldSnapshot> ReadAsync()
+        /// <summary>What a read of the names waits for. It answers what held the update when it began.</summary>
+        public Task NamedReadWaitsFor { get; set; } = Task.CompletedTask;
+
+        public async Task<UpdateHoldSnapshot> ReadAsync()
         {
             _ = Interlocked.Increment(ref _named);
-            return Task.FromResult(Snapshot);
+
+            var began = Snapshot;
+
+            await NamedReadWaitsFor;
+            return began;
         }
 
         public UpdateHoldSnapshot ReadCountdown()

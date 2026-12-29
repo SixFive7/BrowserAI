@@ -66,7 +66,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
     public UpdateInstall Install { get; set; } = new(true, PackId, "1.1.0");
 
     /// <summary>The source a core is built with: a folder, unless a test says otherwise.</summary>
-    public UpdateSourceReading Source { get; set; } = UpdateSource.Read([UpdateSource.Argument, @"C:\BrowserAI-feed"]);
+    public UpdateSourceReading Source { get; set; } = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, @"C:\BrowserAI-feed"]);
 
     /// <summary>The record of the last check: in memory, unless a test hands a file.</summary>
     public IUpdateCheckStamp Stamp { get; set; } = new MemoryCheckStamp();
@@ -222,10 +222,14 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
     public void FinishDownload() =>
         _ = (_download ?? throw new InvalidOperationException("No download is waiting.")).TrySetResult();
 
+    /// <summary>What happens while a check is made, if anything.</summary>
+    public Action? DuringACheck { get; set; }
+
     /// <inheritdoc />
     public Task<UpdateCandidate?> CheckAsync(CancellationToken cancellationToken)
     {
         events.Enqueue("check");
+        DuringACheck?.Invoke();
 
         if (CheckFailure is { } failure)
         {
@@ -324,6 +328,12 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
     /// </summary>
     public Func<string, RelayReadiness?> Answer { get; set; } = _ => null;
 
+    /// <summary>Whether an app is connecting: its greeting is being answered and nobody can ask it anything yet.</summary>
+    public bool Connecting { get; set; }
+
+    /// <summary>Whether a new relay is refused, because an update installs.</summary>
+    public bool ClosedToNewcomers { get; private set; }
+
     /// <summary>Lists a relay as connected, in place of one with the same id.</summary>
     public void Connect(RelayState relay)
     {
@@ -416,6 +426,23 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
     }
 
     /// <inheritdoc />
+    public bool TryCloseToNewcomers(IReadOnlyCollection<string>? agreed)
+    {
+        lock (_gate)
+        {
+            if (agreed is not null && (Connecting || _listed.Any(relay => !agreed.Contains(relay.Id))))
+            {
+                return false;
+            }
+
+            return ClosedToNewcomers = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void OpenToNewcomers() => ClosedToNewcomers = false;
+
+    /// <inheritdoc />
     public void CallOff(string version) => events.Enqueue($"call off {version}");
 
     /// <inheritdoc />
@@ -493,19 +520,25 @@ internal sealed class RecordedToasts(ConcurrentQueue<string> events) : IUpdateTo
 }
 
 /// <summary>
-/// A look for a program in the way that finds what the test scripts. It writes nothing into the
+/// A look over the program folder that finds what the test scripts. It writes nothing into the
 /// rig's record, because no order depends on it.
 /// </summary>
 internal sealed class ScriptedFolderLook : IInstallFolderLook
 {
     public ProgramInTheWay? InTheWay { get; set; }
 
+    /// <summary>The folder of a session it finds in the program folder, if any.</summary>
+    public string? Session { get; set; }
+
+    /// <summary>Whether it gets to its end.</summary>
+    public bool Finishes { get; set; } = true;
+
     public Exception? Failure { get; set; }
 
     /// <summary>
     /// The look's own task, for a test that ends it itself or never, or <see langword="null"/>.
     /// </summary>
-    public TaskCompletionSource<ProgramInTheWay?>? Waits { get; set; }
+    public TaskCompletionSource<InstallFolderReading>? Waits { get; set; }
 
     /// <summary>What happens while the look is made, if anything.</summary>
     public Action? During { get; set; }
@@ -515,15 +548,15 @@ internal sealed class ScriptedFolderLook : IInstallFolderLook
     public CancellationToken Token { get; private set; }
 
     /// <inheritdoc />
-    public Task<ProgramInTheWay?> LookAsync(CancellationToken cancellationToken)
+    public Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken)
     {
         Looks++;
         Token = cancellationToken;
         During?.Invoke();
 
-        return Failure is { } failure ? Task.FromException<ProgramInTheWay?>(failure)
+        return Failure is { } failure ? Task.FromException<InstallFolderReading>(failure)
             : Waits is { } waits ? waits.Task
-            : Task.FromResult(InTheWay);
+            : Task.FromResult(new InstallFolderReading(InTheWay, Session, Finishes));
     }
 }
 

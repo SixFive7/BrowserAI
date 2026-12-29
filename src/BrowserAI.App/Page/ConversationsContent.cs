@@ -279,7 +279,7 @@ internal static class ConversationsContent
                 .Append(holds.WaitAt(view.Now) switch
                 {
                     { Wait: UpdateWait.Counting, Ends: { } ends } => "installs in " + PageContent.Countdown(ends, view.Now) + " if nothing uses BrowserAI",
-                    { Wait: UpdateWait.ProgramInTheWay, Ends: { } again } => PageContent.Text(holds.InTheWay?.By.Program ?? "a program") + " is in the way; looks again in " + PageContent.Countdown(again, view.Now),
+                    { Wait: UpdateWait.ProgramInTheWay, Ends: { } again } => PageContent.Text(holds.InTheWay switch { { By: { } by } => by.Program + " is in the way", { Session: not null } => "a session is in the way", _ => "the look did not finish" }) + "; looks again in " + PageContent.Countdown(again, view.Now),
                     _ => "waits for what holds it",
                 })
                 .Append("</span>"),

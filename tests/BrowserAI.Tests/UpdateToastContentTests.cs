@@ -218,6 +218,18 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(BannerText.Width(values["progressStatus"])).IsLessThanOrEqualTo(BannerText.LinePixels);
         await Assert.That(values["progressValueString"]).IsEqualTo("at " + T0.AddMinutes(10).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         await Assert.That(track).IsEqualTo(new CountdownTrack(T0.AddMinutes(10), TimeSpan.FromMinutes(10)));
+
+        foreach (var (obstacle, said) in ((UpdateObstacle, string)[])
+            [
+                (new UpdateObstacle(null, T0.AddMinutes(10), @"C:\app\current\work"), "Looks again in 10:00: a session is in the way"),
+                (new UpdateObstacle(null, T0.AddMinutes(10)), "Looks again in 10:00: the look did not finish"),
+            ])
+        {
+            var (other, _) = UpdateToastContent.ReadyData(blocked with { InTheWay = obstacle }, T0, TimeZoneInfo.Utc, default);
+
+            await Assert.That(other["progressStatus"]).IsEqualTo(said);
+            await Assert.That(BannerText.Width(said)).IsLessThanOrEqualTo(BannerText.LinePixels);
+        }
     }
 
     /// <summary>Without a countdown the notification says what the update waits for.</summary>

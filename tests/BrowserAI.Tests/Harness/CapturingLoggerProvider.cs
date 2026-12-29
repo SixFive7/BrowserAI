@@ -23,6 +23,9 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
         }
     }
 
+    /// <summary>What happens as a record is written, on the thread that wrote it, if anything.</summary>
+    public Action<LogRecord>? Written { get; set; }
+
     /// <inheritdoc />
     public ILogger CreateLogger(string categoryName) => new CapturingLogger(this, categoryName);
 
@@ -38,6 +41,8 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
         {
             _records.Add(record);
         }
+
+        Written?.Invoke(record);
     }
 
     private sealed class CapturingLogger(CapturingLoggerProvider provider, string category) : ILogger

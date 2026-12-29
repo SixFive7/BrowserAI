@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Updates;
 
@@ -12,11 +14,24 @@ namespace BrowserAI.Updates;
 /// <param name="Held">The file or folder it has open, by full path.</param>
 internal sealed record ProgramInTheWay(string Program, string Held);
 
-/// <summary>Looks whether another program would keep an update from being installed.</summary>
+/// <summary>What one look over the program folder found.</summary>
+/// <param name="Program">The first program found in the way, or <see langword="null"/>.</param>
+/// <param name="Session">The folder of a session inside the program folder, or <see langword="null"/>.</param>
+/// <param name="Finished">Whether the whole folder was looked at. One that was not says nothing about the rest.</param>
+internal sealed record InstallFolderReading(ProgramInTheWay? Program, string? Session, bool Finished)
+{
+    /// <summary>A whole look that found nothing.</summary>
+    public static InstallFolderReading Clear { get; } = new(null, null, Finished: true);
+
+    /// <summary>A look that did not get to its end and found nothing until then.</summary>
+    public static InstallFolderReading Unfinished { get; } = new(null, null, Finished: false);
+}
+
+/// <summary>Looks whether something would keep an update from being installed, or would be lost with it.</summary>
 internal interface IInstallFolderLook
 {
-    /// <summary>Looks once. Answers with the first program found in the way, or <see langword="null"/>.</summary>
-    Task<ProgramInTheWay?> LookAsync(CancellationToken cancellationToken);
+    /// <summary>Looks once.</summary>
+    Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -26,8 +41,12 @@ internal interface IInstallFolderLook
 /// <remarks>
 /// <para>
 /// BrowserAI's own processes do not count, because an install ends them: every program under the
-/// install root, or under the data root, where its browsers are. What cannot be read does not count
-/// either.
+/// install root, or under the data root, where its browsers are.
+/// </para>
+/// <para>
+/// Windows does not let BrowserAI open a process of a service, such as a virus scanner, so where that
+/// one runs from stays unknown. It counts for what is refused as in use, and it is named by its file
+/// name. The folder of a session counts too, because an install deletes everything in <c>current\</c>.
 /// </para>
 /// <para>
 /// Asking Windows who has a path open takes about 0.25 s, so each entry is first opened with no
@@ -40,13 +59,16 @@ internal interface IInstallFolderLook
 /// <param name="dataRoot">The folder BrowserAI keeps its data and its browsers in.</param>
 internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : IInstallFolderLook
 {
+    /// <summary>The process that Windows itself runs in, which has files open for others.</summary>
+    private const int SystemProcess = 4;
+
     /// <inheritdoc />
-    public Task<ProgramInTheWay?> LookAsync(CancellationToken cancellationToken) =>
+    public Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken) =>
         installRoot is null
-            ? Task.FromResult<ProgramInTheWay?>(null)
+            ? Task.FromResult(InstallFolderReading.Clear)
             : FileSystemThread.RunAsync(() => Look(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName), [installRoot, dataRoot], cancellationToken));
 
-    private static ProgramInTheWay? Look(string top, string[] ownRoots, CancellationToken cancellationToken)
+    private static InstallFolderReading Look(string top, string[] ownRoots, CancellationToken cancellationToken)
     {
         string[] own = [.. ownRoots
             .SelectMany(static root => ImageSpellings.OfDirectory(root).Matched)
@@ -54,12 +76,13 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
 
         // The folder itself is renamed and not deleted, so whoever shares its deletion, as an Explorer
         // window does, is not in the way. Whoever has something inside it open is.
-        if (FileUsers.IsHeldInPlace(top) && OtherProgramWith(top, own) is { } atTheTop)
+        if (FileUsers.IsHeldInPlace(top) && OtherProgramWith(top, own, inUse: true) is { } atTheTop)
         {
-            return atTheTop;
+            return new InstallFolderReading(atTheTop, Session: null, Finished: false);
         }
 
         var folders = new Stack<string>([top]);
+        var finished = true;
 
         while (folders.TryPop(out var folder))
         {
@@ -69,9 +92,22 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             {
                 entries = FileSystemThread.Here.Entries(folder, int.MaxValue);
             }
+            catch (DirectoryNotFoundException)
+            {
+                // Gone since it was listed, or BrowserAI has no program folder at all.
+                continue;
+            }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
+                finished = false;
                 continue;
+            }
+
+            // Before anything in it is opened: a session has thousands of files, and its folder alone keeps the
+            // update waiting.
+            if (entries.Any(static entry => entry is FileInfo && string.Equals(entry.Name, SessionLayout.LockFileName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new InstallFolderReading(Program: null, folder, Finished: false);
             }
 
             foreach (var entry in entries)
@@ -84,10 +120,11 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
                 }
 
                 var isProgram = entry is FileInfo && string.Equals(entry.Extension, ".exe", StringComparison.OrdinalIgnoreCase);
+                var inUse = !isProgram && FileUsers.IsOpenElsewhere(entry.FullName);
 
-                if ((isProgram || FileUsers.IsOpenElsewhere(entry.FullName)) && OtherProgramWith(entry.FullName, own) is { } found)
+                if ((isProgram || inUse) && OtherProgramWith(entry.FullName, own, inUse) is { } found)
                 {
-                    return found;
+                    return new InstallFolderReading(found, Session: null, Finished: false);
                 }
 
                 if (entry is DirectoryInfo)
@@ -97,23 +134,53 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             }
         }
 
-        return null;
+        return finished ? InstallFolderReading.Clear : InstallFolderReading.Unfinished;
     }
 
-    private static ProgramInTheWay? OtherProgramWith(string path, string[] own)
+    /// <summary>
+    /// The program that has a path open and is not BrowserAI's own. One that Windows does not let this
+    /// process open counts only where <paramref name="inUse"/> says that the path was refused as in use,
+    /// and after every other one.
+    /// </summary>
+    private static ProgramInTheWay? OtherProgramWith(string path, string[] own, bool inUse)
     {
         var users = FileUsers.Of(path);
         var asked = DateTime.UtcNow.ToFileTimeUtc();
+        string? unopened = null;
 
         foreach (var user in users)
         {
-            if (BrowserProcesses.ImageOf(user, asked) is { } image
-                && !Array.Exists(own, root => image.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
+            if (BrowserProcesses.ImageOf(user, asked) is { } image)
             {
-                return new ProgramInTheWay(Path.GetFileName(image), path);
+                if (!Array.Exists(own, root => image.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return new ProgramInTheWay(Path.GetFileName(image), path);
+                }
+            }
+            else if (inUse && user is not SystemProcess)
+            {
+                unopened ??= NameOf(user);
             }
         }
 
-        return null;
+        return unopened is null ? null : new ProgramInTheWay(unopened, path);
+    }
+
+    /// <summary>
+    /// The file name of a program, which Windows also gives of a process it does not let this one open,
+    /// or <see langword="null"/> when the process has ended. For a person to read only.
+    /// </summary>
+    private static string? NameOf(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+
+            return process.ProcessName + ".exe";
+        }
+        catch (Exception ended) when (ended is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

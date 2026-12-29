@@ -174,7 +174,7 @@ Everything made in it takes them over. A copy, and a move to another drive, take
 | a program inside it running, with its current folder elsewhere | goes through |
 | an Explorer window on the folder itself | goes through |
 
-An update renames the program folder, so BrowserAI looks for such a holder before it closes any session. Opening a file with nothing shared is a quick test, which misses handles on the attributes alone. `NtQueryInformationFile` with class 47 names the processes, in about a quarter of a second for each path.
+An update renames the program folder, so BrowserAI looks for such a holder before it closes any session. Opening a file with nothing shared is a quick test, which misses handles on the attributes alone. `NtQueryInformationFile` with class 47 names the processes, in about a quarter of a second for each path. Windows does not let an ordinary user open a process of a service, such as a virus scanner, but still gives its file name.
 - **Holds for:** build 26300
 - **Relied on by:** `InstallFolderLook`, `FileUsers`
 - **Check again:** `InstallFolderLookTests`, which holds each answer beside a real rename.

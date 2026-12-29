@@ -463,6 +463,13 @@ internal sealed class UpdatePageTests
 
         await Assert.That(UpdatePageContent.Signature(blocked, Now)).IsNotEqualTo(UpdatePageContent.Signature(blocked with { InTheWay = null }, Now));
         await Assert.That(UpdatePageContent.Signature(blocked, Now)).IsNotEqualTo(UpdatePageContent.Signature(other, Now));
+
+        // A session in the program folder is named the same way, and a look that did not finish says so.
+        var session = blocked with { InTheWay = new UpdateObstacle(null, again, @"C:\app\current\R&D") };
+        var unfinished = blocked with { InTheWay = new UpdateObstacle(null, again) };
+
+        await Assert.That(Render(session)).Contains(@"The session in C:\app\current\R&amp;D is inside BrowserAI&#x27;s own program folder, and installing the update would delete it.");
+        await Assert.That(Home(unfinished)).Contains("BrowserAI could not find out whether another program is in the way");
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ using Velopack.Locators;
 namespace BrowserAI.Updates;
 
 /// <summary>
-/// The real <see cref="IUpdateClient"/>, and the only type that makes an <see cref="UpdateManager"/>.
+/// The real <see cref="IBackgroundUpdateClient"/>, and the only type that makes an <see cref="UpdateManager"/>.
 /// Making one is cheap and sends no request.
 /// </summary>
 /// <remarks>

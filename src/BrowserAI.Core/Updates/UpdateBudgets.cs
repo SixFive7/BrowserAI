@@ -69,8 +69,14 @@ internal sealed record UpdateBudgets
     /// <summary>How long after another program was found in the way of an update BrowserAI looks again.</summary>
     public static TimeSpan InstallFolderLookAgain => TimeSpan.FromMinutes(10);
 
-    /// <summary>How long one look for a program in the way may take. One that takes longer stops nothing: the update goes on as if nobody were in the way.</summary>
+    /// <summary>How long one look for a program in the way may take. One that takes longer did not get to its end.</summary>
     public static TimeSpan InstallFolderLookBound => TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// After how many looks in a row that did not get to their end the update goes on without one, so
+    /// that a folder that cannot be looked at does not keep updates away for good.
+    /// </summary>
+    public const int UnfinishedLooks = 3;
 
     /// <summary>How long the toast's activator waits for COM to hand it the click.</summary>
     public static TimeSpan ToastActivationBound => TimeSpan.FromSeconds(10);

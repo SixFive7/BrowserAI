@@ -8,7 +8,7 @@ namespace BrowserAI.Updates;
 /// installed can neither check nor apply. Everything that is not Velopack stays on this side of it,
 /// where a test can see it.
 /// </summary>
-internal interface IUpdateClient
+internal interface IBackgroundUpdateClient
 {
     /// <summary>Where this client is looking, composed exactly as Velopack will compose it.</summary>
     string ManifestUrl { get; }
@@ -22,14 +22,6 @@ internal interface IUpdateClient
     /// <param name="cancellationToken">Cancels the download.</param>
     Task DownloadAsync(UpdateCandidate candidate, Action<int> progress, CancellationToken cancellationToken);
 
-}
-
-/// <summary>
-/// What the background asks of Velopack besides: the package already staged, an apply that starts
-/// BrowserAI again, and the end of a package.
-/// </summary>
-internal interface IBackgroundUpdateClient : IUpdateClient
-{
     /// <summary>
     /// The newest package already downloaded whose version is above the installed one, or
     /// <see langword="null"/>. No request is made.

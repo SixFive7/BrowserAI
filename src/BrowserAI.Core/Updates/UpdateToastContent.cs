@@ -459,7 +459,7 @@ internal static class UpdateToastContent
                     : new CountdownTrack(ends, left);
 
                 status = reading.Wait is UpdateWait.ProgramInTheWay
-                    ? $"Looks again in {Remaining(left)}: a program is in the way"
+                    ? $"Looks again in {Remaining(left)}: {InTheWay(holds.InTheWay)}"
                     : $"Installs in {Remaining(left)} if nothing uses it";
                 when = "at " + TimeZoneInfo.ConvertTime(ends, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
                 value = 1 - (left.TotalMilliseconds / track.Length.TotalMilliseconds);
@@ -496,6 +496,14 @@ internal static class UpdateToastContent
 
         return (values, track);
     }
+
+    /// <summary>What is in the way in BrowserAI's own folder, short enough for one line.</summary>
+    private static string InTheWay(UpdateObstacle? obstacle) => obstacle switch
+    {
+        { By: not null } => "a program is in the way",
+        { Session: not null } => "a session is in the way",
+        _ => "the look did not finish",
+    };
 
     /// <summary>How long is left, in whole seconds rounded up: <c>9:30</c>, or <c>1:02:03</c> from an hour on.</summary>
     public static string Remaining(TimeSpan left)

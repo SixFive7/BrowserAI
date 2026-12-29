@@ -169,19 +169,24 @@ internal static class UpdatePageContent
     }
 
     /// <summary>
-    /// Which program keeps the update from being installed and what it has open, or <see langword="null"/>
-    /// when BrowserAI knows of none.
+    /// What keeps the update from being installed, or <see langword="null"/> when BrowserAI knows of
+    /// nothing.
     /// </summary>
     public static string? InTheWaySentence(UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holds);
 
-        return holds.InTheWay is { } obstacle && obstacle.LooksAgainAt > now
-            ? $"{obstacle.By.Program} has {obstacle.By.Held} open, so the update cannot be installed now, and nothing was closed for it. Close it there before BrowserAI looks again."
-            : null;
+        return holds.InTheWay switch
+        {
+            null => null,
+            var obstacle when obstacle.LooksAgainAt <= now => null,
+            { By: { } by } => $"{by.Program} has {by.Held} open, so the update cannot be installed now, and nothing was closed for it. Close it there before BrowserAI looks again.",
+            { Session: { } session } => $"The session in {session} is inside BrowserAI's own program folder, and installing the update would delete it. So the update was not installed, and nothing was closed for it. Move that folder to another place, or have an agent destroy the session.",
+            _ => "BrowserAI could not find out whether another program is in the way, so the update was not installed, and nothing was closed for it.",
+        };
     }
 
-    /// <summary>The program in the way, for the update page and for the home's card.</summary>
+    /// <summary>What is in the way, for the update page and for the home's card.</summary>
     internal static void AppendInTheWay(StringBuilder html, UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         if (InTheWaySentence(holds, now) is { } sentence)

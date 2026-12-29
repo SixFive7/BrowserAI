@@ -148,8 +148,8 @@ internal sealed record UpdateHoldSnapshot(
     public FailedUpdateTry? LastFailure { get; init; }
 
     /// <summary>
-    /// The program that would keep the update from installing, as the last look found it, and when
-    /// BrowserAI looks again; <see langword="null"/> when none was found, or that moment has come. The
+    /// What would keep the update from installing, as the last look found it, and when BrowserAI
+    /// looks again; <see langword="null"/> when nothing was found, or that moment has come. The
     /// person's <i>Install now</i> does not wait for it and looks again at once.
     /// </summary>
     public UpdateObstacle? InTheWay { get; init; }
@@ -225,10 +225,14 @@ internal sealed record UpdateHoldSnapshot(
 /// <param name="InstallerLog">Where the installer's own log is, as a person types it.</param>
 internal sealed record FailedUpdateTry(string Version, DateTimeOffset At, string? Why, string InstallerLog);
 
-/// <summary>A program that keeps an update from being installed, and when BrowserAI looks for it again.</summary>
-/// <param name="By">The program, and what it has open.</param>
+/// <summary>
+/// What keeps an update from being installed, and when BrowserAI looks again. With neither a program
+/// nor a session the look itself did not get to its end.
+/// </summary>
+/// <param name="By">The program in the way and what it has open, or <see langword="null"/>.</param>
 /// <param name="LooksAgainAt">When.</param>
-internal sealed record UpdateObstacle(ProgramInTheWay By, DateTimeOffset LooksAgainAt);
+/// <param name="Session">The folder of a session that an install would delete, or <see langword="null"/>.</param>
+internal sealed record UpdateObstacle(ProgramInTheWay? By, DateTimeOffset LooksAgainAt, string? Session = null);
 
 /// <summary>How the wait for a downloaded update stands at one moment.</summary>
 internal enum UpdateWait
@@ -245,7 +249,7 @@ internal enum UpdateWait
     /// <summary>A session with no browser up, which an agent set never to close, holds it, so it waits for an agent to close the session.</summary>
     SessionWithNoBrowserNeverCloses,
 
-    /// <summary>Another program has a file or a folder of BrowserAI's open, and every other countdown ends before BrowserAI looks for it again.</summary>
+    /// <summary>Something is in the way in BrowserAI's own folder (<see cref="UpdateObstacle"/>), and every other countdown ends before BrowserAI looks again.</summary>
     ProgramInTheWay,
 
     /// <summary>Every countdown has run out, and a relay is still answering a call.</summary>

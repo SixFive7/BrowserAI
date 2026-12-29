@@ -93,6 +93,24 @@ internal interface IUpdateRelays
     Task<RelayReadiness> AskReadyToEndAsync(string relay, string version, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Takes no new relay from here on, unless one is connected or connecting that did not agree to end.
+    /// </summary>
+    /// <remarks>
+    /// One step in the relays' own bookkeeping, so that no relay is let in between the answer and the
+    /// closing. A relay counts as connecting from before its greeting is answered. Its arrival, or its
+    /// going, is reported as a change.
+    /// </remarks>
+    /// <param name="agreed">
+    /// The relays that agreed to end, none for an install that asks nobody, or <see langword="null"/> when
+    /// the person chose to install now, which needs nobody's agreement.
+    /// </param>
+    /// <returns>Whether no new relay is taken now.</returns>
+    bool TryCloseToNewcomers(IReadOnlyCollection<string>? agreed);
+
+    /// <summary>Takes new relays again, because the install came to nothing.</summary>
+    void OpenToNewcomers();
+
+    /// <summary>
     /// Calls the update off for every relay: each goes back to normal and passes on whatever its client
     /// sent while it was holding, and none ends.
     /// </summary>

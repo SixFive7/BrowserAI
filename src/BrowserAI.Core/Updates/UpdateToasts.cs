@@ -224,7 +224,18 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     private readonly IDisposable? _owned;
 
     private string? _raisedFor;
+
+    /// <summary>
+    /// How often another toast than the ready one was raised, so that a ready toast whose reading took
+    /// longer does not take the place of a later one.
+    /// </summary>
+    private int _others;
+
     private ITimer? _countdown;
+
+    /// <summary>1 while a second of the countdown is being written, so that seconds do not pile up while Windows does not answer.</summary>
+    private int _writing;
+
     private CountdownTrack _track;
     private uint _sequence;
     private int _disposed;
@@ -278,6 +289,8 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             return;
         }
 
+        int others;
+
         if (!await EnterAsync().ConfigureAwait(false))
         {
             return;
@@ -289,6 +302,8 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
             {
                 return;
             }
+
+            others = _others;
         }
         finally
         {
@@ -309,7 +324,12 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
         try
         {
-            if (string.Equals(_raisedFor, version, StringComparison.Ordinal))
+            // While it was read the update may have begun to install, or have failed. The toast that says so
+            // stays.
+            if (string.Equals(_raisedFor, version, StringComparison.Ordinal)
+                || others != _others
+                || holds.State is not UpdateHoldState.Held
+                || !string.Equals(holds.Version, version, StringComparison.Ordinal))
             {
                 return;
             }
@@ -364,6 +384,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         try
         {
             StopCounting();
+            _others++;
             _ = await RaiseAsync(UpdateToastContent.InstallingTag, new ToastRequest(UpdateToastContent.Installing(version), null, SuppressPopup: true, ExpiresOnReboot: true), 0).ConfigureAwait(false);
         }
         finally
@@ -385,6 +406,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         try
         {
             StopCounting();
+            _others++;
             var ended = await EndedForAsync(version).ConfigureAwait(false);
             await ForgetAsync().ConfigureAwait(false);
             _ = await RaiseAsync(UpdateToastContent.InstalledTag, new ToastRequest(UpdateToastContent.Installed(version, ended), null, SuppressPopup: false, ExpiresOnReboot: false), 0).ConfigureAwait(false);
@@ -408,6 +430,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         try
         {
             StopCounting();
+            _others++;
             await ForgetAsync().ConfigureAwait(false);
             _ = await RaiseAsync(
                 UpdateToastContent.FailedTag,
@@ -546,6 +569,11 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
     private async Task CountAsync()
     {
+        if (Interlocked.Exchange(ref _writing, 1) is not 0)
+        {
+            return;
+        }
+
         try
         {
             await CountOnceAsync().ConfigureAwait(false);
@@ -555,6 +583,10 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 #pragma warning restore CA1031
         {
             UpdateToastsLog.UpdateThrew(_logger, failure);
+        }
+        finally
+        {
+            Volatile.Write(ref _writing, 0);
         }
     }
 

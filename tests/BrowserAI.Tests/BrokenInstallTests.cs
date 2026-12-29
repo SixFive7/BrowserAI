@@ -71,6 +71,30 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
+    /// The reminder that an earlier background left goes with the first session that finds the install whole, and is
+    /// asked away once.
+    /// </summary>
+    [Test]
+    public async Task AReminderThatAnEarlierBackgroundLeftGoesWithTheFirstHealthySession()
+    {
+        var surface = new RecordingSurface();
+        var changes = 0;
+
+        using (var earlier = new BrokenInstallNotice(surface, NullLogger.Instance))
+        {
+            await earlier.BrokenAsync(Difference);
+        }
+
+        using var notice = new BrokenInstallNotice(surface, NullLogger.Instance) { Changed = () => changes++ };
+
+        await notice.IntactAsync();
+        await notice.IntactAsync();
+
+        await Assert.That(surface.Lines()).IsEqualTo($"show {InstallToastContent.Tag} {InstallToastContent.Group}\nremove {InstallToastContent.Tag} {InstallToastContent.Group}");
+        await Assert.That(changes).IsEqualTo(0).Because("nothing on the page changed");
+    }
+
+    /// <summary>
     /// Through the product's own session host, with a child that answers the rig's list with one description
     /// changed.
     /// </summary>

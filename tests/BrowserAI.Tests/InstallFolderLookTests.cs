@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
+using System.Security.Principal;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -47,6 +50,80 @@ internal sealed class InstallFolderLookTests
         await BackgroundServerRig.WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
         await Assert.That(await install.LookAsync()).IsNull();
         await Assert.That(CanBeReplaced(install.Current)).IsTrue();
+    }
+
+    /// <summary>
+    /// A program that this user may not open, as one of a service is, is in the way with what it has open and
+    /// is named by its file name. One that only runs a program of the folder's is not.
+    /// </summary>
+    [Test]
+    public async Task AProgramThatMayNotBeOpenedIsInTheWayToo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-refused");
+        var install = await PlantAsync(scratch);
+        var file = Path.Combine(install.Current, "payload", "index.js");
+        var ready = Path.Combine(scratch.Path, "ready.json");
+
+        using var scope = new JobObjectScope();
+        var probe = await scope.LaunchAsync(ProbePath, scratch.Path, "hold-file", file, ready);
+
+        _ = await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang);
+        ProcessIdentity.DenyEveryOpen(probe.Id);
+
+        await Assert.That(BrowserProcesses.ImageOf(probe.Id, long.MaxValue)).IsNull().Because("the control: the program cannot be opened");
+        await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(Probe, file));
+        await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+    }
+
+    /// <summary>
+    /// A session inside the program folder is found, however deep it is, because an update would delete it.
+    /// One beside the program folder is no matter of an update.
+    /// </summary>
+    [Test]
+    public async Task ASessionInsideTheProgramFolderIsFound()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-session");
+        var install = await PlantAsync(scratch);
+        var beside = Path.Combine(install.Root, "work", "one");
+        var inside = Path.Combine(install.Current, "work", "two");
+
+        foreach (var session in (string[])[beside, inside])
+        {
+            _ = Directory.CreateDirectory(Path.Combine(session, SessionLayout.ProfileFolderName));
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(beside, SessionLayout.LockFileName), "{}");
+        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
+
+        await File.WriteAllTextAsync(Path.Combine(inside, SessionLayout.LockFileName), "{}");
+        await Assert.That((await install.ReadAsync()).Session).IsEqualTo(inside);
+        await Assert.That((await install.ReadAsync()).Program).IsNull();
+    }
+
+    /// <summary>A folder that Windows does not let BrowserAI list leaves the look unfinished.</summary>
+    [Test]
+    public async Task AFolderThatCannotBeListedLeavesTheLookUnfinished()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-unlisted");
+        var install = await PlantAsync(scratch);
+        var closed = new DirectoryInfo(Path.Combine(install.Current, "payload"));
+        var rights = closed.GetAccessControl();
+        var refusal = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+
+        rights.AddAccessRule(refusal);
+        closed.SetAccessControl(rights);
+
+        try
+        {
+            await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Unfinished);
+        }
+        finally
+        {
+            _ = rights.RemoveAccessRule(refusal);
+            closed.SetAccessControl(rights);
+        }
+
+        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
     }
 
     [Test]
@@ -110,7 +187,7 @@ internal sealed class InstallFolderLookTests
 
         var elsewhere = new InstallFolderLook(install.Root, Path.Combine(scratch.Path, "another-data-root"));
 
-        await Assert.That(await elsewhere.LookAsync(CancellationToken.None)).IsEqualTo(new ProgramInTheWay(Probe, payload));
+        await Assert.That((await elsewhere.LookAsync(CancellationToken.None)).Program).IsEqualTo(new ProgramInTheWay(Probe, payload));
     }
 
     /// <summary>
@@ -160,8 +237,8 @@ internal sealed class InstallFolderLookTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-none");
 
-        await Assert.That(await new InstallFolderLook(null, scratch.Path).LookAsync(CancellationToken.None)).IsNull();
-        await Assert.That(await new InstallFolderLook(Path.Combine(scratch.Path, "app"), scratch.Path).LookAsync(CancellationToken.None)).IsNull();
+        await Assert.That(await new InstallFolderLook(null, scratch.Path).LookAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
+        await Assert.That(await new InstallFolderLook(Path.Combine(scratch.Path, "app"), scratch.Path).LookAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
     }
 
     /// <summary>
@@ -200,6 +277,8 @@ internal sealed class InstallFolderLookTests
     {
         public string Current { get; } = Path.Combine(Root, RegistrationTarget.CurrentDirectoryName);
 
-        public Task<ProgramInTheWay?> LookAsync() => new InstallFolderLook(Root, Data).LookAsync(CancellationToken.None);
+        public Task<InstallFolderReading> ReadAsync() => new InstallFolderLook(Root, Data).LookAsync(CancellationToken.None);
+
+        public async Task<ProgramInTheWay?> LookAsync() => (await ReadAsync()).Program;
     }
 }

@@ -93,6 +93,13 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     /// </summary>
     public static TimeSpan FirstFrameBound { get; } = RelayConstants.HangBound;
 
+    /// <summary>
+    /// The refusal while an update installs. No model reads the sentence: a relay reads the kind and
+    /// answers its own update text. A JSON-RPC error must carry a message, and this is it.
+    /// </summary>
+    private static readonly (string Kind, string Sentence) RefusedForTheInstall =
+        (RelayProtocol.RefusedForAnUpdate, "BrowserAI is installing an update, so this background takes no new client.");
+
     private readonly SessionHost _host;
     private readonly BackgroundIdentity _identity;
     private readonly RelayRoster _roster;
@@ -148,6 +155,12 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     /// its first message is read.
     /// </summary>
     internal Func<Task>? Serving { get; init; }
+
+    /// <summary>
+    /// For tests, which hold a relay here: awaited once its greeting is answered and before it is in the
+    /// roster.
+    /// </summary>
+    internal Func<Task>? Greeted { get; init; }
 
     /// <summary>The clock <see cref="FirstFrameBound"/> runs on. A test moves one by hand.</summary>
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
@@ -487,10 +500,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
         if (Judge(build, dataRoot) is { } refused)
         {
-            var inWords = RefusalInWords(refused.Kind);
-
-            BackgroundServerLog.RelayRefused(_logger, relayPid ?? 0, inWords);
-            await WriteAsync(stream, Refusal(hello.Id, (int)McpErrorCode.InvalidRequest, refused.Sentence, refused.Kind)).ConfigureAwait(false);
+            await RefuseRelayAsync(stream, hello.Id, relayPid, refused).ConfigureAwait(false);
             return;
         }
 
@@ -508,11 +518,46 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
             Window: Text(parameters, ConversationFacts.WindowMember));
         var idleAt = Instant(parameters, "idleAt") ?? DateTimeOffset.UtcNow;
 
+        // Before the answer: from the answer on the relay passes on its client's calls, and an update that
+        // did not see it could cut one off.
+        if (!_roster.TryReserve(greeting.Id))
+        {
+            await RefuseRelayAsync(stream, hello.Id, relayPid, RefusedForTheInstall).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await ServeAdmittedRelayAsync(stream, hello.Id, greeting, connection, idleAt).ConfigureAwait(false);
+        }
+        finally
+        {
+            _roster.Release(greeting.Id);
+        }
+    }
+
+    /// <summary>Tells a relay why it is not served.</summary>
+    private async Task RefuseRelayAsync(FileStream stream, RequestId hello, int? relayPid, (string Kind, string Sentence) refused)
+    {
+        var inWords = RefusalInWords(refused.Kind);
+
+        BackgroundServerLog.RelayRefused(_logger, relayPid ?? 0, inWords);
+        await WriteAsync(stream, Refusal(hello, (int)McpErrorCode.InvalidRequest, refused.Sentence, refused.Kind)).ConfigureAwait(false);
+    }
+
+    /// <summary>Answers the greeting of a relay the roster has a place for, and serves it until its connection ends.</summary>
+    private async Task ServeAdmittedRelayAsync(FileStream stream, RequestId hello, RelayGreeting greeting, CallerConnection connection, DateTimeOffset idleAt)
+    {
         await WriteAsync(stream, new JsonRpcResponse
         {
-            Id = hello.Id,
+            Id = hello,
             Result = new JsonObject { ["build"] = _identity.Build, ["pid"] = Environment.ProcessId },
         }).ConfigureAwait(false);
+
+        if (Greeted is { } greeted)
+        {
+            await greeted().ConfigureAwait(false);
+        }
 
         BackgroundServerLog.RelayConnected(_logger, greeting.Id, greeting.ClientName ?? "unnamed client", greeting.ClientPid ?? 0);
 
@@ -530,7 +575,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
         // The relay's process is held while it is connected, for the page's CPU and memory. The pid is the
         // one Windows read off this connection, which still stands.
-        _roster.Add(greeting, link, idleAt, relayPid is { } pid ? BrowserProcesses.HoldConnected(pid) : null);
+        _roster.Add(greeting, link, idleAt, connection.ClientProcessId is { } pid ? BrowserProcesses.HoldConnected(pid) : null);
 
         var proxy = _host.Accept(connection);
 
@@ -604,11 +649,9 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
     {
         switch (_verbs.State)
         {
-            // No model reads this sentence: a relay reads the kind and answers its own update text. A JSON-RPC
-            // error must carry a message, and this is it.
             case BackgroundState.Installing:
             case BackgroundState.Updating:
-                return (RelayProtocol.RefusedForAnUpdate, "BrowserAI is installing an update, so this background takes no new client.");
+                return RefusedForTheInstall;
 
             case BackgroundState.Stopping:
                 return (RelayProtocol.RefusedWhileStopping, "BrowserAI's background is stopping, so it takes no new client.");

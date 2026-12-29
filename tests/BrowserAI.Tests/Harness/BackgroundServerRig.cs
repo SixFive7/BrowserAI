@@ -134,6 +134,10 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
     /// Makes every instance of the pipe after the first
     /// (<see cref="BackgroundServer.NextInstance"/>), so that a test can make one fail.
     /// </param>
+    /// <param name="greeted">
+    /// Awaited once a relay's greeting is answered and before the relay is in the roster
+    /// (<see cref="BackgroundServer.Greeted"/>).
+    /// </param>
     public static async Task<BackgroundServerRig> StartAsync(
         string? pipeName = null,
         string? dataRoot = null,
@@ -143,7 +147,8 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         bool boundOnTheClock = false,
         Func<Task>? serving = null,
         Action<string>? beforeItAccepts = null,
-        Func<string, SafeFileHandle>? nextInstance = null)
+        Func<string, SafeFileHandle>? nextInstance = null,
+        Func<Task>? greeted = null)
     {
         var pipe = pipeName ?? PublishedBackground.NewPipeName();
         var owns = sessions is null;
@@ -176,6 +181,7 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
             {
                 Accepted = accepted,
                 Serving = serving,
+                Greeted = greeted,
                 Clock = boundOnTheClock ? rig.Clock : TimeProvider.System,
                 NextInstance = nextInstance ?? NamedPipes.CreateStreamInstance,
             };
@@ -426,6 +432,20 @@ internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null)
     {
         Events.Enqueue($"register {name}");
         Registered[name] = definition;
+        return Task.FromResult(new TaskReport(TaskChange.Registered, $"The task '{name}' is registered."));
+    }
+
+    /// <inheritdoc />
+    public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition)
+    {
+        Events.Enqueue($"replace {name}");
+
+        if (!Registered.TryGetValue(name, out var before))
+        {
+            return Task.FromResult(new TaskReport(TaskChange.NotRegistered, $"There is no task '{name}' to replace."));
+        }
+
+        Registered[name] = ScratchLogonTasks.IsDisabled(before) ? disabledDefinition : definition;
         return Task.FromResult(new TaskReport(TaskChange.Registered, $"The task '{name}' is registered."));
     }
 

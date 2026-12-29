@@ -246,6 +246,63 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// A relay passes on its client's calls from the answer to its greeting on, so from before that answer it counts
+    /// for an update that asks nobody, and an update that has begun takes no new one.
+    /// </summary>
+    [Test]
+    public async Task ARelayWhoseGreetingIsBeingAnsweredKeepsAnUpdateFromStartingUnasked()
+    {
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await BackgroundServerRig.StartAsync(greeted: () => held.Task);
+
+        using var relay = await rig.ConnectAsync();
+        await relay.SendAsync(rig.Hello());
+
+        try
+        {
+            await Assert.That((await relay.NextAsync()).Result).IsNotNull();
+            await Assert.That(rig.Roster.Connected()).IsEmpty();
+            await Assert.That(rig.Roster.TryCloseToNewcomers([])).IsFalse();
+        }
+        finally
+        {
+            // Also when this fails: the background ends only once every greeting is answered.
+            held.SetResult();
+        }
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "the relay never came into the roster");
+
+        await Assert.That(rig.Roster.TryCloseToNewcomers([])).IsFalse().Because("the relay that connected agreed to nothing");
+        await Assert.That(rig.Roster.TryCloseToNewcomers([rig.OnlyRelay().Id])).IsTrue();
+
+        var late = await RefusedAsync(rig, rig.Hello(), others: 1);
+
+        await Assert.That(Kind(late)).IsEqualTo(RelayProtocol.RefusedForAnUpdate);
+
+        rig.Roster.OpenToNewcomers();
+
+        using var after = await rig.ConnectARelayAsync();
+
+        await Assert.That(rig.Roster.Count).IsEqualTo(2);
+    }
+
+    /// <summary>A relay that goes before its greeting is served leaves no place kept for it, and its going is told.</summary>
+    [Test]
+    public async Task ARelayThatGoesWhileItIsGreetedKeepsNoUpdateWaiting()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync(greeted: () => throw new IOException("the relay has gone"));
+
+        using var relay = await rig.ConnectAsync();
+        var before = rig.Changes;
+        await relay.SendAsync(rig.Hello());
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Changes > before, "the relay's going was never told");
+
+        await Assert.That(rig.Roster.TryCloseToNewcomers([])).IsTrue();
+    }
+
+    /// <summary>
     /// A person's start hands over <c>show</c> and opens the address it gets back, and the uninstall hook sends
     /// <c>stop</c>. Each connection is answered once and closed.
     /// </summary>
@@ -1628,7 +1685,7 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>Sends a greeting the background must refuse, and reads the refusal.</summary>
-    private static async Task<WireFrame> RefusedAsync(BackgroundServerRig rig, string hello)
+    private static async Task<WireFrame> RefusedAsync(BackgroundServerRig rig, string hello, int others = 0)
     {
         using var relay = await rig.ConnectAsync();
 
@@ -1639,7 +1696,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(answer.Error).IsNotNull().Because(answer.Text);
         await Assert.That(answer.IdText).IsEqualTo(RelayWire.IdPrefix + "hello");
         await Assert.That(await relay.ClosedAsync()).IsTrue().Because("a refused relay's connection was left open");
-        await Assert.That(rig.Roster.Count).IsEqualTo(0).Because("a refused relay was admitted to the roster");
+        await Assert.That(rig.Roster.Count).IsEqualTo(others).Because("a refused relay was admitted to the roster");
 
         return answer;
     }

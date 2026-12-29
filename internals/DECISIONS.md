@@ -200,7 +200,7 @@ These two rules are shared word for word with another program that serves the sa
 - **A relay and the background are always of the same build.** Between two versions nobody could say what a call means.
 - **One background holds every browser, so its crash ends every session.** That is the price of sessions that outlive their app, and it is accepted. What a crash can cost is the last half minute of new cookies.
 - **After a crash nothing starts the background again but the person, from the Start Menu.** Every call is answered at once with what happened. A program that restarts itself after a crash can do so all night. A crash from before the last start of Windows no longer counts.
-- **A sign-in task that a person switched off stays off, and the answer names it.** Only a task that is missing is made again.
+- **A sign-in task that a person switched off stays off, also through an update, and the answer names it.** A task that a person deleted comes back when they open BrowserAI from the Start Menu, and not by an update. One that is missing for another reason is made again.
 - **A background that hangs is reported after 150 seconds, and only a person ends it**, by starting BrowserAI once more. *Not taken:* a relay that ends it, which would take the browsers of all other conversations with it.
 - **They speak over a named pipe that only the same Windows user can open, and whoever connects first looks whose the pipe is.** Windows gives a name to the first who asks for it, so another account can take BrowserAI's. It is then told nothing, and the answer names that account. Which program of the user is at the other end is not checked, as a program of the same user can do everything BrowserAI can.
 - **A setting is an argument of the process that uses it, and never an environment variable.** The Task Scheduler starts a process that sees nothing of the installer's environment. Only the installer's own steps read `BROWSERAI_` variables, once, and write them into what they register.
@@ -248,11 +248,12 @@ These two rules are shared word for word with another program that serves the sa
 
 - **Only the background looks for an update, and at most every 10 minutes**, also over a restart. It asks the address that is built in, or the one that was given at install (`BROWSERAI_UPDATE_FEED`). A development copy looks for none.
 - **An update waits** for each session until its idle time is over, for each conversation until it has been quiet for ten minutes, and for every call that is under way. Then every relay is asked, and can say no. **Install now** on the page goes before all of that. The button with the same name in the notification only opens that page.
-- **Before anything is ended, BrowserAI looks which programs have its folder open.** One such program makes the installer fail after it has stopped BrowserAI, so the update waits and names the program. **Install now** then closes nothing and names it too: the person closes the program and presses again.
+- **Before anything is ended, BrowserAI looks which programs have its folder open.** One such program makes the installer fail after it has stopped BrowserAI, so the update waits and names the program. **Install now** then closes nothing and names it too: the person closes the program and presses again. A look that did not get to its end counts as such a program, and the third in a row lets the update go on.
+- **A session inside BrowserAI's own program folder keeps an update waiting**, because the update would delete it. The page names the folder.
 - **An update that failed is tried again later, each time later**, up to 8 hours, and counted for that version alone. A package that could not be handed over is deleted, as a damaged one would fail for ever.
 - **There are four notifications**, ready, installing, installed and failed, and each replaces the one before of its kind. Nothing else interrupts a person, except the broken install above.
 - **While an update installs, only a new relay is refused**, with the sentence that it is a matter of seconds.
-- **The first start after an update sets right what the update cannot**: a sign-in task that has gone, and the AI apps.
+- **The first start after an update sets right what the update cannot**: a sign-in task that the update could not register, and the AI apps.
 
 ### Making a release
 

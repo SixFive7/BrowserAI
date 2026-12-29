@@ -305,6 +305,30 @@ internal static partial class BackgroundUpdateLog
     [LoggerMessage(
         EventId = 79,
         Level = LogLevel.Warning,
-        Message = "Whether another program has a file of BrowserAI's open was not known within {Seconds} s, so the update goes on without that answer.")]
+        Message = "Whether another program has a file of BrowserAI's open was not known within {Seconds} s.")]
     public static partial void InstallFolderLookTooLong(ILogger logger, double seconds);
+
+    [LoggerMessage(
+        EventId = 80,
+        Level = LogLevel.Warning,
+        Message = "The look for a program in the way of update {Version} did not get to its end, so nothing was closed. BrowserAI looks again at {Again:u}.")]
+    public static partial void InstallFolderLookUnfinished(ILogger logger, string version, DateTimeOffset again);
+
+    [LoggerMessage(
+        EventId = 81,
+        Level = LogLevel.Warning,
+        Message = "{Looks} looks in a row for a program in the way of update {Version} did not get to their end, so the update goes on without that answer.")]
+    public static partial void InstallFolderLookGivenUp(ILogger logger, int looks, string version);
+
+    [LoggerMessage(
+        EventId = 82,
+        Level = LogLevel.Warning,
+        Message = "Update {Version} was not installed, because it would delete the session in {Directory}, which is inside BrowserAI's own program folder. Nothing was closed for it. Move that folder to another place, or have an agent destroy the session. BrowserAI looks again at {Again:u}.")]
+    public static partial void SessionInTheProgramFolder(ILogger logger, string version, string directory, DateTimeOffset again);
+
+    [LoggerMessage(
+        EventId = 83,
+        Level = LogLevel.Information,
+        Message = "Update {Version} was about to install without asking, and an app is connecting to BrowserAI, so it waits for that app.")]
+    public static partial void AnAppConnects(ILogger logger, string version);
 }

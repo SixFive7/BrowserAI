@@ -411,6 +411,10 @@ internal sealed class ConversationsMapTests
 
         await Assert.That(html).Contains("<b>Update 1.2.0 ready</b>cmd.exe is in the way; looks again in <span class=\"countdown\"");
         await Assert.That(html).DoesNotContain("waits for what holds it");
+
+        var unfinished = ConversationsContent.Render(new PageView(Facts(), Mixed(), null, Holds: blocked with { InTheWay = new UpdateObstacle(null, again) }) { Tab = 1, Now = Now });
+
+        await Assert.That(unfinished).Contains("the look did not finish; looks again in <span class=\"countdown\"");
     }
 
     /// <summary>

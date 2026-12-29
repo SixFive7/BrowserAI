@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using BrowserAI.Interop;
@@ -13,9 +12,7 @@ namespace BrowserAI.Updates;
 /// tests are not allowed to construct it, so none of them shows a toast.
 /// </summary>
 /// <remarks>
-/// Windows' notification calls have no asynchronous form. So each runs on a thread of its own in the
-/// multithreaded apartment, one at a time, and the caller awaits it for <see cref="CallBound"/> at
-/// the longest. A call that hangs then holds that thread and no pool worker. The apartment is kept
+/// Each call goes through <see cref="ToastCalls"/>, on a thread of its own. The apartment is kept
 /// alive between the calls, so the objects one thread made stay valid for the next.
 /// </remarks>
 internal sealed class WindowsToastSurface : IToastSurface, IDisposable
@@ -29,7 +26,7 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
     private static readonly StrategyBasedComWrappers Wrappers = new();
 
     private readonly string _appUserModelId;
-    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly ToastCalls _calls = new(CallBound);
     private readonly nint _apartment;
     private readonly bool _counted;
 
@@ -61,13 +58,17 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
     {
         ArgumentNullException.ThrowIfNull(toast);
 
-        _ = await RunAsync(() =>
-        {
-            var notification = Compose(Factory(), tag, group, toast, sequence);
+        // One that Windows shows only after the caller was told that it failed goes again: what was asked for
+        // since then may have been to remove it.
+        _ = await _calls.RunAsync(
+            () =>
+            {
+                var notification = Compose(Factory(), tag, group, toast, sequence);
 
-            Notifier().Show(notification);
-            return true;
-        }).ConfigureAwait(false);
+                Notifier().Show(notification);
+                return true;
+            },
+            undo: () => Remove(tag, group)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -75,7 +76,7 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        return RunAsync(() =>
+        return _calls.RunAsync(() =>
         {
             using var hTag = new HString(tag);
             using var hGroup = new HString(group);
@@ -86,21 +87,9 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
 
     /// <inheritdoc />
     public Task RemoveAsync(string tag, string group) =>
-        RunAsync(() =>
+        _calls.RunAsync(() =>
         {
-            using var hTag = new HString(tag);
-            using var hGroup = new HString(group);
-            using var hId = new HString(_appUserModelId);
-
-            try
-            {
-                History().RemoveGroupedTagWithId(hTag.Handle, hGroup.Handle, hId.Handle);
-            }
-            catch (COMException failure) when (failure.HResult == NotFound)
-            {
-                // Nothing under that tag: what a removal is for has already happened.
-            }
-
+            Remove(tag, group);
             return true;
         });
 
@@ -112,7 +101,7 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
             _ = ToastInterop.CoDecrementMTAUsage(_apartment);
         }
 
-        _turn.Dispose();
+        _calls.Dispose();
     }
 
     /// <summary>
@@ -227,6 +216,22 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
         return data;
     }
 
+    private void Remove(string tag, string group)
+    {
+        using var hTag = new HString(tag);
+        using var hGroup = new HString(group);
+        using var hId = new HString(_appUserModelId);
+
+        try
+        {
+            History().RemoveGroupedTagWithId(hTag.Handle, hGroup.Handle, hId.Handle);
+        }
+        catch (COMException failure) when (failure.HResult == NotFound)
+        {
+            // Nothing under that tag: what a removal is for has already happened.
+        }
+    }
+
     private IToastNotificationFactory Factory() => _factory ??= NewFactory();
 
     private IToastNotifier Notifier()
@@ -243,71 +248,4 @@ internal sealed class WindowsToastSurface : IToastSurface, IDisposable
 
     private IToastNotificationHistory History() =>
         _history ??= Statics<IToastNotificationManagerStatics2>(ToastInterop.ToastNotificationManagerClass, ToastInterop.ToastNotificationManagerStatics2Id).GetHistory();
-
-    /// <summary>Runs one call on a thread in the apartment, in its turn, and awaits it.</summary>
-    /// <exception cref="TimeoutException">Windows did not answer within <see cref="CallBound"/>.</exception>
-    private async Task<T> RunAsync<T>(Func<T> call)
-    {
-        await _turn.WaitAsync().ConfigureAwait(false);
-
-        try
-        {
-            var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            var thread = new Thread(() =>
-            {
-                var joined = TaskSchedulerInterop.CoInitializeEx(0, TaskSchedulerInterop.MultiThreaded);
-
-                try
-                {
-                    _ = answer.TrySetResult(call());
-                }
-#pragma warning disable CA1031 // Handed to the caller, who records it.
-                catch (Exception failure)
-#pragma warning restore CA1031
-                {
-                    _ = answer.TrySetException(failure);
-                }
-                finally
-                {
-                    // Only a join that took leaves; a changed-mode answer joined nothing.
-                    if (joined >= 0)
-                    {
-                        TaskSchedulerInterop.CoUninitialize();
-                    }
-                }
-            })
-            {
-                IsBackground = true,
-                Name = "BrowserAI toasts",
-            };
-
-            thread.Start();
-
-            try
-            {
-                return await answer.Task.WaitAsync(CallBound).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                throw new TimeoutException(string.Create(CultureInfo.InvariantCulture, $"Windows did not answer a toast call within {CallBound.TotalSeconds:F0} s."));
-            }
-        }
-        finally
-        {
-            Leave();
-        }
-    }
-
-    private void Leave()
-    {
-        try
-        {
-            _ = _turn.Release();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Disposed while this call was in Windows: no call is left to take a turn.
-        }
-    }
 }

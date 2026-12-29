@@ -119,11 +119,71 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
+    /// <summary>A clock that Windows sets back during a check does not put the next check off by as much.</summary>
+    [Test]
+    public async Task AClockSetBackDuringACheckDoesNotPutOffTheNextOne()
+    {
+        using var rig = new BackgroundUpdateRig();
+
+        rig.Client.DuringACheck = () =>
+        {
+            rig.Client.DuringACheck = null;
+            rig.Clock.SetTheWallClock(-TimeSpan.FromDays(365));
+        };
+
+        _ = await rig.StartAsync();
+
+        await Assert.That(rig.Client.Checks).IsEqualTo(1);
+
+        rig.Clock.Advance(BackgroundUpdates.CheckInterval);
+
+        await Assert.That(rig.Client.Checks).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// "Install now" for a version whose package the download of a newer one has just replaced installs nothing
+    /// and closes nothing.
+    /// </summary>
+    /// <remarks>
+    /// The page asks at the last moment before the core holds the newer version: when the log says that its package is
+    /// staged.
+    /// </remarks>
+    [Test]
+    public async Task InstallNowForAVersionThatANewerDownloadReplacedClosesNothing()
+    {
+        using var rig = new BackgroundUpdateRig();
+
+        rig.Client.StagedCandidate = BackgroundUpdateRig.Candidate("1.2.0");
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.3.0");
+        rig.Sessions.Open(new ListedSession(@"C:\work\one", "reads the docs", Visible: false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(7)));
+
+        var updates = rig.Build();
+        var asked = new List<Task<string?>>();
+
+        rig.Log.Written = record =>
+        {
+            if (record.EventId.Id is 47 && asked.Count is 0)
+            {
+                asked.Add(updates.InstallNowAsync("1.2.0", CancellationToken.None));
+            }
+        };
+
+        await updates.StartAsync();
+        rig.Settle();
+
+        await Assert.That(asked.Count).IsEqualTo(1).Because("event 47 says that the newer package is staged");
+        await Assert.That(await asked[0]).IsNotNull();
+        await Assert.That(rig.EventsStartingWith("close sessions")).IsEmpty();
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That(updates.ReadCountdown().Version).IsEqualTo("1.3.0");
+        await Assert.That(updates.ReadCountdown().State).IsEqualTo(UpdateHoldState.Held);
+    }
+
     [Test]
     public async Task APreReleaseBuildChecksAFolderAndNeverAUrl()
     {
         const string PreRelease = "1.2.0-alpha.0.3";
-        var url = UpdateSource.Read([UpdateSource.Argument, "https://example.invalid/browserai"]);
+        var url = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, "https://example.invalid/browserai"]);
 
         using (var rig = new BackgroundUpdateRig { Install = new UpdateInstall(true, BackgroundUpdateRig.PackId, PreRelease) })
         {
@@ -179,7 +239,7 @@ internal sealed class BackgroundUpdatesTests
             await Assert.That(updates.Watch().LastCheck).IsEqualTo(earlier + BackgroundUpdates.CheckInterval);
         }
 
-        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read([]) })
+        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read(ReleaseLayout.TestPackId, []) })
         {
             var watch = (await rig.StartAsync()).Watch();
 
@@ -188,7 +248,7 @@ internal sealed class BackgroundUpdatesTests
             await Assert.That(watch.LastCheck).IsEqualTo(rig.Clock.GetUtcNow()).Because("no record, so it checked at once");
         }
 
-        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read([UpdateSource.Argument, "https://example.invalid/browserai"]) })
+        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, "https://example.invalid/browserai"]) })
         {
             var watch = (await rig.StartAsync()).Watch();
 
@@ -201,7 +261,7 @@ internal sealed class BackgroundUpdatesTests
             await Assert.That((await rig.StartAsync()).Watch().Checks).IsEqualTo(UpdateChecks.NotInstalled);
         }
 
-        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read([UpdateSource.Argument, "feed"]) })
+        using (var rig = new BackgroundUpdateRig { Source = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, "feed"]) })
         {
             var watch = (await rig.StartAsync()).Watch();
 
@@ -213,7 +273,7 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig
         {
             Install = new UpdateInstall(true, BackgroundUpdateRig.PackId, "1.2.0-alpha.0.3"),
-            Source = UpdateSource.Read([UpdateSource.Argument, "https://example.invalid/browserai"]),
+            Source = UpdateSource.Read(ReleaseLayout.TestPackId, [UpdateSource.Argument, "https://example.invalid/browserai"]),
         })
         {
             await Assert.That((await rig.StartAsync()).Watch().Checks).IsEqualTo(UpdateChecks.PreReleaseUrl);
@@ -494,6 +554,62 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+    }
+
+    /// <summary>An app whose greeting is being answered sends its first call at once, and nothing installs under that call.</summary>
+    [Test]
+    public async Task AnUpdateThatAsksNobodyWaitsForAnAppThatIsConnecting()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connecting = true;
+        rig.Relays.Answer = _ => Yes(rig);
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        await Assert.That(rig.EventsStartingWith("end relays")).IsEmpty();
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
+
+        // It has connected, and its first call runs.
+        rig.Relays.Connecting = false;
+        rig.Relays.Connect(QuietRelay(rig, "new") with { CallInFlight = true });
+        updates.Changed();
+        rig.Settle();
+
+        await Assert.That(rig.EventsStartingWith("ask")).IsEmpty();
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+
+        // The call has ended: the app is asked, and only then does the update install.
+        rig.Relays.Connect(QuietRelay(rig, "new"));
+        updates.Changed();
+        rig.Settle();
+
+        await Assert.That(rig.IndexOf("ask new 1.2.0")).IsGreaterThanOrEqualTo(0);
+        await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThan(rig.IndexOf("ask new 1.2.0"));
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsTrue();
+    }
+
+    [Test]
+    public async Task AnAppThatConnectsAsTheLastOneAgreesCallsTheUpdateOff()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(QuietRelay(rig, "a"));
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        await Assert.That(rig.IndexOf("ask a 1.2.0")).IsGreaterThanOrEqualTo(0);
+
+        rig.Relays.Connecting = true;
+        _ = rig.Relays.AnswerLater("a", Yes(rig));
+        rig.Settle();
+
+        await Assert.That(rig.IndexOf("call off 1.2.0")).IsGreaterThanOrEqualTo(0);
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
     }
 
     // The two-phase agreement.

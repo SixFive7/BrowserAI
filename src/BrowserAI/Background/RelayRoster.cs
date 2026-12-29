@@ -76,9 +76,14 @@ internal sealed class RelayRoster : IUpdateRelays
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = [with(StringComparer.Ordinal)];
+
+    /// <summary>The relays whose greeting is being answered: they count for an update, and nothing else sees them yet.</summary>
+    private readonly HashSet<string> _arriving = [with(StringComparer.Ordinal)];
+
     private readonly TimeProvider _clock;
     private readonly ConversationReader _reader;
     private readonly ILogger _logger;
+    private bool _closedToNewcomers;
     private Action _changed = static () => { };
     private Action<string> _withdrew = static _ => { };
 
@@ -117,6 +122,60 @@ internal sealed class RelayRoster : IUpdateRelays
         _withdrew = withdrew;
     }
 
+    /// <summary>
+    /// Keeps a place for a relay, before its greeting is answered. From then on an update that asks nobody
+    /// waits for it.
+    /// </summary>
+    /// <param name="id">The relay's <see cref="RelayGreeting.Id"/>.</param>
+    /// <returns>Whether it may connect: not while an update installs.</returns>
+    public bool TryReserve(string id)
+    {
+        lock (_gate)
+        {
+            return !_closedToNewcomers && _arriving.Add(id);
+        }
+    }
+
+    /// <summary>Gives up the place of a relay that never came to <see cref="Add"/>; nothing for one that did.</summary>
+    public void Release(string id)
+    {
+        bool released;
+
+        lock (_gate)
+        {
+            released = _arriving.Remove(id);
+        }
+
+        if (released)
+        {
+            _changed();
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryCloseToNewcomers(IReadOnlyCollection<string>? agreed)
+    {
+        lock (_gate)
+        {
+            if (agreed is not null && (_arriving.Count > 0 || _entries.Keys.Any(id => !agreed.Contains(id))))
+            {
+                return false;
+            }
+
+            _closedToNewcomers = true;
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void OpenToNewcomers()
+    {
+        lock (_gate)
+        {
+            _closedToNewcomers = false;
+        }
+    }
+
     /// <summary>Adds a relay whose greeting the background accepted.</summary>
     /// <param name="greeting">What the relay said about itself.</param>
     /// <param name="link">Its connection.</param>
@@ -134,6 +193,7 @@ internal sealed class RelayRoster : IUpdateRelays
 
         lock (_gate)
         {
+            _ = _arriving.Remove(greeting.Id);
             _ = _entries.TryGetValue(greeting.Id, out replaced);
             _entries[greeting.Id] = new Entry(greeting, link) { IdleAt = idleAt, Process = process };
         }

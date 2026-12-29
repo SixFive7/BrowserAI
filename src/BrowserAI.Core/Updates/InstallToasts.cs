@@ -53,7 +53,8 @@ internal static class InstallToastContent
 /// page shows for as long as the condition stands.
 /// </summary>
 /// <remarks>
-/// A later session whose browser server lists the right tools ends the condition, and the toast goes.
+/// A later session whose browser server lists the right tools ends the condition, and the toast goes,
+/// also one that an earlier run left in the Notification Centre.
 /// Nothing here throws into its caller, which is a session's open.
 /// </remarks>
 internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
@@ -65,7 +66,9 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
 
     private string? _difference;
     private bool _raised;
-    private bool _shown;
+
+    /// <summary>Whether the toast may be there: from an earlier run until this one has removed it, or from this one.</summary>
+    private bool _mayStand = true;
 
     /// <summary>The notice for one background run.</summary>
     /// <param name="surface">What shows the toast, or <see langword="null"/> in a process that runs under no application id and raises none.</param>
@@ -107,6 +110,7 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
             _difference = difference;
             raise = !_raised;
             _raised = true;
+            _mayStand |= raise;
         }
 
         if (raise && _surface is { } surface)
@@ -114,11 +118,6 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
             try
             {
                 await surface.ShowAsync(InstallToastContent.Tag, InstallToastContent.Group, new ToastRequest(InstallToastContent.Broken(), null, SuppressPopup: false, ExpiresOnReboot: false), 0).ConfigureAwait(false);
-
-                lock (_gate)
-                {
-                    _shown = true;
-                }
 
                 InstallToastsLog.Shown(_logger, difference);
             }
@@ -137,34 +136,38 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
     public async Task IntactAsync()
     {
         bool remove;
+        bool ended;
 
         lock (_gate)
         {
-            if (_difference is null)
-            {
-                return;
-            }
-
+            ended = _difference is not null;
             _difference = null;
-            remove = _shown;
-            _shown = false;
+            remove = _mayStand;
+            _mayStand = false;
         }
 
-        if (remove && _surface is { } surface)
+        var removed = remove && _surface is { } surface ? RemoveAsync(surface) : Task.CompletedTask;
+
+        // Without a condition of this run no session waits for Windows.
+        if (ended)
         {
-            try
-            {
-                await surface.RemoveAsync(InstallToastContent.Tag, InstallToastContent.Group).ConfigureAwait(false);
-            }
-#pragma warning disable CA1031 // A toast that could not be removed is a log record.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                InstallToastsLog.RemoveThrew(_logger, failure);
-            }
+            await removed.ConfigureAwait(false);
+            Tell();
         }
+    }
 
-        Tell();
+    private async Task RemoveAsync(IToastSurface surface)
+    {
+        try
+        {
+            await surface.RemoveAsync(InstallToastContent.Tag, InstallToastContent.Group).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A toast that could not be removed is a log record.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            InstallToastsLog.RemoveThrew(_logger, failure);
+        }
     }
 
     /// <summary>Lets go of the surface when this owns it.</summary>

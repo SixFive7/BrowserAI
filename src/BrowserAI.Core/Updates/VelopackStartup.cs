@@ -3,7 +3,6 @@
 
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
-using Microsoft.Extensions.Logging;
 using Velopack;
 using Velopack.Locators;
 using Velopack.Logging;
@@ -272,12 +271,12 @@ internal static class VelopackStartup
         {
             log(
                 disposal.Failures.Count is 0 ? VelopackLogLevel.Information : VelopackLogLevel.Warning,
-                $"BrowserAI {version} -- data root ({disposal.DataRoot}): {disposal.Choice}. asked={disposal.Asked} bytes={disposal.Bytes} nodesLeftBehind={disposal.Failures.Count}",
+                $"BrowserAI {version} -- data root ({disposal.DataRoot}): {disposal.Choice}. asked={disposal.Asked} bytes={disposal.Bytes} nodesLeftBehind={disposal.Failures.Count}{(disposal.LeftIn.Count is 0 ? string.Empty : $" in {string.Join(" and ", disposal.LeftIn)}")}",
                 null);
         }
     }
 
-    /// <summary>Hands Velopack's records to a delegate: no <see cref="ILogger"/> exists yet when they come.</summary>
+    /// <summary>Hands Velopack's records to a delegate: no <see cref="Microsoft.Extensions.Logging.ILogger"/> exists yet when they come.</summary>
     /// <param name="write">Where a record goes.</param>
     private sealed class DelegateVelopackLogger(Action<VelopackLogLevel, string, Exception?> write) : IVelopackLogger
     {
