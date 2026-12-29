@@ -140,10 +140,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     private PageUsage? _usage;
 
-    /// <summary>How many connected tabs show the figures. The readings run while there is one, and never otherwise.</summary>
-    private int _usageTabs;
-
-    private ITimer? _usageWatch;
+    private readonly UsageWatch _usageWatch;
 
     /// <summary>Whether a reading is running, so that a slow one is not overtaken by the next.</summary>
     private int _reading;
@@ -238,6 +235,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _clock = clock;
         _linger = linger;
         _logger = logger;
+
+        _usageWatch = new UsageWatch(clock, UsageInterval, () => _ = ReadUsageAsync());
 
         // Every pass, a start's included, is on the setup page when it ends.
         _registrar.Followed += OnFollowed;
@@ -523,7 +522,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         _ = await WithinAsync(written, ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
-        StopReadingUsage();
+        _usageWatch.Dispose();
         _starting.Dispose();
         _pushing.Dispose();
     }
@@ -895,7 +894,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         if (ShowsUsage(page))
         {
-            UsageTabArrived();
+            _usageWatch.TabArrived();
         }
 
         try
@@ -925,7 +924,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             // Before the tab is let go, so that no reading comes for a tab that counts as gone.
             if (ShowsUsage(page))
             {
-                UsageTabLeft();
+                _usageWatch.TabLeft();
             }
 
             tabs.Disconnect(stream);
@@ -1338,45 +1337,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             return _usage;
         }
-    }
-
-    /// <summary>A tab that shows the figures connected. The first one starts the readings.</summary>
-    private void UsageTabArrived()
-    {
-        lock (_gate)
-        {
-            if (_usageTabs++ is 0 && !_stopping)
-            {
-                _usageWatch = _clock.CreateTimer(static page => _ = ((PageService)page!).ReadUsageAsync(), this, UsageInterval, UsageInterval);
-            }
-        }
-    }
-
-    /// <summary>A tab that shows the figures left. The last one stops the readings.</summary>
-    private void UsageTabLeft()
-    {
-        lock (_gate)
-        {
-            if (--_usageTabs is not 0)
-            {
-                return;
-            }
-        }
-
-        StopReadingUsage();
-    }
-
-    private void StopReadingUsage()
-    {
-        ITimer? ending;
-
-        lock (_gate)
-        {
-            ending = _usageWatch;
-            _usageWatch = null;
-        }
-
-        ending?.Dispose();
     }
 
     /// <summary>

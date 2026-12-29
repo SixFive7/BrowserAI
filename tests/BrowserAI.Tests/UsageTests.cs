@@ -4,6 +4,7 @@
 using System.Text.RegularExpressions;
 using BrowserAI.App.Page;
 using BrowserAI.Relay;
+using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
@@ -120,6 +121,36 @@ internal sealed partial class UsageTests
         // 0.2 s more in two seconds on four processors.
         await Assert.That(Rounded(usage!.Cpu)).IsEqualTo(0.025);
         await Assert.That(Rounded(usage.Relays[7].Cpu)).IsEqualTo(0.025);
+    }
+
+    /// <summary>
+    /// Tabs that come and go at the same moment leave no timer behind: once the last has gone, nothing is
+    /// read any more.
+    /// </summary>
+    [Test]
+    public async Task TheReadingsStopWithTheLastTabAlsoWhenTabsComeAndGoTogether()
+    {
+        var clock = new ManualClock();
+        var reads = 0;
+        using var watch = new UsageWatch(clock, PageService.UsageInterval, () => reads++);
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            for (var time = 0; time < 5_000; time++)
+            {
+                watch.TabArrived();
+                watch.TabLeft();
+            }
+        })));
+
+        clock.Advance(PageService.UsageInterval);
+
+        await Assert.That(reads).IsEqualTo(0);
+
+        watch.TabArrived();
+        clock.Advance(PageService.UsageInterval);
+
+        await Assert.That(reads).IsEqualTo(1);
     }
 
     [Test]
