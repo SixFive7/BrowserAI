@@ -8,7 +8,8 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// What <see cref="BrowserProcesses.RunningFrom"/> says of a process that Windows does not let this one
-/// open. The callers delete a browser's folder when the answer is that nothing runs out of it.
+/// open. The callers delete a browser's folder when the answer is that nothing runs out of it. And which processes a
+/// look for one program opens.
 /// </summary>
 internal sealed class BrowserProcessesTests
 {
@@ -84,6 +85,48 @@ internal sealed class BrowserProcessesTests
 
         // Nothing runs from a folder that is not there.
         await Assert.That(BrowserProcesses.UnreadProgramIn(folder: null, program: null)).IsNull();
+    }
+
+    /// <summary>
+    /// A look for one program opens only the processes that run a file of its name, and takes only the one that runs
+    /// that very file.
+    /// </summary>
+    /// <remarks>
+    /// Windows gives the full path of a program to one caller at a time on the whole PC. A look that asks it of every
+    /// process takes seconds beside thirty others, and the hook of an uninstall can run out of time over it.
+    /// </remarks>
+    [Test]
+    public async Task ALookForOneProgramOpensOnlyTheProcessesThatRunAFileOfItsName()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("running-by-name");
+        using var scope = new JobObjectScope();
+
+        var name = $"look-{Guid.NewGuid():N}.exe";
+        var wanted = Path.Combine(scratch.Path, "wanted", name);
+        var process = await PlantedProcess.StartAtAsync(scope, wanted);
+        var namesake = await PlantedProcess.StartAtAsync(scope, Path.Combine(scratch.Path, "other", name.ToUpperInvariant()));
+        var opened = new List<int>();
+
+        var held = BrowserProcesses.HoldRunning(wanted, processId =>
+        {
+            opened.Add(processId);
+            return BrowserProcesses.HoldConnected(processId);
+        });
+
+        try
+        {
+            await Assert.That(held.Select(static run => run.ProcessId)).IsEquivalentTo([process.Id]);
+            await Assert.That(opened).Contains(process.Id);
+            await Assert.That(opened).Contains(namesake.Id);
+            await Assert.That(opened).DoesNotContain(Environment.ProcessId).Because("this process runs a file of another name");
+        }
+        finally
+        {
+            foreach (var run in held)
+            {
+                run.Dispose();
+            }
+        }
     }
 
     [Test]

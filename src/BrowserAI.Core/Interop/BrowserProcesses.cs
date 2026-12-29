@@ -125,9 +125,14 @@ internal static partial class BrowserProcesses
     /// Microsoft does not document this question. Windows 11 26300 answers it for every process, also
     /// for one that no user may open.
     /// </remarks>
-    internal static unsafe string? KernelPathOf(int processId)
+    /// <param name="processId">The pid.</param>
+    /// <param name="room">
+    /// <see cref="LongestUnicodeString"/> characters to read into, for a caller that asks about many, or
+    /// <see langword="null"/>.
+    /// </param>
+    internal static unsafe string? KernelPathOf(int processId, char[]? room = null)
     {
-        var characters = new char[LongestUnicodeString];
+        var characters = room ?? new char[LongestUnicodeString];
 
         fixed (char* text = characters)
         {
@@ -202,7 +207,7 @@ internal static partial class BrowserProcesses
         var processIds = ProcessIds();
         var opened = 0;
 
-        var candidates = HoldEach(processIds, ToEnd, process =>
+        var candidates = HoldEach(processIds, static processId => Open(processId, ToEnd), process =>
         {
             opened++;
             return wanted.Contains(process.ImagePath);
@@ -229,8 +234,8 @@ internal static partial class BrowserProcesses
     {
         var runsIt = Runs(image);
 
-        return ProcessIds()
-            .Select(processId => OpenWhere(processId, ProcessQueryLimitedInformation, runsIt))
+        return ThatMayRun(image)
+            .Select(processId => OpenWhere(processId, static id => Open(id, ProcessQueryLimitedInformation), runsIt))
             .FirstOrDefault(static process => process is not null);
     }
 
@@ -249,7 +254,10 @@ internal static partial class BrowserProcesses
     /// Every live process that runs exactly one executable, each held open to be waited on and never to
     /// be ended. The caller disposes them; one that Windows does not let this process open is left out.
     /// </summary>
-    public static IReadOnlyList<HeldProcess> HoldRunning(string image) => HoldEach(ProcessIds(), ToWaitOn, Runs(image));
+    /// <param name="image">The executable's full path.</param>
+    /// <param name="open">What opens a process, for the test that sees which ones are opened, or <see langword="null"/>.</param>
+    public static IReadOnlyList<HeldProcess> HoldRunning(string image, Func<int, HeldProcess?>? open = null) =>
+        HoldEach(ThatMayRun(image), open ?? HoldConnected, Runs(image));
 
     /// <summary>
     /// Every process a job holds at this moment, each held open to be waited on and never to be ended.
@@ -263,7 +271,7 @@ internal static partial class BrowserProcesses
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        return HoldEach(job.ProcessIds(), ToWaitOn, process => job.Holds(process.SafeWaitHandle));
+        return HoldEach(job.ProcessIds(), HoldConnected, process => job.Holds(process.SafeWaitHandle));
     }
 
     /// <summary>
@@ -322,7 +330,7 @@ internal static partial class BrowserProcesses
     /// the pid is somebody else's.
     /// </summary>
     public static HeldProcess? Hold(int processId, long createdFileTime) =>
-        OpenWhere(processId, ToWaitOn, process => process.CreatedFileTime == createdFileTime);
+        OpenWhere(processId, HoldConnected, process => process.CreatedFileTime == createdFileTime);
 
     /// <summary>Whether a process is in a job and runs exactly one program.</summary>
     /// <param name="job">The job.</param>
@@ -392,6 +400,22 @@ internal static partial class BrowserProcesses
         return null;
     }
 
+    /// <summary>The processes that run a file of the same name as <paramref name="image"/>, and those whose program is not known.</summary>
+    /// <remarks>
+    /// Windows gives the path of a program with its drive letter to one caller at a time on the whole PC, so a look
+    /// that asks it of every process gets slower with each other program that asks. The kernel's own name of the
+    /// program costs next to nothing and nobody waits for it. It only rules out the processes that run a file of
+    /// another name; what counts is the full path, as everywhere here.
+    /// </remarks>
+    private static IEnumerable<int> ThatMayRun(string image)
+    {
+        var fileName = Path.GetFileName(image);
+        var room = new char[LongestUnicodeString];
+
+        return ProcessIds().Where(processId =>
+            KernelPathOf(processId, room) is not { } program || string.Equals(Path.GetFileName(program), fileName, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Whether a process runs exactly one executable.</summary>
     private static Func<HeldProcess, bool> Runs(string image)
     {
@@ -405,13 +429,13 @@ internal static partial class BrowserProcesses
     /// Holds each of these processes that <paramref name="wanted"/> says yes to. When the question fails, all
     /// that was held is let go.
     /// </summary>
-    private static List<HeldProcess> HoldEach(IEnumerable<int> processIds, uint rights, Func<HeldProcess, bool> wanted)
+    private static List<HeldProcess> HoldEach(IEnumerable<int> processIds, Func<int, HeldProcess?> open, Func<HeldProcess, bool> wanted)
     {
         var held = new List<HeldProcess>();
 
         try
         {
-            held.AddRange(processIds.Select(processId => OpenWhere(processId, rights, wanted)).OfType<HeldProcess>());
+            held.AddRange(processIds.Select(processId => OpenWhere(processId, open, wanted)).OfType<HeldProcess>());
             return held;
         }
         catch
@@ -442,9 +466,9 @@ internal static partial class BrowserProcesses
     /// Opens a process and hands it on only when <paramref name="wanted"/> says yes. Any other is let go at
     /// once, also when the question fails.
     /// </summary>
-    private static HeldProcess? OpenWhere(int processId, uint rights, Func<HeldProcess, bool> wanted)
+    private static HeldProcess? OpenWhere(int processId, Func<int, HeldProcess?> open, Func<HeldProcess, bool> wanted)
     {
-        var process = Open(processId, rights);
+        var process = open(processId);
 
         try
         {
