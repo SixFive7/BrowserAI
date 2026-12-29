@@ -63,9 +63,6 @@ internal sealed record SessionUsage(double? Cpu, long BrowserBytes, long ServerB
     public long OwnBytes => BrowserBytes + ServerBytes;
 }
 
-/// <summary>What one relay uses, with the CPU as in <see cref="SessionUsage"/>.</summary>
-internal sealed record RelayUsage(double? Cpu, long OwnBytes);
-
 /// <summary>One reading on the charts, with the CPU as in <see cref="SessionUsage"/> and the own memory of all four parts.</summary>
 internal readonly record struct UsagePoint(DateTimeOffset At, double? Cpu, long OwnBytes);
 
@@ -97,9 +94,6 @@ internal sealed record PageUsage
     /// <summary>Each open session's figures, by its opaque name.</summary>
     public IReadOnlyDictionary<string, SessionUsage> Sessions { get; init; } = new Dictionary<string, SessionUsage>(StringComparer.Ordinal);
 
-    /// <summary>Each relay's figures, by its process id.</summary>
-    public IReadOnlyDictionary<int, RelayUsage> Relays { get; init; } = new Dictionary<int, RelayUsage>();
-
     /// <summary>The readings of the last window, oldest first, the newest among them.</summary>
     public IReadOnlyList<UsagePoint> History { get; init; } = [];
 
@@ -108,9 +102,6 @@ internal sealed record PageUsage
 
     /// <summary>Whether Windows would not report the figures (<see cref="UsageReading.Unreadable"/>).</summary>
     public bool Unreadable { get; init; }
-
-    /// <summary>One session's figures, or <see langword="null"/> where no reading has seen it.</summary>
-    public SessionUsage? SessionOf(string id) => Sessions.TryGetValue(id, out var usage) ? usage : null;
 
     /// <summary>The figures after one more reading; <paramref name="window"/> is how far back the charts reach.</summary>
     public static PageUsage Next(PageUsage? before, UsageReading reading, DateTimeOffset at, TimeSpan window)
@@ -133,16 +124,12 @@ internal sealed record PageUsage
         var sessionsBefore = previous?.Sessions.ToDictionary(static session => session.Id, static session => session.CpuTicks, StringComparer.Ordinal) ?? [];
 
         var background = Added(reading.Background.CpuTicks, previous?.Background.CpuTicks);
-        var relays = new Dictionary<int, RelayUsage>();
         var sessions = new Dictionary<string, SessionUsage>(StringComparer.Ordinal);
         var used = background;
 
         foreach (var relay in reading.Relays)
         {
-            var added = Added(relay.Counters.CpuTicks, relaysBefore.TryGetValue((relay.ProcessId, relay.CreatedFileTime), out var ticks) ? ticks : null);
-
-            used += added;
-            relays[relay.ProcessId] = new RelayUsage(shareOf(added), relay.Counters.OwnBytes);
+            used += Added(relay.Counters.CpuTicks, relaysBefore.TryGetValue((relay.ProcessId, relay.CreatedFileTime), out var ticks) ? ticks : null);
         }
 
         foreach (var session in reading.Sessions)
@@ -175,7 +162,6 @@ internal sealed record PageUsage
             Own = own,
             Shared = shared,
             Sessions = sessions,
-            Relays = relays,
             History = reading.Unreadable
                 ? []
                 : [.. (before?.History ?? []).Where(point => point.At > since && point.At < at), new UsagePoint(at, cpu, own.Total)],

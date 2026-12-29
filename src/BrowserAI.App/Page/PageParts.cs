@@ -24,14 +24,6 @@ internal static class PageParts
         _ => "closed",
     };
 
-    public static string Chip(SessionEntry session, DateTimeOffset now) => PageBoard.StateOf(session) switch
-    {
-        BrowserState.Window => "<span class=\"chip window\">" + PageIcons.Of("window") + "Window on your screen</span>",
-        BrowserState.Hidden => "<span class=\"chip hidden\">" + PageIcons.Of("hidden")
-            + (session.IdleCloseAt is { } at && at > now ? "Hidden browser, closes in " + PageContent.Countdown(at, now) : "Hidden browser") + "</span>",
-        _ => "<span class=\"chip\">" + PageIcons.Of("closed") + "No browser open</span>",
-    };
-
     /// <summary>
     /// A session's browser in a few words, for a card on the map. No countdown means one of three
     /// things: a call is running, the session is set never to close, or it is closing right now.

@@ -93,7 +93,7 @@ public static class Render
             var cpu = 0.03 + 0.018 * Math.Sin(i / 4.0) + 0.012 * Math.Sin(i / 1.7) + (i % 13 == 0 ? 0.03 : 0);
             h.Add(new UsagePoint(now.AddSeconds(-5 * i), Math.Max(0.004, cpu), (long)(own.Total * (0.97 + 0.02 * Math.Sin(i / 9.0)))));
         }
-        return new PageUsage { At = now, Cpu = 0.044, Own = own, Shared = 210 * M, Sessions = sessions, Relays = new Dictionary<int, RelayUsage> { [301] = new(0.001, 12 * M), [302] = new(0, 12 * M), [303] = new(0, 12 * M) }, History = h };
+        return new PageUsage { At = now, Cpu = 0.044, Own = own, Shared = 210 * M, Sessions = sessions, History = h };
     }
 
     public static string Go(string outDir)

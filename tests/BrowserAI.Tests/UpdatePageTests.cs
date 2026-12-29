@@ -64,11 +64,11 @@ internal sealed class UpdatePageTests
         await Assert.That(conversations).Contains(Countdown(Now.AddMinutes(8), "8:00"));
         await Assert.That(conversations).Contains(PageContent.Text("An app's automatic check of the connection does not count."));
         await Assert.That(conversations).Contains("Holds the update until its countdown runs out. A message from its app starts the countdown again.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.McpReconnect, KnownClients.ClaudeCode)));
+        await Assert.That(conversations).Contains(PageContent.Text(PageWords.Reconnect(RelayReconnect.McpReconnect, KnownClients.ClaudeCode)));
         await Assert.That(conversations).Contains("Idle: it no longer holds the update.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.NewConversation, KnownClients.Codex)));
+        await Assert.That(conversations).Contains(PageContent.Text(PageWords.Reconnect(RelayReconnect.NewConversation, KnownClients.Codex)));
         await Assert.That(conversations).Contains("A call is running now, so it holds the update.");
-        await Assert.That(conversations).Contains(PageContent.Text(UpdatePageContent.ReconnectSentence(RelayReconnect.None, KnownClients.ClaudeCode)));
+        await Assert.That(conversations).Contains(PageContent.Text(PageWords.Reconnect(RelayReconnect.None, KnownClients.ClaudeCode)));
         await Assert.That(conversations).DoesNotContain("agent");
 
         var install = Section(html, "install-now");

@@ -167,9 +167,6 @@ internal sealed record SessionsSnapshot(DateTimeOffset ReadAt, IReadOnlyList<Ser
 
     public TraceEntry? TraceById(string id) =>
         Servers.SelectMany(server => server.Sessions).SelectMany(session => session.Traces).FirstOrDefault(trace => string.Equals(trace.Id, id, StringComparison.Ordinal));
-
-    public ServerEntry? ServerById(string id) =>
-        Servers.FirstOrDefault(server => string.Equals(server.Id, id, StringComparison.Ordinal));
 }
 
 /// <summary>A sentence to show above a section, with the raw text behind it for <i>Show details</i>.</summary>

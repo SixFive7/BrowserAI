@@ -131,8 +131,6 @@ internal static class UpdatePageContent
         return text.ToString();
     }
 
-    public static string ReconnectSentence(RelayReconnect reconnect, string? clientName) => PageWords.Reconnect(reconnect, clientName);
-
     /// <summary>
     /// What is said of the last try to install an update, where it failed. BrowserAI knows why only where it
     /// could not start the installer; what the installer itself met is in its own log, which
@@ -394,7 +392,7 @@ internal static class UpdatePageContent
             .Append("<b>").Append(PageContent.Text(name)).Append("</b>")
             .Append("<p class=\"sub\">").Append(PageContent.Text(app)).Append("</p>")
             .Append("<p class=\"sub\">").Append(PageContent.Text(holding)).Append("</p>")
-            .Append("<p class=\"sub").Append(relay.Reconnect is RelayReconnect.None ? string.Empty : " warning").Append("\">").Append(PageContent.Text(ReconnectSentence(relay.Reconnect, relay.ClientName))).Append("</p>")
+            .Append("<p class=\"sub").Append(relay.Reconnect is RelayReconnect.None ? string.Empty : " warning").Append("\">").Append(PageContent.Text(PageWords.Reconnect(relay.Reconnect, relay.ClientName))).Append("</p>")
             .Append("</div>").Append(side).Append("</div>\n");
     }
 }

@@ -51,8 +51,6 @@ internal static class PageIcons
         ["x"] = "<path d=\"M7 7l10 10M17 7 7 17\"/>",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    public static IEnumerable<string> Names => Paths.Keys;
-
     /// <summary>What one icon draws inside its 24 by 24 box, for the script to draw in an SVG of its own. An unknown name draws nothing.</summary>
     public static string Inside(string name) => Paths.GetValueOrDefault(name, string.Empty);
 

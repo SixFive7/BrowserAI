@@ -141,7 +141,6 @@ internal static class UsageContent
             ["own-servers"] = measured is null ? none : Megabytes(measured.Own.BrowserServers),
             ["own-background"] = measured is null ? none : Megabytes(measured.Own.Background),
             ["own-connections"] = measured is null ? none : Megabytes(measured.Own.Connections),
-            ["shared"] = measured is null ? none : Megabytes(measured.Shared),
             ["shared-about"] = measured is null ? none : "about " + Megabytes(measured.Shared),
             ["shared-all"] = measured is null
                 ? usage is { Unreadable: true } ? NotMeasured : SharedUnmeasured
@@ -158,12 +157,6 @@ internal static class UsageContent
         {
             figures[SessionKey(id, "cpu")] = Cpu(session.Cpu);
             figures[SessionKey(id, "own")] = Megabytes(session.OwnBytes);
-        }
-
-        foreach (var (pid, relay) in measured.Relays)
-        {
-            figures[string.Create(CultureInfo.InvariantCulture, $"r:{pid}:cpu")] = Cpu(relay.Cpu);
-            figures[string.Create(CultureInfo.InvariantCulture, $"r:{pid}:own")] = Megabytes(relay.OwnBytes);
         }
 
         return figures;

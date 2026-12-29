@@ -39,8 +39,7 @@ internal sealed partial class UsageTests
 
         // A first reading has nothing to compare with.
         await Assert.That(first.Cpu).IsNull();
-        await Assert.That(first.SessionOf("a")).IsNotNull();
-        await Assert.That(first.SessionOf("a")!.Cpu).IsNull();
+        await Assert.That(first.Sessions["a"].Cpu).IsNull();
 
         // Two seconds later on four processors is 8 s of processor time. The background used 0.2 s, the relay 0.1 s,
         // session a 0.4 s, and session b, which the first reading did not have, 0.08 s since its start: 0.78 s of 8 s.
@@ -54,9 +53,8 @@ internal sealed partial class UsageTests
             Window);
 
         await Assert.That(Rounded(second.Cpu)).IsEqualTo(0.0975);
-        await Assert.That(Rounded(second.SessionOf("a")!.Cpu)).IsEqualTo(0.05);
-        await Assert.That(Rounded(second.SessionOf("b")!.Cpu)).IsEqualTo(0.01);
-        await Assert.That(Rounded(second.Relays[7].Cpu)).IsEqualTo(0.0125);
+        await Assert.That(Rounded(second.Sessions["a"].Cpu)).IsEqualTo(0.05);
+        await Assert.That(Rounded(second.Sessions["b"].Cpu)).IsEqualTo(0.01);
 
         // The same pid with another creation time is another relay, and a session whose time went down is a new job
         // under an old name. Both count from zero and are never negative.
@@ -69,8 +67,7 @@ internal sealed partial class UsageTests
             Start.AddSeconds(4),
             Window);
 
-        await Assert.That(Rounded(third.Relays[7].Cpu)).IsEqualTo(0.005);
-        await Assert.That(Rounded(third.SessionOf("a")!.Cpu)).IsEqualTo(0.015);
+        await Assert.That(Rounded(third.Sessions["a"].Cpu)).IsEqualTo(0.015);
         await Assert.That(Rounded(third.Cpu)).IsEqualTo(0.02);
 
         // A reading that comes more than the window after the last one is a first reading again.
@@ -135,9 +132,8 @@ internal sealed partial class UsageTests
         await Assert.That(usage.Own).IsEqualTo(new UsageMemory(912 * Megabyte, 118 * Megabyte, 46 * Megabyte, 25 * Megabyte));
         await Assert.That(usage.Own.Total).IsEqualTo(1101 * Megabyte);
         await Assert.That(usage.Shared).IsEqualTo(268 * Megabyte);
-        await Assert.That(usage.SessionOf("a")!.OwnBytes).IsEqualTo(460 * Megabyte);
-        await Assert.That(usage.Relays[8].OwnBytes).IsEqualTo(13 * Megabyte);
-        await Assert.That(usage.SessionOf("c")).IsNull();
+        await Assert.That(usage.Sessions["a"].OwnBytes).IsEqualTo(460 * Megabyte);
+        await Assert.That(usage.Sessions.ContainsKey("c")).IsFalse();
     }
 
     /// <summary>
@@ -160,7 +156,6 @@ internal sealed partial class UsageTests
 
         // 0.2 s more in two seconds on four processors.
         await Assert.That(Rounded(usage!.Cpu)).IsEqualTo(0.025);
-        await Assert.That(Rounded(usage.Relays[7].Cpu)).IsEqualTo(0.025);
     }
 
     /// <summary>
