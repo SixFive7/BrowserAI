@@ -12,32 +12,18 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Which conversation a relay serves and what the person sees it called, read by the
-/// background from a client's own records, every one of them written by the suite in
-/// scratch.
+/// Which conversation a relay serves and what the person sees it called, read from the AI app's own records.
+/// Every record, configuration folder and home here is written by the suite in scratch; none is the person's
+/// own.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
-/// recommendations"</i></b>: for Claude Code, its file per process when its
-/// <c>procStart</c> is the client's, then <c>CLAUDE_CODE_SESSION_ID</c>, then a session
-/// on the command line, then <i>Claude Code in &lt;folder&gt;</i>; the name by the
-/// extension's title rule, or <i>unnamed conversation in &lt;folder&gt;</i> with no record
-/// yet; for Codex, its first call's thread named from its index, else <i>Codex in
-/// &lt;folder&gt;</i>. Each file read is opened sharing read, write and delete, and a
-/// parse that fails is tried once more. <i>Added later on 2026-10-10</i>: between the
-/// index and the folder, a Codex thread's first message, from Codex's state database or
-/// else its rollout, which is 1.4 a as the maintainer approved it.
-/// </para>
-/// <para>
-/// ⚠️ <b>No arm reads the maintainer's real <c>~\.claude</c> or <c>~\.codex</c></b>: every
-/// configuration folder and home here is a scratch directory, and the files in them are
-/// written in the shapes the measurement of 2026-10-08 read.
-/// </para>
+/// For Claude Code: its file for the client's process, then <c>CLAUDE_CODE_SESSION_ID</c>, then a session on the
+/// command line, then the app and its folder. For Codex: the thread of its first call, named from Codex's index,
+/// then by its first message, then the app and its folder.
 /// </remarks>
 internal sealed class ConversationReaderTests
 {
-    /// <summary>The client every arm's Claude Code process stands for.</summary>
+    /// <summary>The pid every test's Claude Code process has.</summary>
     private const int ClientPid = 4242;
 
     /// <summary>Its creation time, as Claude Code writes <c>procStart</c>.</summary>
@@ -49,25 +35,10 @@ internal sealed class ConversationReaderTests
     private const string Thread = "dddddddd-4444-7444-8444-444444444444";
 
     /// <summary>
-    /// Claude Code's file for the client's process names the live conversation, past a
-    /// stale environment; a file for another process is passed over for the
-    /// environment, then the command line, then the client and its folder; and a session
-    /// with no record yet is a new conversation.
+    /// After <c>/clear</c> the environment variable still names the conversation before it, and the file names the
+    /// new one, so the file comes first. A file whose <c>procStart</c> is not the client's belongs to another
+    /// process with the same pid.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.1 c, in its order</b>: after <c>/clear</c> the variable still names the
-    /// previous conversation, 6 of 6 in the measurement, and the file names the new one,
-    /// which is why the file comes first. The record here is longer than two windows, its
-    /// AI title only in its last 64 KB, so the title is found the way the extension finds
-    /// it and nowhere else.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that tried the variable before the
-    /// file, and against one that took the file without its <c>procStart</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheClientsOwnFileComesFirstThenTheEnvironmentThenTheCommandLineThenTheFolder()
     {
@@ -98,7 +69,7 @@ internal sealed class ConversationReaderTests
         await Assert.That(environment.Name).IsEqualTo(new ConversationName("Before the clear", IsTitle: true));
         await Assert.That(environment.Source).IsEqualTo(ConversationSource.Environment);
 
-        // No variable: the command line; and a session with no record is new.
+        // No variable: the command line answers; and a session with no record is new.
         var commandLine = await reader.ReadAsync(KnownClaudeCode, Facts(config, commandLineSessionId: Resumed), ClientPid, threadId: null, folder, new ConversationMemo());
 
         await Assert.That(commandLine.Conversation).IsEqualTo(Resumed);
@@ -106,37 +77,22 @@ internal sealed class ConversationReaderTests
         await Assert.That(commandLine.Source).IsEqualTo(ConversationSource.CommandLine);
         await Assert.That(commandLine.NameSource).IsEqualTo(NameSource.NoRecordYet);
 
-        // Nothing names a session: the client and its folder.
+        // Nothing names a session: the app and its folder.
         var nothing = await reader.ReadAsync(KnownClaudeCode, Facts(config), ClientPid, threadId: null, folder, new ConversationMemo());
 
         await Assert.That(nothing.Conversation).IsNull();
         await Assert.That(nothing.Name).IsEqualTo(new ConversationName("Claude Code in Apples", IsTitle: false));
         await Assert.That(nothing.Source).IsEqualTo(ConversationSource.None);
 
-        // A client whose records BrowserAI does not read is named nothing at all.
+        // An app whose records BrowserAI does not read gets no name at all.
         await Assert.That(await reader.ReadAsync("some-other-client", Facts(config, sessionId: Stale), ClientPid, threadId: null, folder, new ConversationMemo()))
             .IsEqualTo(ConversationReading.Unread);
     }
 
     /// <summary>
-    /// A conversation is read again at every draw: a rename and a <c>/clear</c> are seen
-    /// at the next read, with no message from the client.
+    /// The files are read again at every draw. A rename appends a title to the record, and a <c>/clear</c> moves the
+    /// file to a session that has no record yet.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.3 c</b>: the files are read when the dashboard or a toast is drawn, so what the
-    /// person sees is current when they look. A rename appends a custom title to the
-    /// record; a <c>/clear</c> moves the file's <c>sessionId</c> to a session with no record
-    /// yet.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader whose memory handed back the record
-    /// of the session it found first, whatever session it was asked about, which named a
-    /// cleared conversation by the one before it; and against one that tried the variable
-    /// before the file.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARenameAndAClearAreSeenAtTheNextRead()
     {
@@ -163,24 +119,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// A rename shows through a long turn, whose record holds the new title at neither end:
-    /// it is read from Claude Code's own file for a rename, once more when a read meets that
-    /// file half written, and a file that holds no title leaves the record's own to answer.
+    /// Claude Code 2.1.358 writes a rename at once into <c>custom-title.json</c> beside the record, and into the
+    /// record again only at the end of each turn. During a long turn the new title is in neither end of the record.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The shape is the one measured 2026-12-25 at Claude Code 2.1.358</b>: a renamed
-    /// session leaves <c>&lt;id&gt;\custom-title.json</c> beside its record, 3 of 3, and
-    /// writes the title into the record again only at the end of each turn, up to 512,671
-    /// bytes apart. The rename here lies further than one window from both ends, and a title
-    /// the model gave stands in the last 64 KB, which is what BrowserAI showed.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-12-26</b> against the reader as it was, which read the record alone
-    /// and showed the model's title, and against one that gave up at the first torn read.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARenameShowsThroughATurnLongerThanTheRecordsEnds()
     {
@@ -195,7 +136,7 @@ internal sealed class ConversationReaderTests
         var first = await File.ReadAllTextAsync(record);
         await File.AppendAllTextAsync(record, first.Replace(Custom("Cherries, renamed") + "\n", string.Empty, StringComparison.Ordinal) + Ai("Picking cherries") + "\n");
 
-        // With no file for the rename, the title the model gave is all either end holds.
+        // Without the file, the title the model gave is all that either end holds.
         await Assert.That((await read(ClientRecordFile.Files)).NameSource).IsEqualTo(NameSource.AiTitle);
 
         var beside = Path.Combine(Path.GetDirectoryName(record)!, Live);
@@ -224,8 +165,8 @@ internal sealed class ConversationReaderTests
             await Assert.That((await read(ClientRecordFile.Files)).Name?.Text).IsEqualTo("Picking cherries").Because(nothing);
         }
 
-        // The turn ends and the title is in the record's end again, a later one than the
-        // file's: the record's stands, and the file is not opened.
+        // The turn ends and the title is in the record's end again, later than the file's: the record's stands,
+        // and the file is not opened.
         await File.WriteAllTextAsync(titleFile, """{"customTitle":"Cherries, renamed"}""");
         await File.AppendAllTextAsync(record, Custom("Cherries, renamed again") + "\n");
 
@@ -238,23 +179,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// A record whose project folder is not the one the slug names is found under
-    /// another project folder; and the slug is the folder's name with every character
-    /// that is not a letter or a digit made a hyphen, cut and hashed past 200.
+    /// The slug is Claude Code's rule for a project's folder name, as in its VS Code extension 2.1.296. When that
+    /// rule changes, the search under every project folder still finds the record.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The slug is Claude Code's rule</b>, read in the extension at 2.1.296, and the
-    /// measurement's own record sat in <c>C--Source-SixFive7-BrowserAI--work-client-tabs-proj-w2</c>
-    /// for <c>C:\Source\SixFive7\BrowserAI\.work\client-tabs\proj\w2</c>. A rule that moves
-    /// costs a look under every project folder and no name.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that looked only where the slug
-    /// pointed.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordIsFoundUnderAnotherProjectFolderWhenTheSlugNamesNone()
     {
@@ -281,22 +208,7 @@ internal sealed class ConversationReaderTests
         await Assert.That(found.Name).IsEqualTo(new ConversationName("Plum picking", IsTitle: true));
     }
 
-    /// <summary>
-    /// A per-process file met half written is read once more; met half written twice,
-    /// it is passed over for the next source.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.3 c: retry a failed parse once.</b> Claude Code rewrites the file at every
-    /// change of its status, so a read can meet it torn; none did in the 54 servers of
-    /// the measurement, which polled it once a second.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that gave up at the first torn read,
-    /// and against one that read until it parsed.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Claude Code rewrites the file at every change of its status, so a read can meet it half written.</summary>
     [Test]
     public async Task AHalfWrittenFileIsReadOnceMoreAndThenPassedOver()
     {
@@ -324,23 +236,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// A file the client holds open to write and to delete is still read, and the read
-    /// leaves nothing open behind it.
+    /// Claude Code deletes its file when it exits, so the file has to be opened sharing delete, and no handle may
+    /// stay open.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.3 c: open read-only, sharing read, write and delete, and never hold.</b> A
-    /// handle that may delete the file refuses every open that does not share delete,
-    /// and Claude Code deletes its per-process file when it exits. The client here holds
-    /// both files with write and delete access; after the read, the file is deleted by
-    /// closing that handle, which a handle the reader kept would stop.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that shared read and write and not
-    /// delete.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFileTheClientHoldsToWriteAndToDeleteIsStillReadAndLeftAlone()
     {
@@ -362,29 +260,15 @@ internal sealed class ConversationReaderTests
         await Assert.That(read.Source).IsEqualTo(ConversationSource.ProcessFile);
         await Assert.That(read.Name?.Text).IsEqualTo("Kiwi scales");
 
-        // The client's handles deleted both files as they closed, and a name is free to
-        // be written again only once every handle on it has gone: none of the reader's
-        // was left open.
+        // The client's handles deleted both files as they closed. A name is free to be written again only when
+        // every handle on it has gone, so the reader left none open.
         await File.WriteAllTextAsync(processFile, "{}");
         await File.WriteAllTextAsync(record, "{}");
     }
 
     /// <summary>
-    /// A Codex conversation is its first call's thread, named from Codex's index with the
-    /// last name it was given; a thread the index does not name, or no thread yet, is
-    /// <i>Codex in &lt;folder&gt;</i>; and an index half appended is read once more.
+    /// Codex appends a line to <c>session_index.jsonl</c> each time a thread is named, so the last one counts.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.4 a</b>: Codex appends <c>{"id":...,"thread_name":...,"updated_at":...}</c> to
-    /// <c>session_index.jsonl</c> each time a thread is named, 3 of 3 in the measurement.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that kept the first name an index
-    /// gave a thread.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACodexThreadIsNamedFromCodexsIndexByTheLastNameItWasGiven()
     {
@@ -440,30 +324,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// A Codex thread the index does not name is called by its first message: from the
-    /// <c>threads</c> table of Codex's state database, and for a thread that table does
-    /// not have, from the start of the thread's rollout; on one line and cut as a Claude
-    /// Code first prompt is; and a name the index gives still comes first.
+    /// The rollout is laid out as Codex 0.162.0 does it: the project's instructions come first in a message of the
+    /// <c>user</c> role, and the person's own message starts past the first 64 KB.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.4 a as the maintainer approved it on 2026-10-10</b>: the index's name, else the
-    /// first message, and only then <i>Codex in &lt;folder&gt;</i>. The rollout here is laid
-    /// out the way Codex 0.162.0 lays one out, measured over 18 of them: its own
-    /// instructions, a <c>user</c>-role message carrying the project's instructions, the
-    /// world state, and only then the person's message, whose <c>UserMessage</c> record
-    /// starts past the first 64 KB. The client holds the rollout open to write and to
-    /// delete while it is read, and the read leaves no handle on it.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader with no first message at all,
-    /// against one that put the first message before the index's name, against one that
-    /// read the rollout before the state database, against a head of 64 KB, against one
-    /// that took the first <c>user</c>-role message for the person's, and against a first
-    /// message kept whole and kept on several lines.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACodexThreadTheIndexDoesNotNameIsCalledByItsFirstMessageFromCodexsStateAndElseItsRollout()
     {
@@ -505,11 +368,11 @@ internal sealed class ConversationReaderTests
         await Assert.That(rolled.Name).IsEqualTo(new ConversationName("Weigh the lemons and sort them", IsTitle: true));
         await Assert.That(rolled.NameSource).IsEqualTo(NameSource.CodexRollout);
 
-        // The client's handle deleted the rollout as it closed, and the name is free only
-        // once every handle on it has gone: none of the reader's was left open.
+        // The client's handle deleted the rollout as it closed, and the name is free only when every handle on
+        // it has gone, so the reader left none open.
         await File.WriteAllTextAsync(rollout, "{}");
 
-        // Neither: the client and its folder.
+        // Neither: the app and its folder.
         var neither = await ConversationReader.Files.ReadAsync(KnownCodex, facts, null, Neither, folder, new ConversationMemo());
 
         await Assert.That(neither.Name).IsEqualTo(new ConversationName("Codex in Lemons", IsTitle: false));
@@ -525,22 +388,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// A rollout read while its first message is half written is read once more; and the
-    /// rollout is looked for once per relay, then read again at every draw.
+    /// Finding a rollout means walking every day Codex keeps, so the memo keeps where it is, and nothing of what it
+    /// says. The text ends where a write in progress can have left half a record.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.3 c, for the rollout</b>: never held, and a parse that fails is tried once
-    /// more. The last record of the text read is the one a write in progress can leave
-    /// half there. Finding the rollout means walking every day Codex keeps, so the memo
-    /// keeps where it is, and nothing of what it says.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that did not read again, and against
-    /// one that walked the days at every draw.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARolloutHalfWrittenAtItsFirstMessageIsReadOnceMoreAndIsLookedForOnce()
     {
@@ -579,20 +429,7 @@ internal sealed class ConversationReaderTests
         await Assert.That(walks).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// A title is shown on one line: a prompt's line breaks and tabs become single spaces,
-    /// and a title of nothing but white space names nothing.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The last prompt can be a title</b>, by the extension's rule, and a prompt can hold
-    /// line breaks that a toast's line would break on.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a name that kept the title as it came.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The last prompt can be a title, and a prompt can hold line breaks that would break a toast's line.</summary>
     [Test]
     public async Task ATitleIsShownOnOneLine()
     {
@@ -617,12 +454,6 @@ internal sealed class ConversationReaderTests
         await Assert.That(blank.Name).IsEqualTo(new ConversationName("unnamed conversation in Limes", IsTitle: false));
     }
 
-    /// <summary>A value that is not a session id is never taken for one, so it never becomes part of a path.</summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a reader that took the environment's value as
-    /// it came, which looked for <c>..\..\</c> under the projects folder.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AValueThatIsNotASessionIdIsNeverTakenForOne()
     {
@@ -630,7 +461,7 @@ internal sealed class ConversationReaderTests
         var config = Path.Combine(scratch.Path, "config");
         var folder = Path.Combine(scratch.Path, "projects", "Dates");
 
-        // A record where a path climbing out of the projects folder would land.
+        // A record at the place a path climbing out of the projects folder would reach.
         await File.WriteAllTextAsync(Path.Combine(scratch.Path, "outside.jsonl"), Lines(Ai("Read from outside the projects folder")));
 
         var read = await ConversationReader.Files.ReadAsync(
@@ -656,7 +487,7 @@ internal sealed class ConversationReaderTests
     private static ConversationFacts Facts(string config, string? sessionId = null, string? commandLineSessionId = null) =>
         new(config, ClientStarted, sessionId, commandLineSessionId, null);
 
-    /// <summary>Writes Claude Code's file for one process, in the shape 2.1.296 writes it.</summary>
+    /// <summary>Writes Claude Code's file for one process, in the shape of 2.1.296.</summary>
     private static async Task<string> WriteProcessFileAsync(string config, int pid, long procStart, string sessionId, string folder)
     {
         var sessions = Path.Combine(config, "sessions");
@@ -705,7 +536,7 @@ internal sealed class ConversationReaderTests
         return path;
     }
 
-    /// <summary>A handle on a file the way Claude Code holds one: writing, and deleting it when it closes.</summary>
+    /// <summary>A handle on a file as Claude Code holds one: writing, and deleting it when it closes.</summary>
     private static FileStream HeldLikeTheClient(string path) =>
         new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.DeleteOnClose);
 
@@ -723,7 +554,7 @@ internal sealed class ConversationReaderTests
     private static string Indexed(string id, string name) =>
         Line(new JsonObject { ["id"] = id, ["thread_name"] = name, ["updated_at"] = "2026-10-08T22:49:45.7084484Z" });
 
-    /// <summary>Writes Codex's state database with a <c>threads</c> table, in the columns this reads of 0.162.0's.</summary>
+    /// <summary>Writes Codex's state database, with the columns of 0.162.0 that BrowserAI reads.</summary>
     private static void WriteState(string home, params (string Id, string Title)[] threads)
     {
         using var database = BrowserAI.Storage.SqliteDatabase.OpenForWriting(Path.Combine(home, CodexState.FileName));
@@ -739,10 +570,9 @@ internal sealed class ConversationReaderTests
     }
 
     /// <summary>
-    /// Writes a thread's rollout laid out as Codex 0.162.0 lays one out: its session record
-    /// with Codex's own instructions, a <c>user</c>-role message Codex writes with the
-    /// project's instructions, the world state, the person's message, its
-    /// <c>UserMessage</c> record, and a later turn's.
+    /// Writes a thread's rollout as Codex 0.162.0 lays one out: its session record with Codex's own instructions, a
+    /// message of the <c>user</c> role with the project's instructions, the world state, the person's message, its
+    /// <c>UserMessage</c> record, and those of a later turn.
     /// </summary>
     private static async Task<string> WriteRolloutAsync(string home, string thread, string firstMessage)
     {
@@ -790,9 +620,9 @@ internal sealed class ConversationReaderTests
         });
     }
 
-    /// <summary>The product's reads, except that one file reads half written a given number of times.</summary>
+    /// <summary>The product's reads, except that one file comes back half written a given number of times.</summary>
     /// <param name="tears">How many reads of that file come back torn.</param>
-    /// <param name="file">The file's name; the per-process file's unless an arm is about another.</param>
+    /// <param name="file">The file's name, or the per-process file's when null.</param>
     private sealed class TornReads(int tears, string? file = null)
     {
         private readonly string _file = file ?? (ClientPid.ToString(CultureInfo.InvariantCulture) + ".json");

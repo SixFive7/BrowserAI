@@ -7,20 +7,14 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>An arm that closes a job and goes on is told when everything in it is gone, and what is not.</summary>
+/// <summary>A test that closes a job and goes on is told when everything in it is gone, and what is not.</summary>
 internal sealed class EndedTreeTests
 {
     /// <summary>
-    /// The close of a job is over once its last process is gone, and not when the process the arm
-    /// started itself has gone.
+    /// A debugger holds one process at its end (<see cref="HeldAtItsEnd"/>), so nothing here depends on how long an end
+    /// takes. It is let go when every other process of the job is gone, because Windows can have given the probe a
+    /// console host, and the last to go is the one named.
     /// </summary>
-    /// <remarks>
-    /// A debugger holds one process at its end (<see cref="HeldAtItsEnd"/>), so nothing here depends
-    /// on how long an end takes. Red against the wait for the started process alone, which is what
-    /// the arm of the low priority had. It is let go once every other process of the job is gone,
-    /// because Windows can have given the probe a console host, and the last to go is the one named.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClosedJobIsOverOnceItsLastProcessIsGone()
     {
@@ -40,7 +34,7 @@ internal sealed class EndedTreeTests
             }
         }
 
-        // The wait under test is waiting on it by the time it is let go or has returned already.
+        // By the time it is let go, the wait under test is waiting on it or has returned already.
         var letGo = held.LetGoInAMomentAsync();
         var ended = await closing;
         var gone = await held.IsGoneAsync();
@@ -55,8 +49,7 @@ internal sealed class EndedTreeTests
         async Task<EndedTree> closeAsync() => await EndedTree.CloseAsync(job, counted: false);
     }
 
-    /// <summary>A process that does not go is named once the bound is over, and a job that is closed already has nothing left.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A process that does not go is named when the bound is over, and a job that is closed already has nothing left.</summary>
     [Test]
     public async Task AProcessThatDoesNotGoIsNamed()
     {
@@ -68,8 +61,8 @@ internal sealed class EndedTreeTests
 
         var ended = await EndedTree.CloseAsync(job, TimeSpan.FromMilliseconds(500), counted: false);
 
-        // Windows can have given a probe a console host, which the job holds as well and which a
-        // busy machine can still be ending when the bound is over.
+        // Windows can have given a probe a console host, which the job holds as well and which can still be
+        // ending when the bound is over.
         await Assert.That(ended.StillThere).Contains(Named(held.ProcessId));
         await Assert.That(ended.StillThere).Contains(Named(second.ProcessId));
         await Assert.That(ended.ToString()).StartsWith($"of {ended.Held.Count} processes {ended.StillThere.Count} still there ").And.EndsWith($": {string.Join(", ", ended.StillThere)}");

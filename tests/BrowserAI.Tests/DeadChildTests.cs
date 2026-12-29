@@ -8,61 +8,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What BrowserAI does once a session's browser server has died underneath it.
+/// What BrowserAI does when a session's browser server has died: a call to it is refused where it would
+/// otherwise wait forever, and a resume starts a new one. The child here is a double over a pipe;
+/// <see cref="DirectStdioClientTransportTests"/> holds the same against a real process.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The failure these arms exist for is a hang, not an error.</b> Measured
-/// 2026-09-17 against the published slice
-/// (<see href="../../internals/evidence/2026-09-17-resume-wedge/README.md">evidence</see>):
-/// with a session's <c>node</c> child killed under a live BrowserAI, the next
-/// <c>browser_navigate</c> had not returned after 900,000 ms and
-/// <c>browserai_resume</c> answered <i>"already open in this BrowserAI; nothing
-/// was changed"</i> in 7.68 ms. Nothing in the product bounded either.
-/// </para>
-/// <para>
-/// <b>Two halves, and they are separate behaviours.</b> A forward that can never
-/// be answered is failed and not left outstanding, and a resume that meets a
-/// dead child relaunches it. Each is asserted on its own, because either alone
-/// is an improvement and the second is what makes the first's advice work.
-/// </para>
-/// <para>
-/// ⚠️ <b>The layer is the in-process rig, and what it is not evidence about is
-/// stated and not implied.</b> A session child here is a
-/// <c>FakePlaywrightChild</c> over a pipe, so nothing below says anything about
-/// <c>ChildProcessSession</c> -- its launcher, its job object or its process
-/// handle. <see cref="DirectStdioClientTransportTests"/> carries the real-process
-/// half against a child this suite really starts and really kills.
-/// </para>
-/// </remarks>
 internal sealed class DeadChildTests
 {
-    /// <summary>What the double answers a navigation with, so a relaunched child can be seen to work.</summary>
+    /// <summary>What the double answers a navigation with, so that a new child can be seen to work.</summary>
     private const string NavigateResult =
         """{"content":[{"type":"text","text":"Page URL: data:text/html,<h1>ok</h1>"}]}""";
 
     /// <summary>
-    /// A resume that meets a session whose child has died relaunches the child
-    /// and says so, instead of answering that nothing was changed.
+    /// That this BrowserAI holds the session says nothing about whether the child behind it is alive, so the
+    /// resume has to ask that too.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The 7.68 ms no-op is the measured behaviour this replaces.</b>
-    /// <c>browserai_resume</c>'s question was <i>do I already own this
-    /// directory</i>, and the answer is still yes when the child behind it has
-    /// gone: the session is in this process's own index and the live marker is
-    /// this process's. Whether the child is alive is a different question and
-    /// nothing asked it.
-    /// </para>
-    /// <para>
-    /// <b>The wait before the resume is not a sleep and not a timeout.</b> A
-    /// child mid-exit counts as dead only once the transport says so, which is
-    /// the product's own rule -- so the arm waits for the transport to report
-    /// end-of-stream before asking, and a resume issued earlier is entitled to
-    /// answer that nothing changed.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeRelaunchesAChildThatHasDiedAndSaysSo()
     {
@@ -84,8 +43,8 @@ internal sealed class DeadChildTests
             ["idleMinutes"] = 10,
         });
 
-        // The child dies the way a killed node child dies: its end of the pipe
-        // closes with no answer and no farewell.
+        // The child dies as a killed node process does: its end of the pipe closes with no answer. It counts as
+        // dead only when the transport says so, so a resume before that may answer that nothing changed.
         await sessions.SessionChildren[0].DisposeAsync();
         await WaitUntilTheTransportNoticedAsync(rig);
 
@@ -102,9 +61,7 @@ internal sealed class DeadChildTests
         await Assert.That(resumed).Contains(SessionManager.ChildWasRelaunched);
         await Assert.That(resumed).DoesNotContain("nothing was changed");
 
-        // A second child, started by the resume, and it is the one the next call
-        // reaches: the relaunch is what makes the advice in the fail-fast
-        // refusal below true.
+        // The next call reaches the second child, which is what makes the advice in the refusal true.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
 
         var after = await CallAsync(rig, "browser_navigate", new JsonObject
@@ -119,30 +76,9 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// A resume against a session whose child is <b>healthy</b>, asking for what
-    /// the session already has, starts nothing.
+    /// The control for the test above: a check that called a working child dead would throw away the browser, the
+    /// page and the tab the caller was about to pick up.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The control for the arm above, and it is not decoration.</b> A
-    /// liveness check that answered <i>dead</i> too readily would relaunch a
-    /// working child on every resume -- throwing away the browser, the page and
-    /// the tab the caller was about to pick up, while reporting a repair.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-10-03 (previously "is still the no-op it always
-    /// was", asserting <i>nothing was changed</i>).</b> A resume can apply
-    /// per-run settings now (Q324 c), so the no-op is the case where there is
-    /// nothing to apply, and it says that in words of its own; see
-    /// <c>SessionCloseTests</c> for a resume that does apply something.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>And the words are the maintainer's since 2026-10-04</b> (previously
-    /// <c>SessionManager.NothingNeededApplying</c>): <i>"the session is already
-    /// live"</i>, from his rule of 2026-10-03 for a resume on an active session.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeOfALiveSessionStillChangesNothing()
     {
@@ -177,34 +113,10 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// A call forwarded to a session whose child has gone comes back as a
-    /// refusal, instead of never coming back at all.
+    /// The MCP SDK fails the requests in flight once, when the transport closes. A request sent after that is never
+    /// failed and waits for its caller alone, so BrowserAI has to refuse it. A call that was in flight when the child
+    /// died is <c>LosslessPassthroughTests.AChildThatDiesMidCallProducesANamedErrorRatherThanASuccess</c>.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The thing this replaces is silence.</b> A request handed to the SDK
-    /// after its transport's channel has completed is registered in a
-    /// pending-request table that nothing will ever walk again -- the walk that
-    /// faults it runs once, as the channel completes
-    /// (<see href="../../internals/kb/mcp/sdk.md">kb</see>) -- so it waits on the caller's
-    /// token and on nothing else. Measured 2026-09-17 against the published
-    /// slice at 900,000 ms.
-    /// </para>
-    /// <para>
-    /// <b>The bound here is a hang detector and not a promptness claim.</b>
-    /// Nothing asserts how long the refusal takes; what the arm asserts is that
-    /// one arrives at all, and <see cref="TestDefaults.InProcessHang"/> inside
-    /// <c>RawPipeClient</c> is what turns *never* into a failure instead of a
-    /// suite that stops.
-    /// </para>
-    /// <para>
-    /// <b>A call ALREADY IN FLIGHT when the child dies is a different path and
-    /// is not this arm.</b> The SDK faults those itself, which
-    /// <c>LosslessPassthroughTests.AChildThatDiesMidCallProducesANamedErrorRatherThanASuccess</c>
-    /// asserts.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallForwardedAfterTheChildDiedComesBackRatherThanWaitingForever()
     {
@@ -243,18 +155,8 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// A slow call on a <b>healthy</b> session is not cut short by the check
-    /// that refuses a dead one.
+    /// The control: a check that asked a busy child, or a clock, would turn every long page action into a refusal.
     /// </summary>
-    /// <remarks>
-    /// <b>The control, and the failure it guards against is the obvious way to
-    /// get this wrong.</b> A liveness question answered with a clock, or asked
-    /// of a child that is merely busy, would turn every long page action into a
-    /// refusal -- and a refusal is what a model would act on. The call below is
-    /// held open while the child goes on listening, exactly as a navigation that
-    /// takes a while does, and it has to come back with the child's own result.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASlowCallOnAHealthySessionStillGetsTheChildsOwnAnswer()
     {
@@ -265,9 +167,8 @@ internal sealed class DeadChildTests
             {
                 RawResult = NavigateResult,
 
-                // Holds the call open WITHOUT blocking the child's read loop, so
-                // the child is demonstrably alive and listening for the whole
-                // time the call is outstanding.
+                // Holds the call open without blocking the child's read loop, so the child is alive and listening all
+                // that time.
                 HoldUntil = holding.Task,
             },
             opensDefaultSession: false);
@@ -293,8 +194,7 @@ internal sealed class DeadChildTests
             ["url"] = "data:text/html,<h1>ok</h1>",
         });
 
-        // Released only once the call is demonstrably outstanding: the child has
-        // the request and has not answered it.
+        // Let go only when the child has the request and has not answered it.
         await WaitUntilTheChildIsHoldingAsync(sessions);
         holding.SetResult();
 
@@ -305,16 +205,9 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// Waits until the session's child has actually received the held call.
+    /// Waits until the session's child has the held call. Let go any earlier, the test would be two round trips and
+    /// not one outstanding call.
     /// </summary>
-    /// <remarks>
-    /// The double's own record of what arrived, and not a duration:
-    /// releasing the hold before the call reached the child would make the arm
-    /// a test of two round trips instead of one outstanding call.
-    /// <see cref="TestDefaults.InProcessHang"/> bounds it as a hang detector.
-    /// </remarks>
-    /// <param name="sessions">The rig whose session child is holding a call.</param>
-    /// <returns>A task that completes once the child has the call.</returns>
     private static async Task WaitUntilTheChildIsHoldingAsync(RigSessionEnvironment sessions)
     {
         using var patience = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -326,17 +219,9 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// Waits until the child's transport has reported end-of-stream, which is
-    /// what makes the child dead as far as this process is concerned.
+    /// Waits until the child's transport has logged the end of its stream, which is what makes the child dead for
+    /// BrowserAI.
     /// </summary>
-    /// <remarks>
-    /// The session's own transport logs into <see cref="McpTestHarness.Logs"/>,
-    /// so this reads the product's own record of the close instead of guessing
-    /// at a duration. <see cref="TestDefaults.InProcessHang"/> bounds it as a
-    /// hang detector: both ends are in this process.
-    /// </remarks>
-    /// <param name="rig">The rig whose session child died.</param>
-    /// <returns>A task that completes once the transport has noticed.</returns>
     private static async Task WaitUntilTheTransportNoticedAsync(McpTestHarness rig)
     {
         using var patience = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -348,65 +233,26 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// The relaunch note distinguishes <b>the profile is on disk</b> from
-    /// <b>your writes are in it</b>, because measurement says those are not the
-    /// same sentence.
+    /// A child that did not shut down cleanly, killed or ended by itself, can lose the cookies and the
+    /// <c>localStorage</c> of its last seconds, in Chromium and in Firefox. The note has to say so and must not blame
+    /// a kill. This reads the words themselves, because every other test compares with the constant and stays green
+    /// through any rewrite of it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is a wording guard and it is deliberate.</b> Every other arm in
-    /// this file asserts against <c>SessionManager.ChildWasRelaunched</c> the
-    /// constant, so all of them stay green through any rewrite of the text the
-    /// constant holds -- which is exactly how the sentence below shipped for five
-    /// days saying something measurement contradicts.
-    /// </para>
-    /// <para>
-    /// <b>What it is guarding, measured.</b> 2026-09-22 at chromium 1246 and
-    /// firefox 1549, eight runs over two sittings: a relaunch after the child
-    /// was <i>killed</i> lost at least one persistent store beyond
-    /// <c>sessionStorage</c> every time -- the cookie on both Chromium runs,
-    /// <c>localStorage</c> on one Chromium and both Firefox runs -- while the
-    /// clean handover through the identical probe lost <c>sessionStorage</c> and
-    /// nothing else on 4 of 4. The string nevertheless read <i>"so cookies and
-    /// stored state are still there"</i>.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>And it does NOT say "killed", which is the half Q223 c settled.</b>
-    /// The obvious narrowing -- blame the <c>kill</c> -- was measured and refused:
-    /// a child that ends ITSELF with <c>process.exit(0)</c>, a death nobody
-    /// caused, loses the same stores as one that is terminated
-    /// (<see href="../../internals/probes/2026-09-16-resume/README.md">the rig</see>).
-    /// So the note is true of any death that was not a clean shutdown, and a
-    /// wording that named the kill would be false on the case a caller is most
-    /// likely to meet.
-    /// </para>
-    /// </remarks>
     [Test]
     public async Task TheRelaunchNoteDoesNotPromiseThatStoredStateSurvived()
     {
         var note = SessionManager.ChildWasRelaunched;
 
-        // The claim the measurement contradicts. Quoted here in the shape it
-        // shipped in, so that re-introducing it is red and not reviewed.
         await Assert.That(note)
             .DoesNotContain("stored state are still there")
             .Because("a relaunch follows a browser that did not shut down cleanly, and measurement says the cookie"
                 + " and localStorage writes are exactly what it may not have flushed");
 
-        // The true half has to survive the correction: the DIRECTORY really is
-        // intact, and a caller that concluded otherwise would destroy a session
-        // it could still use.
+        // The folder itself is intact. A caller that concluded otherwise would destroy a session it can still use.
         await Assert.That(note).Contains("profile");
 
-        // And the caller has to be told to go and look, not to assume,
-        // because which store is lost varies by family and nothing predicts it.
-        //
-        // The predicate is the instruction's SHAPE and not one spelling of
-        // it -- read-it-back, or verify, or check -- because a guard that
-        // demanded an exact phrase would be a guard on the phrase. It was
-        // written as `Contains("read them back")` first and went red against a
-        // note that said "Read any stored value back", which is the same
-        // instruction and a different sentence.
+        // The caller has to be told to look, because which store is lost differs per browser. Any wording of
+        // that instruction will do.
         var tellsTheCallerToLook =
             (note.Contains("read", StringComparison.OrdinalIgnoreCase)
                 && note.Contains("back", StringComparison.OrdinalIgnoreCase))
@@ -417,8 +263,7 @@ internal sealed class DeadChildTests
             .IsTrue()
             .Because("the note names a risk; without an instruction the model has no action to take from it");
 
-        // ⚠️ NOT "killed". The self-death arm of the probe lost the same stores,
-        // so a note scoped to termination would be false on a crash.
+        // Not "killed": a child that ends by itself loses the same stores.
         await Assert.That(note)
             .DoesNotContain("was killed")
             .Because("Q223 c measured a child that ended itself and it lost the same stores; scoping the warning to a kill would understate it");

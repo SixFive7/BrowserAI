@@ -13,29 +13,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A session that acts as a phone or a tablet: the one setting that names it, what a page reads
-/// of it, and the session's tabs, which come back at a resume.
+/// A session that acts as a phone or a tablet: the one setting that names the device, what a page reads of it,
+/// and the tabs, which come back at a resume. Only sessions without a window run here, because a window would open
+/// on the screen of whoever runs the suite.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The maintainer's 241 a, 2026-12-28, in his words verbatim:</b> <i>"241 *"</i>, for the
-/// choice that read: <i>"Sessions that act as a phone or tablet: screen size, touch, sharpness.
-/// One setting with the device's name. Playwright drops the first tab when a session is resumed,
-/// which has to be worked around. An iPhone is still not Safari."</i>
-/// </para>
-/// <para>
-/// <b>A session with a window is measured and not run here</b>, because it would put a page on
-/// the person's screen
-/// ([kb](../../internals/kb/playwright/provisioning-and-timings.md#a-chromium-session-that-acts-as-a-phone-loses-a-tab-at-every-restart-and-how-it-keeps-them----measured-2026-12-28)).
-/// </para>
-/// </remarks>
 internal sealed partial class DeviceTests
 {
     private const string Phone = "Pixel 7";
 
     /// <summary>
-    /// What a tab says to the site when it opens: its own name, what it reads of the device, how
-    /// long its history is and whether what it kept for itself is still there.
+    /// A page that tells the site its own name, what it reads of the device, how long its history is and whether what
+    /// it kept in <c>sessionStorage</c> is still there.
     /// </summary>
     private const string Tab =
         """
@@ -55,10 +43,9 @@ internal sealed partial class DeviceTests
         """;
 
     /// <summary>
-    /// The binary knows exactly the devices the snapshot carries, and the names the parameter
-    /// gives as examples are among them, upright and on their side.
+    /// The devices compiled into the binary are those of the payload's snapshot, and the names a tool gives as examples
+    /// are among them, upright and on their side.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBinaryKnowsTheDevicesOfThePayloadsPlaywright()
     {
@@ -86,13 +73,6 @@ internal sealed partial class DeviceTests
         }
     }
 
-    /// <summary>
-    /// The names near one that is none are the ones a person meant: spelled together, in small
-    /// letters, or half remembered.
-    /// </summary>
-    /// <param name="asked">The name asked for.</param>
-    /// <param name="first">The nearest one.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("pixel7", "Pixel 7")]
     [Arguments("PIXEL 7", "Pixel 7")]
@@ -111,15 +91,10 @@ internal sealed partial class DeviceTests
     }
 
     /// <summary>
-    /// What a browser is started with for a device: its name on the browser server's command line
-    /// and no size in the file, the device's own user agent from Chromium's first request on, and
-    /// a first page that is no tab where Playwright closes the first page.
+    /// A device goes to the browser server by name, so the file says no size, and Chromium gets the device's user agent
+    /// as a switch, which its first request already carries. The first page is an app window's where Playwright closes
+    /// the first page, so that no tab is lost.
     /// </summary>
-    /// <param name="browser">The family.</param>
-    /// <param name="device">The device, or nothing for none.</param>
-    /// <param name="headed">Whether the launch has a window.</param>
-    /// <param name="startsOnAnAppPage">Whether the first page is an app window's.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium, null, false, false)]
     [Arguments(ProvisionedBrowsers.Chromium, Phone, false, true)]
@@ -164,11 +139,7 @@ internal sealed partial class DeviceTests
             : "a hidden Chromium's own");
     }
 
-    /// <summary>
-    /// A name the browser server does not have, and a device beside a viewport, are refused with
-    /// what to do instead, by both tools, and nothing is made.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Both tools refuse with what to do instead, and nothing is made.</summary>
     [Test]
     public async Task AWrongNameAndADeviceBesideAViewportAreRefused()
     {
@@ -203,10 +174,9 @@ internal sealed partial class DeviceTests
     }
 
     /// <summary>
-    /// The device a run acted as is in the record, a resume that leaves it out or names another
-    /// says so once, and its size is no second difference.
+    /// The device of a run is in the record. A resume that leaves it out or names another says so once, and the size
+    /// that comes with a device is not told as a second difference.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheDeviceIsRecordedAndComparedLikeEverySetting()
     {
@@ -217,7 +187,7 @@ internal sealed partial class DeviceTests
         await Assert.That(SessionRunSettings.Read(phone.Write())).IsEqualTo(phone);
         await Assert.That(SessionRunSettings.Read(desktop.Write())).IsEqualTo(desktop);
 
-        // A run that acted as none says nothing of it, as every record of before the setting does.
+        // A run that acted as no device says nothing of it, like a record written before the setting existed.
         await Assert.That(desktop.Write()).DoesNotContain(RunSettingNames.Device);
 
         var unreadable = JsonNode.Parse(phone.Write())!.AsObject();
@@ -239,17 +209,10 @@ internal sealed partial class DeviceTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> browser without a window, through the published server: a session
-    /// made as an ordinary one and resumed as a phone comes back with every tab, its history and
-    /// what the page kept for itself, and so it does at the resume after that, with every page
-    /// reading the phone, and at the one that makes it an ordinary session again.
+    /// Against a real browser: an ordinary session is resumed as a phone, twice, and then as an ordinary one again. Each
+    /// time every tab is back, with its history and what its page kept. There are three tabs because Playwright closes
+    /// the first page it meets, which <see cref="DeviceTabs"/> has to make up for, and it need not be the first tab.
     /// </summary>
-    /// <remarks>
-    /// <b>Three tabs, because Playwright closes the first page it meets</b>, which was one of them
-    /// at every restart before <see cref="DeviceTabs"/>, and not always the same one.
-    /// </remarks>
-    /// <param name="browser">The family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -328,7 +291,7 @@ internal sealed partial class DeviceTests
                 await Assert.That(int.Parse(read[name]["history"], System.Globalization.CultureInfo.InvariantCulture)).IsGreaterThan(1).Because($"round {round}, tab {name}");
             }
 
-            // What a screenshot costs is the page's size and not the phone's sharpness.
+            // A screenshot has the page's size, without the phone's sharpness.
             var picture = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = "browser_take_screenshot", ["arguments"] = In(directory, []) });
             var png = Convert.FromBase64String((string)picture["content"]!.AsArray().Single(part => (string?)part!["type"] is "image")!["data"]!);
 
@@ -337,8 +300,8 @@ internal sealed partial class DeviceTests
             _ = await CallOkAsync(client, SessionToolSurface.Close, new JsonObject { [SessionToolSurface.SessionParameter] = directory, [SessionToolSurface.WhyParameter] = "the suite ending a run" });
         }
 
-        // And an ordinary session again, held back once for the device it leaves out: the setting
-        // that kept the phone's tabs stays in the profile and brings none of them back twice.
+        // An ordinary session again, held back once for the device it leaves out. The setting that kept the
+        // phone's tabs stays in the profile and brings none of them back twice.
         var left = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.Resume, ["arguments"] = Settings(directory, device: null, Why()) });
 
         await Assert.That((bool?)left["isError"] is true).IsTrue();
@@ -358,7 +321,7 @@ internal sealed partial class DeviceTests
 
     private static JsonObject Why() => new() { [SessionToolSurface.WhyParameter] = "the suite resuming the session as a phone" };
 
-    /// <summary>The arguments of an init or a resume: what each states, the device, and its own.</summary>
+    /// <summary>The arguments of an init or a resume: what each has to state, the device, and its own.</summary>
     private static JsonObject Settings(string directory, string? device, JsonObject own)
     {
         var arguments = own.DeepClone().AsObject();
@@ -377,11 +340,10 @@ internal sealed partial class DeviceTests
         return arguments;
     }
 
-    /// <summary>Waits until each of these tabs has said what it reads.</summary>
-    /// <param name="site">The site.</param>
-    /// <param name="tabs">The tabs.</param>
-    /// <param name="after">How many requests the site had before.</param>
-    /// <returns>What each read last.</returns>
+    /// <summary>
+    /// Waits until each of these tabs has said what it reads, in a request later than the first
+    /// <paramref name="after"/>, and gives what each said last.
+    /// </summary>
     private static async Task<Dictionary<string, Dictionary<string, string>>> ReadAsync(LoopbackSite site, string[] tabs, int after)
     {
         var waited = Stopwatch.StartNew();
@@ -431,7 +393,7 @@ internal sealed partial class DeviceTests
     private static string TextOf(JsonObject result) =>
         string.Join(Environment.NewLine, (result["content"]?.AsArray() ?? []).Select(part => (string?)part!["text"]));
 
-    /// <summary>What a description puts between quotes, which an apostrophe inside a word does not open.</summary>
+    /// <summary>What a description puts between quotes. An apostrophe inside a word opens no quote.</summary>
     [GeneratedRegex("(?<= )'([^']+)'")]
     private static partial Regex Quoted();
 }

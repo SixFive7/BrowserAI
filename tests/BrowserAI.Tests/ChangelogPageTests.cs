@@ -9,24 +9,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The dashboard's changelog page: the installed version's section of the changelog
-/// shipped inside the build, each entry folded under its headline.
+/// The dashboard's changelog page: a release shows its own section of the changelog shipped inside the
+/// build, any other build the unreleased one, and each entry is folded under its headline.
 /// </summary>
-/// <remarks>
-/// <b>T, decided 2026-10-08:</b> the installed toast's <i>Changelog</i> opens a page
-/// from the changelog shipped in the build, which works for development builds too.
-/// A release reads its own section and any other build the unreleased one.
-/// </remarks>
 internal sealed partial class ChangelogPageTests
 {
     /// <summary>
-    /// What opens a Markdown link's target, for the fixtures whose links are written relative to
-    /// the repository's root: spelled through this constant, a link in a fixture is not read by
-    /// <see cref="DocumentationLinkTests"/> as this file's own, which it would resolve from here.
+    /// What opens a Markdown link's target. The fixtures spell it through this constant, because
+    /// <see cref="DocumentationLinkTests"/> would read a plain link in this file as the file's own.
     /// </summary>
     private const string To = "](";
 
-    /// <summary>A small changelog in the real one's shape.</summary>
     private const string Sample = """
         # Changelog
 
@@ -57,12 +50,6 @@ internal sealed partial class ChangelogPageTests
         - ✨ **Old.**
         """;
 
-    /// <summary>
-    /// A release reads the section its heading names, build metadata ignored; any
-    /// other version reads the unreleased section; and a changelog with neither gives
-    /// nothing.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReleaseReadsItsOwnSectionAndAnyOtherBuildTheUnreleasedOne()
     {
@@ -87,12 +74,6 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(ChangelogPageContent.SectionFor("# Changelog\n\n## [1.0.0] - 2026-09-17\n\n- x\n", "2.0.0")).IsNull();
     }
 
-    /// <summary>
-    /// Each entry is folded under its headline, its group is a heading, the inline
-    /// Markdown is read, a link to a file in the repository is shown as its text, and
-    /// whatever the changelog holds is written as text.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachEntryIsFoldedUnderItsHeadlineAndWrittenAsText()
     {
@@ -112,18 +93,6 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(text).DoesNotContain("kb/README.md");
     }
 
-    /// <summary>
-    /// The page names the release it shows and its date, or says that a development
-    /// build shows what it has over the last release, or that the build carries no
-    /// section; it is served at its own route and begins with the way back.
-    /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously the title "BrowserAI changelog", the heading
-    /// "What changed in BrowserAI 1.2.0" and the navigation's Changelog link marked as this
-    /// page)</i>: the maintainer's 40 a, direction A's <i>What is new</i> page, reached from
-    /// the home's footer and the install card and begun with a way back.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePageNamesWhatItShowsAndIsServedAtItsOwnRoute()
     {
@@ -154,17 +123,6 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(empty.Body).Contains("This build of BrowserAI, 9.0.0, carries no changelog section for its version.");
     }
 
-    /// <summary>
-    /// The page has a sidebar of every release the changelog holds, in the changelog's own
-    /// order, with the installed one chosen and marked; every other one is a link to an
-    /// address of its own, which shows that release and which a new state keeps.
-    /// </summary>
-    /// <remarks>
-    /// <b>56 a, the maintainer's choice of 2026-10-11, in his words verbatim: <i>"56 a"</i></b>:
-    /// the changelog page gets a sidebar of every release in the embedded changelog, the
-    /// installed one selected, every other one browsable.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSidebarListsEveryReleaseWithTheInstalledOneChosenAndEveryOtherOneBrowsable()
     {
@@ -199,7 +157,7 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(other).Contains("<a id=\"l-release-1.1.0\" href=\"changelog?tab=1&amp;version=1.1.0\" aria-current=\"page\">");
         await Assert.That(other).Contains("data-subject=\"1.1.0\"");
 
-        // A new state keeps it: the stream names it the way the page's script does.
+        // A new state keeps the chosen release: the stream names it the way the page's script does.
         using (var stream = await rig.StreamAsync(rig.Gate.Root, 1, "changelog", "id=1.1.0"))
         {
             var state = await DashboardTests.StateContainingAsync(stream, "What is new in BrowserAI");
@@ -234,18 +192,9 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// A link into this repository opens that file on GitHub at the build's ref, in a new tab,
-    /// with its label written as text: the release's tag for a release build, and
-    /// <c>master</c> for a pre-release build, which carries no commit; a link to an address
-    /// keeps its treatment, and a path that leaves the repository or names a scheme stays its
-    /// label.
+    /// A release build links at its own tag. A pre-release build links at <c>master</c>, because it carries
+    /// no commit. A path that leaves the repository or names a scheme stays its label.
     /// </summary>
-    /// <remarks>
-    /// <b>88 c, the maintainer's answer of 2026-10-12, in his words verbatim:
-    /// <i>"88 a+c"</i></b>: the page showed a link into the repository as its label alone, so a
-    /// pointer such as <i>The hazard row</i> read as a fragment of a sentence.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALinkIntoTheRepositoryOpensThatFileOnGitHubAtTheBuildsRef()
     {
@@ -281,8 +230,6 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(page).DoesNotContain("javascript:");
         await Assert.That(page).Contains("<a href=\"https://github.com/SixFive7/BrowserAI/blob/v1.2.0/DECISIONS.md#the-dashboard-decided-2026-10-11\" target=\"_blank\" rel=\"noopener noreferrer\">a &lt;b&gt;bold&lt;/b&gt; label</a>");
 
-        // A pre-release build has no tag of its own and carries no commit: what it has not yet
-        // released links at master.
         await using var development = await PageRig.CreateAsync(changelog: ChangelogPageContent.SectionFor(Linked, "1.2.1-alpha.0.4"), facts: facts => facts with { Version = "1.2.1-alpha.0.4" });
 
         var dev = (await PageRig.GetAsync(await development.HandOutAsync(PageKind.Changelog))).Body;
@@ -291,17 +238,6 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(dev).DoesNotContain("/blob/v");
     }
 
-    /// <summary>
-    /// Each release's section links into the repository at that release's own tag, and only
-    /// what is not yet released links at the build's ref, whichever build shows it.
-    /// </summary>
-    /// <remarks>
-    /// <b>92 b, the maintainer's answer of 2026-10-12, in his words verbatim: <i>"92 b"</i></b>,
-    /// to the build's question whether an older release's section, reached from the sidebar,
-    /// should link at the build's ref or at its own tag: its anchors are the ones that release
-    /// was written against.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachReleasesLinksPointAtItsOwnTagAndOnlyWhatIsNotYetReleasedAtTheBuilds()
     {
@@ -359,16 +295,9 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// A link in an older release's section to a file renamed since that release opens today's
-    /// file at the build's ref, and every other link in that section stays at the release's tag.
+    /// A release's tag holds a renamed file under its old name, so a link drawn there opens nothing.
+    /// Only that link moves to the build's ref; the others in the section stay at the release's tag.
     /// </summary>
-    /// <remarks>
-    /// <b>122 b, the maintainer's answer of 2026-10-12, in his words verbatim: <i>"122 b"</i></b>:
-    /// the [1.0.0] section links <c>AGENTS.md</c>, which <c>v1.0.0</c> holds as <c>CLAUDE.md</c>,
-    /// so at that release's tag the link opened nothing. A section dated after the rename keeps
-    /// its own tag for the same file.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnOlderReleasesLinkToAFileRenamedSinceOpensTodaysFileAtTheBuildsRef()
     {
@@ -428,26 +357,11 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// Every link the shipped changelog's releases draw into the repository opens a file the ref
-    /// it is drawn at holds: the release's own tag, as git says, or the build's ref, which this
-    /// tree is, for a file the tag holds under another name.
+    /// Git is the oracle for what a tag holds. A file renamed after a release that links it fails here
+    /// until the page knows of the rename, and so does a link sent to the build's ref although its tag
+    /// holds the file. The page is drawn as a pre-release build, so the build's ref is
+    /// <see cref="ChangelogPageContent.PreReleaseRef"/> and every other ref is a release's tag.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>122 b, the maintainer's answer of 2026-10-12, in his words verbatim: <i>"122 b"</i></b>.
-    /// A reading of the page's words on 2026-10-12 found the [1.0.0] section linking
-    /// <c>AGENTS.md</c> three times, a file <c>v1.0.0</c> holds as <c>CLAUDE.md</c>, so the links
-    /// 92 b drew at that tag opened nothing. A file renamed after a release that links it fails
-    /// here until the page knows of the rename, and a link sent to the build's ref although its
-    /// tag holds the file fails here too.
-    /// </para>
-    /// <para>
-    /// <b>Git is the oracle</b>, and without git the arm skips loudly. The page is drawn as a
-    /// pre-release build, so the build's ref is <see cref="ChangelogPageContent.PreReleaseRef"/>
-    /// and every other ref is a release's tag.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryLinkTheShippedReleasesDrawIntoTheRepositoryOpensAFileItsRefHolds()
     {
@@ -513,15 +427,9 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// An address that asks for what is not yet released, on a build whose changelog lists
-    /// nothing there, says that in words and shows the installed release.
+    /// An older tab carries the address <c>version=unreleased</c> across an update to a release build, so
+    /// the page has to answer it in words and not with the address's own key.
     /// </summary>
-    /// <remarks>
-    /// <b>Found on a reading of the page's words on 2026-10-12</b>: the page said "holds no
-    /// release unreleased", the address's own key, which an older tab carries across an update
-    /// to a release build.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAddressForWhatIsNotYetReleasedOnABuildThatListsNoneSaysSo()
     {
@@ -558,24 +466,10 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// Every release the changelog holds is read, in its order, with what is not yet released
-    /// first when it holds an entry and left out when it holds none; and the shipped changelog
-    /// is read that way as it stands and as the stamp leaves it.
+    /// What is not yet released comes first when it holds an entry and is left out when it holds none.
+    /// The shipped changelog is read both as it stands and as the release stamp leaves it, so a page that
+    /// fails only on a stamped changelog fails before the release does.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>As the stamp leaves it, on every run, since 2026-10-13</b>, with the maintainer's
-    /// 103 e, in his words of 2026-10-12 verbatim: <i>"103 your recommendation"</i>, which moved
-    /// the six release runs after the stamp. His 142 c of the same day fixed this arm's scan for
-    /// a stamped tree; what it reads is the tree as it stands, so between two cuts the stamped
-    /// state went unread until the next stamp. <c>build/Get-ReleaseNotes.ps1</c> now stamps a
-    /// copy of an unstamped changelog, so every run reads both states. <b>Watched red on
-    /// 2026-10-13</b> over an unstamped tree, against a scan that kept an empty
-    /// <c>[Unreleased]</c> as the scan before 142 c did, in a filtered run: at the fixture with
-    /// no entry under <c>[Unreleased]</c>, <i>"Unreleased|1.0.0"</i> against <i>"1.0.0"</i>; and
-    /// with that assertion taken out, at the stamped copy, which still listed
-    /// <c>Unreleased</c>. Green as committed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryReleaseTheChangelogHoldsIsReadInItsOrder()
     {
@@ -590,24 +484,19 @@ internal sealed partial class ChangelogPageTests
 
         await Assert.That(string.Join("|", empty.Select(static release => release.Version ?? "Unreleased"))).IsEqualTo("1.0.0");
 
-        // The shipped changelog: every section heading it holds, in order, but for an
-        // [Unreleased] heading whose section holds no entry, which the page leaves out.
-        // ⚠️ Since 2026-10-13, the maintainer's 142 c (previously every heading it holds,
-        // an empty [Unreleased] included, so a build of a stamped changelog read
-        // "Unreleased|2.0.0|..." against "2.0.0|..." here).
+        // The shipped changelog: every section heading in order, except an [Unreleased] heading whose
+        // section holds no entry, which the page leaves out.
         var headings = HeadingsThePageReads(ShippedChangelog.Text()!);
 
         await Assert.That(headings.Count).IsGreaterThanOrEqualTo(4).Because("the positive control: the shipped changelog holds at least four sections the page reads");
         await Assert.That(string.Join("|", ShippedChangelog.Releases().Select(static release => release.Version ?? "Unreleased"))).IsEqualTo(string.Join("|", headings));
 
-        // The scan over the two changelogs above, one with an entry under [Unreleased] and one
-        // with none, so it is read both ways whatever state the tree is in.
+        // The scan itself, over one changelog with an entry under [Unreleased] and one with none.
         await Assert.That(string.Join("|", HeadingsThePageReads(Sample))).IsEqualTo("Unreleased|1.2.0|1.1.0");
         await Assert.That(string.Join("|", HeadingsThePageReads("# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-09-17\n\n- x\n"))).IsEqualTo("1.0.0");
 
-        // ⚠️ And the shipped changelog as the stamp leaves it, since 2026-10-13 (103 e): the
-        // release script stamps a copy. A tree that is stamped already is that state, and the
-        // script refuses to stamp it a second time.
+        // The shipped changelog as the stamp leaves it, made on a copy. A tree that is stamped already is
+        // in that state, and the script refuses to stamp it a second time.
         var shipped = ShippedChangelog.Text()!;
 
         if (HeadingsThePageReads(shipped).Contains(ChangelogPageContent.Unreleased))
@@ -634,15 +523,13 @@ internal sealed partial class ChangelogPageTests
         }
     }
 
-    /// <summary>The release script that stamps the changelog, RELEASING.md item 10's command.</summary>
+    /// <summary>The release script that stamps the changelog.</summary>
     private static string StampScript { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ReleaseNotes.ps1");
 
     /// <summary>
-    /// Every section heading a changelog holds, in order, but for an <c>[Unreleased]</c> heading
-    /// whose section holds no entry: a line that opens with <c>- </c>.
+    /// Every section heading a changelog holds, in order, except an <c>[Unreleased]</c> heading whose
+    /// section holds no entry: a line that opens with <c>- </c>.
     /// </summary>
-    /// <param name="changelog">The changelog.</param>
-    /// <returns>The versions, <c>Unreleased</c> for what is not yet released.</returns>
     private static List<string> HeadingsThePageReads(string changelog)
     {
         var matches = System.Text.RegularExpressions.Regex.Matches(changelog, @"^## \[(?<version>[^\]]+)\]", System.Text.RegularExpressions.RegexOptions.Multiline);
@@ -656,11 +543,6 @@ internal sealed partial class ChangelogPageTests
             .Select(static section => section.Version)];
     }
 
-    /// <summary>
-    /// The changelog the build carries is this repository's own, byte for byte, and it
-    /// has the unreleased section a development build reads and at least one release.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheChangelogShippedInTheBuildIsTheRepositorysOwn()
     {

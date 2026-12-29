@@ -15,35 +15,16 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// BrowserAI's page as the maintainer chose it on 2026-10-11: a home of cards, a page
-/// behind each, the conversations as a live map or a list, and the three facts he let
-/// the background pass to it.
+/// BrowserAI's page: the home with its cards and the page behind each, read over raw HTTP and raw event streams
+/// from the product's <see cref="PageService"/>, with stand-ins for the background and the desktop and with a
+/// clock moved by hand. What only a browser can show is in <see cref="PageBrowserTests"/>.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>40 to 46, the maintainer's answer verbatim: <i>"40-46 your recommendations"</i></b>.
-/// 40 a, F: direction A's home of cards, each leading to a page with a way back, and C's
-/// map as the conversations page. 41 a: the page deletes nothing. 42 a: the mockups'
-/// words. 43 b: three new facts, each session folder's size and the folders not open now,
-/// where updates come from and when BrowserAI last checked, and when the background
-/// started and how. 44 a: Windows' own light or dark. 45 a: pids and command lines folded
-/// under the details for troubleshooting. 46 a: the conversations and sessions views
-/// pushed on every change.
-/// </para>
-/// <para>
-/// <b>Every arm drives the product's <see cref="PageService"/> over raw HTTP and raw event
-/// streams</b>, with the background, the desktop and the measurement replaced by stand-ins
-/// and the clock a <see cref="ManualClock"/>, so nothing reaches a browser or the screen.
-/// What only a browser can show, the map's lines and the focus kept across a new state, is
-/// <see cref="PageBrowserTests"/>'.
-/// </para>
-/// </remarks>
 internal sealed class DashboardTests
 {
     /// <summary>The instant every rig's clock starts at.</summary>
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
-    /// <summary>The actions a page may post, and nothing among them removes anything.</summary>
+    /// <summary>The actions a page may post. None of them removes a session or its folder.</summary>
     private static readonly HashSet<string> Actions =
     [
         with(StringComparer.Ordinal),
@@ -54,31 +35,22 @@ internal sealed class DashboardTests
         "read-registration",
         "register",
 
-        // The after-update notice's dismiss, 57 a, which takes away a notice and no file.
+        // Takes away the notice after an update, and no file.
         "dismiss-notice",
 
-        // BrowserAI's settings, since 2026-12-21: an app's switch, which removes BrowserAI's
-        // entry from that app when it is turned off and writes no file but the settings, and the
-        // switch for using its tools without asking. "unregister" went with them: a removal for
-        // all of an app's projects is its switch.
+        // An app's switch, which removes BrowserAI's entry from that app when it is turned off, and the switch
+        // for using its tools without asking.
         "set-up-in",
         "tools-without-asking",
 
-        // Settings that cannot be read, since 2026-12-28 (260.5): the old file is kept.
+        // For settings that cannot be read: the old file is kept.
         "reset-settings",
     ];
 
     /// <summary>
-    /// Every address a start, a toast or <c>--sessions</c> hands out still opens, on the page
-    /// that now holds what it held: the old status page's address is the home, the sessions
-    /// page's is the conversations page, and the update and changelog pages keep theirs,
-    /// whatever tab number the address carries.
+    /// An address handed out by a start, a toast or <c>--sessions</c> can be opened much later, in a tab with
+    /// another number.
     /// </summary>
-    /// <remarks>
-    /// <b>40 a, and the brief's constraint</b>: every address handed out before must land on
-    /// the page that now holds what it held, <c>?tab=N</c> included.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryAddressHandedOutBeforeLandsOnThePageThatNowHoldsWhatItHeld()
     {
@@ -122,8 +94,8 @@ internal sealed class DashboardTests
         await Assert.That(whatIsNew.Body).Contains("<h1 class=\"page-title\">What is new</h1>");
         await Assert.That(whatIsNew.Body).Contains(Crumbs(4));
 
-        // An address an older tab kept, with another number: the same home, and every link
-        // in it keeps that number.
+        // An address an older tab kept, with another number: the same home, and every link in it keeps that
+        // number.
         var older = await PageRig.GetAsync(rig.Root + "?tab=7");
 
         await Assert.That(older.Body).Contains("data-tab=\"7\"");
@@ -131,24 +103,13 @@ internal sealed class DashboardTests
         await Assert.That(older.Body).Contains("href=\"sessions?tab=7\"");
         await Assert.That(older.Body).DoesNotContain("?tab=1\"");
 
-        // And every page's name reads back as the page.
+        // Every page's name reads back as the page.
         foreach (var kind in Enum.GetValues<PageKind>())
         {
             await Assert.That(PageNames.Parse(PageNames.Of(kind))).IsEqualTo(kind);
         }
     }
 
-    /// <summary>
-    /// The page behind each card has a route of its own and begins with the way back to the
-    /// home, and a route that is no page is the gate's bare 404.
-    /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-12 (previously also "a session's page is reached by the session's
-    /// opaque name, a name nothing holds says so")</i>: the session page is dropped, and its
-    /// address opens the conversations page with the session chosen, which
-    /// <see cref="ConversationsMapTests.ALinkToASessionOpensTheMapWithThatSessionChosen"/> holds.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachPageBehindACardIsServedAtItsRouteAndBeginsWithAWayBack()
     {
@@ -179,17 +140,6 @@ internal sealed class DashboardTests
         await Assert.That(nothing.Body).IsEmpty();
     }
 
-    /// <summary>
-    /// The storage page says how old its measurement is once it is older than the fresh
-    /// window, and only then.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12 for the maintainer's 80 c</b>, in his words verbatim:
-    /// <i>"78-82 your recommendation"</i>, and his condition, <i>"say how old a size is when
-    /// it is not fresh"</i>. The measurement's time is set against the page's own clock, so
-    /// the arm waits for nothing to grow old.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStoragePageSaysHowOldItsMeasurementIsOnceItIsNotFresh()
     {
@@ -219,16 +169,6 @@ internal sealed class DashboardTests
         await Assert.That(fresh!).DoesNotContain("min ago");
     }
 
-    /// <summary>
-    /// The storage page lists every session folder BrowserAI knows of with its size, largest
-    /// first, and says which are open now and which are not; the home's card says the total
-    /// and the two parts; and a folder not open now opens in Explorer by its opaque name.
-    /// </summary>
-    /// <remarks>
-    /// <b>43 b, the first of the three facts</b>: each session folder's size, and the session
-    /// folders not open now, which the background passes to the page.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHomeAndTheStoragePageSayEachSessionFoldersSizeAndWhichAreNotOpen()
     {
@@ -247,7 +187,7 @@ internal sealed class DashboardTests
             new SessionFolder(CensusPageSessions.IdOf(Search), Search, 377 * MiB),
         ];
 
-        // The page, which asks for the measurement, and then its stream, as a browser opens it.
+        // The page, which asks for the measurement, and then its stream, as a browser opens them.
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
 
         using var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage");
@@ -275,7 +215,7 @@ internal sealed class DashboardTests
         await Assert.That(opened.Status).IsEqualTo(204);
         await Assert.That(rig.Host.Opened.ToArray()).Contains(Invoice);
 
-        // And the home's card says the whole and its two parts.
+        // The home's card says the whole and its two parts.
         _ = await rig.HandOutAsync();
 
         using var home = await rig.StreamAsync(rig.Gate.Root, 2);
@@ -289,21 +229,9 @@ internal sealed class DashboardTests
     }
 
     /// <summary>
-    /// Where updates come from and when BrowserAI last checked are said on the home's card
-    /// and on the install page: GitHub's releases, a folder on this PC with the folder named,
-    /// and a source the install named and this build refused, which checks nothing.
+    /// The sentence that a newer version installs by itself is said only where BrowserAI checks for one, and not
+    /// beside a refused source or a development build that checks nothing.
     /// </summary>
-    /// <remarks>
-    /// <para><b>43 b, the second of the three facts.</b></para>
-    /// <para>
-    /// <b>And the sentence that a newer version installs by itself is said only where BrowserAI
-    /// checks</b>, since fact 2 of the reader pass of 2026-10-11: it was drawn on every installed
-    /// home with nothing waiting, under the sentence saying BrowserAI does not check for a refused
-    /// source or a development build's web address. Planted red that day against the home as it
-    /// stood.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhereUpdatesComeFromAndTheLastCheckAreSaidWhereTheUpdateIs()
     {
@@ -368,22 +296,9 @@ internal sealed class DashboardTests
     }
 
     /// <summary>
-    /// The home's update card says how long a conversation holds the update from the relay's
-    /// own countdown, which the background hands the page, and counts every message to
-    /// BrowserAI, where it said each call.
+    /// The length comes from <see cref="PageFacts.RelayHold"/>, and a length the relay does not have shows that no
+    /// page writes the number itself.
     /// </summary>
-    /// <remarks>
-    /// <b>Fact 6 of the reader pass of 2026-10-11</b>: the card said <i>10 min after each
-    /// call</i>, a number written in a string where the numbers index's scan cannot see it, and
-    /// a call where the countdown counts every message but a ping. A length the relay does not
-    /// have shows the derivation: the card follows <see cref="PageFacts.RelayHold"/>. Planted
-    /// red that day against the card as it stood. ⚠️ <i>Corrected 2026-10-12 (previously
-    /// <c>TheHomeSaysHowLongAConversationHoldsTheUpdateFromTheRelaysCountdown</c>, which read
-    /// the length on the home)</i>: the home counts what holds the update in one line since the
-    /// side-column layout (61, 67), and the update page's caption, which wrote <i>ten
-    /// minutes</i> in its string, says the length from the same countdown.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheUpdatePageSaysHowLongAConversationHoldsTheUpdateFromTheRelaysCountdownAndTheHomeCountsWhatHoldsIt()
     {
@@ -400,17 +315,6 @@ internal sealed class DashboardTests
         await Assert.That(update.Body).DoesNotContain("ten minutes");
     }
 
-    /// <summary>
-    /// A read of where the updates come from that fails is logged as that, under an event of
-    /// its own, and never as a read of what holds the update.
-    /// </summary>
-    /// <remarks>
-    /// <b>Fact 7 of the reader pass of 2026-10-11</b>: the page logged the failure through
-    /// <c>PageServiceLog.HoldsUnread</c>, event 7014, <i>"What holds the update could not be read
-    /// for the page."</i>, so the log named the wrong read. Planted red that day against the
-    /// page as it stood.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWatchThatCannotBeReadIsLoggedAsItselfAndNotAsWhatHoldsTheUpdate()
     {
@@ -426,12 +330,6 @@ internal sealed class DashboardTests
         await Assert.That(logs.Logged("What holds the update could not be read for the page.")).IsFalse().Because("the failed read of where updates come from was logged as a read of what holds the update");
     }
 
-    /// <summary>
-    /// When the background started and how are said: its time in the header, and on the
-    /// install page the time and the way, at sign-in or when the person opened BrowserAI.
-    /// </summary>
-    /// <remarks><b>43 b, the third of the three facts.</b></remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBackgroundsStartIsSaidAndHowItStarted()
     {
@@ -459,7 +357,6 @@ internal sealed class DashboardTests
     /// <summary>How the background was started is read from what its task handed it.</summary>
     /// <param name="startedBy">What <c>--started-by</c> carried.</param>
     /// <param name="expected">How the page says it started.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("$(Arg0)", BackgroundStart.SignIn)]
     [Arguments(PersonStart.StartedByPerson, BackgroundStart.Person)]
@@ -471,23 +368,9 @@ internal sealed class DashboardTests
         await Assert.That(Program.BackgroundStartOf(startedBy)).IsEqualTo(expected);
 
     /// <summary>
-    /// The conversations page and the home are sent a new state when a conversation
-    /// connects, when a session opens and when its browser closes, read by the watch once a
-    /// second; a second that changes nothing sends no changed view.
+    /// The watch reads once a second. The newest tab replaces every older one, so the home is opened after the
+    /// conversations page and gets a change of its own.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>46 a</b>: the conversations and sessions views are live, pushed on every change the
-    /// way the update page already is. The barrier is a change of another kind, a downloaded
-    /// version: the first state after the quiet second must be the barrier's.
-    /// </para>
-    /// <para>
-    /// <b>One tab at a time</b>, because the newest tab replaces every older one (Q337 a): the
-    /// home is a tab of its own after the conversations page's, and is sent a change of its
-    /// own.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheConversationsAndSessionsViewsArePushedOnEveryChange()
     {
@@ -495,8 +378,8 @@ internal sealed class DashboardTests
 
         await using var rig = await PageRig.CreateAsync(holds: holds);
 
-        // The session's folder weighs a mebibyte, so the state its measurement sends can be
-        // told from the one before it.
+        // The session's folder weighs a mebibyte, so the state its measurement sends can be told from the one
+        // before it.
         rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
 
         _ = await rig.HandOutAsync(PageKind.Sessions);
@@ -505,8 +388,8 @@ internal sealed class DashboardTests
         {
             await Assert.That(await StateContainingAsync(conversations, "No conversation is using BrowserAI")).IsNotNull();
 
-            // A conversation connects with its sessions; a session opened, so its folder is
-            // measured, and the state with its weight is the last this change sends.
+            // A conversation connects with its sessions. A session opened, so its folder is measured, and the state
+            // with its weight is the last one this change sends.
             rig.Sessions.Snapshot = Busy();
             rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
@@ -524,12 +407,9 @@ internal sealed class DashboardTests
 
             await Assert.That(closed).IsNotNull();
 
-            // A second that changes nothing sends no change: every state before the barrier's
-            // is the closed view again, byte for byte but for its live figures. ⚠️ Since
-            // 2026-10-13 (previously "sends nothing: the next state is the barrier's"): one
-            // change can send the same view more than once, the sessions' refresh and then the
-            // folder measurement that change started, and under load the second of them landed
-            // after the close's state, in the gate over 03ed35ca.
+            // A second that changes nothing sends no changed view. The barrier is a change of another kind, a
+            // downloaded version. Before it the closed view can come once more: the folder measurement which the
+            // change started can land after the state of the close.
             rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
             holds.Snapshot = new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "9.9.9", [], [], []);
@@ -551,16 +431,7 @@ internal sealed class DashboardTests
         await Assert.That(await StateContainingAsync(home, "All quiet")).IsNotNull();
     }
 
-    /// <summary>
-    /// No page offers to delete anything, and an action that would is refused like any the
-    /// page does not have: every button on every page posts one of the actions that open,
-    /// measure, install or set up, and every folder is where it was after all of them.
-    /// </summary>
-    /// <remarks>
-    /// <b>41 a</b>: the page deletes nothing; it shows sizes and an Open folder button, and
-    /// only the agent that made a session deletes it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The page deletes nothing. Only the agent that made a session, or the person, deletes its folder.</summary>
     [Test]
     public async Task ThePageOffersNoDeleteAndADeleteSentIsRefused()
     {
@@ -576,7 +447,7 @@ internal sealed class DashboardTests
             folders.Add(new SessionFolder(CensusPageSessions.IdOf(directory), directory, name.Length));
         }
 
-        // After an update, so that the home also carries the notice's dismiss (57 a).
+        // After an update, so that the home also carries the notice's dismiss.
         await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = Apps() }, occasion: Occasion.AfterUpdate);
 
         rig.Sessions.Snapshot = Busy();
@@ -618,24 +489,9 @@ internal sealed class DashboardTests
     }
 
     /// <summary>
-    /// The conversations page draws its map whatever the number of conversations and
-    /// sessions, past the eight rows and twelve sessions it once stopped at, every row's two
-    /// cards in the rows' own grid and every session a card on it, and at any size it also
-    /// carries the list a narrow window shows in the map's place.
+    /// The page grows in height with the number of rows. The list for a narrow window is on it at any size, and the
+    /// stylesheet decides which of the two is seen, at <see cref="PageAssets.MapMinimumWidth"/>.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's request of 2026-10-13</b>, in his words verbatim: <i>"Feature
-    /// request. Right now I see "There are too many conversations and sessions to draw as a
-    /// map, so they are listed.". Can we make it so that this still draws on a map. The page
-    /// can become longer (not wider) if need be."</i> The width at which the map becomes a
-    /// list is still the stylesheet's, <see cref="PageAssets.MapMinimumWidth"/>. What only a
-    /// browser can show, that the page grows in height and never in width, is
-    /// <see cref="PageBrowserTests.InARealBrowserAMapOfManyRowsGrowsInHeightOnlyAndKeepsBrowserAIAndTheInspectorInView"/>.
-    /// <i>Corrected 2026-10-13 (previously <c>TheMapIsDrawnUpToItsLimitAndAListBeyondIt</c>,
-    /// which held the map to eight rows and twelve sessions and a list past them that said
-    /// why).</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheMapIsDrawnWhateverTheNumberOfConversationsAndSessions()
     {
@@ -662,20 +518,13 @@ internal sealed class DashboardTests
             await Assert.That(page).DoesNotContain("crowded").Because(drawn);
         }
 
-        // The data reaches past both of the old limits.
         await Assert.That(PageBoard.Of(ConversationsMapTests.Rows(16)).All.Count).IsGreaterThan(12);
     }
 
     /// <summary>
-    /// No page calls an app a client, says that a conversation drives a session, calls a
-    /// setup a registration or shows a pid, outside the details for troubleshooting and the
-    /// raw text under Show details.
+    /// The page speaks a person's words. Pids and command lines are folded under the details for troubleshooting,
+    /// which the scan leaves out.
     /// </summary>
-    /// <remarks>
-    /// <b>42 a</b>, the mockups' words, and <b>45 a</b>, pids and command lines folded under
-    /// <i>Details for troubleshooting</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoPageCallsAnAppAClientOrShowsAPidOutsideItsDetailsForTroubleshooting()
     {
@@ -691,22 +540,18 @@ internal sealed class DashboardTests
         {
             var route = PageNames.RouteOf(kind) + "?tab=1";
 
-            // As a browser does: the page first, which starts what it is drawn from, then
-            // its stream.
+            // As a browser does: the page first, which starts what it is drawn from, then its stream.
             _ = await PageRig.GetAsync(rig.Root + route);
 
             using var stream = await rig.StreamAsync(rig.Gate.Root, 1, PageNames.Of(kind));
 
-            // The state the stream opens with, after the registration and the measurement are in.
+            // The state after the registration and the measurement are in.
             var html = await StateContainingAsync(stream, kind is PageKind.Setup ? "Read at" : string.Empty);
 
             await Assert.That(html).IsNotNull().Because(route);
 
-            // ⚠️ THE RIG'S OWN FOLDER IS TAKEN OUT BEFORE THE SCAN, AND NOTHING ELSE -- 2026-10-14.
-            // The BrowserAI card names the install root and the data root, which are folders
-            // of the rig's scratch and so of this checkout, and a checkout's path holds whatever
-            // words its folders were given: under .work\wt\inv-relay this arm was red on every
-            // run, on "relay".
+            // The rig's own folder is taken out before the scan: the page names folders inside this checkout, and
+            // the path of a checkout can hold any of these words.
             var shown = WebUtility.HtmlDecode(Regex.Replace(Regex.Replace(html!, "<details.*?</details>", " ", RegexOptions.Singleline), "<[^>]+>", " "))
                 .Replace(rig.Folder, " ", StringComparison.OrdinalIgnoreCase);
 
@@ -717,8 +562,6 @@ internal sealed class DashboardTests
         }
     }
 
-    /// <summary>Every page carries one script, from its own origin, and no inline style or handler for the policy to refuse.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryPageCarriesOneScriptFromItsOwnOriginAndNothingInline()
     {
@@ -741,9 +584,7 @@ internal sealed class DashboardTests
         }
     }
 
-    // ---- The rig's data -----------------------------------------------------------
-
-    /// <summary>The folder of the session the busy afternoon's first conversation uses.</summary>
+    /// <summary>The folder of the session the first conversation of <see cref="Busy"/> uses.</summary>
     internal const string CheckoutRounding = @"C:\Code\acme-shop\.work\checkout-rounding";
 
     /// <summary>The way back every page but the home begins with, for one tab.</summary>
@@ -751,12 +592,9 @@ internal sealed class DashboardTests
         "<nav class=\"crumbs\" aria-label=\"Where you are\"><a id=\"l-crumb-home\" href=\"./?tab=" + tab.ToString(CultureInfo.InvariantCulture) + "\">Overview</a>";
 
     /// <summary>
-    /// A busy afternoon: three conversations, one in a VS Code window working now, one in a
-    /// terminal with a window on the screen, and a Codex one with no browser yet; and one
-    /// session kept after its conversation ended.
+    /// A busy afternoon: three conversations, one in a VS Code window working now, one in a terminal with a window
+    /// on the screen, and a Codex one with no browser yet; and one session kept after its conversation ended.
     /// </summary>
-    /// <param name="checkoutOpen">Whether the first conversation's session has its browser open.</param>
-    /// <returns>The snapshot.</returns>
     internal static SessionsSnapshot Busy(bool checkoutOpen = true)
     {
         var composed = CensusPageSessions.Compose(
@@ -847,13 +685,9 @@ internal sealed class DashboardTests
         ]);
 
     /// <summary>
-    /// Reads states until the one that carries the barrier's version, holding every state
-    /// before it to the view the arm last saw, byte for byte but for its live figures: a view
-    /// sent again passes, and a changed one fails.
+    /// Reads states until the one with the barrier's version and returns it, or an empty string when the stream
+    /// ended first. Every state before it has to be <paramref name="view"/> again, except for its live figures.
     /// </summary>
-    /// <param name="stream">The tab's stream.</param>
-    /// <param name="view">The view the arm last saw.</param>
-    /// <returns>The barrier's state, or an empty string when the stream ended first.</returns>
     private static async Task<string> BarrierAfterTheSameViewAsync(RawEventStream stream, string view)
     {
         var expected = WithoutLiveFigures(view);
@@ -873,16 +707,10 @@ internal sealed class DashboardTests
         return string.Empty;
     }
 
-    /// <summary>A state's html with the text of every live figure taken out, and nothing else.</summary>
-    /// <remarks>
-    /// <b>Those elements, and only those</b>: each that carries <c>data-usage</c> or
-    /// <c>data-usage-chart</c>. The usage events own them, and the page's script writes each new
-    /// reading's words and charts into them in place, so a state drawn after a reading has
-    /// landed carries other figures than one drawn before it with nothing else changed. Every
-    /// other byte is compared.
-    /// </remarks>
-    /// <param name="html">The state's html.</param>
-    /// <returns>The html with each live figure's element left empty.</returns>
+    /// <summary>
+    /// A state's html without the text of the elements that carry <c>data-usage</c> or <c>data-usage-chart</c>. The
+    /// page's script writes each new reading into them, so they differ between two states with nothing else changed.
+    /// </summary>
     private static string WithoutLiveFigures(string html) =>
         Regex.Replace(html, @"(?<open><(?<tag>[a-z]+)\b[^>]*\bdata-usage(?:-chart)?=""[^""]*""[^>]*>)(?s:.*?)(?<close></\k<tag>>)", "${open}${close}");
 
@@ -902,7 +730,7 @@ internal sealed class DashboardTests
         return null;
     }
 
-    /// <summary>What holds the update, as the arm sets it.</summary>
+    /// <summary>What holds the update, as the test sets it.</summary>
     internal sealed class ScriptedHolds : IUpdateHolds
     {
         public UpdateHoldSnapshot Snapshot { get; set; } = UpdateHoldSnapshot.Nothing(DateTimeOffset.UnixEpoch);

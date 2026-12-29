@@ -7,27 +7,14 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A thread of its own that runs queued work for callers that await it, and the
-/// process's one file-system thread built on it: the maintainer's 78 b, 80 b, 81 c and
-/// 82 b of 2026-10-12, in his words verbatim, <i>"78-82 your recommendation"</i>.
+/// A thread of its own that runs queued work for callers that await it, and the file-system thread built on it.
 /// </summary>
 internal sealed class DedicatedThreadTests
 {
     /// <summary>
-    /// The work runs on the thread of its own, never on its caller and never on a second
-    /// thread, in the order it was handed over.
+    /// Each item takes a number when it runs. The results themselves say nothing about the order, because
+    /// <c>Task.WhenAll</c> hands them back in the order of the tasks.
     /// </summary>
-    /// <remarks>
-    /// <b>The order is read from the work since 2026-10-12, the maintainer's 111 a</b>, in his
-    /// words verbatim, <i>"your recommendation"</i>: each item takes a run number when its
-    /// work runs, and the run numbers must be the indexes. <i>Previously the arm compared the
-    /// indexes the items returned</i>, which <c>Task.WhenAll</c> hands back in the order of the
-    /// tasks whatever order the work ran in, so with the queue taken newest first it stayed
-    /// green while the work ran 0, 49, 48, 47 and on. Planted red that way since, and with the
-    /// check for an item handed over from the thread inverted, which runs every item on its
-    /// caller.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WorkRunsOnTheThreadOfItsOwnInTheOrderItWasHandedOver()
     {
@@ -61,33 +48,11 @@ internal sealed class DedicatedThreadTests
     }
 
     /// <summary>
-    /// A caller that awaits an item continues off the thread, so its code never holds the
-    /// thread every other caller queues behind.
+    /// A caller's code that continued on the thread would hold it for every other caller. Without
+    /// <c>TaskCreationOptions.RunContinuationsAsynchronously</c> that happens only when a continuation is registered
+    /// before the item completes, so one hand-over mostly passes: this makes two hundred and also reads the option
+    /// itself.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Two halves since 2026-10-12, the maintainer's 112 a and b</b>, in his words verbatim,
-    /// <i>"your recommendation"</i>. <i>Previously the arm awaited one item on a new thread</i>,
-    /// and with the item's completion made without
-    /// <c>TaskCreationOptions.RunContinuationsAsynchronously</c> it stayed green 10 times of
-    /// 10: the thread completes that item before the arm's wait has registered its
-    /// continuation, and a continuation registered after the completion is queued to the pool,
-    /// with the defect in or out.
-    /// </para>
-    /// <para>
-    /// (a) <b>Two hundred hand-overs on the running thread</b>, each continuation checked for
-    /// the thread it landed on. With that plant one landed on the thread at the first of them
-    /// in 5 runs of 5, the item awaited before the loop having started the thread; a loop on
-    /// a new thread caught it at the second or the third. Its red rests on the thread losing
-    /// that race once in the two hundred; its green does not depend on timing, because
-    /// without the defect no continuation of a caller can run there. (b) <b>The item's task carries
-    /// <c>RunContinuationsAsynchronously</c></b>, red with the same plant on every run: the
-    /// option is what keeps a continuation off the thread, so a version of the type that kept
-    /// them off some other way would fail here and pass (a). Both halves are asserted
-    /// together, so a red names each one it fails.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAwaitingCallerContinuesOffTheThread()
     {
@@ -103,9 +68,7 @@ internal sealed class DedicatedThreadTests
         {
             var worker = await thread.RunAsync(static () => Environment.CurrentManagedThreadId).WaitAsync(TestDefaults.InProcessHang);
 
-            // The continuation of the await above ran somewhere: never on the thread that
-            // waits for the next item, or a caller's code would hold the thread every other
-            // caller queues behind.
+            // Where the continuation of the await above ran.
             if (Environment.CurrentManagedThreadId == worker)
             {
                 landedOnTheThreadAt = handOver;
@@ -140,19 +103,9 @@ internal sealed class DedicatedThreadTests
     }
 
     /// <summary>
-    /// A thread told to complete runs every item it holds, ends, and refuses any more work.
+    /// A thousand items, so that most of them are still queued when <c>Complete</c> is called; a single one would have
+    /// left the queue by then.
     /// </summary>
-    /// <remarks>
-    /// <b>A thousand items are handed over before <c>Complete</c> since 2026-10-12, the
-    /// maintainer's 113 a</b>, in his words verbatim, <i>"your recommendation"</i>, so most of
-    /// them are still queued when it is called: 999 of the thousand in 5 runs of 5.
-    /// <i>Previously the arm handed over one item</i>, which had left the queue by the time
-    /// <c>Complete</c> ran in 5 runs of 5, so with <c>Complete</c> dropping what the queue held
-    /// it stayed green 6 times of 6. Planted red that way since, at the hang detector, and
-    /// with the end never reported and with work handed over after the end taken and not
-    /// refused.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACompletedThreadRunsWhatItHoldsEndsAndRefusesMoreWork()
     {
@@ -216,33 +169,9 @@ internal sealed class DedicatedThreadTests
     }
 
     /// <summary>
-    /// A move into place waits out a holder of the file it replaces, through both refusals
-    /// Windows gives for one, and goes through once the holder lets go; any other failure is
-    /// the answer at the first try.
+    /// Windows refuses a rename over a file that somebody has open, with one of two errors. That a record's writer uses
+    /// this move is held by <c>HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces</c>.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer's 157 a, 2026-10-13</b>, in his words verbatim: <i>"157 a"</i>. Five
-    /// writers gave up on the first refusal of a move over a record somebody had open, and
-    /// each moves its record into place through <c>FileSystemThread.ReplaceFileAsync</c>
-    /// since. <c>HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces</c> holds
-    /// that each of them does.
-    /// </para>
-    /// <para>
-    /// <b>The order is forced and not timed.</b> The loop is driven first with refusals of the
-    /// arm's own making, and then over a real file held open: the move's first try is handed
-    /// to the file-system thread before <c>ReplaceFileAsync</c> returns, so an item the arm
-    /// hands over after it runs after that try, which the hold refused, and the holder lets go
-    /// only then.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-13</b>: with the loop's budget made zero, at its first half, the
-    /// injected <c>UnauthorizedAccessException</c> thrown at the first try; and with
-    /// <c>ReplaceFileAsync</c> made one move, at its real-file half, the move over the held
-    /// record faulted by the round trip.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMoveIntoPlaceWaitsOutAHolderOfTheFileItReplacesAndAnswersAnyOtherFailureAtOnce()
     {
@@ -273,7 +202,7 @@ internal sealed class DedicatedThreadTests
 
         await Assert.That(once).IsEqualTo(1);
 
-        // And a real record, held open the way a reader holds it.
+        // A real record, held open the way a reader holds it.
         using var scratch = await ScratchDirectory.CreateAsync("file-system-thread-replace");
         var record = Path.Combine(scratch.Path, "record.txt");
         var beside = record + ".partial";
@@ -287,7 +216,8 @@ internal sealed class DedicatedThreadTests
         {
             replacing = FileSystemThread.ReplaceFileAsync(beside, record);
 
-            // Handed over after the move's first try, so it runs after that try was refused.
+            // The move's first try was handed to the thread before ReplaceFileAsync returned, so this item runs
+            // after that try was refused.
             await FileSystemThread.RunAsync(static () => { }).WaitAsync(TestDefaults.InProcessHang);
 
             await Assert.That(replacing.IsFaulted).IsFalse().Because("the move's first refusal over a held record was its answer");

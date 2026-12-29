@@ -6,39 +6,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Every file a product project compiles into the binary is an input of the published slice's
-/// freshness, so a publish older than one of them is stale.
+/// Every file a product project compiles into the binary counts for the freshness of the published binary.
+/// Without that, the tests that drive the published binary would run one that lacks an edit to such a file and
+/// call it fresh.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The maintainer's 147 b, 2026-10-13, in his words verbatim: <i>"147 b"</i></b>: the
-/// freshness inputs are derived from the projects' <c>EmbeddedResource</c> items. Since 2026-10-08
-/// the binary compiles in <c>CHANGELOG.md</c>, <c>upstream-snapshots/tools-list.json</c> and
-/// <c>tool-verdicts.json</c>, and until 2026-10-13 none of them was an input, so an edit to one
-/// after a publish left every slice arm driving a binary that did not carry it, reading as fresh.
-/// </para>
-/// <para>
-/// <b>Asserted over the corpus and not over the check</b>, for the reason
-/// <see cref="SqliteTests.TheFreshnessCheckWatchesTheVendoredAmalgamation"/> gives: a staleness
-/// check is silent by construction about what it never looked at. The items are read here from
-/// the working tree's own project files, in the arm's body, and the inputs from the copies the
-/// suite carries, so the two halves are two readings.
-/// </para>
-/// </remarks>
 internal sealed class CompiledInFilesTests
 {
     /// <summary>
-    /// Every file a product project's <c>EmbeddedResource</c> items name is a freshness input and is
-    /// there; the suite carries a copy of every product project; and the reading resolves the
-    /// shapes this tree writes and refuses every other.
+    /// Asked of the project files and not of the freshness check, because that check says nothing about a file it
+    /// never looked at. The projects are read here from the working tree, and the inputs come from the copies the
+    /// suite carries, so these are two readings.
     /// </summary>
-    /// <remarks>
-    /// <b>Watched red on 2026-10-13</b> against the tree with <c>FreshnessInputs</c> not reading
-    /// <c>CompiledInFiles</c>, in a filtered run: <i>"Expected to be empty ... but received
-    /// "CHANGELOG.md, upstream-snapshots/tools-list.json, tool-verdicts.json""</i>; green as
-    /// committed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFreshnessCheckWatchesEveryFileAProductProjectCompilesIn()
     {
@@ -63,7 +41,7 @@ internal sealed class CompiledInFilesTests
             named.AddRange(paths);
         }
 
-        // The positive control: the three the binary has compiled in since 2026-10-08.
+        // The control: three files the binary compiles in.
         await Assert.That(named).Contains("CHANGELOG.md");
         await Assert.That(named).Contains("upstream-snapshots/tools-list.json");
         await Assert.That(named).Contains("tool-verdicts.json");
@@ -84,7 +62,7 @@ internal sealed class CompiledInFilesTests
                 .Because($"{path}: an input that is not there never reads as newer than the binary");
         }
 
-        // The reading over project text it is handed: each shape it resolves, and each it refuses.
+        // The reading over a project text made here: each shape it resolves, and each it refuses.
         var (resolved, refused) = PublishedSlice.CompiledInBy(
             "src/Example/Example.csproj",
             """

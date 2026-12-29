@@ -13,31 +13,18 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Nothing cuts a clean close short: a resume, a release and a shutdown that meet a
-/// close still in flight wait for it, bounded by the one close cap, and only a
-/// destroy, which deletes what the close would save, goes ahead without it.
+/// Nothing cuts a clean close short: a resume, a release and a shutdown that meet a close in flight wait for
+/// it, up to the close cap. Only a destroy goes ahead, because it deletes what the close would save.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's warning of 2026-10-04, verbatim:</b> <i>"Just thinking about it,
-/// if we were to resume within that close window we will need to handle atomicity and
-/// orderign correctly. Beware when building lane c."</i> Until that day a resume that
-/// met the idle close still waiting ended the wait at once and ended the child through
-/// its stdin, and on that path <c>@playwright/mcp</c> force-kills its own browser about
-/// 1 ms into its graceful close
-/// (<see href="../../internals/kb/playwright/provisioning-and-timings.md#how-old-a-write-must-be-before-a-hard-kill-keeps-it----measured-2026-10-03">kb</see>).
-/// </para>
-/// <para>
-/// <b>The in-process arms</b> hold the double's close open, which is the one property of
-/// a slow close a double can reproduce, and read that a waiter is waiting off the line
-/// the product logs when it starts to wait. <b>The real-browser arm</b> holds the close
-/// in the suite's probe on its way to a real child, writes a cookie just before the
-/// close, and reads it back after the reopen, with the tabs restored.
-/// </para>
+/// A child ended through its stdin while its browser is closing force-kills that browser about 1 ms later
+/// (<c>@playwright/mcp</c> 0.0.82), and what the browser had not written to disk is lost.
+///
+/// The tests without a browser hold the double's close open and read from the log that somebody waits for it.
 /// </remarks>
 internal sealed class CloseOrderingTests
 {
-    /// <summary>What a resume that waits for a close in flight logs, and nothing else logs.</summary>
+    /// <summary>What a resume that waits for a close in flight logs.</summary>
     private const string ReopenWaits = "opens the session again once it has";
 
     /// <summary>What a teardown that waits for a close in flight logs.</summary>
@@ -49,32 +36,20 @@ internal sealed class CloseOrderingTests
     /// <summary>What a destroy that cuts a close in flight short logs.</summary>
     private const string CutShort = "cut the close in flight";
 
-    /// <summary>What the session's log says when the idle close's own close ran out its cap.</summary>
+    /// <summary>What the log says when the idle close ran out its cap.</summary>
     private const string UnansweredIdleClose = "did not answer its idle close within";
 
-    /// <summary>The same for the close the background's own end makes.</summary>
+    /// <summary>What the log says when the close at the background's end ran out its cap.</summary>
     private const string UnansweredCloseAtShutdown = "at shutdown; its child is ended";
 
-    /// <summary>The cookie the real-browser arm writes before the close.</summary>
+    /// <summary>The cookie the tests with a real browser write before the close.</summary>
     private const string CookieName = "written-before-the-close";
 
-    /// <summary>Its value.</summary>
     private const string CookieValue = "kept";
 
-    /// <summary>The nominal idle period of the arms that drive the timer; nothing waits for it.</summary>
+    /// <summary>The idle period of the tests that drive the timer. Their clock is moved by hand, so nothing waits for it.</summary>
     private static readonly TimeSpan ShortPeriod = TimeSpan.FromMilliseconds(800);
 
-    /// <summary>
-    /// A resume that arrives while the idle close is still waiting for its
-    /// <c>browser_close</c> waits for the browser to answer, and only then opens the
-    /// session again.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the resume
-    /// ended the wait at once: it answered while the double still held the close, and
-    /// the double was told its close was cancelled.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeThatMeetsAnIdleCloseStillWaitingWaitsForItAndThenReopens()
     {
@@ -120,7 +95,6 @@ internal sealed class CloseOrderingTests
         await Assert.That(first.MethodsReceived).DoesNotContain("notifications/cancelled");
         await Assert.That(rig.SessionChildren.Count).IsEqualTo(1);
 
-        // The browser answers its close, and nothing else moves.
         answer.SetResult();
 
         var response = await resumed;
@@ -139,25 +113,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(log.Last(row => row.Tool == SessionToolSurface.Resume).Id).IsGreaterThan(close.Id);
     }
 
-    /// <summary>
-    /// A resume that arrives while the agent's own close is still being answered waits
-    /// for it, the agent's close is answered as a clean close, and then the session
-    /// opens again.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the resume
-    /// ended the child under the close at once and the caller was answered with the
-    /// child's failure to answer.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The close is <c>browserai_close</c> since 2026-10-08, F1 a</b> (previously the
-    /// caller's own <c>browser_close</c>, answered with the browser's own bytes). It is
-    /// answered with BrowserAI's own sentence for a clean close. Planted red again
-    /// against the tree with the tool listed and not answered.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The caller's own close is answered as a clean close, although a resume is waiting behind it.</summary>
     [Test]
     public async Task AResumeThatMeetsTheCallersOwnCloseStillWaitingWaitsForItAndThenReopens()
     {
@@ -221,8 +177,7 @@ internal sealed class CloseOrderingTests
         await Assert.That((bool?)response.Result?["isError"]).IsNotEqualTo(true).Because(TextOf(response.Result));
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
 
-        // The agent's close was answered as the clean close it was, and not by the
-        // child's ending under it.
+        // The caller's close was answered as the clean close it was, and not by its child's end.
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, closeId) is not null);
 
         var closed = AnswerTo(rig.Client, closeId)!;
@@ -233,22 +188,9 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
-    /// A caller that stops waiting for its own close leaves the close to finish: the
-    /// child is not told to stop it, and is ended only once the browser has answered.
+    /// The caller's cancellation does not reach the child, which could stop the close it is running, and the
+    /// child is ended only after the browser has answered.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the caller's
-    /// cancellation went on to the child and the child was ended at once, with the close
-    /// still running in it.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The close is <c>browserai_close</c> since 2026-10-08, F1 a</b> (previously
-    /// <c>browser_close</c>). Planted red again against the tree with the tool listed and
-    /// not answered.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallerThatStopsWaitingForItsOwnCloseLeavesTheCloseToFinish()
     {
@@ -300,7 +242,7 @@ internal sealed class CloseOrderingTests
 
         await WaitUntilAsync(() => first.HasStopped, "the child was never ended once its close had been answered");
 
-        // And the session is closed the way the caller's close leaves it.
+        // The session is closed as after any close of the caller's.
         var refused = await rig.Client.RoundTripAsync("tools/call", Call("browser_navigate", new JsonObject
         {
             ["session"] = directory,
@@ -312,17 +254,6 @@ internal sealed class CloseOrderingTests
         await Assert.That(TextOf(refused)).Contains(SessionToolSurface.Resume);
     }
 
-    /// <summary>
-    /// A shutdown that lands while the idle close is still waiting for its
-    /// <c>browser_close</c> lets it finish before it ends the child.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the
-    /// shutdown's teardown cancelled the wait, a choice recorded with Q367 a for the
-    /// maintainer's review: the double was told its close was cancelled and the shutdown
-    /// ended at once.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AShutdownThatMeetsAnIdleCloseStillWaitingLetsItFinish()
     {
@@ -374,16 +305,9 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
-    /// A close no caller made that is not answered within its cap, by the idle time or at the
-    /// background's end, says in the log that the run's network capture is lost, and says
-    /// nothing of one for a run that captures nothing.
+    /// The browser writes the network capture as it closes, so one that has to be ended leaves none. No caller is
+    /// there to be told, so the log says it, and only for a run that captures.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The browser writes the capture as it closes, so a browser that
-    /// is ended leaves none, and nobody is there to be answered: the log is the one place that
-    /// can say it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACloseNoCallerMadeSaysInTheLogThatTheRunsCaptureIsLost()
     {
@@ -397,7 +321,6 @@ internal sealed class CloseOrderingTests
     /// <summary>One close of <see cref="ACloseNoCallerMadeSaysInTheLogThatTheRunsCaptureIsLost"/>, which its browser never answers.</summary>
     /// <param name="atShutdown">Whether the background's end closes it, and not the idle time.</param>
     /// <param name="capture">Whether the run captures the network.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task UnansweredAsync(bool atShutdown, bool capture)
     {
         var clock = new ManualClock();
@@ -444,17 +367,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(harness.Logs.Logged(SessionManager.TheCaptureIsLost)).IsEqualTo(capture);
     }
 
-    /// <summary>
-    /// A destroy that lands while the idle close is still waiting does not wait for it:
-    /// it cuts the close short, says so in the session's log, and deletes the session.
-    /// </summary>
-    /// <remarks>
-    /// <b>Decided 2026-10-04 for the maintainer's review</b>: a destroy deletes the
-    /// profile the close would flush, so waiting up to the cap would keep its caller
-    /// waiting for nothing. The cut itself was already the tree's behaviour; the line in
-    /// the log is new, and it is what this arm was planted red on.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A destroy deletes the profile the close would save, so its caller does not wait for that close.</summary>
     [Test]
     public async Task ADestroyThatMeetsAnIdleCloseStillWaitingCutsItShort()
     {
@@ -492,15 +405,9 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
-    /// In the session host: a kept session whose idle close is in flight refuses the
-    /// next client's call without touching the close, and that client's resume waits for
-    /// the close and then opens the session again for it.
+    /// A session whose client went is kept while its browser is up. While that browser closes, the next client's
+    /// call is refused and its resume waits.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>: the call was
-    /// refused as it is now, and the resume ended the close at once.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InTheHostAKeptSessionsIdleCloseIsNotCutShortByTheNextClient()
     {
@@ -569,17 +476,6 @@ internal sealed class CloseOrderingTests
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(next.Proxy.Connection);
     }
 
-    /// <summary>
-    /// In the session host: a kept session whose idle close is in flight, taken over by
-    /// the next client's resume, is reopened after the close, and the answer does not
-    /// say its browser was kept.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the resume
-    /// ended the close at once and its answer carried both the note that the browser
-    /// had been kept running and the note that BrowserAI had closed it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InTheHostAResumeThatTakesOverAClosingSessionWaitsAndDoesNotSayItWasKept()
     {
@@ -632,16 +528,6 @@ internal sealed class CloseOrderingTests
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(next.Proxy.Connection);
     }
 
-    /// <summary>
-    /// In the session host: a client that goes while its session's idle close is in
-    /// flight leaves the close to finish before the session is let go, and the next
-    /// client's resume waits for both.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the release
-    /// of a closed session tore it down at once and cut the close short.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InTheHostAClientThatGoesDuringItsSessionsIdleCloseLeavesTheCloseToFinish()
     {
@@ -697,26 +583,10 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium: a resume that meets a slow idle close waits for
-    /// it, a cookie written just before the close is there after the reopen, and the
-    /// reopen restores the tabs.
+    /// The suite's probe holds the child's <c>browser_close</c> until the test writes a file, so the close is in
+    /// flight when the resume arrives. The cookie was written less than 30 s earlier, which is how long Chromium
+    /// waits before it saves a cookie by itself, so only a clean close keeps it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The slow close is the probe's</b>: it holds the child's <c>browser_close</c>
-    /// until the arm writes a file, so BrowserAI has sent its close and the browser has
-    /// not begun it when the resume arrives. A Chromium cookie is written to disk 30 s
-    /// after it changes unless something commits it sooner, and a clean close commits
-    /// it; a child ended through its stdin instead force-kills its browser, which kept
-    /// the cookie in 15 of the 16 runs the hard-kill research timed.
-    /// </para>
-    /// <para>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b> on the ordering,
-    /// which is the one property here a run decides every time: the resume answered
-    /// while the probe still held the close.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealBrowserAResumeDuringASlowCloseWaitsAndTheWriteBeforeItSurvives()
     {
@@ -764,8 +634,8 @@ internal sealed class CloseOrderingTests
         var child = sessions.RealSessionChildren.Single();
         var timers = clock.TimersCreated;
 
-        // The idle close: a period at a time until it arms its cap, and not a tick
-        // after, so the cap is never what ends the close.
+        // The clock moves one period at a time until the idle close has armed its cap and no further, so that
+        // the cap never ends the close.
         await WaitUntilAsync(
             () =>
             {
@@ -810,8 +680,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(rig.Logs.Logged(UnansweredIdleClose)).IsFalse();
         await Assert.That(sessions.RealSessionChildren.Count).IsEqualTo(2);
 
-        // The reopen restores both tabs, and the cookie written before the close is
-        // on the restored origin.
+        // The reopened browser has both tabs, and the cookie written before the close.
         var tabs = string.Empty;
         var waited = Stopwatch.StartNew();
 
@@ -841,25 +710,8 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium in the session host: a kept session whose slow
-    /// idle close is in flight is resumed by the client after its restart, the resume
-    /// waits for the close, and the reopened session has the cookie written before the
-    /// close and both of its tabs.
+    /// The same against a session the background kept after its client went, resumed by the client that comes back.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The host is the real one, in process</b>, with a connection per client as its
-    /// pipe gives one, and the session's child is a real <c>node</c> and Chromium behind
-    /// the suite's probe, which holds the close back until the arm writes a file. It is
-    /// option c's own case: the client went, the session was kept with its browser up,
-    /// and the idle close began before the client came back.
-    /// </para>
-    /// <para>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the
-    /// resume answered while the probe still held the close.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealBrowserInTheHostAKeptSessionsSlowCloseIsWaitedForByTheNextClient()
     {
@@ -904,7 +756,7 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(TextOf(written)).Contains($"{CookieName}={CookieValue}");
 
-        // The client goes, and the host keeps the session with its browser up.
+        // The client goes, and the background keeps the session with its browser up.
         await gone.EndAsync();
 
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull()
@@ -989,10 +841,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(TextOf(read)).Contains($"{CookieName}={CookieValue}");
     }
 
-    /// <summary>A rig for the host's arms whose sessions' close is held until the arm says so.</summary>
-    /// <param name="answer">Completed when the close may answer.</param>
-    /// <param name="clock">The clock the idle timer reads.</param>
-    /// <returns>The environment, which the arm disposes.</returns>
+    /// <summary>Sessions whose close is held until <paramref name="answer"/> completes.</summary>
     private static async Task<RigSessionEnvironment> HostSessionsAsync(Task answer, ManualClock clock) =>
         await RigSessionEnvironment.CreateAsync(
             child =>
@@ -1006,16 +855,9 @@ internal sealed class CloseOrderingTests
             clock: clock);
 
     /// <summary>
-    /// Moves the clock a period at a time until the idle close has armed its cap, and
-    /// then waits until its <c>browser_close</c> has reached the double, which holds it.
+    /// Moves the clock a period at a time until the idle close has armed its cap, and then waits until the double
+    /// holds its <c>browser_close</c>. The timers are counted before every move, so that the cap never runs down.
     /// </summary>
-    /// <remarks>
-    /// <b>Asked before the clock moves, every time</b>, as
-    /// <c>BrowserIdleTimerTests</c>' own loop does, so the cap is never run down.
-    /// </remarks>
-    /// <param name="clock">The session's clock.</param>
-    /// <param name="child">The session's double.</param>
-    /// <returns>A task that completes once the double holds the close.</returns>
     private static async Task IdleUntilTheCloseIsHeldAsync(ManualClock clock, FakePlaywrightChild child)
     {
         var timers = clock.TimersCreated;
@@ -1042,11 +884,6 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>Opens a session and returns its directory.</summary>
-    /// <param name="client">The client to open it from.</param>
-    /// <param name="sessions">The rig, whose scratch root it goes under.</param>
-    /// <param name="name">The directory's leaf name.</param>
-    /// <param name="browser">The family, or the default when <see langword="null"/>.</param>
-    /// <returns>The session directory.</returns>
     private static async Task<string> OpenAsync(RawPipeClient client, RigSessionEnvironment sessions, string name, string? browser = null)
     {
         var directory = Path.Combine(sessions.Root, name);
@@ -1077,9 +914,6 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>Navigates a session, which brings its browser up.</summary>
-    /// <param name="client">The client that drives it.</param>
-    /// <param name="directory">The session.</param>
-    /// <returns>The navigation.</returns>
     private static async Task NavigateAsync(RawPipeClient client, string directory)
     {
         var answer = await client.RoundTripAsync("tools/call", Call("browser_navigate", new JsonObject
@@ -1111,9 +945,6 @@ internal sealed class CloseOrderingTests
         };
 
     /// <summary>The answer to one request among every frame the client has read, or <see langword="null"/>.</summary>
-    /// <param name="client">The client that sent it.</param>
-    /// <param name="id">The id the request went out with.</param>
-    /// <returns>The envelope.</returns>
     private static JsonObject? AnswerTo(RawPipeClient client, int id) =>
         client.FramesReceived
             .Where(frame => frame.Length is not 0)
@@ -1124,25 +955,14 @@ internal sealed class CloseOrderingTests
         string.Concat((result?["content"]?.AsArray() ?? [])
             .Select(block => (string?)block?["text"] ?? string.Empty));
 
-    /// <summary>What a wait for a double's stop says when it never comes.</summary>
-    /// <remarks>
-    /// ⚠️ <b>Added 2026-10-10, from the final gate.</b> The product ends a session child by
-    /// closing its pipes, and the double's read loop sees that on a thread of its own,
-    /// so <see cref="FakePlaywrightChild.HasStopped"/> can read false for a moment after
-    /// the call that ended the child has returned. Four arms asserted it at once, and the
-    /// Git Bash half of the gate at <c>1296bab5</c> caught one of them,
-    /// <see cref="AShutdownThatMeetsAnIdleCloseStillWaitingLetsItFinish"/>, with
-    /// <i>"Expected to be true but found False"</i>; each now waits for the stop, as
-    /// <see cref="ACallerThatStopsWaitingForItsOwnCloseLeavesTheCloseToFinish"/> already
-    /// did. The hazard index has the row.
-    /// </remarks>
+    /// <summary>
+    /// What a wait for a double's stop says when it never comes. The double sees its pipes close on a thread of
+    /// its own, so <see cref="FakePlaywrightChild.HasStopped"/> can still be false when the call that ended the child
+    /// has returned; every test waits for it.
+    /// </summary>
     private const string StoppedLate = "the call that ended the session's child returned, and the child never stopped";
 
-    /// <summary>Waits for an event, bounded by a hang detector and by no number written here.</summary>
-    /// <param name="condition">The event.</param>
-    /// <param name="whatWentWrong">What it means when it never comes.</param>
-    /// <param name="patience">The hang detector, the suite's in-process one unless a real process is involved.</param>
-    /// <returns>A task that completes once the event has happened.</returns>
+    /// <summary>Waits for an event, bounded by a hang detector.</summary>
     private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong, TimeSpan? patience = null)
     {
         var bound = patience ?? TestDefaults.InProcessHang;

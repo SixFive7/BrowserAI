@@ -7,44 +7,15 @@ using BrowserAI.Sessions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Every bound a clean close is given: one named cap, derived from what was measured,
-/// and every bound that depends on it derived from it in turn.
+/// Every bound a clean close gets comes from one cap, and the cap comes from how long Chromium may take to
+/// write a cookie. That each close waits for the cap is held by <see cref="BrowserIdleTimerTests"/>,
+/// <see cref="SessionCloseTests"/> and <see cref="CloseOrderingTests"/>.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>D4.1 and D4.2, the maintainer's words of 2026-10-04, verbatim:</b> <i>"Make it a
-/// roomy 1 min. We want everything nicely saved to disk even on a slow system."</i> and
-/// <i>"Same 1 min. under option d (lane c)"</i>. And his standing words about these
-/// bounds: <i>"I do not like magic numbers"</i>.
-/// </para>
-/// <para>
-/// <b>Nothing here starts anything.</b> Every arm compares constants or reads the tree
-/// as text. That each close really waits for the cap and not a number of its own is
-/// held through the product, on the session's clock and to the tick:
-/// <see cref="BrowserIdleTimerTests"/> for the idle close,
-/// <see cref="SessionCloseTests"/> for the shutdown and the caller's own close, and
-/// <see cref="CloseOrderingTests"/> for everything that waits on a close in flight.
-/// The coordinator's wait for the session host, twice the cap, was held with the host's
-/// other bounds in <c>SessionHostBoundsTests</c> until the host and the coordinator went
-/// on 2026-10-08, when the one resident background took both their places.
-/// </para>
-/// </remarks>
 internal sealed class CloseBoundsTests
 {
-    /// <summary>A wait on a child's exit with a duration written where it is used, split so this file cannot match itself.</summary>
+    /// <summary>A wait on a child's exit with its duration written on the spot, split so that this file cannot match itself.</summary>
     private const string InlineExitWait = "WaitForExitAsync(TimeSpan" + ".From";
 
-    /// <summary>
-    /// The cap is twice Chromium's cookie commit interval, the longest commit window
-    /// measured, and it is one minute.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, through the three
-    /// names the cap replaced, each held equal to it: the idle close's thirty seconds,
-    /// the shutdown's one second and the session host's thirty seconds. All three went
-    /// with the change, so what is left to hold is the cap and what it is derived from.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryCleanCloseTakesOneCapOfTwiceTheLongestCommitWindowMeasured()
     {
@@ -55,18 +26,6 @@ internal sealed class CloseBoundsTests
             .Because("D4.1, the maintainer's words: \"Make it a roomy 1 min.\"");
     }
 
-    /// <summary>
-    /// A teardown waits for an idle close in flight for the cap and then the child's own
-    /// shutdown timeout, and a child is given five seconds unless its launch says
-    /// otherwise.
-    /// </summary>
-    /// <remarks>
-    /// <b>The first assertion was planted red</b> with the twenty seconds the timer's
-    /// teardown wait held until 2026-10-04, a number pinned by nothing and shorter than
-    /// the close it waited on. The child's five seconds did not move; it is named now
-    /// and held here because the two bounds above are derived from it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATeardownWaitsOutTheCapAndTheChildsOwnEnd()
     {
@@ -86,16 +45,7 @@ internal sealed class CloseBoundsTests
         await Assert.That(launch.TreeEndTimeout).IsEqualTo(SessionTimes.ChildTreeEnd);
     }
 
-    /// <summary>
-    /// A child given its stdin's end and then its job's close is waited on for the
-    /// child's own shutdown timeout both times, and neither wait is a number of its own.
-    /// </summary>
-    /// <remarks>
-    /// <b>Read as text</b>, because the wait after the job closes is inside a private
-    /// method of the transport, and until 2026-10-04 the number it used was a literal
-    /// nothing pinned and nothing derived. Planted red against that literal.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Read as text, because the wait after the job closes is inside a private method.</summary>
     [Test]
     public async Task EveryWaitOnAChildsExitIsTheChildsOwnShutdownTimeout()
     {
@@ -106,7 +56,7 @@ internal sealed class CloseBoundsTests
             .Because("every wait on the child's exit is the child's own shutdown timeout, which ChildProcessOptions names");
         await Assert.That(code).Contains("WaitForExitAsync(_shutdownTimeout)");
 
-        // The positive control, the line as it stood until that day: the needle finds it.
+        // The control: the search finds such a wait.
         await Assert.That("        _ = await _process.WaitForExitAsync(TimeSpan" + ".FromSeconds(5)).ConfigureAwait(false);")
             .Contains(InlineExitWait);
     }

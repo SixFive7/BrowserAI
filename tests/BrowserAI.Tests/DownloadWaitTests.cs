@@ -14,22 +14,12 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A call that needs a browser which is still being downloaded waits for it and then runs: what
-/// its caller is told meanwhile, and everything that ends the wait.
+/// A call that needs a browser which is still being downloaded waits for it and then runs: what its caller is told
+/// meanwhile, and everything that ends the wait.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 260.15 and 260.16, 2026-12-28</b>, in his words verbatim: <i>"dowe use
-/// the same 'return a unique number (guid or something else? tell me) with a async status check
-/// tool' pattern everywhere? I have the feeling that the 'fail but retry to do anyway' and the
-/// 'slow response ask later with number' pattern is now implemented differently on multiple
-/// places. Can we get these all aligned."</i> Until then such a call was refused at once and its
-/// caller was asked to make it again.
-/// </para>
-/// <para>
-/// <b>Two clocks.</b> The 45 seconds and the hour run on the arm's own; the installer is a double
-/// that ends when the arm says so, looked at every 20 milliseconds of real time.
-/// </para>
+/// The 45 seconds and the hour run on a clock the test moves. The installer is a double that ends when the test says
+/// so, and BrowserAI looks at it every 20 milliseconds of real time.
 /// </remarks>
 internal sealed class DownloadWaitTests
 {
@@ -48,12 +38,9 @@ internal sealed class DownloadWaitTests
     private const string RawAnswer = """{"content":[{"type":"text","text":"done"}],"isError":false}""";
 
     /// <summary>
-    /// The call has <c>still_running</c> after 45 seconds with the shared words untouched and the
-    /// download's own sentence after them, each wait for it says that sentence too, and once the
-    /// browser is there it runs on the same browser server and its result is fetched.
+    /// After 45 seconds the call is answered <c>still_running</c> with the words every slow call has and a sentence about
+    /// the download after them. Once the browser is there it runs on the same browser server, and its result is fetched.
     /// </summary>
-    /// <remarks>Planted red by refusing the call at once, as it was.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallWhoseBrowserIsOnItsWayWaitsForItAndThenRuns()
     {
@@ -69,7 +56,7 @@ internal sealed class DownloadWaitTests
 
         await SendAndWaitAsync(relay, "slow-1", directory, Navigate);
 
-        // One tick short of the bound nothing has been said, as with every other slow call.
+        // One tick before the bound nothing has been said, as with every other slow call.
         rig.Clock.Advance(RelayConstants.AnswerWithin - TimeSpan.FromTicks(ManualClock.OneTick));
         await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty();
         rig.Clock.AdvanceTicks(ManualClock.OneTick);
@@ -113,10 +100,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// Once the browser is there a call that is slow for a reason of its own says nothing of a
-    /// download, and counts as running: its session is kept when its client goes.
+    /// Once the browser is there, a call that is slow for a reason of its own says nothing of a download. It also counts
+    /// as running, so its session is kept when its client goes.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallThatWentOnSaysNothingOfADownloadAndKeepsItsSession()
     {
@@ -149,14 +135,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// Every call that needs the browser waits for the same download, the second on a session and
-    /// the first on another, <c>browser_get_config</c> included.
+    /// <c>browser_get_config</c> is among them: it looks as if it needs no browser, but Playwright resolves the
+    /// browser's executable before it answers.
     /// </summary>
-    /// <remarks>
-    /// <c>browser_get_config</c> looks as if it needs no browser and does: upstream resolves the
-    /// executable before it answers, measured 2026-08-16.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryCallThatNeedsTheBrowserWaitsForOneDownload()
     {
@@ -185,10 +166,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// A download that fails gives the call that waited the failure a call has always had, with
-    /// the pause before a new try, and the next call has it at once and starts nothing.
+    /// The call that waited gets the failure, with the pause before a new try. The next call gets it at once and starts
+    /// no download.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADownloadThatFailsGivesTheWaitingCallItsFailure()
     {
@@ -218,11 +198,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// No wait is for ever: a download that writes nothing is stopped by the cap every download
-    /// has, and the call that waited for it is told.
+    /// No wait is for ever: a download that writes nothing is stopped by the cap every download has. The download's own
+    /// clock is moved by the test here, a minute at a time.
     /// </summary>
-    /// <remarks>The download's own clock is the arm's too here, moved a minute at a time.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADownloadThatStandsStillEndsTheWaitAtItsOwnCap()
     {
@@ -255,10 +233,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// The tools that need no browser answer while a call of the same session waits, and a close
-    /// ends the wait with what it did and leaves the download running.
+    /// The tools that need no browser answer while a call of the same session waits. A close ends the wait, says so, and
+    /// leaves the download running.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheOtherToolsDoNotWaitBehindItAndACloseEndsTheWait()
     {
@@ -304,8 +281,6 @@ internal sealed class DownloadWaitTests
         await Assert.That(rig.Received(Navigate)).IsEqualTo(0);
     }
 
-    /// <summary>A destroy ends the wait too, and says that it was a destroy.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyEndsTheWaitAndSaysSo()
     {
@@ -332,10 +307,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// A resume with other settings opens the session again, which ends the call that waited in
-    /// the session as it was; the next call waits for the same download.
+    /// A resume with other settings opens the session again, which ends the call that waited in it. The next call waits
+    /// for the same download.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeWithOtherSettingsEndsTheWaitAndTheNextCallWaitsAgain()
     {
@@ -368,10 +342,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// A client that goes ends its call's wait and lets its session go, as any session with no
-    /// browser up, and not the download; whoever fetches the result is told what became of it.
+    /// The session goes as well, like any session with no browser up. Whoever fetches the result is told what became of
+    /// the call.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatGoesEndsItsWaitAndNotTheDownload()
     {
@@ -398,11 +371,6 @@ internal sealed class DownloadWaitTests
         await rig.TheDownloadWentOnAsync();
     }
 
-    /// <summary>
-    /// A call its client cancels while it waits is over, and is not made once the browser is
-    /// there; its session stays as it was.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACancelEndsTheWaitAndTheCallIsNeverMade()
     {
@@ -426,10 +394,9 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// A waiting call holds its session's countdown and its relay's place in an update, as every
-    /// slow call does while its client is there, and the background's end ends it.
+    /// A waiting call holds its session's countdown, and holds back an update, as every slow call does while its client
+    /// is there.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWaitingCallHoldsTheCountdownAndTheBackgroundsEndEndsIt()
     {
@@ -454,8 +421,6 @@ internal sealed class DownloadWaitTests
         await Assert.That(rig.Received(Navigate)).IsEqualTo(0);
     }
 
-    /// <summary>A call that is wrong in itself is refused at once and waits for nothing.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallWithNoReasonIsRefusedAtOnceAndDoesNotWaitFirst()
     {
@@ -474,16 +439,10 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// A resume that is to act as a phone, and whose tabs the browser has to keep first, is held
-    /// back at once for its settings, then waits for the download with the session untouched, and
-    /// goes on by itself.
+    /// To act as a phone, the browser first has to be set to keep the session's tabs, so the resume needs the browser.
+    /// It is held back at once for its settings, and only then waits, with the session untouched. The double's browser
+    /// does not keep the tabs, and that answer shows that the resume went on by itself.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 260.12, 2026-12-28.</b> <i>Previously it was refused, and asked for
-    /// again "once the browser is there".</i> How it goes on is told by the double, whose browser
-    /// does not keep the tabs: that answer comes from the browser that was waited for.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeAsAPhoneWaitsForTheBrowserThatKeepsItsTabs()
     {
@@ -492,7 +451,7 @@ internal sealed class DownloadWaitTests
 
         var directory = await rig.OpenAsync(relay, "phone");
 
-        // What a Chromium that has run leaves, and all that says there may be tabs.
+        // What a Chromium that has run leaves, which is all that says there may be tabs.
         _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName, "Default"));
 
         var session = rig.Session(directory);
@@ -521,10 +480,8 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
-    /// The same resume is refused when the browser cannot be downloaded, with nothing changed,
-    /// and is not held back a second time for the settings its caller was told of.
+    /// Nothing is changed, and the same resume is not held back a second time for the settings its caller was told of.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeAsAPhoneIsRefusedWhenTheBrowserCannotBeDownloaded()
     {
@@ -558,14 +515,14 @@ internal sealed class DownloadWaitTests
         await Assert.That(rig.Installs.Count).IsEqualTo(1);
     }
 
-    /// <summary>Makes a call and waits until its row is there, by when it waits for the browser.</summary>
+    /// <summary>Makes a call and waits until its row is in the record, by when it waits for the browser.</summary>
     private static async Task SendAndWaitAsync(BackgroundPipeClient relay, string id, string directory, string tool)
     {
         await relay.SendAsync(Request(id, CallOf(directory, tool)));
         await RowSaysAsync(directory, tool, SessionStore.InFlight);
     }
 
-    /// <summary>Waits until a tool's newest row in the session's record says how it stands.</summary>
+    /// <summary>Waits until a tool's newest row in the session's record has this outcome.</summary>
     private static async Task RowSaysAsync(string directory, string tool, string outcome)
     {
         var waited = Stopwatch.StartNew();
@@ -666,7 +623,7 @@ internal sealed class DownloadWaitTests
         [IdleSetting.ParameterName] = SessionTimes.HiddenIdleMinutes,
     };
 
-    /// <summary>A background with an empty browsers folder, whose installer ends when the arm says so.</summary>
+    /// <summary>A background with an empty browsers folder, whose installer ends when the test says so.</summary>
     private sealed class DownloadRig : IAsyncDisposable
     {
         private readonly TaskCompletionSource _lands = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -687,10 +644,9 @@ internal sealed class DownloadWaitTests
         /// <summary>Every run of the installer.</summary>
         public IReadOnlyList<FakeInstaller> Installs => [.. _installs];
 
-        /// <summary>Starts it.</summary>
-        /// <param name="installer">The installer's run, handed the browser's folder and the arm's word; or one that brings the browser.</param>
-        /// <param name="timers">The download's clocks, or a look every 20 milliseconds.</param>
-        /// <returns>The rig.</returns>
+        /// <summary>Starts the background, by default with an installer that brings the browser.</summary>
+        /// <param name="installer">Makes a run of the installer from the browser's folder and the task that ends it.</param>
+        /// <param name="timers">The download's clocks. By default BrowserAI looks every 20 milliseconds.</param>
         public static async Task<DownloadRig> StartAsync(Func<string, Task, FakeInstaller>? installer = null, ProvisioningTimers? timers = null)
         {
             var rig = new DownloadRig();
@@ -743,7 +699,7 @@ internal sealed class DownloadWaitTests
                 : directory;
         }
 
-        /// <summary>The installer ends, now.</summary>
+        /// <summary>The installer ends now.</summary>
         public void TheBrowserLands() => _lands.SetResult();
 
         /// <summary>Lets the double's <c>browser_snapshot</c> answer.</summary>
@@ -753,7 +709,9 @@ internal sealed class DownloadWaitTests
         public int Received(string tool) =>
             Sessions.SessionChildren.Sum(child => child.ToolCallsReceived.Count(received => received == tool));
 
-        /// <summary>Waits until a request waits for a result, with its own bound running, so the clock may move.</summary>
+        /// <summary>
+        /// Waits until a request waits for a result. Its own bound runs by then, so the test may move the clock.
+        /// </summary>
         public Task WaitIsArmedAsync() =>
             BackgroundServerRig.WaitUntilAsync(() => Background.Host.SlowCalls.Waiting is 1, "a request should wait for a result, and none does");
 

@@ -7,35 +7,19 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A process an arm starts for a real client leaves nothing behind once the arm has ended.
+/// What a test starts for a real client leaves no process behind, and what the client said can be read
+/// afterwards.
 /// </summary>
 /// <remarks>
-/// <para>
-/// ⚠️ <b>64 c (b), the maintainer's words verbatim: <i>"64 c now"</i>.</b> The arms that
-/// start a real Claude Code or Codex start it through <see cref="ClientRun"/>, and what the
-/// client starts is the client's business: on 2026-10-11 a real Claude Code's git launcher
-/// left a suspended git behind, pid 102292, which held the test host's standard output until
-/// it was ended by hand (internals/HAZARDS.md, the frozen-child wedge).
-/// </para>
-/// <para>
-/// <b>The client here is the test probe</b>, which starts a process that inherits its
-/// standard output and outlives it by twice <see cref="TestDefaults.ProcessHang"/>, writes
-/// that process's pid and creation time, and exits: the shape of a client whose child
-/// outlives it. The arm ends the run the way an arm does, and the process left behind must
-/// be gone within the hang detector. Whatever the outcome, the arm ends that process itself
-/// at the end, by its verified identity, so a red run leaves nothing either.
-/// </para>
+/// A client can leave a child behind that holds the test host's standard output, and then the whole run hangs.
+/// The client here is the test probe: it starts a process that inherits its standard output and outlives it,
+/// writes that process's pid and creation time, and exits.
 /// </remarks>
 internal sealed class ClientRunTests
 {
     /// <summary>The test probe, which plays the client.</summary>
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
-    /// <summary>
-    /// A child the client started, still running when the client exits, is gone once the
-    /// arm that started the client has ended.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientAnArmStartedLeavesNoProcessBehindOnceTheArmEnds()
     {
@@ -53,7 +37,7 @@ internal sealed class ClientRunTests
                 .Because("the stand-in client writes one line, starts its child and exits at once");
         }
 
-        // The arm has ended: its run is disposed, as every arm's is on its way out.
+        // The run is disposed here, as every test's is on its way out.
         await Assert.That(File.Exists(report)).IsTrue()
             .Because("the stand-in client writes its child's identity before it exits, and without it this arm is about nothing");
 
@@ -70,8 +54,8 @@ internal sealed class ClientRunTests
         }
         finally
         {
-            // The arm's own cleaning up, by the identity the stand-in wrote and never by a
-            // bare pid: a red run must not leave the child for the next run to meet.
+            // Ended by the identity the probe wrote and never by a bare pid, so that a failed run leaves nothing
+            // for the next one.
             if (ProcessIdentity.IsAlive(pid, created))
             {
                 ProcessIdentity.Terminate(pid, created);
@@ -80,18 +64,9 @@ internal sealed class ClientRunTests
     }
 
     /// <summary>
-    /// What a client said is read from the files its run kept, beside the folder the client
-    /// ran in, and a stream it left empty reads differently from a file that is not there.
+    /// The client runs in a folder below the test's own, as a real one does, and its files are looked for beside
+    /// that folder. An empty stream has to read differently from a missing file.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-21, the build's choice, for his review.</b> The real Claude Code
-    /// arm's message looked for its client's streams in the arm's folder, one above the
-    /// folder the client ran in, and so said <c>&lt;no file&gt;</c> for both whatever the
-    /// client had said (internals/HAZARDS.md, the row on that arm). The stand-in client here runs in a
-    /// folder below the arm's, as that client does, and says one line on standard output and
-    /// nothing on standard error.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatAClientSaidIsReadFromTheFilesItsRunKept()
     {
@@ -106,8 +81,7 @@ internal sealed class ClientRunTests
             await Assert.That(await client.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
                 .Because("the stand-in client says one line and exits");
 
-            // The drain copies what the client wrote as it arrives and may still be at it a
-            // moment after the exit, so the arm waits until the file holds the line.
+            // The copying of what the client wrote can still be busy for a moment after the client's exit.
             await Assert.That(await HoldsWithinAsync(client.StandardOutputFile, words, TestDefaults.ProcessHang)).IsTrue()
                 .Because($"the run keeps the client's standard output in {client.StandardOutputFile}, and the line never arrived there");
 
@@ -120,10 +94,6 @@ internal sealed class ClientRunTests
     }
 
     /// <summary>Whether a file holds a text within a bound, read without taking it from its writer.</summary>
-    /// <param name="file">The file.</param>
-    /// <param name="text">The text.</param>
-    /// <param name="patience">The hang detector.</param>
-    /// <returns>Whether it came.</returns>
     private static async Task<bool> HoldsWithinAsync(string file, string text, TimeSpan patience)
     {
         using var deadline = new CancellationTokenSource(patience);
@@ -152,11 +122,7 @@ internal sealed class ClientRunTests
         }
     }
 
-    /// <summary>Whether a process has gone within a bound, read without parking a thread.</summary>
-    /// <param name="pid">Its pid.</param>
-    /// <param name="created">Its creation time.</param>
-    /// <param name="patience">The hang detector.</param>
-    /// <returns>Whether it went.</returns>
+    /// <summary>Whether a process has gone within a bound.</summary>
     private static async Task<bool> GoneWithinAsync(int pid, long created, TimeSpan patience)
     {
         using var deadline = new CancellationTokenSource(patience);

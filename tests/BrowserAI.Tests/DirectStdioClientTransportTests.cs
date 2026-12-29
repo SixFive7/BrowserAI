@@ -18,20 +18,13 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The client transport, driven against a real child process.
+/// The transport to a session's browser server, driven against a real child process. It covers what can go wrong
+/// without an error: a shell in between, a variable that leaks in, an exit code or a stderr line that is lost, and
+/// a teardown that returns while the child's processes are still ending.
 /// </summary>
-/// <remarks>
-/// Every assertion here is aimed at a failure that reports healthy: a shell
-/// nobody can see, an inherited variable that overrides a generated config key,
-/// an exit code that throws when read, and a startup error on stderr that
-/// arrived before anything was listening.
-/// </remarks>
 internal sealed class DirectStdioClientTransportTests
 {
-    /// <summary>
-    /// What a child writes to stderr before it does anything else, so that a
-    /// handler attached a moment too late loses them.
-    /// </summary>
+    /// <summary>What the probe writes to stderr before it does anything else.</summary>
     private static readonly string[] TheFiveStderrLines =
     [
         "probe-stderr#0",
@@ -41,10 +34,7 @@ internal sealed class DirectStdioClientTransportTests
         "probe-stderr#4",
     ];
 
-    /// <summary>
-    /// One character from each class the SDK's server transport escapes, so the
-    /// same payload proves the point on both sides of the proxy.
-    /// </summary>
+    /// <summary>One character from each class the MCP SDK's server transport escapes.</summary>
     private const string AwkwardText = "back`tick it's <angled> café -- ünïcødé";
 
     [Test]
@@ -52,56 +42,25 @@ internal sealed class DirectStdioClientTransportTests
     {
         await using var child = await ProbeChild.StartAsync("client-parent");
 
-        // The pid the CHILD reports about itself, not the one the transport
-        // recorded. That distinction is the entire test, and it was got wrong
-        // once: asserting on the transport's own pid passes with `cmd.exe /c`
-        // in front, because the shell is then the process the transport
-        // spawned and BrowserAI really is its parent. Measured by planting the
-        // wrapping, 2026-08-16 -- the assertion that was supposed to catch it
-        // did not, and a second, weaker one did.
+        // The pid the child reports about itself. The transport's own record would pass with `cmd.exe /c` in
+        // front as well, because the shell is then what the transport started.
         await Assert.That(ParentProcess.IdOf(child.ReportedProcessId)).IsEqualTo(Environment.ProcessId);
 
-        // With that established, the process the transport owns is the process
-        // that is really there -- which is what makes its exit code, its
-        // stderr and, at step 6, its job object refer to the right thing.
+        // So the process the transport holds is the child itself, and its exit code, stderr and job are the
+        // child's.
         await Assert.That(child.ReportedProcessId).IsEqualTo(child.Session.ProcessId);
     }
 
     /// <summary>
-    /// A child sees the allowlist and nothing else, proved against a host that
-    /// has every hazardous variable set.
+    /// A child sees the allowlist and nothing else, also when its host has variables set that would change it. Setting
+    /// them for the whole test process harms no other test: the allowlist keeps them from every child the product
+    /// starts, and BrowserAI itself reads none of them.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>This mutates the process-wide environment, and it carried
-    /// <c>[NotInParallel(nameof(TheChildsEnvironmentIsExactlyTheAllowlist))]</c>
-    /// until 2026-08-17 -- a constraint key with exactly one member, which
-    /// constrains nothing.</b> TUnit serialises tests that <i>share</i> a key, so
-    /// a group of one is a no-op wearing the clothes of a guard, and it read as
-    /// protection for four months.
-    /// <para>
-    /// Removed, not widened, because the mutation is provably harmless and
-    /// the reason is the thing under test. Every name planted below is in
-    /// <see cref="ChildEnvironment.Refused"/> except one that nothing reads, and
-    /// none is in <see cref="ChildEnvironment.InheritedWhenSet"/> -- so no child
-    /// this suite starts through the product can see any of them, including the
-    /// real Playwright installer, whose block comes from the same allowlist. The
-    /// only other route is the harness handing a published binary this process's
-    /// raw block, and BrowserAI itself reads exactly three variables: its app
-    /// root, its update feed, and <c>PATH</c>. None is planted here.
-    /// </para>
-    /// <para>
-    /// <b>The allowlist being an allowlist is what makes this safe</b>, which is
-    /// a pleasing property: the mechanism under test is also the reason testing
-    /// it cannot disturb anything.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheChildsEnvironmentIsExactlyTheAllowlist()
     {
-        // Planted in THIS process, which is what makes the assertion mean
-        // something: an allowlist that forgets to Clear() first passes every
-        // test written against a host that happened not to have these set.
+        // Set in this process, because an allowlist that forgets to clear the block first passes on a host
+        // that has none of them.
         var planted = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["INIT_CWD"] = @"C:\some\npm\ancestor",
@@ -138,9 +97,8 @@ internal sealed class DirectStdioClientTransportTests
             await Assert.That(environment["PLAYWRIGHT_SKIP_BROWSER_GC"]).IsEqualTo("1");
             await Assert.That(environment["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"]).IsEqualTo("1");
 
-            // Nothing beyond the allowlist reaches the child, which is the
-            // stronger statement and the one that survives upstream adding a
-            // forty-third PLAYWRIGHT_MCP_* variable.
+            // Nothing beyond the allowlist, which also covers a PLAYWRIGHT_MCP_ variable that a later Playwright
+            // adds.
             var unexpected = environment.Keys
                 .Where(name => !ChildEnvironment.InheritedWhenSet.Contains(name) && !ChildEnvironment.Forced.ContainsKey(name))
                 .Order(StringComparer.Ordinal)
@@ -162,9 +120,8 @@ internal sealed class DirectStdioClientTransportTests
     {
         await using var child = await ProbeChild.StartAsync("client-cwd");
 
-        // Left unset, .NET passes null to CreateProcess and the child silently
-        // inherits the test host's directory -- which for a real child decides
-        // where every relative path lands.
+        // Without a working directory .NET passes null to CreateProcess, and the child silently starts in the
+        // test host's directory, where its relative paths would land.
         var reported = (string)child.Report["workingDirectory"]!;
         await Assert.That(reported).IsNotEqualTo(Environment.CurrentDirectory);
     }
@@ -179,10 +136,9 @@ internal sealed class DirectStdioClientTransportTests
             standardErrorLineCount: 5,
             standardErrorLines: lines.Enqueue);
 
-        // The child writes these before it writes its report, so by the time
-        // StartAsync returns they are already in the pipe. What is being proven
-        // is that the handler was attached before Start(): five lines a child
-        // wrote while failing to launch are the only explanation there will be.
+        // The child writes these before its report, so they are in the pipe when StartAsync returns. They
+        // arrive only when the handler is attached before Start(). For a child that fails to start they are
+        // the only explanation there is.
         var deadline = Stopwatch.StartNew();
 
         while (lines.Count < 5 && deadline.Elapsed < TestDefaults.ProcessHang)
@@ -197,13 +153,9 @@ internal sealed class DirectStdioClientTransportTests
     [Test]
     public async Task AChildThatFillsTheStderrPipeBeforeAnyWorkStillGetsItsWorkDone()
     {
-        // Well past the 64 KiB a Windows anonymous pipe buffers: ~20,000 lines
-        // of roughly seventeen bytes each. A child writing this much before it
-        // reads a single byte of stdin **blocks in WriteFile** unless somebody
-        // is draining the other end, and it blocks before it has written its
-        // report -- so a proxy that drains stderr only when it feels like it
-        // does not fail here, it hangs here, with the child alive, the pipes
-        // open and no error anywhere.
+        // Well over the 64 KiB a Windows anonymous pipe buffers. A child that writes this much before it reads
+        // stdin blocks in WriteFile unless somebody drains the other end, so a proxy that does not would hang
+        // here without an error.
         const int Lines = 20_000;
 
         var drained = 0;
@@ -213,8 +165,8 @@ internal sealed class DirectStdioClientTransportTests
             standardErrorLineCount: Lines,
             standardErrorLines: _ => Interlocked.Increment(ref drained));
 
-        // Reaching this line at all is most of the assertion: StartAsync waits
-        // for a report the child writes only after the last stderr line.
+        // StartAsync waits for a report that the child writes only after the last stderr line, so getting here
+        // is most of the proof.
         await child.SendAsync(new JsonRpcRequest
         {
             Id = new RequestId(11),
@@ -226,8 +178,7 @@ internal sealed class DirectStdioClientTransportTests
 
         await Assert.That(((JsonRpcRequest)echoed).Params!["text"]!.GetValue<string>()).IsEqualTo("after the flood");
 
-        // And nothing was dropped on the way: the reader is a pump, not a
-        // sampler.
+        // And no line was dropped.
         var deadline = Stopwatch.StartNew();
 
         while (Volatile.Read(ref drained) < Lines && deadline.Elapsed < TestDefaults.ProcessHang)
@@ -255,9 +206,7 @@ internal sealed class DirectStdioClientTransportTests
         await Assert.That(echoed).IsTypeOf<JsonRpcRequest>();
         await Assert.That(((JsonRpcRequest)echoed).Params!["text"]!.GetValue<string>()).IsEqualTo(AwkwardText);
 
-        // Downward as well as upward. The SDK's own client session transport
-        // would have sent \u0060 and \u00e9 here; the bytes the child actually
-        // received say which happened.
+        // The bytes the child received, because an escaped character reads back as the same text.
         var received = await child.ReceivedFrameBytesAsync();
         await Assert.That(Contains(received, Encoding.UTF8.GetBytes(AwkwardText))).IsTrue();
         await Assert.That(Contains(received, "\\u0060"u8)).IsFalse();
@@ -276,25 +225,15 @@ internal sealed class DirectStdioClientTransportTests
 
         await child.DisposeAsync();
 
-        // Cached as an int the moment it existed. Read from the Process object
-        // instead, this is the point at which the answer becomes an exception
-        // -- see the test below, which proves that and does not assume it.
+        // Kept as a number the moment it existed. The Process object throws by now, which the last test of
+        // this class shows.
         await Assert.That(child.Session.ExitCode.HasValue).IsTrue();
     }
 
     /// <summary>
-    /// The exit code of a child that takes longer to end than its teardown waits for it is read
-    /// once it is gone, and logged.
+    /// A process that was told to end has its exit code at once and is gone later. The handle that reads the code has to
+    /// stay open until then. The child is held at its end here (<see cref="HeldAtItsEnd"/>).
     /// </summary>
-    /// <remarks>
-    /// <b>The defect</b>, 2026-12-28: a full run on a machine whose memory was nearly full was red on the arm
-    /// above. A process that was told to end has its exit code at once and is gone later, the
-    /// teardown asked for the code after two waits of five seconds, and it let the handle go before
-    /// it waited for the rest of the tree, so the code of a child slower than that was never read.
-    /// The child is held at its end here (<see cref="HeldAtItsEnd"/>). Watched red against that
-    /// order.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheExitCodeOfAChildSlowerThanItsTeardownIsReadOnceItIsGone()
     {
@@ -318,25 +257,10 @@ internal sealed class DirectStdioClientTransportTests
     }
 
     /// <summary>
-    /// A teardown returns once every process of the child's tree is gone, and not when the
-    /// child itself has ended.
+    /// The child itself can be gone while processes it started, a browser's for instance, are still ending with files
+    /// open, and a destroy would then fail to delete those. One process of the tree is held at its end by a debugger
+    /// (<see cref="HeldAtItsEnd"/>), so nothing here depends on how long an end takes.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The defect</b>: a destroy that answered <i>"BUT 30 item(s) could not be removed"</i>
-    /// for a Firefox session, seen 2026-12-26 on a busy machine. The teardown waited for
-    /// Node and closed the job, and the browser's processes were still ending when the delete
-    /// began. Watched red against that teardown.
-    /// </para>
-    /// <para>
-    /// <b>The process is held at its end by a debugger</b> (<see cref="HeldAtItsEnd"/>), told
-    /// to end and not gone, so nothing here depends on how long an end takes: the teardown
-    /// without the wait returns while the process is held, and the one with it cannot. That a
-    /// browser's files are free once its processes are gone was measured with real ones
-    /// (<see href="../../internals/kb/windows/processes.md">kb</see>).
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATeardownReturnsOnceTheWholeTreeIsGone()
     {
@@ -347,8 +271,8 @@ internal sealed class DirectStdioClientTransportTests
         var teardown = child.Session.DisposeAsync().AsTask();
         await held.IsEndingAsync();
 
-        // The teardown under test is waiting on it by the time it is let go or has returned
-        // already, and the assertion is which.
+        // By the time it is let go, the teardown is waiting on it or has returned already, and the assertion
+        // says which.
         var letGo = held.LetGoInAMomentAsync();
         await teardown;
         var gone = await held.IsGoneAsync();
@@ -358,16 +282,9 @@ internal sealed class DirectStdioClientTransportTests
     }
 
     /// <summary>
-    /// Whoever ends a child that is being ended already returns once that end is over, and not
-    /// at once.
+    /// A close that its caller did not wait for leaves the child ending, and the destroy that follows must not take that
+    /// for ended. The child is a real browser server with no browser started.
     /// </summary>
-    /// <remarks>
-    /// <b>The defect</b>, read in the code on 2026-12-26: a caller that leaves its close leaves
-    /// the end of the child behind it, and the destroy that follows found the child being ended,
-    /// took that for ended, and went on to delete. Watched red against that. The child is the
-    /// real one, with no browser started.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASecondEndOfAChildReturnsOnceTheFirstIsOver()
     {
@@ -414,16 +331,9 @@ internal sealed class DirectStdioClientTransportTests
     }
 
     /// <summary>
-    /// A tree that never finishes ending holds a teardown for its bound and no longer, and
-    /// the log names every process of it that is left.
+    /// Two processes are held, so the log has to name more than one. It is not asked to name only these: another process
+    /// of the tree can still be ending, a console host that Windows gave the probe for instance.
     /// </summary>
-    /// <remarks>
-    /// <b>Two are held</b>, in place of one, since 2026-12-27. The arm asked for the one name
-    /// alone, and a full run of that night was red on <i>"pid 78772, 57512"</i>: a second process
-    /// of the tree was still ending after the arm's 200 ms, on a busy machine. The log does not say
-    /// what it was; Windows can give a probe a console host, which the job holds as well.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATreeThatNeverEndsHoldsATeardownForItsBoundAndIsNamed()
     {
@@ -457,9 +367,8 @@ internal sealed class DirectStdioClientTransportTests
     [Test]
     public async Task ProcessExitCodeThrowsAfterDisposeWhichIsWhyTheSessionCachesIt()
     {
-        // The hazard, reproduced, not quoted. If a future .NET made
-        // Process.ExitCode survive disposal, this test says so and the caching
-        // becomes belt and braces instead of load bearing.
+        // If a later .NET lets Process.ExitCode survive disposal, this fails, and the session no longer has to
+        // keep the code itself.
         var process = Process.Start(new ProcessStartInfo(
             Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"))
         {

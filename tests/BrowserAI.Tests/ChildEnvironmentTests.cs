@@ -8,26 +8,12 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The shape of the child's environment allowlist, asserted without starting a
-/// process.
+/// The names a child's environment may carry, asserted on the lists and on the block built from them.
+/// That a real child receives this block and nothing else is in <see cref="DirectStdioClientTransportTests"/>.
 /// </summary>
-/// <remarks>
-/// The end-to-end half -- that a child really is handed this and nothing else --
-/// is in <see cref="DirectStdioClientTransportTests"/>. This half is what makes
-/// the list itself reviewable: a name moved from <c>Refused</c> into
-/// <c>InheritedWhenSet</c> is a deliberate edit that fails here, and not a
-/// behaviour change nobody notices until a download starts failing against one
-/// mirror.
-/// </remarks>
 internal sealed class ChildEnvironmentTests
 {
-    /// <summary>The three names set on every child whatever this process carries.</summary>
-    /// <remarks>
-    /// ⚠️ <b>Two again since 2026-11-17 (previously three), the maintainer's 197 b, in his
-    /// words verbatim: <i>"197 b"</i>.</b> <c>MOZ_DISABLE_SAFE_MODE_KEY</c> arrived with Q312 b
-    /// on 2026-10-03 and left when Playwright began setting it itself; <c>SafeModeKeyTests</c>
-    /// reads the started Firefox's own environment for it since.
-    /// </remarks>
+    /// <summary>The three names set on every child, whatever this process carries.</summary>
     private static readonly string[] TheForcedNames =
     [
         "NoDefaultCurrentDirectoryInExePath",
@@ -36,8 +22,7 @@ internal sealed class ChildEnvironmentTests
     ];
 
     /// <summary>
-    /// The five names a machine behind a corporate proxy or TLS inspection
-    /// cannot provision a browser without.
+    /// The names without which a machine behind a corporate proxy or TLS inspection cannot download a browser.
     /// </summary>
     private static readonly string[] TheEgressNames =
     [
@@ -71,27 +56,12 @@ internal sealed class ChildEnvironmentTests
     ];
 
     /// <summary>
-    /// The one variable that would switch off the only containment this product
-    /// has left, and the five beside it that redirect the child's config, its
-    /// output root, the scripts it runs or how it renders a path back to a
-    /// caller.
+    /// The names that would override a key BrowserAI writes into the child's configuration, because
+    /// Playwright merges the environment over the configuration file. The first switches off
+    /// <c>allowUnrestrictedFileAccess: false</c>, the only containment of file access there is. An inherited
+    /// <c>PLAYWRIGHT_MCP_FILE_PATHS=relative</c> would fail nothing and name every artifact with a path a
+    /// model cannot resolve. Check them against <c>configFromEnv</c> in the shipped <c>playwright-core</c>.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Read out of the shipped bundle and not from a changelog</b>:
-    /// <c>playwright-core</c>'s <c>configFromEnv</c> maps every one of these onto
-    /// a config key, and the merge order is config file → environment → CLI, so
-    /// an inherited value wins over the key BrowserAI generates.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Six since 2026-09-17 (previously five).</b>
-    /// <c>PLAYWRIGHT_MCP_FILE_PATHS</c> maps onto <c>filePaths</c>, which the
-    /// generator now writes as <c>absolute</c>. An inherited <c>relative</c>
-    /// would not fail -- it would silently put the child back to naming every
-    /// artifact with a path a model cannot resolve, which is the whole defect
-    /// the key was adopted to end.
-    /// </para>
-    /// </remarks>
     private static readonly string[] TheSixThatOverrideAGeneratedKey =
     [
         "PLAYWRIGHT_MCP_ALLOW_UNRESTRICTED_FILE_ACCESS",
@@ -103,22 +73,9 @@ internal sealed class ChildEnvironmentTests
     ];
 
     /// <summary>
-    /// The five names that override a key the generator writes are refused by
-    /// name, not merely absent.
+    /// The allowlist alone already keeps these out. Naming them as refused keeps a later edit from
+    /// allowing one of them.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>None of these was a hole and none of them is one now -- the finding
-    /// is against the list's own stated purpose (2026-08-26).</b> The allowlist
-    /// is the child's entire block by construction, so all six were already
-    /// absent; what <c>Refused</c> exists for, in its own words, is to turn
-    /// <i>absent because nobody added it</i> into <i>absent because it is
-    /// refused</i>. <c>PLAYWRIGHT_MCP_ALLOW_UNRESTRICTED_FILE_ACCESS</c> is the
-    /// one that makes the omission worth a test: it switches off
-    /// <c>allowUnrestrictedFileAccess: false</c>, which
-    /// <c>BrowserConfiguration</c> calls the only containment this product has
-    /// left, and it was not named on the day that key became load-bearing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheVariablesThatWouldOverrideAGeneratedConfigKeyAreRefusedByName()
     {
@@ -126,8 +83,7 @@ internal sealed class ChildEnvironmentTests
         {
             await Assert.That(ChildEnvironment.Refused.Contains(name)).IsTrue();
 
-            // And refused for a caller too, not only absent from the inherited
-            // set -- which is the difference between a property and an accident.
+            // Refused for a caller too, not only absent from what is inherited.
             _ = Assert.Throws<ArgumentException>(
                 () => ChildEnvironment.Build([new KeyValuePair<string, string>(name, "1")]));
         }
@@ -136,29 +92,20 @@ internal sealed class ChildEnvironmentTests
     [Test]
     public async Task TheRefusedNamesAreTheOnesTheDesignNames()
     {
-        // Spelled out, not counted. Every one of these is a documented
-        // silent failure -- a collapsed download mirror list, an evicted output
-        // file, a browsers path resolved against an npm ancestor's directory,
-        // a wiped capability list, or a line on stderr that trips the error
-        // classifier merely by the variable being set.
+        // Spelled out, not counted. Each one is a silent failure in the child: a collapsed list of download
+        // mirrors, an evicted output file, a browsers path resolved against an npm ancestor's directory, a
+        // wiped capability list, or a line on stderr that trips the error classifier.
         await Assert.That(ChildEnvironment.Refused.Order(StringComparer.Ordinal)).IsEquivalentTo(EveryRefusedName);
     }
 
     [Test]
     public async Task TheProxyAndCertificateNamesTheDownloadPathNeedsSurviveIntoAChildsBlock()
     {
-        // The one half of the allowlist whose absence is invisible on the
-        // machine that writes it. Deleting NODE_EXTRA_CA_CERTS costs nothing
-        // here and nothing in CI, and costs everything on a laptop behind TLS
-        // inspection: the 203.8 MB provision fails on a certificate the host
-        // was configured to trust and BrowserAI never asked for. Every other
-        // name in the list is asserted by shape -- refused, forced, or covered
-        // by the closed-world check below -- and these five were covered by
-        // nothing until 2026-08-17.
+        // Without NODE_EXTRA_CA_CERTS nothing fails on this machine or in CI, and on a laptop behind TLS
+        // inspection the browser download fails on a certificate Windows trusts and Node does not.
         //
-        // Asserted through Build() and not against the set, because the
-        // set is only half the mechanism: an inherited name reaches a child
-        // only if this process has it, so the test seeds each one first.
+        // Asserted through Build() and not only against the set: an inherited name reaches a child only when
+        // this process has it, so the test hands each one over first.
         foreach (var name in TheEgressNames)
         {
             await Assert.That(ChildEnvironment.InheritedWhenSet.Contains(name)).IsTrue();
@@ -178,23 +125,10 @@ internal sealed class ChildEnvironmentTests
     }
 
     /// <summary>
-    /// No upstream test variable reaches a child, Playwright's registry path included.
+    /// No upstream test variable reaches a child, Playwright's registry path included. The variable is not
+    /// set on this process, because every child that other tests start would inherit it, and it is not
+    /// handed to <c>Build</c>, which always keeps what its caller adds.
     /// </summary>
-    /// <remarks>
-    /// <b>Corrected 2026-12-21 (previously
-    /// <c>ThePlaywrightRegistryPathIsForwardedWhenTheHostHasItAndIsAbsentWhenItDoesNot</c>,
-    /// T7 of 2026-09-24).</b> <c>PWTEST_SERVER_REGISTRY</c> was forwarded so that the
-    /// registry reaper and the child whose browser wrote the descriptors read one
-    /// directory. <c>@playwright/mcp</c> 0.0.88 writes no descriptor for a browser
-    /// BrowserAI starts, so the reaper went, and a machine that carries the variable
-    /// moves nothing a session's child does. Asserted over the two lists
-    /// <c>Build()</c> reads and over what it returns, never by setting the variable on
-    /// this process: an arm that planted a process-wide variable would reach every
-    /// child every other arm starts. <c>Build</c>'s argument is the caller's own
-    /// additions, which it always keeps, so handing it the variable proves nothing
-    /// about the host's.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoUpstreamTestVariableReachesAChildPlaywrightsRegistryPathIncluded()
     {
@@ -218,14 +152,6 @@ internal sealed class ChildEnvironmentTests
         await Assert.That(string.Join(", ", contradictions)).IsEmpty();
     }
 
-    /// <summary>The forced names are exactly the two that must not depend on the host.</summary>
-    /// <remarks>
-    /// ⚠️ <b>Renamed 2026-11-17 (previously
-    /// <c>TheForcedVariablesAreTheThreeThatMustNotDependOnTheHost</c>)</b>, when the
-    /// maintainer's 197 b made the set two again, the name it carried before 2026-10-03, when
-    /// Q312 b had made it three.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheForcedVariablesAreTheThreeThatMustNotDependOnTheHost()
     {
@@ -237,21 +163,9 @@ internal sealed class ChildEnvironmentTests
         await Assert.That(ChildEnvironment.Forced["NoDefaultCurrentDirectoryInExePath"]).IsEqualTo("1");
     }
 
-    // ⚠️ DELETED 2026-11-17: EveryChildIsStartedWithFirefoxsSafeModeKeySwitchedOff, which held
-    // MOZ_DISABLE_SAFE_MODE_KEY=1 in ChildEnvironment.Forced and in Build() from Q312 b of
-    // 2026-10-03, and was the second named exception to the plant-it-red rule, because no run can
-    // hold Shift down at a browser's start. The maintainer's 197 b of 2026-11-17, in his words
-    // verbatim: "197 b", took BrowserAI's copy out once Playwright set the variable itself, and
-    // SafeModeKeyTests reads the started Firefox's own environment in its place, which a run can
-    // plant red. (Corrected 2026-11-18, previously "plant red: the payload of @playwright/mcp
-    // 0.0.83 does not set it": a binary built for 0.0.85 refuses a session child whose tool list
-    // differs from the one compiled into it, so the plant forced the variable empty instead.)
-
     [Test]
     public async Task ARefusedVariableCannotBeAddedByACaller()
     {
-        // The escape hatch a later step reaches for -- "just pass NODE_OPTIONS
-        // through for this one child" -- is closed here and not by review.
         var thrown = Assert.Throws<ArgumentException>(
             () => ChildEnvironment.Build([new KeyValuePair<string, string>("NODE_OPTIONS", "--max-old-space-size=4096")]));
 
@@ -261,9 +175,8 @@ internal sealed class ChildEnvironmentTests
     [Test]
     public async Task ARefusedVariableCannotBeAddedUnderADifferentCasing()
     {
-        // Windows environment blocks are case-insensitive. An ordinal set here
-        // would let `Init_Cwd` through as a different name and the child would
-        // read it as INIT_CWD.
+        // Names in a Windows environment block are case-insensitive. An ordinal set would let Init_Cwd
+        // through as a different name, and the child would read it as INIT_CWD.
         _ = Assert.Throws<ArgumentException>(
             () => ChildEnvironment.Build([new KeyValuePair<string, string>("init_cwd", @"C:\somewhere")]));
 

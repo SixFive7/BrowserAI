@@ -8,56 +8,26 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A Codex thread's first message, read from the <c>threads</c> table of Codex's state
-/// database the way a second reader reads one, and never so that a file appears in
-/// Codex's home, every database here written by the suite in scratch.
+/// A Codex thread's first message, read from the <c>threads</c> table of Codex's state database without
+/// leaving a file in Codex's home. Codex 0.162.0 keeps that message in the row's <c>title</c>. Every database
+/// here is written by the suite; none is the person's own.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>1.4 a as the maintainer approved it on 2026-10-10</b> names a thread by its first
-/// message when Codex's index does not name it, and the <c>title</c> of the thread's row
-/// in <c>state_5.sqlite</c> is that message, 18 of 18 in the scratch homes of the
-/// measurement of 2026-10-08, Codex 0.162.0.
-/// </para>
-/// <para>
-/// ⚠️ <b>No arm reads the maintainer's real <c>~\.codex</c></b>; the databases are the
-/// suite's own, in the columns of 0.162.0's this reads.
-/// </para>
-/// </remarks>
 internal sealed class CodexStateTests
 {
     private const string Thread = "dddddddd-4444-7444-8444-444444444444";
 
     /// <summary>
-    /// A database closed cleanly is read without a lock or a file beside it; one a writer
-    /// holds is read through its log, as a second reader reads it; and a log with no
-    /// <c>-shm</c> beside it is not opened, because opening it would create one.
+    /// SQLite 3.50.4 creates a <c>-wal</c> and a <c>-shm</c>, and leaves both, when it opens a database read-only
+    /// whose log was checkpointed away. An <c>immutable=1</c> open creates nothing and does not read the log. So
+    /// what lies beside the database decides how it is opened, and a log without its <c>-shm</c> is not opened at
+    /// all. The first folder's name holds characters that mean something in a <c>file:</c> URI.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The premise, measured 2026-10-10 with SQLite 3.50.4: a read-only open of a
-    /// database in write-ahead-log mode whose log was checkpointed away creates a
-    /// <c>-wal</c> and a <c>-shm</c> and leaves both</b>, and an <c>immutable=1</c> open
-    /// reads the database without its log. The first folder's name carries a <c>#</c>, a
-    /// <c>%</c>, a space and a letter outside ASCII, the characters a <c>file:</c> URI
-    /// would otherwise read as its own.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b>, at SQLite 3.53.4, the version the suite's test host
-    /// loaded until 2026-12-21, when it moved to 3.55.0, and the version the build vendored until 3.54.0 replaced it the same night: a reader that opened read-only whatever lay beside the database
-    /// left <i>state_5.sqlite, state_5.sqlite-shm, state_5.sqlite-wal</i> in the first
-    /// folder, which is the premise seen again; one that always opened it immutable read
-    /// no title from the writer's log; one that opened a log with no <c>-shm</c> read the
-    /// title out of it; and a URI whose path was not encoded opened nothing.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task CodexsStateIsReadAsASecondReaderReadsItAndNoFileAppearsBesideIt()
     {
         using var scratch = await ScratchDirectory.CreateAsync("codex-state");
 
-        // Closed cleanly: write-ahead-log mode, its log checkpointed away at the close.
+        // Closed cleanly: write-ahead-log mode, with its log checkpointed away at the close.
         var closed = Path.Combine(scratch.Path, "home #1 100% Zo\u00EB");
         var closedDatabase = Path.Combine(closed, CodexState.FileName);
 
@@ -106,15 +76,6 @@ internal sealed class CodexStateTests
         await Assert.That(await CodexState.TitleOfAsync(Path.Combine(scratch.Path, "no-home", CodexState.FileName), Thread)).IsNull();
     }
 
-    /// <summary>
-    /// A path becomes a <c>file:</c> URI with every byte that means something in a URI
-    /// encoded, a drive's path under three slashes and a share's under four.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> with the encoding taken out, which the arm above also
-    /// sees, as a folder it cannot open.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APathIsAFileUriThatKeepsEveryCharacterOfItsName()
     {
@@ -138,7 +99,7 @@ internal sealed class CodexStateTests
     private static string FilesIn(string folder) =>
         string.Join(", ", Directory.EnumerateFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
-    /// <summary>A copy of a file a writer holds, read sharing everything.</summary>
+    /// <summary>Copies a file that a writer holds.</summary>
     private static async Task CopySharedAsync(string from, string to)
     {
         await using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);

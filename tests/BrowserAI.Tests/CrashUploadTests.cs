@@ -10,40 +10,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The minidump a crash leaves in a Chromium session's profile has nowhere to go: the
-/// session's crash handler is given no upload address, and its database allows no upload.
+/// The minidump a crash leaves in a Chromium profile is sent nowhere. Chromium writes one although Playwright
+/// passes <c>--disable-breakpad</c>, and the memory in it can hold a login.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 133 a of 2026-10-13, in his words verbatim:</b> <i>"133 a"</i>. A
-/// Chromium that crashes writes a minidump of the crashed process into the profile although
-/// Playwright passes <c>--disable-breakpad</c>, and the memory in it may hold a login's
-/// state. Measured 2026-12-25 at Chrome for Testing 160.0.8195.19
-/// (<see href="../../internals/kb/chromium/profiles.md#a-crashs-minidump-stays-in-the-profile-and-nothing-sends-it-anywhere----measured-2026-12-25">kb</see>):
-/// Crashpad kept each dump as <c>pending</c>, tried no upload, and opened no connection.
-/// </para>
-/// <para>
-/// <b>What this arm holds is why</b>, read from the started browser and its profile and never
-/// from a configuration: Crashpad starts its upload thread only for a handler that has
-/// <c>--url</c>, and sends only while bit 0 of the options in <c>Crashpad\settings.dat</c> is
-/// set. A Chromium roll that gave Chrome for Testing an upload address, or switched uploads on
-/// for a new profile, would move one of the two with no error anywhere. It reads no traffic
-/// and crashes nothing; the rig named in the kb does both.
-/// </para>
-/// <para>
-/// <b>Planted red on 2026-12-26</b>, by a scratch edit never committed, with
-/// <c>CHROME_CRASHPAD_SERVER_URL</c> forced onto every child: the handler's command line
-/// carried <c>--url</c>. The settings file's half is held to its layout by the record built
-/// in the arm, whose bit is set.
-/// </para>
+/// Crashpad uploads only for a handler that was started with <c>--url</c>, and only while bit 0 of the options
+/// in <c>Crashpad\settings.dat</c> is set. In Chrome for Testing 160.0.8195.19 neither is the case. A later
+/// Chromium could change one of them without an error anywhere, so both are read from the started browser and
+/// its profile. How to check the traffic is in <c>internals/kb/chromium/profiles.md</c>.
 /// </remarks>
 internal sealed class CrashUploadTests
 {
-    /// <summary>
-    /// Against a <b>real</b> Chromium: the session's crash handler has no upload address, and
-    /// the profile's crash settings allow no upload.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealChromiumACrashsMinidumpHasNowhereToGo()
     {
@@ -92,7 +69,7 @@ internal sealed class CrashUploadTests
 
         var settings = await ReadAsync(Path.Combine(directory, "profile", "Crashpad", "settings.dat"));
 
-        // The control: the same file with the one bit set reads as allowing it.
+        // The control: the same file with that one bit set reads as allowing it.
         var allowing = settings.ToArray();
         allowing[OptionsOffset] |= UploadsEnabled;
 

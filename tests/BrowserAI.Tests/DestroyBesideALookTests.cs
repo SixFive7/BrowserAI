@@ -11,29 +11,18 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A session destroyed at the same moment as somebody looks into it: the destroy removes all
-/// of it, nothing the look does brings a file back, and each caller reads what happened.
+/// A session is destroyed at the moment somebody looks into it: the destroy removes all of it, the look brings no
+/// file back, and each caller reads what happened.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>What stops a deletion is the look's open record.</b> A look takes no lock, and SQLite
-/// opens <c>browserai.data</c>, <c>-wal</c> and <c>-shm</c> without sharing their deletion, so
-/// for as long as a look reads the record or writes its row, Windows refuses to delete the
-/// three. Measured 2026-12-28 (<c>internals/kb/windows/processes.md</c>). Until that day the destroy took
-/// the refusal for the end of it: it left the folder with the record in it, answered that the
-/// record was gone, and told its caller not to ask again.
-/// </para>
-/// <para>
-/// <b>How the two are made to meet.</b> A look has the record open for milliseconds, so these
-/// arms open it with the same call a look makes and keep it open until the destroy has tried to
-/// delete it, which shows in <c>browserai.lock</c>: the last pass removes that file after it has
-/// tried the record, and no pass before it can. <see cref="LooksNeverStopADestroyAndAreToldWhatIsTrue"/>
-/// runs whole looks beside whole destroys, as a race.
-/// </para>
+/// A look takes no lock, and SQLite opens <c>browserai.data</c>, <c>-wal</c> and <c>-shm</c> without sharing their
+/// deletion, so Windows refuses to delete them while a look has them open. That lasts milliseconds. The tests open
+/// the record as a look does and keep it open until the destroy has tried to delete it, which
+/// <see cref="PastTheRecordAsync"/> reads off <c>browserai.lock</c>.
 /// </remarks>
 internal sealed class DestroyBesideALookTests
 {
-    /// <summary>The folder every chat of these arms runs in.</summary>
+    /// <summary>The folder every conversation of these tests runs in.</summary>
     private const string ChatsFolder = @"C:\Source\OutlookAI";
 
     /// <summary>What a look is told about a session that is no longer there, in every one of its answers.</summary>
@@ -48,11 +37,6 @@ internal sealed class DestroyBesideALookTests
     /// <summary>How long a wait of this file pauses between two questions.</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(5);
 
-    /// <summary>
-    /// A destroy that meets a look reading the record waits for it, and then removes the record
-    /// and the folder.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyWaitsForALookThatIsReadingTheRecord()
     {
@@ -80,17 +64,10 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// A look that writes its row into a record that is being deleted makes SQLite's two files
-    /// beside it again, and they go with the record.
+    /// A look that has the record open before the destroy lets go of it writes its row into a file nobody reads again,
+    /// and SQLite makes <c>-wal</c> and <c>-shm</c> for that. A look that opens later finds no record and makes none:
+    /// <c>SessionLookTests.ARowForARecordThatIsGoneMakesNoNewOne</c>.
     /// </summary>
-    /// <remarks>
-    /// <b>The one way a look brings a file back.</b> It had the record open before the destroy
-    /// let go of it, so the row lands in a file nobody will read again, and SQLite makes
-    /// <c>-wal</c> and <c>-shm</c> for it. A look that opens the record later than that finds
-    /// none and makes none, which
-    /// <c>SessionLookTests.ARowForARecordThatIsGoneMakesNoNewOne</c> holds.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookWritingItsRowIntoARecordBeingDeletedLeavesNothingBehind()
     {
@@ -104,7 +81,7 @@ internal sealed class DestroyBesideALookTests
 
         Task<JsonObject> destroying;
 
-        // Opened as a look opens it to write its row, and at that point not a statement made.
+        // Opened as a look opens it to write its row, with no statement made yet.
         using (var look = SqliteDatabase.OpenExistingForWriting(path.DataFile))
         {
             destroying = DestroyAsync(destroyer, directory);
@@ -115,7 +92,7 @@ internal sealed class DestroyBesideALookTests
                 "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES "
                 + $"('2026-12-28T12:00:00.0000000+01:00', '{SessionToolSurface.CatchUp}', 'looking while it was being destroyed', 'successful', '2026-12-28T12:00:00.0000000+01:00', NULL);");
 
-            // The positive control: the look did bring a file back.
+            // The control: the look did bring a file back.
             await Assert.That(File.Exists(journal)).IsTrue();
         }
 
@@ -123,17 +100,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// A destroy whose record something keeps open to the end says that the session is still
-    /// there and to ask again, and asking again finishes it.
+    /// The record stands, so the session is still one: it stays in the index and in a listing, and a second destroy
+    /// finds it.
     /// </summary>
-    /// <remarks>
-    /// <b>The two halves of the answer agree with the disk.</b> The record stands, so the
-    /// session is still a session: it stays in BrowserAI's index, a listing shows it, and a
-    /// second destroy finds it. Until 2026-12-28 the answer said that the record was gone, the
-    /// index forgot a session that was there, and the caller was told that a second call would
-    /// be refused.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyWhoseRecordStaysOpenSaysSoAndASecondOneFinishesIt()
     {
@@ -171,21 +140,15 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(told).DoesNotContain("Do NOT call").Because(told);
         await Assert.That(HostConnection.TextOf(await ListAsync(destroyer, sessions.Root))).Contains(Name);
 
-        // And the call it asked for does what it says.
+        // The call it asked for does what it says.
         await AssertAllOfItWentAsync(await DestroyAsync(destroyer, directory), directory);
         await Assert.That(HostConnection.TextOf(await ListAsync(destroyer, sessions.Root))).DoesNotContain(Name);
     }
 
     /// <summary>
-    /// A look and a listing of a session that is being destroyed say that, and conclude nothing
-    /// from what the destroy has already deleted.
+    /// By the time of the look the profile and the guard are gone, and that must not be read as a session that nothing
+    /// holds and nothing signed in through.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The destroy is kept from ending by a record somebody reads, so by
-    /// the time of the look the profile and the guard are gone. The look answered that nothing
-    /// held the session and that nothing had signed in through it yet.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookAtASessionThatIsBeingDestroyedSaysSo()
     {
@@ -222,16 +185,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// The destroy of another BrowserAI, which this one learns of from the record, is told as a
-    /// destroy for as long as it holds the session, and as one that has not finished once
-    /// nothing holds it.
+    /// The record is written here by the calls a destroy makes, and the destroy goes no further, like one whose
+    /// process was ended.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> A look said <i>"in use: YES"</i> of a session whose only holder
-    /// was deleting it. The record is written here by the calls a destroy makes, and the destroy
-    /// goes no further, as one whose process was ended.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADestroyOfAnotherBrowserAiIsReadOffTheRecord()
     {
@@ -270,15 +226,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// A session whose destroy was cut off says so to whoever meets it: in a listing, a look, the
-    /// refusal of an init there and the answer of the resume that opens it again, after which a
-    /// listing has nothing more to say of it.
+    /// The profile can be gone while the log still speaks of a login, so everybody who meets the session is told, up
+    /// to the resume that opens it again.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> A resume opened such a session on an empty profile, beside a log
-    /// that could speak of a login, and said nothing of the destroy.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionWhoseDestroyWasCutOffSaysSoInEveryAnswerAboutIt()
     {
@@ -336,10 +286,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// What the arms here set by hand is, in the product, the wait for a holder of a file it
-    /// replaces, and it ends before a peer waiting for the directory gives up.
+    /// The patience the other tests set by hand is, in the product, the wait for a holder of a file it replaces. It has
+    /// to end before another BrowserAI that waits for the folder gives up.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheProductWaitsForAHeldRecordAsLongAsForAFileItReplaces()
     {
@@ -350,17 +299,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// Looks from four chats and two BrowserAIs beside the destroy of the session they look at,
-    /// round after round: every destroy removes everything, and every look is answered or told
-    /// that there is nothing to catch up on.
+    /// A race over the orders the other tests do not name, from four conversations and two BrowserAIs. It must never
+    /// find a destroy that failed, a folder that stayed, or a look that was told something untrue.
     /// </summary>
-    /// <remarks>
-    /// <b>A race, run as one</b>, over the interleavings the arms above do not name. What it
-    /// must never find is a destroy that failed, a folder that stayed, or a look that was told
-    /// something untrue: that a record which has gone "is there", or that a folder which has
-    /// gone may still hold something.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task LooksNeverStopADestroyAndAreToldWhatIsTrue()
     {
@@ -412,21 +353,15 @@ internal sealed class DestroyBesideALookTests
 
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
-        // Not vacuous: some of the looks were in time.
+        // Some of the looks were in time.
         await Assert.That(answered).IsGreaterThan(0);
     }
 
     /// <summary>
-    /// A record that goes between the question whether it is there and the open is no record,
-    /// and never one that "is there" and cannot be read.
+    /// A handle that shares nothing but deletion refuses SQLite's open and allows the delete, and SQLite asks again for
+    /// 1.4 s before it gives up. That holds the gap open. A round in which the reader gave up before the file went says
+    /// nothing, so it runs again.
     /// </summary>
-    /// <remarks>
-    /// <b>The gap between the two is held open on purpose.</b> A handle that shares nothing but
-    /// deletion refuses SQLite's open and allows the delete, and SQLite asks again for 1.4 s
-    /// before it gives up, measured 2026-12-28. A round in which the reader had given up before
-    /// the file went says nothing about the gap, so it is run again.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordThatGoesWhileItIsBeingOpenedIsNoRecord()
     {
@@ -465,15 +400,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// A look that meets a deletion's own handle on a file of the record asks again, where it
-    /// used to say that BrowserAI could not read the record.
+    /// In two halves, because that handle is there for an instant. The first keeps one on the <c>-shm</c> and finds what
+    /// SQLite makes of it. The second hands that refusal to the reader of the record and counts how often it asks.
     /// </summary>
-    /// <remarks>
-    /// <b>In two halves, because the handle is there for an instant.</b> The first keeps one on
-    /// the <c>-shm</c>, as a deletion has it, and finds what SQLite makes of it. The second
-    /// hands that refusal to the reader of the record, and counts how often it asks.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookThatMeetsADeletionsHandleAsksAgain()
     {
@@ -498,16 +427,12 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(await TimesAskedAsync(path, met.Result, SessionTimes.RenameBudget)).IsEqualTo(2);
         await Assert.That(await TimesAskedAsync(path, Sqlite.ReadOnly, SessionTimes.RenameBudget)).IsEqualTo(2);
 
-        // An answer is taken for one, and so is everything by a caller that has no time.
+        // Any other refusal is taken for the answer, and so is every refusal when the caller has no time.
         await Assert.That(await TimesAskedAsync(path, Sqlite.NotADatabase, SessionTimes.RenameBudget)).IsEqualTo(1);
         await Assert.That(await TimesAskedAsync(path, met.Result, TimeSpan.Zero)).IsEqualTo(1);
     }
 
-    /// <summary>How often a reader of a store asks when the first time is refused and the second is not.</summary>
-    /// <param name="path">The session.</param>
-    /// <param name="refusal">The code the first time is refused with.</param>
-    /// <param name="patience">The reader's patience.</param>
-    /// <returns>The number of times.</returns>
+    /// <summary>How often a reader of a store asks when it is refused the first time and not the second.</summary>
     private static async Task<int> TimesAskedAsync(SessionPath path, int refusal, TimeSpan patience)
     {
         var asked = 0;
@@ -525,25 +450,20 @@ internal sealed class DestroyBesideALookTests
         }
     }
 
-    /// <summary>
-    /// A look whose session goes after it was found is told so, for the page of the log and for
-    /// the folder.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookWhoseSessionGoesHalfwayIsToldThatItWent()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-goes-halfway");
         var gone = SessionPath.For(Path.Combine(scratch.Path, "destroyed-meanwhile"));
 
-        // The record, between the look's first read of it and its page.
+        // The record goes between the look's first read of it and its page.
         var refused = await Assert.That(async () => await SessionManager.PageOfAsync(gone, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(refused!.Message).Contains(NothingThere);
         await Assert.That(refused.Message).DoesNotContain("could not be read");
         await Assert.That(Directory.Exists(gone.FullPath)).IsFalse();
 
-        // One that is there and cannot be read is still told as that.
+        // A record that is there and cannot be read is still told as that.
         var damaged = SessionPath.For(Path.Combine(scratch.Path, "damaged"));
 
         _ = Directory.CreateDirectory(damaged.FullPath);
@@ -553,7 +473,7 @@ internal sealed class DestroyBesideALookTests
 
         await Assert.That(unreadable!.Message).Contains("could not be read for page 1");
 
-        // The folder, between the page and the walk.
+        // The folder goes between the page and the walk.
         var text = new StringBuilder();
 
         await SessionManager.AppendWhatIsHereNowAsync(text, gone, DateTimeOffset.Now);
@@ -563,15 +483,9 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// A look reads a saved login without stopping its deletion.
+    /// Beside a handle that deletes the file when it closes, Windows allows only an open that shares deletion. A read
+    /// that does not share it is refused here, and the login would then go unnamed.
     /// </summary>
-    /// <remarks>
-    /// <b>The other file sits on a handle that deletes it when it closes</b>, and beside such a
-    /// handle Windows admits only an open that shares deletion. So a read that does not share
-    /// it, which would refuse a destroy for as long as it lasts, is refused here, and the login
-    /// then goes unnamed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookReadsASavedLoginWithoutStoppingItsDeletion()
     {
@@ -591,16 +505,10 @@ internal sealed class DestroyBesideALookTests
     private const string SavedLogin = "{\"cookies\":[],\"origins\":[]}";
 
     /// <summary>
-    /// Waits until the destroy has tried to delete the record and gone on, or has answered.
+    /// Waits until the destroy has tried to delete the record and gone on, or has answered. Its last pass deletes the
+    /// files in the order of their names, so <c>browserai.lock</c> goes after the record, and no earlier pass can delete
+    /// it.
     /// </summary>
-    /// <remarks>
-    /// A closed session keeps its <c>browserai.lock</c>, and the destroy that takes the session
-    /// holds the file until its last pass, which removes it after it has tried the record: the
-    /// walk deletes a folder's files in the order NTFS lists them, by name.
-    /// </remarks>
-    /// <param name="path">The session.</param>
-    /// <param name="destroying">The destroy.</param>
-    /// <returns>The wait.</returns>
     private static async Task PastTheRecordAsync(SessionPath path, Task destroying)
     {
         while (!destroying.IsCompleted && await GuardIsThereAsync(path))
@@ -622,7 +530,7 @@ internal sealed class DestroyBesideALookTests
         }
     }
 
-    /// <summary>A destroy that left nothing said so, and nothing is there.</summary>
+    /// <summary>The destroy left nothing and said so.</summary>
     private static async Task AssertAllOfItWentAsync(JsonObject answer, string directory)
     {
         var told = HostConnection.TextOf(answer);
@@ -671,7 +579,7 @@ internal sealed class DestroyBesideALookTests
             opensDefaultSession: false,
             heldRecordPatience: heldRecordPatience);
 
-    /// <summary>A session one chat made and left with no browser open, so BrowserAI let it go.</summary>
+    /// <summary>A session one conversation made and left with no browser open, so BrowserAI let it go.</summary>
     private static async Task<string> ClosedSessionAsync(SessionHostRig rig, RigSessionEnvironment sessions, string name)
     {
         var opener = await rig.ConnectAsync(KnownClients.ClaudeCode, folder: ChatsFolder);

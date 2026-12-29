@@ -8,67 +8,21 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a relay tells the background its client needs once an update has ended the
-/// relay: a new conversation for Codex, <c>/mcp</c> and Reconnect for a terminal Claude
-/// Code, nothing for one that starts BrowserAI again by itself, and unknown whenever it
-/// cannot be told.
+/// What a relay tells the background its client needs after an update has ended the relay: a new
+/// conversation for Codex, Reconnect in <c>/mcp</c> for a terminal Claude Code, nothing for a client that
+/// starts BrowserAI again by itself, and unknown when it cannot tell.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>H1-T a, the maintainer's answer of 2026-10-08</b>, and the measurement's option d
-/// beneath it, pending his confirmation: the parent's arguments decide a Claude Code
-/// session, then its entrypoint variable when the parent cannot be read, then unknown.
-/// Option c, never to guess, is the same rule with the parent unread, which
-/// <see cref="ClientRecognition.ReadsTheParent"/> chooses for the product.
-/// </para>
-/// <para>
-/// <b>The command lines are spelled the way Windows hands them over</b>, the program
-/// quoted when its path has a space, because the rule skips the program and reads only
-/// what follows it.
-/// </para>
-/// </remarks>
 internal sealed class ClientRecognitionTests
 {
     /// <summary>
-    /// Option d's rules, one row per case the measurement named: Codex in every mode,
-    /// Claude Code by its parent's arguments, by its entrypoint when the parent cannot
-    /// be read, and every other client unknown.
+    /// The parent's command line decides over the entrypoint variable, because a terminal inside VS Code
+    /// inherits <c>claude-vscode</c> and still needs Reconnect. The command lines are spelled as Windows hands
+    /// them over, the program quoted when its path has a space, because the program itself is skipped.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The parent decides over an inherited entrypoint</b>: the variable alone read a
-    /// terminal as VS Code when the value was inherited, 3 of 3 such runs, so a terminal
-    /// session whose environment says <c>claude-vscode</c> still needs Reconnect.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a rule that read the entrypoint
-    /// <c>cli</c> as a client that starts BrowserAI again by itself, and again against
-    /// one that answered Codex unknown.
-    /// </para>
-    /// <para>
-    /// <b>And the other seventeen rows planted red 2026-10-10</b>, the maintainer's 8 a of
-    /// that day: those two plants turned the three Codex rows and the two rows of an
-    /// unread parent with the entrypoint <c>cli</c> red, and no plant had turned the rest.
-    /// Ten plants, one at a time, each row red under at least one: a rule with no
-    /// <c>-p</c> or <c>--print</c> (the two print rows); one that looked for <c>-p</c>
-    /// anywhere in the command line, the program and a quoted value included (the two
-    /// rows that hold a <c>-p</c> that is not the flag); one that knew a headless flag only
-    /// without its equals sign (<c>--output-format=stream-json</c>); one that called a
-    /// parent with nothing after its program unknown (the quoted program with a space);
-    /// one that called every headless parent VS Code (the three unknown headless rows);
-    /// one that called none VS Code (the VS Code transport); one that read the entrypoint
-    /// before the parent (a terminal that inherited <c>claude-vscode</c>); an entrypoint
-    /// fallback that knew <c>cli</c> alone (<c>sdk-cli</c> and <c>claude-vscode</c>); one
-    /// that read an entrypoint it did not know as a terminal (an unknown entrypoint and
-    /// none at all); and one that took every client that is not Codex for Claude Code
-    /// (<c>Claude-Code</c>, <c>cursor-vscode</c> and a client with no name).
-    /// </para>
-    /// </remarks>
     /// <param name="clientName">What the client called itself.</param>
     /// <param name="parent">The parent's command line, or <see langword="null"/> when it could not be read.</param>
     /// <param name="entrypoint">The entrypoint variable, or <see langword="null"/>.</param>
     /// <param name="expected">What the relay tells the background.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ClientRecognition.Codex, null, null, RelayReconnect.NewConversation)]
     [Arguments(ClientRecognition.Codex, "codex exec --json", "cli", RelayReconnect.NewConversation)]
@@ -96,21 +50,9 @@ internal sealed class ClientRecognitionTests
         await Assert.That(ClientRecognition.Reconnect(clientName, parent, entrypoint)).IsEqualTo(expected);
 
     /// <summary>
-    /// The product reads the parent, and with the parent unread, option c, every Claude
-    /// Code session is unknown, whatever its parent and its entrypoint say, while Codex
-    /// still needs a new conversation.
+    /// <see cref="ClientRecognition.ReadsTheParent"/> is the one switch between the two behaviours, and the
+    /// product has it on.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer's other option</b>: never guess, and name both remedies for
-    /// every Claude Code session. The class's remarks say it is the switch set the other
-    /// way and nothing else changes, which is what this holds.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a rule that ignored the switch.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WithTheParentUnreadEveryClaudeCodeSessionIsUnknownAndCodexIsNot()
     {
@@ -137,26 +79,13 @@ internal sealed class ClientRecognitionTests
     }
 
     /// <summary>
-    /// The kind behind each answer: a VS Code tab and <c>claude -p</c> both need nothing
-    /// after an update and are two kinds, because only the tab has a window.
+    /// A VS Code tab and <c>claude -p</c> both need nothing after an update and are two kinds, because only the
+    /// tab has a window.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-10 with 1.5 a</b>: the kind is what decides that a relay reads its
-    /// client's window, and the reconnect is read off the kind, so every row of
-    /// <see cref="OptionDReadsTheClientTheParentAndThenTheEntrypoint"/> still holds through
-    /// it.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a rule that called <c>claude -p</c> a VS Code
-    /// tab, and against one that called a terminal whose entrypoint was inherited a tab.
-    /// </para>
-    /// </remarks>
     /// <param name="clientName">What the client called itself.</param>
     /// <param name="parent">The parent's command line, or <see langword="null"/>.</param>
     /// <param name="entrypoint">The entrypoint variable, or <see langword="null"/>.</param>
     /// <param name="expected">The kind.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ClientRecognition.ClaudeCode, "claude --output-format stream-json --verbose --input-format stream-json", "claude-vscode", ClientKind.ClaudeCodeVsCode)]
     [Arguments(ClientRecognition.ClaudeCode, "claude -p \"open the page\"", "claude-vscode", ClientKind.ClaudeCodePrint)]
@@ -175,27 +104,10 @@ internal sealed class ClientRecognitionTests
     }
 
     /// <summary>
-    /// What the relay reads about its client's conversation: for Claude Code its
-    /// configuration folder, its own creation time, the session in its environment and on
-    /// its command line, and for a VS Code tab its window; for Codex its home; for any
-    /// other client nothing.
+    /// The relay reads what only it can see, the environment its client gave it and its parent.
+    /// <c>CLAUDE_CONFIG_DIR</c> moves Claude Code's folder. <c>CODEX_HOME</c> never reaches a server, so Codex's
+    /// home is read as the profile's <c>.codex</c>.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.1 c, 1.4 a and 1.5 a, decided 2026-10-10</b>: the relay reads what only it can
-    /// see, the environment its client handed it and its parent, and the background reads
-    /// the records. <c>CLAUDE_CONFIG_DIR</c> moves Claude Code's folder from the profile's
-    /// <c>.claude</c>; <c>CODEX_HOME</c> never reaches a server, so Codex's home is the
-    /// profile's <c>.codex</c>. Nothing else of the environment is read, which the
-    /// environment here holds a decoy for.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reading that ignored
-    /// <c>CLAUDE_CONFIG_DIR</c>, against one that sent the window of a terminal, and
-    /// against one that took a session id of the wrong shape.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRelayReadsWhereItsClientKeepsTheConversation()
     {
@@ -230,8 +142,8 @@ internal sealed class ClientRecognitionTests
         await Assert.That(moved.Conversation?.ClaudeConfig).IsEqualTo(@"D:\Elsewhere\claude-config");
         await Assert.That(moved.Window).IsNull();
 
-        // A session id of the wrong shape is no session id; an unread parent leaves no
-        // creation time and no window.
+        // A session id of the wrong shape is no session id. Without its parent the relay knows no creation
+        // time and no window.
         environment[ClientRecognition.SessionIdVariable] = @"..\..\not-a-session";
 
         var unread = ClientRecognition.Read(ClientRecognition.ClaudeCode, parent: null, environment.GetValueOrDefault);
@@ -254,23 +166,10 @@ internal sealed class ClientRecognitionTests
     }
 
     /// <summary>
-    /// A session id is read off Claude Code's command line where an option names one, with
-    /// a space or an equals sign, and never from a fork, whose id is the session it forked
-    /// from.
+    /// A fork's command line names the session it forked from and not its own, so nothing is read from it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.1 c's third source</b>: <c>--resume</c> and <c>--session-id</c> carried the
-    /// id in every arm of the measurement that used them, and a fork's command line named
-    /// the old session, 6 of 6.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reading that took a fork's id.
-    /// </para>
-    /// </remarks>
     /// <param name="commandLine">The command line.</param>
     /// <param name="expected">The session it names, or <see langword="null"/>.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("claude --resume cccccccc-3333-4333-8333-333333333333", "cccccccc-3333-4333-8333-333333333333")]
     [Arguments("claude.exe --output-format stream-json --resume=cccccccc-3333-4333-8333-333333333333", "cccccccc-3333-4333-8333-333333333333")]

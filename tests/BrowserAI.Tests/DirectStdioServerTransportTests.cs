@@ -12,28 +12,14 @@ using ModelContextProtocol.Server;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The server transport, asserted on bytes.
+/// The transport to the AI app, asserted on bytes. The MCP SDK's own server transport escapes characters without
+/// changing the meaning, so a test that decoded both sides would pass against it as well.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Byte-identity is the whole deliverable</b>, so a test that decodes both
-/// sides and compares strings would pass against the transport this one exists
-/// to replace: the SDK's escaping is semantically lossless and visible only in
-/// the bytes.
-/// </para>
-/// <para>
-/// The comparison against <c>StreamServerTransport</c> is deliberate and is not
-/// a test of the SDK. It is what keeps the deviation honest: the day upstream
-/// sets an encoder, that test fails, and the reason recorded for owning a
-/// server transport has to be rewritten instead of quietly carried forward.
-/// </para>
-/// </remarks>
 internal sealed class DirectStdioServerTransportTests
 {
     /// <summary>
-    /// One character from each class <c>JavaScriptEncoder.Default</c> escapes:
-    /// a backtick, an apostrophe, both angle brackets, an ampersand, and
-    /// characters outside ASCII.
+    /// One character from each class <c>JavaScriptEncoder.Default</c> escapes: a backtick, an apostrophe, both angle
+    /// brackets, an ampersand, and characters outside ASCII.
     /// </summary>
     private const string AwkwardText = "Page URL: `x` it's <b>&amp;</b> café -- ünïcødé";
 
@@ -44,10 +30,8 @@ internal sealed class DirectStdioServerTransportTests
     {
         var written = await SendThroughOursAsync(AwkwardResponse());
 
-        // The bytes of the string itself, present in the frame verbatim.
         await Assert.That(written.AsSpan().IndexOf(Encoding.UTF8.GetBytes(AwkwardText)) >= 0).IsTrue();
 
-        // And no escape sequence for any of them.
         await Assert.That(written.AsSpan().IndexOf("\\u0060"u8) >= 0).IsFalse();
         await Assert.That(written.AsSpan().IndexOf("\\u0027"u8) >= 0).IsFalse();
         await Assert.That(written.AsSpan().IndexOf("\\u003C"u8) >= 0).IsFalse();
@@ -71,14 +55,13 @@ internal sealed class DirectStdioServerTransportTests
         var ours = await SendThroughOursAsync(AwkwardResponse());
         var theirs = await SendThroughTheSdkAsync(AwkwardResponse());
 
-        // Their bytes do not contain the string; ours do. That is the entire
-        // difference, and it is worth several hundred bytes of a model's
-        // context on every result that carries a URL or a snapshot.
+        // The reason BrowserAI has a server transport of its own: escapes cost a model context in every result
+        // with a URL or a snapshot. When this fails, the SDK no longer escapes and that reason is gone.
         await Assert.That(theirs.AsSpan().IndexOf(Encoding.UTF8.GetBytes(AwkwardText)) >= 0).IsFalse();
         await Assert.That(theirs.AsSpan().IndexOf("\\u0060"u8) >= 0).IsTrue();
         await Assert.That(ours.Length).IsLessThan(theirs.Length);
 
-        // Semantically identical, which is why nothing else catches this.
+        // The same text once decoded, so only the bytes show the difference.
         await Assert.That(TextOf(theirs)).IsEqualTo(TextOf(ours));
         await Assert.That(TextOf(ours)).IsEqualTo(AwkwardText);
     }
@@ -88,9 +71,8 @@ internal sealed class DirectStdioServerTransportTests
     {
         await using var rig = new ServerRig();
 
-        // The é arrives as its two raw UTF-8 bytes, which is the case a
-        // CP437 console decoder or a BOM-sniffing StreamReader gets wrong.
-        // There is neither on this path, and this is what says so.
+        // The é arrives as its two raw UTF-8 bytes, which a console code page or a StreamReader that looks for
+        // a BOM could get wrong.
         await rig.SendToServerAsync("""{"jsonrpc":"2.0","id":9,"method":"probe/in","params":{"text":"café"}}""");
 
         var received = await rig.ReceiveAsync();
@@ -104,8 +86,7 @@ internal sealed class DirectStdioServerTransportTests
     {
         await using var rig = new ServerRig();
 
-        // Strict on the way out, tolerant on the way in. A caller that frames
-        // with CRLF is answerable, not mysterious.
+        // Strict on the way out, tolerant on the way in.
         await rig.SendRawToServerAsync("\n\r\n"u8.ToArray());
         await rig.SendRawToServerAsync(Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"probe/in\"}\r\n"));
 
@@ -118,10 +99,7 @@ internal sealed class DirectStdioServerTransportTests
     {
         await using var rig = new ServerRig();
 
-        // One bad message from a caller must not end a session that is
-        // otherwise healthy. It is logged at Error, because the caller is now
-        // waiting for a reply that will never come and the log is the only
-        // place that says why.
+        // One bad message must not end a healthy session.
         await rig.SendToServerAsync("{ this is not json");
         await rig.SendToServerAsync("""{"jsonrpc":"2.0","id":2,"method":"probe/after"}""");
 
@@ -165,56 +143,18 @@ internal sealed class DirectStdioServerTransportTests
             await transport.DisposeAsync();
         }
 
-        // ToArray survives disposal; the SDK's transport closes the stream it
-        // was handed.
+        // ToArray works after the stream is closed, which the SDK's transport does.
         return output.ToArray();
     }
 
     /// <summary>
-    /// A server transport with both ends in hand: a pipe standing in for the
-    /// caller's stdin and a buffer standing in for stdout.
+    /// The other end of stdin belongs to the AI app, and on .NET 10 neither a cancelled token nor a disposed stream
+    /// completes a read that is parked on it. A disposal that waited for that read would keep the process alive for as
+    /// long as nobody writes, as with the console an installer's start gets. The read can be left behind: it does not
+    /// keep the process from exiting.
+    /// <c>InstallerHandoffTests.ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole</c> does this with a real
+    /// console.
     /// </summary>
-    /// <summary>
-    /// Disposing the caller-facing transport does not wait for a read the caller
-    /// is never going to end.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>This is the shipped defect of v1.0.0, reduced to the one object
-    /// that caused it.</b> <c>JsonLinesTransport.DisposeAsync</c> cancelled its
-    /// token, closed its own end of the channel and then awaited the read loop
-    /// -- on the strength of a comment that said <i>"closing the peer's end is
-    /// what actually wakes a read blocked in a syscall"</i>. That is true of the
-    /// child leg, where this process owns the pipe; it is false of the caller
-    /// leg, where the other end of stdin belongs to somebody else. Measured
-    /// 2026-09-15 on .NET 10 against <c>Console.OpenStandardInput()</c>: after a
-    /// read has parked, neither cancelling the token nor disposing the stream
-    /// completes it -- <b>3 s each, both still <c>WaitingForActivation</c>, with
-    /// a console stdin and with a pipe stdin alike</b>
-    /// (<c>internals/evidence/2026-09-15-fix/consoleprobe/probe-console-a.txt</c>).
-    /// </para>
-    /// <para>
-    /// <b>So the exit was conditional on the client, and the installer is not a
-    /// client.</b> A post-install start gets a console nobody writes to; the
-    /// read parked, the await never returned, and the process stood for 215
-    /// seconds holding a browser server and a terminal window until it was
-    /// killed by pid.
-    /// </para>
-    /// <para>
-    /// <b>Abandoning the loop is safe, and that was measured, not
-    /// assumed.</b> The parked read sits on a thread-pool thread, which is a
-    /// background thread: the same probe returned from <c>Main</c> without
-    /// awaiting it and the process exited anyway.
-    /// </para>
-    /// <para>
-    /// <b>The double is a stream and not a console</b>, because this suite
-    /// may not allocate one and does not need to: what the transport is parked
-    /// on is a <c>Read</c> that has not returned, and a console is only one way
-    /// to arrange that. The end-to-end console shape is
-    /// <c>InstallerHandoffTests.ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task DisposingDoesNotWaitForAReadTheCallerWillNeverEnd()
     {
@@ -223,13 +163,10 @@ internal sealed class DirectStdioServerTransportTests
 
         var transport = new DirectStdioServerTransport(StdioChannel.Over(caller, answers));
 
-        // The disposal below IS the measurement, so this second one is only what
-        // CA2000 asks for: DisposeAsync is interlocked and the second call
-        // returns at once, including on the path where the first never did.
+        // For CA2000 only. The disposal under test is the one below, and a second one returns at once.
         await using var ownership = transport.ConfigureAwait(false);
 
-        // On the event and not on a clock: the loop has to be genuinely
-        // inside the read before disposal means anything at all.
+        // The loop has to be inside the read before disposal means anything.
         await Assert.That(await caller.WaitUntilParkedAsync(Patience)).IsTrue();
 
         var released = true;
@@ -245,28 +182,15 @@ internal sealed class DirectStdioServerTransportTests
 
         await Assert.That(released).IsTrue();
 
-        // Let the abandoned read go, so it does not outlive the arm.
+        // Let the read that was left behind go, so that it does not outlive the test.
         caller.Release();
     }
 
     /// <summary>
-    /// A stream whose read parks until it is released, the way a console
-    /// standard input parks until somebody types.
+    /// A stream whose read parks until it is released, as a console's standard input does until somebody types. Neither
+    /// <c>Dispose</c> nor a cancelled token releases it, because a double that did would let a transport pass that waits
+    /// for its read.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Disposing it does not release the read</b>, deliberately: that is the
-    /// property <c>Console.OpenStandardInput()</c> has and the one the defect
-    /// rested on. A double that unblocked on <c>Dispose</c> would make the
-    /// broken transport pass.
-    /// </para>
-    /// <para>
-    /// <b>The read is awaited since 2026-10-11</b>, the maintainer's decision 54, and holds
-    /// no thread while it is parked; a cancellation does not release it either, for the
-    /// same reason. <i>Previously a synchronous <c>Read</c> that parked a pool thread on an
-    /// event.</i>
-    /// </para>
-    /// </remarks>
     private sealed class ParkedStream : Stream
     {
         private readonly TaskCompletionSource _parked = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -286,9 +210,7 @@ internal sealed class DirectStdioServerTransportTests
             set => throw new NotSupportedException();
         }
 
-        /// <summary>Waits until a read is actually parked inside this stream.</summary>
-        /// <param name="patience">A hang detector, never a budget.</param>
-        /// <returns>Whether one is.</returns>
+        /// <summary>Waits until a read is parked in this stream, and says whether one is.</summary>
         public async Task<bool> WaitUntilParkedAsync(TimeSpan patience)
         {
             try
@@ -302,7 +224,7 @@ internal sealed class DirectStdioServerTransportTests
             }
         }
 
-        /// <summary>Lets the parked read return end-of-stream.</summary>
+        /// <summary>Lets the parked read return the end of the stream.</summary>
         public void Release() => _ = _released.TrySetResult();
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
