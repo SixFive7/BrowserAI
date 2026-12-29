@@ -26,6 +26,7 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 | How to build it | [`build.md`](build.md) |
 | How to run the tests and write one | [`TESTING.md`](TESTING.md) |
 | How to make a release | [`RELEASING.md`](RELEASING.md) |
+| Which versions of everything a release was made from | [`releases`](releases), a folder for each release |
 | How to take in a new version of Playwright or of another program | [`UPSTREAM-REVIEW.md`](UPSTREAM-REVIEW.md) |
 | What the code relies on in Windows, the browsers, Playwright and the AI apps, and how to check that again | [the knowledge base](kb/README.md) |
 | Where a time or another number in the program comes from | [`numbers.md`](kb/numbers.md) |

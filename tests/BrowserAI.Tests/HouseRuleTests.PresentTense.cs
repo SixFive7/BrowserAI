@@ -112,12 +112,14 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>
     /// Whether a file is held to the rule. The changelog is a history by nature, a licence is
-    /// somebody's text, a snapshot is another program's output, and a lock file is written by a tool.
+    /// somebody's text, a snapshot is another program's output, a lock file is written by a tool, and the
+    /// record of a release holds the files as they were that day.
     /// </summary>
     private static bool SaysWhatIsTrueNow(string name) =>
         IsSwept(name)
         && name is not "CHANGELOG.md"
         && !name.StartsWith("upstream-snapshots/", StringComparison.Ordinal)
+        && !name.StartsWith("internals/releases/", StringComparison.Ordinal)
         && !name.EndsWith("packages.lock.json", StringComparison.Ordinal)
         && !name.EndsWith("package-lock.json", StringComparison.Ordinal);
 

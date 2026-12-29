@@ -547,3 +547,7 @@ downloads/
 **/output/storage-state/
 **/output/video/
 **/output/traces/
+
+# What each release was made from is committed (internals/RELEASING.md). A rule at the
+# top of this file ignores every folder with this name.
+!/internals/releases/
