@@ -191,8 +191,29 @@ internal static class Program
             return 1;
         }
 
-        _ = await PageOpener.DeliverAsync(address, writeAddress, ShellInterop.OpenUrlAsync, logger).ConfigureAwait(false);
-        return 0;
+        return await OpenAsync(address, writeAddress, ShellInterop.OpenUrlAsync, writeAddress is null ? UserPrompt.TellAsync : null, log.CurrentFile ?? paths.LogDirectory, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>The last step of a person's start: it opens the page, and says so when Windows would not. Gives the exit code.</summary>
+    /// <param name="address">The address the background handed out.</param>
+    /// <param name="writeTo">The file to write it to instead of opening it, or <see langword="null"/>.</param>
+    /// <param name="open">Opens an address and says whether that worked.</param>
+    /// <param name="tell">Shows the person a title and a sentence, or <see langword="null"/> where nobody watches.</param>
+    /// <param name="logPath">The log, which that sentence names.</param>
+    /// <param name="logger">Where the outcome goes.</param>
+    internal static async Task<int> OpenAsync(string? address, string? writeTo, Func<string, Task<bool>> open, Func<string, string, Task>? tell, string logPath, ILogger logger)
+    {
+        if (await PageOpener.DeliverAsync(address, writeTo, open, logger).ConfigureAwait(false))
+        {
+            return 0;
+        }
+
+        if (tell is not null)
+        {
+            await tell(PersonStart.NoPageTitle, PersonStart.NoPageSentence(logPath)).ConfigureAwait(false);
+        }
+
+        return 1;
     }
 
     /// <summary>

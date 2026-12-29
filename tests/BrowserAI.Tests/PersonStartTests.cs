@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using BrowserAI.App;
+using BrowserAI.App.Page;
 using BrowserAI.Coordination;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
@@ -679,6 +680,60 @@ internal sealed class PersonStartTests
                 await (await starting).DisposeAsync();
             }
         }
+    }
+
+    /// <summary>
+    /// A start whose address Windows would not open fails and says so, with the log that says why. Where nobody
+    /// watches it only fails.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStartWhosePageWindowsDoesNotOpenFailsAndSaysSo(bool watched)
+    {
+        const string Address = "http://127.0.0.1:1/token/name/?tab=1";
+
+        using var logs = new CapturingLoggerProvider();
+        var told = new List<(string Title, string Sentence)>();
+
+        Func<string, string, Task>? tell = !watched ? null : (title, sentence) =>
+        {
+            told.Add((title, sentence));
+            return Task.CompletedTask;
+        };
+
+        await Assert.That(await App.Program.OpenAsync(Address, writeTo: null, static _ => Task.FromResult(false), tell, LogPath, logs.CreateLogger("start"))).IsEqualTo(1);
+        await Assert.That(told.Count).IsEqualTo(watched ? 1 : 0);
+
+        if (watched)
+        {
+            await Assert.That(told[0]).IsEqualTo((PersonStart.NoPageTitle, PersonStart.NoPageSentence(LogPath)));
+        }
+
+        // The control: a page that opened is no failure, and nothing is said.
+        told.Clear();
+
+        await Assert.That(await App.Program.OpenAsync(Address, writeTo: null, static _ => Task.FromResult(true), tell, LogPath, logs.CreateLogger("start"))).IsEqualTo(0);
+        await Assert.That(told.Count).IsEqualTo(0);
+    }
+
+    /// <summary>A folder that Explorer does not open for the page is in the log, and so is a call that throws.</summary>
+    [Test]
+    public async Task AFolderThatExplorerDoesNotOpenIsInTheLog()
+    {
+        const string Folder = @"X:\gone\session";
+
+        using var logs = new CapturingLoggerProvider();
+        var logger = logs.CreateLogger("page");
+
+        await FolderWindow.OpenAsync(Folder, static _ => true, logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(logs.Records.Count).IsEqualTo(0);
+
+        await FolderWindow.OpenAsync(Folder, static _ => false, logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(Lines(logs, 7024)).IsEqualTo($"Explorer did not open {Folder}, which was chosen on the page.");
+
+        await FolderWindow.OpenAsync(Folder, static _ => throw new InvalidOperationException("no shell"), logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(Lines(logs, 7021)).IsNotEmpty();
     }
 
     /// <summary>Runs a person's start, with a hang detector over it.</summary>

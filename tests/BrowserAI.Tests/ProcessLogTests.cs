@@ -394,9 +394,7 @@ internal sealed partial class ProcessLogTests
                     typeof(BrowserAI.Updates.BrokenInstallNotice).GetNestedType("InstallToastsLog", Nested)!,
                     typeof(BrowserAI.App.Page.PageService).GetNestedType("PageServiceLog", Nested)!,
                     typeof(BrowserAI.App.Page.PageListener).GetNestedType("PageListenerLog", Nested)!,
-
-                    // By name: no test may use the page's real desktop, and reading attributes opens nothing.
-                    typeof(BrowserAI.App.Page.PageService).Assembly.GetType("BrowserAI.App.Page.DesktopPageHost")!.GetNestedType("DesktopLog", Nested)!,
+                    typeof(BrowserAI.App.Page.FolderWindow).GetNestedType("FolderWindowLog", Nested)!,
                 ]),
             (
                 "BrowserAI.Relay",

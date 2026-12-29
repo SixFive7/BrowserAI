@@ -116,6 +116,9 @@ puts each headline on the release page, with a link to its details.
   They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
   that is not closed by then can lose the last half minute of its logins.
 
+- 🐛 **The Start Menu tells you when Windows would not open your browser.**
+  A box then names the log with the reason. Before, your click did nothing at all.
+
 - 🐛 **BrowserAI's log can no longer fill your disk.**
   A day takes 128 MB at most, and the last quarter of that is for warnings and errors, so that they
   are not lost when something else writes too much. A program on your PC that keeps sending wrong
