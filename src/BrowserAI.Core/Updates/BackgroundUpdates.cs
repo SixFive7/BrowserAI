@@ -355,19 +355,8 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     /// </param>
     private void HoldWhatIsOnDisk(IBackgroundUpdateClient client, bool atStart, bool afterAnUpdate = false)
     {
-        UpdateCandidate? staged;
-
-        try
-        {
-            staged = client.Staged();
-        }
-#pragma warning disable CA1031 // A packages directory that cannot be read holds nothing the core may apply; it is a log line.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.SeamFailed(_logger, "Reading the staged package", failure);
-            staged = null;
-        }
+        // A packages directory that cannot be read holds nothing the core may apply.
+        var staged = Quietly.Read(client.Staged, otherwise: null, failure => BackgroundUpdateLog.SeamFailed(_logger, "Reading the staged package", failure));
 
         if (staged is not null && Admit(staged))
         {
@@ -403,25 +392,16 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Raises one toast. A toast that fails is a log line and stops nothing.</summary>
-    private async Task RaiseAsync(Func<IUpdateToasts, string, Task> raise, string version, string which)
-    {
-        try
-        {
-            await raise(_toasts, version).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A toast is information for the person: one that cannot be shown must not stop an update.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.ToastFailed(_logger, which, failure);
-        }
-    }
+    /// <summary>Raises one toast. It is information for the person, so one that cannot be shown stops no update.</summary>
+    private Task RaiseAsync(Func<IUpdateToasts, string, Task> raise, string version, string which) =>
+        Quietly.RunAsync(() => raise(_toasts, version), failure => BackgroundUpdateLog.ToastFailed(_logger, which, failure));
 
-    /// <summary>The hold timer's callback: settle a question, then look again.</summary>
-    private void OnTick()
-    {
-        try
+    /// <summary>
+    /// The hold timer's callback: settle a question, then look again. An exception out of a timer's callback ends
+    /// the process, so a look that fails is a log line, and the next change or check looks again.
+    /// </summary>
+    private void OnTick() => Quietly.Run(
+        () =>
         {
             lock (_gate)
             {
@@ -430,14 +410,8 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
 
             Settle();
             Evaluate();
-        }
-#pragma warning disable CA1031 // An exception out of a timer callback ends the process; a failed look is a log line, and the next change or check looks again.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.TickFailed(_logger, failure);
-        }
-    }
+        },
+        failure => BackgroundUpdateLog.TickFailed(_logger, failure));
 
     /// <summary>Looks at what holds the update, and asks or installs when nothing does.</summary>
     /// <remarks>

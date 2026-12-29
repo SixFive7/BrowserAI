@@ -198,19 +198,10 @@ internal sealed partial class BackgroundUpdates
     /// </summary>
     private async Task KeepWhatTheRelaysNeedAsync(string version)
     {
-        IReadOnlyList<RelayReconnect> needs;
-
-        try
-        {
-            needs = [.. _relays.Connected().Select(relay => relay.Reconnect is RelayReconnect.Unknown ? ReconnectOf(relay.ClientName) : relay.Reconnect)];
-        }
-#pragma warning disable CA1031 // Relays that cannot be read cost the installed toast its line, never the update.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.SeamFailed(_logger, "Reading what the relays need for the installed toast", failure);
-            needs = [];
-        }
+        var needs = Quietly.Read<IReadOnlyList<RelayReconnect>>(
+            () => [.. _relays.Connected().Select(relay => relay.Reconnect is RelayReconnect.Unknown ? ReconnectOf(relay.ClientName) : relay.Reconnect)],
+            otherwise: [],
+            failure => BackgroundUpdateLog.SeamFailed(_logger, "Reading what the relays need for the installed toast", failure));
 
         await RaiseAsync((toasts, installing) => toasts.EndingAsync(installing, needs), version, "installed").ConfigureAwait(false);
     }
@@ -231,41 +222,41 @@ internal sealed partial class BackgroundUpdates
         }
     }
 
-    /// <summary>Ends every relay, waiting for them at most <see cref="ReadyToEndBound"/>.</summary>
-    private async Task EndRelaysAsync(string version, bool now)
-    {
-        try
-        {
-            await _relays.EndAllAsync(version, now, _ending).WaitAsync(ReadyToEndBound, _clock, _ending).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            BackgroundUpdateLog.RelaysDidNotEnd(_logger, ReadyToEndBound.TotalSeconds);
-        }
-#pragma warning disable CA1031 // A relay seam that fails to end the relays is a log line: Update.exe ends whatever is left under the install root.
-        catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.SeamFailed(_logger, "Ending the relays", failure);
-        }
-    }
+    /// <summary>Ends every relay, waiting for them at most <see cref="ReadyToEndBound"/>. <c>Update.exe</c> ends whatever is left under the install root.</summary>
+    private Task EndRelaysAsync(string version, bool now) =>
+        NoLongerThanAsync(
+            ReadyToEndBound,
+            () => _relays.EndAllAsync(version, now, _ending),
+            () => BackgroundUpdateLog.RelaysDidNotEnd(_logger, ReadyToEndBound.TotalSeconds),
+            "Ending the relays");
 
-    /// <summary>Closes every session, waiting at most <see cref="SessionTimes.BrowserCloseCap"/>.</summary>
-    private async Task CloseSessionsAsync()
+    /// <summary>Closes every session, waiting at most <see cref="SessionTimes.BrowserCloseCap"/>. What is left ends when the background exits.</summary>
+    private Task CloseSessionsAsync() =>
+        NoLongerThanAsync(
+            SessionTimes.BrowserCloseCap,
+            () => _sessions.CloseAllAsync(_ending),
+            () => BackgroundUpdateLog.SessionsDidNotClose(_logger, SessionTimes.BrowserCloseCap.TotalSeconds),
+            "Closing the sessions");
+
+    /// <summary>
+    /// Waits for a step for so long at most. One that takes longer, or fails, is a log line and the install goes
+    /// on. Only a background that stops ends the install here.
+    /// </summary>
+    private async Task NoLongerThanAsync(TimeSpan bound, Func<Task> step, Action tookLonger, string what)
     {
         try
         {
-            await _sessions.CloseAllAsync(_ending).WaitAsync(SessionTimes.BrowserCloseCap, _clock, _ending).ConfigureAwait(false);
+            await step().WaitAsync(bound, _clock, _ending).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            BackgroundUpdateLog.SessionsDidNotClose(_logger, SessionTimes.BrowserCloseCap.TotalSeconds);
+            tookLonger();
         }
-#pragma warning disable CA1031 // A session seam that fails to close is a log line: what is left ends when the background exits.
+#pragma warning disable CA1031 // The two callers say what is left then, and who ends it.
         catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            BackgroundUpdateLog.SeamFailed(_logger, "Closing the sessions", failure);
+            BackgroundUpdateLog.SeamFailed(_logger, what, failure);
         }
     }
 
@@ -319,33 +310,19 @@ internal sealed partial class BackgroundUpdates
             BackgroundUpdateLog.HandedOver(_logger, version, Environment.ProcessId, restartedWith);
         }
 
-        try
-        {
-            await _requestExit().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // The package is handed over either way: Update.exe ends this process after its 60 s wait.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.ExitRequestFailed(_logger, failure);
-        }
+        // The package is handed over either way: Update.exe ends this process after its 60 s wait.
+        await Quietly.RunAsync(_requestExit, failure => BackgroundUpdateLog.ExitRequestFailed(_logger, failure)).ConfigureAwait(false);
 
         return null;
     }
 
-    /// <summary>Deletes a package that could not be handed over. One that cannot be deleted is a log line.</summary>
-    private async Task DropAsync(UpdateCandidate candidate, IBackgroundUpdateClient client)
-    {
-        try
-        {
-            await client.DropAsync(candidate).ConfigureAwait(false);
-            BackgroundUpdateLog.PackageDropped(_logger, candidate.Version);
-        }
-#pragma warning disable CA1031 // A package that cannot be deleted is tried as it is, once the wait has passed; a log line says why.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.PackageNotDropped(_logger, candidate.Version, failure);
-        }
-    }
+    /// <summary>Deletes a package that could not be handed over. One that cannot be deleted is tried as it is, once the wait has passed.</summary>
+    private Task DropAsync(UpdateCandidate candidate, IBackgroundUpdateClient client) =>
+        Quietly.RunAsync(
+            async () =>
+            {
+                await client.DropAsync(candidate).ConfigureAwait(false);
+                BackgroundUpdateLog.PackageDropped(_logger, candidate.Version);
+            },
+            failure => BackgroundUpdateLog.PackageNotDropped(_logger, candidate.Version, failure));
 }

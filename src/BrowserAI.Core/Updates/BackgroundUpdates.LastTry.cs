@@ -74,16 +74,8 @@ internal sealed partial class BackgroundUpdates
             return;
         }
 
-        try
-        {
-            await _tries.ForgetAsync().ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A record that stays is about the version that runs now, which nothing holds; it is a log line.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.LastTryNotRemoved(_logger, _tries.Where, failure.Message);
-        }
+        // A record that stays is about the version that runs now, which nothing holds.
+        await Quietly.RunAsync(_tries.ForgetAsync, failure => BackgroundUpdateLog.LastTryNotRemoved(_logger, _tries.Where, failure.Message)).ConfigureAwait(false);
     }
 
     /// <summary>Counts a try of a version now, in memory.</summary>
@@ -106,16 +98,9 @@ internal sealed partial class BackgroundUpdates
     {
         var made = CountATry(version);
 
-        try
-        {
-            await _tries.WriteAsync(made).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // The relays have ended by now, so whatever keeps the record from being written must not keep the update from its hand-over.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.LastTryUnwritable(_logger, _tries.Where, failure.Message);
-        }
+        // The relays have ended by now, so whatever keeps the record from being written must not keep the update
+        // from its hand-over.
+        await Quietly.RunAsync(() => _tries.WriteAsync(made), failure => BackgroundUpdateLog.LastTryUnwritable(_logger, _tries.Where, failure.Message)).ConfigureAwait(false);
     }
 
     /// <summary>Whether the last try that is known makes a version wait now.</summary>

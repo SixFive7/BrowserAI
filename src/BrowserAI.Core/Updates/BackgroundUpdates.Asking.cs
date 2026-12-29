@@ -108,16 +108,8 @@ internal sealed partial class BackgroundUpdates
     {
         BackgroundUpdateLog.CalledOff(_logger, attempt.Version, attempt.CalledOff ?? "it was called off");
 
-        try
-        {
-            _relays.CallOff(attempt.Version);
-        }
-#pragma warning disable CA1031 // A relay seam that fails to call off is a log line; the update stays held and nothing ends.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            BackgroundUpdateLog.SeamFailed(_logger, "Calling the update off", failure);
-        }
+        // Relays that cannot be told keep the update held, and nothing ends.
+        Quietly.Run(() => _relays.CallOff(attempt.Version), failure => BackgroundUpdateLog.SeamFailed(_logger, "Calling the update off", failure));
 
         // After the call off, so that the relays hear that it is over even if ending the asks still waiting
         // fails.
