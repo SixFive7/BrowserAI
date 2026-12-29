@@ -173,6 +173,52 @@ internal sealed class PageBoardTests
     }
 
     /// <summary>
+    /// The page measures by itself when it is opened. A click during that is answered at once on every tab, with the
+    /// words of a measurement the person asked for, which stay until the one after the click has ended.
+    /// </summary>
+    [Test]
+    public async Task MeasureAgainSaysSoAlsoWhileThePageMeasuresByItself()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Busy();
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
+        await Assert.That(await WaitForAsync(() => rig.Page.View(PageKind.Storage).Folders is not null)).IsTrue();
+
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        rig.Folders.Hold = hold;
+        _ = await PageRig.GetAsync(rig.Root + "storage?tab=1");
+        await Assert.That(await WaitForAsync(() => rig.Folders.Measured is 2)).IsTrue();
+
+        using var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage");
+
+        try
+        {
+            await Assert.That((await storage.NextNamedAsync(PageEvents.State))!.Member("html")).DoesNotContain("Measuring again.");
+            await Assert.That((await rig.ActAsync("""{"action":"measure-sessions"}""")).Status).IsEqualTo(204);
+            await Assert.That(await StateContainingAsync(storage, "Measuring again.")).IsNotNull();
+
+            // The measurement of the page itself ends, and the one that was asked for runs.
+            rig.Folders.Hold = later;
+            hold.SetResult();
+            await Assert.That(await WaitForAsync(() => rig.Folders.Measured is 3)).IsTrue();
+            await Assert.That(rig.Page.View(PageKind.Storage).Measuring).IsTrue();
+        }
+        finally
+        {
+            _ = hold.TrySetResult();
+            rig.Folders.At = DateTimeOffset.UnixEpoch.AddMinutes(9);
+            later.SetResult();
+        }
+
+        await Assert.That(await StateContainingAsync(storage, $"Measured at {PageWords.ClockToTheSecond(rig.Folders.At)}")).IsNotNull();
+    }
+
+    /// <summary>
     /// A measurement that <c>browserai_list</c> asked for is on an open storage page a second later, and so is its
     /// time where the sizes are the same. The page measures nothing for it.
     /// </summary>

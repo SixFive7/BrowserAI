@@ -390,10 +390,10 @@ internal static class OverviewContent
             .Append("<p class=\"caption\">").Append(PageContent.Text("in " + PageWords.Count(measured.Folders.Count, "session folder", "session folders") + " on this PC")).Append("</p>\n");
 
         // Without the size of every folder there are no parts of a whole to draw.
-        if (measured.Folders.All(static folder => folder.Bytes is not null))
+        if (measured.Folders.All(StorageContent.IsWhole))
         {
-            var total = measured.Folders.Sum(static folder => folder.Bytes!.Value);
-            var share = total > 0 ? (double)openFolders.Sum(static folder => folder.Bytes!.Value) / total * 100 : 0;
+            var total = StorageContent.BytesOf(measured.Folders);
+            var share = total > 0 ? (double)StorageContent.BytesOf(openFolders) / total * 100 : 0;
 
             _ = html.Append(string.Create(CultureInfo.InvariantCulture, $"<svg class=\"bar\" viewBox=\"0 0 100 10\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"The folders open now and the folders not open now, as parts of the whole\"><rect class=\"seg-a\" x=\"0\" y=\"0\" width=\"{share:0.##}\" height=\"10\"/><rect class=\"seg-b\" x=\"{share:0.##}\" y=\"0\" width=\"{100 - share:0.##}\" height=\"10\"/></svg>\n"));
         }

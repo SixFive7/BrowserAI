@@ -1102,7 +1102,7 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             found++;
             var folder = measured?.ById(OpaqueId.Of(session.FullPath));
-            var size = folder?.Bytes is { } bytes ? Megabytes(bytes) : "could not be measured";
+            var size = folder?.Bytes is { } bytes ? (folder.Partly ? "at least " : string.Empty) + Megabytes(bytes) : "could not be measured";
             var output = folder is { Bytes: not null } ? OutputLine(folder.OutputBytes, folder.OutputFiles) : "output: could not be measured";
 
             lines.Add(

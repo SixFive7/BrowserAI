@@ -229,7 +229,12 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The storage page says so when BrowserAI could not measure your session folders.**
   It said *Measuring the session folders* for good, without a button to try again. And a single folder
-  that BrowserAI could not read counted as empty in the sums. They now say *At least* before the size.
+  that BrowserAI could not read counted as empty in the sums. They now say *At least* before the size, and
+  so does a session with a folder in it that is closed to you, on the page and in what an agent is told.
+  *Measure again* answers at once, also while BrowserAI is measuring already.
+
+- 🐛 **A session inside another session's folder counts once in the sizes on BrowserAI's page.**
+  The sums on the home and on the storage page had its files twice.
 
 - 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
   Every entry folded shut again when an agent opened or closed a browser.

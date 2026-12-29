@@ -82,26 +82,37 @@ internal static class StorageContent
                 .Append(isOpen ? "<a id=\"l-folder-" + PageContent.Text(folder.Id) + "\" href=\"" + PageContent.SessionRoute(folder.Id, view.Tab) + "\">" + name + "</a>" : name)
                 .Append("<br><code class=\"small\">").Append(PageContent.Text(folder.Directory)).Append("</code></td>")
                 .Append("<td>").Append(isOpen ? "<span class=\"chip hidden\">Open now</span>" : "<span class=\"small\">Not open now. A conversation that names this session opens it again.</span>").Append("</td>")
-                .Append("<td class=\"num\">").Append(PageContent.Text(SizeOf([folder]))).Append("</td>")
+                .Append("<td class=\"num\">").Append(PageContent.Text(SizeOf(folder))).Append("</td>")
                 .Append("<td>").Append(PageContent.Button("b-open-session-" + folder.Id, "open-session", "Open folder", "btn quiet", "folder", ("session", folder.Id))).Append("</td></tr>\n");
         }
 
         return html.Append("</tbody></table></article>\n").ToString();
     }
 
+    private const string Unmeasured = "Could not be measured";
+
+    /// <summary>What one folder weighs, in words, with everything in it.</summary>
+    private static string SizeOf(SessionFolder folder) =>
+        folder.Bytes is not { } bytes ? Unmeasured : (folder.Partly ? "At least " : string.Empty) + PageWords.Size(bytes);
+
     /// <summary>
-    /// What folders weigh together, in words. A folder that could not be measured makes the sum a lower bound,
-    /// and with no folder measured there is none.
+    /// What folders weigh together, in words. A folder that could not be measured, or not whole, makes the sum a
+    /// lower bound, and with no folder measured there is none.
     /// </summary>
     internal static string SizeOf(IReadOnlyCollection<SessionFolder> folders)
     {
         ArgumentNullException.ThrowIfNull(folders);
 
-        var known = folders.Where(static folder => folder.Bytes is not null).ToList();
-        var sum = PageWords.Size(known.Sum(static folder => folder.Bytes!.Value));
-
-        return known.Count == folders.Count ? sum : known.Count is 0 ? "Could not be measured" : "At least " + sum;
+        return folders.Count > 0 && folders.All(static folder => folder.Bytes is null)
+            ? Unmeasured
+            : (folders.All(IsWhole) ? string.Empty : "At least ") + PageWords.Size(BytesOf(folders));
     }
+
+    /// <summary>What folders weigh together as far as they were measured, each file counted with the one session whose folder it is in.</summary>
+    internal static long BytesOf(IReadOnlyCollection<SessionFolder> folders) => folders.Sum(static folder => (folder.Bytes ?? 0) - folder.BytesOfOthers);
+
+    /// <summary>Whether everything in a folder was measured.</summary>
+    internal static bool IsWhole(SessionFolder folder) => folder is { Bytes: not null, Partly: false };
 
     private static string Summary(string icon, string title, IReadOnlyCollection<SessionFolder> folders, string caption) =>
         "<article class=\"card span-4\">" + PageContent.CardHead(icon, title)

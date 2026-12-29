@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.IO.Enumeration;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
@@ -240,6 +241,22 @@ internal static class FileSystemThread
 #pragma warning restore RS0030
         }
 
+        /// <summary>
+        /// Every file in and under a directory, with what its directory entry carries, and whether that is all of
+        /// them. A folder below it that Windows will not list is passed over, so that it does not cost the caller
+        /// all the others. No reparse point is followed.
+        /// </summary>
+        /// <exception cref="UnauthorizedAccessException">The directory itself may not be listed.</exception>
+        /// <exception cref="IOException">The directory itself could not be listed.</exception>
+        public static (IReadOnlyList<FileInfo> Files, bool AreAll) EveryFileWithSizes(string directory)
+        {
+            Require();
+
+            using var walk = new EveryFile(directory);
+
+            return (walk.ToTheEnd(), !walk.PassedSomethingOver);
+        }
+
         /// <summary>The files directly in a directory that match a pattern, each with what its directory entry carries.</summary>
         public static IReadOnlyList<FileInfo> FilesWithSizes(string directory, string pattern)
         {
@@ -280,5 +297,39 @@ internal static class FileSystemThread
                     + "Hand it to FileSystemThread.RunAsync.");
             }
         }
+    }
+
+    /// <summary>
+    /// The files in and under a directory. A folder that Windows will not list is passed over and remembered. .NET's own
+    /// listing either passes over it without a word or ends there.
+    /// </summary>
+    private sealed class EveryFile(string directory) : FileSystemEnumerator<FileInfo>(
+        directory,
+        new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint })
+    {
+        /// <summary>Whether the directory itself is open. The base opens it while this is made, and its refusal goes to the caller.</summary>
+        private bool _isOpen;
+
+        public bool PassedSomethingOver { get; private set; }
+
+        public List<FileInfo> ToTheEnd()
+        {
+            var files = new List<FileInfo>();
+
+            _isOpen = true;
+
+            while (MoveNext())
+            {
+                files.Add(Current);
+            }
+
+            return files;
+        }
+
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry) => !entry.IsDirectory;
+
+        protected override FileInfo TransformEntry(ref FileSystemEntry entry) => (FileInfo)entry.ToFileSystemInfo();
+
+        protected override bool ContinueOnError(int error) => _isOpen && (PassedSomethingOver = true);
     }
 }

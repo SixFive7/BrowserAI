@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
+using System.Text.RegularExpressions;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Page;
@@ -15,7 +17,7 @@ namespace BrowserAI.Tests;
 /// The session folders the background hands its page: every session the index names and every one it holds,
 /// each weighed, and nothing touched. The index and the folders are real ones in a scratch data root.
 /// </summary>
-internal sealed class BackgroundPageFoldersTests
+internal sealed partial class BackgroundPageFoldersTests
 {
     /// <summary>
     /// The folders come largest first. A folder with no record, an entry whose folder is gone and the target of
@@ -95,14 +97,107 @@ internal sealed class BackgroundPageFoldersTests
             yield return second;
         }
 
-        var weighed = await BackgroundPageFolders.WeighEachAsync(asked());
+        var weighed = await BackgroundPageFolders.WeighEachAsync(asked(), []);
 
         await moved;
 
         await Assert.That(inTheMiddleOfAnItem).IsFalse();
-        await Assert.That(weighed.Select(static folder => folder.Weight.Bytes).ToArray())
+        await Assert.That(weighed.Select(static folder => folder.Bytes).ToArray())
             .IsEquivalentTo(new long?[] { 3_000 + Record.Length, 5_000 + 400 + Record.Length });
     }
+
+    /// <summary>
+    /// A session's folder can lie in another session's. Each row says what its folder holds, as Explorer does, and
+    /// every sum counts a file once: with the session whose folder it is in.
+    /// </summary>
+    [Test]
+    public async Task ASessionInsideAnotherIsCountedOnceInEverySum()
+    {
+        const int MiB = 1024 * 1024;
+
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-nested");
+
+        var outer = await SessionAsync(scratch.Path, "outer", 3 * MiB);
+        var inner = await SessionAsync(Path.Combine(outer, "work"), "inner", 10 * MiB);
+
+        // Its name begins like the outer one's, and it lies beside it.
+        var beside = await SessionAsync(scratch.Path, "outer-too", 7 * MiB);
+
+        var measured = await MeasureAsync(scratch.Path, outer, inner, beside);
+
+        await using var rig = await PageRig.CreateAsync();
+
+        // The inner one is open and the other two are not.
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot([new HeldSession(inner, "the inner one", BrowserOpen: true)], []);
+
+        var view = rig.Page.View(PageKind.Storage) with { Sessions = rig.Sessions.Snapshot, Folders = measured };
+        var storage = StorageContent.Render(view);
+        var home = PageContent.Fragment(view, PageKind.Status, 1, Occasion.Ordinary, DateTimeOffset.UnixEpoch);
+
+        await Assert.That(RowsOf(storage)).IsEqualTo("outer 13 MB, inner 10 MB, outer-too 7 MB");
+        await Assert.That(BigOf(storage)).IsEqualTo("20 MB, 10 MB, 10 MB").Because("the whole, what is open and what is not");
+        await Assert.That(BigOf(home)).Contains("20 MB");
+        await Assert.That(home).Contains("<span>1 folder open now</span><b>10 MB</b>");
+        await Assert.That(home).Contains("<span>2 folders not open now</span><b>10 MB</b>");
+        await Assert.That(home).Contains("<rect class=\"seg-a\" x=\"0\" y=\"0\" width=\"50\" height=\"10\"/>");
+    }
+
+    /// <summary>
+    /// A folder inside a session can be closed to the user. What it holds is not known, so the size of the session is a
+    /// lower bound, and so is every sum with it. A session whose own folder is closed has no size.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatWindowsWillNotListMakesTheSizeALowerBound()
+    {
+        const int MiB = 1024 * 1024;
+
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-closed");
+
+        var partly = await SessionAsync(scratch.Path, "partly", 5 * MiB);
+        var whole = await SessionAsync(scratch.Path, "whole", 2 * MiB);
+        var shut = Directory.CreateDirectory(Path.Combine(partly, "shut")).FullName;
+
+        await File.WriteAllBytesAsync(Path.Combine(shut, "unseen.bin"), new byte[MiB]);
+
+        await using var rig = await PageRig.CreateAsync();
+
+        using (DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            var view = rig.Page.View(PageKind.Storage) with { Folders = await MeasureAsync(scratch.Path, partly, whole) };
+            var storage = StorageContent.Render(view);
+            var home = PageContent.Fragment(view, PageKind.Status, 1, Occasion.Ordinary, DateTimeOffset.UnixEpoch);
+
+            await Assert.That(RowsOf(storage)).IsEqualTo("partly At least 5 MB, whole 2 MB");
+            await Assert.That(BigOf(storage)).IsEqualTo("At least 7 MB, 0 KB, At least 7 MB");
+            await Assert.That(BigOf(home)).Contains("At least 7 MB");
+            await Assert.That(home).DoesNotContain("<svg class=\"bar\"").Because("the parts of a whole that is not known");
+        }
+
+        using (DirectoryDenial.Apply(partly, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            var view = rig.Page.View(PageKind.Storage) with { Folders = await MeasureAsync(scratch.Path, partly, whole) };
+
+            await Assert.That(RowsOf(StorageContent.Render(view))).IsEqualTo("whole 2 MB, partly Could not be measured");
+        }
+    }
+
+    /// <summary>Measures these folders as the background does for sessions it holds.</summary>
+    private static Task<FolderMeasure> MeasureAsync(string scratch, params string[] held) =>
+        new BackgroundPageFolders(new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch, "appdata")), NullLogger.Instance), () => held, new ManualClock()).MeasureAsync();
+
+    /// <summary>The storage page's rows, each with its folder's name and size.</summary>
+    private static string RowsOf(string storage) =>
+        string.Join(", ", Row().Matches(storage).Select(static row => row.Groups["name"].Value + " " + row.Groups["size"].Value));
+
+    /// <summary>The sums that a page writes large.</summary>
+    private static string BigOf(string page) =>
+        string.Join(", ", Big().Matches(page).Select(static sum => sum.Groups["size"].Value));
+
+    [GeneratedRegex("<tr><td>(?:<a [^>]*>)?<b>(?<name>[^<]*)</b>.*?<td class=\"num\">(?<size>[^<]*)</td>", RegexOptions.ExplicitCapture)]
+    private static partial Regex Row();
+
+    [GeneratedRegex("<p class=\"big\">(?<size>[^<]*)</p>", RegexOptions.ExplicitCapture)]
+    private static partial Regex Big();
 
     /// <summary>What every scratch session's record holds. Only its presence is read.</summary>
     private static readonly byte[] Record = "a session's record"u8.ToArray();

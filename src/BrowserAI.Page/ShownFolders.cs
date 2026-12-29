@@ -36,14 +36,12 @@ internal sealed class ShownFolders(IPageFolders source, ILogger logger, Action<F
     /// <param name="asked">Whether the person asked, which the storage page says while it runs. Any other measurement sends a new state only when it found something new.</param>
     public void Measure(bool asked)
     {
+        bool starts;
+
         lock (_gate)
         {
             _measuring |= asked;
-
-            if (!_turn.Starts())
-            {
-                return;
-            }
+            starts = _turn.Starts();
         }
 
         if (asked)
@@ -51,7 +49,10 @@ internal sealed class ShownFolders(IPageFolders source, ILogger logger, Action<F
             push(null);
         }
 
-        _ = Task.Run(RunAsync, CancellationToken.None);
+        if (starts)
+        {
+            _ = Task.Run(RunAsync, CancellationToken.None);
+        }
     }
 
     /// <summary>Shows a measurement that the page did not ask for, so that it says no other sizes than an agent is told.</summary>

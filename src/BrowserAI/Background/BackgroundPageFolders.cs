@@ -21,14 +21,6 @@ namespace BrowserAI.Background;
 /// <param name="clock">The clock a measurement is stamped with.</param>
 internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable<string>> held, TimeProvider clock) : IPageFolders
 {
-    /// <summary>How a folder's files are listed: every file below it, past what cannot be read, and no reparse point followed.</summary>
-    private static readonly EnumerationOptions Every = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-    };
-
     private readonly Lock _state = new();
     private TaskCompletionSource<FolderMeasure>? _running;
     private FolderMeasure? _latest;
@@ -132,17 +124,12 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
             }
         }
 
-        var weighed = await WeighEachAsync(folders.Values).ConfigureAwait(false);
+        var weighed = await WeighEachAsync(folders.Values, folders.Values).ConfigureAwait(false);
 
         return new FolderMeasure(
             clock.GetUtcNow(),
             [
                 .. weighed
-                    .Select(static folder => new SessionFolder(OpaqueId.Of(folder.Directory), folder.Directory, folder.Weight.Bytes)
-                    {
-                        OutputBytes = folder.Weight.OutputBytes,
-                        OutputFiles = folder.Weight.OutputFiles,
-                    })
                     .OrderByDescending(static folder => folder.Bytes ?? -1)
                     .ThenBy(static folder => folder.Directory, StringComparer.OrdinalIgnoreCase),
             ]);
@@ -152,15 +139,18 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     /// Weighs folders on the file-system thread, one item for each: that thread runs its items in order,
     /// so any other creation, rename or listing waits for one folder at most and not for all.
     /// </summary>
-    internal static async Task<IReadOnlyList<(string Directory, (long? Bytes, long OutputBytes, int OutputFiles) Weight)>> WeighEachAsync(IEnumerable<string> folders)
+    /// <param name="folders">The folders to weigh.</param>
+    /// <param name="sessions">Every session's folder, because one can lie in another.</param>
+    internal static async Task<IReadOnlyList<SessionFolder>> WeighEachAsync(IEnumerable<string> folders, IReadOnlyCollection<string> sessions)
     {
         ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(sessions);
 
-        var weighed = new List<(string Directory, (long? Bytes, long OutputBytes, int OutputFiles) Weight)>();
+        var weighed = new List<SessionFolder>();
 
         foreach (var directory in folders)
         {
-            weighed.Add((directory, await FileSystemThread.RunAsync(() => Weigh(directory)).ConfigureAwait(false)));
+            weighed.Add(await FileSystemThread.RunAsync(() => Weigh(directory, sessions)).ConfigureAwait(false));
         }
 
         return weighed;
@@ -180,22 +170,32 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     }
 
     /// <summary>
-    /// What a folder's files weigh together, or <see langword="null"/> when it could not be listed, and
-    /// what its <c>output</c> folder holds, out of the same listing.
+    /// What a session's files weigh together, or no size when its folder could not be listed. Out of the same listing
+    /// come what is in the folder of another session, and what its <c>output</c> folder holds.
     /// </summary>
-    private static (long? Bytes, long OutputBytes, int OutputFiles) Weigh(string directory)
+    private static SessionFolder Weigh(string directory, IReadOnlyCollection<string> sessions)
     {
         var output = Path.Combine(directory, SessionLayout.OutputFolderName) + Path.DirectorySeparatorChar;
+        var inside = directory + Path.DirectorySeparatorChar;
+        var others = sessions.Where(other => other.StartsWith(inside, StringComparison.OrdinalIgnoreCase)).Select(static other => other + Path.DirectorySeparatorChar).ToList();
+        var folder = new SessionFolder(OpaqueId.Of(directory), directory, null);
 
         try
         {
+            var (files, areAll) = FileSystemThread.Here.EveryFileWithSizes(directory);
             var bytes = 0L;
+            var bytesOfOthers = 0L;
             var outputBytes = 0L;
             var outputFiles = 0;
 
-            foreach (var file in FileSystemThread.Here.FilesWithSizes(directory, "*", Every))
+            foreach (var file in files)
             {
                 bytes += file.Length;
+
+                if (others.Exists(other => file.FullName.StartsWith(other, StringComparison.OrdinalIgnoreCase)))
+                {
+                    bytesOfOthers += file.Length;
+                }
 
                 if (file.FullName.StartsWith(output, StringComparison.OrdinalIgnoreCase))
                 {
@@ -204,11 +204,11 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
                 }
             }
 
-            return (bytes, outputBytes, outputFiles);
+            return folder with { Bytes = bytes, BytesOfOthers = bytesOfOthers, Partly = !areAll, OutputBytes = outputBytes, OutputFiles = outputFiles };
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return (null, 0, 0);
+            return folder;
         }
     }
 }

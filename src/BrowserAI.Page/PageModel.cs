@@ -73,6 +73,15 @@ internal enum BackgroundStart
 /// </summary>
 internal sealed record SessionFolder(string Id, string Directory, long? Bytes)
 {
+    /// <summary>
+    /// What of <see cref="Bytes"/> is in the folder of another session, which lies in this one. A sum of folders
+    /// leaves it out here, because it is counted with that session.
+    /// </summary>
+    public long BytesOfOthers { get; init; }
+
+    /// <summary>Whether Windows would not list a folder inside it, so that <see cref="Bytes"/> is what it holds at least.</summary>
+    public bool Partly { get; init; }
+
     public long OutputBytes { get; init; }
 
     public int OutputFiles { get; init; }

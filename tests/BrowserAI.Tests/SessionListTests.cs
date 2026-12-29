@@ -439,6 +439,34 @@ internal sealed class SessionListTests
         await Assert.That(fresh).DoesNotContain("Sizes were measured");
     }
 
+    /// <summary>A folder in a session can be closed to the user. The listing then says that the size is a lower bound.</summary>
+    [Test]
+    public async Task AListingSaysAtLeastOfASessionThatWasNotMeasuredWhole()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var session = Path.Combine(sessions.Root, "not-measured-whole");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = session,
+            ["purpose"] = "a session with a folder that Windows does not list",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var shut = Directory.CreateDirectory(Path.Combine(session, "shut")).FullName;
+
+        using var denial = DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None);
+
+        var listed = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = session }));
+
+        await Assert.That(listed).Contains("size on disk: at least ");
+    }
+
     /// <summary>
     /// The listing shows an age only when its sizes are more than a minute old, so "1 minute" is the first
     /// age a caller sees. <c>browserai_catch_up</c> uses the same method with the wall clock, which no test can
