@@ -302,13 +302,11 @@ internal sealed class SlowCalls : IAsyncDisposable
         }
     }
 
-    internal bool Release(CallInHand call)
-    {
-        if (call.Forget() is not { } value)
-        {
-            return false;
-        }
+    internal bool Release(CallInHand call) => call.Forget() is { } value && TakesBack(call, value);
 
+    /// <summary>Takes a value back, so that nothing stands under it any more.</summary>
+    internal bool TakesBack(CallInHand call, string value)
+    {
         call.Connection.Forgets(call);
 
         lock (_gate)
@@ -332,21 +330,26 @@ internal sealed class SlowCalls : IAsyncDisposable
     }
 
     /// <summary>Forgets the results of every call about a session that was deleted, apart from the delete's own.</summary>
-    /// <remarks>It goes by the calls there are now and not by the folder: a session made later at the same path keeps its results.</remarks>
+    /// <remarks>
+    /// It goes by the calls there are now and not by the folder: a session made later at the same path keeps its results. A
+    /// call that still runs is among them, because it can have read the session and turn late after this. An <c>init</c> that
+    /// still runs is not: it waits for the folder, which the delete has, and makes a session of its own.
+    /// </remarks>
     private void ForgetTheResultsOf(SessionPath session)
     {
-        CallInHand[] late;
+        CallInHand[] calls;
 
         lock (_gate)
         {
-            late = [.. _late.Values];
+            calls = [.. _late.Values.Union(_running)];
         }
 
-        foreach (var call in late)
+        foreach (var call in calls)
         {
             if (call.Session is { } about
                 && string.Equals(about.Key, session.Key, StringComparison.Ordinal)
-                && !string.Equals(call.Tool, SessionToolSurface.Destroy, StringComparison.Ordinal))
+                && !string.Equals(call.Tool, SessionToolSurface.Destroy, StringComparison.Ordinal)
+                && (call.Ready.IsCompleted || !string.Equals(call.Tool, SessionToolSurface.Init, StringComparison.Ordinal)))
             {
                 _ = Release(call);
             }

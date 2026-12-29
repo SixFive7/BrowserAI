@@ -257,7 +257,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
     {
         var tool = WireJson.Text(WireJson.Member(request.Params, "name"));
         var arguments = WireJson.Member(request.Params, "arguments");
-        var about = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.SessionParameter)) ?? SessionDirectoryNamedBy(tool, arguments);
+        var about = SessionAbout(tool, arguments);
 
         _sessions.NoteActivity(about);
 
@@ -323,7 +323,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
 
         // Every call that names a live session restarts its countdown, refused or not, so this comes before
         // anything that can refuse the call.
-        var about = session ?? SessionDirectoryNamedBy(name, arguments);
+        var about = SessionAbout(name, arguments);
 
         _sessions.NoteActivity(about);
 
@@ -567,12 +567,23 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         await ForwardAsync(live, call, request, arguments, tool, why, verdict?.Switch, alsoNeeds, waitsForItsBrowser, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The session directory in a call's <c>directory</c> argument, for the three tools that take one there, or <see langword="null"/>.</summary>
-    /// <remarks>A <c>directory</c> of the wrong type is not refused here: the tool does that itself.</remarks>
-    private static string? SessionDirectoryNamedBy(string? tool, JsonNode? arguments) =>
-        tool is SessionToolSurface.Init or SessionToolSurface.Resume or SessionToolSurface.Destroy
-            ? WireJson.Text(WireJson.Member(arguments, "directory"))
-            : null;
+    /// <summary>The session a call is about: its <c>session</c>, or the <c>directory</c> of the three tools that take one there. <see langword="null"/> when it names none.</summary>
+    /// <remarks>
+    /// BrowserAI's own tools take a folder in any spelling, so theirs is resolved in the way they do it: what is kept about
+    /// the call has to be found by the path of its session. A call for the browser finds a session by that path alone, and
+    /// another spelling is refused. One of the wrong type is not refused here: the tool does that itself.
+    /// </remarks>
+    private static string? SessionAbout(string? tool, JsonNode? arguments)
+    {
+        var named = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.SessionParameter))
+            ?? (tool is SessionToolSurface.Init or SessionToolSurface.Resume or SessionToolSurface.Destroy
+                ? WireJson.Text(WireJson.Member(arguments, "directory"))
+                : null);
+
+        return SessionToolSurface.IsAuthored(tool) && tool is not SessionToolSurface.PageTool
+            ? CanonicalPath.Of(named, PathOrigin.Named, SessionToolSurface.SessionParameter).Canonical ?? named
+            : named;
+    }
 
     /// <summary>A string argument, or <see langword="null"/> when there is none.</summary>
     /// <param name="node">The object the argument lives in.</param>

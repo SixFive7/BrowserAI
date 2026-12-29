@@ -115,18 +115,18 @@ internal sealed class CallInHand
     public Task<CallAnswer?> Ready => _ready.Task;
 
     /// <summary>Whether a call of the same tool that came at a moment can be this one sent again after <c>still_running</c>, as far as the order of the calls goes.</summary>
-    /// <remarks>Called under the connection's lock, so it does not take this call's.</remarks>
+    /// <remarks>
+    /// Any call that came after this one counts as one in between, also one that came before <c>still_running</c> went out: an
+    /// app can send several calls at once, and what the later ones did is not in this one's result. Called under the
+    /// connection's lock, so it does not take this call's.
+    /// </remarks>
     /// <param name="tool">The other call's tool.</param>
     /// <param name="came">When that call came.</param>
     /// <param name="lastCall">When the connection's newest call came that was made for itself.</param>
-    public bool CanBeRepeated(string tool, long came, long lastCall)
-    {
-        var told = Volatile.Read(ref _told);
-
-        return string.Equals(tool, Tool, StringComparison.Ordinal)
-            && told < came
-            && (!_ready.Task.IsCompleted || lastCall < told);
-    }
+    public bool CanBeRepeated(string tool, long came, long lastCall) =>
+        string.Equals(tool, Tool, StringComparison.Ordinal)
+        && Volatile.Read(ref _told) < came
+        && (!_ready.Task.IsCompleted || lastCall <= Came);
 
     /// <summary>Whether it asks for the same as another call (<see cref="WhatItAsks"/>). Not when either cannot be read.</summary>
     public bool Asks(JsonObject? asks) =>
@@ -319,6 +319,13 @@ internal sealed class CallInHand
 
             // Before still_running goes out, so that an update sees a call in flight without a gap.
             Connection.TurnedLate(this);
+
+            if (_forgotten)
+            {
+                // Its session was deleted while it ran. Its caller hears still_running, and nothing stands under the value.
+                _ = _calls.TakesBack(this, Value);
+            }
+
             return true;
         }
     }
@@ -423,13 +430,15 @@ internal sealed class CallInHand
         _work.Dispose();
     }
 
-    /// <summary>Forgets the call's result, or that there will be one.</summary>
-    /// <returns>The value it stood under, or <see langword="null"/> when it was forgotten already.</returns>
+    /// <summary>Forgets the call's result, or that there will be one. A call that is not late yet still answers its own request.</summary>
+    /// <returns>The value it stands under, or <see langword="null"/> when it has none or was forgotten already.</returns>
     public string? Forget()
     {
+        string? value;
+
         lock (_gate)
         {
-            if (_forgotten || !_late)
+            if (_forgotten)
             {
                 return null;
             }
@@ -437,10 +446,11 @@ internal sealed class CallInHand
             _forgotten = true;
             _hour?.Dispose();
             _hour = null;
+            value = Value;
         }
 
         _ = _ready.TrySetResult(null);
-        return Value;
+        return value;
     }
 
     /// <summary>Keeps the answer for whoever asks for it.</summary>

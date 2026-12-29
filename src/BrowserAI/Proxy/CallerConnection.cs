@@ -80,8 +80,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <remarks>
     /// A repeat has the same tool and the same arguments apart from <c>why</c>, and comes after the first one's
     /// <c>still_running</c> went out. Two equal calls sent side by side both run, because two clicks can both be meant. Once
-    /// the first call is done, a repeat only joins it when its caller made no other call in between, because that call can
-    /// have changed what the same call would do now.
+    /// the first call is done, a repeat only joins it when its caller made no other call since that one, because such a call
+    /// can have changed what the same call would do now.
     /// </remarks>
     private CallArrival Settle(JsonRpcRequest call, string tool)
     {

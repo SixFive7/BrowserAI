@@ -376,10 +376,12 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A slow call that is sent again gets the right answer, also when another call is sent with it.**
   After `still_running`, an agent could send a navigation and a snapshot side by side and get the
-  snapshot from before that navigation. In the other order, a click could be made twice.
+  snapshot from before that navigation. The same went for a snapshot that it asked for again after it had
+  sent a snapshot and a navigation in one turn. In the other order, a click could be made twice.
 
 - 🐛 **The result of a slow call is gone once its session is destroyed.**
-  A call that had waited long for BrowserAI to start could keep its result for an hour.
+  A call that had waited long for BrowserAI to start could keep its result for an hour. So could one that
+  was still running when the session was destroyed, and one that wrote the session's folder in another way.
 
 - 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a
