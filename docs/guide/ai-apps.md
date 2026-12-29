@@ -24,7 +24,7 @@ Open **BrowserAI** from the Start Menu and choose **Your AI apps**.
 
 <p align="center"><picture>
 <source media="(prefers-color-scheme: dark)" srcset="../../assets/page/apps-dark.png">
-<img src="../../assets/page/apps-light.png" width="720" alt="The page Your AI apps. At the top the switch Let apps use every BrowserAI tool without asking. Below it a card for Claude Code, set up for all your projects, with the switch Keep BrowserAI set up for all my Claude Code projects and the button Set up again for all my Claude Code projects.">
+<img src="../../assets/page/apps-light.png" width="720" alt="The page Your AI apps. At the top the switch Let apps use every BrowserAI tool without asking. Below it the card Code outside the page, with the switch Let agents run their own code on this PC, which is off. Then a card for Claude Code, set up for all your projects, with the switch Keep BrowserAI set up for all my Claude Code projects and the button Set up again for all my Claude Code projects.">
 </picture></p>
 
 - **A switch for each app**, for example *Keep BrowserAI set up for all my Claude Code projects*. Switch it off and BrowserAI takes its entry for all your projects and its approval out of that app, and stays out. The card says so if that did not work. An entry in [a project's own file](#project-files-that-name-browserai) is yours to take out.
