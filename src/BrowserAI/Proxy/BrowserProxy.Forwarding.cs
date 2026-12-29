@@ -160,15 +160,14 @@ internal sealed partial class BrowserProxy
             // A page's own tool can run for ever. Upstream ends it after 30 s (playwright-core 1.66), which cannot
             // be set from here; this limit is shorter, so that the model gets BrowserAI's explanation. The other
             // tools are left alone: browser_evaluate and browser_run_code_unsafe run as long as their script does.
-            using var budget = isPageTool ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
-
-            budget?.CancelAfter(SessionToolSurface.PageToolBudget);
+            using var budget = isPageTool ? new CancellationTokenSource(SessionToolSurface.PageToolBudget, _host.SlowCalls.Time) : null;
+            using var either = budget is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
 
             ChildAnswer answer;
 
             try
             {
-                answer = await live.Child.AskInTurnAsync(request.Method, forwarded, call.PassesItsTurn, budget?.Token ?? cancellationToken).ConfigureAwait(false);
+                answer = await live.Child.AskInTurnAsync(request.Method, forwarded, call.PassesItsTurn, either?.Token ?? cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (budget is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
             {

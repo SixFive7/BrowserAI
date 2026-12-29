@@ -1587,15 +1587,17 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     private static async Task<JsonObject> InitAsync(McpTestHarness rig, string directory) =>
-        await CallAsync(rig, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = directory,
-            ["purpose"] = "a session the suite makes for one answer",
-            [RunSettingNames.Headed] = false,
-            [RunSettingNames.Transcript] = false,
-            [RunSettingNames.CaptureNetwork] = false,
-            [IdleSetting.ParameterName] = 10,
-        });
+        await CallAsync(rig, SessionToolSurface.Init, InitArguments(directory));
+
+    private static JsonObject InitArguments(string directory) => new()
+    {
+        ["directory"] = directory,
+        ["purpose"] = "a session the suite makes for one answer",
+        [RunSettingNames.Headed] = false,
+        [RunSettingNames.Transcript] = false,
+        [RunSettingNames.CaptureNetwork] = false,
+        [IdleSetting.ParameterName] = 10,
+    };
 
     private static async Task<JsonObject> ResumeAsync(McpTestHarness rig, string directory) =>
         await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
@@ -2239,7 +2241,7 @@ internal sealed partial class ErrorCatalogueTests
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
         });
-        var refused = await AfterItsWaitAsync(rig, clock, answering);
+        var refused = await AfterItsWaitAsync(clock, answering);
 
         await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
         Match(
@@ -2249,34 +2251,23 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(Directory.Exists(directory)).IsFalse();
     }
 
-    /// <summary>The answer of a call that waits on the clock, fetched by its value for as long as it is still running.</summary>
-    private static async Task<JsonObject> AfterItsWaitAsync(McpTestHarness rig, ManualClock clock, Task<JsonObject> answering)
+    /// <summary>The answer of a call that waits on the clock. The client fetches it when it is still running.</summary>
+    private static async Task<JsonObject> AfterItsWaitAsync(ManualClock clock, Task<JsonObject> answering)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
 
-        while (true)
+        while (!answering.IsCompleted)
         {
-            while (!answering.IsCompleted)
+            if (waited.Elapsed > TestDefaults.InProcessHang)
             {
-                if (waited.Elapsed > TestDefaults.InProcessHang)
-                {
-                    throw new TimeoutException($"The call was still waiting after {waited.Elapsed.TotalSeconds:F0} s, with {clock.GetElapsedTime(0).TotalMinutes:F0} minutes gone by on its own clock.");
-                }
-
-                clock.Advance(SessionTimes.ProvisioningPoll);
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
+                throw new TimeoutException($"The call was still waiting after {waited.Elapsed.TotalSeconds:F0} s, with {clock.GetElapsedTime(0).TotalMinutes:F0} minutes gone by on its own clock.");
             }
 
-            var answer = await answering;
-            var text = TextOf(answer);
-
-            if (!text.StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
-            {
-                return answer;
-            }
-
-            answering = CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = (string)JsonNode.Parse(text)!["call"]! });
+            clock.Advance(SessionTimes.ProvisioningPoll);
+            await Task.Delay(TimeSpan.FromMilliseconds(20));
         }
+
+        return await answering;
     }
 
     /// <summary>
@@ -3062,55 +3053,99 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
-    /// This waits the whole <see cref="SessionToolSurface.PageToolBudget"/>, because BrowserAI's own clock running out is
-    /// the condition. The child holds the call with <see cref="FakeToolBehaviour.HoldUntil"/>, so that it can still read the
-    /// cancellation BrowserAI sends then.
+    /// BrowserAI answers for a page's tool when <see cref="SessionToolSurface.PageToolBudget"/> has passed on its own clock,
+    /// takes the call back at the child, and serves the session's next call while that tool still runs. The child holds
+    /// the call with <see cref="FakeToolBehaviour.HoldUntil"/>, so that it goes on reading.
     /// </summary>
+    /// <remarks>Over a relay's connection, because only there a session's calls wait for their turn.</remarks>
     [Test]
     public async Task ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers()
     {
-        using var release = new CancellationTokenSource();
+        var clock = new ManualClock();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
-        {
-            child.Tools["webmcp_slow"] = new FakeToolBehaviour
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
             {
-                HoldUntil = Task.Delay(Timeout.Infinite, release.Token),
-            };
-        });
+                child.Tools["webmcp_slow"] = new FakeToolBehaviour { HoldUntil = release.Task };
+                child.Tools["browser_snapshot"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the next one answered"}]}""" };
+            },
+            opensDefaultSession: false,
+            clock: clock);
 
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+        await using var background = await BackgroundServerRig.StartAsync(sessions: sessions);
+        using var relay = await background.ConnectARelayAsync();
+
+        var directory = Path.Combine(sessions.Root, "page-tool");
+        var opened = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.Init, ["arguments"] = InitArguments(directory) });
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var child = sessions.SessionChildren.Single();
 
         // A page's tools arrive after the session was opened, because the open holds the child to the list the
         // binary answers with.
-        rig.Child.ToolsListResult = """{"tools":[{"name":"webmcp_slow","description":"a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"slow"}}]}""";
+        child.ToolsListResult = """{"tools":[{"name":"webmcp_slow","description":"a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"slow"}}]}""";
 
         try
         {
-            var abandoned = await PageToolAsync(rig, "slow");
+            var calling = relay.RequestAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.PageTool, ["arguments"] = PageToolArguments(directory, "slow") });
 
-            await Assert.That((bool?)abandoned["isError"]).IsTrue();
+            // The child has the call, so the limit already runs.
+            await WaitUntilAsync(() => calling.IsCompleted || child.ToolCallsReceived.Contains("webmcp_slow"), "the page's tool never got its call");
+
+            clock.AdvanceTicks(SessionToolSurface.PageToolBudget.Ticks - ManualClock.OneTick);
+            await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled");
+            clock.AdvanceTicks(ManualClock.OneTick);
+
+            var abandoned = await calling;
+
+            await Assert.That(abandoned.IsToolError).IsTrue();
 
             Match(
-                TextOf(abandoned),
+                abandoned.ToolText,
                 nameof(SessionErrors.PageToolDidNotAnswer),
                 SessionErrors.PageToolDidNotAnswer("slow", "webmcp_slow", SessionToolSurface.PageToolBudget));
+
+            await WaitUntilAsync(() => child.MethodsReceived.Contains("notifications/cancelled"), "the child was never told that nobody waits any more");
+
+            // It names the call of the page's tool.
+            var frames = child.FramesReceived.Select(static frame => JsonNode.Parse(FrameChannel.TextOf(frame))!).ToList();
+            var held = frames.Single(static frame => (string?)frame["params"]?["name"] is "webmcp_slow");
+            var cancelled = frames.Single(static frame => (string?)frame["method"] is "notifications/cancelled");
+
+            await Assert.That((string?)cancelled["params"]!["requestId"]).IsEqualTo((string?)held["id"]);
+
+            // The page's tool still runs in the child, and the next call does not wait for it.
+            var next = await relay.RequestAsync("tools/call", new JsonObject
+            {
+                ["name"] = "browser_snapshot",
+                ["arguments"] = new JsonObject
+                {
+                    [SessionToolSurface.SessionParameter] = directory,
+                    [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+                },
+            });
+
+            await Assert.That(next.ToolText).Contains("the next one answered");
         }
         finally
         {
-            await release.CancelAsync();
+            release.SetResult();
         }
     }
 
+    private static JsonObject PageToolArguments(string session, string name) => new()
+    {
+        [SessionToolSurface.SessionParameter] = session,
+        [SessionToolSurface.NameParameter] = name,
+        [SessionToolSurface.ArgumentsParameter] = new JsonObject(),
+        [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+    };
+
     private static async Task<JsonObject> PageToolAsync(McpTestHarness rig, string name, string? page = null)
     {
-        var arguments = new JsonObject
-        {
-            [SessionToolSurface.SessionParameter] = rig.Session!,
-            [SessionToolSurface.NameParameter] = name,
-            [SessionToolSurface.ArgumentsParameter] = new JsonObject(),
-            [SessionToolSurface.WhyParameter] = "the suite exercising this call",
-        };
+        var arguments = PageToolArguments(rig.Session!, name);
 
         if (page is not null)
         {
