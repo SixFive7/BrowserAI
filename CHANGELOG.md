@@ -311,6 +311,10 @@ puts each headline on the release page, with a link to its details.
   you to install BrowserAI again stayed after you had done so. And when Windows did not answer for a while,
   one that BrowserAI had removed could still appear.
 
+- 🐛 **Removing BrowserAI waits for the background that is running.**
+  When one had just ended and the next one had begun, it took the end of the first for that of the
+  second, and removed the program while that one was still closing its browsers.
+
 - 🐛 **BrowserAI goes on looking for updates after your PC's clock was set back.**
   The next look moved as far away as the clock went back.
 
