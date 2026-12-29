@@ -584,7 +584,15 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <param name="patience">How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.</param>
     /// <returns>The record, or <see langword="null"/>.</returns>
     /// <exception cref="SessionRecordException">There is a record and it cannot be used.</exception>
-    public static async Task<SessionRecord?> ReadRecordAsync(SessionPath location, TimeSpan? patience = null)
+    public static async Task<SessionRecord?> ReadRecordAsync(SessionPath location, TimeSpan? patience = null) =>
+        (await LookForRecordAsync(location, patience).ConfigureAwait(false)).Record;
+
+    /// <summary>The same read, for a caller that has to say why there is no record.</summary>
+    /// <param name="location">The session directory.</param>
+    /// <param name="patience">How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.</param>
+    /// <returns>The record, or whether its file is there without one.</returns>
+    /// <exception cref="SessionRecordException">There is a record and it cannot be used.</exception>
+    public static async Task<FoundRecord> LookForRecordAsync(SessionPath location, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(location);
 
@@ -595,21 +603,21 @@ internal sealed class SessionLock : IAsyncDisposable
 
         if (!File.Exists(location.DataFile))
         {
-            return null;
+            return new FoundRecord(Record: null, FileIsThere: false);
         }
 
         try
         {
             var record = await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget).ConfigureAwait(false);
 
-            return record.IsEmpty ? null : record;
+            return new FoundRecord(record.IsEmpty ? null : record, FileIsThere: true);
         }
         catch (SqliteException refused)
         {
             // A destroy can delete the record between the check above and the open. Then there is no record.
             if (!File.Exists(location.DataFile))
             {
-                return null;
+                return new FoundRecord(Record: null, FileIsThere: false);
             }
 
             // These two codes are what a full volume answers with, and they do not say so.

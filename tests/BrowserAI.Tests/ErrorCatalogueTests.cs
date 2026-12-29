@@ -91,6 +91,20 @@ internal sealed partial class ErrorCatalogueTests
             nameof(SessionErrors.SessionNamesNoSession),
             SessionErrors.SessionNamesNoSession("browser_navigate", absent));
 
+        // A folder whose record is there and holds nothing. Every other way and every other tool is in
+        // RecordWithoutASessionTests.
+        var unrecorded = Path.Combine(sessions.Root, "never-recorded");
+
+        _ = Directory.CreateDirectory(unrecorded);
+        await File.WriteAllBytesAsync(Path.Combine(unrecorded, SessionLayout.DataFileName), []);
+
+        var nothingRecorded = await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = unrecorded, ["why"] = "the suite exercising this call" });
+
+        Match(
+            TextOf(nothingRecorded),
+            nameof(SessionErrors.NothingWasEverRecorded),
+            SessionErrors.NothingWasEverRecorded(unrecorded, "'browser_navigate' was not run and nothing was changed"));
+
         // A real session that this process is not driving.
         var closed = Path.Combine(sessions.Root, "closed-session");
 
@@ -2827,7 +2841,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(69);
+        await Assert.That(rows.Count).IsEqualTo(70);
     }
 
     /// <summary>
@@ -3061,6 +3075,7 @@ internal sealed partial class ErrorCatalogueTests
         {
             (nameof(SessionErrors.SessionMissing), SessionErrors.SessionMissing("browser_navigate")),
             (nameof(SessionErrors.SessionNamesNoSession), SessionErrors.SessionNamesNoSession("browser_navigate", @"C:\work\x")),
+            (nameof(SessionErrors.NothingWasEverRecorded), SessionErrors.NothingWasEverRecorded(@"C:\work\x", "there is nothing to resume")),
             (nameof(SessionErrors.SessionNotOpen), SessionErrors.SessionNotOpen("browser_navigate", @"C:\work\x")),
             (nameof(SessionErrors.NoResultUnderThatCall), SessionErrors.NoResultUnderThatCall()),
         };

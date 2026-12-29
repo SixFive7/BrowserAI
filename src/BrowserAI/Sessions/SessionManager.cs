@@ -213,9 +213,11 @@ internal sealed class SessionManager : IAsyncDisposable
 
         try
         {
-            if (await SessionLock.ReadRecordAsync(location).ConfigureAwait(false) is not { } record)
+            var found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
+
+            if (found.Record is not { } record)
             {
-                return SessionErrors.SessionNamesNoSession(tool, location.FullPath);
+                return NoSessionToRunOn(tool, location, found);
             }
 
             // Only a session that nobody holds has a last close.
@@ -227,11 +229,15 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SessionRecordException failure)
         {
-            // A record that cannot be read is still a session. Calling it absent would send the
-            // caller to an init over it.
-            return $"'{location.FullPath}' holds a record this build cannot read, so '{tool}' was not run and nothing was changed. {failure.Message}";
+            // What cannot be read can still be a session, or belong to another program. Calling it
+            // absent would send the caller to an init over it.
+            return $"'{location.FullPath}' holds no record this build can read, so '{tool}' was not run and nothing was changed. {failure.Message}";
         }
     }
+
+    /// <summary>What a tool that needs a session answers when the folder it names holds none.</summary>
+    private static string NoSessionToRunOn(string tool, SessionPath location, FoundRecord found) =>
+        found.WhyNone(location, $"'{tool}' was not run and nothing was changed", SessionErrors.SessionNamesNoSession(tool, location.FullPath));
 
     /// <summary>Runs one of BrowserAI's own tools.</summary>
     /// <param name="call">
@@ -712,20 +718,20 @@ internal sealed class SessionManager : IAsyncDisposable
                 }
             }
 
-            var found = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false);
+            var found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
 
             // The session that was open when this call came is the one it means.
-            if (claimed.Origin is { } origin && !string.Equals(found?.Origin, origin, StringComparison.Ordinal))
+            if (claimed.Origin is { } origin && !string.Equals(found.Record?.Origin, origin, StringComparison.Ordinal))
             {
-                return new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: found is not null), IsError: true);
+                return new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: found.Record is not null), IsError: true);
             }
 
-            var record = found
-                ?? throw new SessionToolException(File.Exists(location.DataFile)
-                    ? $"The {SessionToolSurface.Init} of '{location.FullPath}' was cut off before anything was recorded, so there is nothing to resume. "
-                        + $"Call {SessionToolSurface.Init} on it to make the session, or {SessionToolSurface.Destroy} to delete the directory."
-                    : $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to resume. "
-                        + $"Call {SessionToolSurface.Init} to create one there, or name the directory of a session that exists -- {SessionToolSurface.List} will show what is under a path.");
+            var record = found.Record
+                ?? throw new SessionToolException(found.WhyNone(
+                    location,
+                    "there is nothing to resume",
+                    $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to resume. "
+                        + $"Call {SessionToolSurface.Init} to create one there, or name the directory of a session that exists -- {SessionToolSurface.List} will show what is under a path."));
 
             // Asked of the connection too. A resume whose open was refused has torn the session
             // down, and the next one would then call it somebody else's.
@@ -996,20 +1002,20 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </summary>
     private async Task<ToolOutcome> NothingHereToCloseAsync(SessionPath location, string why)
     {
-        SessionRecord? record;
+        FoundRecord found;
 
         try
         {
-            record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false);
+            found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
         }
         catch (SessionRecordException failure)
         {
             return new ToolOutcome(failure.Message, IsError: true);
         }
 
-        if (record is null)
+        if (found.Record is not { } record)
         {
-            return new ToolOutcome(SessionErrors.SessionNamesNoSession(SessionToolSurface.Close, location.FullPath), IsError: true);
+            return new ToolOutcome(NoSessionToRunOn(SessionToolSurface.Close, location, found), IsError: true);
         }
 
         var liveness = SessionLock.ProbeLiveness(location).State;
@@ -1178,9 +1184,12 @@ internal sealed class SessionManager : IAsyncDisposable
             return new ToolOutcome($"Purpose of '{location.FullPath}' is now: {purpose}\nIt was: {previous}", IsError: false);
         }
 
-        var recorded = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
-            ?? throw new SessionToolException(
-                $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and has no purpose to set. Nothing was changed.");
+        var found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
+        var recorded = found.Record
+            ?? throw new SessionToolException(found.WhyNone(
+                location,
+                "there is no purpose to set and nothing was changed",
+                $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and has no purpose to set. Nothing was changed."));
 
         SessionLockResult taken;
 
@@ -1238,7 +1247,7 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SessionRecordException failure)
         {
-            return $"'{location.FullPath}' already holds a BrowserAI record, and it cannot be read: {failure.Message} "
+            return $"'{location.FullPath}' already holds something in the place of a session's record, and it cannot be read: {failure.Message} "
                 + $"{SessionToolSurface.Init} will not overwrite a session record it does not understand.";
         }
 

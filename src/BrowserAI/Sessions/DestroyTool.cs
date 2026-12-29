@@ -276,11 +276,11 @@ internal sealed class DestroyTool(
     private async Task<(string Refusal, SessionLock? Taken)> TakeToDestroyAsync(SessionPath location, bool closedFirst, string? origin)
     {
         var closed = closedFirst ? ClosedBeforeTheRefusal : string.Empty;
-        SessionRecord? record;
+        FoundRecord found;
 
         try
         {
-            record = await SessionLock.ReadRecordAsync(location, TimeSpan.Zero).ConfigureAwait(false);
+            found = await SessionLock.LookForRecordAsync(location, TimeSpan.Zero).ConfigureAwait(false);
         }
         catch (SessionRecordException)
         {
@@ -293,7 +293,7 @@ internal sealed class DestroyTool(
 
             try
             {
-                record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false);
+                found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
             }
             catch (SessionRecordException failure)
             {
@@ -301,12 +301,12 @@ internal sealed class DestroyTool(
             }
         }
 
-        if (record is null)
+        if (found.Record is not { } record)
         {
             // An init that was cut off leaves its lock file and a store with nothing in it. That is taken as it
             // stands, and a folder without BrowserAI's own lock file is not. An init that finishes meanwhile
             // has made a session, which this call did not mean.
-            var started = File.Exists(location.DataFile)
+            var started = found.FileIsThere
                 ? await SessionLock.TryTakeWithoutWritingAsync(location, _logger, origin ?? string.Empty).ConfigureAwait(false)
                 : null;
 

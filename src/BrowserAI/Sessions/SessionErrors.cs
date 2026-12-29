@@ -132,6 +132,15 @@ internal static class SessionErrors
         + $"Call {SessionToolSurface.Init} with directory='{path}' to create one, or {SessionToolSurface.List} with a directory to see the sessions beneath it.";
 
     /// <summary>
+    /// The folder has the record's file and nothing was ever recorded in it: its <c>init</c> was cut off.
+    /// <c>so</c> says what that means for the call.
+    /// </summary>
+    /// <remarks><see cref="FoundRecord.WhyNone"/> decides between this and a folder without the file.</remarks>
+    public static string NothingWasEverRecorded(string path, string so) =>
+        $"The {SessionToolSurface.Init} of '{path}' was cut off before anything was recorded, so {so}. "
+        + $"Call {SessionToolSurface.Init} on it to make the session, or {SessionToolSurface.Destroy} to delete the directory.";
+
+    /// <summary>
     /// The path is a session, and this process is not driving it. <c>lastClose</c> says why its
     /// browser was last closed, or is <c>null</c> when nobody knows.
     /// </summary>

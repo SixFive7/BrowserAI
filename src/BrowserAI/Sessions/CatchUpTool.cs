@@ -49,10 +49,14 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
 
         try
         {
-            record = await SessionLock.ReadRecordAsync(location).ConfigureAwait(false)
-                ?? throw new SessionToolException(
+            var found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
+
+            record = found.Record
+                ?? throw new SessionToolException(found.WhyNone(
+                    location,
+                    "there is nothing to catch up on",
                     $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to catch up on. "
-                    + $"Call {SessionToolSurface.List} with a directory to see the sessions beneath it, or {SessionToolSurface.Init} to create one here.");
+                        + $"Call {SessionToolSurface.List} with a directory to see the sessions beneath it, or {SessionToolSurface.Init} to create one here."));
         }
         catch (SessionRecordException unreadable)
         {

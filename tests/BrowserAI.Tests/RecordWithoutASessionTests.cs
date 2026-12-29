@@ -1,0 +1,280 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.Text.Json.Nodes;
+using BrowserAI.Runtime;
+using BrowserAI.Sessions;
+using BrowserAI.Storage;
+using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace BrowserAI.Tests;
+
+/// <summary>
+/// A folder can have a <c>browserai.data</c> and be no session. Every tool then says what is wrong with the file, and
+/// none says that it is missing: a caller that is told so looks for a fault that is not there.
+/// </summary>
+internal sealed class RecordWithoutASessionTests
+{
+    private const string BrowserTool = "browser_snapshot";
+
+    /// <summary>What an <c>init</c> can leave that was cut off before the first statement was in the file.</summary>
+    private static readonly IReadOnlyList<(string Name, Func<string, Task> Write)> NothingRecorded =
+    [
+        ("an-empty-file", static file => File.WriteAllBytesAsync(file, [])),
+        ("a-header-and-no-table", static file =>
+        {
+            using var database = SqliteDatabase.OpenForWriting(file);
+
+            _ = database.Query("PRAGMA journal_mode=WAL;");
+
+            return Task.CompletedTask;
+        }),
+        ("the-tables-and-no-row", static async file => await (await SessionStore.OpenForWritingAsync(file)).CloseAsync()),
+    ];
+
+    /// <summary>What no BrowserAI wrote, or not this one, and the reason each tool gives.</summary>
+    private static readonly IReadOnlyList<(string Name, Func<string, Task> Write, string Reason)> SomethingElse =
+    [
+        (
+            "the-database-of-another-program",
+            static file =>
+            {
+                using var database = SqliteDatabase.OpenForWriting(file);
+
+                database.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
+
+                return Task.CompletedTask;
+            },
+            "is not a record that BrowserAI made: it holds something BrowserAI does not make, 'CREATE TABLE bookmarks"),
+        (
+            "a-database-with-another-version",
+            static file =>
+            {
+                using var database = SqliteDatabase.OpenForWriting(file);
+
+                database.Execute("PRAGMA user_version=7;");
+
+                return Task.CompletedTask;
+            },
+            "records schema version 7 and this build of BrowserAI reads version 1."),
+        ("a-header-that-stops", static file => File.WriteAllBytesAsync(file, [.. "SQLite format 3\0"u8, .. new byte[84]]), "SQLite refused "),
+        ("a-text", static file => File.WriteAllTextAsync(file, "this is a note and no database, and it is longer than the header of one would have been, which is a hundred bytes"), "SQLite refused "),
+    ];
+
+    [Test]
+    [Arguments(SessionToolSurface.CatchUp, "there is nothing to catch up on")]
+    [Arguments(SessionToolSurface.ChangePurpose, "there is no purpose to set and nothing was changed")]
+    [Arguments(SessionToolSurface.Close, "'browserai_close' was not run and nothing was changed")]
+    [Arguments(BrowserTool, "'browser_snapshot' was not run and nothing was changed")]
+    [Arguments(SessionToolSurface.Resume, "there is nothing to resume")]
+    public async Task ARecordThatHoldsNothingIsSaidToBeThere(string tool, string so)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var wrong = new List<string>();
+
+        foreach (var (name, write) in NothingRecorded)
+        {
+            var directory = await FolderAsync(sessions, name, write);
+
+            // The control: these are three files, and only the first is empty.
+            await Assert.That(new FileInfo(SessionPath.For(directory).DataFile).Length is 0).IsEqualTo(name is "an-empty-file");
+
+            var answer = await CallAsync(rig, tool, ArgumentsOf(tool, directory));
+
+            Compare(
+                wrong,
+                name,
+                answer,
+                $"The browserai_init of '{directory}' was cut off before anything was recorded, so {so}. "
+                + "Call browserai_init on it to make the session, or browserai_destroy to delete the directory.");
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
+    }
+
+    /// <summary>The way out that those answers name: an <c>init</c> makes the session, and a destroy deletes the folder.</summary>
+    [Test]
+    public async Task AFolderWhoseRecordHoldsNothingCanBeMadeASessionOrDestroyed()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        foreach (var (name, write) in NothingRecorded)
+        {
+            var made = await FolderAsync(sessions, $"{name}-made", write);
+            var opened = await CallAsync(rig, SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, made));
+
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because($"{name}: {TextOf(opened)}");
+            await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(made)))?.Purpose).IsEqualTo("what the suite made of it");
+
+            var removed = await FolderAsync(sessions, $"{name}-removed", write);
+            var destroyed = await CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, removed));
+
+            await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because($"{name}: {TextOf(destroyed)}");
+            await Assert.That(TextOf(destroyed)).Contains("Its browserai_init had been cut off before anything was recorded.");
+            await Assert.That(Directory.Exists(removed)).IsFalse();
+        }
+    }
+
+    /// <summary>
+    /// The answer gives the reason, calls the file no record of BrowserAI's, and leaves it as it was. A destroy leaves
+    /// the folder too.
+    /// </summary>
+    [Test]
+    [Arguments(SessionToolSurface.CatchUp, "")]
+    [Arguments(SessionToolSurface.ChangePurpose, "")]
+    [Arguments(SessionToolSurface.Close, "")]
+    [Arguments(BrowserTool, "'<folder>' holds no record this build can read, so 'browser_snapshot' was not run and nothing was changed. ")]
+    [Arguments(SessionToolSurface.Resume, "")]
+    [Arguments(SessionToolSurface.Init, "'<folder>' already holds something in the place of a session's record, and it cannot be read: ")]
+    [Arguments(SessionToolSurface.Destroy, "")]
+    public async Task ARecordThatThisBuildDidNotMakeIsSaidToBeThereWithTheReason(string tool, string first)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var wrong = new List<string>();
+
+        foreach (var (name, write, reason) in SomethingElse)
+        {
+            var directory = await FolderAsync(sessions, name, write);
+            var file = SessionPath.For(directory).DataFile;
+            var before = await File.ReadAllBytesAsync(file);
+            var answer = await CallAsync(rig, tool, ArgumentsOf(tool, directory));
+
+            Compare(
+                wrong,
+                name,
+                answer,
+                $"{first.Replace("<folder>", directory, StringComparison.Ordinal)}'{file}' is there and BrowserAI could not read it: ",
+                reason);
+
+            byte[] after = File.Exists(file) ? await File.ReadAllBytesAsync(file) : [];
+
+            if (!before.SequenceEqual(after))
+            {
+                wrong.Add($"{name}: the file was changed");
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
+    }
+
+    /// <summary>The control: where there is no file, that is what the tools say.</summary>
+    [Test]
+    [Arguments(SessionToolSurface.CatchUp, "'<folder>' has no 'browserai.data', so it is not a BrowserAI session and there is nothing to catch up on. ")]
+    [Arguments(SessionToolSurface.ChangePurpose, "'<folder>' has no 'browserai.data', so it is not a BrowserAI session and has no purpose to set. Nothing was changed.")]
+    [Arguments(SessionToolSurface.Close, "No BrowserAI session at '<folder>' -- there is no 'browserai.data' there -- so 'browserai_close' was not run and nothing was changed. ")]
+    [Arguments(BrowserTool, "No BrowserAI session at '<folder>' -- there is no 'browserai.data' there -- so 'browser_snapshot' was not run and nothing was changed. ")]
+    [Arguments(SessionToolSurface.Resume, "'<folder>' has no 'browserai.data', so it is not a BrowserAI session and there is nothing to resume. ")]
+    [Arguments(SessionToolSurface.Destroy, "'<folder>' has no 'browserai.data', so it is not a BrowserAI session and browserai_destroy will not touch it. ")]
+    public async Task AFolderWithoutTheFileIsSaidToHaveNone(string tool, string expected)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var wrong = new List<string>();
+        var directory = await FolderAsync(sessions, "no-file", static _ => Task.CompletedTask);
+
+        Compare(wrong, "no file", await CallAsync(rig, tool, ArgumentsOf(tool, directory)), expected.Replace("<folder>", directory, StringComparison.Ordinal));
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
+    }
+
+    /// <summary>The listing keeps such a folder in sight, with what is in its file.</summary>
+    [Test]
+    public async Task TheListingSaysWhatIsInTheFile()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+        var expected = new List<string>();
+
+        foreach (var (name, write) in NothingRecorded)
+        {
+            var path = SessionPath.For(await FolderAsync(sessions, name, write));
+
+            await index.RecordAsync(path);
+            expected.Add($"{path.FullPath}\n  its record could not be read: '{path.DataFile}' is there and nothing is recorded in it, so another BrowserAI is making this session right now, or was stopped while it did");
+        }
+
+        foreach (var (name, write, _) in SomethingElse)
+        {
+            var path = SessionPath.For(await FolderAsync(sessions, name, write));
+
+            await index.RecordAsync(path);
+            expected.Add($"{path.FullPath}\n  its record could not be read: '{path.DataFile}' is there and BrowserAI could not read it: ");
+        }
+
+        var listed = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }));
+
+        await Assert.That(string.Join(Environment.NewLine, expected.Where(line => !listed.Contains(line, StringComparison.Ordinal)))).IsEmpty().Because(listed);
+    }
+
+    /// <summary>A folder as an <c>init</c> makes it, with the lock file it writes first, and with this in place of the record.</summary>
+    private static async Task<string> FolderAsync(RigSessionEnvironment sessions, string name, Func<string, Task> write)
+    {
+        var path = SessionPath.For(Path.Combine(sessions.Root, name));
+
+        await SessionLayout.CreateAsync(path);
+        await File.WriteAllTextAsync(path.LockFile, string.Empty);
+        await write(path.DataFile);
+
+        return path.FullPath;
+    }
+
+    /// <summary>Notes an answer that is no refusal, does not begin as it has to, or misses a part.</summary>
+    private static void Compare(List<string> wrong, string name, JsonObject answer, string begin, params ReadOnlySpan<string> parts)
+    {
+        var text = TextOf(answer);
+
+        if ((bool?)answer["isError"] is not true || !text.StartsWith(begin, StringComparison.Ordinal))
+        {
+            wrong.Add($"{name}: expected '{begin}' and got '{text}'");
+        }
+
+        foreach (var part in parts)
+        {
+            if (!text.Contains(part, StringComparison.Ordinal))
+            {
+                wrong.Add($"{name}: expected '{part}' in '{text}'");
+            }
+        }
+    }
+
+    private static JsonObject ArgumentsOf(string tool, string directory) => tool switch
+    {
+        SessionToolSurface.Init or SessionToolSurface.Resume => new JsonObject
+        {
+            ["directory"] = directory,
+            [tool is SessionToolSurface.Init ? "purpose" : "why"] = "what the suite made of it",
+            [RunSettingNames.Headed] = false,
+            [RunSettingNames.Transcript] = false,
+            [RunSettingNames.CaptureNetwork] = false,
+            [IdleSetting.ParameterName] = 10,
+        },
+        SessionToolSurface.Destroy => new JsonObject { ["directory"] = directory, ["why"] = "the suite deleting it" },
+        SessionToolSurface.ChangePurpose => new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = directory,
+            ["purpose"] = "another purpose",
+            ["why"] = "the suite changing the purpose",
+        },
+        _ => new JsonObject { [SessionToolSurface.SessionParameter] = directory, ["why"] = "the suite calling every tool" },
+    };
+
+    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
+        await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = tool,
+            ["arguments"] = arguments,
+        });
+
+    private static string TextOf(JsonObject result) =>
+        string.Concat((result["content"]?.AsArray() ?? [])
+            .Select(block => (string?)block?["text"] ?? string.Empty));
+}
