@@ -369,7 +369,7 @@ internal sealed class SessionLock : IAsyncDisposable
     }
 
     /// <summary>Writes one statement and reads the record again after it.</summary>
-    private Task AppendStatementAsync(StoredStatement statement) =>
+    private Task<SessionRecord> AppendStatementAsync(StoredStatement statement) =>
         WriteAsync(store =>
         {
             store.Append(statement);
