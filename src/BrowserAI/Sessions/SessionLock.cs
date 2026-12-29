@@ -897,7 +897,7 @@ internal sealed class SessionLock : IAsyncDisposable
                 return new SessionLockResult(
                     SessionLockOutcome.Unreadable,
                     $"BrowserAI replaced '{location.LockFile}' and could not then hold it ({failure.Message}), so the directory was NOT taken -- but the record WAS written, and it now names this process as the holder. "
-                    + $"Nothing holds '{location.FullPath}': call again, and the acquisition will report reclaiming it from a process that is still running, which is this one. "
+                    + $"Nothing holds '{location.FullPath}', so call again. "
                     + $"A peer that merely looked at the file is already waited out for {RenameWindow.Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}s before this is said, so if the call fails the same way, something on this machine is denying that file or holding it open for longer than that.");
             }
 
@@ -919,7 +919,7 @@ internal sealed class SessionLock : IAsyncDisposable
                 return new SessionLockResult(
                     SessionLockOutcome.Unreadable,
                     $"BrowserAI took '{location.LockFile}' and could not then write '{location.DataFile}' ({refused.Message}), so the session was NOT opened. "
-                    + $"Nothing holds '{location.FullPath}': call again, and the acquisition will report reclaiming it from a process that is still running, which is this one. "
+                    + $"Nothing holds '{location.FullPath}', so call again. "
                     + "Check that the volume has space, that the directory is writable, and that it is not on a filesystem without shared memory -- a network share is the usual cause.");
             }
 
