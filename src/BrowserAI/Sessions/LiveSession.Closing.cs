@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Storage;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Sessions;
@@ -250,14 +251,7 @@ internal sealed partial class LiveSession
                 return AgentClose.NothingWasOpen;
             }
 
-            asked = AskUnlessGoneAsync(
-                RequestMethods.ToolsCall,
-                new JsonObject
-                {
-                    ["name"] = BrowserCloseTool,
-                    ["arguments"] = new JsonObject(),
-                },
-                CancellationToken.None);
+            asked = SendTheCloseAsync(CancellationToken.None);
         }
         finally
         {
@@ -372,30 +366,10 @@ internal sealed partial class LiveSession
                 return;
             }
 
-            using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, _clock);
-            using var either = CancellationTokenSource.CreateLinkedTokenSource(cap.Token, _cutShortToken);
-
-            var answer = await AskUnlessGoneAsync(
-                RequestMethods.ToolsCall,
-                new JsonObject
-                {
-                    ["name"] = BrowserCloseTool,
-                    ["arguments"] = new JsonObject(),
-                },
-                either.Token).ConfigureAwait(false);
-
-            if (!Confirms(answer))
+            if (!await AskTheBrowserToCloseAsync(IdleLog.ShutdownCloseUnanswered).ConfigureAwait(false))
             {
                 await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
             }
-        }
-        catch (OperationCanceledException) when (_cutShortToken.IsCancellationRequested)
-        {
-        }
-        catch (OperationCanceledException)
-        {
-            IdleLog.ShutdownCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
-            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
         }
         finally
         {
@@ -483,7 +457,7 @@ internal sealed partial class LiveSession
                 SessionLog.IdleCloseNotRecorded(Lock.Logger, Lock.Location.FullPath, failure);
             }
 
-            var confirmed = await AskTheBrowserToCloseAsync().ConfigureAwait(false);
+            var confirmed = await AskTheBrowserToCloseAsync(IdleLog.IdleCloseUnanswered).ConfigureAwait(false);
 
             if (!confirmed)
             {
@@ -509,25 +483,24 @@ internal sealed partial class LiveSession
     }
 
     /// <summary>
-    /// The idle close's own <c>browser_close</c>, waited on until the browser answers, the cap runs
-    /// out or a destroy cuts it short. The child is ended next either way.
+    /// BrowserAI's own close of the browser, by the idle countdown or at a shutdown: waits until the
+    /// browser answers, the cap runs out or a destroy cuts it short. The child is ended next either
+    /// way.
     /// </summary>
+    /// <remarks>
+    /// The agent's close does not wait here: its caller can leave while the close goes on, and its
+    /// answer tells a cap that ran out from a server that ended.
+    /// </remarks>
+    /// <param name="logUnanswered">Writes the log line for a cap that ran out, which names what asked.</param>
     /// <returns>Whether the browser said that it closed.</returns>
-    private async Task<bool> AskTheBrowserToCloseAsync()
+    private async Task<bool> AskTheBrowserToCloseAsync(Action<ILogger, string, TimeSpan, string> logUnanswered)
     {
         using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, _clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cap.Token, _cutShortToken);
 
         try
         {
-            return Confirms(await AskUnlessGoneAsync(
-                RequestMethods.ToolsCall,
-                new JsonObject
-                {
-                    ["name"] = BrowserCloseTool,
-                    ["arguments"] = new JsonObject(),
-                },
-                either.Token).ConfigureAwait(false));
+            return Confirms(await SendTheCloseAsync(either.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (_cutShortToken.IsCancellationRequested)
         {
@@ -535,7 +508,7 @@ internal sealed partial class LiveSession
         }
         catch (OperationCanceledException)
         {
-            IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
+            logUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
             return false;
         }
     }
@@ -560,16 +533,23 @@ internal sealed partial class LiveSession
         row is { } id ? sessionLock.SettleAsync(id, outcome, failure) : Task.CompletedTask;
 
     /// <summary>
-    /// Asks the browser server for a close, and answers for one that has gone.
+    /// Sends the browser server its <c>browser_close</c>, and answers for a server that has gone.
     /// </summary>
     /// <remarks>
     /// A browser can outlive its server. A request that is sent after the server's end is never
     /// answered, so each close would wait for its whole cap.
     /// </remarks>
-    private Task<ChildAnswer> AskUnlessGoneAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) =>
+    private Task<ChildAnswer> SendTheCloseAsync(CancellationToken cancellationToken) =>
         Child.ChildHasGone
             ? Task.FromResult(new ChildAnswer { TransportFailure = new IOException("The browser server had ended before it was asked to close the browser.") })
-            : Child.AskAsync(method, parameters, cancellationToken);
+            : Child.AskAsync(
+                RequestMethods.ToolsCall,
+                new JsonObject
+                {
+                    ["name"] = BrowserCloseTool,
+                    ["arguments"] = new JsonObject(),
+                },
+                cancellationToken);
 
     /// <summary>Whether a browser server's answer to a close says that the browser closed.</summary>
     /// <remarks>
