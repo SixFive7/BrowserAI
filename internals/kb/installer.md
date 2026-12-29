@@ -136,7 +136,7 @@ Velopack adds `releases.{channel}.json` to the address itself. An empty channel 
 - **Check again:** `UpdateTests.AFeedUrlCarryingTheChannelIsRefused`, `UpdateTests.AnEmptyChannelIsRefusedBecauseItComposesReleasesDotDotJson`, `UpdateTests.AChannelThatIsNotLowerCaseIsRefused` and `UpdateTests.TheManifestUrlIsComposedTheWayVelopackComposesIt`.
 
 ### A wrong address and a channel without releases give the same 404
-BrowserAI cannot tell them apart, so it writes a warning to its log and shows the person nothing. So a test asks the real address. An installed BrowserAI asks the address that is built in, or the one that was given at install (`BROWSERAI_UPDATE_FEED`), so a feed that moves leaves every install behind.
+BrowserAI cannot tell them apart, so it writes a warning to its log and shows the person nothing. So a test asks the real address. An installed BrowserAI asks the address that is built in and no other, so a feed that moves leaves every install behind.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `BackgroundUpdates`
 - **Check again:** `UpdateTests.TheProductionFeedUrlResolvesOverHttpAndReturnsAManifest` and `BackgroundUpdatesTests.AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime`.

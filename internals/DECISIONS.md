@@ -247,7 +247,7 @@ These two rules are shared word for word with another program that serves the sa
 
 ### Updating the user
 
-- **Only the background looks for an update, and at most every 10 minutes**, also over a restart. It asks the address that is built in, or the one that was given at install (`BROWSERAI_UPDATE_FEED`). A development copy looks for none.
+- **Only the background looks for an update, and at most every 10 minutes**, also over a restart. It asks the address that is built in. Only the test pack takes another one at install (`BROWSERAI_UPDATE_FEED`). A development copy looks for none.
 - **An update waits** for each session until its idle time is over, for each conversation until it has been quiet for ten minutes, and for every call that is under way. Then every relay is asked, and can say no. **Install now** on the page goes before all of that. The button with the same name in the notification only opens that page.
 - **Before anything is ended, BrowserAI looks which programs have its folder open.** One such program makes the installer fail after it has stopped BrowserAI, so the update waits and names the program. **Install now** then closes nothing and names it too: the person closes the program and presses again. A look that did not get to its end counts as such a program, and the third in a row lets the update go on.
 - **A session inside BrowserAI's own program folder keeps an update waiting**, because the update would delete it. The page names the folder.
