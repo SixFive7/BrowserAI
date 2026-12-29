@@ -64,13 +64,13 @@ internal sealed class ToastCallsTests
         {
             if (++starts is 1)
             {
-                throw new OutOfMemoryException("no thread");
+                throw new InvalidOperationException("no thread");
             }
 
             call();
         });
 
-        await Assert.That(async () => await calls.RunAsync(() => 1)).Throws<OutOfMemoryException>();
+        await Assert.That(async () => await calls.RunAsync(() => 1)).Throws<InvalidOperationException>();
         await Assert.That(await calls.RunAsync(() => 2)).IsEqualTo(2);
         await Assert.That(starts).IsEqualTo(2);
     }
