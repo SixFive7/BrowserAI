@@ -40,11 +40,12 @@ internal sealed record ScriptRun(int ExitCode, string StandardOutput, string Sta
 /// </remarks>
 internal sealed class ScriptShell : IAsyncDisposable
 {
-    private static readonly Lazy<Task<ScriptShell>> Shared = new(StartAsync);
+    private static readonly Lazy<Task<ScriptShell>> Shared = new(static () => StartAsync(isShared: true, otherEnd: null, TestDefaults.ProcessHang));
 
     private readonly string _pipeName;
     private readonly NamedPipeServerStream _pipe;
-    private readonly JobObjectScope _job = new();
+    private readonly JobObjectScope _job;
+    private readonly TimeSpan _patience;
     private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject?>> _waiting = [];
 
@@ -53,9 +54,11 @@ internal sealed class ScriptShell : IAsyncDisposable
     private volatile string? _ended;
     private int _lastId;
 
-    private ScriptShell(string pipeName)
+    private ScriptShell(bool isShared, string pipeName, TimeSpan patience)
     {
+        _job = new JobObjectScope(isShared);
         _pipeName = pipeName;
+        _patience = patience;
         _pipe = new NamedPipeServerStream(
             pipeName,
             PipeDirection.InOut,
@@ -82,14 +85,22 @@ internal sealed class ScriptShell : IAsyncDisposable
         }
     }
 
-    /// <summary>Starts one apart from the shared one.</summary>
-    public static async Task<ScriptShell> StartAsync()
+    /// <summary>The script at the other end of the pipe.</summary>
+    private static string TheOtherEnd { get; } = Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "ScriptShell.ps1");
+
+    /// <summary>Starts one apart from the shared one. That is a PowerShell of the test's own, which its mark has to allow.</summary>
+    /// <param name="otherEnd">Another script for the other end of the pipe.</param>
+    /// <param name="patience">How long each run is waited for, when it is not as long as every other program of the suite.</param>
+    public static Task<ScriptShell> StartAsync(string? otherEnd = null, TimeSpan? patience = null) =>
+        StartAsync(isShared: false, otherEnd, patience ?? TestDefaults.ProcessHang);
+
+    private static async Task<ScriptShell> StartAsync(bool isShared, string? otherEnd, TimeSpan patience)
     {
-        var shell = new ScriptShell($"BrowserAI.suite-scripts-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        var shell = new ScriptShell(isShared, $"BrowserAI.suite-scripts-{Environment.ProcessId}-{Guid.NewGuid():N}", patience);
 
         try
         {
-            await shell.ConnectAsync();
+            await shell.ConnectAsync(otherEnd ?? TheOtherEnd);
 
             return shell;
         }
@@ -105,6 +116,10 @@ internal sealed class ScriptShell : IAsyncDisposable
     /// <param name="arguments">See <see cref="RunAsync"/>.</param>
     /// <exception cref="InvalidOperationException">
     /// The PowerShell ended before it answered, or could not run the script at all.
+    /// </exception>
+    /// <exception cref="TimeoutException">
+    /// There was no answer in time. The turn to write, the write and the script share one patience: a
+    /// PowerShell that has stopped reading holds up the first two for good.
     /// </exception>
     public async Task<ScriptRun> AnswerAsync(string script, params string[] arguments)
     {
@@ -122,22 +137,29 @@ internal sealed class ScriptShell : IAsyncDisposable
         // Listed before the end is looked at. So an end that comes now is seen here, or finds this
         // run on the list.
         _waiting[id] = waiting;
-        await SendAsync(request);
-
-        if (_ended is not null)
-        {
-            _ = waiting.TrySetResult(null);
-        }
 
         JsonObject? answer;
 
+        using var patience = new CancellationTokenSource(_patience);
+
         try
         {
-            answer = await waiting.Task.WaitAsync(TestDefaults.ProcessHang);
+            await SendAsync(request, patience.Token);
+
+            if (_ended is not null)
+            {
+                _ = waiting.TrySetResult(null);
+            }
+
+            answer = await waiting.Task.WaitAsync(patience.Token);
         }
-        catch (TimeoutException slow)
+        catch (OperationCanceledException slow)
         {
-            throw new TimeoutException($"The PowerShell that the script tests share gave no answer for '{script}' within {TestDefaults.ProcessHang}.", slow);
+            throw new TimeoutException($"The PowerShell that the script tests share gave no answer for '{script}' within {_patience}.", slow);
+        }
+        finally
+        {
+            _ = _waiting.TryRemove(id, out _);
         }
 
         if (answer is null)
@@ -167,7 +189,7 @@ internal sealed class ScriptShell : IAsyncDisposable
         }
     }
 
-    private async Task ConnectAsync()
+    private async Task ConnectAsync(string otherEnd)
     {
         var process = _process = await _job.LaunchWithAsync(
             ChildRunner.Resolve("pwsh"),
@@ -176,7 +198,7 @@ internal sealed class ScriptShell : IAsyncDisposable
             "-NoProfile",
             "-NonInteractive",
             "-File",
-            Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "ScriptShell.ps1"),
+            otherEnd,
             "-Pipe",
             _pipeName);
 
@@ -196,13 +218,20 @@ internal sealed class ScriptShell : IAsyncDisposable
         _reading = ReadAnswersAsync();
     }
 
-    private async Task SendAsync(JsonObject request)
+    private async Task SendAsync(JsonObject request, CancellationToken patience)
     {
-        await _writing.WaitAsync();
+        await _writing.WaitAsync(patience);
 
         try
         {
-            await _pipe.WriteAsync(Encoding.UTF8.GetBytes(request.ToJsonString() + "\n"));
+            await _pipe.WriteAsync(Encoding.UTF8.GetBytes(request.ToJsonString() + "\n"), patience);
+        }
+        catch (OperationCanceledException)
+        {
+            // A part of the line may have gone, and the next one would be read behind it. So nothing is
+            // sent any more, and the end of the pipe ends the PowerShell.
+            await _pipe.DisposeAsync();
+            throw;
         }
         catch (Exception gone) when (gone is IOException or ObjectDisposedException)
         {

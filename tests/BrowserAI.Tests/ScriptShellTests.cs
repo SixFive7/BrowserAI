@@ -87,6 +87,7 @@ internal sealed class ScriptShellTests
     /// message that names its own script and says how the PowerShell ended.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     public async Task APowerShellThatEndsEarlyFailsEveryRunThatWaitsForItAndEveryLaterOne()
     {
         using var scratch = await ScratchDirectory.CreateAsync("script-shell-ended");
@@ -102,6 +103,41 @@ internal sealed class ScriptShellTests
         await SaysItEndedAsync(ending, ends);
         await SaysItEndedAsync(waiting, waits);
         await SaysItEndedAsync(shell.AnswerAsync(after), after);
+    }
+
+    /// <summary>
+    /// A PowerShell that is there and reads nothing costs a run its patience and no more, also the run that
+    /// waits for its turn to write. After that no run writes behind a line that may have gone in part.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task ARunGivesUpOnAPowerShellThatHasStoppedReading()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("script-shell-deaf");
+
+        // It writes answers to nobody, so that it finds the end of the pipe.
+        var deaf = await WriteAsync(scratch, "deaf.ps1", """
+            param([string] $Pipe)
+            $ErrorActionPreference = 'Stop'
+            $stream = [System.IO.Pipes.NamedPipeClientStream]::new('.', $Pipe, 'InOut', 'Asynchronous')
+            $stream.Connect()
+            $answers = [System.IO.StreamWriter]::new($stream)
+            while ($true) { $answers.WriteLine('{"id":0}'); $answers.Flush(); Start-Sleep -Milliseconds 100 }
+            """);
+
+        await using var shell = await ScriptShell.StartAsync(deaf, patience: TimeSpan.FromSeconds(1));
+
+        var first = shell.AnswerAsync(Path.Combine(scratch.Path, "first.ps1"));
+        var second = shell.AnswerAsync(Path.Combine(scratch.Path, "second.ps1"));
+
+        var slow = await Assert.ThrowsAsync<TimeoutException>(() => first.WaitAsync(TestDefaults.InProcessHang));
+
+        await Assert.That(slow!.Message).Contains("gave no answer for ").And.Contains("first.ps1");
+
+        // This one waited for its turn. It ran out of patience too, or found the pipe closed by then.
+        var behind = await Assert.That(() => second.WaitAsync(TestDefaults.InProcessHang)).Throws<Exception>();
+
+        await Assert.That(behind!.Message).Contains("second.ps1");
     }
 
     private static async Task SaysItEndedAsync(Task<ScriptRun> run, string script)
