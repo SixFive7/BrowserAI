@@ -978,6 +978,12 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
+        // The list says what a session is for now, and nothing of what it was for.
+        var listed = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }));
+
+        await Assert.That(listed).Contains(SessionErrors.Recorded("and the same 500 on the mobile checkout"));
+        await Assert.That(listed).DoesNotContain("reproducing the checkout 500 on staging");
+
         _ = await CallAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
         {
             ["session"] = directory,

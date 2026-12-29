@@ -320,6 +320,9 @@ internal sealed class ModelSurfaceTests
             (SessionToolSurface.Init, "purpose", "One sentence"),
             (SessionToolSurface.Init, "purpose", "the next agent that meets it"),
             (SessionToolSurface.Resume, "purpose", "the next agent that meets it"),
+
+            // The list shows the newest purpose alone, so half a sentence would be all that the next agent reads.
+            (SessionToolSurface.Resume, "purpose", "it REPLACES the recorded purpose"),
         })
         {
             if (!described(tool, argument).Contains(phrase, StringComparison.Ordinal))

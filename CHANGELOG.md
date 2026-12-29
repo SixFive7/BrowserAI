@@ -44,6 +44,10 @@ puts each headline on the release page, with a link to its details.
   This is on BrowserAI's own page. A file that was renamed since opened in its newest form, which may
   say something else.
 
+- 🐛 **An agent that gives a session a new purpose on a resume is told that it replaces the old one.**
+  `browserai_resume` said that the text was added to what was there, so an agent could write half a
+  sentence, and the list of sessions then showed that half alone.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

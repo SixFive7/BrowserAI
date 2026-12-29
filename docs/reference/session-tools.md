@@ -47,7 +47,7 @@ Opens a session that exists, with its browser, purpose and log. It is also the w
 |---|---|
 | **`directory`**, **`why`** | Which session, and why now |
 | **`headed`**, **`transcript`**, **`captureNetwork`**, **`idleMinutes`** | As with `browserai_init` |
-| `purpose` | Only when what the session is for has changed. It is added to the purpose that is there |
+| `purpose` | Only when what the session is for has changed. It takes the place of the purpose that is there, so give the whole of it. The earlier one stays in the log |
 | `viewport`, `device`, `locale`, `timezone`, `ignoreHTTPSErrors`, `debug` | As with `browserai_init`. One that is left out counts as its default |
 
 - The same settings as last time go through at once.
