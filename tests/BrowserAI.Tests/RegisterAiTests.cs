@@ -5,8 +5,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.App;
 using BrowserAI.Hosting;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -646,7 +646,7 @@ internal sealed class RegisterAiTests
 
         await Assert.That(File.Exists(exe))
             .IsTrue()
-            .Because($"the payload holds no '{exe}'. Run: pwsh -File build/Get-RegisterAi.ps1, or build/Build-Payload.ps1");
+            .Because($"the payload holds no '{exe}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1, or build/payload/Build-Payload.ps1");
 
         using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
 

@@ -17,10 +17,10 @@ internal sealed partial class ChangelogTests
 {
     private static string Changelog { get; } = Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md");
 
-    private static string Script { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ReleaseNotes.ps1");
+    private static string Script { get; } = RepositoryLayout.Script("Get-ReleaseNotes.ps1");
 
     /// <summary>The generator that turns one section into a release body.</summary>
-    private static string NotesScript { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "New-ReleaseNotes.ps1");
+    private static string NotesScript { get; } = RepositoryLayout.Script("New-ReleaseNotes.ps1");
 
     /// <summary>
     /// Stamping a release empties the unreleased section, so an empty one is right while that release is being
@@ -167,7 +167,7 @@ internal sealed partial class ChangelogTests
     private const int HeadlineBudget = 100;
 
     /// <summary>
-    /// <c>build/New-ReleaseNotes.ps1</c> reads this shape and refuses an entry that does not have it. This
+    /// <c>build/release/New-ReleaseNotes.ps1</c> reads this shape and refuses an entry that does not have it. This
     /// test finds such an entry on the day it is written and not on the day of a release.
     /// </summary>
     [Test]

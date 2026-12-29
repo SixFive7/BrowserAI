@@ -16,8 +16,8 @@ internal sealed record Device(string Name, bool IsMobile, string UserAgent);
 
 /// <summary>The devices the Playwright of this build knows, compiled into the binary.</summary>
 /// <remarks>
-/// They come from the <c>devices</c> member of <c>upstream-snapshots/tools-list.json</c>, which
-/// <c>build/upstream-snapshots.mjs</c> writes from the payload and every build compares with it. The size, the
+/// They come from the <c>devices</c> member of <c>upstream/snapshots/tools-list.json</c>, which
+/// <c>build/payload/upstream-snapshots.mjs</c> writes from the payload and every build compares with it. The size, the
 /// sharpness and the touch are not read, because the name goes to the browser server's own <c>--device</c>, which does
 /// the rest.
 /// </remarks>

@@ -39,7 +39,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="*" />
     <!-- Installs and updates BrowserAI per user, without administrator rights. The
              `vpk` tool that makes the packages has to be the same version, which
-             build/New-Release.ps1 checks. -->
+             build/release/New-Release.ps1 checks. -->
     <PackageVersion Include="Velopack" Version="*" />
   </ItemGroup>
 
@@ -83,7 +83,7 @@
           its own (ForbiddenDependencyTests.TheSqliteMetaPackageIsNeverReferenced).
 
           The first three numbers of its version are the version of SQLite. A gap with
-          the version in drift-check.json is a reason to look at sqlite.org.
+          the version in upstream/check.json is a reason to look at sqlite.org.
         -->
     <PackageVersion Include="SourceGear.sqlite3" Version="*" />
   </ItemGroup>

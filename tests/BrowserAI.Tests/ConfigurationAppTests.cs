@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
-using BrowserAI.App;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 
@@ -101,7 +101,7 @@ internal sealed class ConfigurationAppTests
 
         var tool = new FakeRegisterAi { StatusErrors = { [TestApps.Codex.Key] = "Codex's settings could not all be read." } };
 
-        tool.Knows.Add(TestApps.UnheardHarness);
+        tool.Knows.Add(TestApps.UnheardApp);
 
         foreach (var app in TestApps.All.Append(TestApps.Unheard))
         {

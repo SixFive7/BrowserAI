@@ -158,7 +158,7 @@ internal sealed partial class DocumentationLinkTests
     {
         var scanned = RepositoryLayout.LinkBearingFiles.Select(file => Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/')).ToList();
 
-        foreach (var name in (string[])["README.md", "AGENTS.md", "docs/README.md", "internals/README.md", "src/BrowserAI/Program.cs", "tests/BrowserAI.Tests/DocumentationLinkTests.cs", "build/New-Release.ps1"])
+        foreach (var name in (string[])["README.md", "AGENTS.md", "docs/README.md", "internals/README.md", "src/BrowserAI/Program.cs", "tests/BrowserAI.Tests/DocumentationLinkTests.cs", "build/release/New-Release.ps1"])
         {
             await Assert.That(scanned).Contains(name);
         }

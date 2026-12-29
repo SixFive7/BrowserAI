@@ -200,16 +200,9 @@
       "browserai": {
         "type": "Project",
         "dependencies": {
-          "BrowserAI.App": "[1.0.0, )",
           "BrowserAI.Core": "[1.0.0, )",
+          "BrowserAI.Page": "[1.0.0, )",
           "ModelContextProtocol": "[*, )",
-          "Velopack": "[*, )"
-        }
-      },
-      "browserai.app": {
-        "type": "Project",
-        "dependencies": {
-          "BrowserAI.Core": "[1.0.0, )",
           "Velopack": "[*, )"
         }
       },
@@ -218,6 +211,13 @@
         "dependencies": {
           "Microsoft.Extensions.Logging": "[*, )",
           "Microsoft.Extensions.Logging.Console": "[*, )",
+          "Velopack": "[*, )"
+        }
+      },
+      "browserai.page": {
+        "type": "Project",
+        "dependencies": {
+          "BrowserAI.Core": "[1.0.0, )",
           "Velopack": "[*, )"
         }
       },

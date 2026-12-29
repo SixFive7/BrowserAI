@@ -49,7 +49,7 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 
 Other arguments go with these:
 
-- `--data-root`, `--update-source` and `--harness-home` say where the data, the updates and the settings of the AI apps are. The installer's hooks write them down.
+- `--data-root`, `--update-source` and `--app-home` say where the data, the updates and the settings of the AI apps are. The installer's hooks write them down. In the sign-in task of an older test install the last one is called `--harness-home`, and it is read the same way.
 - `--started-by` comes from the sign-in task and says who asked for the start.
 - `-ToastActivated` and `-Embedding` come from Windows, after a click on a notification.
 - `--pipe` and `--write-address` are for tests: a pipe of their own, and a file that gets the page's address in place of a tab.
@@ -95,17 +95,21 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | `src/BrowserAI/Clients` | Reads the name of a conversation from the AI app's own files |
 | `src/BrowserAI/Interop` | Calls into Windows that only the program needs |
 | **`src/BrowserAI.Core`** | What the program and the page share |
-| `src/BrowserAI.Core/Coordination` | The pipe's name, the background's record, asking and stopping a background |
+| `src/BrowserAI.Core/Background` | The pipe's name, the background's record, asking and stopping a background |
 | `src/BrowserAI.Core/Hosting` | The two root folders and who may use them, the version |
 | `src/BrowserAI.Core/Registration` | Set-up in the AI apps, the task, the user's `PATH`, the installer's hooks |
 | `src/BrowserAI.Core/Updates` | Checking, holding and installing an update, and the notifications |
 | `src/BrowserAI.Core/Interop`, `Logging`, `Runtime`, `Sessions`, `Proxy`, `Protocol` | Job objects, processes and pipes; the log; the file-system thread and the one recursive delete; a session's file names and mutex, and the switch for an agent's own code; the names of the known AI apps; the reading of JSON that somebody else wrote |
-| **`src/BrowserAI.App`** | A library linked into the program: a person's start, and the page in `Page` |
+| **`src/BrowserAI.Page`** | A library linked into the program: the page, and a person's start in `Start` |
 | **`tests/BrowserAI.Tests`** | The suite. `Harness` holds its stand-ins for an app, a browser server and an installer |
 | **`tests/BrowserAI.TestProbe`** | A small program that some tests start as another process |
-| `build` | The scripts for the payload, the test runs and a release, and what every build of the program takes in: `Version.targets`, `Sqlite.targets`, `UpstreamSnapshots.targets` |
+| `build` | What every build of the program takes in: `Version.targets`, `Sqlite.targets`, `UpstreamSnapshots.targets` |
+| `build/payload` | The scripts that make the payload and compare Playwright with what was reviewed. You start `Build-Payload.ps1` yourself |
+| `build/test` | The two ordinary gates and the quick check, which you start yourself, and what they call |
+| `build/release` | The scripts for a release |
+| `build/pictures` | What takes [the pictures of the page](../assets/README.md): `build/pictures/render.ps1` with `build/pictures/Render.cs`, `build/pictures/shoot.js`, `palette.py` |
 | `payload` | Node, `@playwright/mcp` and RegisterAI as they ship. Built, and not in Git |
-| `upstream-snapshots` | What the Playwright that ships with this build says of itself: its tools, its options and its browser versions |
+| `upstream` | What BrowserAI takes from others. `check.json`: the last look for something newer. `upstream-review.json`: the versions that were read. `payload`: what the payload was made from. `snapshots`: what the Playwright that ships says of itself, its tools, its options and its browser versions |
 | `third-party/sqlite` | SQLite's source, compiled into the program by `build/Sqlite.targets` |
 
 `Interop`, `Runtime`, `Sessions` and `Storage` under `src/BrowserAI` each have an `AGENTS.md` with rules of their own, which hold for the folders of the same name in the other projects too. Read it before you change a file there.
@@ -137,7 +141,7 @@ A relay of another build or another data root is refused, and so is any relay wh
 
 ## The tool list
 
-The build compiles Playwright's own list, `upstream-snapshots/tools-list.json`, into the program. A relay answers `tools/list` from it at once, without a background and without a browser server. `SessionToolSurface.Rewrite` makes what the agent sees:
+The build compiles Playwright's own list, `upstream/snapshots/tools-list.json`, into the program. A relay answers `tools/list` from it at once, without a background and without a browser server. `SessionToolSurface.Rewrite` makes what the agent sees:
 
 1. It leaves out every tool that [`tool-verdicts.json`](../tool-verdicts.json) does not allow. That file has a verdict for each of Playwright's tools, and a tool without one is refused.
 2. It adds the arguments `session` and `why` to each tool that is left.
@@ -263,7 +267,7 @@ The background serves the page on `127.0.0.1`, on a port that Windows picks and 
 
 `PageService` has the listener, the addresses and the stream. What the page shows of the sessions, the update, the figures, the folder sizes, the set-up and the switch for an agent's own code each has a type of its own (`ShownSessions`, `ShownHolds`, `ShownFigures`, `ShownFolders`, `PageSetup`, `PageOwnCode`).
 
-Each page has its own file in `src/BrowserAI.App/Page`: `OverviewContent`, `ConversationsContent`, `SetupContent`, `StorageContent`, `UsageContent`, `UpdatePageContent`, `ChangelogPageContent`. They write HTML in the background, and the script only puts it in place. The style and the script are `page.css` and `page.js`, compiled in; `PageAssets` fills in their values. A trace opens in Playwright's own trace viewer, on a listener of its own (`TraceViewers`).
+Each page has its own file in `src/BrowserAI.Page`: `OverviewContent`, `ConversationsContent`, `SetupContent`, `StorageContent`, `UsageContent`, `UpdatePageContent`, `ChangelogPageContent`. They write HTML in the background, and the script only puts it in place. The style and the script are `page.css` and `page.js`, compiled in; `PageAssets` fills in their values. A trace opens in Playwright's own trace viewer, on a listener of its own (`TraceViewers`).
 
 ## Install, update and set-up in the AI apps
 
@@ -351,7 +355,7 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 |---|---|---|
 | The text or arguments of a `browserai_` tool | [`SessionToolSurface.cs`](../src/BrowserAI/Sessions/SessionToolSurface.cs) | `ModelSurfaceTests`, `SessionToolTests` |
 | Which of Playwright's tools pass, a note on one, an argument refused with a setting | [`tool-verdicts.json`](../tool-verdicts.json) | `ToolVerdictTests` |
-| The person's switch for an agent's own code | [`OwnCodeSwitch.cs`](../src/BrowserAI.Core/Sessions/OwnCodeSwitch.cs), [`PageOwnCode.cs`](../src/BrowserAI.App/Page/PageOwnCode.cs) | `OwnCodeSwitchTests` |
+| The person's switch for an agent's own code | [`OwnCodeSwitch.cs`](../src/BrowserAI.Core/Sessions/OwnCodeSwitch.cs), [`PageOwnCode.cs`](../src/BrowserAI.Page/PageOwnCode.cs) | `OwnCodeSwitchTests` |
 | What the server tells an agent at the start | [`ServerInstructions.cs`](../src/BrowserAI/Proxy/ServerInstructions.cs) | `ModelSurfaceTests` |
 | What an agent reads when something is refused | [`SessionErrors.cs`](../src/BrowserAI/Sessions/SessionErrors.cs), and [`RelayErrors.cs`](../src/BrowserAI/Relay/RelayErrors.cs) for the relay | `ErrorCatalogueTests`, `RelayTests` |
 | The order of the checks on a call, or what is done to an answer | [`BrowserProxy.cs`](../src/BrowserAI/Proxy/BrowserProxy.cs) for the checks, [`BrowserProxy.Forwarding.cs`](../src/BrowserAI/Proxy/BrowserProxy.Forwarding.cs) for the answer | `SessionPolicyTests`, `LosslessPassthroughTests` |
@@ -372,10 +376,10 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 | Whose a pipe, a lock or a task is | [`ObjectOwner.cs`](../src/BrowserAI.Core/Interop/ObjectOwner.cs) | `ObjectOwnerTests`, `MachineMutexTests` |
 | Who may open a session's profile | [`FolderRights.cs`](../src/BrowserAI.Core/Runtime/FolderRights.cs) | `ProfileFolderTests` |
 | The stray sweep | [`StraySweep.cs`](../src/BrowserAI/Sessions/StraySweep.cs) | `StraySweepTests`, `FirefoxTests` |
-| A person's start, and what it says without a page | [`PersonStart.cs`](../src/BrowserAI.App/PersonStart.cs), [`WhyNoPage.cs`](../src/BrowserAI.App/WhyNoPage.cs) | `PersonStartTests` |
-| A page's content | [`src/BrowserAI.App/Page`](../src/BrowserAI.App/Page) | `HomeTests`, `ConversationsMapTests`, `PageRegistrationTests`, `UsageTests`, `UpdatePageTests` |
-| The style or the script of the page | [`page.css`](../src/BrowserAI.App/Page/page.css), [`page.js`](../src/BrowserAI.App/Page/page.js) | `PageAssetsTests`, `PageBrowserTests` |
-| Who may read the page | [`PageGate.cs`](../src/BrowserAI.App/Page/PageGate.cs) | `PageListenerTests` |
+| A person's start, and what it says without a page | [`PersonStart.cs`](../src/BrowserAI.Page/Start/PersonStart.cs), [`WhyNoPage.cs`](../src/BrowserAI.Page/Start/WhyNoPage.cs) | `PersonStartTests` |
+| A page's content | [`src/BrowserAI.Page`](../src/BrowserAI.Page) | `HomeTests`, `ConversationsMapTests`, `PageRegistrationTests`, `UsageTests`, `UpdatePageTests` |
+| The style or the script of the page | [`page.css`](../src/BrowserAI.Page/page.css), [`page.js`](../src/BrowserAI.Page/page.js) | `PageAssetsTests`, `PageBrowserTests` |
+| Who may read the page | [`PageGate.cs`](../src/BrowserAI.Page/PageGate.cs) | `PageListenerTests` |
 | When an update installs | [`BackgroundUpdates.cs`](../src/BrowserAI.Core/Updates/BackgroundUpdates.cs), [`BackgroundUpdates.Asking.cs`](../src/BrowserAI.Core/Updates/BackgroundUpdates.Asking.cs) | `BackgroundUpdatesTests`, `RelayTests` |
 | A notification | [`UpdateToastContent.cs`](../src/BrowserAI.Core/Updates/UpdateToastContent.cs), [`UpdateToasts.cs`](../src/BrowserAI.Core/Updates/UpdateToasts.cs) | `UpdateToastContentTests`, `UpdateToastsTests` |
 | What an install or uninstall does | [`HookRegistration.cs`](../src/BrowserAI.Core/Registration/HookRegistration.cs), [`SignInTask.cs`](../src/BrowserAI.Core/Registration/SignInTask.cs) | `RegistrationTests`, `SignInTaskTests`, `RealInstallerTests` |

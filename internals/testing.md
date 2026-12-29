@@ -24,13 +24,13 @@ dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-conta
 Then run the suite once from each shell, one after the other, with the script that is made for it. From PowerShell:
 
 ```powershell
-Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/Invoke-OrdinaryGate.ps1' -RedirectStandardOutput .work/suite/ord-ps-1-driver.log
+Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/test/Invoke-OrdinaryGate.ps1' -RedirectStandardOutput .work/suite/ord-ps-1-driver.log
 ```
 
 And from Git Bash:
 
 ```bash
-nohup bash build/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.log 2>&1 </dev/null &
+nohup bash build/test/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.log 2>&1 </dev/null &
 ```
 
 The folder `.work/suite` has to exist. Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
@@ -51,8 +51,8 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 
 ### What the scripts do around the run
 
-1. They take the installer lock, `.work/installer.lock`, with `build/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes. The empty file `.work/installer.lock.guard` beside it stays: it lets one of two runs at a time look at the lock and take it.
-2. They look at what the PC holds, with `build/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
+1. They take the installer lock, `.work/installer.lock`, with `build/test/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes. The empty file `.work/installer.lock.guard` beside it stays: it lets one of two runs at a time look at the lock and take it.
+2. They look at what the PC holds, with `build/test/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/test/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
 3. They pack the test copy of the installer from what you published.
 4. They remove what the last run wrote about itself, so that it cannot be taken for this run's.
 5. After the run they copy the folders of failed tests, look at the PC again and compare. They do so after a red run as well.
@@ -64,7 +64,7 @@ Both use the same data folder and the same list of sessions, and the search for 
 ### While you work: the quick check
 
 ```powershell
-pwsh -NoProfile -File build/Invoke-QuickCheck.ps1
+pwsh -NoProfile -File build/test/Invoke-QuickCheck.ps1
 ```
 
 It compiles the tests and runs every one that needs nothing but that, in 2 to 3 minutes when the PC is not full. Then it reads from git what you changed, and names the groups of tests that your change asks for as well. `-Owed` runs those too, and publishes the program first when it is older than the code. `-Plan` only names them.
@@ -119,10 +119,10 @@ The run looks up what the PC has and lists it. When something is missing, the te
 | Name in the list | What it is | How to get it |
 |---|---|---|
 | `published slice` | The published program, called the slice in the code | The `dotnet publish` above |
-| `repository payload` | Node and Playwright in `payload/` | `pwsh -File build/Build-Payload.ps1` |
+| `repository payload` | Node and Playwright in `payload/` | `pwsh -File build/payload/Build-Payload.ps1` |
 | `Chromium`, `Firefox` | The browsers in `%LocalAppData%\BrowserAI` | Open a session in BrowserAI with that browser. It downloads what is missing |
-| `packed release`, `release installer` | The test copy of the installer | `pwsh -File build/New-Release.ps1 -TestPackOnly`. The run scripts do this |
-| `shipping release` | The real package in `Releases` | `pwsh -File build/New-Release.ps1`, on a tagged commit |
+| `packed release`, `release installer` | The test copy of the installer | `pwsh -File build/release/New-Release.ps1 -TestPackOnly`. The run scripts do this |
+| `shipping release` | The real package in `Releases` | `pwsh -File build/release/New-Release.ps1`, on a tagged commit |
 | `client CLI`, `Codex CLI` | Claude Code and Codex, as BrowserAI itself finds them | Install them. The tests give them empty settings folders and never touch yours |
 | `git` | git, in a real checkout | A clone, not an unpacked archive |
 
@@ -179,7 +179,7 @@ The classes below are in `tests/BrowserAI.Tests/Harness`. Look there before you 
 
 ### The fake browser server
 
-`FakePlaywrightChild` stands in for the browser server. It speaks the protocol over a pipe in memory, so a test with it needs no Node and no browser. Its tool list has two short tools of its own. A test that needs the real list hands in `upstream-snapshots/tools-list.json`.
+`FakePlaywrightChild` stands in for the browser server. It speaks the protocol over a pipe in memory, so a test with it needs no Node and no browser. Its tool list has two short tools of its own. A test that needs the real list hands in `upstream/snapshots/tools-list.json`.
 
 `McpTestHarness.ThroughTheProxyAsync` puts the client of the test, BrowserAI and that fake in one row:
 
@@ -263,7 +263,7 @@ After you add or remove a test, the run is red once and writes the new list to `
 
 ## The upstream-review gate
 
-A build makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` when the payload or one of them has changed since the last comparison, or one is gone, and compares them with the committed ones. A difference stops the build. Without a payload it says that it did not compare.
+A build makes the four files in `upstream/snapshots/` again from the Playwright in `payload/` when the payload or one of them has changed since the last comparison, or one is gone, and compares them with the committed ones. A difference stops the build. Without a payload it says that it did not compare.
 
 A publish of the program alone compares as well, because every session of a program made from two that differ refuses to open.
 
@@ -271,7 +271,7 @@ The tests add three things:
 
 | Tests | Red when |
 |---|---|
-| `UpstreamReviewTests` | The build took another version of a dependency than `upstream-review.json` says somebody read |
+| `UpstreamReviewTests` | The build took another version of a dependency than `upstream/upstream-review.json` says somebody read |
 | `UpstreamSnapshotTests` | A snapshot does not match, or is not explained in that file |
 | `ToolVerdictTests` | Playwright has a tool for which `tool-verdicts.json` has no verdict, or the other way round |
 

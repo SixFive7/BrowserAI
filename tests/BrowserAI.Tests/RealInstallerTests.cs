@@ -6,7 +6,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
@@ -349,7 +349,7 @@ internal sealed partial class RealInstallerTests
         /// </remarks>
         public Dictionary<string, string?> Variables => new()
         {
-            [HarnessHomes.InstallerVariable] = Homes.Homes.InstallerValue,
+            [AppHomes.InstallerVariable] = Homes.Homes.InstallerValue,
             [BrowserAiPaths.AppRootOverride] = DataRoot,
 
             // Taken out when the test names no feed, so that one this run was started with does not count.
@@ -750,7 +750,7 @@ internal sealed partial class RealInstallerTests
 
         await Assert.That(problem).IsNull().Because(written);
         await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString())))
-            .IsEqualTo(string.Join(",", (await HarnessVariables.AppsAsync()).Select(app => app.Key)))
+            .IsEqualTo(string.Join(",", (await AppVariables.AppsAsync()).Select(app => app.Key)))
             .Because(written);
 
         foreach (var client in clients)

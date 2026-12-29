@@ -5,7 +5,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.Coordination;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;

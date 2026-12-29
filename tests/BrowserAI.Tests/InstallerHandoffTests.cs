@@ -45,7 +45,7 @@ internal sealed class InstallerHandoffTests
             Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "Program.cs"));
 
         var run = source.IndexOf("VelopackStartup.RunAndServeLifecycleHooksAsync(", StringComparison.Ordinal);
-        var clear = source.IndexOf("        App.Program.ClearTheInstallersOwnVariables();", StringComparison.Ordinal);
+        var clear = source.IndexOf("        Page.Start.Program.ClearTheInstallersOwnVariables();", StringComparison.Ordinal);
         var launch = source.IndexOf("return ServesStdio(args)", StringComparison.Ordinal);
 
         await Assert.That(run).IsGreaterThan(-1);
@@ -247,7 +247,7 @@ internal sealed class InstallerHandoffTests
         await using var run = await OrphanedConsoleStart.BeginHandingOnPipesAsync(
             root.Path,
             TestDefaults.ProcessHang,
-            [Program.McpArgument, BrowserAI.Coordination.BackgroundPipe.PipeArgument, pipe]);
+            [Program.McpArgument, BrowserAI.Background.BackgroundPipe.PipeArgument, pipe]);
 
         await Assert.That(run.Started).IsTrue();
 

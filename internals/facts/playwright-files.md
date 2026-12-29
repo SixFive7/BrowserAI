@@ -9,7 +9,7 @@ This page lists what BrowserAI relies on about the files of Playwright's MCP ser
 
 ### Generated names and given names land in different folders
 
-A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension>`. A name the caller gives is resolved against the server's working directory. BrowserAI makes both the session's `output` folder. A path outside the two is refused with `File access denied`. Downloads land in `outputDir` under the name the site gave; `downloadsPath` holds the browser's raw copy. The prefixes are in `upstream-snapshots/tools-list.json` under `artifactPrefixes`.
+A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension>`. A name the caller gives is resolved against the server's working directory. BrowserAI makes both the session's `output` folder. A path outside the two is refused with `File access denied`. Downloads land in `outputDir` under the name the site gave; `downloadsPath` holds the browser's raw copy. The prefixes are in `upstream/snapshots/tools-list.json` under `artifactPrefixes`.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `ChildLaunch.CreateAsync`, `SessionInventory`, `BrowserConfiguration.AllowUnrestrictedFileAccessKey`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `RouteBodyFileTests`
@@ -206,7 +206,7 @@ An install removes every browser folder that no file in `.links` accounts for, u
 `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` stops the download that npm's own install and upstream's command-line tool would start, and not `install-browser`, so every program that BrowserAI starts from the payload gets it.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `ChildEnvironment.Forced`, `build/Build-Payload.ps1`
+- **Relied on by:** `ChildEnvironment.Forced`, `build/payload/Build-Payload.ps1`
 - **Check again:** search the bundle for the name.
 
 ### Chromium has one address to come from, the rest have three
@@ -244,7 +244,7 @@ Before a Firefox starts, upstream checks with `winldd` that Windows has the libr
 The version that counts is the one `@playwright/mcp` declares, an alpha build. npm's `latest` for `playwright-core` is another, older line. The build stops when the two differ.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `build/Build-Payload.ps1`, `PayloadTests.TheLockRecordsUpstreamsOwnExactPinOfPlaywrightCore`, `drift-check.json`
+- **Relied on by:** `build/payload/Build-Payload.ps1`, `PayloadTests.TheLockRecordsUpstreamsOwnExactPinOfPlaywrightCore`, `upstream/check.json`
 - **Check again:** `npm view @playwright/mcp dependencies`.
 
 ### The package holds no Windows program
@@ -260,7 +260,7 @@ It is JavaScript and one `.wasm` file. A native file in a new version has to be 
 nodejs.org also offers `node.exe` by itself, without the `LICENSE` that has to travel with it. So the build takes the ZIP file and checks it against `SHASUMS256.txt`.
 
 - **Holds for:** Node 26.15.1
-- **Relied on by:** `build/Build-Payload.ps1`, `ThirdPartyNoticeTests`
+- **Relied on by:** `build/payload/Build-Payload.ps1`, `ThirdPartyNoticeTests`
 - **Check again:** list `https://nodejs.org/dist/v<version>/win-x64/`: there is a `node.exe` and no licence.
 
 ## Not known

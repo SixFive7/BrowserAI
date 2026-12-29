@@ -15,7 +15,7 @@ internal sealed class UpstreamSnapshotTargetsTests
     /// <summary>What the step compares besides the snapshots, from the root of the repository.</summary>
     private static readonly string[] OtherInputs =
     [
-        @"build\upstream-snapshots.mjs",
+        @"build\payload\upstream-snapshots.mjs",
         @"payload\node\node.exe",
         @"payload\mcp\package-lock.json",
         @"payload\mcp\node_modules\@playwright\mcp\cli.js",
@@ -41,7 +41,7 @@ internal sealed class UpstreamSnapshotTargetsTests
 
         string at(params string[] names) => Path.Combine([scratch.Path, .. names]);
 
-        foreach (var file in OtherInputs.Concat(UpstreamSnapshotTests.TheFour.Select(name => Path.Combine("upstream-snapshots", name))))
+        foreach (var file in OtherInputs.Concat(UpstreamSnapshotTests.TheFour.Select(name => Path.Combine("upstream", "snapshots", name))))
         {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(at(file))!);
             await File.WriteAllTextAsync(at(file), string.Empty);
@@ -50,11 +50,11 @@ internal sealed class UpstreamSnapshotTargetsTests
         var runs = at("runs.txt");
 
         await TestFiles.CopyAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "build", "UpstreamSnapshots.targets"),
+            RepositoryLayout.Script("UpstreamSnapshots.targets"),
             at("build", "UpstreamSnapshots.targets"));
-        await File.WriteAllTextAsync(at("build", "Update-UpstreamSnapshots.ps1"), $$"""
+        await File.WriteAllTextAsync(RepositoryLayout.ScriptIn(scratch.Path, "Update-UpstreamSnapshots.ps1"), $$"""
             $gone = @('{{string.Join("', '", UpstreamSnapshotTests.TheFour)}}') |
-                Where-Object { -not (Test-Path -LiteralPath (Join-Path '{{at("upstream-snapshots")}}' $_)) }
+                Where-Object { -not (Test-Path -LiteralPath (Join-Path '{{at("upstream", "snapshots")}}' $_)) }
             $found = $gone ? "without $gone" : 'all four'
             Add-Content -LiteralPath '{{runs}}' -Value $found
             $found
@@ -66,7 +66,7 @@ internal sealed class UpstreamSnapshotTargetsTests
 
         var project = at("tests", "snapshots.proj");
 
-        await File.WriteAllTextAsync(project, ProjectOf(at("upstream-snapshots"), at("away")).ToString());
+        await File.WriteAllTextAsync(project, ProjectOf(at("upstream", "snapshots"), at("away")).ToString());
 
         var build = await ChildRunner.RunAsync(
             "dotnet",

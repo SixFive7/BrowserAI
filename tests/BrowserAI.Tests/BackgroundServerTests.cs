@@ -3,11 +3,10 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Clients;
-using BrowserAI.Coordination;
 using BrowserAI.Interop;
+using BrowserAI.Page;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
@@ -1635,9 +1634,9 @@ internal sealed class BackgroundServerTests
         await Assert.That(BrowserAI.Registration.SignInTask.Arguments).EndsWith(" $(Arg0)");
 
         await Assert.That(Program.HowStarted("$(Arg0)")).IsEqualTo("at sign-in");
-        await Assert.That(Program.HowStarted(BrowserAI.App.PersonStart.StartedByPerson)).IsEqualTo("by a person's start");
-        await Assert.That(Program.HowStarted(BrowserAI.App.PersonStart.StartedByTheInstaller)).IsEqualTo("by the installer after an install");
-        await Assert.That(Program.HowStarted(BrowserAI.App.PersonStart.StartedAfterAnUpdate)).IsEqualTo("by Velopack after an update");
+        await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedByPerson)).IsEqualTo("by a person's start");
+        await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedByTheInstaller)).IsEqualTo("by the installer after an install");
+        await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedAfterAnUpdate)).IsEqualTo("by Velopack after an update");
         await Assert.That(Program.HowStarted(null)).IsEqualTo($"with no {Program.StartedByArgument}");
         await Assert.That(Program.HowStarted("a scheduler of its own")).IsEqualTo($"with {Program.StartedByArgument} 'a scheduler of its own'");
 

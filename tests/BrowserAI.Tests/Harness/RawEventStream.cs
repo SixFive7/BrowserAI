@@ -7,7 +7,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 
 namespace BrowserAI.Tests.Harness;
 

@@ -49,7 +49,7 @@ internal sealed partial class DeviceTests
     [Test]
     public async Task TheBinaryKnowsTheDevicesOfThePayloadsPlaywright()
     {
-        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots", "tools-list.json")))!["devices"]!.AsObject();
+        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots", "tools-list.json")))!["devices"]!.AsObject();
 
         await Assert.That(DeviceCatalogue.All.Values.Select(device => $"{device.Name}|{device.IsMobile}|{device.UserAgent}"))
             .IsEquivalentTo(snapshot.Select(device => $"{device.Key}|{(bool)device.Value!["isMobile"]!}|{(string)device.Value!["userAgent"]!}"));

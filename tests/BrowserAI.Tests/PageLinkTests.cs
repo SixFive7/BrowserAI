@@ -3,7 +3,7 @@
 
 using System.Net;
 using System.Text.RegularExpressions;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -24,10 +24,10 @@ internal sealed partial class PageLinkTests
     public async Task AFolderButtonIsALinkCarryingThePagesTokenWhereTheInstallRegisteredAScheme()
     {
         await using var rig = await PageRig.CreateAsync(
-            registration: new FakeRegistration { State = DashboardTests.Apps() },
+            registration: new FakeRegistration { State = PageBoardTests.Apps() },
             facts: facts => facts with { LinkScheme = Scheme });
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         var home = await PageRig.GetAsync(await rig.HandOutAsync());
         var token = rig.Gate.Token;
@@ -44,7 +44,7 @@ internal sealed partial class PageLinkTests
 
         // A session's folder is named by its opaque id, never by its path.
         var conversations = await PageRig.GetAsync(rig.Root + "sessions?tab=1");
-        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(PageBoardTests.CheckoutRounding);
 
         await Assert.That(conversations.Body).Contains($"href=\"{Scheme}:open-session?session={checkout}&amp;t={token}\"");
         await Assert.That(conversations.Body).DoesNotContain("data-action=\"open-session\"");
@@ -113,7 +113,7 @@ internal sealed partial class PageLinkTests
     {
         await using var rig = await PageRig.CreateAsync(facts: facts => facts with { LinkScheme = Scheme });
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         // Before any listener there is no page a link could be from.
         await Assert.That(await rig.Page.LinkAsync(new LinkAsk(LinkVerb.OpenFolder, PageGate.NewToken(), Folder: "data"))).IsTypeOf<LinkAnswer.Refused>();
@@ -131,11 +131,11 @@ internal sealed partial class PageLinkTests
             await Assert.That(Directory.Exists(expected)).IsTrue().Because($"the {folder} folder is made before it is opened, as the button's was");
         }
 
-        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(PageBoardTests.CheckoutRounding);
         var session = await rig.Page.LinkAsync(new LinkAsk(LinkVerb.OpenSession, token, Session: checkout));
 
         await Assert.That(session).IsTypeOf<LinkAnswer.Open>();
-        await Assert.That(((LinkAnswer.Open)session).Directory).IsEqualTo(DashboardTests.CheckoutRounding);
+        await Assert.That(((LinkAnswer.Open)session).Directory).IsEqualTo(PageBoardTests.CheckoutRounding);
 
         // A wrong token of the right length, the token and more, a path or an unknown name in place
         // of a folder's, and a session nothing holds.
@@ -147,7 +147,7 @@ internal sealed partial class PageLinkTests
             new(LinkVerb.OpenFolder, token, Folder: @"C:\Windows"),
             new(LinkVerb.OpenFolder, token, Folder: "browsers"),
             new(LinkVerb.OpenSession, token, Session: "0000000000000000"),
-            new(LinkVerb.OpenSession, token, Session: DashboardTests.CheckoutRounding),
+            new(LinkVerb.OpenSession, token, Session: PageBoardTests.CheckoutRounding),
         ];
 
         foreach (var ask in refused)

@@ -37,7 +37,7 @@ internal static class RepositoryLayout
     /// <remarks>
     /// A list of its own, because a name in <see cref="NotOursAnywhere"/> matches at any depth and in
     /// any case: <c>artifacts</c> there would also skip <c>src\BrowserAI\Artifacts\</c>, which is
-    /// product source, and <c>payload</c> would skip <c>build\payload\</c>, which is in git.
+    /// product source, and <c>payload</c> would skip <c>upstream\payload\</c>, which is in git.
     /// </remarks>
     private static readonly string[] NotOursAtTheRoot =
         ["artifacts", "payload", "Releases", "TestResults"];
@@ -50,6 +50,30 @@ internal static class RepositoryLayout
     /// links lead to the files of their day.
     /// </summary>
     public static IReadOnlyList<string> Changelogs { get; } = ["CHANGELOG.md", "changelog/1.x.md"];
+
+    /// <summary>The full path of a file under <c>build</c>, in whichever folder there it stands.</summary>
+    /// <param name="name">The name of the file, which no other file under <c>build</c> has.</param>
+    public static string Script(string name) =>
+        Directory.EnumerateFiles(Path.Combine(Root.FullName, "build"), name, SearchOption.AllDirectories).Single();
+
+    /// <summary>The path of a file under <c>build</c> from the root, for a tree that a test makes in the same shape.</summary>
+    /// <param name="name">The name of the file.</param>
+    public static string ScriptPath(string name) => Path.GetRelativePath(Root.FullName, Script(name));
+
+    /// <summary>
+    /// The place of a file under <c>build</c> in a tree that a test makes. Its folder is made, so that the test can
+    /// write there.
+    /// </summary>
+    /// <param name="tree">The root of that tree.</param>
+    /// <param name="name">The name of the file.</param>
+    public static string ScriptIn(string tree, string name)
+    {
+        var path = Path.Combine(tree, ScriptPath(name));
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        return path;
+    }
 
     /// <summary>Every project file that ships or proves the product.</summary>
     public static IReadOnlyList<FileInfo> ProjectFiles { get; } =
@@ -178,7 +202,7 @@ internal static class RepositoryLayout
 
     /// <summary>The product's project directories under <c>src\</c>.</summary>
     private static readonly string[] ProductProjectDirectories =
-        ["BrowserAI", "BrowserAI.Core", "BrowserAI.App"];
+        ["BrowserAI", "BrowserAI.Core", "BrowserAI.Page"];
 
     /// <summary>
     /// A file's text without its whole-line comments, so that a scan for a forbidden construct reads

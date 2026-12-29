@@ -4,7 +4,7 @@
 namespace BrowserAI.Sessions;
 
 /// <summary>
-/// One open session's idle countdown at one moment, for the updater and the dashboard.
+/// One open session's idle countdown at one moment, for the updater and the page.
 /// </summary>
 /// <remarks>
 /// It stands in this library because the update core reads it, and the core cannot see the sessions.

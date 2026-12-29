@@ -3,13 +3,13 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The dashboard's changelog page: a release shows its own section of the changelog shipped inside the
+/// The page with the changelog: a release shows its own section of the changelog shipped inside the
 /// build, any other build the unreleased one, and each entry is folded under its headline.
 /// </summary>
 internal sealed partial class ChangelogPageTests
@@ -102,7 +102,7 @@ internal sealed partial class ChangelogPageTests
 
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
         await Assert.That(page.Body).Contains("<title>What is new - BrowserAI</title>");
-        await Assert.That(page.Body).Contains(DashboardTests.Crumbs(1));
+        await Assert.That(page.Body).Contains(PageBoardTests.Crumbs(1));
         await Assert.That(page.Body).Contains("<span aria-current=\"page\">What is new in 1.2.0</span>");
         await Assert.That(page.Body).Contains("<h1 class=\"page-title\">What is new in BrowserAI 1.2.0</h1>");
         await Assert.That(page.Body).Contains("<p class=\"lede\">Released 2026-10-10. Open a line to read more.</p>");
@@ -160,7 +160,7 @@ internal sealed partial class ChangelogPageTests
         // A new state keeps the chosen release: the stream names it the way the page's script does.
         using (var stream = await rig.StreamAsync(rig.Gate.Root, 1, "changelog", "id=1.1.0"))
         {
-            var state = await DashboardTests.StateContainingAsync(stream, "What is new in BrowserAI");
+            var state = await PageBoardTests.StateContainingAsync(stream, "What is new in BrowserAI");
 
             await Assert.That(state).IsNotNull();
             await Assert.That(state!).Contains("What is new in BrowserAI 1.1.0");
@@ -544,7 +544,7 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>The release script that stamps the changelog.</summary>
-    private static string StampScript { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ReleaseNotes.ps1");
+    private static string StampScript { get; } = RepositoryLayout.Script("Get-ReleaseNotes.ps1");
 
     /// <summary>
     /// Every section heading a changelog holds, in order, except an <c>[Unreleased]</c> heading whose

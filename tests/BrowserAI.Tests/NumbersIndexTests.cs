@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;

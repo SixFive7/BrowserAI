@@ -438,7 +438,7 @@ internal sealed class ClientReconnectTests
                 "--timeout", TestDefaults.RegisterAiTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--startup-timeout", TestDefaults.RegisterAiTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--", server, RegistrationTarget.McpArgument, BrowserAiPaths.DataRootArgument, appRoot,
-                BrowserAI.Coordination.BackgroundPipe.PipeArgument, background.Pipe,
+                BrowserAI.Background.BackgroundPipe.PipeArgument, background.Pipe,
             ],
             TestDefaults.RegisterAiWait);
 
@@ -894,7 +894,7 @@ internal sealed class ClientReconnectTests
         public string AppRoot { get; }
 
         /// <summary>A relay's arguments, separated by spaces as the shim takes them.</summary>
-        public string RelayArguments => $"{Program.McpArgument} {BrowserAiPaths.DataRootArgument} {AppRoot} {BrowserAI.Coordination.BackgroundPipe.PipeArgument} {Pipe}";
+        public string RelayArguments => $"{Program.McpArgument} {BrowserAiPaths.DataRootArgument} {AppRoot} {BrowserAI.Background.BackgroundPipe.PipeArgument} {Pipe}";
 
         /// <summary>Starts one and waits for its pipe.</summary>
         public static async Task<ArmBackground> StartAsync(string appRoot, DirectoryInfo work)

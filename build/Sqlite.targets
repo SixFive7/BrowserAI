@@ -8,7 +8,7 @@
 
       NuGet has no static win-x64 SQLite. The day SourceGear.sqlite3 carries a
       win-x64 e_sqlite3.lib (SQLitePCL.raw issue 657, watched by the SQLite row of
-      drift-check.json), this file goes and NativeLibrary points into that package.
+      upstream/check.json), this file goes and NativeLibrary points into that package.
 
       The two items below make the static link. DirectPInvoke binds the calls at
       compile time and NativeLibrary hands the linker the archive. Only a NativeAOT
@@ -120,7 +120,7 @@
           Outputs="$(SqliteLibrary)">
 
     <Error Condition="!Exists('$(SqliteAmalgamationDirectory)sqlite3.c')"
-           Text="The vendored SQLite amalgamation is not at '$(SqliteAmalgamationDirectory)sqlite3.c'. It is committed source, not a download: restore it from git, or re-fetch the archive named in drift-check.json and check its SHA3-256 against sqlite.org's own PRODUCT line before extracting." />
+           Text="The vendored SQLite amalgamation is not at '$(SqliteAmalgamationDirectory)sqlite3.c'. It is committed source, not a download: restore it from git, or re-fetch the archive named in upstream/check.json and check its SHA3-256 against sqlite.org's own PRODUCT line before extracting." />
 
     <MakeDir Directories="$(SqliteBuildDirectory)" />
 

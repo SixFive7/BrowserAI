@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;

@@ -112,11 +112,10 @@ internal sealed partial class SuiteCoverageTests
     {
         using var sandbox = await ScratchDirectory.CreateAsync("clearance-held");
 
-        var build = Directory.CreateDirectory(Path.Combine(sandbox.Path, "build")).FullName;
         var clearance = Directory.CreateDirectory(Path.Combine(sandbox.Path, ".work", "clearance")).FullName;
-        var script = Path.Combine(build, "Get-ClearanceSnapshot.ps1");
+        var script = RepositoryLayout.ScriptIn(sandbox.Path, "Get-ClearanceSnapshot.ps1");
 
-        await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"), script, overwrite: false);
+        await TestFiles.CopyAsync(RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"), script, overwrite: false);
         await File.WriteAllTextAsync(Path.Combine(clearance, "held.txt"), "a clean machine\n");
 
         await using (new FileStream(Path.Combine(clearance, "held.txt"), FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
@@ -162,12 +161,13 @@ internal sealed partial class SuiteCoverageTests
         using var sandbox = await ScratchDirectory.CreateAsync("clearance-unread");
 
         var key = $@"Software\BrowserAI.Tests\ClearanceUnread-{Guid.NewGuid():N}";
-        var build = Directory.CreateDirectory(Path.Combine(sandbox.Path, "build")).FullName;
         var hosts = Directory.CreateDirectory(Path.Combine(sandbox.Path, ".work", "clearance", "test-hosts")).FullName;
         var toolLists = Directory.CreateDirectory(Path.Combine(sandbox.Path, "data", "tool-lists")).FullName;
-        var script = Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1");
+        var script = RepositoryLayout.Script("Get-ClearanceSnapshot.ps1");
+        var copy = RepositoryLayout.ScriptIn(sandbox.Path, "Get-ClearanceSnapshot.ps1");
+        var build = Path.GetDirectoryName(copy)!;
 
-        await TestFiles.CopyAsync(script, Path.Combine(build, "Get-ClearanceSnapshot.ps1"), overwrite: false);
+        await TestFiles.CopyAsync(script, copy, overwrite: false);
         await File.WriteAllTextAsync(Path.Combine(hosts, "1-1"), string.Empty);
         await File.WriteAllTextAsync(Path.Combine(build, "Get-ScratchProcesses.ps1"), "if ($env:UNREAD) { throw 'the stand-in does not answer' }\n'  none'\n");
         await File.WriteAllTextAsync(
@@ -264,7 +264,7 @@ internal sealed partial class SuiteCoverageTests
     /// </summary>
     /// <remarks>
     /// Driven against a scratch Start Menu, through the <c>APPDATA</c> of the script's own process.
-    /// The name comes from the title <c>build/New-Release.ps1</c> gives the test pack, so a new
+    /// The name comes from the title <c>build/release/New-Release.ps1</c> gives the test pack, so a new
     /// title there fails here.
     /// </remarks>
     [Test]

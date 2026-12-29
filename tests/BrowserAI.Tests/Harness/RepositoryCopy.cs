@@ -16,10 +16,10 @@ namespace BrowserAI.Tests.Harness;
 internal static class RepositoryCopy
 {
     /// <summary>The committed snapshot of the payload's <c>browsers.json</c>.</summary>
-    public const string BrowsersSnapshot = "upstream-snapshots/browsers.json";
+    public const string BrowsersSnapshot = "upstream/snapshots/browsers.json";
 
     /// <summary>The release script, whose variables are the release layout.</summary>
-    public const string ReleaseScript = "build/New-Release.ps1";
+    public const string ReleaseScript = "build/release/New-Release.ps1";
 
     public const string ToolVerdicts = "tool-verdicts.json";
 

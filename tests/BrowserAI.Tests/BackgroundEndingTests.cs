@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using BrowserAI.Background;
-using BrowserAI.Coordination;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;

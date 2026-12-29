@@ -124,7 +124,7 @@ internal sealed class ConversationMemo
 
 /// <summary>
 /// Which conversation a relay serves and what the person sees it called, read from the client's own records
-/// when the dashboard or a toast is drawn.
+/// when the page or a toast is drawn.
 /// </summary>
 /// <remarks>
 /// The files are another product's undocumented records, so nothing here throws and each read that fails means

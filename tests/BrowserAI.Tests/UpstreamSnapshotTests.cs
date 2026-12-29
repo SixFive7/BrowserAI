@@ -26,7 +26,7 @@ internal sealed class UpstreamSnapshotTests
     ];
 
     private static DirectoryInfo SnapshotDirectory { get; } =
-        new(Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots"));
+        new(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots"));
 
     [Test]
     public async Task AllFourSnapshotsAreCommittedAndNonEmpty()

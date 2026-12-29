@@ -104,7 +104,7 @@ internal sealed class SqliteTargetsTests
                 "PropertyGroup",
                 new XElement("PublishAot", "true"),
                 new XElement("BaseIntermediateOutputPath", @"obj\")),
-            new XElement("Import", new XAttribute("Project", Path.Combine(RepositoryLayout.Root.FullName, "build", "Sqlite.targets"))),
+            new XElement("Import", new XAttribute("Project", RepositoryLayout.Script("Sqlite.targets"))),
             new XElement(
                 "Target",
                 new XAttribute("Name", "Every"),

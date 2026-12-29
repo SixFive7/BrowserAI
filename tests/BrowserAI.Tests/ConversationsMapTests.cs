@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.RegularExpressions;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -100,7 +100,7 @@ internal sealed class ConversationsMapTests
     [Test]
     public async Task ALinkToASessionOpensTheMapWithThatSessionChosen()
     {
-        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = DashboardTests.Apps() });
+        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = PageBoardTests.Apps() });
 
         rig.Sessions.Snapshot = Mixed();
         rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(Invoice), Invoice, 1024 * 1024)];
@@ -137,7 +137,7 @@ internal sealed class ConversationsMapTests
 
         using (var stream = await rig.StreamAsync(rig.Gate.Root, 1, "sessions", "id=" + invoice))
         {
-            var closed = await DashboardTests.StateContainingAsync(stream, "is not open now");
+            var closed = await PageBoardTests.StateContainingAsync(stream, "is not open now");
 
             await Assert.That(closed).IsNotNull();
             await Assert.That(closed!).Contains("invoice-export is not open now, so this page does not show it. The Storage page lists its folder and its size.");
@@ -146,7 +146,7 @@ internal sealed class ConversationsMapTests
 
         using (var stream = await rig.StreamAsync(rig.Gate.Root, 1, "sessions", "id=0000000000000000"))
         {
-            var unknown = await DashboardTests.StateContainingAsync(stream, "holds no session by that name");
+            var unknown = await PageBoardTests.StateContainingAsync(stream, "holds no session by that name");
 
             await Assert.That(unknown).IsNotNull();
             await Assert.That(unknown!).Contains("BrowserAI holds no session by that name now, and its last measurement of the session folders found none.");
@@ -177,7 +177,7 @@ internal sealed class ConversationsMapTests
 
         using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "sessions");
 
-        var html = await DashboardTests.StateContainingAsync(stream, "188 MB");
+        var html = await PageBoardTests.StateContainingAsync(stream, "188 MB");
 
         await Assert.That(html).IsNotNull();
 
@@ -217,7 +217,7 @@ internal sealed class ConversationsMapTests
 
         using var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage");
 
-        var html = await DashboardTests.StateContainingAsync(storage, "214 MB");
+        var html = await PageBoardTests.StateContainingAsync(storage, "214 MB");
 
         await Assert.That(html).IsNotNull();
 
@@ -241,7 +241,7 @@ internal sealed class ConversationsMapTests
 
         using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "sessions");
 
-        var html = await DashboardTests.StateContainingAsync(stream, "188 MB");
+        var html = await PageBoardTests.StateContainingAsync(stream, "188 MB");
 
         await Assert.That(html).IsNotNull();
 
@@ -268,12 +268,12 @@ internal sealed class ConversationsMapTests
         var recent = Now.AddMinutes(-26);
         var earlier = Now.AddDays(-2);
 
-        SessionsSnapshot usedAt(DateTimeOffset pricing) => DashboardTests.Snapshot(
+        SessionsSnapshot usedAt(DateTimeOffset pricing) => PageBoardTests.Snapshot(
             [
                 new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, LastUsedAt: pricing),
                 new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17), LastUsedAt: earlier),
             ],
-            [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
+            [PageBoardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
 
         rig.Sessions.Snapshot = usedAt(recent);
 
@@ -325,9 +325,9 @@ internal sealed class ConversationsMapTests
     public async Task ACountdownThatHasRunOutIsSomethingNewToTheWatch()
     {
         static string seenAfter(int minutes) => ConversationsContent.Signature(
-            DashboardTests.Snapshot(
+            PageBoardTests.Snapshot(
                 [new HeldSession(Pricing, null, BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(9))],
-                [DashboardTests.Connection(401, "claude-code")],
+                [PageBoardTests.Connection(401, "claude-code")],
                 Now.AddMinutes(minutes)),
             Now);
 
@@ -354,7 +354,7 @@ internal sealed class ConversationsMapTests
 
         foreach (var (headed, never, working, brief, line) in cases)
         {
-            var session = DashboardTests.Snapshot([new HeldSession(Pricing, null, BrowserOpen: true, Headed: headed, NeverCloses: never)], []).Sessions.Single();
+            var session = PageBoardTests.Snapshot([new HeldSession(Pricing, null, BrowserOpen: true, Headed: headed, NeverCloses: never)], []).Sessions.Single();
 
             await Assert.That(PageParts.Short(session, working, Now)).IsEqualTo(brief);
             await Assert.That(PageParts.Line(session, working, Now)).IsEqualTo(line);
@@ -370,7 +370,7 @@ internal sealed class ConversationsMapTests
     {
         static string cardWith(params HeldSession[] sessions)
         {
-            var snapshot = DashboardTests.Snapshot(sessions, [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
+            var snapshot = PageBoardTests.Snapshot(sessions, [PageBoardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
 
             var html = ConversationsContent.Render(new PageView(Facts(), snapshot, null) { Tab = 1, Now = Now });
             var card = html[html.IndexOf("<article class=\"card convo\" id=\"convo-", StringComparison.Ordinal)..];
@@ -391,7 +391,7 @@ internal sealed class ConversationsMapTests
     [Test]
     public async Task ATimeOfTodayIsWrittenWithItsDateOnceTheDayHasPassed()
     {
-        var snapshot = DashboardTests.Snapshot([new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: false, Kept: true, LastUsedAt: Now)], []);
+        var snapshot = PageBoardTests.Snapshot([new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: false, Kept: true, LastUsedAt: Now)], []);
 
         await Assert.That(ConversationsContent.Signature(snapshot, Now)).IsEqualTo(ConversationsContent.Signature(snapshot, Now));
         await Assert.That(ConversationsContent.Signature(snapshot, Now.AddDays(1))).IsNotEqualTo(ConversationsContent.Signature(snapshot, Now));
@@ -482,9 +482,9 @@ internal sealed class ConversationsMapTests
 
         static string render(SessionsSnapshot sessions) => ConversationsContent.Render(new PageView(Facts(), sessions, null) { Tab = 1, Now = Now });
 
-        await Assert.That(render(DashboardTests.Snapshot([], []))).Contains(Says);
+        await Assert.That(render(PageBoardTests.Snapshot([], []))).Contains(Says);
 
-        var connected = render(DashboardTests.Snapshot([], [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]));
+        var connected = render(PageBoardTests.Snapshot([], [PageBoardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]));
 
         await Assert.That(connected).DoesNotContain(Says);
         await Assert.That(connected).Contains(PageContent.Text(PageWords.ConversationOf(null, "claude-code", @"C:\Code\market-notes")));
@@ -520,7 +520,7 @@ internal sealed class ConversationsMapTests
             }
             : null;
 
-        return DashboardTests.Snapshot(
+        return PageBoardTests.Snapshot(
             [
                 new HeldSession(History, "reading last year's prices from the web archive", BrowserOpen: historyOpen, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: historyOpen ? Now.AddMinutes(9) : null),
                 new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(48)),
@@ -528,12 +528,12 @@ internal sealed class ConversationsMapTests
                 new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17)),
             ],
             [
-                DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes") with
+                PageBoardTests.Connection(401, "claude-code", @"C:\Code\market-notes") with
                 {
                     Conversation = new ConversationName("Compare pricing pages", IsTitle: true),
                     Reconnect = RelayReconnect.McpReconnect,
                 },
-                DashboardTests.Connection(402, "codex-mcp-client", @"C:\Code\docs-site") with
+                PageBoardTests.Connection(402, "codex-mcp-client", @"C:\Code\docs-site") with
                 {
                     Conversation = new ConversationName("Update the install guide screenshots", IsTitle: true),
                     Reconnect = RelayReconnect.NewConversation,
@@ -567,7 +567,7 @@ internal sealed class ConversationsMapTests
                 held.Add(HeldOf(held.Count, folder + Variants[each], Titles[index % Titles.Length], pid, now));
             }
 
-            connections.Add(NamedOf(DashboardTests.Connection(pid, index % 3 is 2 ? "codex-mcp-client" : "claude-code", $@"C:\Code\{project}", callRuns: index % 7 is 0)));
+            connections.Add(NamedOf(PageBoardTests.Connection(pid, index % 3 is 2 ? "codex-mcp-client" : "claude-code", $@"C:\Code\{project}", callRuns: index % 7 is 0)));
         }
 
         for (var index = 0; index < kept; index++)
@@ -575,7 +575,7 @@ internal sealed class ConversationsMapTests
             held.Add(HeldOf(held.Count, $@"C:\Code\{Projects[(index + 3) % Projects.Length]}\.work\kept-{Slugs[(index + 11) % Slugs.Length]}{RoundOf(index)}", "Checking the page again after its conversation", null, now));
         }
 
-        return DashboardTests.Snapshot(held, connections, now);
+        return PageBoardTests.Snapshot(held, connections, now);
     }
 
     /// <summary>

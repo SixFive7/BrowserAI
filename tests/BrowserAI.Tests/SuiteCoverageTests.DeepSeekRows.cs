@@ -92,7 +92,7 @@ internal sealed partial class SuiteCoverageTests
                 {
                     ["USERPROFILE"] = profile.Path,
                     ["APPDATA"] = Path.Combine(profile.Path, "AppData", "Roaming"),
-                    [HarnessVariables.DeepSeekHome] = elsewhere.Path,
+                    [AppVariables.DeepSeekHome] = elsewhere.Path,
                 });
 
             try

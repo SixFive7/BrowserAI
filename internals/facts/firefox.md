@@ -83,7 +83,7 @@ When Shift is down at the moment Firefox starts, also when it is hidden, it goes
 It shows a box, "This profile was last used with a newer version of this application", also when it is hidden, and waits behind it. The newer Firefox opens the profile again with everything in it. `MOZ_ALLOW_DOWNGRADE=1` would let the older one in, and it then deletes the storage of every site that uses the Cache API. So BrowserAI does not set it, and [never goes back to an older version](chromium.md#an-older-chromium-can-sign-a-profile-out-for-good).
 
 - **Holds for:** Firefox 162.0 and then 156.0
-- **Relied on by:** `VelopackUpdateClient` (`AllowVersionDowngrade`), `build/Test-ReleaseVersion.ps1`
+- **Relied on by:** `VelopackUpdateClient` (`AllowVersionDowngrade`), `build/release/Test-ReleaseVersion.ps1`
 - **Check again:** open a profile with the new Firefox and then with the one before it. The box appears on the screen.
 
 ### It knows only one name for each time zone

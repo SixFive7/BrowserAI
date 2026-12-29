@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 
@@ -110,7 +110,7 @@ internal static class PublishedBackground
     private static readonly Lazy<Task<ScratchHomes>> Homes = new(MakeHomesAsync);
 
     private static async Task<ScratchHomes> MakeHomesAsync() =>
-        await ScratchHomes.CreateAsync(Path.Combine(await ScratchRoot.PathAsync(), "harness-homes"));
+        await ScratchHomes.CreateAsync(Path.Combine(await ScratchRoot.PathAsync(), "app-homes"));
 
     /// <summary>Whether the record names this process as a background that has not ended.</summary>
     private static async Task<bool> NamesAsync(string record, int processId, long created) =>

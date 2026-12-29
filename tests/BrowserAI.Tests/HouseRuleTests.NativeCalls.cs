@@ -41,7 +41,7 @@ internal sealed partial class HouseRuleTests
             "it promises SQLite that nobody writes the file, which is true only for the holder of the session"),
         (
             "SwitchAsync",
-            @"src\BrowserAI.App\Page\PageOwnCode.cs: ChangeAsync",
+            @"src\BrowserAI.Page\PageOwnCode.cs: ChangeAsync",
             "it lets an agent's code run as a program of the person, so only the person's click on the page may call it: no start argument, link, message on the pipe or tool"),
     ];
 

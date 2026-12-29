@@ -12,7 +12,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// <c>Directory.Packages.props</c> is guarded by <see cref="BuildConfigurationTests"/>; this guards
-/// the other place a version is declared, <c>build/payload/</c>. Tests that read the assembled tree
+/// the other place a version is declared, <c>upstream/payload/</c>. Tests that read the assembled tree
 /// under <c>payload/</c> ask <see cref="SuiteEnvironment"/> for it first, because a scan of a
 /// tree that is not there passes.
 /// </remarks>
@@ -69,7 +69,7 @@ internal sealed partial class PayloadTests
             .IsEqualTo(declared)
             .Because(
                 "playwright-core ships as @playwright/mcp's own exact dependency and nothing else resolves it. "
-                + "A resolved version that is not the declared one means something in build/payload/package.json "
+                + "A resolved version that is not the declared one means something in upstream/payload/package.json "
                 + "holds it somewhere else, which is a change to the versioning policy: see "
                 + "internals/decisions/updates.md.");
     }
@@ -190,7 +190,7 @@ internal sealed partial class PayloadTests
         foreach (var file in files)
         {
             await Assert.That(UsersFolder().Match(await File.ReadAllTextAsync(file)).Value).IsEmpty()
-                .Because($"'{Path.GetRelativePath(root, file)}' ships, so it names no user's folder; build/Build-Payload.ps1 writes the payload anew");
+                .Because($"'{Path.GetRelativePath(root, file)}' ships, so it names no user's folder; build/payload/Build-Payload.ps1 writes the payload anew");
         }
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class PayloadTests
         await Assert.That(watched).Contains("third-party/sqlite/sqlite3.c");
 
         await Assert.That(watched)
-            .Contains("build/payload/package-lock.json")
+            .Contains("upstream/payload/package-lock.json")
             .Because("a publish copies the resolved payload beside the executable, so a re-resolve that moved @playwright/mcp, playwright-core or node must make the publish stale -- and the lock is the committed record of exactly that resolution, while the resolved tree itself is gitignored and pruned from every walk");
 
         // A FileInfo of a missing file has a write time of 1601, so it is never newer than the binary and
@@ -325,14 +325,14 @@ internal sealed partial class PayloadTests
         {
             using var scratch = await ScratchDirectory.CreateAsync("payload-" + label);
 
-            var build = Directory.CreateDirectory(Path.Combine(scratch.Path, "build", "payload")).Parent!.FullName;
+            var recorded = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream", "payload")).FullName;
             var tools = Directory.CreateDirectory(Path.Combine(scratch.Path, "tools")).FullName;
-            var snapshots = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream-snapshots")).FullName;
-            var script = Path.Combine(build, "Build-Payload.ps1");
-            var kept = Path.Combine(build, "payload", "package-lock.json");
+            var snapshots = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream", "snapshots")).FullName;
+            var script = RepositoryLayout.ScriptIn(scratch.Path, "Build-Payload.ps1");
+            var kept = Path.Combine(recorded, "package-lock.json");
 
-            await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Build-Payload.ps1"), script);
-            await File.WriteAllTextAsync(Path.Combine(build, "payload", "package.json"), "{}");
+            await TestFiles.CopyAsync(RepositoryLayout.Script("Build-Payload.ps1"), script);
+            await File.WriteAllTextAsync(Path.Combine(recorded, "package.json"), "{}");
             await File.WriteAllTextAsync(kept, LockOf(Committed));
             await File.WriteAllTextAsync(Path.Combine(snapshots, "tools-list.json"), "{\"resolvedFrom\":{\"node\":\"v20.0.0\"}}");
             await File.WriteAllTextAsync(Path.Combine(tools, "newest.json"), LockOf(Newest));
@@ -401,5 +401,5 @@ internal sealed partial class PayloadTests
 
     private static async Task<JsonDocument> ReadJsonAsync(string name) =>
         JsonDocument.Parse(await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", name)));
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", name)));
 }

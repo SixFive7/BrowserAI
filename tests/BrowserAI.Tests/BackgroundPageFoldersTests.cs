@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
+using BrowserAI.Page;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;

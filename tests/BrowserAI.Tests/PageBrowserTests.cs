@@ -4,8 +4,8 @@
 using System.Net.WebSockets;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using BrowserAI.App;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -94,7 +94,7 @@ internal sealed class PageBrowserTests
                 [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
             });
 
-            // The page's own script opened its stream: the coordinator counts a tab.
+            // The page's own script opened its stream: the background counts a tab.
             await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
             await Assert.That(await evaluateAsync("() => document.querySelector('.version').textContent")).Contains("9.0.0");
             await Assert.That(await evaluateAsync("() => document.querySelector('h1').textContent")).Contains("Your AI apps");
@@ -425,14 +425,14 @@ internal sealed class PageBrowserTests
                 await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
 
                 // The states a tab gets as it connects come before the entry is opened.
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
                 _ = await evaluateAsync(
                     "() => { const headline = document.querySelectorAll('details.entry > summary')[1];"
                     + " headline.click(); headline.focus(); document.querySelector('#main > *').dataset.old = 'yes'; return 'opened'; }");
 
-                rig.Sessions.Snapshot = DashboardTests.Busy();
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                rig.Sessions.Snapshot = PageBoardTests.Busy();
+                rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
                 await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
 
@@ -460,7 +460,7 @@ internal sealed class PageBrowserTests
             + " return 'hints=' + lines.length + (line ? ' shows=' + (line.offsetParent !== null) + ' list=' + (line.closest('.sess') === document.querySelector('.list-view .sess'))"
             + " + ' panel=' + (line.closest('.inspect') || { id: 'none' }).id : ''); }";
 
-        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(PageBoardTests.CheckoutRounding);
         var figures = $"() => ['cpu', 'own'].map((name) => document.querySelector('#d-sess-{checkout} [data-usage=\"s:{checkout}:' + name + '\"]')).map((figure) => figure && figure.checkVisibility() ? figure.textContent : 'not shown').join(' ')";
 
         await InABrowserAsync(
@@ -479,7 +479,7 @@ internal sealed class PageBrowserTests
                 async Task hintIsAsync(string expected, string because) =>
                     await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Hint)).Contains(expected, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because(because);
 
-                rig.Sessions.Snapshot = DashboardTests.Busy();
+                rig.Sessions.Snapshot = PageBoardTests.Busy();
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 0, 405 * MiB, 133 * MiB, 141 * MiB)], 4);
 
                 await resizeAsync(1100);
@@ -500,7 +500,7 @@ internal sealed class PageBrowserTests
 
                 // 2,080,000 ticks more in two seconds on four processors are 2.6% of the PC.
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 2_080_000, 605 * MiB, 133 * MiB, 141 * MiB)], 4);
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+                rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
                 await Assert.That(await WaitForAsync(async () => (await evaluateAsync(figures)).Contains("2.6% 738 MB", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
                     .Because("a new reading reaches the list too");
@@ -557,7 +557,7 @@ internal sealed class PageBrowserTests
             await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
 
             // The states a tab gets as it connects come before the press.
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             _ = await evaluateAsync(Press);
 
@@ -566,8 +566,8 @@ internal sealed class PageBrowserTests
 
             _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
-            rig.Sessions.Snapshot = DashboardTests.Busy();
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Sessions.Snapshot = PageBoardTests.Busy();
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
             await Assert.That(await evaluateAsync(Banner)).Contains(Said).Because("a new state can come a moment after the answer");
@@ -683,11 +683,11 @@ internal sealed class PageBrowserTests
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-map-{browser}");
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
         var session = Path.Combine(scratch.Path, "map-session");
-        var node = "n-s-" + BrowserAI.App.Page.OpaqueId.Of(DashboardTests.CheckoutRounding);
+        var node = "n-s-" + BrowserAI.Page.OpaqueId.Of(PageBoardTests.CheckoutRounding);
 
         await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
 
@@ -747,8 +747,8 @@ internal sealed class PageBrowserTests
             // A new state: the session's browser closes.
             _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
-            rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen: false);
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Sessions.Snapshot = PageBoardTests.Busy(checkoutOpen: false);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             // Waits for the closed view itself and not only for the mark to go. The page's first draw starts a
             // folder measurement on the thread pool, which sends a state of its own when it is in: it can take the
@@ -824,10 +824,10 @@ internal sealed class PageBrowserTests
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-press-{browser}");
 
-        var checkout = BrowserAI.App.Page.OpaqueId.Of(DashboardTests.CheckoutRounding);
+        var checkout = BrowserAI.Page.OpaqueId.Of(PageBoardTests.CheckoutRounding);
         var button = "ib-open-session-" + checkout;
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
         rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 400 * MiB, 100 * MiB, 141 * MiB)], 4);
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
@@ -888,7 +888,7 @@ internal sealed class PageBrowserTests
 
             // The first seconds of the watch are over before anything is pressed: what they find new, and the
             // measurement they start, send states of their own.
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
             await Assert.That(await WaitForAsync(() => rig.Folders.Measured >= 2)).IsTrue();
 
             // The button at the foot of the inspector, scrolled into sight, and where it stands.
@@ -905,10 +905,10 @@ internal sealed class PageBrowserTests
             await mouseAsync("browser_mouse_down", []);
 
             // Held: the session's browser closes, and figures read after that follow it.
-            rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen: false);
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Sessions.Snapshot = PageBoardTests.Busy(checkoutOpen: false);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
             rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, 77 * MiB, 141 * MiB)], 4);
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+            rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=777 MB", StringComparison.Ordinal))).IsTrue();
@@ -916,7 +916,7 @@ internal sealed class PageBrowserTests
             await mouseAsync("browser_mouse_up", []);
 
             await Assert.That(await evaluateAsync("() => 'clicked=' + window.clicked")).Contains("clicked=" + button);
-            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Contains(DashboardTests.CheckoutRounding))).IsTrue();
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Contains(PageBoardTests.CheckoutRounding))).IsTrue();
 
             // Let go: the state that waited is drawn, and the inspector is where it was.
             await Assert.That(await WaitForAsync(async () =>
@@ -942,10 +942,10 @@ internal sealed class PageBrowserTests
 
             async Task stateArrivesAsync(bool checkoutOpen, int own)
             {
-                rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen);
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                rig.Sessions.Snapshot = PageBoardTests.Busy(checkoutOpen);
+                rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, own * MiB, 141 * MiB)], 4);
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+                rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
                 await Assert.That(await WaitForAsync(async () =>
                     (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains($"own={700 + own} MB", StringComparison.Ordinal))).IsTrue();
@@ -972,7 +972,7 @@ internal sealed class PageBrowserTests
 
             // A reading without the session: it runs nothing any more, and its last figures go.
             rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [], 4);
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+            rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=Not running", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because("a session that the last reading does not have uses nothing any more");
@@ -1061,7 +1061,7 @@ internal sealed class PageBrowserTests
             async Task shownAsync(UpdateHoldSnapshot snapshot, string condition)
             {
                 holds.Snapshot = snapshot;
-                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+                rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
                 await Assert.That(await WaitForAsync(async () => (await evaluateAsync($"() => 'there=' + ({condition})")).Contains("there=true", StringComparison.Ordinal))).IsTrue();
             }
 
@@ -1133,7 +1133,7 @@ internal sealed class PageBrowserTests
 
         PublishedSlice.EnsureFresh();
 
-        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = DashboardTests.Apps() }, facts: facts => facts with { LinkScheme = "browserai-test" });
+        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = PageBoardTests.Apps() }, facts: facts => facts with { LinkScheme = "browserai-test" });
         using var scratch = await ScratchDirectory.CreateAsync($"page-links-{browser}");
 
         var address = await rig.HandOutAsync();
@@ -1229,7 +1229,7 @@ internal sealed class PageBrowserTests
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
         var session = Path.Combine(scratch.Path, "lines-session");
-        var pricing = BrowserAI.App.Page.OpaqueId.Of(ConversationsMapTests.Pricing);
+        var pricing = BrowserAI.Page.OpaqueId.Of(ConversationsMapTests.Pricing);
 
         await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
 
@@ -1331,7 +1331,7 @@ internal sealed class PageBrowserTests
             _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = ConversationsMapTests.Mixed(historyOpen: true);
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync("() => document.querySelector('[data-old]') ? 'old' : 'replaced'")).Contains("replaced", StringComparison.Ordinal))).IsTrue();
@@ -1455,7 +1455,7 @@ internal sealed class PageBrowserTests
             _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = forty;
-            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             // Waits for the forty rows' own state and not for the first one to take the mark away: the folder
             // measurement that the first draw started sends a state of its own when it is in. The state is told by

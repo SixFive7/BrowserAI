@@ -3,8 +3,8 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using BrowserAI.App.Page;
 using BrowserAI.Clients;
+using BrowserAI.Page;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;
@@ -164,7 +164,7 @@ internal sealed class UpdatePageTests
         await Assert.That(update).Contains("<p class=\"sub\">" + PageContent.Text(expected) + "</p>").Because(update);
         await Assert.That(PageWords.AppWithVersion(name, version)).IsEqualTo(expected);
 
-        var snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301) with { ClientName = name, ClientVersion = version, Folder = @"C:\project" }]);
+        var snapshot = PageBoardTests.Snapshot([], [PageBoardTests.Connection(301) with { ClientName = name, ClientVersion = version, Folder = @"C:\project" }]);
 
         var conversations = PageContent.Fragment(new PageView(Facts(), snapshot, null), PageKind.Sessions, 1, Occasion.Ordinary, Now);
         var list = conversations[conversations.IndexOf("<div class=\"list-view\">", StringComparison.Ordinal)..];
@@ -204,7 +204,7 @@ internal sealed class UpdatePageTests
         }
 
         // The conversations page: the map's card, the list's card with its badge, and the panel.
-        var snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301) with { ClientName = KnownClients.DeepSeekHarness, ClientVersion = "0.0.1", Folder = Folder }]);
+        var snapshot = PageBoardTests.Snapshot([], [PageBoardTests.Connection(301) with { ClientName = KnownClients.DeepSeekHarness, ClientVersion = "0.0.1", Folder = Folder }]);
 
         var html = PageContent.Fragment(new PageView(Facts(), snapshot, null), PageKind.Sessions, 1, Occasion.Ordinary, Now);
 
@@ -484,7 +484,7 @@ internal sealed class UpdatePageTests
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
         await Assert.That(page.Body).Contains("<title>Update - BrowserAI</title>");
         await Assert.That(page.Body).Contains("data-page=\"update\"");
-        await Assert.That(page.Body).Contains(DashboardTests.Crumbs(1));
+        await Assert.That(page.Body).Contains(PageBoardTests.Crumbs(1));
         await Assert.That(page.Body).Contains("<span aria-current=\"page\">Update</span>");
         await Assert.That(page.Body).Contains("data-action=\"install-now\" data-version=\"1.2.0\"");
 

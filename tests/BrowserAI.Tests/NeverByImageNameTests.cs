@@ -169,7 +169,7 @@ internal sealed class NeverByImageNameTests
     {
         // The analyzer and the shared list are declared in Directory.Build.props, so a project added later is
         // covered. Moved into one .csproj, the other projects would be unguarded with nothing else failing.
-        var shared = Path.Combine(RepositoryLayout.Root.FullName, "build", "BannedSymbols.txt");
+        var shared = RepositoryLayout.Script("BannedSymbols.txt");
 
         await Assert.That(File.Exists(shared)).IsTrue();
         // Composed, because this file is in the corpus the scan reads.

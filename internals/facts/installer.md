@@ -27,19 +27,19 @@ The words that come back:
 ### The data must not be in the install folder
 An install over an existing one renames the whole folder, makes a new one and deletes the old. An uninstall removes it, and an update replaces `current\`. So the pack id is `BrowserAI.app`, because Velopack names the install folder after it, and the data has the folder `BrowserAI` beside it.
 - **Holds for:** Velopack 1.2.161
-- **Relied on by:** `StandardLocation`, `$packId` in `build/New-Release.ps1`
+- **Relied on by:** `StandardLocation`, `$packId` in `build/release/New-Release.ps1`
 - **Check again:** `RealInstallerTests.InstallingTwiceOverOneRootLeavesTheDataRootByteIdentical` and `UpdateTests.NoDataPathResolvesUnderAnyInstallRoot`.
 
 ### The starter in the install folder is not the program
 `BrowserAI.exe` beside `Update.exe` starts the one in `current\` and ends at once. An AI app that started it would lose its server. So every registration, the sign-in task and the links name `current\BrowserAI.exe`. Velopack makes such a starter only for the main program of the pack; `node.exe` and `RegisterAI.exe` get none.
 - **Holds for:** Velopack 1.2.161
-- **Relied on by:** `RegistrationTarget`, `SignInTask`, `--mainExe` in `build/New-Release.ps1`
+- **Relied on by:** `RegistrationTarget`, `SignInTask`, `--mainExe` in `build/release/New-Release.ps1`
 - **Check again:** `RealInstallerTests.ThePackNamesTheOneExecutableAsItsMainExeAndCarriesItAlone`. Start the starter by hand and see it end.
 
 ### The uninstall entry and the shortcut belong to the pack id and not to the folder
 A second install of the same id in another folder takes both over, and the uninstall of either one deletes them. So the suite installs a pack of its own, `BrowserAI.app.test`, and a shipping copy in any other folder than the standard one refuses to set itself up.
 - **Holds for:** Velopack 1.2.161
-- **Relied on by:** `InstallerLock`, `StandardLocation`, `$testPackId` in `build/New-Release.ps1`
+- **Relied on by:** `InstallerLock`, `StandardLocation`, `$testPackId` in `build/release/New-Release.ps1`
 - **Check again:** `RealInstallerTests.TwoRootsOfOnePackIdShareOneUninstallKeyAndEitherUninstallDeletesIt`.
 
 ### Velopack sets the application id for notifications, and no activator
@@ -144,13 +144,13 @@ BrowserAI cannot tell them apart, so it writes a warning to its log and shows th
 ### The highest version in the feed is offered, whatever package it belongs to
 A pre-release counts, and the pack id is not compared. So BrowserAI refuses a package of another id itself, and a pre-release build reads a folder only and never the real feed. With `AllowVersionDowngrade` on, Velopack would also offer an older version than the installed one. BrowserAI leaves it off, and the release script refuses a version that is not higher than the last. A bad release is therefore repaired by a new one with a higher number.
 - **Holds for:** Velopack 1.2.161
-- **Relied on by:** `VelopackUpdateClient`, `BackgroundUpdates`, `build/Test-ReleaseVersion.ps1`
+- **Relied on by:** `VelopackUpdateClient`, `BackgroundUpdates`, `build/release/Test-ReleaseVersion.ps1`
 - **Check again:** `UpdateTests.AnOlderVersionInTheSourceIsNotOfferedAndANewerOneIs`, `BackgroundUpdatesTests.APackageOfAnotherPackIsNeverDownloadedOrHeld` and `BackgroundUpdatesTests.APreReleaseBuildChecksAFolderAndNeverAUrl`.
 
 ### Only the feed, the package and the installer are read from a release
 Nothing reads `RELEASES` or `assets.win.json` there. `vpk upload` does read the `assets.win.json` on disk, to know what to upload. So the script rewrites that file to the three files and keeps it.
 - **Holds for:** Velopack and `vpk` 1.2.161
-- **Relied on by:** `$uploadSet` in `build/New-Release.ps1`, `build/Set-UploadAssets.ps1`
+- **Relied on by:** `$uploadSet` in `build/release/New-Release.ps1`, `build/release/Set-UploadAssets.ps1`
 - **Check again:** serve a folder with only those two files to a client: it finds no update. `ReleaseScriptTests.TheUploadSetIsDeclaredOnceAndIsTheInstallerTheFullPackageAndTheFeed` holds the set.
 
 ## Checking and downloading
@@ -234,7 +234,7 @@ Any folder with a file in it counts. The button says Repair, Update or Downgrade
 
 ## Packing
 
-These choices are in `build/New-Release.ps1`, and `ReleaseScriptTests.TheFourPackagingDecisionsAreStillInTheReleaseScript` holds them.
+These choices are in `build/release/New-Release.ps1`, and `ReleaseScriptTests.TheFourPackagingDecisionsAreStillInTheReleaseScript` holds them.
 
 | Choice | Why |
 |---|---|
@@ -247,13 +247,13 @@ These choices are in `build/New-Release.ps1`, and `ReleaseScriptTests.TheFourPac
 ### `vpk` and the library have to be the same version
 The tool writes the format that the library reads. It has no `--version`; the script reads the version from the first line of its help and refuses a difference.
 - **Holds for:** Velopack and `vpk` 1.2.161
-- **Relied on by:** `build/New-Release.ps1`
+- **Relied on by:** `build/release/New-Release.ps1`
 - **Check again:** run `vpk --help`.
 
 ### `vpk` refuses a version lower than one in its output folder, and removes nothing there
 So the test pack is written to a folder of its own, which is emptied first. A version has three parts; `vpk` refuses four.
 - **Holds for:** `vpk` 1.2.161
-- **Relied on by:** `build/Clear-TestPackFeed.ps1`, `build/Test-ReleaseVersion.ps1`
+- **Relied on by:** `build/release/Clear-TestPackFeed.ps1`, `build/release/Test-ReleaseVersion.ps1`
 - **Check again:** `ReleaseScriptTests.AReleaseCutOverLocalPreReleasePacksIsRefusedAndNamesWhatToClear` and `ReleaseScriptTests.AFourPartVersionAndAZeroVersionAreBothRefused`.
 
 What the script relies on in the compiler and in the version is on [the page of the tools](toolchain.md): [a method that can never work](toolchain.md#a-method-that-can-never-work-does-not-stop-a-publish), [a publish with nothing changed](toolchain.md#a-publish-with-nothing-changed-does-not-run-the-native-compiler), [the version from the nearest tag](toolchain.md#minver-takes-the-version-from-the-nearest-tag-and-000-when-it-finds-none) and [the commit behind the version](toolchain.md#the-sdk-puts-the-commit-behind-the-version).

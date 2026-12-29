@@ -3,10 +3,10 @@
 
 using System.Collections.Concurrent;
 using System.Text;
-using BrowserAI.App;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Interop;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 
@@ -289,7 +289,7 @@ internal sealed class LinkStartTests
         List<string> arguments =
         [
             BrowserAI.Registration.LinkScheme.LinkArgument, $"browserai:open-folder?folder=data&t={PageGate.NewToken()}",
-            BackgroundPipe.PipeArgument, pipe, BrowserAI.App.Program.DataRootArgument, root.Path,
+            BackgroundPipe.PipeArgument, pipe, BrowserAI.Page.Start.Program.DataRootArgument, root.Path,
             "--background",
         ];
 
@@ -318,7 +318,7 @@ internal sealed class LinkStartTests
 
         var pipe = PublishedBackground.NewPipeName();
         var token = PageGate.NewToken();
-        List<string> arguments = [BrowserAI.Registration.LinkScheme.LinkArgument, $"browserai:open-folder?folder=data&t={token}", BackgroundPipe.PipeArgument, pipe, BrowserAI.App.Program.DataRootArgument, root.Path];
+        List<string> arguments = [BrowserAI.Registration.LinkScheme.LinkArgument, $"browserai:open-folder?folder=data&t={token}", BackgroundPipe.PipeArgument, pipe, BrowserAI.Page.Start.Program.DataRootArgument, root.Path];
 
         using var job = JobObject.CreateKillOnClose();
         using var process = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, root.Path, PublishedSlice.InheritedEnvironment());

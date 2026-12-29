@@ -62,7 +62,7 @@ internal static partial class ClientProbe
         var process = await JobLauncher.Start(
             job,
             browserAi,
-            [global::BrowserAI.Program.McpArgument, global::BrowserAI.Coordination.BackgroundPipe.PipeArgument, backgroundPipe],
+            [global::BrowserAI.Program.McpArgument, global::BrowserAI.Background.BackgroundPipe.PipeArgument, backgroundPipe],
             workingDirectory,
             environment);
 

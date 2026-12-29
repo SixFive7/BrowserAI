@@ -47,7 +47,7 @@ internal sealed class FakeRegisterAiTests
             {
                 var tool = make();
 
-                tool.Knows.Add(TestApps.UnheardHarness);
+                tool.Knows.Add(TestApps.UnheardApp);
 
                 foreach (var verb in new[] { "status", "register", "register", "status", "unregister", "unregister" })
                 {
@@ -60,7 +60,7 @@ internal sealed class FakeRegisterAiTests
                 foreach (var leftOut in new List<string>[] { [TestApps.Codex.Key], Ids })
                 {
                     tool = make();
-                    tool.Knows.Add(TestApps.UnheardHarness);
+                    tool.Knows.Add(TestApps.UnheardApp);
 
                     await heldAsync(
                         await tool.RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: approval, leftOut: leftOut), ProcessBounds.RegisterAiBudget),
@@ -215,7 +215,7 @@ internal sealed class FakeRegisterAiTests
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
-        var known = await HarnessVariables.AppsAsync();
+        var known = await AppVariables.AppsAsync();
 
         await Assert.That(string.Join(", ", TestApps.All.Except(known))).IsEmpty();
         await Assert.That(string.Join(", ", new FakeRegisterAi().Knows.Select(harness => new AiApp(harness.Id, harness.Name)).Except(known))).IsEmpty();

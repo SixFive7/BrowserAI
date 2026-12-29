@@ -15,7 +15,7 @@ The licence of BrowserAI covers our own code and documentation. What is listed h
 
 We owe something only for what we hand out ourselves. That is why no browser is in the installer: each user's machine downloads it from Playwright's own server, and we give out no copy.
 
-**What BrowserAI ships.** The versions of the payload are in `build/payload/package-lock.json` and `payload/payload.json`, those of the libraries in `src/BrowserAI/packages.lock.json`.
+**What BrowserAI ships.** The versions of the payload are in `upstream/payload/package-lock.json` and `payload/payload.json`, those of the libraries in `src/BrowserAI/packages.lock.json`.
 
 | Part | Licence | How it reaches the user | What we do for its licence |
 |---|---|---|---|
@@ -57,7 +57,7 @@ The terms are in [`LICENSE`](../LICENSE). They differ from the standard FSL, so 
 
 Each source file starts with two lines, `SPDX-FileCopyrightText` and `SPDX-License-Identifier`, so that a file copied out of the repository still says under what licence it is. `HouseRuleTests.EverySourceFileCarriesTheTwoLineSpdxHeader` holds this.
 
-- A JSON file has no comments, so it carries the same as data where a key can be added, such as `_license` in `upstream-review.json`.
+- A JSON file has no comments, so it carries the same as data where a key can be added, such as `_license` in `upstream/upstream-review.json`.
 - A file of others keeps its own head and does not get ours.
 
 ---

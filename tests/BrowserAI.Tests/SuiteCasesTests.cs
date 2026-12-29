@@ -89,7 +89,7 @@ internal sealed class SuiteCasesTests
         await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
         await Assert.That(marked).IsGreaterThanOrEqualTo(20).Because("the control: the marks were read at all");
 
-        var script = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Invoke-QuickCheck.ps1"));
+        var script = await File.ReadAllTextAsync(RepositoryLayout.Script("Invoke-QuickCheck.ps1"));
 
         foreach (var ring in SuiteRings.All)
         {

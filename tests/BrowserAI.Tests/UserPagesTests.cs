@@ -333,7 +333,7 @@ internal sealed partial class UserPagesTests
     /// <summary>Every tool as an app is given it, with its arguments and whether each is required.</summary>
     private static async Task<Dictionary<string, Dictionary<string, bool>>> ServedAsync()
     {
-        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots", "tools-list.json")))!;
+        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots", "tools-list.json")))!;
         var answer = SessionToolSurface.Rewrite(new JsonObject { ["tools"] = snapshot["tools"]!.DeepClone() }, RepositoryVerdicts.Committed);
 
         return answer["tools"]!.AsArray().ToDictionary(

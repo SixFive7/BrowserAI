@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -352,7 +352,7 @@ internal sealed partial class RealInstallerTests
             "--verbose",
             "Work in the BrowserAI session.",
         ],
-        without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable, HarnessHomes.InstallerVariable]);
+        without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable, AppHomes.InstallerVariable]);
     }
 
     /// <summary>Starts a real Codex app-server over the home the install hook registered BrowserAI in.</summary>

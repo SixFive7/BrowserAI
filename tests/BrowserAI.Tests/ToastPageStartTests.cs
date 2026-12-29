@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.App;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
@@ -36,15 +36,15 @@ internal sealed class ToastPageStartTests
             var arguments = StartModes.ArgumentsFor(page);
 
             await Assert.That(string.Join(" ", arguments)).IsEqualTo(argument);
-            await Assert.That(BrowserAI.App.Program.PageNameOf(arguments)).IsEqualTo(page);
-            await Assert.That(PageNames.Parse(BrowserAI.App.Program.PageNameOf(arguments))).IsEqualTo(kind);
+            await Assert.That(BrowserAI.Page.Start.Program.PageNameOf(arguments)).IsEqualTo(page);
+            await Assert.That(PageNames.Parse(BrowserAI.Page.Start.Program.PageNameOf(arguments))).IsEqualTo(kind);
             await Assert.That(PageNames.Of(kind)).IsEqualTo(page);
         }
 
         // A page name the activator does not know becomes a start with no argument, which opens the
         // status page.
         await Assert.That(StartModes.ArgumentsFor("nonsense")).IsEmpty();
-        await Assert.That(BrowserAI.App.Program.PageNameOf(StartModes.ArgumentsFor("nonsense"))).IsNull();
+        await Assert.That(BrowserAI.Page.Start.Program.PageNameOf(StartModes.ArgumentsFor("nonsense"))).IsNull();
         await Assert.That(PageNames.Parse(null)).IsEqualTo(PageKind.Status);
     }
 

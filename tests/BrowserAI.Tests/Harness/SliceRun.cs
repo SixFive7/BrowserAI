@@ -329,7 +329,7 @@ internal static class RepositoryPayload
     public static PayloadLayout Layout { get; } =
         new(Path.Combine(RepositoryLayout.Root.FullName, "payload"));
 
-    /// <summary>Whether <c>build/Build-Payload.ps1</c> has been run.</summary>
+    /// <summary>Whether <c>build/payload/Build-Payload.ps1</c> has been run.</summary>
     public static bool IsPresent =>
         File.Exists(Path.Combine(Layout.Root, "payload.json"))
         && File.Exists(Layout.NodeExecutable)

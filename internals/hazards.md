@@ -53,7 +53,7 @@ The five that can cost a user the most:
 - **You notice:** after going back, sites in Chromium sessions ask for a login again, or a Firefox session does not open.
 - **When:** somebody installs an older BrowserAI by hand, with browsers older than the ones that last used the sessions. Chromium signs out for good, on a PC that a company manages or that has a work account in Windows. A Firefox session opens again once the newer version is back.
 - **Why it stays:** accepted. A browser does not read what a newer version of itself wrote.
-- **What softens it:** no update ever goes back by itself: `VelopackUpdateClient` refuses a lower version and so does `build/Test-ReleaseVersion.ps1`. To take something back, the old code goes out under a higher number. [The guide](../docs/guide/updates.md#go-back-to-an-older-version) warns a user.
+- **What softens it:** no update ever goes back by itself: `VelopackUpdateClient` refuses a lower version and so does `build/release/Test-ReleaseVersion.ps1`. To take something back, the old code goes out under a higher number. [The guide](../docs/guide/updates.md#go-back-to-an-older-version) warns a user.
 
 ### A conversation that starts during an install can be without BrowserAI
 
@@ -324,7 +324,7 @@ The five that can cost a user the most:
 ### A review of an upstream can be signed without a judgement
 
 - **You notice:** nothing, until a changed tool does harm that somebody was meant to see.
-- **When:** somebody fills in `upstream-review.json` without reading what changed.
+- **When:** somebody fills in `upstream/upstream-review.json` without reading what changed.
 - **Why it stays:** accepted. `UpstreamReviewTests` and `UpstreamSnapshotTests` fail on a change that nobody wrote about. No test can see whether a person meant it.
 - **What softens it:** [the review page](upstream-review.md) says what to look at and what to write down.
 
@@ -369,7 +369,7 @@ The five that can cost a user the most:
 |---|---|
 | `coverlet` reports no coverage at all | It does not work with the Microsoft Testing Platform, which TUnit uses. If you want coverage, use `Microsoft.Testing.Extensions.CodeCoverage`, which TUnit already brings in. |
 | JetBrains Rider shows no tests | Turn on *Testing Platform support* in its settings for unit testing, and build the tests once. Visual Studio and `dotnet test` need nothing. |
-| The payload holds a package that is not used, `playwright`, of 5 MB | Taking it out would make the payload differ from its lock file, and `build/Build-Payload.ps1` refuses that. It stays. |
+| The payload holds a package that is not used, `playwright`, of 5 MB | Taking it out would make the payload differ from its lock file, and `build/payload/Build-Payload.ps1` refuses that. It stays. |
 | The official MCP conformance tests do not run against BrowserAI | They need a server that speaks HTTP. A bridge would add faults of its own. `RawStdioClient` and `RawPipeClient` in the tests check the wire instead. |
 | The command line of the MCP Inspector cannot start `npx` or another `.cmd` file on Windows | Give it `node` and the full path of the `cli.js` you want to start. |
 | Firefox's crash reporter and background tasks log "access denied" | They ask to leave BrowserAI's job and may not. That is meant: whatever may leave the job outlives BrowserAI. Do not allow it. |

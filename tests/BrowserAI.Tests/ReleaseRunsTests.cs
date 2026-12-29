@@ -6,7 +6,7 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>build/Test-ReleaseRuns.ps1</c> lets a release go only when its commit has three green runs from each
+/// <c>build/release/Test-ReleaseRuns.ps1</c> lets a release go only when its commit has three green runs from each
 /// shell. <see cref="GateDriverTests"/> holds that the two release gates write the lines it counts.
 /// </summary>
 internal sealed class ReleaseRunsTests
@@ -14,7 +14,7 @@ internal sealed class ReleaseRunsTests
     private const string Released = "1111111111111111111111111111111111111111";
     private const string Another = "2222222222222222222222222222222222222222";
 
-    private static string Script { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-ReleaseRuns.ps1");
+    private static string Script { get; } = RepositoryLayout.Script("Test-ReleaseRuns.ps1");
 
     /// <summary>
     /// Six runs let the release go. One too few of a shell, runs of another commit and no record at all are

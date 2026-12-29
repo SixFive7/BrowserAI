@@ -21,7 +21,7 @@ namespace BrowserAI.Tests;
 internal sealed partial class SqliteTests
 {
     /// <summary>
-    /// The daily drift check compares <c>drift-check.json</c> with sqlite.org, and <c>cl.exe</c> compiles
+    /// The daily drift check compares <c>upstream/check.json</c> with sqlite.org, and <c>cl.exe</c> compiles
     /// <c>sqlite3.c</c>. If the two differ, that check watches a version that nobody links. The hashes catch an
     /// edit of the source, which nobody would see in 9 MB of C.
     /// </summary>
@@ -40,7 +40,7 @@ internal sealed partial class SqliteTests
 
         await Assert.That(inTheCompiledFile)
             .IsEqualTo(pinned)
-            .Because("drift-check.json pins a SQLite version and third-party/sqlite/sqlite3.c is the file cl.exe compiles. A disagreement means the drift check is watching a release nobody linked.");
+            .Because("upstream/check.json pins a SQLite version and third-party/sqlite/sqlite3.c is the file cl.exe compiles. A disagreement means the drift check is watching a release nobody linked.");
 
         // sqlite3.c has its own copy of the header, so an old sqlite3.h beside it compiles and links without an
         // error and misleads whoever reads it.
@@ -59,7 +59,7 @@ internal sealed partial class SqliteTests
 
             if (!File.Exists(file))
             {
-                wrong.Add($"{entry.Name}: recorded in drift-check.json and not in the tree");
+                wrong.Add($"{entry.Name}: recorded in upstream/check.json and not in the tree");
                 continue;
             }
 
@@ -68,7 +68,7 @@ internal sealed partial class SqliteTests
 
             if (!string.Equals(actual, entry.Value.GetString(), StringComparison.Ordinal))
             {
-                wrong.Add($"{entry.Name}: is {actual} and drift-check.json records {entry.Value.GetString()}");
+                wrong.Add($"{entry.Name}: is {actual} and upstream/check.json records {entry.Value.GetString()}");
             }
         }
 
@@ -133,7 +133,7 @@ internal sealed partial class SqliteTests
     public async Task TheIntendedCompileOptionsAreTheOnesTheBuildPasses()
     {
         var targets = await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "build", "Sqlite.targets"));
+            RepositoryLayout.Script("Sqlite.targets"));
 
         var passed = CompileDefinition().Matches(targets)
             .Select(match => match.Groups["name"].Value)
@@ -185,7 +185,7 @@ internal sealed partial class SqliteTests
     private static async Task<JsonElement> PinnedRowAsync()
     {
         using var drift = JsonDocument.Parse(
-            await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "drift-check.json")));
+            await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "check.json")));
 
         return drift.RootElement.GetProperty("vendored").GetProperty("sqlite-amalgamation").Clone();
     }

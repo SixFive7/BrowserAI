@@ -12,7 +12,7 @@ namespace BrowserAI.Registration;
 /// <param name="executable">The tool's full path.</param>
 /// <param name="environment">
 /// Variables every run gets on top of this process's own, or <see langword="null"/>: the settings
-/// folders of the AI apps that this process was handed (<see cref="HarnessHomes.ToolFor"/>).
+/// folders of the AI apps that this process was handed (<see cref="AppHomes.ToolFor"/>).
 /// </param>
 /// <remarks>
 /// Both pipes are read as UTF-8, which RegisterAI writes whatever the console's code page is:

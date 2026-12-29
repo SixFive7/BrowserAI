@@ -31,7 +31,7 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal static class RelayProtocol
 {
-    public const string MethodPrefix = Coordination.BackgroundPipe.MethodPrefix;
+    public const string MethodPrefix = Background.BackgroundPipe.MethodPrefix;
 
     /// <summary>The relay's greeting, a request.</summary>
     public const string Hello = MethodPrefix + "hello";

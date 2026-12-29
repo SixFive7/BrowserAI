@@ -259,7 +259,7 @@ internal sealed class RegistrationTests
         var command = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi { Missing = { "claude-code", "codex" }, Failing = { "deepseek-harness" } };
 
-        tool.Knows.Add(TestApps.UnheardHarness with { ByHand = "quietly add" });
+        tool.Knows.Add(TestApps.UnheardApp with { ByHand = "quietly add" });
         _ = tool.Failing.Add(TestApps.Unheard.Key);
 
         var outcome = await HookRegistration.RunAsync(
@@ -304,7 +304,7 @@ internal sealed class RegistrationTests
         var command = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
 
-        tool.Knows.Add(TestApps.UnheardHarness);
+        tool.Knows.Add(TestApps.UnheardApp);
 
         var outcome = await HookRegistration.RunAsync(
             RegistrationIntent.Install,
@@ -822,7 +822,7 @@ internal sealed class RegistrationTests
         _ = await SuiteEnvironment.RequireCodexCommandLineAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
-        await Assert.That(File.Exists(RepositoryPayload.RegisterAi)).IsTrue().Because($"the payload holds no '{RepositoryPayload.RegisterAi}'. Run: pwsh -File build/Get-RegisterAi.ps1");
+        await Assert.That(File.Exists(RepositoryPayload.RegisterAi)).IsTrue().Because($"the payload holds no '{RepositoryPayload.RegisterAi}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1");
 
         using var config = await ScratchDirectory.CreateAsync("registerai-live");
         using var install = await ScratchDirectory.CreateAsync("registerai-live-install");
@@ -1080,7 +1080,7 @@ internal sealed class RegistrationTests
         await Assert.That(File.Exists(Path.Combine(homes.ClaudeConfig, ".config.json"))).IsFalse();
 
         // The variable really names that directory in what a child is handed.
-        await Assert.That(homes.Environment[HarnessVariables.ClaudeConfigDir]).IsEqualTo(homes.ClaudeConfig);
+        await Assert.That(homes.Environment[AppVariables.ClaudeConfigDir]).IsEqualTo(homes.ClaudeConfig);
 
         // RegisterAI was not asked which apps it knows, so these folders are not handed to one.
         await Assert.That(() => homes.Tool(RepositoryPayload.RegisterAi)).Throws<InvalidOperationException>();

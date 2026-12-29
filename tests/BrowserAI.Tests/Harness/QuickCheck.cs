@@ -4,7 +4,7 @@
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The short run that <c>build/Invoke-QuickCheck.ps1</c> starts while somebody works. It takes no
+/// The short run that <c>build/test/Invoke-QuickCheck.ps1</c> starts while somebody works. It takes no
 /// installer lock and asks the machine only for what its tests need.
 /// </summary>
 /// <remarks>
@@ -28,6 +28,6 @@ internal static class QuickCheck
         (false, _, _) => null,
         (true, true, _) => $"{Variable} and {SuiteEnvironment.ReleaseRunVariable} are both set. A quick check leaves out what a release has to prove, so this run fails. Unset one of the two.",
         (true, false, SuiteFilterVerdict.Filtered) => null,
-        _ => $"{Variable} is set and this run was not filtered, so it ran the whole suite without the installer lock and without its readings of the machine. Start it with build/Invoke-QuickCheck.ps1, or unset the variable.",
+        _ => $"{Variable} is set and this run was not filtered, so it ran the whole suite without the installer lock and without its readings of the machine. Start it with build/test/Invoke-QuickCheck.ps1, or unset the variable.",
     };
 }

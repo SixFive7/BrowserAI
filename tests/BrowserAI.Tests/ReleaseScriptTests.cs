@@ -22,30 +22,30 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class ReleaseScriptTests
 {
-    private static string ValidationScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-ReleaseVersion.ps1");
+    private static string ValidationScript => RepositoryLayout.Script("Test-ReleaseVersion.ps1");
 
-    private static string ReleaseScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "New-Release.ps1");
+    private static string ReleaseScript => RepositoryLayout.Script("New-Release.ps1");
 
-    private static string ManifestScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Write-ReleaseManifest.ps1");
+    private static string ManifestScript => RepositoryLayout.Script("Write-ReleaseManifest.ps1");
 
-    private static string NotesScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "New-ReleaseNotes.ps1");
+    private static string NotesScript => RepositoryLayout.Script("New-ReleaseNotes.ps1");
 
-    private static string IlcPassScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-IlcFullPass.ps1");
+    private static string IlcPassScript => RepositoryLayout.Script("Test-IlcFullPass.ps1");
 
-    private static string ClearScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Clear-TestPackFeed.ps1");
+    private static string ClearScript => RepositoryLayout.Script("Clear-TestPackFeed.ps1");
 
-    private static string PublishCommandScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-PublishCommand.ps1");
+    private static string PublishCommandScript => RepositoryLayout.Script("Get-PublishCommand.ps1");
 
-    private static string UploadAssetsScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Set-UploadAssets.ps1");
+    private static string UploadAssetsScript => RepositoryLayout.Script("Set-UploadAssets.ps1");
 
-    private static string DriftCheckScript => Path.Combine(RepositoryLayout.Root.FullName, "build", "Test-DriftCheck.ps1");
+    private static string DriftCheckScript => RepositoryLayout.Script("Test-DriftCheck.ps1");
 
     /// <summary>
     /// A release is refused while the drift check is older than today or any of its rows, the vendored
     /// one included, records a drift. A current one passes.
     /// </summary>
     /// <remarks>
-    /// Each case is a copy of the real <c>drift-check.json</c> with one field changed, so the script
+    /// Each case is a copy of the real <c>upstream/check.json</c> with one field changed, so the script
     /// reads the shape the tree really keeps. The current copy is the positive control.
     /// </remarks>
     [Test]
@@ -114,7 +114,7 @@ internal sealed class ReleaseScriptTests
         // The header names the file, and a reason does not repeat it.
         await Assert.That(sectionlessSaid).Contains($"and '{sectionless}' does not show that they are").Because(sectionlessSaid);
         await Assert.That(sectionlessSaid).Contains("There is no 'vendored' section, so its rows were never read.").Because(sectionlessSaid);
-        await Assert.That(sectionlessSaid).DoesNotContain("drift-check.json has no").Because(sectionlessSaid);
+        await Assert.That(sectionlessSaid).DoesNotContain("upstream/check.json has no").Because(sectionlessSaid);
 
         var empty = await WriteDriftCheckAsync(scratch.Path, "empty", Today, check =>
         {
@@ -228,15 +228,18 @@ internal sealed class ReleaseScriptTests
 
         await Assert.That(cloned).IsEqualTo(0).Because(clonedSaid);
 
-        foreach (var script in Directory.EnumerateFiles(Path.Combine(RepositoryLayout.Root.FullName, "build"), "*.ps1"))
+        foreach (var script in Directory.EnumerateFiles(Path.Combine(RepositoryLayout.Root.FullName, "build"), "*.ps1", SearchOption.AllDirectories))
         {
-            await TestFiles.CopyAsync(script, Path.Combine(checkout, "build", Path.GetFileName(script)), overwrite: true);
+            var copy = Path.Combine(checkout, Path.GetRelativePath(RepositoryLayout.Root.FullName, script));
+
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            await TestFiles.CopyAsync(script, copy, overwrite: true);
         }
 
         await Assert.That(Directory.Exists(Path.Combine(checkout, "src", "BrowserAI", "obj"))).IsFalse().Because("the checkout must be one no restore has touched");
 
         var (exit, _, said) = await RunAsync(
-            Path.Combine(checkout, "build", "New-Release.ps1"),
+            Path.Combine(checkout, RepositoryLayout.ScriptPath("New-Release.ps1")),
             "-TestPackOnly",
             "-OutputDir", Path.Combine(scratch.Path, "Releases"),
             "-PackDir", Path.Combine(scratch.Path, "packdir"));
@@ -277,24 +280,22 @@ internal sealed class ReleaseScriptTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("gate-test-pack-error");
 
-        var build = Directory.CreateDirectory(Path.Combine(scratch.Path, "build")).FullName;
-
         foreach (var name in new[] { driver, "InstallerLock.ps1" })
         {
-            await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", name), Path.Combine(build, name));
+            await TestFiles.CopyAsync(RepositoryLayout.Script(name), RepositoryLayout.ScriptIn(scratch.Path, name));
         }
 
         await File.WriteAllTextAsync(
-            Path.Combine(build, "New-Release.ps1"),
+            RepositoryLayout.ScriptIn(scratch.Path, "New-Release.ps1"),
             "$ErrorActionPreference = 'Stop'\nWrite-Host 'The planted release script starts.'\nthrow 'The planted release script stops with an error.'\n");
 
         // A clean PC, or the driver would stop before it packs.
         await File.WriteAllTextAsync(
-            Path.Combine(build, "Get-ClearanceSnapshot.ps1"),
-            "param([string] $Tag)\n$null = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '..' '.work' 'clearance')\n"
-            + "Set-Content -LiteralPath (Join-Path $PSScriptRoot '..' '.work' 'clearance' \"$Tag.txt\") -Value 'a clean machine'\nexit 0\n");
+            RepositoryLayout.ScriptIn(scratch.Path, "Get-ClearanceSnapshot.ps1"),
+            "param([string] $Tag)\n$null = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '..' '..' '.work' 'clearance')\n"
+            + "Set-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' '.work' 'clearance' \"$Tag.txt\") -Value 'a clean machine'\nexit 0\n");
 
-        var (exit, _, said) = await RunAsync(Path.Combine(build, driver));
+        var (exit, _, said) = await RunAsync(RepositoryLayout.ScriptIn(scratch.Path, driver));
 
         await Assert.That(said).Contains(aborted).Because(said);
         await Assert.That(said).Contains("The planted release script stops with an error.").Because(said);
@@ -318,12 +319,12 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
-    /// Writes a copy of the real <c>drift-check.json</c> with the stamp <paramref name="stamped"/>,
+    /// Writes a copy of the real <c>upstream/check.json</c> with the stamp <paramref name="stamped"/>,
     /// every row set to no drift and to one version, and then one change made to it, and returns the copy's path.
     /// </summary>
     private static async Task<string> WriteDriftCheckAsync(string directory, string name, string stamped, Action<JsonNode> change)
     {
-        var check = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "drift-check.json")))!;
+        var check = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "check.json")))!;
 
         check["lastChecked"] = stamped;
 
@@ -555,14 +556,14 @@ internal sealed class ReleaseScriptTests
     public async Task AProcessThatThePublishLeavesBehindDoesNotHoldTheReleaseUp()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-left-behind");
-        var build = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "build")).FullName;
+        var tree = Path.Combine(scratch.Path, "tree");
         var standIn = Directory.CreateDirectory(Path.Combine(scratch.Path, "bin")).FullName;
         var project = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "src", "BrowserAI")).FullName;
         var left = Path.Combine(scratch.Path, "left.txt");
 
         foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1"])
         {
-            await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", name), Path.Combine(build, name));
+            await TestFiles.CopyAsync(RepositoryLayout.Script(name), RepositoryLayout.ScriptIn(tree, name));
         }
 
         await File.WriteAllTextAsync(Path.Combine(project, "packages.lock.json"), """{"dependencies":{"net":{"Velopack":{"resolved":"1.2.3"}}}}""");
@@ -576,7 +577,7 @@ internal sealed class ReleaseScriptTests
             'the publish wrote this line'
             """);
         await File.WriteAllTextAsync(
-            Path.Combine(build, "Test-IlcFullPass.ps1"),
+            RepositoryLayout.ScriptIn(tree, "Test-IlcFullPass.ps1"),
             $$"""
             param([string] $Log)
             $left = Get-Process -Id (Get-Content -LiteralPath '{{left}}') -ErrorAction SilentlyContinue
@@ -592,7 +593,7 @@ internal sealed class ReleaseScriptTests
         var run = await ChildRunner.RunAsync(
             "pwsh",
             [
-                "-NoProfile", "-NonInteractive", "-File", Path.Combine(build, "New-Release.ps1"),
+                "-NoProfile", "-NonInteractive", "-File", RepositoryLayout.ScriptIn(tree, "New-Release.ps1"),
                 "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }),
                 "-DriftCheckToday", Today,
                 "-PackVersion", "9.9.9",
@@ -621,7 +622,7 @@ internal sealed class ReleaseScriptTests
     [Test]
     public async Task ThePayloadBuildRunsNoInstallScriptAndRefusesAPackageThatHasOne()
     {
-        var script = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Build-Payload.ps1"));
+        var script = await File.ReadAllTextAsync(RepositoryLayout.Script("Build-Payload.ps1"));
         var calls = script.Split('\n').Where(line => line.TrimStart().StartsWith("& $npm ", StringComparison.Ordinal)).ToList();
 
         await Assert.That(calls.Count).IsEqualTo(2);
@@ -631,7 +632,7 @@ internal sealed class ReleaseScriptTests
         await Assert.That(script).Contains("$entry['hasInstallScript'] -and");
         await Assert.That(script).Contains("(Test-Path -LiteralPath (Join-Path $mcpDir $_.Key))");
 
-        var packages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json")))!["packages"]!.AsObject();
+        var packages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "package-lock.json")))!["packages"]!.AsObject();
 
         await Assert.That(packages.Count).IsGreaterThan(1);
         await Assert.That(packages.Where(package => package.Value?["hasInstallScript"] is not null).Select(package => package.Key)).IsEmpty();
@@ -939,7 +940,7 @@ internal sealed class ReleaseScriptTests
         string[] expected =
         [
             "src-BrowserAI.packages.lock.json",
-            "src-BrowserAI.App.packages.lock.json",
+            "src-BrowserAI.Page.packages.lock.json",
             "src-BrowserAI.Core.packages.lock.json",
             "tests-BrowserAI.Tests.packages.lock.json",
             "tests-BrowserAI.TestProbe.packages.lock.json",
@@ -1017,7 +1018,7 @@ internal sealed class ReleaseScriptTests
     /// <remarks>
     /// The fixture differs from the other one in one file. Its lock still holds a
     /// <c>playwright-core</c> whose version differs from what its dependants declare, as any lock may,
-    /// so the claim has to come from the <c>overrides</c> in <c>build/payload/package.json</c> and from
+    /// so the claim has to come from the <c>overrides</c> in <c>upstream/payload/package.json</c> and from
     /// nothing else.
     /// </remarks>
     [Test]
@@ -1418,7 +1419,7 @@ internal sealed class ReleaseScriptTests
         }
 
         var (from, to) = (copy.LastWriteTimeUtc, twin.LastWriteTimeUtc);
-        var changed = new DirectoryInfo(Path.Combine(root, "build")).EnumerateFiles("*.ps1").Max(static script => script.LastWriteTimeUtc);
+        var changed = new DirectoryInfo(Path.Combine(root, "build")).EnumerateFiles("*.ps1", SearchOption.AllDirectories).Max(static script => script.LastWriteTimeUtc);
 
         return changed < from
             && from < package.LastWriteTimeUtc
@@ -1697,7 +1698,7 @@ internal sealed class ReleaseScriptTests
     /// <remarks>
     /// It is not the repository's own root, because <c>payload/payload.json</c> exists only on a
     /// machine that has built a payload. <paramref name="withOverride"/> says whether
-    /// <c>build/payload/package.json</c> carries an npm <c>overrides</c> entry.
+    /// <c>upstream/payload/package.json</c> carries an npm <c>overrides</c> entry.
     /// </remarks>
     private static async Task<string> SyntheticRootAsync(string directory, bool withOverride = true)
     {
@@ -1718,7 +1719,7 @@ internal sealed class ReleaseScriptTests
             """;
 
         await writeAsync("src/BrowserAI/packages.lock.json", ProductLock);
-        await writeAsync("src/BrowserAI.App/packages.lock.json", ProductLock);
+        await writeAsync("src/BrowserAI.Page/packages.lock.json", ProductLock);
         await writeAsync("src/BrowserAI.Core/packages.lock.json", ProductLock);
         await writeAsync("tests/BrowserAI.Tests/packages.lock.json", """
             {"version":1,"dependencies":{"net11.0-windows":{
@@ -1734,7 +1735,7 @@ internal sealed class ReleaseScriptTests
         // The three playwright-core versions differ on purpose: the one that ships is the lock's own
         // entry, what the wrapper and `playwright` declare is a day earlier, and the pin is in
         // package.json. A fixture with one version could not tell which was read.
-        await writeAsync("build/payload/package-lock.json", """
+        await writeAsync("upstream/payload/package-lock.json", """
             {"name":"payload","lockfileVersion":3,"packages":{
               "":{"name":"payload","dependencies":{"@playwright/mcp":"latest"}},
               "node_modules/@playwright/mcp":{"version":"0.0.777",
@@ -1745,7 +1746,7 @@ internal sealed class ReleaseScriptTests
             """);
         // The only record that an override is in force. The `//` key is npm's convention for a comment,
         // and the real file has it too, so a parser has to take it.
-        await writeAsync("build/payload/package.json", withOverride
+        await writeAsync("upstream/payload/package.json", withOverride
             ? """
             {"name":"payload","version":"0.0.0","private":true,
              "//":["a note npm ignores"],
@@ -1757,13 +1758,13 @@ internal sealed class ReleaseScriptTests
              "//":["a note npm ignores"],
              "dependencies":{"@playwright/mcp":"latest"}}
             """);
-        // The registerai block is what build/Get-RegisterAi.ps1 writes, with values of no real release.
+        // The registerai block is what build/payload/Get-RegisterAi.ps1 writes, with values of no real release.
         await writeAsync("payload/payload.json", """
             {"node":{"version":"v24.0.0","lts":"Synthetic","sha256":"abc123"},
              "npm":{"@playwright/mcp":"0.0.777"},
              "registerai":{"version":"9.0.9","tag":"v9.0.9","source":"release","sha256":"def789"}}
             """);
-        await writeAsync("upstream-snapshots/browsers.json", """
+        await writeAsync("upstream/snapshots/browsers.json", """
             {"browsers":[{"name":"chromium","revision":"4321","browserVersion":"999.0.0.0"},
                          {"name":"winldd","revision":"1007"}]}
             """);
@@ -1775,7 +1776,7 @@ internal sealed class ReleaseScriptTests
              "upstream":{"browser_close":{"verdict":"allow"}},
              "browserai":{"browserai_list":{"verdict":"answer"}}}
             """);
-        await writeAsync("drift-check.json", """
+        await writeAsync("upstream/check.json", """
             {"vendored":{"sqlite-amalgamation":{"pinned":"3.99.0",
               "files":{"third-party/sqlite/sqlite3.c":"5a11e0","third-party/sqlite/sqlite3.h":"5a11e1"}}}}
             """);

@@ -10,7 +10,7 @@ namespace BrowserAI.Sessions;
 /// <summary>Playwright's half of the tool list, compiled into this binary: <c>tools/list</c> is answered from it, and each session's browser server is checked against it.</summary>
 /// <remarks>
 /// <para>
-/// The source is <c>upstream-snapshots/tools-list.json</c>, which <c>build/upstream-snapshots.mjs</c> writes
+/// The source is <c>upstream/snapshots/tools-list.json</c>, which <c>build/payload/upstream-snapshots.mjs</c> writes
 /// from the bundled Playwright. The two are shipped together, so the list and the Playwright it describes
 /// are one version.
 /// </para>

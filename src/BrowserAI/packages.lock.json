@@ -54,16 +54,16 @@
           "Microsoft.Extensions.AI.Abstractions": "11.1.0"
         }
       },
-      "browserai.app": {
-        "type": "Project",
-        "dependencies": {
-          "BrowserAI.Core": "[1.0.0, )",
-          "Velopack": "[*, )"
-        }
-      },
       "browserai.core": {
         "type": "Project",
         "dependencies": {
+          "Velopack": "[*, )"
+        }
+      },
+      "browserai.page": {
+        "type": "Project",
+        "dependencies": {
+          "BrowserAI.Core": "[1.0.0, )",
           "Velopack": "[*, )"
         }
       }

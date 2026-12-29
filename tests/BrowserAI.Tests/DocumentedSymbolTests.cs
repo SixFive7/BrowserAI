@@ -21,7 +21,7 @@ internal sealed partial class DocumentedSymbolTests
         typeof(DocumentedSymbolTests).Assembly,
         typeof(BrowserAI.Protocol.StdioChannel).Assembly,
         typeof(BrowserAI.Registration.RegistrationTarget).Assembly,
-        typeof(BrowserAI.App.AppState).Assembly,
+        typeof(BrowserAI.Page.Start.AppState).Assembly,
     }.SelectMany(assembly => assembly.GetTypes()).ToLookup(type => type.Name.Split('`')[0], StringComparer.Ordinal);
 
     private static HashSet<string> OurMembers { get; } = OurTypes
@@ -224,7 +224,7 @@ internal sealed partial class DocumentedSymbolTests
     [GeneratedRegex(@"(?ms)^\s*```.*?^\s*```")]
     private static partial Regex FencedBlock();
 
-    [GeneratedRegex(@"^(?:src|tests|build|docs|internals|changelog|assets|third-party|upstream-snapshots)/[\w./\-]*$")]
+    [GeneratedRegex(@"^(?:src|tests|build|docs|internals|changelog|assets|third-party|upstream)/[\w./\-]*$")]
     private static partial Regex RepositoryPath();
 
     [GeneratedRegex(@"^(?<type>[A-Z]\w*Tests)(?:\.\w+)?$")]

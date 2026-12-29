@@ -22,7 +22,7 @@
 # gives at every build (internals/testing.md), so git changes nothing in them. Were
 # one of them normalised here, a file that upstream writes with CRLF would differ
 # for ever. `-text` and not `binary`, so that git still shows a readable diff.
-upstream-snapshots/** -text
+upstream/snapshots/** -text
 
 # Binary: never changed, never shown as a diff.
 *.exe    binary

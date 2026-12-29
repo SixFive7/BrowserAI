@@ -19,7 +19,7 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// A process that the Task Scheduler starts does not inherit them. It gets its folders through its
 /// task's action, and a test pack without any starts no RegisterAI
-/// (<see cref="BrowserAI.Registration.HarnessHomes.ToolFor"/>).
+/// (<see cref="BrowserAI.Registration.AppHomes.ToolFor"/>).
 /// </para>
 /// </remarks>
 internal static class HomeCanaries
@@ -35,7 +35,7 @@ internal static class HomeCanaries
     [ModuleInitializer]
     internal static void Place()
     {
-        foreach (var variable in HarnessVariables.KnownToday)
+        foreach (var variable in AppVariables.KnownToday)
         {
             Environment.SetEnvironmentVariable(variable, Directory.CreateDirectory(Path.Combine(Root, variable)).FullName);
         }

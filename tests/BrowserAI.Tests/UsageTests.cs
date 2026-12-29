@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.RegularExpressions;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;
 

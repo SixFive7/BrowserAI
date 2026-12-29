@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
@@ -320,7 +320,7 @@ internal sealed class BrokenInstallTests
 
         await Assert.That(exit).IsEqualTo(0);
         await Assert.That(string.Join(",", opened)).IsEqualTo(ToastActivation.StatusPage);
-        await Assert.That(App.StartModes.ArgumentsFor(ToastActivation.StatusPage)).IsEmpty().Because("the status page is a start with no argument");
+        await Assert.That(Page.Start.StartModes.ArgumentsFor(ToastActivation.StatusPage)).IsEmpty().Because("the status page is a start with no argument");
     }
 
     private static string TextOf(JsonObject answer) =>

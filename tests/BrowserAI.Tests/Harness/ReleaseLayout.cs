@@ -193,7 +193,7 @@ internal static partial class ReleaseLayout
                 if (!string.Equals(inside, outside, StringComparison.Ordinal))
                 {
                     return $"{name}'s {entry} is not {published}, so the pack is not the build this run tested. "
-                        + "Publish the program and run: pwsh -File build/New-Release.ps1 -TestPackOnly (every gate driver does)";
+                        + "Publish the program and run: pwsh -File build/release/New-Release.ps1 -TestPackOnly (every gate driver does)";
                 }
             }
 
@@ -437,7 +437,7 @@ internal static partial class ReleaseLayout
         if (!block.Success)
         {
             throw new InvalidOperationException(
-                "build/New-Release.ps1 no longer declares $uploadSet as an @( ) list of double-quoted names, "
+                "build/release/New-Release.ps1 no longer declares $uploadSet as an @( ) list of double-quoted names, "
                 + "so the suite cannot read what a release publishes out of it -- and an upload set nothing reads back is a judgement again.");
         }
 
@@ -463,6 +463,6 @@ internal static partial class ReleaseLayout
         return match.Success
             ? match.Groups["value"].Value
             : throw new InvalidOperationException(
-                $"build/New-Release.ps1 no longer assigns ${name} as a single-quoted literal, so the suite cannot read the release layout out of it.");
+                $"build/release/New-Release.ps1 no longer assigns ${name} as a single-quoted literal, so the suite cannot read the release layout out of it.");
     }
 }

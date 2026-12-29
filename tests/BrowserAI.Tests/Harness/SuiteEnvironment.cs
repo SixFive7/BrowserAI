@@ -883,15 +883,15 @@ internal static class SuiteEnvironment
     internal static string RemedyFor(SuiteCapability capability) => capability switch
     {
         SuiteCapability.PublishedSlice => $"Run: {PublishedSlice.PublishCommand}",
-        SuiteCapability.RepositoryPayload => "Run: pwsh -File build/Build-Payload.ps1",
+        SuiteCapability.RepositoryPayload => "Run: pwsh -File build/payload/Build-Payload.ps1",
         SuiteCapability.ProvisionedChromium => "Provision it: BrowserAI downloads it on first use, or run the suite once with a payload present.",
         SuiteCapability.ProvisionedFirefox => "Provision it: BrowserAI downloads it on first use of a Firefox session.",
         SuiteCapability.ClientCommandLine => $"Install the MCP client, so that '{ClaudeProgram}' is on PATH. Nothing is written to it: the real-client arms point it at a scratch configuration directory.",
         SuiteCapability.CodexCommandLine => "Install the Codex CLI. Nothing is written to it: the real-client arms force CODEX_HOME at a scratch directory and never read the user's own.",
-        SuiteCapability.ReleaseInstaller => $"Publish the program, then run: pwsh -File build/New-Release.ps1 -TestPackOnly, which every gate driver does; or set {ReleaseLayout.FeedVariable} to a directory one has packed into. Nothing is installed by the suite outside a scratch directory: the arm that uses it passes --installto and a scratch data root, and uninstalls what it installed.",
+        SuiteCapability.ReleaseInstaller => $"Publish the program, then run: pwsh -File build/release/New-Release.ps1 -TestPackOnly, which every gate driver does; or set {ReleaseLayout.FeedVariable} to a directory one has packed into. Nothing is installed by the suite outside a scratch directory: the arm that uses it passes --installto and a scratch data root, and uninstalls what it installed.",
         SuiteCapability.Git => "Install git and run the suite from a checkout rather than from an export. Nothing is written: the only command asked for is 'git ls-files'.",
-        SuiteCapability.ShippingRelease => $"Run: pwsh -File build/New-Release.ps1, which packs into that directory, or copy the main checkout's Releases folder in; the gate's test pack and its twin are not a shipping pack. Or set {ReleaseLayout.FeedVariable} to a directory one was packed into.",
-        _ => $"Run: pwsh -File build/New-Release.ps1, or set {ReleasePackageVariable} to a packed .nupkg.",
+        SuiteCapability.ShippingRelease => $"Run: pwsh -File build/release/New-Release.ps1, which packs into that directory, or copy the main checkout's Releases folder in; the gate's test pack and its twin are not a shipping pack. Or set {ReleaseLayout.FeedVariable} to a directory one was packed into.",
+        _ => $"Run: pwsh -File build/release/New-Release.ps1, or set {ReleasePackageVariable} to a packed .nupkg.",
     };
 }
 

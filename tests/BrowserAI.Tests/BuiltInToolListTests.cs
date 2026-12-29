@@ -190,7 +190,7 @@ internal sealed class BuiltInToolListTests
     private const string Two =
         """{"tools":[{"name":"first","description":"a","inputSchema":{"type":"object"}},{"name":"second","description":"b","inputSchema":{"type":"object"}}]}""";
 
-    private static string SnapshotPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots", "tools-list.json");
+    private static string SnapshotPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots", "tools-list.json");
 
     private static async Task<byte[]> ResourceAsync(System.Reflection.Assembly assembly, string name)
     {

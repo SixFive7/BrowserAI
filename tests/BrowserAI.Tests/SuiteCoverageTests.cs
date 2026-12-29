@@ -1274,7 +1274,7 @@ internal sealed partial class SuiteCoverageTests
 
         foreach (var driver in GateDrivers)
         {
-            var text = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", driver.File));
+            var text = await File.ReadAllTextAsync(RepositoryLayout.Script(driver.File));
             var declared = Declared(text);
             var forced = Forced(text, driver.File);
 
@@ -1334,13 +1334,13 @@ internal sealed partial class SuiteCoverageTests
 
         foreach (var driver in GateDrivers)
         {
-            await Assert.That(File.Exists(Path.Combine(RepositoryLayout.Root.FullName, "build", driver.File)))
+            await Assert.That(File.Exists(RepositoryLayout.Script(driver.File)))
                 .IsTrue()
                 .Because($"{driver.File} is one half of a gate and a gate recreated from prose is what this arm exists to end");
         }
 
         // The clearance snapshot is shared by all four and forces no spelling.
-        await Assert.That(File.Exists(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"))).IsTrue();
+        await Assert.That(File.Exists(RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"))).IsTrue();
     }
 
     /// <summary>
@@ -1355,7 +1355,7 @@ internal sealed partial class SuiteCoverageTests
     [Test]
     public async Task TheClearanceSnapshotReadsTheRegistrationWithoutStartingTheClient()
     {
-        var script = Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1");
+        var script = RepositoryLayout.Script("Get-ClearanceSnapshot.ps1");
         var code = CodeOf(await File.ReadAllTextAsync(script), ".ps1");
 
         await Assert.That(string.Join(Environment.NewLine, ClearanceOffences(code))).IsEmpty();
@@ -1743,7 +1743,7 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
-    /// The clearance snapshot names the scheme of the dashboard's folder links: the shipping one as
+    /// The clearance snapshot names the scheme of the page's folder links: the shipping one as
     /// it stands, and the test pack's as one that must be absent, with the command it starts, until
     /// the product's own unregistration takes it out.
     /// </summary>
@@ -1912,7 +1912,7 @@ internal sealed partial class SuiteCoverageTests
     {
         var run = await ChildRunner.RunAsync(
             "pwsh",
-            ["-NoProfile", "-NonInteractive", "-File", Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"), .. arguments],
+            ["-NoProfile", "-NonInteractive", "-File", RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"), .. arguments],
             RepositoryLayout.Root.FullName,
             TestDefaults.ProcessHang,
             environment);

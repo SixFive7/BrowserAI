@@ -420,7 +420,7 @@ internal sealed class ThirdPartyNoticeTests
 
         offences.AddRange(installed
             .Except(packages, StringComparer.Ordinal)
-            .Select(package => $"'{package}' is in the payload and build/payload/package-lock.json does not name it"));
+            .Select(package => $"'{package}' is in the payload and upstream/payload/package-lock.json does not name it"));
 
         // Every package brings a licence file, and every licence file has its path in the notices.
         foreach (var package in packages)
@@ -457,7 +457,7 @@ internal sealed class ThirdPartyNoticeTests
     /// <remarks>
     /// <para>
     /// All three sources are committed, so this runs whole on a clean clone. The build regenerates
-    /// <c>upstream-snapshots/browsers.json</c> from the resolved payload and compares it, so the snapshot
+    /// <c>upstream/snapshots/browsers.json</c> from the resolved payload and compares it, so the snapshot
     /// cannot drift from the payload.
     /// </para>
     /// <para>
@@ -617,7 +617,7 @@ internal sealed class ThirdPartyNoticeTests
     /// </remarks>
     private static async Task<IReadOnlyList<string>> PayloadLockPackagesAsync()
     {
-        var path = Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json");
+        var path = Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "package-lock.json");
 
         using var lockFile = JsonDocument.Parse(await File.ReadAllTextAsync(path));
 
@@ -718,7 +718,7 @@ internal sealed class ThirdPartyNoticeTests
         string[] projects =
         [
             Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "BrowserAI.csproj"),
-            Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.App", "BrowserAI.App.csproj"),
+            Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Page", "BrowserAI.Page.csproj"),
             Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "BrowserAI.Core.csproj"),
         ];
 
@@ -790,7 +790,7 @@ internal sealed class ThirdPartyNoticeTests
     public async Task EveryNoticeIsInsideThePackedRelease()
     {
         var package = await SuiteEnvironment.RequirePackagedReleaseAsync();
-        RefuseAnArtifactOlderThanTheNotices(package, "pwsh -File build/New-Release.ps1");
+        RefuseAnArtifactOlderThanTheNotices(package, "pwsh -File build/release/New-Release.ps1");
 
         using var archive = await ZipFile.OpenReadAsync(package);
 

@@ -107,7 +107,7 @@ internal sealed partial class BuildVersionTests
     {
         // The refusal is an MSBuild error that needs a tree with no tag to provoke, so this holds that it is still
         // in its file.
-        var version = Path.Combine(RepositoryLayout.Root.FullName, "build", "Version.targets");
+        var version = RepositoryLayout.Script("Version.targets");
         var targets = await TestFiles.LoadXmlAsync(version);
 
         var target = targets.Descendants()
@@ -198,7 +198,7 @@ internal sealed partial class BuildVersionTests
         // test project derives none, because nothing ever sees its version.
         var shipped = new[]
         {
-            "src/BrowserAI.App/BrowserAI.App.csproj",
+            "src/BrowserAI.Page/BrowserAI.Page.csproj",
             "src/BrowserAI.Core/BrowserAI.Core.csproj",
             "src/BrowserAI/BrowserAI.csproj",
         };

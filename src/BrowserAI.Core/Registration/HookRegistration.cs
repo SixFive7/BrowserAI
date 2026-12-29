@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Logging;
@@ -113,7 +113,7 @@ internal static class HookRegistration
             Environment.ProcessPath,
 
             // The test pack's hooks run RegisterAI on the folders the installer named, and on no others.
-            HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
+            AppHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
             new LocalAppDataPaths(overridden.DataRoot),
             RegistryUserPathStore.User,
             ScheduledTasks.Instance,

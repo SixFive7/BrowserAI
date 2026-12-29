@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;

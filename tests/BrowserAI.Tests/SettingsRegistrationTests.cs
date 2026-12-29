@@ -38,7 +38,7 @@ internal sealed class SettingsRegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var tool = new FakeRegisterAi();
 
-        tool.Knows.Add(TestApps.UnheardHarness);
+        tool.Knows.Add(TestApps.UnheardApp);
 
         var outcome = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
@@ -435,7 +435,7 @@ internal sealed class SettingsRegistrationTests
         var server = InstalledLayout.ServerIn(install.Path);
         var tool = new FakeRegisterAi();
 
-        tool.Knows.Add(TestApps.UnheardHarness);
+        tool.Knows.Add(TestApps.UnheardApp);
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 

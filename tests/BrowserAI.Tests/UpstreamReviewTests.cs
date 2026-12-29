@@ -8,7 +8,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The version of each upstream that the build took in is the version somebody reviewed, as
-/// <c>upstream-review.json</c> records it.
+/// <c>upstream/upstream-review.json</c> records it.
 /// </summary>
 /// <remarks>
 /// A red test here is never repaired by editing that file. It means that a version nobody reviewed
@@ -63,7 +63,7 @@ internal sealed class UpstreamReviewTests
     [Test]
     public async Task TheReviewedUpstreamsAreTheOnesTheDriftCheckResolves()
     {
-        using var drift = JsonDocument.Parse(await ReadAsync("drift-check.json"));
+        using var drift = JsonDocument.Parse(await ReadAsync("upstream/check.json"));
 
         var watched = drift.RootElement.GetProperty("resolved").EnumerateObject().Select(upstream => upstream.Name).Order(StringComparer.Ordinal);
         var reviewed = (await UpstreamsAsync()).Select(upstream => upstream.Name).Order(StringComparer.Ordinal);
@@ -75,13 +75,13 @@ internal sealed class UpstreamReviewTests
     [Test]
     public async Task TheReviewOfPlaywrightAnswersEveryGoldenSnapshotByName()
     {
-        var golden = new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots"))
+        var golden = new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots"))
             .EnumerateFiles()
             .Select(file => file.Name)
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        using var review = JsonDocument.Parse(await ReadAsync("upstream-review.json"));
+        using var review = JsonDocument.Parse(await ReadAsync("upstream/upstream-review.json"));
 
         var answers = review.RootElement.GetProperty("upstreams").GetProperty(SnapshotOwner).GetProperty("snapshots").EnumerateObject()
             .ToDictionary(answer => answer.Name, answer => answer.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
@@ -111,7 +111,7 @@ internal sealed class UpstreamReviewTests
 
     private static async Task<List<Upstream>> UpstreamsAsync()
     {
-        using var review = JsonDocument.Parse(await ReadAsync("upstream-review.json"));
+        using var review = JsonDocument.Parse(await ReadAsync("upstream/upstream-review.json"));
 
         return
         [

@@ -322,7 +322,7 @@ internal sealed class ToolVerdictTests
         {
             if (!carriers.TryGetValue(refusal.Argument, out var tools) || !tools.Contains(row.Name, StringComparer.Ordinal))
             {
-                faults.Add($"'{row.Name}' refuses '{refusal.Argument}', which upstream-snapshots/tools-list.json does not give it as an argument, so the refusal can never be met");
+                faults.Add($"'{row.Name}' refuses '{refusal.Argument}', which upstream/snapshots/tools-list.json does not give it as an argument, so the refusal can never be met");
             }
 
             if (row.Note is not { } note
@@ -524,7 +524,7 @@ internal sealed class ToolVerdictTests
             .Except(judged, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .Select(tool =>
-                $"'{tool}' is in upstream-snapshots/tools-list.json and has no row in {ToolVerdicts.FileName}. "
+                $"'{tool}' is in upstream/snapshots/tools-list.json and has no row in {ToolVerdicts.FileName}. "
                 + "A tool arrives unadjudicated when a Playwright bump adds one: nobody has decided whether BrowserAI forwards it, so it is denied at the door until somebody does. "
                 + "Follow internals/upstream-review.md, then add a row -- 'allow', or 'deny' with the reason and the date."));
 
@@ -532,7 +532,7 @@ internal sealed class ToolVerdictTests
             .Except(snapshot, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .Select(tool =>
-                $"'{tool}' has a row in {ToolVerdicts.FileName} and is in no upstream-snapshots/tools-list.json. "
+                $"'{tool}' has a row in {ToolVerdicts.FileName} and is in no upstream/snapshots/tools-list.json. "
                 + "Upstream removed it, or it was never spelled the way upstream spells it: either way the row is a judgement about nothing and the capability it describes is gone. "
                 + "Follow internals/upstream-review.md and delete the row, recording what went and why, or correct the spelling."));
 

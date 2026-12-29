@@ -182,5 +182,5 @@ internal static class UpstreamSurface
 
     private static async Task<JsonDocument> SnapshotAsync() =>
         JsonDocument.Parse(await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots", "tools-list.json")));
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots", "tools-list.json")));
 }

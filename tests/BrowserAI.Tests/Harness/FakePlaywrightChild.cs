@@ -115,7 +115,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
 {
     /// <summary>
     /// The default <c>tools/list</c> result, which is this double's own. The real list is
-    /// <c>upstream-snapshots/tools-list.json</c>, and a rig that needs it sets it as
+    /// <c>upstream/snapshots/tools-list.json</c>, and a rig that needs it sets it as
     /// <see cref="ToolsListResult"/> and as the list the binary answers with.
     /// </summary>
     internal const string DefaultToolsList =

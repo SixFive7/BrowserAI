@@ -28,16 +28,16 @@ Do nothing else on this PC while the tests run.
 
 ## 1. Check the dependencies
 
-A release contains the newest version of everything. `build/New-Release.ps1` refuses to pack when [`drift-check.json`](../drift-check.json) does not carry today's date or says of any row that there is something newer. It also refuses a row whose two versions differ, whatever the row says.
+A release contains the newest version of everything. `build/release/New-Release.ps1` refuses to pack when [`upstream/check.json`](../upstream/check.json) does not carry today's date or says of any row that there is something newer. It also refuses a row whose two versions differ, whatever the row says.
 
-- [ ] **Look up every row** of `drift-check.json`, those under `resolved` and the one under `vendored`, in the way its `how` says. Write down what you found, and set `lastChecked` to today. The scripts believe that date: they cannot see whether anybody looked.
+- [ ] **Look up every row** of `upstream/check.json`, those under `resolved` and the one under `vendored`, in the way its `how` says. Write down what you found, and set `lastChecked` to today. The scripts believe that date: they cannot see whether anybody looked.
 - [ ] **Take what is newer**, through [the review](upstream-review.md). SQLite is not an upstream that floats: follow the `how` of its own row. Leaving a dependency behind is for the owner to decide, never for an agent.
 - [ ] **Resolve everything once more.**
 
   ```powershell
   dotnet restore BrowserAI.slnx --force-evaluate
   dotnet restore BrowserAI.slnx --locked-mode
-  pwsh -File build/Build-Payload.ps1
+  pwsh -File build/payload/Build-Payload.ps1
   git status --short
   ```
 
@@ -54,8 +54,8 @@ A release contains the newest version of everything. `build/New-Release.ps1` ref
 - [ ] **Stamp it.** The first command prints the section and refuses an empty one. The second puts the section under the version, dated today.
 
   ```powershell
-  pwsh -File build/Get-ReleaseNotes.ps1
-  pwsh -File build/Get-ReleaseNotes.ps1 -StampVersion 2.2.0
+  pwsh -File build/release/Get-ReleaseNotes.ps1
+  pwsh -File build/release/Get-ReleaseNotes.ps1 -StampVersion 2.2.0
   ```
 
 - [ ] **Seal it.** A published section does not change any more, and `AppendOnlyRecordTests` holds that by the length and the hashes of each. Add a line for the new version to its table `Sealed`: copy the one above it, change the version, and run the test. Its message holds the right line.
@@ -81,7 +81,7 @@ The version of the program comes from this tag. Without it the build makes somet
 - [ ] **Pack.**
 
   ```powershell
-  pwsh -File build/New-Release.ps1
+  pwsh -File build/release/New-Release.ps1
   ```
 
 - [ ] **Read what it says.** It ends with the three files to publish and the `gh release create` line for step 7, complete.
@@ -122,11 +122,11 @@ An update is always the full package. There is no package with differences only:
 - [ ] Three runs from PowerShell, and after those three from Git Bash. Never both at the same time.
 
   ```powershell
-  Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/Invoke-ReleaseGate.ps1' -RedirectStandardOutput .work/suite/rel-ps-driver.log
+  Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/release/Invoke-ReleaseGate.ps1' -RedirectStandardOutput .work/suite/rel-ps-driver.log
   ```
 
   ```bash
-  nohup bash build/invoke-release-gate.sh > .work/suite/rel-bash-driver.log 2>&1 </dev/null &
+  nohup bash build/release/invoke-release-gate.sh > .work/suite/rel-bash-driver.log 2>&1 </dev/null &
   ```
 
 - [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that something is wrong, and [the lines above it](testing.md#how-to-run-the-suite) say what. A red run ends the three.
@@ -157,7 +157,7 @@ From here nothing can be taken back.
 - [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit does not have three green ones from each shell.
 
   ```powershell
-  pwsh -File build/Test-ReleaseRuns.ps1 && git push origin master && git push origin v2.2.0
+  pwsh -File build/release/Test-ReleaseRuns.ps1 && git push origin master && git push origin v2.2.0
   ```
 
 - [ ] Publish, with the line that `New-Release.ps1` printed: three files and no more.
@@ -211,7 +211,7 @@ When it is past midnight by then, the check of step 1 and the date of the stamp 
 - **A published version is never replaced and never lowered.** An installed copy only goes up, and an older browser throws away a profile that a newer one wrote, with the logins in it. A bad release is followed by a better one with a higher number. To give users older code back, release that code under a higher number, with the browsers of the newer version.
 - **The mark `Latest` stays on the newest release.** Giving it to an older one does nothing for whoever already updated.
 - **The name `BrowserAI.app` and the address of the feed do not change.** Installed copies look there and nowhere else.
-- **`Releases/archive` is never emptied.** It holds the only copies of the packages beside GitHub's, and `build/Test-ReleaseVersion.ps1` reads in it which versions there were.
+- **`Releases/archive` is never emptied.** It holds the only copies of the packages beside GitHub's, and `build/release/Test-ReleaseVersion.ps1` reads in it which versions there were.
 
 ## Practising a release
 
@@ -219,15 +219,15 @@ Do this only when the owner asks for it, for instance after a change to one of t
 
 1. Make a copy: `git clone --local . <folder>`. The folder has to be **outside the user profile**, because some tests use the checkout as an example of a folder that is not in it. Do not use a worktree: it shares its tags with this checkout.
 2. Copy `payload` and `Releases`, with `archive` and `test-pack`, into it.
-3. Look at `lastChecked` in the `drift-check.json` of the copy. When it is not today, do step 1 there first, or step 4 refuses to pack.
+3. Look at `lastChecked` in the `upstream/check.json` of the copy. When it is not today, do step 1 there first, or step 4 refuses to pack.
 4. Do steps 2 to 4 there with version 9.9.9, also in the paths that hold the version, and one run from each shell:
 
    ```powershell
-   pwsh -File build/Invoke-ReleaseGate.ps1 -Runs 1 -Prefix rehearsal-ps
+   pwsh -File build/release/Invoke-ReleaseGate.ps1 -Runs 1 -Prefix rehearsal-ps
    ```
 
    ```bash
-   bash build/invoke-release-gate.sh 1 rehearsal-bash
+   bash build/release/invoke-release-gate.sh 1 rehearsal-bash
    ```
 
 5. Push nothing from there, and delete the folder afterwards.
@@ -238,17 +238,17 @@ Each says at its top what it does and how it is called.
 
 | Script | What it does |
 |---|---|
-| `build/Test-DriftCheck.ps1` | Refuses when the dependencies were not checked today or one is behind |
-| `build/Get-ReleaseNotes.ps1` | Prints the unreleased section, and stamps it |
-| `build/New-Release.ps1` | Publishes, checks and packs, with the scripts below |
-| `build/Test-ReleaseVersion.ps1` | Refuses a version that is not higher than what the feed and the archive hold |
-| `build/Test-IlcFullPass.ps1` | Refuses a publish in which the native compiler did not run |
-| `build/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
-| `build/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
-| `build/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
-| `build/Get-PublishCommand.ps1` | Gives the line that publishes them |
-| `build/Invoke-ReleaseGate.ps1`, `build/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
-| `build/Test-ReleaseRuns.ps1` | Refuses a push while the commit does not have three green runs from each shell |
+| `build/release/Test-DriftCheck.ps1` | Refuses when the dependencies were not checked today or one is behind |
+| `build/release/Get-ReleaseNotes.ps1` | Prints the unreleased section, and stamps it |
+| `build/release/New-Release.ps1` | Publishes, checks and packs, with the scripts below |
+| `build/release/Test-ReleaseVersion.ps1` | Refuses a version that is not higher than what the feed and the archive hold |
+| `build/release/Test-IlcFullPass.ps1` | Refuses a publish in which the native compiler did not run |
+| `build/release/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
+| `build/release/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
+| `build/release/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
+| `build/release/Get-PublishCommand.ps1` | Gives the line that publishes them |
+| `build/release/Invoke-ReleaseGate.ps1`, `build/release/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
+| `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit does not have three green runs from each shell |
 
 The picture that GitHub shows with a link to the repository is `assets/social-preview.png`. GitHub has no command for it: the owner uploads it in the settings of the repository when it changed.
 

@@ -9,7 +9,7 @@ namespace BrowserAI.Relay;
 
 /// <summary>
 /// Where the relay's client keeps the conversation it serves, for the background to read when it
-/// draws the dashboard or a toast.
+/// draws the page or a toast.
 /// </summary>
 /// <remarks>
 /// <para>

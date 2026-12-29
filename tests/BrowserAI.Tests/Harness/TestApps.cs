@@ -25,7 +25,7 @@ internal static class TestApps
     public static IReadOnlyList<AiApp> All { get; } = [ClaudeCode, Codex, DeepSeek];
 
     /// <summary><see cref="Unheard"/> as <see cref="FakeRegisterAi"/> knows it, without a command for an entry.</summary>
-    public static FakeHarness UnheardHarness { get; } = new(Unheard.Key, Unheard.DisplayName, @"C:\fake\clients\quietly.exe", @"C:\fake\profile\.quietly\servers.json", null);
+    public static FakeApp UnheardApp { get; } = new(Unheard.Key, Unheard.DisplayName, @"C:\fake\clients\quietly.exe", @"C:\fake\profile\.quietly\servers.json", null);
 
     /// <summary>Runs RegisterAI for one app and returns its report. It throws when the run says nothing about the app.</summary>
     public static async Task<RegistrationReport> ApplyAsync(AiApp app, RegistrationIntent intent, string? image, IRegisterAi tool, ILogger logger, bool replace = false, IReadOnlyList<string>? arguments = null)

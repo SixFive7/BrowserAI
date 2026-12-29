@@ -618,7 +618,7 @@ internal sealed partial class SaturationTests
             // The one background's pipe, or the harness would start a background beside this relay.
             var client = await RawStdioClient.StartAsync(
                 PublishedSlice.Executable,
-                [Program.McpArgument, BrowserAI.Coordination.BackgroundPipe.PipeArgument, pipe],
+                [Program.McpArgument, BrowserAI.Background.BackgroundPipe.PipeArgument, pipe],
                 _home,
                 PublishedSlice.InheritedEnvironment(),
                 Conversation);

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -121,16 +121,16 @@ internal sealed class PageServiceTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        rig.Sessions.Snapshot = DashboardTests.Snapshot(
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot(
             [
                 new HeldSession(@"C:\sessions\driven", "reads the docs", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(9)),
                 new HeldSession(@"C:\sessions\kept", "checks the shop", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(7)),
                 new HeldSession(@"C:\sessions\window", "fills the form", BrowserOpen: true, Headed: true, Kept: true, NeverCloses: true),
             ],
             [
-                DashboardTests.Connection(301),
-                DashboardTests.Connection(302, "codex-mcp-client"),
-                DashboardTests.Connection(303),
+                PageBoardTests.Connection(301),
+                PageBoardTests.Connection(302, "codex-mcp-client"),
+                PageBoardTests.Connection(303),
             ]);
 
         var page = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
@@ -183,13 +183,13 @@ internal sealed class PageServiceTests
 
         var window = new ClientWindow("1200-134360600000000000", @"C:\Source\BrowserAI");
 
-        rig.Sessions.Snapshot = DashboardTests.Snapshot(
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot(
             [],
             [
-                DashboardTests.Connection(301, "claude-code") with { Conversation = new ConversationName("Fix the <login> bug", IsTitle: true), Window = window },
-                DashboardTests.Connection(302, "claude-code") with { Conversation = new ConversationName("Claude Code in one", IsTitle: false) },
-                DashboardTests.Connection(303, "claude-code") with { Conversation = new ConversationName("unnamed conversation in BrowserAI", IsTitle: false), Window = window },
-                DashboardTests.Connection(304, "claude-code") with { Conversation = ClientFolder.Unnamed("Claude Code", @"C:\work") },
+                PageBoardTests.Connection(301, "claude-code") with { Conversation = new ConversationName("Fix the <login> bug", IsTitle: true), Window = window },
+                PageBoardTests.Connection(302, "claude-code") with { Conversation = new ConversationName("Claude Code in one", IsTitle: false) },
+                PageBoardTests.Connection(303, "claude-code") with { Conversation = new ConversationName("unnamed conversation in BrowserAI", IsTitle: false), Window = window },
+                PageBoardTests.Connection(304, "claude-code") with { Conversation = ClientFolder.Unnamed("Claude Code", @"C:\work") },
             ]);
 
         var page = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
@@ -226,7 +226,7 @@ internal sealed class PageServiceTests
 
         const string Docs = @"C:\sessions\s301";
 
-        rig.Sessions.Snapshot = DashboardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
@@ -270,7 +270,7 @@ internal sealed class PageServiceTests
 
         const string Docs = @"C:\sessions\s301";
 
-        rig.Sessions.Snapshot = DashboardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
         rig.Host.Opens = false;
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));

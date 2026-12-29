@@ -288,7 +288,7 @@ internal sealed class SessionOpening(
             SessionToolLog.CouldNotOpen(_logger, location.FullPath, broken);
             await FailedAsync(acquired, broken).ConfigureAwait(false);
 
-            // The person is told too, by a toast and a notice on the dashboard. The model reads the
+            // The person is told too, by a toast and a notice on the page. The model reads the
             // refusal below either way, because this never throws.
             if (_environment.InstallHealth is { } health)
             {

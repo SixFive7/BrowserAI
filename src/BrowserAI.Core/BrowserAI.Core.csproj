@@ -67,7 +67,7 @@
     <!-- Everything here is internal. The program, the library beside it and the
              tests see it through these lines. -->
     <InternalsVisibleTo Include="BrowserAI" />
-    <InternalsVisibleTo Include="BrowserAI.App" />
+    <InternalsVisibleTo Include="BrowserAI.Page" />
     <InternalsVisibleTo Include="BrowserAI.Tests" />
     <InternalsVisibleTo Include="BrowserAI.TestProbe" />
   </ItemGroup>

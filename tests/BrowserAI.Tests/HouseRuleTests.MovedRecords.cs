@@ -45,13 +45,13 @@ internal sealed partial class HouseRuleTests
     /// </remarks>
     private static MovedRecord[] MovedRecords { get; } =
     [
-        new(@"BrowserAI.App\Page\UpdateNotice.cs", "UpdateNoticeFile.ReadAsync", ["UpdateNoticeFile.FileName", "update-notice.txt"], Keeps: null),
-        new(@"BrowserAI.App\Page\PageListenerMemory.cs", "PageListenerMemoryFile.ReadAsync", ["PageListenerMemoryFile.FileName", "page-listener.txt"], Keeps: null),
+        new(@"BrowserAI.Page\UpdateNotice.cs", "UpdateNoticeFile.ReadAsync", ["UpdateNoticeFile.FileName", "update-notice.txt"], Keeps: null),
+        new(@"BrowserAI.Page\PageListenerMemory.cs", "PageListenerMemoryFile.ReadAsync", ["PageListenerMemoryFile.FileName", "page-listener.txt"], Keeps: null),
         new(@"BrowserAI.Core\Updates\UpdateCheckStamp.cs", "UpdateCheckStampFile.ReadAsync", ["UpdateCheckStampFile.FileName", "last-update-check.txt"], Keeps: null),
         new(@"BrowserAI.Core\Updates\UpdateTries.cs", "UpdateTriesFile.ReadAsync", ["UpdateTriesFile.FileName", "update-tries.txt"], Keeps: null),
         new(@"BrowserAI\Storage\LockFile.cs", "LockFile.ReadAsync", ["LockFile.FileName", "SessionLayout.LockFileName", ".LockFile", "browserai.lock"], Keeps: null),
         new(@"BrowserAI\Runtime\HeadedUserAgent.cs", "HeadedUserAgent.ForAsync", ["HeadedUserAgent.CacheFileName", "browserai-user-agent.txt"], Keeps: null),
-        new(@"BrowserAI.Core\Coordination\BackgroundRecord.cs", "BackgroundRecord.ReadAsync", ["BackgroundRecord.PathFor", "BackgroundRecord.DirectoryName"], Keeps: "a loop of its own, bounded by BackgroundRecord.WriteBound"),
+        new(@"BrowserAI.Core\Background\BackgroundRecord.cs", "BackgroundRecord.ReadAsync", ["BackgroundRecord.PathFor", "BackgroundRecord.DirectoryName"], Keeps: "a loop of its own, bounded by BackgroundRecord.WriteBound"),
         new(@"BrowserAI\Sessions\SessionIndex.cs", "SessionIndex.FollowAsync", [".IndexDirectory", ".IndexKey"], Keeps: "a loop of its own, bounded by SessionIndex.MoveBudget"),
         new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: "one try, removing the record it could not replace (127 c)"),
         new(@"BrowserAI.Core\Registration\SignInTask.cs", "SignInTask.SavedDefinitionAsync", ["SignInTask.SavedDefinitionFileName", "background-task.xml"], Keeps: null),

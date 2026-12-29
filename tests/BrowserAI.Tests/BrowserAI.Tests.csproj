@@ -34,8 +34,8 @@
   <ItemGroup>
     <!-- Repository files that the harness needs in a static initialiser, where no
              file may be read synchronously. Harness/RepositoryCopy.cs reads them. -->
-    <EmbeddedResource Include="..\..\upstream-snapshots\browsers.json" LogicalName="upstream-snapshots/browsers.json" />
-    <EmbeddedResource Include="..\..\build\New-Release.ps1" LogicalName="build/New-Release.ps1" />
+    <EmbeddedResource Include="..\..\upstream\snapshots\browsers.json" LogicalName="upstream/snapshots/browsers.json" />
+    <EmbeddedResource Include="..\..\build\release\New-Release.ps1" LogicalName="build/release/New-Release.ps1" />
     <EmbeddedResource Include="..\..\tool-verdicts.json" LogicalName="tool-verdicts.json" />
     <!-- Every project file of the product, because PublishedSlice reads from them
              which files are compiled into the program and make a publish stale. The
@@ -49,7 +49,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\BrowserAI\BrowserAI.csproj" />
     <!-- The tests look at the background, the page and the status report. -->
-    <ProjectReference Include="..\..\src\BrowserAI.App\BrowserAI.App.csproj" />
+    <ProjectReference Include="..\..\src\BrowserAI.Page\BrowserAI.Page.csproj" />
     <!-- Only so that it is built and copied beside the test host, where TestProbe
              finds it. -->
     <ProjectReference Include="..\BrowserAI.TestProbe\BrowserAI.TestProbe.csproj" />

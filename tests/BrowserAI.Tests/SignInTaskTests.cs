@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Xml.Linq;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
@@ -568,7 +568,7 @@ internal sealed class SignInTaskTests
             await Assert.That((await elsewhere.RegisterAsync(name, definition)).Change).IsEqualTo(TaskChange.Registered);
 
             var before = await StoredTasks.DefinitionOfAsync(name);
-            var started = await elsewhere.RunAsync(name, App.PersonStart.StartedByPerson);
+            var started = await elsewhere.RunAsync(name, Page.Start.PersonStart.StartedByPerson);
             var changed = definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal);
             var registered = await elsewhere.RegisterAsync(name, changed);
             var replaced = await elsewhere.ReplaceAsync(name, changed, changed);
@@ -672,7 +672,7 @@ internal sealed class SignInTaskTests
 
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
-        await Assert.That((await ScheduledTasks.Instance.RunAsync(name, App.PersonStart.StartedByPerson)).Change).IsEqualTo(TaskChange.NotRegistered);
+        await Assert.That((await ScheduledTasks.Instance.RunAsync(name, Page.Start.PersonStart.StartedByPerson)).Change).IsEqualTo(TaskChange.NotRegistered);
     }
 
     /// <summary>

@@ -4,10 +4,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
+using BrowserAI.Page;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;

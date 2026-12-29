@@ -109,7 +109,7 @@
     <ProjectReference Include="..\BrowserAI.Core\BrowserAI.Core.csproj" />
     <!-- What a person's start does, the background, BrowserAI's page and the status
              report. -->
-    <ProjectReference Include="..\BrowserAI.App\BrowserAI.App.csproj" />
+    <ProjectReference Include="..\BrowserAI.Page\BrowserAI.Page.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -159,7 +159,7 @@
       compare. UpstreamToolList and ToolVerdicts read them.
     -->
   <ItemGroup>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\upstream-snapshots\tools-list.json"
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\upstream\snapshots\tools-list.json"
                       LogicalName="BrowserAI.upstream-snapshots.tools-list.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\tool-verdicts.json"
                       LogicalName="BrowserAI.tool-verdicts.json" />
@@ -197,8 +197,8 @@
       <PublishInput Include="$(PublishInputRoot)Directory.*.props;$(PublishInputRoot)Directory.*.targets" />
       <PublishInput Include="$(PublishInputRoot)build\**\*.props;$(PublishInputRoot)build\**\*.targets" />
       <PublishInput Include="$(PublishInputRoot)third-party\**\*" />
-      <PublishInput Include="$(PublishInputRoot)build\payload\package-lock.json;$(PublishInputRoot)assets\BrowserAI.ico;$(PublishInputRoot)THIRD-PARTY-NOTICES.txt" />
-      <PublishInput Include="$(PublishInputRoot)CHANGELOG.md;$(PublishInputRoot)tool-verdicts.json;$(PublishInputRoot)upstream-snapshots\tools-list.json" />
+      <PublishInput Include="$(PublishInputRoot)upstream\payload\package-lock.json;$(PublishInputRoot)assets\BrowserAI.ico;$(PublishInputRoot)THIRD-PARTY-NOTICES.txt" />
+      <PublishInput Include="$(PublishInputRoot)CHANGELOG.md;$(PublishInputRoot)tool-verdicts.json;$(PublishInputRoot)upstream\snapshots\tools-list.json" />
     </ItemGroup>
     <Delete Files="$(PublishInputRecord)" />
     <GetFileHash Files="@(PublishInput)" Algorithm="SHA256">

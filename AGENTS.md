@@ -19,7 +19,7 @@ This page holds the rules for working here, for people and for AI agents. The re
 | Making a release | [`internals/releasing.md`](internals/releasing.md) |
 | Work that is decided and not done | [`TODO.md`](TODO.md) |
 
-Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.App` too, and the `AGENTS.md` there says so. Read the one you work in first.
+Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.Page` too, and the `AGENTS.md` there says so. Read the one you work in first.
 
 ## Write what is true now
 
@@ -72,7 +72,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | Rule | Held by |
 |---|---|
 | Every dependency floats to its newest version, and a lock file records what was built. Nothing is pinned to get around a problem. SQLite is the one exception, because nobody publishes it in the form this needs. | `BuildConfigurationTests`, `SqliteTests` |
-| A new version of an upstream is reviewed before it ships: [`upstream-review.md`](internals/upstream-review.md). Never edit [`upstream-review.json`](upstream-review.json) or a file in `upstream-snapshots/` to get a test green. | `UpstreamReviewTests`, `UpstreamSnapshotTests` |
+| A new version of an upstream is reviewed before it ships: [`upstream-review.md`](internals/upstream-review.md). Never edit [`upstream/upstream-review.json`](upstream/upstream-review.json) or a file in `upstream/snapshots/` to get a test green. | `UpstreamReviewTests`, `UpstreamSnapshotTests` |
 | Warnings are errors, in every project. | `BuildConfigurationTests` |
 
 **The tests themselves**
@@ -108,7 +108,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Running the tests
 
-**While you work, run `pwsh -File build/Invoke-QuickCheck.ps1`.** It is the first answer about a change, in 2 to 3 minutes when the PC is not full, and it names the tests that the change asks for besides. It is no gate: it leaves out the three slowest analyzer rules, and every test that needs the published program, a browser, a script or an installer. [`testing.md`](internals/testing.md) has the rest. What goes wrong most often:
+**While you work, run `pwsh -File build/test/Invoke-QuickCheck.ps1`.** It is the first answer about a change, in 2 to 3 minutes when the PC is not full, and it names the tests that the change asks for besides. It is no gate: it leaves out the three slowest analyzer rules, and every test that needs the published program, a browser, a script or an installer. [`testing.md`](internals/testing.md) has the rest. What goes wrong most often:
 
 - **Publish first.** Many tests drive the published program, and refuse one that was made from other files than those here. [When to publish again](internals/getting-started.md#when-to-publish-again) lists which files count.
 - **One full run from PowerShell and one from Git Bash** before a change counts as tested. The two spell the drive letter differently, and that has been a source of faults. A release takes three of each.
@@ -122,6 +122,6 @@ Everything you make while working goes into `.work/` at the root, which git igno
 
 ## Once a day: is there something newer?
 
-Before the first work of a day, look at `lastChecked` in [`drift-check.json`](drift-check.json). When it is not today, look up the newest version of everything listed there, in the way its `how` says, and write down what you found. Set the date only after the lookups gave an answer.
+Before the first work of a day, look at `lastChecked` in [`upstream/check.json`](upstream/check.json). When it is not today, look up the newest version of everything listed there, in the way its `how` says, and write down what you found. Set the date only after the lookups gave an answer.
 
 Something newer is information, not an order: report it, offer [the review](internals/upstream-review.md), and go on with the work. There is one exception. **When Playwright brings a newer Chromium than the last release has, review it and propose a small release to the owner within a week**, because users get a newer browser only with a newer BrowserAI, and an AI visits sites with it that nobody chose.

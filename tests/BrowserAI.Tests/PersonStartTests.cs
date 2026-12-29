@@ -4,11 +4,11 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
-using BrowserAI.App;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -497,7 +497,7 @@ internal sealed class PersonStartTests
             var settings = scratch.Settings(tasks) with
             {
                 HandOutBound = PersonStart.LookInterval,
-                HungBound = Coordination.PageStart.HandOutBound,
+                HungBound = Background.PageStart.HandOutBound,
                 TellThePerson = (title, message) =>
                 {
                     told.Enqueue($"{title}: {message}");

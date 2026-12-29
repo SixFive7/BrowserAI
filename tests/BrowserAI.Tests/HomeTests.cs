@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -22,7 +22,7 @@ internal sealed class HomeTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         var home = await PageRig.GetAsync(await rig.HandOutAsync());
 
@@ -68,13 +68,13 @@ internal sealed class HomeTests
         await Assert.That(home.Body).DoesNotContain("Each is listed below");
 
         // One conversation is called "it".
-        rig.Sessions.Snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301, "claude-code", @"C:\Code\acme-shop")]);
+        rig.Sessions.Snapshot = PageBoardTests.Snapshot([], [PageBoardTests.Connection(301, "claude-code", @"C:\Code\acme-shop")]);
 
         var one = await PageRig.GetAsync(await rig.HandOutAsync());
 
         await Assert.That(one.Body).Contains("<h1>1 conversation is using BrowserAI</h1><p class=\"lede\">It has no browser window open on your screen.</p>");
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         var busy = await PageRig.GetAsync(await rig.HandOutAsync());
 
@@ -133,7 +133,7 @@ internal sealed class HomeTests
 
         using var home = await rig.StreamAsync(rig.Gate.Root, 1);
 
-        await Assert.That(await DashboardTests.StateContainingAsync(home, "Updated to BrowserAI 9.0.0")).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(home, "Updated to BrowserAI 9.0.0")).IsNotNull();
 
         var dismissed = await rig.ActAsync("{\"action\":\"dismiss-notice\"}");
 
@@ -256,14 +256,14 @@ internal sealed class HomeTests
 
     /// <summary>Two conversations, one of them working, each with a hidden browser.</summary>
     private static SessionsSnapshot Hidden() =>
-        DashboardTests.Snapshot(
+        PageBoardTests.Snapshot(
             [
-                new HeldSession(DashboardTests.CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(7)),
+                new HeldSession(PageBoardTests.CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(7)),
                 new HeldSession(@"C:\Code\market-notes\.work\pricing-compare", "comparing the three pricing pages side by side", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 302, IdleCloseAt: Now.AddMinutes(8)),
             ],
             [
-                DashboardTests.Connection(301, "claude-code", @"C:\Code\acme-shop", callRuns: true),
-                DashboardTests.Connection(302, "claude-code", @"C:\Code\market-notes"),
+                PageBoardTests.Connection(301, "claude-code", @"C:\Code\acme-shop", callRuns: true),
+                PageBoardTests.Connection(302, "claude-code", @"C:\Code\market-notes"),
             ]);
 
     /// <summary>Waits until a condition holds, or until something must be hanging.</summary>

@@ -43,7 +43,7 @@ ConfigurationAppTests 3
 ConversationReaderTests 11
 ConversationsMapTests 14
 CrashUploadTests 1
-DashboardTests 19
+PageBoardTests 19
 DeadChildTests 6
 DedicatedThreadTests 8
 DestroyBesideALookTests 13
@@ -69,7 +69,7 @@ FolderHoldBackTests 14
 ForbiddenDependencyTests 5
 ForegroundLockTests 3
 GateDriverTests 16
-HarnessHomesTests 11
+AppHomesTests 12
 HeadedUserAgentTests 14
 HeadlessBinaryTests 2
 HigherPackTests 8

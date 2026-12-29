@@ -3,7 +3,7 @@
 
 # `Interop\`: the calls into Windows
 
-For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for all three folders of this name: this one, `src/BrowserAI.Core/Interop` and `src/BrowserAI.App/Interop`. Look there first; the call you need may exist. The declarations for SQLite are in [`Storage\`](../Storage/AGENTS.md) and find their library another way.
+For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for all three folders of this name: this one, `src/BrowserAI.Core/Interop` and `src/BrowserAI.Page/Interop`. Look there first; the call you need may exist. The declarations for SQLite are in [`Storage\`](../Storage/AGENTS.md) and find their library another way.
 
 ## Processes
 

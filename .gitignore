@@ -446,8 +446,8 @@ FodyWeavers.xsd
 ###############################################################################
 
 # --- Bundled payload ---------------------------------------------------------
-# build/Build-Payload.ps1 fills this folder: Node.js, @playwright/mcp and
-# RegisterAI. What it resolved is recorded in build/payload/, which is committed.
+# build/payload/Build-Payload.ps1 fills this folder: Node.js, @playwright/mcp and
+# RegisterAI. What it resolved is recorded in upstream/payload/, which is committed.
 /payload/
 
 # playwright-core writes this folder where the browsers are, which is outside the
@@ -548,6 +548,7 @@ downloads/
 **/output/video/
 **/output/traces/
 
-# What each release was made from is committed (internals/releasing.md). A rule at the
-# top of this file ignores every folder with this name.
+# What each release was made from is committed (internals/releasing.md), and so are the
+# scripts that make one. Rules at the top of this file ignore every folder with these names.
 !/internals/releases/
+!/build/release/

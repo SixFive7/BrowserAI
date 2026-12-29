@@ -13,7 +13,7 @@ This page draws the line between what BrowserAI does itself and what it leaves t
 
 - It starts the `@playwright/mcp` that ships with it for each session, watches it and ends it.
 - It passes `tools/call` on and gives the answer back as it came.
-- It answers `tools/list` from that server's own list, which the build compiles in (`upstream-snapshots/tools-list.json`). It leaves tools out, adds a note, and adds the arguments `session` and `why`. It never renames a tool.
+- It answers `tools/list` from that server's own list, which the build compiles in (`upstream/snapshots/tools-list.json`). It leaves tools out, adds a note, and adds the arguments `session` and `why`. It never renames a tool.
 - It writes the server's configuration file from the settings of the session (`BrowserConfiguration`).
 - It does everything around the protocol: locks, the life of a session, folders, the log, browsers, updates.
 - It has a few tools of its own for that, with names that start with `browserai_`. They are in `SessionToolSurface`.
@@ -45,7 +45,7 @@ The package `@playwright/mcp` holds almost nothing: it hands on what `playwright
 `playwright-core` names `./lib/coreBundle` in the `exports` of its `package.json`, so a Node program may `require` it and gets the tools as plain objects.
 
 - **Holds for:** `playwright-core` 1.67.0-alpha-2026-12-17
-- **Relied on by:** `build/upstream-snapshots.mjs`, which reads the tools this way
+- **Relied on by:** `build/payload/upstream-snapshots.mjs`, which reads the tools this way
 - **Check again:** search `exports` in `payload/mcp/node_modules/playwright-core/package.json` for `coreBundle`
 
 That would let BrowserAI change tools inside the Node process. It is not the plan: the file has no type definitions and no promise to stay as it is, so each new Playwright could break it.

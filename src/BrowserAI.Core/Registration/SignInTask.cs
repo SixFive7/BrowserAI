@@ -176,7 +176,7 @@ internal static partial class SignInTask
     /// <param name="dataRoot">The data root the installer named, or <see langword="null"/> for the default.</param>
     /// <param name="updateSource">The update source the installer named, or <see langword="null"/> for the production feed.</param>
     /// <param name="homes">The folders of the AI apps' settings the installer named, for the test pack, or <see langword="null"/>.</param>
-    public static string ArgumentsFor(string? dataRoot, string? updateSource, HarnessHomes? homes = null)
+    public static string ArgumentsFor(string? dataRoot, string? updateSource, AppHomes? homes = null)
     {
         var arguments = BackgroundArgument;
 
@@ -190,9 +190,9 @@ internal static partial class SignInTask
             arguments += $" {UpdateSource.Argument} \"{updateSource.TrimEnd('\\', '/')}\"";
         }
 
-        foreach (var (variable, folder) in homes?.Folders ?? HarnessHomes.None.Folders)
+        foreach (var (variable, folder) in homes?.Folders ?? AppHomes.None.Folders)
         {
-            arguments += $" {HarnessHomes.Argument} \"{variable}={WithoutTrailingSeparators(folder)}\"";
+            arguments += $" {AppHomes.Argument} \"{variable}={WithoutTrailingSeparators(folder)}\"";
         }
 
         return arguments + " " + StartedByArgument + " $(Arg0)";
@@ -233,12 +233,12 @@ internal static partial class SignInTask
 
     /// <summary>
     /// The folders of the AI apps' settings a definition's action names: all of them, or none when
-    /// one of them cannot be used (<see cref="HarnessHomes.Of"/>).
+    /// one of them cannot be used (<see cref="AppHomes.Of"/>).
     /// </summary>
-    public static HarnessHomes HarnessHomesIn(string? definition) =>
+    public static AppHomes AppHomesIn(string? definition) =>
         ArgumentsIn(definition) is { } arguments
-            ? HarnessHomes.Of(SavedHarnessHome().Matches(arguments).Select(match => match.Groups["value"].Value))
-            : HarnessHomes.None;
+            ? AppHomes.Of(SavedAppHome().Matches(arguments).Select(match => match.Groups["value"].Value))
+            : AppHomes.None;
 
     /// <summary>One quoted value of a definition's action, as <see cref="ArgumentsFor"/> writes it.</summary>
     private static string? QuotedIn(string? definition, Regex argument) =>
@@ -271,8 +271,8 @@ internal static partial class SignInTask
     [GeneratedRegex(@"(^|\s)--update-source\s+""(?<value>[^""]+)""")]
     private static partial Regex SavedUpdateSource();
 
-    [GeneratedRegex(@"(^|\s)--harness-home\s+""(?<value>[^""]+)""")]
-    private static partial Regex SavedHarnessHome();
+    [GeneratedRegex(@"(^|\s)--(?:app|harness)-home\s+""(?<value>[^""]+)""")]
+    private static partial Regex SavedAppHome();
 
     /// <summary>
     /// The definition the hooks last wrote for an install, whether or not the scheduler took it, or

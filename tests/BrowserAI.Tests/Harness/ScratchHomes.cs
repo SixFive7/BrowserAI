@@ -16,33 +16,33 @@ internal sealed class ScratchHomes
 {
     private readonly bool _registerAiWasAsked;
 
-    private ScratchHomes(HarnessHomes homes, bool registerAiWasAsked)
+    private ScratchHomes(AppHomes homes, bool registerAiWasAsked)
     {
         Homes = homes;
         _registerAiWasAsked = registerAiWasAsked;
     }
 
     /// <summary>The folders, as the product takes them.</summary>
-    public HarnessHomes Homes { get; }
+    public AppHomes Homes { get; }
 
     /// <summary>The folders, as the environment of a RegisterAI or an app.</summary>
     public IReadOnlyDictionary<string, string> Environment => Homes.Folders;
 
     /// <summary>Claude Code's configuration folder.</summary>
-    public string ClaudeConfig => Homes.Folders[HarnessVariables.ClaudeConfigDir];
+    public string ClaudeConfig => Homes.Folders[AppVariables.ClaudeConfigDir];
 
     /// <summary>The file Claude Code keeps its user-scoped entries in.</summary>
     public string ClaudeFile => Path.Combine(ClaudeConfig, OnboardedClientConfig.FileName);
 
-    public string CodexHome => Homes.Folders[HarnessVariables.CodexHome];
+    public string CodexHome => Homes.Folders[AppVariables.CodexHome];
 
-    public string DeepSeekHome => Homes.Folders[HarnessVariables.DeepSeekHome];
+    public string DeepSeekHome => Homes.Folders[AppVariables.DeepSeekHome];
 
     /// <summary>
     /// Makes the folders below a scratch directory, for every app the payload's RegisterAI says it knows.
     /// </summary>
     public static async Task<ScratchHomes> CreateAsync(string directory) =>
-        await CreateAsync(directory, await HarnessVariables.AllAsync(), registerAiWasAsked: true);
+        await CreateAsync(directory, await AppVariables.AllAsync(), registerAiWasAsked: true);
 
     /// <summary>
     /// The same folders for the apps the suite knows without asking, for a test that starts no
@@ -53,12 +53,12 @@ internal sealed class ScratchHomes
     /// <see cref="Tool"/> refuses it.
     /// </remarks>
     public static Task<ScratchHomes> CreateWithoutAskingAsync(string directory) =>
-        CreateAsync(directory, HarnessVariables.KnownToday, registerAiWasAsked: false);
+        CreateAsync(directory, AppVariables.KnownToday, registerAiWasAsked: false);
 
     private static async Task<ScratchHomes> CreateAsync(string directory, IReadOnlyList<string> variables, bool registerAiWasAsked)
     {
-        var folders = HarnessVariables.FoldersIn(Path.GetFullPath(directory), variables);
-        var homes = new ScratchHomes(HarnessHomes.Of(folders.Select(pair => $"{pair.Key}={pair.Value}")), registerAiWasAsked);
+        var folders = AppVariables.FoldersIn(Path.GetFullPath(directory), variables);
+        var homes = new ScratchHomes(AppHomes.Of(folders.Select(pair => $"{pair.Key}={pair.Value}")), registerAiWasAsked);
 
         if (homes.Homes.Problem is { } problem)
         {

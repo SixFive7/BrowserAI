@@ -4,7 +4,7 @@
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The groups <c>build/Invoke-QuickCheck.ps1</c> chooses from. A test that needs more than a build
+/// The groups <c>build/test/Invoke-QuickCheck.ps1</c> chooses from. A test that needs more than a build
 /// carries <c>[Property("Ring", "Program")]</c> with one of these names. A test without a mark is
 /// quick, so a new test never falls out of every run.
 /// </summary>

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
-using BrowserAI.App;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;

@@ -3,9 +3,9 @@
 
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
-using BrowserAI.App;
-using BrowserAI.App.Page;
 using BrowserAI.Interop;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;

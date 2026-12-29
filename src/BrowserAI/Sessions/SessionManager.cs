@@ -5,10 +5,10 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
+using BrowserAI.Page;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -139,12 +139,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// Every session this process holds, by folder. Read from memory without a lock, so that it never
     /// waits on a session.
     /// </summary>
-    public IReadOnlyList<Coordination.HeldSession> Held() =>
+    public IReadOnlyList<Background.HeldSession> Held() =>
         [.. HeldByFolder().Select(static live =>
         {
             var driving = live.AttachedTo;
 
-            return new Coordination.HeldSession(
+            return new Background.HeldSession(
                 live.Location.FullPath,
                 live.Lock.Record.Purpose,
                 live.BrowserIsOpen,

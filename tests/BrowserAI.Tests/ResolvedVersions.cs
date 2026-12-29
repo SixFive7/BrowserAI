@@ -10,9 +10,9 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// Four steps write four records: the payload build writes
-/// <c>build/payload/package-lock.json</c>, NuGet restore <c>packages.lock.json</c>, the snapshot
-/// generator <c>upstream-snapshots/tools-list.json</c>, and <c>build/Get-RegisterAi.ps1</c>
-/// <c>build/payload/registerai.json</c>. They are committed, so the tests also run on a clone where
+/// <c>upstream/payload/package-lock.json</c>, NuGet restore <c>packages.lock.json</c>, the snapshot
+/// generator <c>upstream/snapshots/tools-list.json</c>, and <c>build/payload/Get-RegisterAi.ps1</c>
+/// <c>upstream/payload/registerai.json</c>. They are committed, so the tests also run on a clone where
 /// nobody has built a payload.
 /// </remarks>
 internal static class ResolvedVersions
@@ -21,7 +21,7 @@ internal static class ResolvedVersions
     public static async Task<string?> FromPayloadLockAsync(string package)
     {
         using var lockFile = JsonDocument.Parse(await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json")));
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "package-lock.json")));
 
         return lockFile.RootElement.GetProperty("packages").TryGetProperty($"node_modules/{package}", out var entry)
             ? entry.GetProperty("version").GetString()
@@ -66,7 +66,7 @@ internal static class ResolvedVersions
     public static async Task<string?> FromRegisterAiStampAsync()
     {
         using var stamp = JsonDocument.Parse(await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "registerai.json")));
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "registerai.json")));
 
         return stamp.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
     }
@@ -78,7 +78,7 @@ internal static class ResolvedVersions
     public static async Task<string?> FromSnapshotProvenanceAsync(string key)
     {
         using var snapshot = JsonDocument.Parse(await File.ReadAllTextAsync(
-            Path.Combine(RepositoryLayout.Root.FullName, "upstream-snapshots", "tools-list.json")));
+            Path.Combine(RepositoryLayout.Root.FullName, "upstream", "snapshots", "tools-list.json")));
 
         return snapshot.RootElement.GetProperty("resolvedFrom").TryGetProperty(key, out var value)
             ? value.GetString()

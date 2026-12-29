@@ -172,7 +172,7 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
     }
 
     /// <summary>
-    /// This session's idle countdown for the updater and the dashboard, or <c>null</c> once it is
+    /// This session's idle countdown for the updater and the page, or <c>null</c> once it is
     /// closed. Read from memory only, because it is asked every second.
     /// </summary>
     public SessionCountdown? Countdown()

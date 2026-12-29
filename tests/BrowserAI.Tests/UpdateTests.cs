@@ -500,7 +500,7 @@ internal sealed class UpdateTests
         // Not in the configuration app as well: a second call in one process would serve the hooks twice, and read
         // variables that the first one has cleared.
         var app = await RepositoryLayout.ReadCodeAsync(
-            new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.App", "Program.cs")));
+            new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Page", "Start", "Program.cs")));
 
         await Assert.That(app).DoesNotContain("VelopackStartup.RunAndServeLifecycleHooks");
 
@@ -721,7 +721,7 @@ internal sealed class UpdateTests
     [Test]
     public async Task TheReleaseScriptArchivesTheFullPackageAndRefusesWhenThereIsNone()
     {
-        var script = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "New-Release.ps1"));
+        var script = await File.ReadAllTextAsync(RepositoryLayout.Script("New-Release.ps1"));
 
         await Assert.That(script).Contains("Copy-Item -LiteralPath $full -Destination $ArchiveDir -Force");
         await Assert.That(script).Contains("there is nothing to archive and nothing to publish for this release");

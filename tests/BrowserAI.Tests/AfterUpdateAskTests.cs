@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.App;
+using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
 
@@ -96,7 +96,7 @@ internal sealed class AfterUpdateAskTests
     [Test]
     public async Task TheStartAfterAnUpdateIsConnectedToTheTaskAndToTheUpdateCore()
     {
-        var start = await CodeOfAsync("BrowserAI.App", "Program.cs");
+        var start = await CodeOfAsync("BrowserAI.Page", Path.Combine("Start", "Program.cs"));
 
         await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
@@ -114,7 +114,7 @@ internal sealed class AfterUpdateAskTests
 
     /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
     private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool deleted = false) =>
-        App.Program.AskTheTaskForTheBackgroundAsync(
+        Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
             () => Task.FromResult(definition),

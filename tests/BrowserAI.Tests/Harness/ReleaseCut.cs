@@ -60,7 +60,7 @@ internal static partial class ReleaseCut
     internal static string ChangelogPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md");
 
     /// <summary>The daily drift check, whose stamp is the day the dependencies were read.</summary>
-    private static string DriftCheckPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "drift-check.json");
+    private static string DriftCheckPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "upstream", "check.json");
 
     /// <summary>The release publish's executable, which the full package is packed from.</summary>
     private static string ReleaseExecutable { get; } = Path.Combine(ReleaseLayout.ReleasePublish, "BrowserAI.exe");
@@ -137,7 +137,7 @@ internal static partial class ReleaseCut
         if (reading.TagAtHead is null)
         {
             problems.Add(
-                $"No tag is exactly at HEAD, so this release run gates a commit no release is cut from. The steps of internals/releasing.md stamp the changelog with build/Get-ReleaseNotes.ps1 -StampVersion, seal the section in the same commit and tag that commit before the publishes and the six runs. The newest dated section here is [{version}], whose tag would be {tag}.");
+                $"No tag is exactly at HEAD, so this release run gates a commit no release is cut from. The steps of internals/releasing.md stamp the changelog with build/release/Get-ReleaseNotes.ps1 -StampVersion, seal the section in the same commit and tag that commit before the publishes and the six runs. The newest dated section here is [{version}], whose tag would be {tag}.");
         }
         else if (!string.Equals(reading.TagAtHead, tag, StringComparison.Ordinal))
         {
@@ -163,7 +163,7 @@ internal static partial class ReleaseCut
         if (!string.Equals(reading.NewestDate, reading.DriftCheckedOn, StringComparison.Ordinal))
         {
             problems.Add(
-                $"[{version}] is dated {reading.NewestDate ?? "no day"} and drift-check.json was last taken on {reading.DriftCheckedOn ?? "no day it states"}, and both are the day of the cut. Take the drift check and then the stamp on one day, by the local clock.");
+                $"[{version}] is dated {reading.NewestDate ?? "no day"} and upstream/check.json was last taken on {reading.DriftCheckedOn ?? "no day it states"}, and both are the day of the cut. Take the drift check and then the stamp on one day, by the local clock.");
         }
 
         if (!IsVersion(reading.TestHostVersion, version))
@@ -172,11 +172,11 @@ internal static partial class ReleaseCut
         }
 
         AddBinary(problems, reading.Slice, version, "dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-contained");
-        AddBinary(problems, reading.ReleasePublish, version, "pwsh -File build/New-Release.ps1");
+        AddBinary(problems, reading.ReleasePublish, version, "pwsh -File build/release/New-Release.ps1");
 
         if (reading.ShippingPackageMismatch is { } mismatch)
         {
-            problems.Add($"The full package that ships does not carry the release publish: {mismatch}. Delete the four files of the shipping feed and run pwsh -File build/New-Release.ps1 at the tagged commit.");
+            problems.Add($"The full package that ships does not carry the release publish: {mismatch}. Delete the four files of the shipping feed and run pwsh -File build/release/New-Release.ps1 at the tagged commit.");
         }
 
         return problems;
@@ -294,7 +294,7 @@ internal static partial class ReleaseCut
 /// <param name="Uncommitted">What the working tree holds that the commit does not, or <see langword="null"/> when git did not say.</param>
 /// <param name="NewestVersion">The newest dated changelog section's version, or <see langword="null"/>.</param>
 /// <param name="NewestDate">The date in that section's heading.</param>
-/// <param name="DriftCheckedOn">The <c>lastChecked</c> of <c>drift-check.json</c>.</param>
+/// <param name="DriftCheckedOn">The <c>lastChecked</c> of <c>upstream/check.json</c>.</param>
 /// <param name="UnreleasedEntries">How many entries <c>## [Unreleased]</c> holds.</param>
 /// <param name="TestHostVersion">The version this test host was built as.</param>
 /// <param name="Slice">The published binary the tests drive.</param>

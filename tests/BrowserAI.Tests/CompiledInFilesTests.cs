@@ -45,9 +45,9 @@ internal sealed class CompiledInFilesTests
 
         // The control: files the binary compiles in, from the root and from a project's own folder.
         await Assert.That(named).Contains("CHANGELOG.md");
-        await Assert.That(named).Contains("src/BrowserAI.App/Page/page.css");
-        await Assert.That(named).Contains("src/BrowserAI.App/Page/page.js");
-        await Assert.That(named).Contains("upstream-snapshots/tools-list.json");
+        await Assert.That(named).Contains("src/BrowserAI.Page/page.css");
+        await Assert.That(named).Contains("src/BrowserAI.Page/page.js");
+        await Assert.That(named).Contains("upstream/snapshots/tools-list.json");
         await Assert.That(named).Contains("tool-verdicts.json");
 
         var watched = PublishedSlice.FreshnessInputs

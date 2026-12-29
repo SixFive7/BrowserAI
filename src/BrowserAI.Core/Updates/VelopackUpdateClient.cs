@@ -20,7 +20,7 @@ namespace BrowserAI.Updates;
 /// <para>
 /// BrowserAI only goes forward, so <see cref="UpdateOptions.AllowVersionDowngrade"/> is off, and it
 /// is written out although that is Velopack's default. A bad release is followed by a repaired one
-/// with a higher version. <c>build/Test-ReleaseVersion.ps1</c> holds the same rule for a release.
+/// with a higher version. <c>build/release/Test-ReleaseVersion.ps1</c> holds the same rule for a release.
 /// </para>
 /// </remarks>
 internal sealed class VelopackUpdateClient : IBackgroundUpdateClient

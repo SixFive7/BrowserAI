@@ -294,7 +294,7 @@ internal sealed class InstallerLockTests
     private static Task<ChildRunner.Result> RunScriptAsync(params string[] arguments) =>
         ChildRunner.RunAsync(
             "pwsh",
-            ["-NoProfile", "-NonInteractive", "-File", Path.Combine(RepositoryLayout.Root.FullName, "build", "InstallerLock.ps1"), .. arguments],
+            ["-NoProfile", "-NonInteractive", "-File", RepositoryLayout.Script("InstallerLock.ps1"), .. arguments],
             Environment.CurrentDirectory,
             TestDefaults.ProcessHang);
 }

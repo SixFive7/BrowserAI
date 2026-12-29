@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Jori Huisman
+# SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+#
+# The Git Bash half of the release gate: three full runs of the suite with a lower-case
+# drive letter. It is invoke-ordinary-gate.sh with two differences:
+#
+#   - three runs, which find a failure that shows up once in a few runs;
+#   - BROWSERAI_RELEASE_RUN=1, which turns every test that would skip for a missing
+#     capability into a failure and refuses a filtered run.
+#
+# It stops after the first run that fails, and at the first difference in the clearance: a
+# run that changed something of this user's install leaves the next one a changed PC to
+# test on.
+#
+# Each green run gets a line in .work/suite/release-runs.txt, which
+# build/release/Test-ReleaseRuns.ps1 counts before a release is pushed.
+#
+# internals/releasing.md says when it runs and internals/testing.md how.
+#
+# Usage: build/release/invoke-release-gate.sh [runs] [prefix]
+set -u
+
+runs="${1:-3}"
+prefix="${2:-rel-bash}"
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+cd "$root" || exit 1
+
+# Forced in an argument; see invoke-ordinary-gate.sh.
+forced=$(cygpath -m "$root")
+forced="$(printf %s "${forced:0:1}" | tr 'A-Z' 'a-z')${forced:1}"
+windows=$(cygpath -w "$root")
+
+mkdir -p .work/suite
+
+# The scratch folders of red tests; see Invoke-OrdinaryGate.ps1. A folder an earlier
+# run kept is copied again and named as kept before.
+kept_names() {
+  find .work/kept -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort
+}
+
+copy_kept() {
+  local records=".work/suite/$1-kept" before="$2" names name when failed
+  names=$(kept_names)
+  if [ -z "$names" ]; then
+    echo 'kept folders: none under .work\kept'
+    return
+  fi
+  mkdir -p "$records"
+  while IFS= read -r name; do
+    if printf '%s\n' "$before" | grep -qxF -- "$name"; then when='kept before this run'; else when='kept during this run'; fi
+    if failed=$(cp -r -- ".work/kept/$name" "$records/" 2>&1); then
+      echo "kept folder copied: $name, $when, to .work\\suite\\$1-kept\\$name"
+    else
+      echo "kept folder $name, $when, could not be copied whole to .work\\suite\\$1-kept\\$name: $(printf '%s\n' "$failed" | head -n 1)"
+    fi
+  done <<< "$names"
+}
+
+# What the summary in a run's log says for one count, such as `failed`.
+count_of() { # <count> <log>
+  tr -d '\r' < "$2" | sed -n "s/^ *$1: \([0-9][0-9]*\) *\$/\1/p" | tail -n 1
+}
+
+# Writes down a run that ended with 0, when its summary says too that nothing failed and
+# nothing was skipped. Of any other it says that it does not count.
+add_green_run() { # <commit> <tag> <log>
+  local failed skipped said
+  failed=$(count_of failed "$3")
+  skipped=$(count_of skipped "$3")
+  said="total $(count_of total "$3") failed $failed skipped $skipped"
+  if [ "$failed" != 0 ] || [ "$skipped" != 0 ]; then
+    echo "run $2 does not count for the release: $said"
+    return
+  fi
+  echo "$1 GitBash $2 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said" >> .work/suite/release-runs.txt
+}
+
+# One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not
+# made.
+read_clearance() {
+  pwsh -NoProfile -File "$windows\\build\\test\\Get-ClearanceSnapshot.ps1" -Tag "$1" >/dev/null && grep -q '[^[:space:]]' ".work/clearance/$1.txt"
+}
+
+# Takes a before snapshot and says why nothing may run after it. It succeeds when something
+# may.
+cleared() { # <tag>
+  local flagged
+  if ! read_clearance "$1-before"; then
+    echo "=== CLEARANCE BEFORE $1 COULD NOT BE READ - NOTHING RUNS ==="
+    return 1
+  fi
+  flagged=$(grep -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$1-before.txt")
+  # 1 is grep's answer for no such line; 2 is an error.
+  [ $? -eq 1 ] && return 0
+  echo "=== CLEARANCE BEFORE $1 FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
+  printf '%s\n' "$flagged"
+  return 1
+}
+
+# Takes the after snapshot and compares it. It succeeds when nothing changed.
+unchanged() { # <tag>
+  if ! read_clearance "$1-after"; then
+    echo "=== CLEARANCE AFTER $1 COULD NOT BE READ - STOPPING ==="
+    return 1
+  fi
+  diff -q ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt" >/dev/null && return 0
+  echo "=== CLEARANCE DIFF ON $1 - STOPPING ==="
+  diff ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt"
+  return 1
+}
+
+# The installer lock, held across all runs by this bash process under its Windows pid.
+# The trap lets it go on every way out.
+winpid=$(cat /proc/$$/winpid)
+token=$(pwsh -NoProfile -File "$windows\\build\\test\\InstallerLock.ps1" -Take -HolderPid "$winpid") || {
+  echo 'RELEASE-BASH-ABORTED-ON-LOCK'
+  exit 1
+}
+export BROWSERAI_INSTALLER_LOCK_HELD="$token"
+trap 'pwsh -NoProfile -File "$windows\\build\\test\\InstallerLock.ps1" -Release -HolderPid "$winpid" >/dev/null 2>&1' EXIT
+echo "installer lock held: $token"
+
+# A PC with something left on it runs nothing; see Invoke-OrdinaryGate.ps1. Each run
+# still takes its own snapshots.
+if ! cleared "$prefix"; then
+  echo 'RELEASE-BASH-REFUSED-ON-CLEARANCE'
+  exit 1
+fi
+
+# Packed from the release publish, so the installer tests install the bytes that ship.
+pack_log=".work/suite/$prefix-testpack.log"
+if ! pwsh -NoProfile -File "$windows\\build\\release\\New-Release.ps1" -TestPackOnly -FromReleasePublish > "$pack_log" 2>&1; then
+  tail -20 "$pack_log"
+  echo 'RELEASE-BASH-ABORTED-ON-TEST-PACK'
+  exit 1
+fi
+grep -E '^vpk pack of .* took' "$pack_log"
+
+n=1
+while [ "$n" -le "$runs" ]; do
+  tag="$prefix-$n"
+  echo "=== RELEASE RUN $tag starting $(date +%H:%M:%S) ==="
+
+  if ! cleared "$tag"; then
+    echo 'RELEASE-BASH-REFUSED-ON-CLEARANCE'
+    exit 1
+  fi
+
+  waited=0
+  while [ -d .work/test-scratch ] && [ -n "$(ls -A .work/test-scratch 2>/dev/null)" ] && [ "$waited" -lt 120 ]; do
+    find .work/test-scratch -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "scratch released after ${waited}s"
+
+  # What was kept before this run, and a fresh folder for its own copies.
+  kept_before=$(kept_names)
+  rm -rf -- ".work/suite/$tag-kept"
+
+  # The coverage block of an earlier run would end up in the log of a run that wrote none.
+  if ! rm -f .work/suite-coverage.txt; then
+    echo '=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS ==='
+    echo 'RELEASE-BASH-ABORTED-ON-COVERAGE'
+    exit 1
+  fi
+
+  commit=$(git rev-parse HEAD)
+  log=".work/suite/$tag.log"
+  # The run writes to a file and this script waits for its process, never for the end of
+  # a pipe; see Invoke-OrdinaryGate.ps1. `tail --pid` copies the log out and stops when
+  # the run has ended.
+  : > "$log"
+  BROWSERAI_RELEASE_RUN=1 BROWSERAI_DRIVE_CASE=lower dotnet test "$forced/BrowserAI.slnx" > "$log" 2>&1 &
+  run=$!
+  tail -n +1 -f --pid="$run" "$log"
+  wait "$run"
+  ended=$?
+  stopped=()
+  cat .work/suite-coverage.txt >> "$log" 2>/dev/null
+  said=$(copy_kept "$tag" "$kept_before")
+  printf '%s\n' "$said"
+  printf '%s\n' "$said" >> "$log"
+
+  # Whatever the run did, its records are kept and the PC is looked at first.
+  if [ "$ended" -ne 0 ]; then
+    echo "=== RELEASE RUN $tag FAILED: dotnet test ended with exit code $ended ==="
+    stopped+=('RELEASE-BASH-FAILED')
+  elif [ ! -f .work/suite-coverage.txt ]; then
+    echo "=== RELEASE RUN $tag FAILED: it wrote no coverage block ==="
+    stopped+=('RELEASE-BASH-FAILED')
+  fi
+  unchanged "$tag" || stopped+=('RELEASE-BASH-ABORTED-ON-CLEARANCE')
+
+  if [ "${#stopped[@]}" -gt 0 ]; then
+    printf '%s\n' "${stopped[@]}"
+    exit 1
+  fi
+
+  echo "=== RELEASE RUN $tag done $(date +%H:%M:%S), clearance clean ==="
+  add_green_run "$commit" "$tag" "$log"
+  n=$((n + 1))
+done
+
+echo 'RELEASE-BASH-DONE'

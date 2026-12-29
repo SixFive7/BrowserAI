@@ -650,7 +650,7 @@ internal sealed class GateDriverTests
                 ? new("BASH_ENV", PathOf("stand-ins.sh").Replace('\\', '/'))
                 : new("PATH", PathOf("bin") + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
 
-            var driver = PathOf("build", Script).Replace('\\', '/');
+            var driver = PathOf(RepositoryLayout.ScriptPath(Script)).Replace('\\', '/');
 
             string[] arguments = (Bash, _driver.Release) switch
             {
@@ -707,27 +707,29 @@ internal sealed class GateDriverTests
             return string.Join(' ', fields);
         }
 
+        /// <summary>The place of a script in this tree, with its folder.</summary>
+        private string ScriptIn(string name) => RepositoryLayout.ScriptIn(_scratch.Path, name);
+
+        /// <summary>A copy of one of the repository's scripts in the folder it has there, under the same name or another.</summary>
         private Task CopyOfTheRepositorysAsync(string script, string name) =>
-            TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", script), PathOf("build", name));
+            TestFiles.CopyAsync(RepositoryLayout.Script(script), Path.Combine(Path.GetDirectoryName(ScriptIn(script))!, name));
 
         /// <summary>The driver, and the three scripts it calls as they answer in a clean gate.</summary>
         private async Task WriteAsync()
         {
-            _ = Directory.CreateDirectory(PathOf("build"));
-
             await CopyOfTheRepositorysAsync(Script, Script);
 
-            await File.WriteAllTextAsync(PathOf("build", "InstallerLock.ps1"), """
+            await File.WriteAllTextAsync(ScriptIn("InstallerLock.ps1"), """
                 param([switch] $Take, [switch] $Release, [int] $HolderPid)
-                $events = Join-Path $PSScriptRoot '..' 'events.txt'
+                $events = Join-Path $PSScriptRoot '..' '..' 'events.txt'
                 if ($Take) { Add-Content -LiteralPath $events -Value "take pid=$HolderPid created=0"; "pid=$HolderPid created=0" }
                 if ($Release) { Add-Content -LiteralPath $events -Value 'release' }
                 exit 0
                 """);
 
-            await File.WriteAllTextAsync(PathOf("build", "New-Release.ps1"), """
+            await File.WriteAllTextAsync(ScriptIn("New-Release.ps1"), """
                 param([switch] $TestPackOnly, [switch] $FromReleasePublish)
-                Add-Content -LiteralPath (Join-Path $PSScriptRoot '..' 'events.txt') -Value ('pack' + $(if ($FromReleasePublish) { ' from the release publish' }))
+                Add-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'events.txt') -Value ('pack' + $(if ($FromReleasePublish) { ' from the release publish' }))
                 exit 0
                 """);
 
@@ -738,9 +740,9 @@ internal sealed class GateDriverTests
                 await CopyOfTheRepositorysAsync("Get-ClearanceSnapshot.ps1", "Clearance-Of-This-Tree.ps1");
                 await CopyOfTheRepositorysAsync("Get-ScratchProcesses.ps1", "Get-ScratchProcesses.ps1");
 
-                await File.WriteAllTextAsync(PathOf("build", "Get-ClearanceSnapshot.ps1"), $"""
+                await File.WriteAllTextAsync(ScriptIn("Get-ClearanceSnapshot.ps1"), $"""
                     param([string] $Tag)
-                    & (Join-Path $PSScriptRoot 'Clearance-Of-This-Tree.ps1') -Tag $Tag -EnvironmentKey '{keys.EnvironmentKey}' -ClassesKey '{keys.ClassesKey}' -DataRoot (Join-Path $PSScriptRoot '..' 'data')
+                    & (Join-Path $PSScriptRoot 'Clearance-Of-This-Tree.ps1') -Tag $Tag -EnvironmentKey '{keys.EnvironmentKey}' -ClassesKey '{keys.ClassesKey}' -DataRoot (Join-Path $PSScriptRoot '..' '..' 'data')
                     exit $LASTEXITCODE
                     """);
 
@@ -755,9 +757,9 @@ internal sealed class GateDriverTests
                 await File.WriteAllLinesAsync(PathOf("snapshots", lines is null ? $"{name}.fails" : $"{name}.txt"), lines ?? []);
             }
 
-            await File.WriteAllTextAsync(PathOf("build", "Get-ClearanceSnapshot.ps1"), """
+            await File.WriteAllTextAsync(ScriptIn("Get-ClearanceSnapshot.ps1"), """
                 param([string] $Tag)
-                $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+                $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
                 Add-Content -LiteralPath (Join-Path $root 'events.txt') -Value "snapshot $Tag"
                 if (Test-Path -LiteralPath (Join-Path $root 'snapshots' "$Tag.fails")) { exit 1 }
                 $clearance = Join-Path $root '.work' 'clearance'
@@ -789,7 +791,7 @@ internal sealed class GateDriverTests
                     param([switch] $NoProfile, [switch] $NonInteractive, [string] $File, [string] $Tag, [switch] $TestPackOnly, [switch] $FromReleasePublish)
                     if ($Tag) { & $File -Tag $Tag } else { & $File -TestPackOnly:$TestPackOnly -FromReleasePublish:$FromReleasePublish }
                 }
-                & (Join-Path $PSScriptRoot 'build' '{{Script}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}}
+                & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}}
                 exit $LASTEXITCODE
                 """);
         }
@@ -821,13 +823,13 @@ internal sealed class GateDriverTests
                   mkdir -p '{{root}}/.work/clearance' && cp "$own" "{{root}}/.work/clearance/$1.txt"
                 }
                 pwsh() {
-                  if [ "$1 $2" = '-NoProfile -File' ] && [ "${3%\\*}" -ef '{{root}}/build' ]; then
-                    case "${3##*\\} ${*:4}" in
-                      'InstallerLock.ps1 -Take -HolderPid '[1-9]*) echo "take pid=$6 created=0" >> '{{root}}/events.txt'; echo "pid=$6 created=0"; return ;;
-                      'InstallerLock.ps1 -Release -HolderPid '[1-9]*) echo release >> '{{root}}/events.txt'; return ;;
-                      'New-Release.ps1 -TestPackOnly') echo pack >> '{{root}}/events.txt'; return ;;
-                      'New-Release.ps1 -TestPackOnly -FromReleasePublish') echo 'pack from the release publish' >> '{{root}}/events.txt'; return ;;
-                      'Get-ClearanceSnapshot.ps1 -Tag '*) {{snapshot}}; return ;;
+                  if [ "$1 $2" = '-NoProfile -File' ] && [ "${3%\\build\\*}" -ef '{{root}}' ]; then
+                    case "${3##*\\build\\} ${*:4}" in
+                      'test\InstallerLock.ps1 -Take -HolderPid '[1-9]*) echo "take pid=$6 created=0" >> '{{root}}/events.txt'; echo "pid=$6 created=0"; return ;;
+                      'test\InstallerLock.ps1 -Release -HolderPid '[1-9]*) echo release >> '{{root}}/events.txt'; return ;;
+                      'release\New-Release.ps1 -TestPackOnly') echo pack >> '{{root}}/events.txt'; return ;;
+                      'release\New-Release.ps1 -TestPackOnly -FromReleasePublish') echo 'pack from the release publish' >> '{{root}}/events.txt'; return ;;
+                      'test\Get-ClearanceSnapshot.ps1 -Tag '*) {{snapshot}}; return ;;
                     esac
                   fi
                   echo "no stand-in answers this: pwsh $*" >&2

@@ -16,7 +16,7 @@ namespace BrowserAI.Tests.Harness;
 /// <c>DocumentationLinkTests.TheSlugRuleIsTheOneGitHubApplies</c> holds this to worked examples.
 /// </para>
 /// <para>
-/// <c>build/New-ReleaseNotes.ps1</c> computes the same anchor in PowerShell for the text of a
+/// <c>build/release/New-ReleaseNotes.ps1</c> computes the same anchor in PowerShell for the text of a
 /// release, and <c>ChangelogTests.TheReleaseNotesAnchorIsTheOneTheLinkCheckerComputes</c> checks
 /// that the two agree.
 /// </para>

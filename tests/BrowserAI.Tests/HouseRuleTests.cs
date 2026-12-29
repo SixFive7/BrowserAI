@@ -796,7 +796,7 @@ internal sealed partial class HouseRuleTests
         await Assert.That(offenders.Count).IsEqualTo(2);
 
         // The controls, for each name and each shape.
-        foreach (var name in HarnessVariables.KnownToday.Select(variable => "\"" + variable + "\"").Concat(["HarnessVariables." + nameof(HarnessVariables.CodexHome)]))
+        foreach (var name in AppVariables.KnownToday.Select(variable => "\"" + variable + "\"").Concat(["AppVariables." + nameof(AppVariables.CodexHome)]))
         {
             await Assert.That(NamesAnAppsFolder("            [" + name + "] = clientConfig.Path,").Count).IsEqualTo(1);
             await Assert.That(NamesAnAppsFolder("        using var scope = new(" + name + ", directory);").Count).IsEqualTo(1);
@@ -829,10 +829,10 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     private static readonly string[] AppVariableNames =
     [
-        .. HarnessVariables.KnownToday.Select(variable => "\"" + variable + "\""),
-        "HarnessVariables." + nameof(HarnessVariables.ClaudeConfigDir),
-        "HarnessVariables." + nameof(HarnessVariables.CodexHome),
-        "HarnessVariables." + nameof(HarnessVariables.DeepSeekHome),
+        .. AppVariables.KnownToday.Select(variable => "\"" + variable + "\""),
+        "AppVariables." + nameof(AppVariables.ClaudeConfigDir),
+        "AppVariables." + nameof(AppVariables.CodexHome),
+        "AppVariables." + nameof(AppVariables.DeepSeekHome),
     ];
 
     /// <summary>The member an attribute block belongs to, for the failure message.</summary>
@@ -1696,7 +1696,7 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>Every file this repository writes by hand in a form that can carry a comment.</summary>
     /// <remarks>
-    /// Left out: JSON, which has no comments; <c>upstream-snapshots</c>, which is compared byte for byte
+    /// Left out: JSON, which has no comments; <c>upstream/snapshots</c>, which is compared byte for byte
     /// with what the build makes from upstream; <c>LICENSE</c>, which is the licence itself; and
     /// <c>THIRD-PARTY-NOTICES.txt</c>, which holds other people's terms. <c>.gitignore</c>,
     /// <c>.gitattributes</c> and <c>BrowserAI.slnx</c> could carry the header and do not.
@@ -1706,7 +1706,7 @@ internal sealed partial class HouseRuleTests
         .. RepositoryLayout.LinkBearingFiles
             .Concat(RepositoryLayout.BuildFiles)
             .DistinctBy(file => file.FullName, StringComparer.OrdinalIgnoreCase)
-            .Where(file => !Relative(file).StartsWith("upstream-snapshots", StringComparison.OrdinalIgnoreCase))
+            .Where(file => !Relative(file).StartsWith(@"upstream\snapshots", StringComparison.OrdinalIgnoreCase))
             .OrderBy(file => file.FullName, StringComparer.OrdinalIgnoreCase),
     ];
 
@@ -2363,21 +2363,21 @@ internal sealed partial class HouseRuleTests
         await Assert.That(IsProductVoice("src/BrowserAI/Proxy/ServerInstructions.cs")).IsTrue();
         await Assert.That(IsProductVoice("src/BrowserAI/Sessions/SessionToolSurface.cs")).IsTrue();
         await Assert.That(IsProductVoice("src/BrowserAI/Sessions/SessionErrors.cs")).IsTrue();
-        await Assert.That(IsProductVoice("src/BrowserAI.App/Program.cs")).IsTrue();
+        await Assert.That(IsProductVoice("src/BrowserAI.Page/Start/Program.cs")).IsTrue();
         await Assert.That(IsProductVoice("src/BrowserAI/BrowserAI.csproj")).IsTrue();
         await Assert.That(IsProductVoice("src/BrowserAI/BannedSymbols.txt")).IsTrue();
         await Assert.That(IsProductVoice("build/BannedSymbols.txt")).IsTrue();
-        await Assert.That(IsProductVoice("build/New-Release.ps1")).IsTrue();
-        await Assert.That(IsProductVoice("build/invoke-release-gate.sh")).IsTrue();
+        await Assert.That(IsProductVoice("build/release/New-Release.ps1")).IsTrue();
+        await Assert.That(IsProductVoice("build/release/invoke-release-gate.sh")).IsTrue();
         await Assert.That(IsProductVoice("build/Sqlite.targets")).IsTrue();
-        await Assert.That(IsProductVoice("build/upstream-snapshots.mjs")).IsTrue();
+        await Assert.That(IsProductVoice("build/payload/upstream-snapshots.mjs")).IsTrue();
         await Assert.That(IsProductVoice(".claude/hooks/upstream-review-gate.ps1")).IsTrue();
 
         await Assert.That(IsProductVoice("tests/BrowserAI.Tests/HouseRuleTests.cs")).IsFalse();
         await Assert.That(IsProductVoice("tests/BrowserAI.Tests/Harness/SuiteEnvironment.cs")).IsFalse();
-        await Assert.That(IsProductVoice("build/payload/package.json")).IsFalse();
+        await Assert.That(IsProductVoice("upstream/payload/package.json")).IsFalse();
         await Assert.That(IsProductVoice("tool-verdicts.json")).IsFalse();
-        await Assert.That(IsProductVoice("upstream-review.json")).IsFalse();
+        await Assert.That(IsProductVoice("upstream/upstream-review.json")).IsFalse();
         await Assert.That(IsProductVoice("README.md")).IsFalse();
 
         // Not vacuous, in either reading.
@@ -2404,7 +2404,7 @@ internal sealed partial class HouseRuleTests
             or "build/BannedSymbols.txt"
             or ".claude/hooks/upstream-review-gate.ps1"
         || (name.StartsWith("build/", StringComparison.Ordinal)
-            && !name.StartsWith("build/payload/", StringComparison.Ordinal)
+            && !name.StartsWith("upstream/payload/", StringComparison.Ordinal)
             && Path.GetExtension(name) is ".ps1" or ".psm1" or ".sh" or ".mjs" or ".targets");
 
     /// <summary>Every phrase that one file's string literals carry.</summary>

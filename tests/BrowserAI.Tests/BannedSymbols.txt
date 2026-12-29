@@ -14,10 +14,10 @@
 T:Windows.UI.Notifications.ToastNotificationManager;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
 T:Windows.UI.Notifications.ToastNotificationManagerForUser;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
 T:Windows.UI.Notifications.ToastNotifier;Hand UpdateToasts a surface that records what it was asked: a real toast appears over the work of whoever uses this PC.
-M:BrowserAI.App.Interop.ShellInterop.OpenUrlAsync(System.String);Give PageOpener.Deliver an open delegate of the test's own, or start the program with --write-address: this opens a tab in the user's own browser.
-M:BrowserAI.App.Interop.ShellInterop.OpenInExplorer(System.String);Hand the page a desktop that records the folder it was asked to open: this opens a real Explorer window.
-M:BrowserAI.App.Interop.ShellInterop.HandOver(System.String,System.String);Hand the caller a desktop that records what it was asked to open: this hands it to the user's own shell.
-T:BrowserAI.App.Page.DesktopPageHost;Hand the page a desktop that records what it was asked for: this one opens windows on the user's screen.
+M:BrowserAI.Page.Interop.ShellInterop.OpenUrlAsync(System.String);Give PageOpener.Deliver an open delegate of the test's own, or start the program with --write-address: this opens a tab in the user's own browser.
+M:BrowserAI.Page.Interop.ShellInterop.OpenInExplorer(System.String);Hand the page a desktop that records the folder it was asked to open: this opens a real Explorer window.
+M:BrowserAI.Page.Interop.ShellInterop.HandOver(System.String,System.String);Hand the caller a desktop that records what it was asked to open: this hands it to the user's own shell.
+T:BrowserAI.Page.DesktopPageHost;Hand the page a desktop that records what it was asked for: this one opens windows on the user's screen.
 M:BrowserAI.Interop.UserPrompt.TellAsync(System.String,System.String);Give PersonStartSettings a TellThePerson that records what it was asked to show: a real box takes the foreground and waits for an answer.
 M:BrowserAI.Interop.UserPrompt.AskYesNoAsync(System.String,System.String);Hand the caller an answer of the test's own: a real box takes the foreground and waits for an answer.
 M:BrowserAI.Updates.WindowsToastSurface.#ctor(System.String);Hand UpdateToasts a surface that records what it was asked: this one shows real toasts.
@@ -27,4 +27,4 @@ M:BrowserAI.Updates.ToastActivatorRegistration.UserClasses;Hand Register a scrat
 M:BrowserAI.Updates.ToastActivation.ReceiveAsync(System.String,Microsoft.Extensions.Logging.ILogger);Hand the click to its class object in the test's own process: a class registered with COM takes the user's real clicks.
 M:BrowserAI.Registration.LinkScheme.UserClasses;Hand LinkSchemeStep.ApplyTo a scratch key under HKCU\Software\BrowserAI.Tests: this is where the links of the installed BrowserAI are registered.
 M:BrowserAI.Registration.LinkSchemeStep.Apply(BrowserAI.Registration.RegistrationIntent,System.String,System.String,BrowserAI.Registration.InstallerSettings);Hand LinkSchemeStep.ApplyTo a scratch key: this changes the links of the installed BrowserAI.
-P:BrowserAI.App.LinkDesktop.Windows;Hand LinkStart.RunAsync a desktop that records what it was asked: this one opens Explorer.
+P:BrowserAI.Page.Start.LinkDesktop.Windows;Hand LinkStart.RunAsync a desktop that records what it was asked: this one opens Explorer.

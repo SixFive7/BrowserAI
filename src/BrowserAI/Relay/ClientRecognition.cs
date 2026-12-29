@@ -32,7 +32,7 @@ internal enum ClientKind
 /// <summary>Finds out which client started a relay, what that client needs after an update has ended the relay, and where it keeps the conversation.</summary>
 /// <remarks>
 /// <para>
-/// Before an update, the toast and the dashboard name the sessions that need a reconnect after it: Claude Code in a
+/// Before an update, the toast and the page name the sessions that need a reconnect after it: Claude Code in a
 /// terminal needs <c>/mcp</c>, and Codex needs a new conversation.
 /// </para>
 /// <para>

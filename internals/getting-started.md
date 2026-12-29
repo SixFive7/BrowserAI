@@ -33,7 +33,7 @@ Use `dotnet tool update` in its place when you have another version.
 1. **Put together what ships beside the program.**
 
    ```powershell
-   pwsh -File build/Build-Payload.ps1
+   pwsh -File build/payload/Build-Payload.ps1
    ```
 
    This fills the folder `payload`, which git ignores, with the newest long-term release of Node, npm's `latest` of `@playwright/mcp` with the exact `playwright-core` it asks for, and the newest release of RegisterAI. It also downloads one Chromium to `%LocalAppData%\BrowserAI\browsers` for the tests; `-SkipBrowser` leaves that out. Run it after cloning, and again when one of these has a new version.
@@ -46,7 +46,7 @@ Use `dotnet tool update` in its place when you have another version.
    dotnet build BrowserAI.slnx
    ```
 
-   When the payload holds a newer Playwright than the files in `upstream-snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](upstream-review.md). To go on without one, put the payload together again with `-FromLock`.
+   When the payload holds a newer Playwright than the files in `upstream/snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](upstream-review.md). To go on without one, put the payload together again with `-FromLock`.
 
 3. **Publish the native program**, which most tests run against.
 
@@ -82,8 +82,8 @@ The publish writes down what it was made from, in `publish-inputs.txt` beside it
 - a file under `src/`, except a page (`.md`) or a `BannedSymbols.txt`;
 - a build file: `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
 - a file under `third-party/`, `assets/BrowserAI.ico` or `THIRD-PARTY-NOTICES.txt`;
-- the payload, which changes `build/payload/package-lock.json`. The publish stops, as the build does, when the payload and `upstream-snapshots` differ, because a program made from two that differ opens no session;
-- a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
+- the payload, which changes `upstream/payload/package-lock.json`. The publish stops, as the build does, when the payload and `upstream/snapshots` differ, because a program made from two that differ opens no session;
+- a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream/snapshots/tools-list.json`.
 
 A commit that changes none of these needs no new publish, except before a release run or a new test pack, which also ask that the program has the version of its commit.
 
@@ -108,17 +108,17 @@ Do that after every update of the .NET SDK too, or the product and the tests end
 While you work, the quick check gives a first answer in 2 to 3 minutes, when the PC is not full. It compiles the tests, runs those that need nothing else, and [names the tests that your change also asks for](testing.md#while-you-work-the-quick-check). It is no gate.
 
 ```powershell
-pwsh -File build/Invoke-QuickCheck.ps1
+pwsh -File build/test/Invoke-QuickCheck.ps1
 ```
 
 A change counts as tested after one full run from each shell:
 
 ```powershell
-pwsh -File build/Invoke-OrdinaryGate.ps1
+pwsh -File build/test/Invoke-OrdinaryGate.ps1
 ```
 
 ```bash
-bash build/invoke-ordinary-gate.sh
+bash build/test/invoke-ordinary-gate.sh
 ```
 
 Read [how the tests are run](testing.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
@@ -127,7 +127,7 @@ There is no build server. This suite, on a developer's own PC, is all there is.
 
 ## Make an installer
 
-`build/New-Release.ps1` publishes and packs. A release has [a checklist of its own](releasing.md). With `-TestPackOnly` it packs the copy that the tests install, and nothing else.
+`build/release/New-Release.ps1` publishes and packs. A release has [a checklist of its own](releasing.md). With `-TestPackOnly` it packs the copy that the tests install, and nothing else.
 
 ### What the installer reads from the environment
 
@@ -137,11 +137,11 @@ The hooks of the installer read three variables, once, while it installs. They e
 |---|---|
 | `BROWSERAI_ROOT` | Another data folder than `%LocalAppData%\BrowserAI`. The installer that users download ignores it. The test installer without it takes `%LocalAppData%\BrowserAI.app.test.data` |
 | `BROWSERAI_UPDATE_FEED` | Another place to look for updates: a folder or an address. The installer that users download ignores it |
-| `BROWSERAI_HARNESS_HOMES` | Other settings folders for all AI apps, so that a test changes nothing in yours. The installer that users download ignores it |
+| `BROWSERAI_APP_HOMES` | Other settings folders for all AI apps, so that a test changes nothing in yours. An older test installer calls it `BROWSERAI_HARNESS_HOMES`, and that name is read too. The installer that users download ignores both |
 
-The values are written into the sign-in task as arguments, `--data-root`, `--update-source` and a `--harness-home` for each folder. An app's own entry for BrowserAI gets `--data-root` when there is another data folder.
+The values are written into the sign-in task as arguments, `--data-root`, `--update-source` and a `--app-home` for each folder. An app's own entry for BrowserAI gets `--data-root` when there is another data folder.
 
-`BROWSERAI_HARNESS_HOMES` is a list of `NAME=full path`, with `|` between them:
+`BROWSERAI_APP_HOMES` is a list of `NAME=full path`, with `|` between them:
 
 ```text
 CLAUDE_CONFIG_DIR=C:\x\claude|CODEX_HOME=C:\x\codex|DSH_HOME=C:\x\dsh|USERPROFILE=C:\x\home|HOME=C:\x\home|APPDATA=C:\x\home\AppData\Roaming|LOCALAPPDATA=C:\x\home\AppData\Local|TEMP=C:\x\temp|TMP=C:\x\temp
@@ -149,7 +149,7 @@ CLAUDE_CONFIG_DIR=C:\x\claude|CODEX_HOME=C:\x\codex|DSH_HOME=C:\x\dsh|USERPROFIL
 
 - **Name the variable of every AI app.** RegisterAI's `describe` gives them. An app that is left out keeps its real settings, and the test copy changes those.
 - **Name all six of the profile too**, `USERPROFILE` to `TMP`, because an app writes files of its own there. When one of them is missing, or a path is not a full one, the test copy sets up no app. The same goes for a test copy that got no list at all.
-- In a test, `ScratchHomes` makes the folders, and `HarnessHomes.InstallerValue` is the list.
+- In a test, `ScratchHomes` makes the folders, and `AppHomes.InstallerValue` is the list.
 
 ---
 

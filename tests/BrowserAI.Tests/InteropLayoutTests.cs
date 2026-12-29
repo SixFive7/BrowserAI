@@ -84,7 +84,7 @@ internal sealed partial class InteropLayoutTests
     private static readonly Assembly[] ProductAssemblies =
     [
         typeof(InputActivity).Assembly,
-        typeof(BrowserAI.App.PersonStart).Assembly,
+        typeof(BrowserAI.Page.Start.PersonStart).Assembly,
         typeof(JobObject).Assembly,
     ];
 

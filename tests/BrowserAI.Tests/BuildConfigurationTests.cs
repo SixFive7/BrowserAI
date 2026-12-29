@@ -288,7 +288,7 @@ internal sealed partial class BuildConfigurationTests
 
         // The configuration app is a library, which cannot carry a manifest.
         await Assert.That(File.Exists(
-            Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.App", "app.manifest"))).IsFalse();
+            Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Page", "app.manifest"))).IsFalse();
     }
 
     /// <summary>One <c>global.json</c> entry, or a readable stand-in for an absent one.</summary>

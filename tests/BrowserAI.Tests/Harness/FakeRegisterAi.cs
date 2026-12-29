@@ -61,7 +61,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
     private static readonly int[] Precedence = [1, 4, 3, 5, 6];
 
     /// <summary>The harnesses this RegisterAI knows, in its fixed order.</summary>
-    public List<FakeHarness> Knows { get; } =
+    public List<FakeApp> Knows { get; } =
     [
         new("claude-code", "Claude Code", @"C:\fake\clients\claude.exe", @"C:\fake\profile\.claude.json", "claude mcp"),
         new("codex", "Codex", @"C:\fake\clients\codex.exe", @"C:\fake\profile\.codex\config.toml", "codex mcp"),
@@ -332,7 +332,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>
     /// A harness that a register leaves out: it is read, and nothing is written, whatever is there.
     /// </summary>
-    private (JsonObject Result, int Code) LeftOut(FakeHarness harness, string? command, List<string> roots)
+    private (JsonObject Result, int Code) LeftOut(FakeApp harness, string? command, List<string> roots)
     {
         var client = harness.Id;
         var state = StateOf(client, command, roots);
@@ -351,7 +351,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
     }
 
     /// <summary>Which harness a result is about, and where its program and its entry are.</summary>
-    private JsonObject PlaceOf(FakeHarness harness) => new()
+    private JsonObject PlaceOf(FakeApp harness) => new()
     {
         ["harness"] = harness.Id,
         ["harnessName"] = harness.Name,
@@ -396,7 +396,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return values;
     }
 
-    private (JsonObject Result, int Code) Result(string verb, FakeHarness harness, string? command, List<string> roots, bool replace, string? approval)
+    private (JsonObject Result, int Code) Result(string verb, FakeApp harness, string? command, List<string> roots, bool replace, string? approval)
     {
         var client = harness.Id;
         var missing = Missing.Contains(client);
@@ -608,13 +608,13 @@ internal sealed class FakeRegisterAi : IRegisterAi
     /// <summary>
     /// The advice about when a change of an entry is seen, in RegisterAI's words for that harness.
     /// </summary>
-    private static JsonObject SeenWhen(FakeHarness harness) => Advice("restart-session", harness.Id switch
+    private static JsonObject SeenWhen(FakeApp harness) => Advice("restart-session", harness.Id switch
     {
         "codex" => "Start a new Codex thread to use the change.",
         _ => $"Start a new {harness.Name} session to use the change.",
     });
 
-    private static string SwitchedOffText(FakeHarness harness) =>
+    private static string SwitchedOffText(FakeApp harness) =>
         $"The entry is switched off in {harness.Name}, so {harness.Name} does not start the server. To switch it on, {(harness.Id is "deepseek-harness" ? "take \"disabled\": true or \"enabled\": false out of its row" : "set enabled = true for it")} in '{harness.Config}'.";
 
     private static JsonObject Advice(string code, string text) => new() { ["code"] = code, ["text"] = text };
@@ -668,4 +668,4 @@ internal sealed class FakeRegisterAi : IRegisterAi
 /// How the line begins that changes an entry by hand, or <see langword="null"/> for a harness that
 /// has no command for it.
 /// </param>
-internal sealed record FakeHarness(string Id, string Name, string Program, string Config, string? ByHand);
+internal sealed record FakeApp(string Id, string Name, string Program, string Config, string? ByHand);

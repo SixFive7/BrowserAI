@@ -7,18 +7,18 @@
 
 This page says what to do when a program that BrowserAI builds on has a new version.
 
-Every dependency floats to its newest version when something is built. Green tests then say that what we assumed still holds. They cannot say what changed that we did not know about: a new default, a renamed setting that is dropped in silence, a tool that does more than it did. So somebody reads each new version, and writes in [`upstream-review.json`](../upstream-review.json) what he found. Until that is done, `UpstreamReviewTests` is red and nothing can be released.
+Every dependency floats to its newest version when something is built. Green tests then say that what we assumed still holds. They cannot say what changed that we did not know about: a new default, a renamed setting that is dropped in silence, a tool that does more than it did. So somebody reads each new version, and writes in [`upstream/upstream-review.json`](../upstream/upstream-review.json) what he found. Until that is done, `UpstreamReviewTests` is red and nothing can be released.
 
-A red `UpstreamReviewTests` is therefore a review that has not been done. Never edit that file, or one in `upstream-snapshots/`, to get it green.
+A red `UpstreamReviewTests` is therefore a review that has not been done. Never edit that file, or one in `upstream/snapshots/`, to get it green.
 
 ## Who has to look, and how you find out
 
-| Program | You learn of a new version from | It is in `upstream-review.json` |
+| Program | You learn of a new version from | It is in `upstream/upstream-review.json` |
 |---|---|---|
-| `@playwright/mcp`, and `playwright-core` with the browsers it names | The daily look at [`drift-check.json`](../drift-check.json), and `build/Build-Payload.ps1` | Yes |
+| `@playwright/mcp`, and `playwright-core` with the browsers it names | The daily look at [`upstream/check.json`](../upstream/check.json), and `build/payload/Build-Payload.ps1` | Yes |
 | Node, RegisterAI | The same | Yes |
 | `ModelContextProtocol`, Velopack | The daily look, and a restore with `--force-evaluate` | Yes |
-| SQLite | The daily look, in its own row under `vendored` | No: its row in `drift-check.json` says how to take it |
+| SQLite | The daily look, in its own row under `vendored` | No: its row in `upstream/check.json` says how to take it |
 | Every other package, such as TUnit or an analyzer | A lock file that changes | No |
 | Windows, .NET, Claude Code, Codex, DeepSeek Harness | **Nothing tells you** | No |
 
@@ -28,9 +28,9 @@ A newer version is information and not an order. The one exception is a newer Ch
 
 ## The steps
 
-1. **Take the version.** For the payload: `pwsh -File build/Build-Payload.ps1`. For a package: `dotnet restore BrowserAI.slnx --force-evaluate`. `playwright-core` is never taken by itself: it is the exact version that `@playwright/mcp` asks for. When the payload script stops because a package wants to run a script while it is installed, find out what that script does before you let it.
+1. **Take the version.** For the payload: `pwsh -File build/payload/Build-Payload.ps1`. For a package: `dotnet restore BrowserAI.slnx --force-evaluate`. `playwright-core` is never taken by itself: it is the exact version that `@playwright/mcp` asks for. When the payload script stops because a package wants to run a script while it is installed, find out what that script does before you let it.
 
-2. **Build, and read the difference.** The build makes the four files in `upstream-snapshots/` again from the payload and stops with the difference:
+2. **Build, and read the difference.** The build makes the four files in `upstream/snapshots/` again from the payload and stops with the difference:
 
    | File | What a change in it means |
    |---|---|
@@ -41,7 +41,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 
 3. **Read what upstream says about it.** In this order, from the reviewed version to the new one:
    - the difference in their tests, which say what they now promise;
-   - the difference in the code that BrowserAI depends on; the points in `upstream-review.json` name it;
+   - the difference in the code that BrowserAI depends on; the points in `upstream/upstream-review.json` name it;
    - the release notes, for the reason behind a change.
 
    Look for: a changed default, another form of an answer, a repaired fault for which we have a workaround, and something new that is worth having or has to be switched off.
@@ -55,7 +55,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 5. **Accept the snapshots**, when you have read them:
 
    ```powershell
-   pwsh -File build/Update-UpstreamSnapshots.ps1 -Accept
+   pwsh -File build/payload/Update-UpstreamSnapshots.ps1 -Accept
    ```
 
    `ModelSurfaceTests.EveryLoadBearingUpstreamPhraseSurvivesOurRewrite` is red when a sentence of upstream that an AI needs has gone from a description.
@@ -70,7 +70,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 
 10. **Publish and run all tests** from both shells: [Testing](testing.md#how-to-run-the-suite).
 
-## What to write in `upstream-review.json`
+## What to write in `upstream/upstream-review.json`
 
 | Field | What goes in it |
 |---|---|

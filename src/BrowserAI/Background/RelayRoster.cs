@@ -266,7 +266,7 @@ internal sealed class RelayRoster : IUpdateRelays
         _changed();
     }
 
-    /// <summary>Every relay, for the dashboard: who it is and how long it holds the update.</summary>
+    /// <summary>Every relay, for the page: who it is and how long it holds the update.</summary>
     public IReadOnlyList<(RelayGreeting Greeting, DateTimeOffset IdleAt, bool CallInFlight)> Read()
     {
         lock (_gate)

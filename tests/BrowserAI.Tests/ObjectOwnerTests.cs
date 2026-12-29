@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
 using Microsoft.Win32.SafeHandles;

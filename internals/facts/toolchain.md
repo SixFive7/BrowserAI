@@ -30,7 +30,7 @@ A file written to it lands beside the project and not under `obj`, and nothing w
 Without `IncludeSourceRevisionInInformationalVersion` set to `false`, the version reads `2.1.0+<commit>`. The updater compares the version of the program with that of the package, so it would find a difference for ever and install the same version again and again. The release script searches the finished program for a version with such an addition.
 
 - **Holds for:** .NET SDK 11.0.101
-- **Relied on by:** `Directory.Build.props`, `build/New-Release.ps1`, `BuildVersionTests.TheSdkIsForbiddenFromDecoratingTheVersion`, `BuildVersionTests.TheVersionIsDerivedAndCarriesNoBuildMetadata`
+- **Relied on by:** `Directory.Build.props`, `build/release/New-Release.ps1`, `BuildVersionTests.TheSdkIsForbiddenFromDecoratingTheVersion`, `BuildVersionTests.TheVersionIsDerivedAndCarriesNoBuildMetadata`
 - **Check again:** build with the property set to `true` and read the product version of the executable.
 
 ### MinVer takes the version from the nearest tag, and 0.0.0 when it finds none
@@ -40,7 +40,7 @@ On the tag `v2.1.0` the version is `2.1.0`. Five commits later it is `2.1.1-alph
 MinVer's target exists only after a restore, so asking for the version alone needs `-restore`. Without it MSBuild says `MSB4057`, that the target `MinVer` does not exist.
 
 - **Holds for:** MinVer 8.0.0, .NET SDK 11.0.101
-- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `build/Version.targets`, `build/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
+- **Relied on by:** `RefuseAVersionDerivedFromNoTag` in `build/Version.targets`, `build/release/New-Release.ps1`, `BuildVersion`, `BuildVersionTests.TheBuildRefusesAVersionDerivedFromNoTag`, `BuildVersionTests.TheAssemblyVersionIsMajorOnlyWhichIsWhyNothingReadsIt`
 - **Check again:** in a scratch repository, run `dotnet msbuild <project> -restore -t:MinVer -getProperty:MinVerVersion` on a tag, a few commits past it, and without a tag.
 
 ### `TreatWarningsAsErrors` is what makes a warning of the native compiler stop a publish
@@ -86,7 +86,7 @@ After an SDK update, run `dotnet restore BrowserAI.slnx --force-evaluate` and tr
 It is the root package. `ConvertFrom-Json` refuses such a file without `-AsHashtable`.
 
 - **Holds for:** npm 11.19.0, PowerShell 7
-- **Relied on by:** `build/Build-Payload.ps1`, `build/Write-ReleaseManifest.ps1`
+- **Relied on by:** `build/payload/Build-Payload.ps1`, `build/release/Write-ReleaseManifest.ps1`
 - **Check again:** pipe any `package-lock.json` through `ConvertFrom-Json` with and without the option.
 
 ### `npm ci` leaves the lock file as it is
@@ -94,7 +94,7 @@ It is the root package. `ConvertFrom-Json` refuses such a file without `-AsHasht
 So the payload build deletes the lock, lets `npm install` take the newest versions, and lets `npm ci` show that the new lock is enough to make the same tree.
 
 - **Holds for:** npm 11.19.0
-- **Relied on by:** `build/Build-Payload.ps1`
+- **Relied on by:** `build/payload/Build-Payload.ps1`
 - **Check again:** compare the bytes of the lock before and after `npm ci`.
 
 ## Analyzers
@@ -150,7 +150,7 @@ ILC prints `Method '...' will always throw because: ...`, without a code or a se
 The script asks for `-v:normal`. At that level the command line of the C# compiler is in the log as well, with codes such as `IL2121` in its `/nowarn` list. So a warning is matched as `warning IL....` and never by the code alone.
 
 - **Holds for:** .NET SDK 11.0.101, ILC 11.0.1
-- **Relied on by:** `build/New-Release.ps1`
+- **Relied on by:** `build/release/New-Release.ps1`
 - **Check again:** publish a small native program that uses a package whose dependency is missing, and look for the line and the exit code.
 
 ### A publish with nothing changed does not run the native compiler
@@ -158,7 +158,7 @@ The script asks for `-v:normal`. At that level the command line of the C# compil
 MSBuild skips the target `IlcCompile`, and then the log says nothing about a method that always throws. So the release script deletes the compiler's intermediate files first, and a log counts only when it holds the lines `IlcCompile:` and `Generating native code`.
 
 - **Holds for:** .NET SDK 10.0.400, ILC 10.0.12. The script asks for the lines at every release.
-- **Relied on by:** `build/New-Release.ps1`, `build/Test-IlcFullPass.ps1`, `ReleaseScriptTests.APublishLogWithNoIlcPassIsRefusedAndOneWithAPassIsAccepted`
+- **Relied on by:** `build/release/New-Release.ps1`, `build/release/Test-IlcFullPass.ps1`, `ReleaseScriptTests.APublishLogWithNoIlcPassIsRefusedAndOneWithAPassIsAccepted`
 - **Check again:** publish twice at `-v:normal`. The second log says `Skipping target "IlcCompile"`.
 
 ### The manifest and every compiled-in file are in the executable, byte for byte
@@ -207,10 +207,10 @@ ILC asks `vswhere` for the C++ tools of Visual Studio and keeps the folder of `l
 
 ### Nobody ships SQLite as a static library for Windows
 
-So its source is in the repository, in `third-party/sqlite`, and the build compiles it into the executable. It is the only dependency that is pinned. `drift-check.json` holds the version, the hashes and the condition under which this ends: the day that `SourceGear.sqlite3` carries an `e_sqlite3.lib` for win-x64 (SQLitePCL.raw issue 657).
+So its source is in the repository, in `third-party/sqlite`, and the build compiles it into the executable. It is the only dependency that is pinned. `upstream/check.json` holds the version, the hashes and the condition under which this ends: the day that `SourceGear.sqlite3` carries an `e_sqlite3.lib` for win-x64 (SQLitePCL.raw issue 657).
 
 - **Holds for:** SQLite 3.55.0, SourceGear.sqlite3 3.55.0
-- **Relied on by:** `build/Sqlite.targets`, `drift-check.json`, `SqliteTests.ThePinnedVersionIsTheVersionOfTheVendoredSource`
+- **Relied on by:** `build/Sqlite.targets`, `upstream/check.json`, `SqliteTests.ThePinnedVersionIsTheVersionOfTheVendoredSource`
 - **Check again:** list the files of the package `SourceGear.sqlite3` and look for a `.lib` under `win-x64`.
 
 ### The version and the hash of SQLite stand in a line meant for programs
@@ -218,7 +218,7 @@ So its source is in the repository, in `third-party/sqlite`, and the build compi
 The page source of sqlite.org/download.html holds `PRODUCT,<version>,<path>,<bytes>,<SHA3-256>`. The table that a person sees is made from it. The files use line feeds only, so git changes nothing in them and their hashes hold in every checkout.
 
 - **Holds for:** SQLite 3.55.0
-- **Relied on by:** the `vendored` part of `drift-check.json`, `SqliteTests`
+- **Relied on by:** the `vendored` part of `upstream/check.json`, `SqliteTests`
 - **Check again:** fetch the page and search for `PRODUCT,`. Check the SHA3-256 of the archive before unpacking it.
 
 ### SQLite must be started by hand, or the program dies
@@ -318,7 +318,7 @@ They end up inside an error message of the build. `$PSStyle.OutputRendering = 'P
 Git for Windows puts two folders with a `git.exe` on the path. Take the first; both names together are not a command.
 
 - **Holds for:** PowerShell 7.7.1, Git for Windows 2.56.1
-- **Relied on by:** `build/Update-UpstreamSnapshots.ps1`
+- **Relied on by:** `build/payload/Update-UpstreamSnapshots.ps1`
 - **Check again:** `(Get-Command git -CommandType Application).Source`.
 
 ### `pwsh -File` cannot hand over a list
@@ -326,17 +326,17 @@ Git for Windows puts two folders with a `git.exe` on the path. Take the first; b
 `-Keep a,b,c` arrives as one text, and of `-Keep a b c` only `a` arrives. A script that others start takes the form with commas and splits it itself.
 
 - **Holds for:** PowerShell 7, on Windows 11 build 26200
-- **Relied on by:** `build/Set-UploadAssets.ps1`, `ReleaseScriptTests`
+- **Relied on by:** `build/release/Set-UploadAssets.ps1`, `ReleaseScriptTests`
 - **Check again:** a script of one line that prints the count of a `[string[]]` parameter.
 
 ## git and Git Bash
 
 ### git changes line endings of a copy that has to stay the same
 
-`.gitattributes` turns every text file into line feeds. The copies in `upstream-snapshots/` are compared byte for byte with what the build makes again, so they are exempt with `-text`. Without that, the first upstream file with Windows line endings would make every build fail on a difference that is not there.
+`.gitattributes` turns every text file into line feeds. The copies in `upstream/snapshots/` are compared byte for byte with what the build makes again, so they are exempt with `-text`. Without that, the first upstream file with Windows line endings would make every build fail on a difference that is not there.
 
 - **Holds for:** Git for Windows 2.56.1
-- **Relied on by:** `.gitattributes`, `build/Update-UpstreamSnapshots.ps1`
+- **Relied on by:** `.gitattributes`, `build/payload/Update-UpstreamSnapshots.ps1`
 - **Check again:** count the carriage returns with `tr -cd '\r' < <file> | wc -c`. `grep -c` counts every line in Git Bash, also in a file that has none.
 
 ### Git Bash turns an argument that starts with a slash into a path
@@ -344,7 +344,7 @@ Git for Windows puts two folders with a `git.exe` on the path. Take the first; b
 `gh api /markdown` asks for `C:/Program Files/Git/markdown`. Leave the slash out: `gh api markdown`. The scripts of the release run ask `cygpath` for the exact form of a path.
 
 - **Holds for:** Git for Windows 2.56.1
-- **Relied on by:** `build/invoke-ordinary-gate.sh`, `build/invoke-release-gate.sh`
+- **Relied on by:** `build/test/invoke-ordinary-gate.sh`, `build/release/invoke-release-gate.sh`
 - **Check again:** `gh api /markdown` in Git Bash. `gh` names the rewritten path in its error.
 
 ## GitHub
@@ -354,7 +354,7 @@ Git for Windows puts two folders with a `git.exe` on the path. Take the first; b
 The documentation gives no limit. The refusal does: `body is too long (maximum is 125000 characters)`. The script that writes the text of a release keeps under it and leaves details out when it has to. We never tried it ourselves, because it takes a real release.
 
 - **Holds for:** GitHub's REST API, December 2026
-- **Relied on by:** `build/New-ReleaseNotes.ps1`, `ChangelogTests`
+- **Relied on by:** `build/release/New-ReleaseNotes.ps1`, `ChangelogTests`
 - **Check again:** in a scratch repository, make a draft release with a longer text and read the answer.
 
 ### A link can mark lines of a file, and only a browser shows it
@@ -362,15 +362,15 @@ The documentation gives no limit. The refusal does: `body is too long (maximum i
 `blob/v<version>/CHANGELOG.md?plain=1#L10-L20` marks lines 10 to 20. The page does that itself after loading, and the HTML that `curl` gets holds only the first thousand lines and no mark.
 
 - **Holds for:** github.com, September 2026
-- **Relied on by:** `build/New-ReleaseNotes.ps1`, `ChangelogTests`
+- **Relied on by:** `build/release/New-ReleaseNotes.ps1`, `ChangelogTests`
 - **Check again:** open such a link in a browser and count the marked lines.
 
 ### An address without an account may read 60 times an hour
 
-Everything behind one internet address shares those 60, so an unsigned read of the build can be refused although the build did nothing wrong. Signed in it is 5,000. `build/Get-RegisterAi.ps1` signs in when `REGISTERAI_GITHUB_TOKEN` is set, and the suite sets it from `gh auth token`.
+Everything behind one internet address shares those 60, so an unsigned read of the build can be refused although the build did nothing wrong. Signed in it is 5,000. `build/payload/Get-RegisterAi.ps1` signs in when `REGISTERAI_GITHUB_TOKEN` is set, and the suite sets it from `gh auth token`.
 
 - **Holds for:** GitHub's REST API, October 2026
-- **Relied on by:** `build/Get-RegisterAi.ps1`, `RegisterAiPayloadTests`
+- **Relied on by:** `build/payload/Get-RegisterAi.ps1`, `RegisterAiPayloadTests`
 - **Check again:** `curl -s https://api.github.com/rate_limit` and `gh api rate_limit`. Neither counts.
 
 ## Not known

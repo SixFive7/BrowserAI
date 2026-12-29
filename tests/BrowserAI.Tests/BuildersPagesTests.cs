@@ -78,13 +78,13 @@ internal sealed partial class BuildersPagesTests
     public async Task TheListOfFoldersThatThePageAboutBuildingShowsIsOneThatTheInstallerTakes()
     {
         var page = await PageAsync("internals/getting-started.md");
-        var shown = page.Split('\n').SingleOrDefault(static line => line.StartsWith($"{HarnessVariables.ClaudeConfigDir}=", StringComparison.Ordinal)) ?? string.Empty;
-        var homes = HarnessHomes.InInstallerValue(shown);
+        var shown = page.Split('\n').SingleOrDefault(static line => line.StartsWith($"{AppVariables.ClaudeConfigDir}=", StringComparison.Ordinal)) ?? string.Empty;
+        var homes = AppHomes.InInstallerValue(shown);
 
         await Assert.That(homes.Problem).IsNull();
-        await Assert.That(string.Join(", ", HarnessVariables.KnownToday.Concat(HarnessHomes.ProfileVariables).Where(name => !homes.Folders.ContainsKey(name)))).IsEmpty();
-        await Assert.That(HarnessHomes.In([.. homes.Arguments])).IsEqualTo(homes);
-        await Assert.That(page).Contains($"`{HarnessHomes.Argument}`");
+        await Assert.That(string.Join(", ", AppVariables.KnownToday.Concat(AppHomes.ProfileVariables).Where(name => !homes.Folders.ContainsKey(name)))).IsEmpty();
+        await Assert.That(AppHomes.In([.. homes.Arguments])).IsEqualTo(homes);
+        await Assert.That(page).Contains($"`{AppHomes.Argument}`");
     }
 
     /// <summary>One limit for every text would have a refusal cut short that has to carry a tool's whole definition.</summary>

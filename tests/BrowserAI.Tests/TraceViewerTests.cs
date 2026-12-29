@@ -4,8 +4,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
+using BrowserAI.Page;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -345,7 +345,7 @@ internal sealed class TraceViewerTests
 
         await Assert.That((await rig.OpenAsync(trace)).Status).IsEqualTo(303);
 
-        served.Sessions.Snapshot = DashboardTests.Snapshot([], [], DateTimeOffset.UnixEpoch);
+        served.Sessions.Snapshot = PageBoardTests.Snapshot([], [], DateTimeOffset.UnixEpoch);
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
         var answer = await rig.OpenAsync(trace);
@@ -713,7 +713,7 @@ internal sealed class TraceViewerTests
         {
             _shown = directory;
 
-            Page.Sessions.Snapshot = DashboardTests.Snapshot(
+            Page.Sessions.Snapshot = PageBoardTests.Snapshot(
                 [new HeldSession(directory, "paying in the shop", BrowserOpen: true, Kept: true)],
                 [],
                 DateTimeOffset.UnixEpoch,

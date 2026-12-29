@@ -191,13 +191,13 @@ internal sealed class StandardLocationTests
     [Test]
     public async Task ARefusedCopyIsToldInABoxAtAPersonsStartAndNowhereElse()
     {
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([], restarted: false)).IsTrue();
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([BrowserAI.Coordination.PageStart.SessionsArgument], restarted: false)).IsTrue();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([], restarted: false)).IsTrue();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([BrowserAI.Background.PageStart.SessionsArgument], restarted: false)).IsTrue();
 
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([App.Program.ReportArgument, @"C:\report.json"], restarted: false)).IsFalse();
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([], restarted: true)).IsFalse();
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([AfterUpdate.Argument, "1.2.0"], restarted: false)).IsFalse();
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([ToastActivatorRegistration.Argument, "-Embedding"], restarted: false)).IsFalse();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([Page.Start.Program.ReportArgument, @"C:\report.json"], restarted: false)).IsFalse();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([], restarted: true)).IsFalse();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([AfterUpdate.Argument, "1.2.0"], restarted: false)).IsFalse();
+        await Assert.That(Page.Start.Program.TellsThePersonItWasNotSetUp([ToastActivatorRegistration.Argument, "-Embedding"], restarted: false)).IsFalse();
     }
 
     /// <summary>Without this the relay would say that the background is not running, which does not help.</summary>

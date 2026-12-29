@@ -176,7 +176,7 @@ They are `APPDATA`, `COMSPEC`, `HOMEDRIVE`, `HOMEPATH`, `LOCALAPPDATA`, `PATH`, 
 `codex mcp add` and `codex mcp remove` end with exit code 0 in every case and leave the rest of `config.toml` alone. Every verb ends with exit code 1 when `CODEX_HOME` names a folder that is not there. Leave to use a server's tools is the line `default_tools_approval_mode = "approve"` in its entry, which no option of `mcp add` writes; RegisterAI has Codex's own app-server write it.
 
 - **Holds for:** Codex 0.180.0-alpha.5.1
-- **Relied on by:** RegisterAI, and through it `McpRegistrar`; `HarnessHomes`; `RegistrationTests.ThePayloadsRegisterAiRegistersBrowserAiWithEveryRealAppItFinds`
+- **Relied on by:** RegisterAI, and through it `McpRegistrar`; `AppHomes`; `RegistrationTests.ThePayloadsRegisterAiRegistersBrowserAiWithEveryRealAppItFinds`
 - **Check again:** run each verb twice in an empty home, and once with `CODEX_HOME` at a folder that does not exist.
 
 ### It opens with the newer revision and falls back

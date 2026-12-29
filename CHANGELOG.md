@@ -11,12 +11,12 @@ Everything a user of BrowserAI notices, version by version, the newest first. Th
 **A version is a git tag.** The build takes its number from the nearest `v*` tag, and no file holds
 it. The heading of a section has the bare number, the tag has a `v` before it.
 
-**An entry is written together with the change it describes.** `build/Get-ReleaseNotes.ps1` refuses
+**An entry is written together with the change it describes.** `build/release/Get-ReleaseNotes.ps1` refuses
 a release whose `[Unreleased]` section is empty. A published section never changes: its links open
 the files as they were in that release.
 
 **An entry is one icon, a bold headline of one sentence, and then the details.** The icon says what
-the entry is, also when it stands in another group. [`build/New-ReleaseNotes.ps1`](build/New-ReleaseNotes.ps1)
+the entry is, also when it stands in another group. [`build/release/New-ReleaseNotes.ps1`](build/release/New-ReleaseNotes.ps1)
 puts each headline on the release page, with a link to its details.
 
 | Icon | Meaning | Icon | Meaning |

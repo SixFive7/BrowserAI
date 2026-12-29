@@ -4,8 +4,8 @@
 using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
-using BrowserAI.App;
 using BrowserAI.Interop;
+using BrowserAI.Page.Start;
 using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 
@@ -38,7 +38,7 @@ internal sealed class AppBinaryTests
 
         // The configuration app is a library, so its assembly has no entry point. This looks at the assembly and
         // not for a BrowserAI.exe in the project's output, where an old build's file stays behind.
-        await Assert.That(await EntryPointOfAsync(typeof(BrowserAI.App.StartModes).Assembly.Location)).IsEqualTo(0)
+        await Assert.That(await EntryPointOfAsync(typeof(BrowserAI.Page.Start.StartModes).Assembly.Location)).IsEqualTo(0)
             .Because("the configuration app's assembly has an entry point, so its project builds an executable");
 
         // The control: the suite's probe is an executable, and its assembly has an entry point.

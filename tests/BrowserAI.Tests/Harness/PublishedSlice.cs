@@ -101,7 +101,7 @@ internal static class PublishedSlice
     /// because <c>RepositoryLayout</c> skips every directory called <c>payload</c>.
     /// </summary>
     public static FileInfo PayloadProvenanceStamp { get; } = new(
-        Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json"));
+        Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "package-lock.json"));
 
     /// <summary>
     /// What the product projects compile into the binary, and the items that name no file. It has

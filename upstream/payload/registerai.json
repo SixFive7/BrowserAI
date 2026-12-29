@@ -1,0 +1,11 @@
+{
+  "_what_this_is": "What the last payload build put at payload\\registerai\\RegisterAI.exe, written by build/payload/Get-RegisterAi.ps1. A record like package-lock.json beside it, which holds no version back: only a build with -FromLock reads it.",
+  "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
+  "version": "1.0.1",
+  "tag": "v1.0.1",
+  "source": "release",
+  "repository": "SixFive7/RegisterAI",
+  "release": "https://github.com/SixFive7/RegisterAI/releases/tag/v1.0.1",
+  "sha256": "4da1960787b9f906e2fce7f7a454afb27b49c194bed8f66dc2368ea3093da7d6",
+  "bytes": 3994624
+}

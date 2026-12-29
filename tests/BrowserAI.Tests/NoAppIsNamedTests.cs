@@ -21,14 +21,14 @@ internal sealed class NoAppIsNamedTests
     /// <summary>The files beside the registration folder that are on its path, below <c>src</c>.</summary>
     private static readonly string[] Beside =
     [
-        "BrowserAI.App/AppState.cs",
-        "BrowserAI.App/ClientState.cs",
-        "BrowserAI.App/StatusReport.cs",
-        "BrowserAI.App/Page/IPageRegistration.cs",
-        "BrowserAI.App/Page/PageSetup.cs",
-        "BrowserAI.App/Page/RegisterAiPageRegistration.cs",
-        "BrowserAI.App/Page/RegistrationNotes.cs",
-        "BrowserAI.App/Page/SetupContent.cs",
+        "BrowserAI.Page/Start/AppState.cs",
+        "BrowserAI.Page/Start/ClientState.cs",
+        "BrowserAI.Page/Start/StatusReport.cs",
+        "BrowserAI.Page/IPageRegistration.cs",
+        "BrowserAI.Page/PageSetup.cs",
+        "BrowserAI.Page/RegisterAiPageRegistration.cs",
+        "BrowserAI.Page/RegistrationNotes.cs",
+        "BrowserAI.Page/SetupContent.cs",
     ];
 
     /// <summary>
@@ -38,7 +38,7 @@ internal sealed class NoAppIsNamedTests
     [Test]
     public async Task NoFileOfTheRegistrationPathNamesAnApp()
     {
-        var apps = File.Exists(RepositoryPayload.RegisterAi) ? TestApps.All.Union(await HarnessVariables.AppsAsync()).ToList() : [.. TestApps.All];
+        var apps = File.Exists(RepositoryPayload.RegisterAi) ? TestApps.All.Union(await AppVariables.AppsAsync()).ToList() : [.. TestApps.All];
         var source = Path.Combine(RepositoryLayout.Root.FullName, "src");
         var files = Directory.EnumerateFiles(Path.Combine(source, "BrowserAI.Core", "Registration"), "*.cs")
             .Concat(Beside.Select(file => Path.Combine(source, file.Replace('/', Path.DirectorySeparatorChar))))

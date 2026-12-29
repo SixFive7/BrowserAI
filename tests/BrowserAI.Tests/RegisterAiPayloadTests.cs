@@ -205,7 +205,7 @@ internal sealed partial class RegisterAiPayloadTests
     }
 
     /// <summary>
-    /// The committed stamp, <c>build/payload/registerai.json</c>, names the RegisterAI the payload carries,
+    /// The committed stamp, <c>upstream/payload/registerai.json</c>, names the RegisterAI the payload carries,
     /// by version and by hash.
     /// </summary>
     [Test]
@@ -213,7 +213,7 @@ internal sealed partial class RegisterAiPayloadTests
     {
         var exe = await RequireTheRegisterAiThePayloadCarriesAsync();
 
-        using var stamp = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "registerai.json")));
+        using var stamp = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "registerai.json")));
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryPayload.Layout.Root, "payload.json")));
 
         var block = manifest.RootElement.GetProperty("registerai");
@@ -231,7 +231,7 @@ internal sealed partial class RegisterAiPayloadTests
     [Test]
     public async Task TheCommittedStampNamesAStableRegisterAiRelease()
     {
-        var committed = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "registerai.json"));
+        var committed = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "registerai.json"));
 
         await Assert.That(string.Join(Environment.NewLine, NotAStableRelease(committed))).IsEmpty();
 
@@ -282,7 +282,7 @@ internal sealed partial class RegisterAiPayloadTests
 
         return File.Exists(exe)
             ? exe
-            : throw new InvalidOperationException($"The payload holds no '{exe}'. Run: pwsh -File build/Get-RegisterAi.ps1, or build/Build-Payload.ps1.");
+            : throw new InvalidOperationException($"The payload holds no '{exe}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1, or build/payload/Build-Payload.ps1.");
     }
 
     private static async Task<string> HashAsync(string file) =>
@@ -303,7 +303,7 @@ internal sealed partial class RegisterAiPayloadTests
 
         if (source is not "release")
         {
-            problems.Add($"The stamp's source is '{source}', not 'release': the payload was built from a folder and not from a RegisterAI release. Run: pwsh -File build/Get-RegisterAi.ps1");
+            problems.Add($"The stamp's source is '{source}', not 'release': the payload was built from a folder and not from a RegisterAI release. Run: pwsh -File build/payload/Get-RegisterAi.ps1");
         }
 
         if (repository is not "SixFive7/RegisterAI")
@@ -397,7 +397,7 @@ internal sealed partial class RegisterAiPayloadTests
 
     /// <summary>Runs the script.</summary>
     private static Task<ScriptRun> RunAsync(string[] arguments, IReadOnlyDictionary<string, string?>? environment = null) =>
-        StartAsync("pwsh", ["-NoProfile", "-NonInteractive", "-File", Path.Combine(RepositoryLayout.Root.FullName, "build", Script), .. arguments], environment);
+        StartAsync("pwsh", ["-NoProfile", "-NonInteractive", "-File", RepositoryLayout.Script(Script), .. arguments], environment);
 
     /// <summary>Runs a program that may not be installed: <see langword="null"/> when it is not.</summary>
     private static async Task<ScriptRun?> TryStartAsync(string file, string[] arguments, IReadOnlyDictionary<string, string?> environment)

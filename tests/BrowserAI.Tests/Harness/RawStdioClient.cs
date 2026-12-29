@@ -122,7 +122,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The start is refused by <see cref="RefusalFor"/>, or by
-    /// <see cref="HarnessVariables.RefuseUnlessEverythingIsMoved"/> because the environment of an
+    /// <see cref="AppVariables.RefuseUnlessEverythingIsMoved"/> because the environment of an
     /// AI app still names a folder of the person's. Nothing is started.
     /// </exception>
     public static async Task<RawStdioClient> StartAsync(
@@ -137,7 +137,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
             throw new InvalidOperationException(refusal);
         }
 
-        HarnessVariables.RefuseUnlessEverythingIsMoved(command, environment);
+        AppVariables.RefuseUnlessEverythingIsMoved(command, environment);
 
         var job = JobObject.CreateKillOnClose();
         LaunchedProcess? background = null;
@@ -158,7 +158,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
                 (background, backgroundPump) = await PublishedBackground.StartAsync(job, workingDirectory, environment, pipe, arguments, backgroundError);
                 record = PublishedBackground.RecordFor(arguments, pipe);
-                relayArguments = [.. arguments, BrowserAI.Coordination.BackgroundPipe.PipeArgument, pipe];
+                relayArguments = [.. arguments, BrowserAI.Background.BackgroundPipe.PipeArgument, pipe];
             }
 
             var process = await JobLauncher.Start(job, command, relayArguments, workingDirectory, environment);

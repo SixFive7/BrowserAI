@@ -45,7 +45,7 @@ internal sealed class BrowsersManifest
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
-                $"The payload is incomplete: '{path}' does not exist, so BrowserAI cannot tell which browser revision it is meant to provision. Run build/Build-Payload.ps1, or reinstall.",
+                $"The payload is incomplete: '{path}' does not exist, so BrowserAI cannot tell which browser revision it is meant to provision. Run build/payload/Build-Payload.ps1, or reinstall.",
                 path);
         }
 

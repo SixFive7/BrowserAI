@@ -221,7 +221,7 @@ The policy `UserDataDir`, under `SOFTWARE\Policies\Google\Chrome for Testing`, t
 On a PC with a work account in Windows, or one that a company manages, a new Chromium first copies part of the profile, without cookies and storage. An older one that meets this profile afterwards puts that copy in the profile's place, and every login is gone. On any other PC it opens the profile as it stands. Going forward costs nothing. That is one reason why BrowserAI never goes back to an older version, and why a bad release is followed by a repaired one with a higher number.
 
 - **Holds for:** Chromium 160.0.8195.19 and then 155.0.8059.12, on a PC with a work account; the others were read in Chromium's code
-- **Relied on by:** `VelopackUpdateClient` (`AllowVersionDowngrade`), `build/Test-ReleaseVersion.ps1`
+- **Relied on by:** `VelopackUpdateClient` (`AllowVersionDowngrade`), `build/release/Test-ReleaseVersion.ps1`
 - **Check again:** on such a PC, sign in at a local server with the old browser, open the profile with the new one, then with the old one, and look for the cookie.
 
 ### Any program of the user can read the cookies

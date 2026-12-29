@@ -118,7 +118,7 @@ internal sealed partial class HouseRuleTests
     private static bool SaysWhatIsTrueNow(string name) =>
         IsSwept(name)
         && !RepositoryLayout.Changelogs.Contains(name, StringComparer.Ordinal)
-        && !name.StartsWith("upstream-snapshots/", StringComparison.Ordinal)
+        && !name.StartsWith("upstream/snapshots/", StringComparison.Ordinal)
         && !name.StartsWith("internals/releases/", StringComparison.Ordinal)
         && !name.EndsWith("packages.lock.json", StringComparison.Ordinal)
         && !name.EndsWith("package-lock.json", StringComparison.Ordinal);

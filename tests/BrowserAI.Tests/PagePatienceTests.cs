@@ -3,7 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -24,7 +24,7 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class PagePatienceTests
 {
-    /// <summary>What a session's page says of the first conversation of <see cref="DashboardTests.Busy"/> once it is named.</summary>
+    /// <summary>What a session's page says of the first conversation of <see cref="PageBoardTests.Busy"/> once it is named.</summary>
     private static readonly string Named = PageContent.Text("Fix the <checkout> total");
 
     /// <summary>
@@ -101,7 +101,7 @@ internal sealed class PagePatienceTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -131,7 +131,7 @@ internal sealed class PagePatienceTests
         rig.Sessions.Hold = null;
         hold.SetResult();
 
-        await Assert.That(await DashboardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
         await Assert.That(await WaitForAsync(() => rig.Sessions.Reads == reads + 1)).IsTrue();
 
         // A later slow read keeps the name the last one found.
@@ -216,7 +216,7 @@ internal sealed class PagePatienceTests
                 return holds.Named is 2 && rig.Page.View(PageKind.Update).Holds?.Relays is [{ Label: not null }];
             })).IsTrue();
 
-            await Assert.That(await DashboardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
             await Assert.That(holds.Named).IsEqualTo(2);
         }
         finally
@@ -271,7 +271,7 @@ internal sealed class PagePatienceTests
 
         using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "update");
 
-        await Assert.That(await DashboardTests.StateContainingAsync(stream, "No update is waiting")).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, "No update is waiting")).IsNotNull();
 
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
@@ -283,7 +283,7 @@ internal sealed class PagePatienceTests
         holds.Snapshot = Held();
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
-        await Assert.That(await DashboardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
         await Assert.That(holds.Named).IsGreaterThan(0);
     }
 
@@ -328,13 +328,13 @@ internal sealed class PagePatienceTests
 
         await using var rig = await PageRig.CreateAsync(holds: holds);
 
-        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(DashboardTests.CheckoutRounding), DashboardTests.CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(PageBoardTests.CheckoutRounding), PageBoardTests.CheckoutRounding, 1024 * 1024)];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync());
 
         using (var home = await rig.StreamAsync(rig.Gate.Root, 1))
         {
-            await Assert.That(await DashboardTests.StateContainingAsync(home, LastChecked(DateTimeOffset.UnixEpoch))).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(home, LastChecked(DateTimeOffset.UnixEpoch))).IsNotNull();
 
             // What the first seconds of a watch find new is out of the way before the check.
             rig.Clock.Advance(PageService.HoldsWatchPeriod * 2);
@@ -344,14 +344,14 @@ internal sealed class PagePatienceTests
             holds.Watching = holds.Watching with { LastCheck = later };
             rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
-            await Assert.That(await DashboardTests.StateContainingAsync(home, LastChecked(later))).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(home, LastChecked(later))).IsNotNull();
         }
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
 
         using var storage = await rig.StreamAsync(rig.Gate.Root, 2, "storage");
 
-        await Assert.That(await DashboardTests.StateContainingAsync(storage, "Measured at " + PageWords.ClockToTheSecond(DateTimeOffset.UnixEpoch))).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(storage, "Measured at " + PageWords.ClockToTheSecond(DateTimeOffset.UnixEpoch))).IsNotNull();
 
         // A measurement of the same sizes, held until the load that asked for it is answered, so
         // that no other state can carry it.
@@ -367,7 +367,7 @@ internal sealed class PagePatienceTests
         hold.SetResult();
 
         var words = "Measured at " + PageWords.ClockToTheSecond(at);
-        var measured = await DashboardTests.StateContainingAsync(storage, words);
+        var measured = await PageBoardTests.StateContainingAsync(storage, words);
 
         await Assert.That(measured).IsNotNull();
         await Assert.That(measured!).Contains(string.Create(
@@ -402,7 +402,7 @@ internal sealed class PagePatienceTests
 
         await using var rig = await PageRig.CreateAsync();
 
-        rig.Sessions.Snapshot = DashboardTests.Busy();
+        rig.Sessions.Snapshot = PageBoardTests.Busy();
         rig.Sessions.Failure = new IOException("The disk did not answer.");
 
         await Assert.That((await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions))).Body).Contains(Unread);
@@ -426,16 +426,16 @@ internal sealed class PagePatienceTests
 
         var holds = new CountedHolds { Snapshot = Held(), Refusal = Refusal };
 
-        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = DashboardTests.Apps() }, holds: holds);
+        await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = PageBoardTests.Apps() }, holds: holds);
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Setup));
 
         using (var setup = await rig.StreamAsync(rig.Gate.Root, 1, "setup"))
         {
-            await Assert.That(await DashboardTests.StateContainingAsync(setup, "Read at")).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(setup, "Read at")).IsNotNull();
             await Assert.That((await rig.ActAsync("""{"action":"register","client":"codex"}""")).Status).IsEqualTo(204);
 
-            await Assert.That(await DashboardTests.StateContainingAsync(setup, "BrowserAI is set up for all your Codex projects.")).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(setup, "BrowserAI is set up for all your Codex projects.")).IsNotNull();
         }
 
         await Assert.That((await PageRig.GetAsync(rig.Root + "setup?tab=1")).Body).DoesNotContain(Said);
@@ -445,7 +445,7 @@ internal sealed class PagePatienceTests
         using (var update = await rig.StreamAsync(rig.Gate.Root, 2, "update"))
         {
             await Assert.That((await rig.ActAsync("""{"action":"install-now","version":"9.9.9"}""")).Status).IsEqualTo(204);
-            await Assert.That(await DashboardTests.StateContainingAsync(update, Refusal)).IsNotNull();
+            await Assert.That(await PageBoardTests.StateContainingAsync(update, Refusal)).IsNotNull();
         }
 
         var again = await PageRig.GetAsync(rig.Root + "update?tab=2");
@@ -470,7 +470,7 @@ internal sealed class PagePatienceTests
 
         using var open = await rig.StreamAsync(rig.Gate.Root, 1, "update");
 
-        await Assert.That(await DashboardTests.StateContainingAsync(open, "9.9.9")).IsNotNull();
+        await Assert.That(await PageBoardTests.StateContainingAsync(open, "9.9.9")).IsNotNull();
 
         // The watch has seen 9.9.9, and its next second is 400 ms away when the same tab connects
         // again, as it does after its connection was lost.

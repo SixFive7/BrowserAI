@@ -7,33 +7,33 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>build/Invoke-QuickCheck.ps1</c> names the groups of tests that a change asks for, and the run it starts
+/// <c>build/test/Invoke-QuickCheck.ps1</c> names the groups of tests that a change asks for, and the run it starts
 /// says what it left alone and never passes for more than it is.
 /// </summary>
 internal sealed class QuickCheckTests
 {
-    private static string Script { get; } = Path.Combine(RepositoryLayout.Root.FullName, "build", "Invoke-QuickCheck.ps1");
+    private static string Script { get; } = RepositoryLayout.Script("Invoke-QuickCheck.ps1");
 
     /// <summary>Each kind of change asks for its groups. A path that no line of the table knows asks for all of them.</summary>
     [Test]
     [Property("Ring", "Scripts")]
     [Arguments("docs/updates.md;README.md;src/BrowserAI/AGENTS.md", "")]
     [Arguments("CHANGELOG.md", "Scripts")]
-    [Arguments("build/New-Release.ps1", "Scripts")]
+    [Arguments("build/release/New-Release.ps1", "Scripts")]
     [Arguments("src/BrowserAI/Relay/RelayEngine.cs", "Program, Browser")]
     [Arguments("src\\BrowserAI\\Sessions\\LiveSession.cs", "Program, Browser")]
-    [Arguments("src/BrowserAI.App/Page/PageService.cs", "Program, Browser")]
-    [Arguments("src/BrowserAI.App/PersonStart.cs", "Program, Installed")]
+    [Arguments("src/BrowserAI.Page/PageService.cs", "Program, Browser")]
+    [Arguments("src/BrowserAI.Page/Start/PersonStart.cs", "Program, Installed")]
     [Arguments("src/BrowserAI.Core/Updates/UpdateCore.cs", "Program, Installed")]
     [Arguments("src/BrowserAI.Core/Interop/JobObject.cs", "Program, Browser, Installed")]
     [Arguments("src/BrowserAI/Program.cs", "Program, Browser, Installed")]
     [Arguments("Directory.Packages.props", "Program, Browser, Scripts, Installed")]
     [Arguments("src/BrowserAI/packages.lock.json", "Program, Browser, Scripts, Installed")]
-    [Arguments("build/payload/package.json", "Program, Browser, Scripts, Installed")]
+    [Arguments("upstream/payload/package.json", "Program, Browser, Scripts, Installed")]
     [Arguments("tests/BrowserAI.Tests/Harness/RelayRig.cs", "Program, Browser, Scripts")]
     [Arguments("tests/BrowserAI.Tests/QuickCheckTests.cs", "Scripts")]
     [Arguments("a-folder-nobody-knows/thing.bin", "Program, Browser, Scripts, Installed")]
-    [Arguments("docs/updates.md;build/New-Release.ps1;src/BrowserAI/Proxy/BrowserProxy.cs", "Program, Browser, Scripts")]
+    [Arguments("docs/updates.md;build/release/New-Release.ps1;src/BrowserAI/Proxy/BrowserProxy.cs", "Program, Browser, Scripts")]
     public async Task AChangeAsksForTheGroupsOfItsFolders(string paths, string groups)
     {
         var run = await ScriptShell.RunAsync(Script, "-Plan", "-Paths", paths);
@@ -71,7 +71,7 @@ internal sealed class QuickCheckTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("quick-check-git");
 
-        var script = await writeAsync("build/Invoke-QuickCheck.ps1", await File.ReadAllTextAsync(Script));
+        var script = await writeAsync("build/test/Invoke-QuickCheck.ps1", await File.ReadAllTextAsync(Script));
 
         await gitAsync("init", "--quiet");
         await gitAsync("add", ".");

@@ -3,7 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -373,7 +373,7 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That(failed!).Contains(SwitchAt(on: true));
 
         // With the apps read, it stands between the approval and the apps' own cards.
-        await using var read = await PageRig.CreateAsync(registration: new FakeRegistration { State = DashboardTests.Apps() });
+        await using var read = await PageRig.CreateAsync(registration: new FakeRegistration { State = PageBoardTests.Apps() });
 
         var readAddress = await read.HandOutAsync(PageKind.Setup);
 

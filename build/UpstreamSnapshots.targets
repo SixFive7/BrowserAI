@@ -17,8 +17,8 @@
   <PropertyGroup>
     <BrowserAIRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</BrowserAIRepositoryRoot>
     <UpstreamPayloadRoot>$(BrowserAIRepositoryRoot)payload\</UpstreamPayloadRoot>
-    <UpstreamSnapshotRoot>$(BrowserAIRepositoryRoot)upstream-snapshots\</UpstreamSnapshotRoot>
-    <UpstreamSnapshotScript>$(MSBuildThisFileDirectory)Update-UpstreamSnapshots.ps1</UpstreamSnapshotScript>
+    <UpstreamSnapshotRoot>$(BrowserAIRepositoryRoot)upstream\snapshots\</UpstreamSnapshotRoot>
+    <UpstreamSnapshotScript>$(MSBuildThisFileDirectory)payload\Update-UpstreamSnapshots.ps1</UpstreamSnapshotScript>
     <!-- BaseIntermediateOutputPath and not IntermediateOutputPath: the SDK sets the
              second one after this file, so here it is empty and the stamp would land
              in the project folder. -->
@@ -35,7 +35,7 @@
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)config-schema.d.ts" />
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)browsers.json" />
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)*" />
-    <UpstreamSnapshotInput Include="$(MSBuildThisFileDirectory)upstream-snapshots.mjs" />
+    <UpstreamSnapshotInput Include="$(MSBuildThisFileDirectory)payload\upstream-snapshots.mjs" />
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotScript)" />
     <UpstreamSnapshotInput Include="$(UpstreamPayloadRoot)node\node.exe" />
     <UpstreamSnapshotInput Include="$(UpstreamPayloadRoot)mcp\package-lock.json" />
@@ -82,14 +82,14 @@
 
   <!--
       Without a payload the build says so and goes on, so that a fresh clone builds.
-      No stamp is written, so the first build after build/Build-Payload.ps1 makes
+      No stamp is written, so the first build after build/payload/Build-Payload.ps1 makes
       the comparison.
     -->
   <Target Name="ReportMissingPayloadForUpstreamSnapshots"
           Condition="'$(UpstreamPayloadPresent)' != 'true'"
           BeforeTargets="Build">
     <Message Importance="high"
-             Text="Upstream snapshots NOT verified: no payload at $(UpstreamPayloadRoot). Run build/Build-Payload.ps1 to arm the gate." />
+             Text="Upstream snapshots NOT verified: no payload at $(UpstreamPayloadRoot). Run build/payload/Build-Payload.ps1 to arm the gate." />
   </Target>
 
 </Project>

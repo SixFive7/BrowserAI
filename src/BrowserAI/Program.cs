@@ -52,10 +52,10 @@ internal static partial class Program
     {
         // Before anything else reads the arguments, Velopack's hooks included: a link is a
         // stranger's text, and a quote in it can put arguments of its own behind the link.
-        args = App.LinkStart.WithNothingAddedToALink(args ?? []);
+        args = Page.Start.LinkStart.WithNothingAddedToALink(args ?? []);
 
         var firstRun = VelopackStartup.StartedByTheInstaller();
-        var restarted = Environment.GetEnvironmentVariable(App.Program.RestartVariable) is { Length: > 0 };
+        var restarted = Environment.GetEnvironmentVariable(Page.Start.Program.RestartVariable) is { Length: > 0 };
 
         // Velopack's records are kept until the log exists: where the log goes depends on the install root,
         // which this call establishes.
@@ -67,11 +67,11 @@ internal static partial class Program
             _ = ProcessPriority.Lower();
         }
 
-        App.Program.ClearTheInstallersOwnVariables();
+        Page.Start.Program.ClearTheInstallersOwnVariables();
 
         return ServesStdio(args) || IsTheTasksStart(args)
             ? await ServeAsync(args, velopack).ConfigureAwait(false)
-            : await App.Program.RunAsync(args, firstRun, restarted, velopack).ConfigureAwait(false);
+            : await Page.Start.Program.RunAsync(args, firstRun, restarted, velopack).ConfigureAwait(false);
     }
 
     /// <summary>Whether the arguments name a client's relay or a sweep.</summary>

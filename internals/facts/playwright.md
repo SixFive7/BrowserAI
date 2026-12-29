@@ -167,11 +167,11 @@ A launch with a profile that never gets its first answer ends after 180 seconds.
 
 ### The tool list is the same whatever the configuration says
 
-The list depends on `capabilities` alone, and not on the browser or any other setting. Capabilities whose name begins with `core` are always on, and tools marked `skillOnly` are never listed. So BrowserAI compiles the list into its program, answers `tools/list` without starting anything, and refuses a browser server whose own list differs by one byte. The list with its counts is `upstream-snapshots/tools-list.json`.
+The list depends on `capabilities` alone, and not on the browser or any other setting. Capabilities whose name begins with `core` are always on, and tools marked `skillOnly` are never listed. So BrowserAI compiles the list into its program, answers `tools/list` without starting anything, and refuses a browser server whose own list differs by one byte. The list with its counts is `upstream/snapshots/tools-list.json`.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `UpstreamToolList`, `BuiltInToolListTests.ASessionOpensInEachFamilyBecauseItsChildListsTheCompiledToolsByteForByte`, `UpstreamSnapshotTests`
-- **Check again:** the first test opens a session in each browser. `build/upstream-snapshots.mjs` writes the list again for a new version.
+- **Check again:** the first test opens a session in each browser. `build/payload/upstream-snapshots.mjs` writes the list again for a new version.
 
 ### A page can add tools of its own to the list
 

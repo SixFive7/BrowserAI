@@ -14,7 +14,7 @@
 - **A folder is deleted through `TreeDelete` only**, which does not follow a link out of the folder and names what it could not remove.
 - **A rule that a test or an analyzer can hold is held by one.** The other rules are in [AGENTS.md](../../AGENTS.md).
 - **TUnit, with a test bench of our own.** The MCP library's test classes know a client and a server, and not a program in between.
-- **A switch that only a test or a builder uses is an exception, and is named here**: the other desktop of `JobLauncher.Start`, which keeps the tests' windows off the person's screen, and the arguments `--pipe`, `--write-address`, `--harness-home`, `--report` and `--sweep`. The installed BrowserAI ignores `--harness-home`.
+- **A switch that only a test or a builder uses is an exception, and is named here**: the other desktop of `JobLauncher.Start`, which keeps the tests' windows off the person's screen, and the arguments `--pipe`, `--write-address`, `--app-home`, `--report` and `--sweep`. The installed BrowserAI ignores `--app-home`.
 - **The tests install the real installer under another name**, `BrowserAI.app.test`, so that the installed BrowserAI of whoever runs them stays as it is. They show no notification.
 - **Every number that somebody chose has a line in [the numbers](../facts/numbers.md)**, with its reason and how to check it. A number without one cannot be judged again. Every time stands in one of six classes; a size or a count stays where it is used.
 - **The way to the browser server and to the app is our own code** and not the MCP library's. The library starts a server through `cmd.exe`, which spoils arguments and stands between BrowserAI and the process it has to own, and its typed answers drop what they do not know.

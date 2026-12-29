@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.App;
-using BrowserAI.App.Page;
 using BrowserAI.Background;
 using BrowserAI.Clients;
-using BrowserAI.Coordination;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Logging;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Proxy;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
@@ -288,8 +287,8 @@ internal static partial class Program
 
         // Where the AI apps' settings are. The test pack only touches the folders its task's action names,
         // and without them it starts no RegisterAI at all.
-        var homes = await HarnessHomes.ForStartAsync(HarnessHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
-        var tool = HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
+        var homes = await AppHomes.ForStartAsync(AppHomes.In(args), installRoot, InstallLocation.AppId).ConfigureAwait(false);
+        var tool = AppHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
 
         // A category of its own, because its event numbers start at 1, as the background's do.
         var registrationLogger = log.Factory.CreateLogger("BrowserAI.Registration");

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;

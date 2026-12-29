@@ -3,7 +3,7 @@
 
 using System.Globalization;
 using System.Text;
-using BrowserAI.Coordination;
+using BrowserAI.Background;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
 

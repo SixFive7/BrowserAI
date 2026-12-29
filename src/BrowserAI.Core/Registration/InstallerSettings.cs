@@ -19,7 +19,7 @@ namespace BrowserAI.Registration;
 /// </param>
 /// <param name="Homes">
 /// The folders of the AI apps' settings the installer named, or <see langword="null"/> for none
-/// (<see cref="HarnessHomes"/>). The shipping pack reads none.
+/// (<see cref="AppHomes"/>). The shipping pack reads none.
 /// </param>
 /// <remarks>
 /// A setting is a command-line argument of the process that uses it, and no running BrowserAI reads
@@ -27,13 +27,13 @@ namespace BrowserAI.Registration;
 /// installer's environment, and would use the default data root instead. The hooks are the
 /// exception, because Velopack gives them no other channel.
 /// </remarks>
-internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource, HarnessHomes? Homes = null)
+internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource, AppHomes? Homes = null)
 {
     /// <summary>The installer named nothing.</summary>
     public static InstallerSettings None { get; } = new(null, null);
 
-    /// <summary>The folders, <see cref="HarnessHomes.None"/> when none was named.</summary>
-    public HarnessHomes HomesNamed => Homes ?? HarnessHomes.None;
+    /// <summary>The folders, <see cref="AppHomes.None"/> when none was named.</summary>
+    public AppHomes HomesNamed => Homes ?? AppHomes.None;
 
     /// <summary>
     /// The arguments a client starts the relay with: <c>--mcp</c>, and the data root when the installer
@@ -60,7 +60,7 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
         return new(
             StandardLocation.DataRootFor(packId, SignInTask.DataRootIn(saved)),
             StandardLocation.UpdateSourceFor(packId, SignInTask.UpdateSourceIn(saved)),
-            HarnessHomes.For(packId, SignInTask.HarnessHomesIn(saved)));
+            AppHomes.For(packId, SignInTask.AppHomesIn(saved)));
     }
 
     /// <summary>
@@ -108,9 +108,9 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
 
         // One variable holds the whole set, so it is never half the installer's and half an older
         // install's.
-        var homes = environment(HarnessHomes.InstallerVariable) is { Length: > 0 } folders
-            ? HarnessHomes.InInstallerValue(folders)
-            : SignInTask.HarnessHomesIn(saved);
+        var homes = (environment(AppHomes.InstallerVariable) ?? environment(AppHomes.OlderInstallerVariable)) is { Length: > 0 } folders
+            ? AppHomes.InInstallerValue(folders)
+            : SignInTask.AppHomesIn(saved);
 
         return new(
             StandardLocation.DataRootFor(
@@ -119,6 +119,6 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
             StandardLocation.UpdateSourceFor(
                 packId,
                 environment(UpdateConfiguration.FeedVariable) is { Length: > 0 } source ? source : SignInTask.UpdateSourceIn(saved)),
-            HarnessHomes.For(packId, homes));
+            AppHomes.For(packId, homes));
     }
 }

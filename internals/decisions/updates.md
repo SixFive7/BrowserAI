@@ -22,7 +22,7 @@
 
 - **Everything we depend on floats to its newest release, and the build freezes what it took.** The tests decide whether a release goes out, and not whether an update comes in. What a new version breaks is repaired here. *Not taken:* fixed versions that somebody raises now and then, which is how a project comes to be years behind. Only the owner can decide to ship an older Playwright.
 - **SQLite is the only fixed version**, since nobody publishes it as a library for Windows that can be linked in. Its source is in `third-party/sqlite` and compiled with the program (`build/Sqlite.targets`). When somebody does publish one, this ends.
-- **A release holds only the newest of everything, checked on the day it is cut.** `build/New-Release.ps1` refuses otherwise.
+- **A release holds only the newest of everything, checked on the day it is cut.** `build/release/New-Release.ps1` refuses otherwise.
 - **A newer Chromium is proposed as a release within a week**, because an AI visits sites with it that nobody chose, and a user gets it only with a new BrowserAI.
 - **There is one channel and no test version for users.** A second one needs people who run it, and doubles what is tested.
 - **Every package is a full one.** A package of differences saves a download and adds a way to fail that is seldom tested.

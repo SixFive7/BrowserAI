@@ -4,7 +4,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using BrowserAI.App.Page;
+using BrowserAI.Page;
 using BrowserAI.Tests.Harness;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
