@@ -44,13 +44,8 @@ internal sealed class InstallerWordsTests
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
-            StartInstaller = (_, _) =>
-            {
-                var run = FakeInstaller.Failing(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), node.StandardError);
-
-                run.Network = network;
-                return Task.FromResult<IInstallerRun>(run);
-            },
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(
+                FakeInstaller.Failing(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), node.StandardError, network: network)),
         };
 
         var status = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);

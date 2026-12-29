@@ -117,13 +117,15 @@ internal sealed class FakeInstaller : IInstallerRun
 
     /// <summary>
     /// An installer that fails as it does with a dead mirror. <paramref name="said"/> is what it
-    /// wrote before it ended, and <paramref name="lastWords"/> what is read only after that.
+    /// wrote before it ended, <paramref name="lastWords"/> what is read only after that, and
+    /// <paramref name="network"/> how it reached the internet.
     /// </summary>
-    public static FakeInstaller Failing(string directory, string said, string? lastWords = null)
+    public static FakeInstaller Failing(string directory, string said, string? lastWords = null, InstallerNetwork? network = null)
     {
         var installer = Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 1, said);
 
         installer.LastWords = lastWords;
+        installer.Network = network ?? InstallerNetwork.Direct;
         return installer;
     }
 
