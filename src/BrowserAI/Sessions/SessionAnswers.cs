@@ -273,7 +273,7 @@ internal static class SessionAnswers
         + $"{total.ToString(CultureInfo.InvariantCulture)} above is the whole tally, so "
         + $"{(total - SurvivorsNamed).ToString(CultureInfo.InvariantCulture)} more are not named here.";
 
-    /// <summary>The same line, from a size and a count that are already known.</summary>
+    /// <summary>The line that says how much a session wrote, and that nothing takes it away by itself.</summary>
     public static string OutputLine(long bytes, int files) =>
         $"output: {Sizes.Describe(bytes)} in {files.ToString(CultureInfo.InvariantCulture)} file(s) -- "
         + $"BrowserAI never deletes any of it, on any schedule or at any size; {SessionToolSurface.Destroy} is what removes a session and everything under it.";
