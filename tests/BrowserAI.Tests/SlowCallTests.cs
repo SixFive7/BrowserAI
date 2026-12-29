@@ -220,7 +220,7 @@ internal sealed partial class SlowCallTests
         var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
 
         await relay.SendAsync(Call("elsewhere", directory, Navigate, url: "data:text/html,<h1>other</h1>"));
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call for another page was taken for a repeat");
+        await WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call for another page was taken for a repeat");
 
         await relay.SendAsync(Repeat("again", directory));
         await rig.WaitIsArmedAsync();
@@ -320,7 +320,7 @@ internal sealed partial class SlowCallTests
         await relay.SendAsync(Call("cancelled", stays, Snapshot));
         await rig.WaitIsArmedAsync();
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"cancelled","reason":"the suite"}}""");
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled repeat still waits");
+        await WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled repeat still waits");
         rig.Release(Snapshot);
         await rig.IsReadyAsync(value);
         await Assert.That((await FetchAsync(relay, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
@@ -391,11 +391,11 @@ internal sealed partial class SlowCallTests
 
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"cancelled","reason":"the suite"}}""");
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Roster.Count is 1, "the client that left is still on the roster");
+        await WaitUntilAsync(() => rig.Background.Roster.Count is 1, "the client that left is still on the roster");
 
         // By the time the barrier is answered, the cancelled request has been let go of.
         await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled wait still waits");
+        await WaitUntilAsync(() => rig.Slow.Waiting is 0, "a cancelled wait still waits");
 
         rig.Release(Navigate);
         await rig.IsReadyAsync(value);
@@ -552,10 +552,10 @@ internal sealed partial class SlowCallTests
         var armed = rig.Clock.TimersCreated;
 
         await leaving.SendAsync(Request("init", Init(directory, headed: false)));
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the init's bound was never armed");
+        await WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the init's bound was never armed");
 
         // The bound runs before the work begins, and the answer names the folder only once it has begun.
-        await BackgroundServerRig.WaitUntilAsync(() => Directory.Exists(directory), "the init never began");
+        await WaitUntilAsync(() => Directory.Exists(directory), "the init never began");
         rig.Clock.Advance(RelayConstants.AnswerWithin);
 
         var (slow, _) = await leaving.AnswerToAsync("init");
@@ -565,14 +565,14 @@ internal sealed partial class SlowCallTests
         await Assert.That((string?)JsonNode.Parse(slow.ToolText)!["session"]).IsEqualTo(directory);
 
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Roster.Count is 1, "a client that went is still on the roster");
+        await WaitUntilAsync(() => rig.Background.Roster.Count is 1, "a client that went is still on the roster");
         opening.SetResult();
 
         var opened = await next.RequestAsync("tools/call", Wait(value));
 
         await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
         await Assert.That(opened.ToolText).Contains(directory);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "a session opened for a client that had gone is held for nobody");
+        await WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "a session opened for a client that had gone is held for nobody");
     }
 
     [Test]
@@ -586,7 +586,7 @@ internal sealed partial class SlowCallTests
         var value = await rig.GoSlowAsync(leaving, "slow-1", directory, Navigate);
 
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Roster.Count is 1, "a client that went is still on the roster");
+        await WaitUntilAsync(() => rig.Background.Roster.Count is 1, "a client that went is still on the roster");
 
         await next.SendAsync(WaitCall("fetch", value));
         await rig.WaitIsArmedAsync();
@@ -716,7 +716,7 @@ internal sealed partial class SlowCallTests
             await relay.SendAsync(Call(url, directory, Navigate, url));
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is Calls, "not every call reached the session's browser server");
+        await WaitUntilAsync(() => rig.Received(Navigate) is Calls, "not every call reached the session's browser server");
         await Assert.That(string.Join('\n', AddressesAt(rig.Sessions.SessionChildren.Single()))).IsEqualTo(string.Join('\n', sent));
     }
 
@@ -750,7 +750,7 @@ internal sealed partial class SlowCallTests
             writer.Execute("COMMIT;");
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call behind a cancelled one never reached the session's browser server");
+        await WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call behind a cancelled one never reached the session's browser server");
         await Assert.That(string.Join('\n', AddressesAt(child))).IsEqualTo("data:text/html,1\ndata:text/html,3");
     }
 
@@ -776,7 +776,7 @@ internal sealed partial class SlowCallTests
             var armed = rig.Clock.TimersCreated;
 
             await relay.SendAsync(Request("held", Resume(directory)));
-            await BackgroundServerRig.WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the resume's bound was never armed");
+            await WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the resume's bound was never armed");
             rig.Clock.Advance(RelayConstants.AnswerWithin);
             value = ValueIn((await relay.AnswerToAsync("held")).Answer);
 
@@ -791,7 +791,7 @@ internal sealed partial class SlowCallTests
 
         // The session is free once its client has gone.
         relay.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.Find(directory) is null, "the session was never let go");
+        await WaitUntilAsync(() => rig.Background.Host.Sessions.Find(directory) is null, "the session was never let go");
 
         var through = await other.RequestAsync("tools/call", Resume(directory));
 
@@ -812,7 +812,7 @@ internal sealed partial class SlowCallTests
 
         await rig.SendSlowAsync(relay, "before", directory, Snapshot);
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"before","reason":"the suite"}}""");
-        await BackgroundServerRig.WaitUntilAsync(() => Cancels(child) is 1, "a cancel before the bound never reached the browser's server");
+        await WaitUntilAsync(() => Cancels(child) is 1, "a cancel before the bound never reached the browser's server");
         await SlowRig.SettledAsync(directory, Snapshot, SessionStore.Failed);
 
         rig.Clock.Advance(RelayConstants.AnswerWithin * 2);
@@ -903,9 +903,9 @@ internal sealed partial class SlowCallTests
         var told = rig.Background.Changes;
 
         rig.Release(Navigate);
-        await BackgroundServerRig.WaitUntilAsync(() => !rig.Background.OnlyRelay().CallInFlight, "the call is done and is still counted");
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Changes > told, "nothing told the update that the call had ended");
-        await BackgroundServerRig.WaitUntilAsync(() => session.Idle!.ClosesAt is not null, "the call is done and the countdown does not run");
+        await WaitUntilAsync(() => !rig.Background.OnlyRelay().CallInFlight, "the call is done and is still counted");
+        await WaitUntilAsync(() => rig.Background.Changes > told, "nothing told the update that the call had ended");
+        await WaitUntilAsync(() => session.Idle!.ClosesAt is not null, "the call is done and the countdown does not run");
     }
 
     /// <summary>After that hour the session's own countdown runs out, and closing the browser ends the call.</summary>
@@ -921,7 +921,7 @@ internal sealed partial class SlowCallTests
         var session = rig.Background.Host.Sessions.Find(directory)!;
 
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => session.IsDetached, "the session still counts as driven by a client that went");
+        await WaitUntilAsync(() => session.IsDetached, "the session still counts as driven by a client that went");
         await Assert.That(session.Idle!.ClosesAt).IsNotNull().Because("nobody is there and nobody asked, and the call holds the countdown");
 
         // Somebody asks, and that holds it again.
@@ -940,7 +940,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(session.Idle!.ClosesAt).IsNotNull();
 
         rig.Clock.Advance(session.Idle!.Period);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "nobody is there, nobody asked for an hour, the countdown ran out, and the session is held");
+        await WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "nobody is there, nobody asked for an hour, the countdown ran out, and the session is held");
         await SlowRig.SettledAsync(directory, Navigate, SessionStore.Failed);
 
         var ended = await next.RequestAsync("tools/call", Wait(value));
@@ -1153,7 +1153,7 @@ internal sealed partial class SlowCallTests
             var before = Received(tool);
 
             await relay.SendAsync(Call(id, directory, tool));
-            await BackgroundServerRig.WaitUntilAsync(() => Received(tool) > before, $"'{tool}' never reached the session's browser server");
+            await WaitUntilAsync(() => Received(tool) > before, $"'{tool}' never reached the session's browser server");
         }
 
         /// <summary>Makes a call, lets the bound run out, and reads the value it is then answered with.</summary>
@@ -1174,17 +1174,17 @@ internal sealed partial class SlowCallTests
         /// move.
         /// </summary>
         public Task WaitIsArmedAsync(int waiting = 1) =>
-            BackgroundServerRig.WaitUntilAsync(() => Slow.Waiting == waiting, $"{waiting} request(s) should wait for a result, and that many never did");
+            WaitUntilAsync(() => Slow.Waiting == waiting, $"{waiting} request(s) should wait for a result, and that many never did");
 
         public Task IsReadyAsync(string value) =>
-            BackgroundServerRig.WaitUntilAsync(() => Slow.IsReady(value), "the work is done and its result is not there");
+            WaitUntilAsync(() => Slow.IsReady(value), "the work is done and its result is not there");
 
         /// <summary>
         /// Waits until so many values are left. A result is let go of only after its answer was written, so its caller
         /// can read that answer a moment before the value is gone.
         /// </summary>
         public Task KeepsAsync(int values, string whatWentWrong) =>
-            BackgroundServerRig.WaitUntilAsync(() => Slow.Count == values, whatWentWrong);
+            WaitUntilAsync(() => Slow.Count == values, whatWentWrong);
 
         /// <summary>Waits until a tool's row in the session's record says how it ended.</summary>
         public static async Task SettledAsync(string directory, string tool, string outcome)

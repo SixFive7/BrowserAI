@@ -328,22 +328,13 @@ internal sealed class LinkStartTests
 
         var logs = Path.Combine(root.Path, "logs");
         var said = Directory.Exists(logs)
-            ? string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(ReadSharedAsync)))
+            ? string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(TestFiles.ReadSharedAsync)))
             : string.Empty;
 
         await Assert.That(said).Contains("A folder link reached BrowserAI while no background answered, so nothing was opened (open-folder 'data').");
         await Assert.That(said).DoesNotContain(token);
         await Assert.That(File.Exists(BackgroundRecord.PathFor(root.Path, pipe))).IsFalse()
             .Because("a link with no background starts none");
-    }
-
-    /// <summary>Reads a log file that its writer may still hold open.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 
     /// <summary>A desktop that records what it was asked to open, and opens nothing.</summary>

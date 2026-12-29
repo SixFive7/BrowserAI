@@ -327,20 +327,4 @@ internal sealed class FirstRunProvisioningTests
         "BrowserAI.Runtime.BrowserProvisioner[65]",
         "BrowserAI.Runtime.BrowserProvisioner[70]",
     ];
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var envelope = await client.EnvelopeAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        return envelope["result"]?.AsObject()
-            ?? throw new InvalidOperationException($"'{tool}' answered with a JSON-RPC error: {envelope.ToJsonString()}");
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

@@ -183,7 +183,4 @@ internal sealed class ToolListInRefusalsTests
 
         return faults;
     }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
 }

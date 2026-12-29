@@ -141,7 +141,7 @@ internal sealed class InstallerNetworkTests
             NullLogger.Instance,
             _ => new Uri("http://127.0.0.1:9"));
 
-        await BackgroundServerRig.WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
+        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
         await run.OutputEndedAsync();
 
         var said = run.Output;

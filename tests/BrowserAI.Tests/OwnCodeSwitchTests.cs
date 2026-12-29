@@ -607,25 +607,4 @@ internal sealed class OwnCodeSwitchTests
 
         return null;
     }
-
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-
-        return true;
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(static block => (string?)block?["text"] ?? string.Empty));
 }

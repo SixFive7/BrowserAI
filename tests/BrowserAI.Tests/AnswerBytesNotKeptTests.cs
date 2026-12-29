@@ -37,7 +37,7 @@ internal sealed class AnswerBytesNotKeptTests
         var answer = await rig.Client.SendAsync("tools/call", Navigate(rig));
 
         await Assert.That(answer.Error).IsNull().Because(answer.Envelope.ToJsonString());
-        await Assert.That(TextOf(answer)).IsEqualTo(Page);
+        await Assert.That(TextOf(answer.Result)).IsEqualTo(Page);
         await Assert.That(LinesLogged(rig)).IsEqualTo(1);
 
         rig.Child.Tools["browser_navigate"] = new FakeToolBehaviour
@@ -47,7 +47,7 @@ internal sealed class AnswerBytesNotKeptTests
 
         var kept = await rig.Client.SendAsync("tools/call", Navigate(rig));
 
-        await Assert.That(TextOf(kept)).IsEqualTo(Page);
+        await Assert.That(TextOf(kept.Result)).IsEqualTo(Page);
         await Assert.That(LinesLogged(rig)).IsEqualTo(1);
     }
 
@@ -81,10 +81,6 @@ internal sealed class AnswerBytesNotKeptTests
     private static int LinesLogged(McpTestHarness rig) => rig.Logs.Records.Count(SaysWrittenAgain);
 
     private static bool SaysWrittenAgain(LogRecord record) => record.Message.Contains(WrittenAgain, StringComparison.Ordinal);
-
-    private static string TextOf(RawResponse answer) =>
-        string.Concat((answer.Result?["content"]?.AsArray() ?? [])
-            .Select(static block => (string?)block?["text"] ?? string.Empty));
 
     private static JsonObject Navigate(McpTestHarness rig) => new()
     {

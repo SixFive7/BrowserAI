@@ -167,22 +167,8 @@ internal sealed partial class RealInstallerTests
     private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
 
     /// <summary>Polls an awaited condition until it holds or the hang detector runs out.</summary>
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.ProcessHang;
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
-        }
-
-        return true;
-    }
+    private static Task<bool> WaitForAsync(Func<Task<bool>> condition) =>
+        Waits.WaitForAsync(condition, TestDefaults.ProcessHang);
 
     /// <summary>
     /// Two installs of one pack id into two roots share one Add/Remove key, and uninstalling either root

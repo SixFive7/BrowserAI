@@ -402,7 +402,7 @@ internal sealed record SessionRun
 
         // The background tidies its list of folders as it starts, and forgets the one that is gone. When that was
         // before the call, the session is nobody's it knows, and the call is held back once.
-        if (HostConnection.TextOf(answers["resumeMoved"]).StartsWith(SessionErrors.SessionFromElsewhereHeldBack(moved, gamma), StringComparison.Ordinal))
+        if (TextOf(answers["resumeMoved"]).StartsWith(SessionErrors.SessionFromElsewhereHeldBack(moved, gamma), StringComparison.Ordinal))
         {
             answers["resumeMoved"] = await CallAsync(client, SessionToolSurface.Resume, resumeOf(moved)).ConfigureAwait(false);
         }
@@ -457,19 +457,6 @@ internal sealed record SessionRun
         public required bool DestroyedLockFileIsGone { get; init; }
 
         public required bool HeldFileSurvivedTheDestroy { get; init; }
-    }
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var envelope = await client.EnvelopeAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        }).ConfigureAwait(false);
-
-        return envelope["result"]?.AsObject()
-            ?? throw new InvalidOperationException(
-                $"'{tool}' answered with a JSON-RPC error rather than a result, which no authored tool may do: {envelope.ToJsonString()}");
     }
 
     private static async Task CopyTreeAsync(string source, string destination)

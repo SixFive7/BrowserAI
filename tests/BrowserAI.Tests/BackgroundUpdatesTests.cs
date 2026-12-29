@@ -916,10 +916,10 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(60)).IsFalse();
 
         rig.Clock.Advance(OneTick);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Logged(60) && rig.IndexOf("close sessions") >= 0, "relays that did not end were waited for");
+        await WaitUntilAsync(() => rig.Logged(60) && rig.IndexOf("close sessions") >= 0, "relays that did not end were waited for");
 
         // Again until it is seen, because the wait for the sessions begins on another thread.
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () =>
             {
                 rig.Clock.Advance(SessionTimes.BrowserCloseCap);

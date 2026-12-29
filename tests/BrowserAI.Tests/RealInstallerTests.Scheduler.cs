@@ -564,22 +564,12 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>Calls a tool through a relay.</summary>
     /// <remarks>The arguments are copied, because a node has one parent and a test calls more than once with the same ones.</remarks>
-    private static async Task<JsonObject> CallAsync(RawStdioClient relay, string tool, JsonObject arguments) =>
-        await relay.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
+    private static Task<JsonObject> CallAsync(RawStdioClient relay, string tool, JsonObject arguments) =>
+        ToolCalls.CallAsync(relay, tool, arguments.DeepClone().AsObject());
 
     /// <summary>Calls a tool and requires an answer that is not an error.</summary>
-    private static async Task<JsonObject> CallOkAsync(RawStdioClient relay, string tool, JsonObject arguments)
-    {
-        var result = await CallAsync(relay, tool, arguments);
-
-        return (bool?)result["isError"] is true
-            ? throw new InvalidOperationException($"'{tool}' was refused: {TextOf(result)}{Environment.NewLine}{relay.StandardErrorSoFar()}")
-            : result;
-    }
-
-    /// <summary>Every text block of a tool result, joined.</summary>
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
+    private static Task<JsonObject> CallOkAsync(RawStdioClient relay, string tool, JsonObject arguments) =>
+        ToolCalls.CallOkAsync(relay, tool, arguments.DeepClone().AsObject());
 
     /// <summary>The names of the tools in a <c>tools/list</c> result, in its order.</summary>
     private static string NamesIn(JsonObject list) =>
@@ -638,15 +628,6 @@ internal sealed partial class RealInstallerTests
         return run.ExitCode is { } exitCode
             ? (exitCode, run.StandardOutput + run.StandardError)
             : throw new TimeoutException($"schtasks did not exit within {TestDefaults.ProcessHang} and was terminated. It said: {run.StandardOutput}{run.StandardError}");
-    }
-
-    /// <summary>Reads a file another process may be writing, sharing with it.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 
     /// <summary>Where a test sets an install's own <c>Update.exe</c> aside while a stand-in runs at its path.</summary>
@@ -830,14 +811,14 @@ internal sealed partial class RealInstallerTests
             var text = new StringBuilder();
 
             _ = text.Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the background's record, {Record} ---{Environment.NewLine}")
-                .Append(File.Exists(Record) ? await ReadSharedAsync(Record) : "<none>")
+                .Append(File.Exists(Record) ? await TestFiles.ReadSharedAsync(Record) : "<none>")
                 .Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the task, '{TaskName}' ---{Environment.NewLine}")
                 .Append((await ScheduledTasks.StateOfAsync(TaskName)).State.ToString());
 
             if (Directory.Exists(Place.LogDirectory)
                 && Directory.EnumerateFiles(Place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal).LastOrDefault() is { } newest)
             {
-                var all = (await ReadSharedAsync(newest)).Split('\n');
+                var all = (await TestFiles.ReadSharedAsync(newest)).Split('\n');
 
                 _ = text.Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the last lines of {newest} ---{Environment.NewLine}")
                     .AppendJoin(Environment.NewLine, all.TakeLast(lines).Select(line => line.TrimEnd('\r')));

@@ -214,7 +214,6 @@ internal sealed class PageServiceTests
         await Assert.That(list.Split("Claude Code 2.1.300<span class=\"sep\"").Length - 1).IsEqualTo(2);
     }
 
-
     /// <remarks>
     /// No action takes a command or a path, so a request the page did not compose can at worst open
     /// a folder BrowserAI already shows.
@@ -870,23 +869,5 @@ internal sealed class PageServiceTests
         await Assert.That(opened).IsEmpty();
         await Assert.That(File.Exists(file)).IsFalse();
         await Assert.That(logs.Records.Count).IsEqualTo(2);
-    }
-
-    /// <summary>Polls a condition until it holds or the hang detector runs out.</summary>
-    private static async Task<bool> WaitForAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-
-        return true;
     }
 }

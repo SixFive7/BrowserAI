@@ -158,7 +158,7 @@ internal sealed class SessionClaimTests
         var next = await rig.ConnectAsync("the client that comes back");
         var answer = await next.CallAsync("browser_navigate", ArgumentsOf("browser_navigate", directory));
 
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
 
         // And a session that a client drives is let go for no reason at all.
         await Assert.That(live.TryBeginRelease(still: static () => true)).IsFalse();
@@ -184,7 +184,7 @@ internal sealed class SessionClaimTests
         var client = await rig.ConnectAsync("a client that uses a link");
         var opened = await client.CallAsync(SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, Path.Combine(folder, "a-session")));
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         var live = rig.Host.Sessions.Find(Path.Combine(folder, "a-session"))!;
 
@@ -194,7 +194,7 @@ internal sealed class SessionClaimTests
 
             var answer = await client.CallAsync(tool, ArgumentsOf(tool, Path.Combine(link, "a-session")));
 
-            await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
+            await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
             await Assert.That(live.LastActivity).IsEqualTo(clock.GetUtcNow()).Because(tool);
         }
     }
@@ -248,30 +248,4 @@ internal sealed class SessionClaimTests
         SessionToolSurface.CatchUp => new JsonObject { [SessionToolSurface.SessionParameter] = directory, ["why"] = "the suite looking" },
         _ => new JsonObject { [SessionToolSurface.SessionParameter] = directory, ["why"] = "the suite driving the browser", ["url"] = "data:text/html,x" },
     };
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var clock = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (clock.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException(whatWentWrong);
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(10));
-        }
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

@@ -276,7 +276,7 @@ internal sealed class InstallRootScopeTests
             },
         });
 
-        var text = string.Concat((crash["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
+        var text = TextOf(crash);
 
         await Assert.That((bool?)crash["isError"]).IsTrue();
         await Assert.That(text).IsEqualTo(RelayErrors.RootRefused("browser_snapshot", state.Refusal, logs)).Because(text);
@@ -293,17 +293,8 @@ internal sealed class InstallRootScopeTests
     /// </summary>
     private static async Task<string> SaidAsync(string logs) =>
         Directory.Exists(logs)
-            ? string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(ReadSharedAsync)))
+            ? string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(TestFiles.ReadSharedAsync)))
             : string.Empty;
-
-    /// <summary>Reads a log file that the writer may still hold open.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
-    }
 
     /// <summary>A UNC root is refused without opening anything on it.</summary>
     /// <remarks>

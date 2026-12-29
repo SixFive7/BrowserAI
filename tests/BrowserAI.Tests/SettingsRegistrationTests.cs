@@ -1457,22 +1457,6 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", tool.Inner.Verbs)).IsEqualTo("describe");
     }
 
-    /// <summary>Waits for an event, bounded by the suite's hang detector.</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-    }
-
     /// <summary>What a pass logs that changed nothing.</summary>
     private const string InStepLine = "RegisterAI had nothing to change in any AI app (Start), so nothing was written.";
 

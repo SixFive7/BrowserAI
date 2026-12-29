@@ -463,7 +463,7 @@ internal sealed class SignInTaskTests
         await Assert.That(taskGone).IsGreaterThan(stopped).Because("the task went before the background was asked to stop");
 
         // The background stops only after its answer is written, so the test waits for it.
-        await BackgroundServerRig.WaitUntilAsync(() => background.Verbs.Stops is 1, "the background was never asked to stop");
+        await WaitUntilAsync(() => background.Verbs.Stops is 1, "the background was never asked to stop");
     }
 
     /// <summary>

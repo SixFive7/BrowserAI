@@ -265,22 +265,4 @@ internal sealed class HomeTests
                 PageBoardTests.Connection(301, "claude-code", @"C:\Code\acme-shop", callRuns: true),
                 PageBoardTests.Connection(302, "claude-code", @"C:\Code\market-notes"),
             ]);
-
-    /// <summary>Waits until a condition holds, or until something must be hanging.</summary>
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-
-        return true;
-    }
 }

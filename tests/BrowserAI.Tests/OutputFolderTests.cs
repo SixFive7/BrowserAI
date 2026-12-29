@@ -217,18 +217,4 @@ internal sealed class OutputFolderTests
 
     private static bool IsIn(string folder, string path) =>
         path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-
-    private static async Task<JsonObject> CallOkAsync(McpTestHarness rig, string tool, JsonObject arguments)
-    {
-        var result = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        await Assert.That((bool?)result["isError"]).IsNotEqualTo(true).Because(
-            string.Concat((result["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty)));
-
-        return result;
-    }
 }

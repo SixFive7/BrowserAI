@@ -52,9 +52,7 @@ internal static class ProbeProcess
         foreach (var file in Directory.EnumerateFiles(directory, "browserai-*.log").Order(StringComparer.Ordinal))
         {
             // Shared for writing, because a process may still be logging to it.
-            await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-            using var reader = new StreamReader(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            _ = builder.Append(await reader.ReadToEndAsync());
+            _ = builder.Append(await TestFiles.ReadSharedAsync(file));
         }
 
         return builder.ToString();

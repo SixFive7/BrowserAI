@@ -47,6 +47,12 @@
   <Import Project="..\..\build\UpstreamSnapshots.targets" />
 
   <ItemGroup>
+    <!-- The calls and the waits that most tests make, by their names alone. -->
+    <Using Include="BrowserAI.Tests.Harness.ToolCalls" Static="true" />
+    <Using Include="BrowserAI.Tests.Harness.Waits" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\BrowserAI\BrowserAI.csproj" />
     <!-- The tests look at the background, the page and the status report. -->
     <ProjectReference Include="..\..\src\BrowserAI.Page\BrowserAI.Page.csproj" />

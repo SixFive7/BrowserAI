@@ -286,7 +286,7 @@ internal sealed class BackgroundFinderTests
             ready,
             ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
         using var finder = new BackgroundFinder(settings, NullLogger.Instance);
@@ -300,7 +300,7 @@ internal sealed class BackgroundFinderTests
         // It goes with the code it was given, and nothing marked its record: a crash.
         await standIn.StandardInput.DisposeAsync();
 
-        await BackgroundServerRig.WaitUntilAsync(() => standIn.HasExited, "the stand-in did not end when its input closed");
+        await WaitUntilAsync(() => standIn.HasExited, "the stand-in did not end when its input closed");
 
         var absence = await finder.ExplainAsync(lastBackgroundPid: standIn.Id);
 

@@ -686,26 +686,6 @@ internal sealed class PagePatienceTests
             return false;
         });
 
-    /// <summary>Waits for a condition. The limit is a hang detector, never a claim about speed.</summary>
-    private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
-
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-
-        return true;
-    }
-
     /// <summary>A listener's memory whose every write waits until the test lets go, and its reads where a test says so.</summary>
     private sealed class HeldMemory : IPageListenerMemory
     {

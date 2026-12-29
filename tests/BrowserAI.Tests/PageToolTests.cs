@@ -341,7 +341,7 @@ internal sealed class PageToolRun : IAsyncDisposable
     public Task<PageToolHang> HangAsync() => _hang.Value;
 
     /// <summary>The text of one answer.</summary>
-    public string Text(string label) => TextOf(Answers[label]);
+    public string Text(string label) => LinesOf(Answers[label]);
 
     /// <summary>Whether one answer was a refusal.</summary>
     public bool IsError(string label) => (bool?)Answers[label]["isError"] is true;
@@ -493,7 +493,7 @@ internal sealed class PageToolRun : IAsyncDisposable
 
         _ = await NavigateAsync("beta").ConfigureAwait(false);
 
-        BetaUrl = PageUrlIn(TextOf(await SnapshotAsync().ConfigureAwait(false)));
+        BetaUrl = PageUrlIn(LinesOf(await SnapshotAsync().ConfigureAwait(false)));
 
         _answers["navigatedAway"] = await PageToolAsync("plain_tool", []).ConfigureAwait(false);
         _answers["pageMoved"] = await PageToolAsync("do.the.thing", [], AlphaUrl).ConfigureAwait(false);
@@ -580,13 +580,6 @@ internal sealed class PageToolRun : IAsyncDisposable
         return CallAsync(SessionToolSurface.PageTool, call);
     }
 
-    private static string TextOf(JsonObject result) =>
-        string.Join(
-            "\n",
-            (result["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
-
     /// <summary>The URL upstream printed in a snapshot's page header.</summary>
     private static string PageUrlIn(string text)
     {
@@ -605,16 +598,6 @@ internal sealed class PageToolRun : IAsyncDisposable
         throw new InvalidOperationException($"No '{Marker}' line in the snapshot answer: {text}");
     }
 
-    private async Task<JsonObject> CallAsync(string tool, JsonObject arguments)
-    {
-        var envelope = await _client.EnvelopeAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        }).ConfigureAwait(false);
-
-        return envelope["result"]?.AsObject()
-            ?? throw new InvalidOperationException(
-                $"'{tool}' answered with a JSON-RPC error rather than a result: {envelope.ToJsonString()}");
-    }
+    private Task<JsonObject> CallAsync(string tool, JsonObject arguments) =>
+        ToolCalls.CallAsync(_client, tool, arguments);
 }

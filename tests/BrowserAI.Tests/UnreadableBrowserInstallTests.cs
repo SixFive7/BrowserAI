@@ -33,8 +33,8 @@ internal sealed class UnreadableBrowserInstallTests
 
         var answer = await NavigateAsync(rig, rig.Session!);
 
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
-        await Assert.That(HostConnection.TextOf(answer)).Contains(Navigated);
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+        await Assert.That(TextOf(answer)).Contains(Navigated);
         await Assert.That(rig.Child.ToolCallsReceived.Count(static tool => tool == "browser_navigate")).IsEqualTo(1);
         await Assert.That(TheFailureLogged(rig)).IsEqualTo(Said);
     }
@@ -55,7 +55,7 @@ internal sealed class UnreadableBrowserInstallTests
 
         var directory = Path.Combine(sessions.Root, "cannot-be-looked-for");
 
-        await CallOkAsync(rig, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
             ["purpose"] = "the Firefox session whose browser cannot be looked for",
@@ -66,7 +66,7 @@ internal sealed class UnreadableBrowserInstallTests
             ["idleMinutes"] = 10,
         });
 
-        await CallOkAsync(rig, SessionToolSurface.Close, new JsonObject
+        _ = await CallOkAsync(rig, SessionToolSurface.Close, new JsonObject
         {
             ["session"] = directory,
             ["why"] = "the suite closing the session so that a resume opens it again",
@@ -82,8 +82,8 @@ internal sealed class UnreadableBrowserInstallTests
             ["idleMinutes"] = 10,
         }));
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
-        await Assert.That(HostConnection.TextOf(resumed)).Contains(SessionAnswers.WhatTheFirstBrowserCallReopens);
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains(SessionAnswers.WhatTheFirstBrowserCallReopens);
         await Assert.That(TheFailureLogged(rig)).IsEqualTo(Said);
 
         // No call of the resume's own reached the new child, so it started no browser.
@@ -93,7 +93,7 @@ internal sealed class UnreadableBrowserInstallTests
         await Assert.That(child.ToolCallsReceived).IsEmpty();
 
         // The first browser call starts it.
-        await Assert.That(HostConnection.TextOf(await NavigateAsync(rig, directory))).Contains(Navigated);
+        await Assert.That(TextOf(await NavigateAsync(rig, directory))).Contains(Navigated);
         await Assert.That(child.BrowserIsOpen).IsTrue();
     }
 
@@ -117,14 +117,6 @@ internal sealed class UnreadableBrowserInstallTests
             ["why"] = "the suite calling a browser nobody can look for",
             ["url"] = "data:text/html,<h1>ok</h1>",
         }));
-
-    /// <summary>Calls one tool that has to succeed for the test to mean anything.</summary>
-    private static async Task CallOkAsync(McpTestHarness rig, string tool, JsonObject arguments)
-    {
-        var answer = await rig.Client.RoundTripAsync("tools/call", Call(tool, arguments));
-
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
-    }
 
     private static JsonObject Call(string tool, JsonObject arguments) => new()
     {

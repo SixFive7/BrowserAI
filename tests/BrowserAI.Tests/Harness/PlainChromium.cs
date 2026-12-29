@@ -40,7 +40,7 @@ internal sealed record PlainChromium(
 
         var directory = Path.Combine(sessions.Root, "real-plain-chromium");
 
-        await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
             ["purpose"] = "a session whose browser the suite reads from outside",
@@ -51,7 +51,7 @@ internal sealed record PlainChromium(
             ["idleMinutes"] = 10,
         });
 
-        await CallAsync(rig, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(rig, "browser_navigate", new JsonObject
         {
             [SessionToolSurface.SessionParameter] = directory,
             [SessionToolSurface.WhyParameter] = "the suite starting the session's browser",
@@ -95,20 +95,5 @@ internal sealed record PlainChromium(
         var bytes = new byte[stream.Length];
         await stream.ReadExactlyAsync(bytes);
         return bytes;
-    }
-
-    /// <summary>Makes a call that has to succeed.</summary>
-    private static async Task CallAsync(McpTestHarness rig, string tool, JsonObject arguments)
-    {
-        var answer = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        if ((bool?)answer["isError"] is true)
-        {
-            throw new InvalidOperationException($"{tool} failed: {string.Concat((answer["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty))}");
-        }
     }
 }

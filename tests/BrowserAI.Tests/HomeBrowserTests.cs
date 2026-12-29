@@ -65,7 +65,7 @@ internal sealed class HomeBrowserTests
         try
         {
             async Task<string> evaluateAsync(string function) =>
-                TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
+                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
                 {
                     ["function"] = function,
                     [SessionToolSurface.SessionParameter] = session,
@@ -166,40 +166,6 @@ internal sealed class HomeBrowserTests
         await WaitForAsync(() => Task.FromResult(condition()));
 
     /// <summary>Waits for a condition for <paramref name="bound"/>, or for as long as a whole conversation with a browser may take.</summary>
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null)
-    {
-        var deadline = DateTime.UtcNow + (bound ?? TestDefaults.BrowserHang);
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
-        }
-
-        return true;
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Join(
-            "\n",
-            (result["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var envelope = await client.EnvelopeAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        return envelope["result"]?.AsObject()
-            ?? throw new InvalidOperationException(
-                $"'{tool}' answered with a JSON-RPC error and no result: {envelope.ToJsonString()}");
-    }
+    private static Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null) =>
+        Waits.WaitForAsync(condition, bound ?? TestDefaults.BrowserHang);
 }

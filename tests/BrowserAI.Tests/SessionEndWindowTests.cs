@@ -37,7 +37,7 @@ internal sealed class SessionEndWindowTests
         await Assert.That(TopLevelWindows.Close(window.Handle)).IsTrue();
         await Assert.That(TopLevelWindows.SayTheSessionIsEnding(window.Handle)).IsTrue();
 
-        await BackgroundServerRig.WaitUntilAsync(() => told.Count is 2, $"the window was told {string.Join(", ", told)}");
+        await WaitUntilAsync(() => told.Count is 2, $"the window was told {string.Join(", ", told)}");
 
         await Assert.That(string.Join(", ", told)).IsEqualTo("CloseRequested, SessionEnding");
 

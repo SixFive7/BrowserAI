@@ -60,7 +60,7 @@ internal sealed class CloseWithoutAServerTests
         var session = rig.Host.Sessions.Find(directory)!;
 
         await sessions.SessionChildren.Single().DisposeAsync();
-        await BackgroundServerRig.WaitUntilAsync(() => session.Child.ChildHasGone, "the end of the browser server was never noticed");
+        await WaitUntilAsync(() => session.Child.ChildHasGone, "the end of the browser server was never noticed");
         await Assert.That(session.BrowserIsOpen).IsTrue()
             .Because("with no browser up nothing is asked of the server, and this would be about nothing");
 
@@ -68,7 +68,7 @@ internal sealed class CloseWithoutAServerTests
 
         try
         {
-            await BackgroundServerRig.WaitUntilAsync(() => closing.IsCompleted || rig.Logs.Logged(Dropped), "the close neither ended nor asked the browser server anything");
+            await WaitUntilAsync(() => closing.IsCompleted || rig.Logs.Logged(Dropped), "the close neither ended nor asked the browser server anything");
             await Assert.That(closing.IsCompleted).IsTrue()
                 .Because("the close waits for an answer of a browser server that has gone");
         }
@@ -92,7 +92,7 @@ internal sealed class CloseWithoutAServerTests
 
                 case SessionCloseCause.Idle:
                     clock.Advance(session.Idle!.Period);
-                    await BackgroundServerRig.WaitUntilAsync(() => rig.Logs.Logged("Browser server ended after "), "the idle close never ended");
+                    await WaitUntilAsync(() => rig.Logs.Logged("Browser server ended after "), "the idle close never ended");
                     break;
 
                 default:
@@ -105,5 +105,5 @@ internal sealed class CloseWithoutAServerTests
     }
 
     private static async Task AssertAnsweredAsync(JsonObject answer) =>
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
 }

@@ -50,7 +50,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var pass = follower.FollowAsync(RegistrationIntent.Start);
 
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither let the time go by nor ended");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither let the time go by nor ended");
 
         clock.Advance(ProcessBounds.AfterAnotherPass - since - TimeSpan.FromTicks(ManualClock.OneTick));
 
@@ -182,14 +182,14 @@ internal sealed partial class RegistrationPassLockTests
 
         var background = await LaunchTheBackgroundAsync(scope, image, data.Path, shared.Path, RegistrationProbe.Start);
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, RegistrationProbe.Who)) || background.HasExited, "the background's pass never began to register");
+        await WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, RegistrationProbe.Who)) || background.HasExited, "the background's pass never began to register");
 
         var run = await PlantedProcess.StartAtAsync(scope, RegisterAiTool.In(install.Path));
 
         using var open = reported ? MachineMutex.Create(RegistrationPassLock.NameFor(install.Path, data.Path)) : null;
 
         await Assert.That(background.TryTerminate()).IsTrue();
-        await BackgroundServerRig.WaitUntilAsync(() => background.HasExited, "the background did not end");
+        await WaitUntilAsync(() => background.HasExited, "the background did not end");
 
         var tool = new FakeRegisterAi();
         var clock = new ManualClock();
@@ -200,7 +200,7 @@ internal sealed partial class RegistrationPassLockTests
         var waited = string.Create(CultureInfo.InvariantCulture, $"still runs (pid {run.Id}, started {DateTimeOffset.FromFileTime(ProcessIdentity.CreationTimeOf(run.Id)):o})");
 
         // The wait's own bound is the first timer on this clock.
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
 
         await Assert.That(Says(log, waited)).IsTrue().Because(string.Join("\n", log.Records.Select(record => record.Message)));
         await Assert.That(pass.IsCompleted).IsFalse();
@@ -210,7 +210,7 @@ internal sealed partial class RegistrationPassLockTests
         await Assert.That(Says(log, "ended before it had finished")).IsEqualTo(reported);
 
         await Assert.That(run.TryTerminate()).IsTrue();
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 1 || pass.IsCompleted, "the pass did not go on once the RegisterAI had ended");
+        await WaitUntilAsync(() => clock.TimersCreated > 1 || pass.IsCompleted, "the pass did not go on once the RegisterAI had ended");
         await Assert.That(tool.Calls.Count).IsEqualTo(0);
 
         clock.Advance(ProcessBounds.AfterAnotherPass);
@@ -275,7 +275,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, RegistrationPassLock.BackgroundWait, log.CreateLogger("lock"), clock: clock);
 
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass did not wait for the RegisterAI");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass did not wait for the RegisterAI");
         await Assert.That(taking.IsCompleted).IsFalse();
 
         clock.Advance(ProcessBounds.RegisterAiBudget);
@@ -314,7 +314,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, bound, log.CreateLogger("lock"), clock, lookAsync);
 
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
         await Assert.That(clock.TimersCreated).IsEqualTo(onTheClock ? 0 : 1);
 
         clock.Advance(bound);
@@ -362,7 +362,7 @@ internal sealed partial class RegistrationPassLockTests
 
         try
         {
-            await BackgroundServerRig.WaitUntilAsync(
+            await WaitUntilAsync(
                 () =>
                 {
                     run ??= BrowserProcesses.HoldRunning(executable).SingleOrDefault();
@@ -429,13 +429,13 @@ internal sealed partial class RegistrationPassLockTests
             var ending = new RegisterAiTool(executable).RunAsync(forLong, TestDefaults.ProcessHang);
 
             runs.Add(ending);
-            await BackgroundServerRig.WaitUntilAsync(() => SeenOn(executable, held, 1) || ending.IsCompleted, "the first run was never seen");
+            await WaitUntilAsync(() => SeenOn(executable, held, 1) || ending.IsCompleted, "the first run was never seen");
             await Assert.That(held.Count).IsEqualTo(1);
 
             var first = held[0];
 
             await SpawnRecord.AddAsync(first.ProcessId);
-            await BackgroundServerRig.WaitUntilAsync(() => RegisterAiTool.StartedByThisProcess(first.ProcessId) || ending.IsCompleted, "the first run was never listed");
+            await WaitUntilAsync(() => RegisterAiTool.StartedByThisProcess(first.ProcessId) || ending.IsCompleted, "the first run was never listed");
 
             // One that Windows shows and the list does not.
             var starting = new RegisterAiTool(executable)
@@ -560,12 +560,12 @@ internal sealed partial class RegistrationPassLockTests
 
             var start = follower.FollowAfterStartingAsync();
 
-            await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 0 || start.IsCompleted, "the start neither waited nor ended");
+            await WaitUntilAsync(() => Waits(log) > 0 || start.IsCompleted, "the start neither waited nor ended");
             await Assert.That(start.IsCompleted).IsFalse();
 
             elsewhere.Dispose();
 
-            await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || start.IsCompleted, "the start did not take the lock once it had gone");
+            await WaitUntilAsync(() => clock.TimersCreated > 0 || start.IsCompleted, "the start did not take the lock once it had gone");
 
             clock.Advance(ProcessBounds.AfterAnotherPass);
 

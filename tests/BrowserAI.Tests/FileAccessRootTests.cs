@@ -322,15 +322,4 @@ internal sealed partial class FileAccessRootTests
     /// </summary>
     [GeneratedRegex(@"\[Snapshot\]\((?<file>[^)]+\.yml)\)")]
     private static partial Regex SnapshotLink();
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

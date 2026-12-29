@@ -52,6 +52,17 @@ internal static class TestFiles
         return texts;
     }
 
+    /// <summary>
+    /// Reads a file that another process may have open to write, or may delete meanwhile, as a log is.
+    /// </summary>
+    public static async Task<string> ReadSharedAsync(string path)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, ReadBufferBytes, FileOptions.Asynchronous);
+        using var reader = new StreamReader(stream);
+
+        return await reader.ReadToEndAsync();
+    }
+
     /// <summary>Loads XML files, keyed by full path without regard to case.</summary>
     public static async Task<IReadOnlyDictionary<string, XDocument>> LoadXmlAsync(IEnumerable<FileInfo> files)
     {

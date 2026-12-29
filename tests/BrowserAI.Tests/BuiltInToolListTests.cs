@@ -111,7 +111,7 @@ internal sealed class BuiltInToolListTests
             },
         });
 
-        var text = string.Concat((opened["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
+        var text = TextOf(opened);
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).Contains("Session ready.");

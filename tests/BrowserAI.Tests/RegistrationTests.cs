@@ -188,7 +188,6 @@ internal sealed class RegistrationTests
         using var install = await ScratchDirectory.CreateAsync("registration-hook");
         using var data = await ScratchDirectory.CreateAsync("registration-hook-data");
 
-
         var command = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi();
 
@@ -226,7 +225,7 @@ internal sealed class RegistrationTests
 
         await Assert.That(logs).IsNotEmpty();
 
-        var text = string.Join("\n", await Task.WhenAll(logs.Select(ReadSharedAsync)));
+        var text = string.Join("\n", await Task.WhenAll(logs.Select(TestFiles.ReadSharedAsync)));
 
         await Assert.That(text).Contains("Velopack's Install hook is running for BrowserAI 9.9.9, as ");
         await Assert.That(text).Contains($"Registered '{McpRegistrar.ServerName}'");
@@ -254,7 +253,6 @@ internal sealed class RegistrationTests
     {
         using var install = await ScratchDirectory.CreateAsync("registration-hook-failed");
         using var data = await ScratchDirectory.CreateAsync("registration-hook-failed-data");
-
 
         var command = await InstalledLayout.CreateAsync(install.Path);
         var tool = new FakeRegisterAi { Missing = { "claude-code", "codex" }, Failing = { "deepseek-harness" } };
@@ -398,7 +396,6 @@ internal sealed class RegistrationTests
         using var install = await ScratchDirectory.CreateAsync("uninstall-silent");
         using var data = await ScratchDirectory.CreateAsync("uninstall-silent-data");
 
-
         var paths = new LocalAppDataPaths(data.Path);
         var planted = await PlantADataRootAsync(paths);
         var asked = 0;
@@ -441,7 +438,6 @@ internal sealed class RegistrationTests
     {
         using var install = await ScratchDirectory.CreateAsync("uninstall-keep");
         using var data = await ScratchDirectory.CreateAsync("uninstall-keep-data");
-
 
         var paths = new LocalAppDataPaths(data.Path);
         var planted = await PlantADataRootAsync(paths);
@@ -491,7 +487,6 @@ internal sealed class RegistrationTests
     {
         using var install = await ScratchDirectory.CreateAsync("uninstall-remove");
         using var data = await ScratchDirectory.CreateAsync("uninstall-remove-data");
-
 
         var paths = new LocalAppDataPaths(data.Path);
         var planted = await PlantADataRootAsync(paths);
@@ -588,7 +583,7 @@ internal sealed class RegistrationTests
             () => patience,
             clock);
 
-        await BackgroundServerRig.WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null, "nobody was asked");
+        await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null, "nobody was asked");
         await Assert.That(question).Contains(string.Create(CultureInfo.InvariantCulture, $"Without an answer in {patience.TotalSeconds:0} seconds it is kept."));
 
         clock.Advance(patience);
@@ -696,7 +691,6 @@ internal sealed class RegistrationTests
         using var install = await ScratchDirectory.CreateAsync("upgrade-keeps");
         using var data = await ScratchDirectory.CreateAsync("upgrade-keeps-data");
 
-
         var paths = new LocalAppDataPaths(data.Path);
         var planted = await PlantADataRootAsync(paths);
         var asked = 0;
@@ -732,7 +726,6 @@ internal sealed class RegistrationTests
     {
         using var install = await ScratchDirectory.CreateAsync("uninstall-unused");
         using var data = await ScratchDirectory.CreateAsync("uninstall-unused-data");
-
 
         var paths = new LocalAppDataPaths(data.Path);
         var asked = 0;
@@ -1099,18 +1092,6 @@ internal sealed class RegistrationTests
             "config.toml");
 
         return File.Exists(file) ? await File.ReadAllTextAsync(file) : string.Empty;
-    }
-
-    /// <summary>
-    /// Reads a log that another BrowserAI on this machine may still have open:
-    /// <c>File.ReadAllText</c> denies writing to an existing writer and is refused.
-    /// </summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 
     private static (ILogger Logger, CapturingLoggerProvider Log) Capture()

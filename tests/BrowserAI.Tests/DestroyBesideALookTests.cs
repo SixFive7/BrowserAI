@@ -123,7 +123,7 @@ internal sealed class DestroyBesideALookTests
             first = await DestroyAsync(destroyer, directory);
         }
 
-        var told = HostConnection.TextOf(first);
+        var told = TextOf(first);
 
         // What it left is named, the record among it.
         await DestroyAnswer.AccountsForWhatItLeftAsync(told, (bool?)first["isError"], directory);
@@ -138,11 +138,11 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(told).Contains($"Call {SessionToolSurface.Destroy} on").Because(told);
         await Assert.That(told).DoesNotContain("IS destroyed").Because(told);
         await Assert.That(told).DoesNotContain("Do NOT call").Because(told);
-        await Assert.That(HostConnection.TextOf(await ListAsync(destroyer, sessions.Root))).Contains(Name);
+        await Assert.That(TextOf(await ListAsync(destroyer, sessions.Root))).Contains(Name);
 
         // The call it asked for does what it says.
         await AssertAllOfItWentAsync(await DestroyAsync(destroyer, directory), directory);
-        await Assert.That(HostConnection.TextOf(await ListAsync(destroyer, sessions.Root))).DoesNotContain(Name);
+        await Assert.That(TextOf(await ListAsync(destroyer, sessions.Root))).DoesNotContain(Name);
     }
 
     /// <summary>
@@ -170,8 +170,8 @@ internal sealed class DestroyBesideALookTests
 
             await PastTheRecordAsync(path, destroying);
 
-            var looked = HostConnection.TextOf(await LookAsync(looker, directory));
-            var listed = HostConnection.TextOf(await ListAsync(looker, sessions.Root));
+            var looked = TextOf(await LookAsync(looker, directory));
+            var listed = TextOf(await ListAsync(looker, sessions.Root));
 
             await Assert.That(looked).Contains(BeingDestroyed).Because(looked);
             await Assert.That(looked).Contains("which does not say that nothing signed in (").Because(looked);
@@ -208,7 +208,7 @@ internal sealed class DestroyBesideALookTests
 
             foreach (var answer in new[] { await LookAsync(looker, directory), await ListAsync(looker, sessions.Root) })
             {
-                var text = HostConnection.TextOf(answer);
+                var text = TextOf(answer);
 
                 await Assert.That(text).Contains(BeingDestroyed).Because(text);
                 await Assert.That(text).DoesNotContain("in use: YES").Because(text);
@@ -217,7 +217,7 @@ internal sealed class DestroyBesideALookTests
 
         foreach (var answer in new[] { await LookAsync(looker, directory), await ListAsync(looker, sessions.Root) })
         {
-            var text = HostConnection.TextOf(answer);
+            var text = TextOf(answer);
 
             await Assert.That(text).DoesNotContain(BeingDestroyed).Because(text);
             await Assert.That(text).Contains(NotFinished).Because(text);
@@ -244,7 +244,7 @@ internal sealed class DestroyBesideALookTests
 
             var destroyed = await DestroyAsync(client, directory);
 
-            await Assert.That((bool?)destroyed["isError"]).IsTrue().Because(HostConnection.TextOf(destroyed));
+            await Assert.That((bool?)destroyed["isError"]).IsTrue().Because(TextOf(destroyed));
         }
 
         JsonObject open(string argument, string text) => new()
@@ -257,15 +257,15 @@ internal sealed class DestroyBesideALookTests
             ["idleMinutes"] = 10,
         };
 
-        var listed = HostConnection.TextOf(await ListAsync(client, sessions.Root));
-        var looked = HostConnection.TextOf(await LookAsync(client, directory));
+        var listed = TextOf(await ListAsync(client, sessions.Root));
+        var looked = TextOf(await LookAsync(client, directory));
         var made = await client.CallAsync(SessionToolSurface.Init, open("purpose", "a new session in the same place"));
         var resumed = await client.CallAsync(SessionToolSurface.Resume, open("why", "picking the session up again"));
 
-        await Assert.That((bool?)made["isError"]).IsTrue().Because(HostConnection.TextOf(made));
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
+        await Assert.That((bool?)made["isError"]).IsTrue().Because(TextOf(made));
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
 
-        foreach (var text in new[] { listed, looked, HostConnection.TextOf(made), HostConnection.TextOf(resumed) })
+        foreach (var text in new[] { listed, looked, TextOf(made), TextOf(resumed) })
         {
             await Assert.That(text).Contains($"A {SessionToolSurface.Destroy} of this session began at ").Because(text);
             await Assert.That(text).Contains("which gave the reason \"the suite destroying a session somebody looks at\"").Because(text);
@@ -276,8 +276,8 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(looked).DoesNotContain("so nothing has signed in").Because(looked);
 
         // Whoever opened it was told, and what the destroy deleted is still gone.
-        listed = HostConnection.TextOf(await ListAsync(client, sessions.Root));
-        looked = HostConnection.TextOf(await LookAsync(client, directory));
+        listed = TextOf(await ListAsync(client, sessions.Root));
+        looked = TextOf(await LookAsync(client, directory));
 
         await Assert.That(listed).DoesNotContain(NotFinished).Because(listed);
         await Assert.That(listed).Contains("in use: YES -- this BrowserAI process is driving it right now.").Because(listed);
@@ -353,12 +353,12 @@ internal sealed class DestroyBesideALookTests
 
             if ((bool?)destroyed["isError"] is true || left || Directory.Exists(directory))
             {
-                wrong.Add($"round {round}, the destroy: {HostConnection.TextOf(destroyed)}");
+                wrong.Add($"round {round}, the destroy: {TextOf(destroyed)}");
             }
 
             answered += answers.Count(answer => (bool?)answer["isError"] is not true);
             wrong.AddRange(answers
-                .Select(answer => (Refused: (bool?)answer["isError"] is true, Text: HostConnection.TextOf(answer)))
+                .Select(answer => (Refused: (bool?)answer["isError"] is true, Text: TextOf(answer)))
                 .Where(answer => answer.Refused != answer.Text.Contains(NothingThere, StringComparison.Ordinal)
                     || answer.Text.Contains("UNKNOWN, not empty", StringComparison.Ordinal))
                 .Select(answer => $"round {round}, a look: {answer.Text}"));
@@ -590,7 +590,7 @@ internal sealed class DestroyBesideALookTests
     /// <summary>The destroy left nothing and said so.</summary>
     private static async Task AssertAllOfItWentAsync(JsonObject answer, string directory)
     {
-        var told = HostConnection.TextOf(answer);
+        var told = TextOf(answer);
 
         await DestroyAnswer.AccountsForWhatItLeftAsync(told, (bool?)answer["isError"], directory);
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(told);
@@ -654,7 +654,7 @@ internal sealed class DestroyBesideALookTests
 
         if ((bool?)opened["isError"] is true)
         {
-            throw new InvalidOperationException($"The rig could not open '{directory}': {HostConnection.TextOf(opened)}");
+            throw new InvalidOperationException($"The rig could not open '{directory}': {TextOf(opened)}");
         }
 
         await opener.EndAsync();

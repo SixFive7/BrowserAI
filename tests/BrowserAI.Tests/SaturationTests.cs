@@ -653,7 +653,7 @@ internal sealed partial class SaturationTests
                     },
                 });
 
-                report = report with { InitText = TextOf(init) };
+                report = report with { InitText = LinesOf(init) };
 
                 if ((bool?)init["isError"] is true)
                 {
@@ -670,7 +670,7 @@ internal sealed partial class SaturationTests
 
                     if ((bool?)navigated["isError"] is true)
                     {
-                        return report with { Failure = $"browser_navigate was refused: {TextOf(navigated)}" };
+                        return report with { Failure = $"browser_navigate was refused: {LinesOf(navigated)}" };
                     }
 
                     // Close, resume, then launch again: a session whose browser cannot come back has been
@@ -689,7 +689,7 @@ internal sealed partial class SaturationTests
 
                     if ((bool?)resumed["isError"] is true)
                     {
-                        return report with { Failure = $"browserai_resume was refused after browserai_close: {TextOf(resumed)}" };
+                        return report with { Failure = $"browserai_resume was refused after browserai_close: {LinesOf(resumed)}" };
                     }
 
                     var again = await client.RoundTripAsync("tools/call", new JsonObject
@@ -700,7 +700,7 @@ internal sealed partial class SaturationTests
 
                     if ((bool?)again["isError"] is true)
                     {
-                        return report with { Failure = $"the browser did not come back after browserai_close and browserai_resume: {TextOf(again)}" };
+                        return report with { Failure = $"the browser did not come back after browserai_close and browserai_resume: {LinesOf(again)}" };
                     }
                 }
 
@@ -742,7 +742,7 @@ internal sealed partial class SaturationTests
                 });
 
                 return (bool?)destroyed["isError"] is true
-                    ? $"peer {index.ToString(CultureInfo.InvariantCulture)}: browserai_destroy was refused: {TextOf(destroyed)}"
+                    ? $"peer {index.ToString(CultureInfo.InvariantCulture)}: browserai_destroy was refused: {LinesOf(destroyed)}"
                     : null;
             }
 #pragma warning disable CA1031 // Reported with the others, as the opening half's failures are.
@@ -793,13 +793,6 @@ internal sealed partial class SaturationTests
                 return 0;
             }
         }
-
-        private static string TextOf(JsonObject answer) =>
-            string.Join(
-                "\n",
-                (answer["content"]?.AsArray() ?? [])
-                    .Where(block => (string?)block!["type"] == "text")
-                    .Select(block => (string?)block!["text"] ?? string.Empty));
     }
 
     /// <summary>

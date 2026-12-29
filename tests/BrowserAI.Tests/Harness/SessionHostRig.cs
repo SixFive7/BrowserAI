@@ -150,11 +150,7 @@ internal sealed class HostConnection(
 
     /// <summary>Calls one tool and returns its result.</summary>
     public Task<JsonObject> CallAsync(string tool, JsonObject arguments) =>
-        Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
+        ToolCalls.CallAsync(Client, tool, arguments);
 
     /// <summary>Ends the connection as when a relay dies, and waits until the proxy has let go of its sessions.</summary>
     public async Task EndAsync()
@@ -181,9 +177,4 @@ internal sealed class HostConnection(
         await Proxy.DisposeAsync();
         await Client.DisposeAsync();
     }
-
-    /// <summary>The text of a tool result.</summary>
-    public static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

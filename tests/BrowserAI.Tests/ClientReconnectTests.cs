@@ -602,7 +602,7 @@ internal sealed class ClientReconnectTests
         // Read shared: the background and the relay are still appending to these files.
         foreach (var file in Directory.EnumerateFiles(Path.Combine(appRoot, "logs"), "*.log"))
         {
-            foreach (var line in (await ReadSharedAsync(file)).Split('\n'))
+            foreach (var line in (await TestFiles.ReadSharedAsync(file)).Split('\n'))
             {
                 if (!line.Contains(" started. pid=", StringComparison.Ordinal) || !line.Contains(header, StringComparison.Ordinal))
                 {
@@ -633,7 +633,7 @@ internal sealed class ClientReconnectTests
         while (!deadline.IsCancellationRequested)
         {
             var gone = writer.HasExited;
-            var said = File.Exists(path) ? await ReadSharedAsync(path) : "<none>";
+            var said = File.Exists(path) ? await TestFiles.ReadSharedAsync(path) : "<none>";
 
             if (said.Contains(needle, StringComparison.Ordinal))
             {
@@ -649,15 +649,6 @@ internal sealed class ClientReconnectTests
         }
 
         throw new TimeoutException($"'{path}' never said '{needle}'. That bound is a hang detector: the real run takes seconds.");
-    }
-
-    /// <summary>The text of a file another process is still appending to.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 
     /// <summary>What a client opens with at 2026-07-28: a request that asks what the server speaks.</summary>

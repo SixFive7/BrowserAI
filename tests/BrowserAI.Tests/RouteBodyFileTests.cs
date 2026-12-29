@@ -54,7 +54,7 @@ internal sealed class RouteBodyFileTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(LinesOf(created));
 
         var started = await CallAsync(client, "browser_navigate", new JsonObject
         {
@@ -63,7 +63,7 @@ internal sealed class RouteBodyFileTests
             [SessionToolSurface.WhyParameter] = "the suite starting the session's browser",
         });
 
-        await Assert.That((bool?)started["isError"]).IsNotEqualTo(true).Because(TextOf(started));
+        await Assert.That((bool?)started["isError"]).IsNotEqualTo(true).Because(LinesOf(started));
 
         await File.WriteAllTextAsync(Path.Combine(output, "served.html"), $"<!doctype html><title>served</title><h1>{Served}</h1>");
 
@@ -77,7 +77,7 @@ internal sealed class RouteBodyFileTests
 
         await Assert.That((bool?)routed["isError"])
             .IsNotEqualTo(true)
-            .Because($"a relative name in the output folder was refused, so bodyFile cannot be used at all. The answer was: {TextOf(routed)}");
+            .Because($"a relative name in the output folder was refused, so bodyFile cannot be used at all. The answer was: {LinesOf(routed)}");
 
         var loaded = await CallAsync(client, "browser_navigate", new JsonObject
         {
@@ -86,11 +86,11 @@ internal sealed class RouteBodyFileTests
             [SessionToolSurface.WhyParameter] = "the suite loading the page the route answers",
         });
 
-        await Assert.That((bool?)loaded["isError"]).IsNotEqualTo(true).Because(TextOf(loaded));
+        await Assert.That((bool?)loaded["isError"]).IsNotEqualTo(true).Because(LinesOf(loaded));
 
         // Read off the page, because a navigation's snapshot goes to a file and an evaluation's
         // answer comes back in the call's own text.
-        var shown = TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
+        var shown = LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
         {
             ["function"] = "() => document.querySelector('h1')?.textContent ?? 'no heading'",
             [SessionToolSurface.SessionParameter] = session,
@@ -129,7 +129,7 @@ internal sealed class RouteBodyFileTests
                 [SessionToolSurface.WhyParameter] = "the suite aiming bodyFile outside the output folder, which must not succeed",
             });
 
-            var text = TextOf(refused);
+            var text = LinesOf(refused);
 
             await Assert.That((bool?)refused["isError"])
                 .IsTrue()
@@ -141,7 +141,7 @@ internal sealed class RouteBodyFileTests
         }
 
         // No refused route was set: the one route standing is the served one.
-        var listed = TextOf(await CallAsync(client, "browser_route_list", new JsonObject
+        var listed = LinesOf(await CallAsync(client, "browser_route_list", new JsonObject
         {
             [SessionToolSurface.SessionParameter] = session,
             [SessionToolSurface.WhyParameter] = "the suite reading which routes stand",
@@ -160,20 +160,6 @@ internal sealed class RouteBodyFileTests
             [SessionToolSurface.WhyParameter] = "the run is over",
         });
 
-        await DestroyAnswer.AccountsForWhatItLeftAsync(TextOf(destroyed), (bool?)destroyed["isError"], session);
+        await DestroyAnswer.AccountsForWhatItLeftAsync(LinesOf(destroyed), (bool?)destroyed["isError"], session);
     }
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject answer) =>
-        string.Join(
-            "\n",
-            (answer["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
 }

@@ -68,7 +68,7 @@ internal sealed class PlaywrightRegistryTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(LinesOf(opened));
 
         // Playwright starts the browser at its first use, and a version that binds writes its file before
         // that first call is answered.
@@ -79,7 +79,7 @@ internal sealed class PlaywrightRegistryTests
             [SessionToolSurface.WhyParameter] = "the suite starting the session's browser",
         });
 
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(LinesOf(navigated));
 
         var during = FilesIn(registry);
         var naming = await DescriptorsNamingAsync(registry, session);
@@ -97,7 +97,7 @@ internal sealed class PlaywrightRegistryTests
             [SessionToolSurface.WhyParameter] = "the suite ending the session it checked",
         });
 
-        await DestroyAnswer.AccountsForWhatItLeftAsync(TextOf(destroyed), (bool?)destroyed["isError"], session);
+        await DestroyAnswer.AccountsForWhatItLeftAsync(LinesOf(destroyed), (bool?)destroyed["isError"], session);
 
         await Assert.That(naming.Count)
             .IsEqualTo(0)
@@ -150,18 +150,4 @@ internal sealed class PlaywrightRegistryTests
 
         return naming;
     }
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject answer) =>
-        string.Join(
-            "\n",
-            (answer["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
 }

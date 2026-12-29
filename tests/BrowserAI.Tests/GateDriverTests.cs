@@ -79,7 +79,7 @@ internal sealed class GateDriverTests
 
         await Assert.That(File.Exists(tree.RunLog)).IsTrue().Because($"{driver} keeps each run's output in .work/suite/{tree.RunTag}.log");
 
-        var log = await ReadSharedAsync(tree.RunLog);
+        var log = await TestFiles.ReadSharedAsync(tree.RunLog);
 
         await Assert.That(log).Contains(marker);
         await Assert.That(log).Contains(GateTree.CoverageOfThisRun);
@@ -154,7 +154,7 @@ internal sealed class GateDriverTests
 
         // Named from the driver's tree, as the driver names them.
         var records = Path.Combine(".work", "suite", $"{tree.RunTag}-kept");
-        var log = await ReadSharedAsync(tree.RunLog);
+        var log = await TestFiles.ReadSharedAsync(tree.RunLog);
 
         foreach (var (name, when) in new[] { (before, "kept before this run"), (during, "kept during this run") })
         {
@@ -297,7 +297,7 @@ internal sealed class GateDriverTests
 
         foreach (var log in tree.Release ? new[] { "gate-arm-1.log", "gate-arm-2.log" } : ["gate-arm.log"])
         {
-            var text = await ReadSharedAsync(tree.PathOf(".work", "suite", log));
+            var text = await TestFiles.ReadSharedAsync(tree.PathOf(".work", "suite", log));
 
             await Assert.That(text).Contains(GateTree.CoverageOfThisRun).Because(log);
             await Assert.That(text).DoesNotContain(GateTree.CoverageOfAnEarlierRun).Because(log);
@@ -334,7 +334,7 @@ internal sealed class GateDriverTests
 
         var (_, exit, said) = await tree.RunAsync(["echo what the run said", tree.Bash ? $"return {(failing ? 10 : 0)}" : $"exit /b {(failing ? 10 : 0)}"]);
         var events = await tree.EventsAsync();
-        var log = await ReadSharedAsync(tree.RunLog);
+        var log = await TestFiles.ReadSharedAsync(tree.RunLog);
 
         await Assert.That(exit).IsEqualTo(1).Because(said);
         await Assert.That(said).Contains(failing ? $"RUN {tree.RunTag} FAILED: dotnet test ended with exit code 10 ===" : $"RUN {tree.RunTag} FAILED: it wrote no coverage block ===").Because(said);
@@ -494,15 +494,6 @@ internal sealed class GateDriverTests
         var parts = line.Trim().Split(' ');
 
         return (int.Parse(parts[0], CultureInfo.InvariantCulture), long.Parse(parts[1], CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>Reads a file that another process may still hold.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 
     /// <summary>What differs between the four drivers.</summary>

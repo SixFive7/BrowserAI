@@ -122,7 +122,7 @@ internal sealed partial class RealInstallerTests
 
         foreach (var file in Directory.EnumerateFiles(place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal))
         {
-            said.Add(await ReadSharedAsync(file));
+            said.Add(await TestFiles.ReadSharedAsync(file));
         }
 
         return string.Join(Environment.NewLine, said);

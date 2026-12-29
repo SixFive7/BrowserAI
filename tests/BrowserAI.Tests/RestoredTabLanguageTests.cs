@@ -161,6 +161,6 @@ internal sealed class RestoredTabLanguageTests
         });
 
         await Assert.That((bool?)result["isError"]).IsNotEqualTo(true)
-            .Because($"{tool}: {string.Concat((result["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty))}");
+            .Because($"{tool}: {TextOf(result)}");
     }
 }

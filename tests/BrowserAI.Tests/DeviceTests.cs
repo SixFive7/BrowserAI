@@ -157,8 +157,8 @@ internal sealed partial class DeviceTests
             var wrong = await CallAsync(rig, tool, Settings(directory, "pixel7", own));
 
             await Assert.That((bool?)wrong["isError"] is true).IsTrue();
-            await Assert.That(TextOf(wrong)).StartsWith("'device' = 'pixel7' is not a device Playwright knows by that name. Near it are 'Pixel 7', ");
-            await Assert.That(TextOf(wrong)).EndsWith("Nothing was created and nothing was changed.");
+            await Assert.That(LinesOf(wrong)).StartsWith("'device' = 'pixel7' is not a device Playwright knows by that name. Near it are 'Pixel 7', ");
+            await Assert.That(LinesOf(wrong)).EndsWith("Nothing was created and nothing was changed.");
 
             var both = Settings(directory, Phone, own);
 
@@ -167,7 +167,7 @@ internal sealed partial class DeviceTests
             var refused = await CallAsync(rig, tool, both);
 
             await Assert.That((bool?)refused["isError"] is true).IsTrue();
-            await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.DeviceAndViewport());
+            await Assert.That(LinesOf(refused)).IsEqualTo(SessionErrors.DeviceAndViewport());
         }
 
         await Assert.That(Directory.Exists(directory)).IsFalse();
@@ -242,7 +242,7 @@ internal sealed partial class DeviceTests
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
         var directory = Path.Combine(scratch.Path, "session");
-        var made = await CallOkAsync(client, SessionToolSurface.Init, Settings(directory, device: null, new JsonObject { ["purpose"] = "the session the suite turns into a phone", ["browser"] = browser }));
+        var made = LinesOf(await CallOkAsync(client, SessionToolSurface.Init, Settings(directory, device: null, new JsonObject { ["purpose"] = "the session the suite turns into a phone", ["browser"] = browser })));
 
         await Assert.That(made).Contains($"  viewport: {BrowserConfiguration.DefaultViewport} -- ", StringComparison.Ordinal);
 
@@ -250,8 +250,8 @@ internal sealed partial class DeviceTests
         {
             // Each tab has a page behind it, so that its history has something to bring back.
             _ = name == tabs[0]
-                ? await CallOkAsync(client, "browser_navigate", In(directory, new JsonObject { ["url"] = site.Url("before") }))
-                : await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "new", ["url"] = site.Url("before") }));
+                ? LinesOf(await CallOkAsync(client, "browser_navigate", In(directory, new JsonObject { ["url"] = site.Url("before") })))
+                : LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "new", ["url"] = site.Url("before") })));
             _ = await CallOkAsync(client, "browser_navigate", In(directory, new JsonObject { ["url"] = site.Url(name) }));
         }
 
@@ -265,17 +265,17 @@ internal sealed partial class DeviceTests
         var held = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.Resume, ["arguments"] = Settings(directory, Phone, Why()) });
 
         await Assert.That((bool?)held["isError"] is true).IsTrue();
-        await Assert.That(TextOf(held)).Contains($"- device: the last run had none, this call asks for '{Phone}'\n", StringComparison.Ordinal);
+        await Assert.That(LinesOf(held)).Contains($"- device: the last run had none, this call asks for '{Phone}'\n", StringComparison.Ordinal);
 
         for (var round = 1; round <= 2; round++)
         {
             var before = site.Requests.Count;
-            var answer = await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, Phone, Why()));
+            var answer = LinesOf(await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, Phone, Why())));
 
             await Assert.That(answer).Contains($"  device: {Phone} -- ", StringComparison.Ordinal);
 
             // The list first, because a tab that is gone never says what it reads.
-            var listed = UpstreamTab.ParseList(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" })));
+            var listed = UpstreamTab.ParseList(LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" }))));
 
             await Assert.That(listed.Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url)).Because($"round {round}, {answer}");
             await Assert.That(listed.Count(tab => tab.IsCurrent)).IsEqualTo(1);
@@ -306,13 +306,13 @@ internal sealed partial class DeviceTests
         var left = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.Resume, ["arguments"] = Settings(directory, device: null, Why()) });
 
         await Assert.That((bool?)left["isError"] is true).IsTrue();
-        await Assert.That(TextOf(left)).Contains($"- device: the last run had '{Phone}'", StringComparison.Ordinal);
+        await Assert.That(LinesOf(left)).Contains($"- device: the last run had '{Phone}'", StringComparison.Ordinal);
 
         var asked = site.Requests.Count;
 
         _ = await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, device: null, Why()));
 
-        var again = UpstreamTab.ParseList(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" })));
+        var again = UpstreamTab.ParseList(LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" }))));
 
         await Assert.That(again.Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url));
         await Assert.That((await ReadAsync(site, tabs, asked)).Values.Select(read => read["agent"]).Distinct().Single()).IsEqualTo(ordinary.Values.First()["agent"]);
@@ -378,21 +378,6 @@ internal sealed partial class DeviceTests
 
         return arguments;
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-
-    private static async Task<string> CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-
-        await Assert.That((bool?)result["isError"]).IsNotEqualTo(true).Because($"{tool}: {result.ToJsonString()}");
-
-        return TextOf(result);
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Join(Environment.NewLine, (result["content"]?.AsArray() ?? []).Select(part => (string?)part!["text"]));
 
     /// <summary>What a description puts between quotes. An apostrophe inside a word opens no quote.</summary>
     [GeneratedRegex("(?<= )'([^']+)'")]

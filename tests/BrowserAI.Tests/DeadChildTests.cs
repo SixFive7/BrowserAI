@@ -406,15 +406,4 @@ internal sealed class DeadChildTests
         string.Join(" | ", rig.Logs.Records
             .Where(record => record.Message.Contains(line, StringComparison.Ordinal))
             .Select(static record => record.Exception?.Message ?? "no exception"));
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

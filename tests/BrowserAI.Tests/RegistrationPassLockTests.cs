@@ -51,7 +51,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var hook = HookAsync(RegistrationIntent.Install, image, new SharedRegisterAi(shared.Path, "hook"), data.Path);
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, "hook")) || hook.IsCompleted, "the install's hook never began to register");
+        await WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, "hook")) || hook.IsCompleted, "the install's hook never began to register");
 
         var background = await StartTheBackgroundAsync(scope, image, data.Path, shared.Path, RegistrationProbe.CodexOff);
 
@@ -91,7 +91,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var background = await LaunchTheBackgroundAsync(scope, image, data.Path, shared.Path, RegistrationProbe.Start);
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, RegistrationProbe.Who)) || background.HasExited, "the background's pass never began to register");
+        await WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, RegistrationProbe.Who)) || background.HasExited, "the background's pass never began to register");
 
         var hook = HookAsync(RegistrationIntent.Uninstall, image, new SharedRegisterAi(shared.Path, "hook"), data.Path);
 
@@ -261,12 +261,12 @@ internal sealed partial class RegistrationPassLockTests
 
         var start = follower.FollowAfterStartingAsync();
 
-        await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 2 || start.IsCompleted, "the start neither waited again nor ended");
+        await WaitUntilAsync(() => Waits(log) > 2 || start.IsCompleted, "the start neither waited again nor ended");
         await Assert.That(start.IsCompleted).IsFalse();
         await Assert.That(tool.Calls.Count).IsEqualTo(0);
 
         await other.DisposeAsync();
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || start.IsCompleted, "the start neither took the lock nor ended");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || start.IsCompleted, "the start neither took the lock nor ended");
 
         clock.Advance(ProcessBounds.AfterAnotherPass);
 
@@ -305,9 +305,9 @@ internal sealed partial class RegistrationPassLockTests
 
         var pass = follower.FollowAsync(RegistrationIntent.Start);
 
-        await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 0 || pass.IsCompleted, "the pass neither waited nor ended");
+        await WaitUntilAsync(() => Waits(log) > 0 || pass.IsCompleted, "the pass neither waited nor ended");
         await other.DisposeAsync();
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither took the lock nor ended");
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither took the lock nor ended");
 
         clock.Advance(ProcessBounds.AfterAnotherPass - TimeSpan.FromTicks(ManualClock.OneTick));
 
@@ -351,7 +351,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TestDefaults.InProcessHang, log.CreateLogger("lock"), stopping: stopping.Token);
 
-        await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 0 || taking.IsCompleted, "the lock was neither waited for nor answered");
+        await WaitUntilAsync(() => Waits(log) > 0 || taking.IsCompleted, "the lock was neither waited for nor answered");
         await stopping.CancelAsync();
 
         await using var stopped = await taking.WaitAsync(TestDefaults.ProcessHang);
@@ -363,7 +363,7 @@ internal sealed partial class RegistrationPassLockTests
 
         var pass = follower.FollowAsync(RegistrationIntent.Start);
 
-        await BackgroundServerRig.WaitUntilAsync(() => Waits(log) > 1 || pass.IsCompleted, "the pass neither waited nor ended");
+        await WaitUntilAsync(() => Waits(log) > 1 || pass.IsCompleted, "the pass neither waited nor ended");
         await follower.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
 
         var outcome = await pass.WaitAsync(TestDefaults.InProcessHang);
@@ -484,7 +484,7 @@ internal sealed partial class RegistrationPassLockTests
     /// <summary>Waits for the background's side to conclude and end.</summary>
     private static async Task TheBackgroundEndsAsync(JobObjectScope scope, LaunchedProcess background, string shared)
     {
-        await BackgroundServerRig.WaitUntilAsync(() => background.HasExited, "the background's side never ended");
+        await WaitUntilAsync(() => background.HasExited, "the background's side never ended");
         await Assert.That(File.Exists(RegistrationProbe.OutcomeIn(shared))).IsTrue().Because(await scope.SaidByAsync(background.Id));
     }
 

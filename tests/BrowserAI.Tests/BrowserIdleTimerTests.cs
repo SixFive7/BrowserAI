@@ -179,7 +179,6 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(ShortPeriod);
                 return child.HasStopped;
             },
-            TestDefaults.InProcessHang,
             "the idle close never ended the session's child, however far the clock was moved");
 
         // One close, however long it is left: the timer stays off until the next call. The round trip after the
@@ -193,7 +192,6 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             async () => (await RecordedSession.LogOfAsync(session)).Any(row => row.Tool == CloseReasons.LogRowTool && row.Outcome != SessionStore.InFlight),
-            TestDefaults.InProcessHang,
             "the idle close never settled its row");
 
         await Assert.That((await RecordedSession.LogOfAsync(session)).Count(row => row.Tool == CloseReasons.LogRowTool)).IsEqualTo(1);
@@ -253,14 +251,12 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(ShortPeriod);
                 return child.HasStopped;
             },
-            TestDefaults.InProcessHang,
             "the idle close never ended the session's child, however far the clock was moved");
 
         // The row is settled on the way back, so the read waits for the outcome.
         await WaitUntilAsync(
             async () => (await RecordedSession.LogOfAsync(session)).Any(row =>
                 row.Tool == CloseReasons.LogRowTool && row.Outcome != SessionStore.InFlight),
-            TestDefaults.InProcessHang,
             "the idle close never settled its row");
 
         var closes = (await RecordedSession.LogOfAsync(session))
@@ -324,7 +320,6 @@ internal sealed partial class BrowserIdleTimerTests
         // ran, and a close would then be right.
         await WaitUntilAsync(
             () => harness.Child.ToolCallsReceived.Contains("browser_navigate"),
-            TestDefaults.InProcessHang,
             "the held call never reached the child, so nothing was outstanding to protect");
 
         // Three whole periods, and then the only thing that ends the call.
@@ -346,7 +341,6 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(ShortPeriod);
                 return harness.Child.HasStopped;
             },
-            TestDefaults.InProcessHang,
             "the timer never re-armed after the held call was answered, however far the clock was moved");
     }
 
@@ -384,7 +378,6 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             () => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool) || child.HasStopped,
-            TestDefaults.InProcessHang,
             "the idle close neither asked the browser to close nor ended the child");
 
         await Assert.That(child.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
@@ -415,7 +408,6 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             () => child.HasStopped,
-            TestDefaults.InProcessHang,
             "the idle close did not end the child once the browser had answered its close");
 
         await Assert.That(child.ToolCallsReceived.Count(tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
@@ -425,7 +417,6 @@ internal sealed partial class BrowserIdleTimerTests
         await WaitUntilAsync(
             async () => (await RecordedSession.LogOfAsync(harness.Session!)).Any(row =>
                 row.Tool == CloseReasons.LogRowTool && row.Outcome == SessionStore.Successful),
-            TestDefaults.InProcessHang,
             "the idle close never settled its row");
 
         // And the session that is left stops no reinstall.
@@ -466,7 +457,6 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             () => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool) || child.HasStopped,
-            TestDefaults.InProcessHang,
             "the idle close neither asked the browser to close nor ended the child");
 
         await Assert.That(child.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
@@ -492,7 +482,6 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             () => child.HasStopped,
-            TestDefaults.InProcessHang,
             "the idle close did not end the child once its cap had run out");
 
         await Assert.That(harness.Logs.Logged(UnansweredIdleClose)).IsTrue();
@@ -503,7 +492,6 @@ internal sealed partial class BrowserIdleTimerTests
         await WaitUntilAsync(
             async () => (await RecordedSession.LogOfAsync(harness.Session!)).Any(row =>
                 row.Tool == CloseReasons.LogRowTool && row.Outcome != SessionStore.InFlight),
-            TestDefaults.InProcessHang,
             "the idle close never settled its row");
 
         var refused = await harness.Client.RoundTripAsync("tools/call", new JsonObject
@@ -538,7 +526,6 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(ShortPeriod);
                 return clock.TimersCreated > timers || child.HasStopped;
             },
-            TestDefaults.InProcessHang,
             "the idle close neither armed a cap nor ended the child, however far the clock was moved");
     }
 
@@ -602,13 +589,13 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(period);
                 return clock.TimersCreated > timers || !ProcessIdentity.IsAlive(node, nodeCreated);
             },
-            TeardownPatience,
-            "the idle close never asked the browser to close and the node child was still running, however far the clock was moved");
+            "the idle close never asked the browser to close and the node child was still running, however far the clock was moved",
+            TeardownPatience);
 
         await WaitUntilAsync(
             () => !ProcessIdentity.IsAlive(node, nodeCreated),
-            TeardownPatience,
-            "the node child was still running long after the session went idle");
+            "the node child was still running long after the session went idle",
+            TeardownPatience);
 
         // The clock never reached the cap, so the browser's own answer let the child be ended.
         await Assert.That(harness.Logs.Logged(UnansweredIdleClose)).IsFalse();
@@ -622,8 +609,8 @@ internal sealed partial class BrowserIdleTimerTests
                 survivors = [.. members.Where(entry => ProcessIdentity.IsAlive(entry.Pid, entry.Created)).Select(entry => entry.Pid)];
                 return survivors.Count is 0;
             },
-            TeardownPatience,
-            "something in the session's job outlived the idle close");
+            "something in the session's job outlived the idle close",
+            TeardownPatience);
 
         await Assert.That(string.Join(", ", survivors)).IsEmpty();
 
@@ -706,7 +693,6 @@ internal sealed partial class BrowserIdleTimerTests
                 clock.Advance(ShortPeriod);
                 return harness.Logs.Logged("so nothing was closed and no row was written");
             },
-            TestDefaults.InProcessHang,
             "the timer never fired, however far the clock was moved");
 
         var child = rig.SessionChildren[^1];
@@ -762,7 +748,7 @@ internal sealed partial class BrowserIdleTimerTests
 
         var session = Path.Combine(scratch.Path, "eof-session");
 
-        await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = session,
             ["purpose"] = "the session a relay's end of input leaves to the background",
@@ -772,7 +758,7 @@ internal sealed partial class BrowserIdleTimerTests
             [IdleSetting.ParameterName] = 10,
         });
 
-        await CallOkAsync(client, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(client, "browser_navigate", new JsonObject
         {
             ["url"] = SliceRun.TargetUrl,
             ["session"] = session,
@@ -883,8 +869,8 @@ internal sealed partial class BrowserIdleTimerTests
 
                 await WaitUntilAsync(
                     () => !ProcessIdentity.IsAlive(relay, relayCreated),
-                    TeardownPatience,
-                    "the relay outlived the client it holds a handle on, with its stdin still open");
+                    "the relay outlived the client it holds a handle on, with its stdin still open",
+                    TeardownPatience);
 
                 // Asked at the moment the relay's exit is seen: a write handle that is still open means that its input did
                 // not end.
@@ -991,21 +977,6 @@ internal sealed partial class BrowserIdleTimerTests
         }
     }
 
-    /// <summary>Calls a tool and requires an answer that is not an error.</summary>
-    private static async Task CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        if ((bool?)result["isError"] is true)
-        {
-            throw new InvalidOperationException($"'{tool}' was refused: {TextOf(result)}{Environment.NewLine}{client.StandardErrorSoFar()}");
-        }
-    }
-
     /// <summary>
     /// Deletes a background's record: a background that its job ended leaves one that says it crashed.
     /// </summary>
@@ -1078,8 +1049,8 @@ internal sealed partial class BrowserIdleTimerTests
 
         await WaitUntilAsync(
             () => Volatile.Read(ref fires) > 0,
-            TestDefaults.ProcessHang,
-            "the watch never fired after the process it holds a handle on was terminated");
+            "the watch never fired after the process it holds a handle on was terminated",
+            TestDefaults.ProcessHang);
 
         await Assert.That(watcher.HasFired).IsTrue();
 
@@ -1114,28 +1085,6 @@ internal sealed partial class BrowserIdleTimerTests
 
     private static bool HandleIsOurs(nint handle) => NativeHandle.IsValid(handle);
 
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
-
-    private static Task WaitUntilAsync(Func<bool> condition, TimeSpan patience, string whatWentWrong) =>
-        WaitUntilAsync(() => Task.FromResult(condition()), patience, whatWentWrong);
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition, TimeSpan patience, string whatWentWrong)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (!await condition())
-        {
-            if (waited.Elapsed > patience)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds:F1} s.");
-            }
-
-            await Task.Delay(100);
-        }
-    }
-
     /// <summary>An assignment to the idle period, and not a mention of it.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"BrowserIdlePeriod\s*=[^=]")]
     private static partial System.Text.RegularExpressions.Regex IdlePeriodAssignment();
@@ -1143,5 +1092,4 @@ internal sealed partial class BrowserIdleTimerTests
     /// <summary>An assignment to the clock, and not a mention of it.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"\bClock\s*=[^=]")]
     private static partial System.Text.RegularExpressions.Regex ClockAssignment();
-
 }

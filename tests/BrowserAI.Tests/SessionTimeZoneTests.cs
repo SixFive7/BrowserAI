@@ -252,7 +252,7 @@ internal sealed class SessionTimeZoneTests
             ["arguments"] = arguments,
         });
 
-        var text = string.Concat((result["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
+        var text = TextOf(result);
 
         await Assert.That((bool?)result["isError"]).IsNotEqualTo(true).Because($"{tool}: {text}");
 

@@ -98,7 +98,7 @@ internal sealed class PagePermissionTests
 
         var directory = Path.Combine(scratch.Path, "session");
 
-        await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
             ["purpose"] = "the session whose pages the suite asks what they may do",
@@ -109,7 +109,7 @@ internal sealed class PagePermissionTests
             ["idleMinutes"] = 10,
         });
 
-        await CallOkAsync(client, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(client, "browser_navigate", new JsonObject
         {
             [SessionToolSurface.SessionParameter] = directory,
             [SessionToolSurface.WhyParameter] = "the suite opening the page that reads its permissions",
@@ -118,7 +118,7 @@ internal sealed class PagePermissionTests
 
         var session = await ReadAsync(site, "session", static () => Task.FromResult<string?>(null));
 
-        await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject
+        _ = await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
             ["directory"] = directory,
             [SessionToolSurface.WhyParameter] = "the suite done with the session",
@@ -183,12 +183,5 @@ internal sealed class PagePermissionTests
 
             await Task.Delay(25);
         }
-    }
-
-    private static async Task CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-
-        await Assert.That((bool?)result["isError"]).IsNotEqualTo(true).Because($"{tool}: {result.ToJsonString()}");
     }
 }

@@ -63,7 +63,7 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
         ArgumentNullException.ThrowIfNull(envelope);
 
         return $"answered after {took.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s: "
-            + (envelope["result"] is JsonObject result ? TextOf(result) : envelope.ToJsonString());
+            + (envelope["result"] is JsonObject result ? LinesOf(result) : envelope.ToJsonString());
     }
 
     /// <summary>Whether an answer is upstream's own action timeout.</summary>
@@ -78,11 +78,8 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
 
         return envelope["result"] is JsonObject result
             && (bool?)result["isError"] is true
-            && UpstreamsActionTimeout().IsMatch(TextOf(result));
+            && UpstreamsActionTimeout().IsMatch(LinesOf(result));
     }
-
-    private static string TextOf(JsonObject result) =>
-        string.Join('\n', (result["content"]?.AsArray() ?? []).Where(static block => (string?)block!["type"] is "text").Select(static block => (string?)block!["text"] ?? string.Empty));
 
     /// <summary>
     /// Upstream's words for an action that ran past its time, as @playwright/mcp 0.0.83 says them.

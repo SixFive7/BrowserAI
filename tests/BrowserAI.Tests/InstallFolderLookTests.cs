@@ -47,7 +47,7 @@ internal sealed class InstallFolderLookTests
         }
 
         // A program's handles go a moment after the job has ended it.
-        await BackgroundServerRig.WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
+        await WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
         await Assert.That(await install.LookAsync()).IsNull();
         await Assert.That(CanBeReplaced(install.Current)).IsTrue();
     }

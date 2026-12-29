@@ -64,7 +64,7 @@ internal sealed partial class SuiteCoverageTests
         await RunTheLineAsync(removal);
 
         // The process object leaves its job a moment after it is signalled.
-        await BackgroundServerRig.WaitUntilAsync(() => planted.HasExited && !scope.ProcessIds().Contains(planted.Id), "the printed line ended nothing");
+        await WaitUntilAsync(() => planted.HasExited && !scope.ProcessIds().Contains(planted.Id), "the printed line ended nothing");
 
         var after = await SnapshotAsync("suite-process-gone");
 
@@ -99,7 +99,7 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(lines[at + 1]).StartsWith(Prefix);
         await RunTheLineAsync(lines[at + 1][Prefix.Length..]);
-        await BackgroundServerRig.WaitUntilAsync(() => !scope.ProcessIds().Contains(planted), "the printed line did not end the suspended process");
+        await WaitUntilAsync(() => !scope.ProcessIds().Contains(planted), "the printed line did not end the suspended process");
     }
 
     /// <summary>

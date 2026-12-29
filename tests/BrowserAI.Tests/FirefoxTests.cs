@@ -484,8 +484,7 @@ internal sealed class FirefoxTests
             ["arguments"] = new JsonObject(),
         });
 
-        var text = string.Concat((answer["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
+        var text = TextOf(answer);
 
         var start = text.IndexOf('{', StringComparison.Ordinal);
         var end = text.LastIndexOf('}', StringComparison.Ordinal);

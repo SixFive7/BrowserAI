@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
@@ -67,7 +66,7 @@ internal sealed class CloseOrderingTests
 
         await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
 
-        await NavigateAsync(harness.Client, harness.Session!);
+        _ = await NavigateOkAsync(harness.Client, harness.Session!);
 
         var first = harness.Child;
 
@@ -136,7 +135,7 @@ internal sealed class CloseOrderingTests
 
         var directory = await OpenAsync(rig.Client, sessions, "callers-close-then-resume");
 
-        await NavigateAsync(rig.Client, directory);
+        _ = await NavigateOkAsync(rig.Client, directory);
 
         var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
         {
@@ -209,7 +208,7 @@ internal sealed class CloseOrderingTests
 
         var directory = await OpenAsync(rig.Client, sessions, "caller-left-its-close");
 
-        await NavigateAsync(rig.Client, directory);
+        _ = await NavigateOkAsync(rig.Client, directory);
 
         var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
         {
@@ -273,7 +272,7 @@ internal sealed class CloseOrderingTests
 
         try
         {
-            await NavigateAsync(harness.Client, harness.Session!);
+            _ = await NavigateOkAsync(harness.Client, harness.Session!);
 
             var first = harness.Child;
 
@@ -319,7 +318,7 @@ internal sealed class CloseOrderingTests
         var client = await rig.ConnectAsync("a client whose session closes as BrowserAI stops");
         var directory = await OpenAsync(client.Client, sessions, "closing-and-still-writing-why");
 
-        await NavigateAsync(client.Client, directory);
+        _ = await NavigateOkAsync(client.Client, directory);
 
         var child = sessions.SessionChildren.Single();
         var live = rig.Host.Sessions.Find(directory)!;
@@ -374,7 +373,7 @@ internal sealed class CloseOrderingTests
         var going = await rig.ConnectAsync("the client that goes during the close");
         var directory = await OpenAsync(going.Client, sessions, "let-go-during-a-shutdown");
 
-        await NavigateAsync(going.Client, directory);
+        _ = await NavigateOkAsync(going.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -439,7 +438,7 @@ internal sealed class CloseOrderingTests
         }));
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
-        await NavigateAsync(harness.Client, directory);
+        _ = await NavigateOkAsync(harness.Client, directory);
 
         var child = sessions.SessionChildren.Single();
         var shuttingDown = Task.CompletedTask;
@@ -482,7 +481,7 @@ internal sealed class CloseOrderingTests
 
         await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
 
-        await NavigateAsync(harness.Client, harness.Session!);
+        _ = await NavigateOkAsync(harness.Client, harness.Session!);
 
         var first = harness.Child;
 
@@ -517,7 +516,7 @@ internal sealed class CloseOrderingTests
         var gone = await rig.ConnectAsync("the client before its restart");
         var directory = await OpenAsync(gone.Client, sessions, "kept-then-idle-closed");
 
-        await NavigateAsync(gone.Client, directory);
+        _ = await NavigateOkAsync(gone.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -537,7 +536,7 @@ internal sealed class CloseOrderingTests
         });
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).Contains(SessionToolSurface.Resume);
+        await Assert.That(TextOf(refused)).Contains(SessionToolSurface.Resume);
         await Assert.That(child.ToolCallsReceived).DoesNotContain("browser_snapshot");
         await Assert.That(child.HasStopped).IsFalse();
         await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled");
@@ -585,7 +584,7 @@ internal sealed class CloseOrderingTests
         var gone = await rig.ConnectAsync("the client before its restart");
         var directory = await OpenAsync(gone.Client, sessions, "taken-over-while-closing");
 
-        await NavigateAsync(gone.Client, directory);
+        _ = await NavigateOkAsync(gone.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -637,7 +636,7 @@ internal sealed class CloseOrderingTests
         var going = await rig.ConnectAsync("the client that goes during the close");
         var directory = await OpenAsync(going.Client, sessions, "released-while-closing");
 
-        await NavigateAsync(going.Client, directory);
+        _ = await NavigateOkAsync(going.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -675,7 +674,7 @@ internal sealed class CloseOrderingTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
     }
 
@@ -1012,22 +1011,6 @@ internal sealed class CloseOrderingTests
         return directory;
     }
 
-    /// <summary>Navigates a session, which brings its browser up.</summary>
-    private static async Task NavigateAsync(RawPipeClient client, string directory)
-    {
-        var answer = await client.RoundTripAsync("tools/call", Call("browser_navigate", new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = "the call that starts the browser and arms the timer",
-            ["url"] = "data:text/html,<h1>ok</h1>",
-        }));
-
-        if ((bool?)answer["isError"] is true)
-        {
-            throw new InvalidOperationException($"The navigation on '{directory}' failed: {TextOf(answer)}");
-        }
-    }
-
     private static Task<JsonObject> NavigateToAsync(RawPipeClient client, string directory, string url) =>
         client.RoundTripAsync("tools/call", Call("browser_navigate", new JsonObject
         {
@@ -1050,31 +1033,10 @@ internal sealed class CloseOrderingTests
             .Select(frame => JsonNode.Parse(Encoding.UTF8.GetString(frame)) as JsonObject)
             .FirstOrDefault(envelope => envelope?["id"] is { } received && (int?)received == id);
 
-    private static string TextOf(JsonObject? result) =>
-        string.Concat((result?["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
-
     /// <summary>
     /// What a wait for a double's stop says when it never comes. The double sees its pipes close on a thread of
     /// its own, so <see cref="FakePlaywrightChild.HasStopped"/> can still be false when the call that ended the child
     /// has returned; every test waits for it.
     /// </summary>
     private const string StoppedLate = "the call that ended the session's child returned, and the child never stopped";
-
-    /// <summary>Waits for an event, bounded by a hang detector.</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong, TimeSpan? patience = null)
-    {
-        var bound = patience ?? TestDefaults.InProcessHang;
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > bound)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-    }
 }

@@ -1546,20 +1546,9 @@ internal sealed class CatchUpTests
         return buffer.ToArray();
     }
 
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
     /// <summary>The lines of an answer that say what is in each folder, as printed.</summary>
     private static List<string> Breakdown(string text) =>
         [.. text[text.IndexOf("WHAT IS HERE NOW", StringComparison.Ordinal)..]
             .Split('\n')
             .Where(line => line.Contains(" file(s), ", StringComparison.Ordinal))];
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

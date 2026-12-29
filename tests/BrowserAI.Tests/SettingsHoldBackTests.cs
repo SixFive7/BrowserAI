@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
@@ -395,12 +394,12 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)heldOnSecond["isError"]).IsTrue()
             .Because("a call held back on one connection went through on another");
-        await Assert.That(HostConnection.TextOf(heldOnSecond)).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await Assert.That(TextOf(heldOnSecond)).StartsWith(SettingsHoldBack.HeldBackOnce);
 
         var through = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, asked));
 
         await Assert.That((bool?)through["isError"]).IsFalse();
-        await Assert.That(HostConnection.TextOf(through)).Contains("  headed: true -- this run's browser has a visible window\n");
+        await Assert.That(TextOf(through)).Contains("  headed: true -- this run's browser has a visible window\n");
     }
 
     /// <summary>The record gets one row for each change, and none for a resume that changes nothing.</summary>
@@ -430,7 +429,7 @@ internal sealed class SettingsHoldBackTests
         var held = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, asked));
 
         await Assert.That((bool?)held["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(held)).IsEqualTo(SessionErrors.SettingsHeldBack(
+        await Assert.That(TextOf(held)).IsEqualTo(SessionErrors.SettingsHeldBack(
             [new SettingDifference(RunSettingNames.Viewport, $"'{OtherViewport}'", $"'{BrowserConfiguration.DefaultViewport}'", LeftOut: true)],
             Run(made),
             Run(asked),
@@ -476,7 +475,7 @@ internal sealed class SettingsHoldBackTests
 
         var second = await host.ConnectAsync("a client that did not make it");
         var refused = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, Settings(headed: false)));
-        var text = HostConnection.TextOf(refused);
+        var text = TextOf(refused);
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That(text).DoesNotContain(SettingsHoldBack.HeldBackOnce).Because(text);
@@ -830,7 +829,7 @@ internal sealed class SettingsHoldBackTests
 
         if ((bool?)answer["isError"] is true)
         {
-            throw new InvalidOperationException($"The arm could not open '{directory}': {HostConnection.TextOf(answer)}");
+            throw new InvalidOperationException($"The arm could not open '{directory}': {TextOf(answer)}");
         }
     }
 
@@ -848,26 +847,12 @@ internal sealed class SettingsHoldBackTests
         return path;
     }
 
-    private static Task<JsonObject> NavigateAsync(McpTestHarness harness, string directory, string why) =>
-        CallAsync(harness, "browser_navigate", NavigateArguments(directory, why));
-
     private static JsonObject NavigateArguments(string directory, string why) => new()
     {
         ["session"] = directory,
         ["why"] = why,
         ["url"] = "data:text/html,<h1>ok</h1>",
     };
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness harness, string tool, JsonObject arguments) =>
-        await harness.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 
     private static async Task<JsonObject> ConfigOfAsync(BrowserAI.Protocol.ChildProcessOptions launch)
     {
@@ -887,20 +872,4 @@ internal sealed class SettingsHoldBackTests
             opensDefaultSession: false,
             browserIdlePeriod: ShortPeriod,
             clock: clock);
-
-    /// <summary>Waits for a condition, and fails only on a hang.</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds:F1} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-    }
 }

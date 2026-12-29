@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
@@ -512,7 +511,7 @@ internal sealed class CloseReasonTests
             ["url"] = "data:text/html,<h1>two</h1>",
         });
 
-        var text = HostConnection.TextOf(refused);
+        var text = TextOf(refused);
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That(text).Contains("Its last close: This session was closed at");
@@ -750,7 +749,7 @@ internal sealed class CloseReasonTests
             ["idleMinutes"] = 60,
         });
 
-        await Assert.That(HostConnection.TextOf(resumed)).Contains("why this session was last closed: A person closed this session's browser window at");
+        await Assert.That(TextOf(resumed)).Contains("why this session was last closed: A person closed this session's browser window at");
     }
 
     /// <summary>
@@ -952,7 +951,7 @@ internal sealed class CloseReasonTests
 
         if ((bool?)opened["isError"] is true)
         {
-            throw new InvalidOperationException($"The arm could not open '{directory}': {HostConnection.TextOf(opened)}");
+            throw new InvalidOperationException($"The arm could not open '{directory}': {TextOf(opened)}");
         }
 
         _ = await client.CallAsync("browser_navigate", new JsonObject
@@ -961,45 +960,5 @@ internal sealed class CloseReasonTests
             ["why"] = "the call that brings the browser up",
             ["url"] = "data:text/html,<h1>ok</h1>",
         });
-    }
-
-    private static Task<JsonObject> NavigateAsync(McpTestHarness rig, string directory, string why) =>
-        CallAsync(rig, "browser_navigate", new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = why,
-            ["url"] = "data:text/html,<h1>ok</h1>",
-        });
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
-
-    /// <summary>Waits for an event, bounded by a hang detector.</summary>
-    private static Task WaitUntilAsync(Func<bool> condition, string whatWentWrong, TimeSpan? patience = null) =>
-        WaitUntilAsync(() => Task.FromResult(condition()), whatWentWrong, patience);
-
-    /// <summary>Waits until a condition holds, or fails with what never happened.</summary>
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition, string whatWentWrong, TimeSpan? patience = null)
-    {
-        var bound = patience ?? TestDefaults.InProcessHang;
-        var waited = Stopwatch.StartNew();
-
-        while (!await condition())
-        {
-            if (waited.Elapsed > bound)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
     }
 }

@@ -164,12 +164,12 @@ internal sealed class FakeChildHarnessTests
 
         var calling = rig.Client.RoundTripAsync("tools/call", Call(rig, "browser_navigate"));
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Child.ToolCallsReceived.Contains("browser_navigate"),
             "the call never reached the child");
         clock.Advance(RelayConstants.AnswerWithin + TimeSpan.FromSeconds(1));
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Client.FramesReceived.Any(static frame => StillRunning.Under(JsonNode.Parse(FrameChannel.TextOf(frame))!.AsObject()) is not null),
             "the caller was never told that the call still runs");
         held.SetResult();
@@ -394,9 +394,6 @@ internal sealed class FakeChildHarnessTests
 
         return new JsonObject { ["name"] = tool, ["arguments"] = arguments };
     }
-
-    private static string TextOf(JsonObject result) =>
-        result["content"]![0]!["text"]!.GetValue<string>();
 
     /// <summary>
     /// Connects an SDK client without a pinned protocol version straight to a double, and returns

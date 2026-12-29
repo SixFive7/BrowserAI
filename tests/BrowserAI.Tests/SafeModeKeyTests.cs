@@ -71,15 +71,4 @@ internal sealed class SafeModeKeyTests
         await Assert.That(environment.Any(entry => entry.StartsWith(BrowsersPathPrefix, StringComparison.OrdinalIgnoreCase))).IsTrue().Because($"the browser's environment read as: {read}");
         await Assert.That(environment).Contains(KeySwitchedOff).Because($"the browser's environment read as: {read}");
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

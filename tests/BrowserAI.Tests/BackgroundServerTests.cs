@@ -87,7 +87,7 @@ internal sealed class BackgroundServerTests
         // The relay goes, and the roster lets it go.
         relay.Dispose();
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds a relay whose connection closed");
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds a relay whose connection closed");
     }
 
     /// <summary>
@@ -139,7 +139,7 @@ internal sealed class BackgroundServerTests
             _ = await sameRoot.InitializeAsync();
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay that was served and has gone");
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay that was served and has gone");
 
         // An update goes before the build, so a relay of another build is told of the update.
         rig.Verbs.State = BackgroundState.Updating;
@@ -215,7 +215,7 @@ internal sealed class BackgroundServerTests
 
         await updates.StartAsync();
         update.Settle();
-        await BackgroundServerRig.WaitUntilAsync(() => update.EventsStartingWith("toast ready").Count is 1, "the update never came to wait for the relay");
+        await WaitUntilAsync(() => update.EventsStartingWith("toast ready").Count is 1, "the update never came to wait for the relay");
 
         var installing = updates.InstallNowAsync(Version, CancellationToken.None);
 
@@ -225,7 +225,7 @@ internal sealed class BackgroundServerTests
 
         held.Dispose();
         await sessions.Closing.WaitAsync(TestDefaults.InProcessHang);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay the update ended");
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay the update ended");
 
         // Between the relays' end and the hand-over.
         var late = await RefusedAsync(rig, rig.Hello());
@@ -268,7 +268,7 @@ internal sealed class BackgroundServerTests
             held.SetResult();
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "the relay never came into the roster");
+        await WaitUntilAsync(() => rig.Roster.Count is 1, "the relay never came into the roster");
 
         await Assert.That(rig.Roster.TryCloseToNewcomers([])).IsFalse().Because("the relay that connected agreed to nothing");
         await Assert.That(rig.Roster.TryCloseToNewcomers([rig.OnlyRelay().Id])).IsTrue();
@@ -294,7 +294,7 @@ internal sealed class BackgroundServerTests
         var before = rig.Changes;
         await relay.SendAsync(rig.Hello());
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Changes > before, "the relay's going was never told");
+        await WaitUntilAsync(() => rig.Changes > before, "the relay's going was never told");
 
         await Assert.That(rig.Roster.TryCloseToNewcomers([])).IsTrue();
     }
@@ -370,7 +370,7 @@ internal sealed class BackgroundServerTests
 
         _ = gone.TrySetResult();
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Verbs.Stops > 0 || rig.Logs.Records.Any(record => record.EventId.Id is 5), "the background neither stopped nor dropped the connection");
+        await WaitUntilAsync(() => rig.Verbs.Stops > 0 || rig.Logs.Records.Any(record => record.EventId.Id is 5), "the background neither stopped nor dropped the connection");
 
         var said = string.Join(" | ", rig.Logs.Records.Select(record => record.Message));
 
@@ -793,7 +793,7 @@ internal sealed class BackgroundServerTests
         relay.Dispose();
 
         await ending.WaitAsync(TestDefaults.InProcessHang);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds a relay the end let go");
+        await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds a relay the end let go");
     }
 
     /// <summary>
@@ -815,7 +815,7 @@ internal sealed class BackgroundServerTests
             await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.Find(gone) is null, "the session of a relay that went was never let go");
+        await WaitUntilAsync(() => rig.Host.Sessions.Find(gone) is null, "the session of a relay that went was never let go");
 
         await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(gone)))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Released);
 
@@ -839,7 +839,7 @@ internal sealed class BackgroundServerTests
         relay.Dispose();
 
         await ending.WaitAsync(TestDefaults.InProcessHang);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.Find(ended) is null, "the session of the relay the update ended was never let go");
+        await WaitUntilAsync(() => rig.Host.Sessions.Find(ended) is null, "the session of the relay the update ended was never let go");
 
         var close = (await SessionLock.ReadRecordAsync(SessionPath.For(ended)))!.LastClose!;
 
@@ -1030,7 +1030,7 @@ internal sealed class BackgroundServerTests
 
         using var second = await rig.ConnectARelayAsync();
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 2, "the roster never held both relays");
+        await WaitUntilAsync(() => rig.Roster.Count is 2, "the roster never held both relays");
         await Assert.That(rig.Logs.Records.Count(record => record.Message.StartsWith("The background could not take a connection", StringComparison.Ordinal))).IsEqualTo(1)
             .Because("a run of refusals is one line");
     }
@@ -1073,7 +1073,7 @@ internal sealed class BackgroundServerTests
             await Assert.That(rig.Server.OpenConnections).IsEqualTo(1);
         }
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Server.OpenConnections is 0, "the relay's connection never ended after its client closed it");
+        await WaitUntilAsync(() => rig.Server.OpenConnections is 0, "the relay's connection never ended after its client closed it");
 
         await rig.Server.DisposeAsync();
 
@@ -1191,7 +1191,7 @@ internal sealed class BackgroundServerTests
             var left = session.AttachedTo!;
 
             await leaving.SendAsync(Call("last", directory, "browser_navigate"));
-            await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the last call never reached the session's child");
+            await WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the last call never reached the session's child");
 
             using var store = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile);
 
@@ -1204,11 +1204,11 @@ internal sealed class BackgroundServerTests
 
             leaving.Dispose();
 
-            await BackgroundServerRig.WaitUntilAsync(() => !left.IsOpen, "a client that left with every call answered still counts as driving its session while its last call's outcome waits for the store");
+            await WaitUntilAsync(() => !left.IsOpen, "a client that left with every call answered still counts as driving its session while its last call's outcome waits for the store");
 
             // The connection ends when its client goes, whatever still runs, so nobody drives the session while the
             // outcome waits.
-            await BackgroundServerRig.WaitUntilAsync(() => session.AttachedTo is null, "a client that left goes on driving its session until its last outcome is written");
+            await WaitUntilAsync(() => session.AttachedTo is null, "a client that left goes on driving its session until its last outcome is written");
             await Assert.That((await RecordedSession.LogOfAsync(directory))[^1].Outcome).IsEqualTo(SessionStore.InFlight).Because("the outcome was written, so the arm showed nothing");
 
             await next.SendAsync(Call("taken-over", directory, "browser_snapshot"));
@@ -1255,7 +1255,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
 
         await leaving.SendAsync(Call("endless", directory, "browser_navigate"));
-        await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
+        await WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
 
         var session = rig.Host.Sessions.Find(directory)!;
 
@@ -1263,8 +1263,8 @@ internal sealed class BackgroundServerTests
 
         leaving.Dispose();
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "a client that went is on the roster for as long as its call runs");
-        await BackgroundServerRig.WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
+        await WaitUntilAsync(() => rig.Roster.Count is 1, "a client that went is on the roster for as long as its call runs");
+        await WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
         await Assert.That(session.Idle!.ClosesAt).IsNotNull().Because("nobody is there and the call holds the countdown");
 
         // An update reads the countdown and no relay but the one that is there.
@@ -1279,9 +1279,9 @@ internal sealed class BackgroundServerTests
 
         // And the next goes as well, so the countdown runs out with the call still running.
         next.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
+        await WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
         clock.Advance(session.Idle!.Period);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "the countdown ran out under a call nobody can want any more, and the session is held");
+        await WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "the countdown ran out under a call nobody can want any more, and the session is held");
 
         // The browser's close ended the call, and its row says that it failed.
         var row = (await RecordedSession.LogOfAsync(directory)).Single(entry => entry.Tool is "browser_navigate");
@@ -1326,7 +1326,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
 
         await leaving.SendAsync(Call("starting", directory, "browser_navigate"));
-        await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
+        await WaitUntilAsync(() => sessions.SessionChildren.Single().ToolCallsReceived.Contains("browser_navigate"), "the call never reached the session's child");
 
         var session = rig.Host.Sessions.Find(directory)!;
 
@@ -1334,7 +1334,7 @@ internal sealed class BackgroundServerTests
         leaving.Dispose();
 
         // Written once everything the client drove has been judged.
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Logs.Records.Any(static record => record.Message.Contains(" disconnected; ", StringComparison.Ordinal)), "the client's end was never judged");
+        await WaitUntilAsync(() => rig.Logs.Records.Any(static record => record.Message.Contains(" disconnected; ", StringComparison.Ordinal)), "the client's end was never judged");
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the session was let go under the call that starts its browser");
 
         clock.Advance(LiveSession.DetachedWindowLook);
@@ -1343,7 +1343,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the look at its window let the session go under the call");
 
         started.SetResult();
-        await BackgroundServerRig.WaitUntilAsync(() => !session.HasACallRunning, "the call was let go and still runs");
+        await WaitUntilAsync(() => !session.HasACallRunning, "the call was let go and still runs");
 
         var row = (await RecordedSession.LogOfAsync(directory)).Single(static entry => entry.Tool is "browser_navigate");
 
@@ -1351,7 +1351,7 @@ internal sealed class BackgroundServerTests
 
         // No browser after all, so the next look, or the countdown of a hidden one, ends it.
         clock.Advance(headed ? LiveSession.DetachedWindowLook : session.Idle!.Period);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "a session with no browser, no call and no client is held");
+        await WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "a session with no browser, no call and no client is held");
     }
 
     /// <summary>

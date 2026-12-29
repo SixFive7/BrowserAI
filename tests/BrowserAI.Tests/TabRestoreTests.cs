@@ -863,13 +863,6 @@ internal sealed partial class TabRestoreTests
         ["arguments"] = arguments,
     };
 
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", Call(tool, arguments));
-
-    private static string TextOf(JsonObject? result) =>
-        string.Concat((result?["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
-
     /// <summary>
     /// Lists a session's tabs until one of them is at <paramref name="url"/>, and returns that
     /// list.
@@ -927,21 +920,5 @@ internal sealed partial class TabRestoreTests
                 return resumed.IsCompleted;
             },
             whatWentWrong);
-    }
-
-    /// <summary>Waits for an event, up to the suite's hang detector.</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
     }
 }

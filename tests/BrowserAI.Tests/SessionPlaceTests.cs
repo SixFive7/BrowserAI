@@ -207,7 +207,7 @@ internal sealed class SessionPlaceTests
 
             var opened = await maker.CallAsync(SessionToolSurface.Init, arguments);
 
-            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
             await maker.EndAsync();
         }
 
@@ -341,7 +341,7 @@ internal sealed class SessionPlaceTests
         var maker = await rig.ConnectAsync("the app that made it");
         var opened = await maker.CallAsync(SessionToolSurface.Init, Init(original));
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         // With no browser up the session goes with its client, and its files can be read.
         await maker.EndAsync();
@@ -359,13 +359,13 @@ internal sealed class SessionPlaceTests
             ["why"] = "the suite naming the copy before it opens it",
         });
 
-        await Assert.That((bool?)changed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(changed));
+        await Assert.That((bool?)changed["isError"]).IsNotEqualTo(true).Because(TextOf(changed));
         await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(copy)))!.Directory).IsEqualTo(copy);
 
         var resumed = await next.CallAsync(SessionToolSurface.Resume, Resume(copy));
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
-        await Assert.That(HostConnection.TextOf(resumed)).Contains($"This directory is a copy of the session at '{original}', which still exists.");
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains($"This directory is a copy of the session at '{original}', which still exists.");
     }
 
     /// <summary>
@@ -469,15 +469,4 @@ internal sealed class SessionPlaceTests
 
         return answer;
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

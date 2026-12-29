@@ -233,17 +233,17 @@ internal sealed partial class WindowsLookTests
 
         // What the AI does opens a window, and the site is asked for each.
         _ = await CallOkAsync(client, "browser_click", In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }));
-        await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" }))).Contains("\"opened\"", StringComparison.Ordinal);
+        await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" })))).Contains("\"opened\"", StringComparison.Ordinal);
 
         // Each session starts in the user's theme, and an AI that wants the other one sets it.
         var other = look.Dark ? "light" : "dark";
 
         _ = await CallOkAsync(client, "browser_emulate_media", In(directory, new JsonObject { ["colorScheme"] = other }));
-        await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" }))).Contains($"\"{other}\"", StringComparison.Ordinal);
+        await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" })))).Contains($"\"{other}\"", StringComparison.Ordinal);
 
         // With the emulation cleared, Chromium answers what it reads from Windows itself.
         _ = await CallOkAsync(client, "browser_emulate_media", In(directory, new JsonObject { ["colorScheme"] = null }));
-        await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" }))).Contains($"\"{look.ColorScheme}\"", StringComparison.Ordinal);
+        await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" })))).Contains($"\"{look.ColorScheme}\"", StringComparison.Ordinal);
 
         _ = await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
@@ -299,16 +299,6 @@ internal sealed partial class WindowsLookTests
         arguments[SessionToolSurface.WhyParameter] = "the suite reading what a page is told of this PC";
 
         return arguments;
-    }
-
-    /// <summary>Calls a tool, requires it to succeed, and gives its text.</summary>
-    private static async Task<string> CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-
-        await Assert.That((bool?)result["isError"]).IsNotEqualTo(true).Because($"{tool}: {result.ToJsonString()}");
-
-        return string.Join(Environment.NewLine, result["content"]!.AsArray().Select(part => (string?)part!["text"]));
     }
 
     /// <summary>Reads the size of the main screen without the product's own code.</summary>

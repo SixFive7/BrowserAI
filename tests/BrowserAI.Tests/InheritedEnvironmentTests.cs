@@ -101,7 +101,7 @@ internal sealed class InheritedEnvironmentTests
             written = log.CurrentFile;
         }
 
-        var text = await ReadSharedAsync(written!);
+        var text = await TestFiles.ReadSharedAsync(written!);
 
         await Assert.That(text).Contains($"BrowserAI {BuildVersion.Current} started.").Because("the startup record was not written at all");
         await Assert.That(text).Contains("BrowserAI's background serves");
@@ -121,7 +121,7 @@ internal sealed class InheritedEnvironmentTests
             control = log.CurrentFile;
         }
 
-        await Assert.That(await ReadSharedAsync(control!)).Contains(token);
+        await Assert.That(await TestFiles.ReadSharedAsync(control!)).Contains(token);
     }
 
     /// <summary>
@@ -167,7 +167,7 @@ internal sealed class InheritedEnvironmentTests
             ["idleMinutes"] = SessionTimes.HiddenIdleMinutes,
         });
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         var launch = sessions.Launches.Single();
 
@@ -256,14 +256,5 @@ internal sealed class InheritedEnvironmentTests
         {
             await Assert.That(text).DoesNotContain(name).Because($"{what} names {name}");
         }
-    }
-
-    /// <summary>Reads a log file that may still be open for writing.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 }

@@ -75,7 +75,7 @@ internal sealed class ReleaseFailureTests
         // Nothing of it is held any more, also not the browsers folder, which a reinstall waits for.
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
-        await BackgroundServerRig.WaitUntilAsync(() => sessions.SessionChildren.Single().HasStopped, "the released session's browser server was never ended");
+        await WaitUntilAsync(() => sessions.SessionChildren.Single().HasStopped, "the released session's browser server was never ended");
 
         var second = await rig.ConnectAsync("the next client");
 
@@ -98,7 +98,7 @@ internal sealed class ReleaseFailureTests
     }
 
     private static async Task AssertAnsweredAsync(JsonObject answer) =>
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
 
     /// <summary>A logger factory whose end is the test's.</summary>
     private sealed class EndsWith(ILoggerFactory inner, Action end) : ILoggerFactory

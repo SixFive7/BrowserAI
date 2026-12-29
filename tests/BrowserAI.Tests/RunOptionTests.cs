@@ -311,15 +311,4 @@ internal sealed partial class RunOptionTests
 
     [GeneratedRegex(@"^network-\d{8}-\d{9}-[0-9a-f]{8}\.har$")]
     private static partial Regex TimestampedArchive();
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

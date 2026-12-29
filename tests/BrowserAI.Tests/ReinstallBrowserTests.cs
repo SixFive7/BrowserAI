@@ -537,7 +537,7 @@ internal sealed class ReinstallBrowserTests
         })
         {
             asked.Add(await leaving.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments }), tool);
-            await BackgroundServerRig.WaitUntilAsync(() => WaitsIn(host.Logs, tool) is 1, $"'{tool}' never waited for the browsers");
+            await WaitUntilAsync(() => WaitsIn(host.Logs, tool) is 1, $"'{tool}' never waited for the browsers");
         }
 
         clock.Advance(RelayConstants.AnswerWithin);
@@ -549,7 +549,7 @@ internal sealed class ReinstallBrowserTests
 
         foreach (var (tool, value) in values)
         {
-            await Assert.That(HostConnection.TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = value })))
+            await Assert.That(TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = value })))
                 .IsEqualTo(SessionErrors.TheClientWentWhileTheCallWaited(tool));
         }
 
@@ -631,7 +631,7 @@ internal sealed class ReinstallBrowserTests
             ["name"] = SessionToolSurface.Close,
             ["arguments"] = new JsonObject { ["session"] = session, ["why"] = "making room for the reinstall" },
         });
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => sessions.SessionChildren.Single().ToolCallsReceived.Contains(LiveSession.BrowserCloseTool),
             "the close never reached the browser");
 
@@ -1380,7 +1380,7 @@ internal sealed class ReinstallBrowserTests
         var before = WaitsIn(rig.Logs, tool);
         var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
 
-        await BackgroundServerRig.WaitUntilAsync(() => WaitsIn(rig.Logs, tool) > before, $"'{tool}' never waited for the browsers");
+        await WaitUntilAsync(() => WaitsIn(rig.Logs, tool) > before, $"'{tool}' never waited for the browsers");
         clock.Advance(RelayConstants.AnswerWithin);
 
         var still = JsonNode.Parse(TextOf((await rig.Client.AwaitAsync(asked, "tools/call")).Result!))!;
@@ -1430,15 +1430,4 @@ internal sealed class ReinstallBrowserTests
             await Task.Delay(10);
         }
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

@@ -226,7 +226,7 @@ internal sealed class UpdateToastsTests
         await Task.Delay(TimeSpan.FromMilliseconds(100));
         await Assert.That(rig.Surface.Lines().Split('\n').Length).IsEqualTo(1);
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () =>
             {
                 rig.Clock.Advance(UpdateToasts.Tick);

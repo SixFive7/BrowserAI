@@ -67,7 +67,7 @@ internal sealed partial class IsolatedContextTracingTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(LinesOf(created));
 
         await SucceedsAsync(client, session, "browser_navigate", new JsonObject { ["url"] = site.Url("before-tracing") }, "the suite starting the session's browser");
         await SucceedsAsync(client, session, "browser_start_tracing", [], "the suite starting a trace before the isolated tab opens");
@@ -109,7 +109,7 @@ internal sealed partial class IsolatedContextTracingTests
             [SessionToolSurface.WhyParameter] = "the run is over",
         });
 
-        await DestroyAnswer.AccountsForWhatItLeftAsync(TextOf(destroyed), (bool?)destroyed["isError"], session);
+        await DestroyAnswer.AccountsForWhatItLeftAsync(LinesOf(destroyed), (bool?)destroyed["isError"], session);
     }
 
     /// <summary>A file link in an answer: a list item whose text is a title in square brackets, then a path in parentheses.</summary>
@@ -122,24 +122,10 @@ internal sealed partial class IsolatedContextTracingTests
         arguments[SessionToolSurface.WhyParameter] = why;
 
         var answer = await CallAsync(client, tool, arguments);
-        var text = TextOf(answer);
+        var text = LinesOf(answer);
 
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because($"{tool} failed: {text}");
 
         return text;
     }
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject answer) =>
-        string.Join(
-            "\n",
-            (answer["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
 }

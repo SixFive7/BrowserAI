@@ -279,7 +279,7 @@ internal sealed class MessageWindowTests
         await Assert.That(MessageWindows.Next(SingletonClass, leaving).Error).IsNotEqualTo(MessageWindows.ErrorInvalidWindowHandle);
 
         goes.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => MessageWindows.ProcessIdOf(leaving) is 0,
             "the window whose process was ended is still there");
 

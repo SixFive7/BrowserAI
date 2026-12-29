@@ -122,8 +122,8 @@ internal sealed partial class FirefoxSessionTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
-        await Assert.That(TextOf(created)).Contains(ProvisionedBrowsers.Firefox);
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(LinesOf(created));
+        await Assert.That(LinesOf(created)).Contains(ProvisionedBrowsers.Firefox);
 
         // Read from disk and not from the answer, because a resume takes the family from this
         // record.
@@ -139,7 +139,7 @@ internal sealed partial class FirefoxSessionTests
             [SessionToolSurface.WhyParameter] = "the suite exercising this call",
         });
 
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(LinesOf(navigated));
 
         // Which browser really came up: only processes in this client's job, and by full image
         // path, so that neither another test's browser nor the user's own Firefox can answer for
@@ -193,7 +193,7 @@ internal sealed partial class FirefoxSessionTests
         // The answer, its flag and the disk must agree, in both directions. `isError` is not
         // checked on its own: a browser that is slow to let go of its profile makes it true, and
         // that is a correct answer.
-        await DestroyAnswer.AccountsForWhatItLeftAsync(TextOf(destroyed), (bool?)destroyed["isError"], session);
+        await DestroyAnswer.AccountsForWhatItLeftAsync(LinesOf(destroyed), (bool?)destroyed["isError"], session);
 
         // Whatever stayed is released in the end, so nothing stays on the caller's disk for good.
         var neverReleased = await ScratchDirectory.RemoveTreeWhenReleasedAsync(session, TeardownPatience);
@@ -251,7 +251,7 @@ internal sealed partial class FirefoxSessionTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(LinesOf(created));
 
         var navigated = await CallAsync(client, "browser_navigate", new JsonObject
         {
@@ -260,7 +260,7 @@ internal sealed partial class FirefoxSessionTests
             [SessionToolSurface.WhyParameter] = "the suite exercising this call",
         });
 
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(LinesOf(navigated));
 
         var screenshot = new JsonObject
         {
@@ -309,7 +309,7 @@ internal sealed partial class FirefoxSessionTests
             ["directory"] = session,
         });
 
-        await DestroyAnswer.AccountsForWhatItLeftAsync(TextOf(destroyed), (bool?)destroyed["isError"], session);
+        await DestroyAnswer.AccountsForWhatItLeftAsync(LinesOf(destroyed), (bool?)destroyed["isError"], session);
 
         var neverReleased = await ScratchDirectory.RemoveTreeWhenReleasedAsync(session, TeardownPatience);
 
@@ -418,7 +418,7 @@ internal sealed partial class FirefoxSessionTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
 
-        var text = TextOf(refused);
+        var text = LinesOf(refused);
 
         foreach (var family in ProvisionedBrowsers.Families)
         {
@@ -460,7 +460,7 @@ internal sealed partial class FirefoxSessionTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
 
-        var text = TextOf(refused);
+        var text = LinesOf(refused);
 
         await Assert.That(text).Contains("browser");
 
@@ -480,28 +480,7 @@ internal sealed partial class FirefoxSessionTests
         });
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(TextOf(refused)).Contains("webkit");
+        await Assert.That(LinesOf(refused)).Contains("webkit");
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
     }
-
-    private static async Task<JsonObject> CallAsync(RawStdioClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static async Task<JsonObject> CallAsync(RawPipeClient client, string tool, JsonObject arguments) =>
-        await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject answer) =>
-        string.Join(
-            "\n",
-            (answer["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
 }

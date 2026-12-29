@@ -96,10 +96,10 @@ internal sealed class SessionDestroyTests
             ["directory"] = location.FullPath,
         });
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => destroying.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Held,
             "the destroy never took the directory");
-        await Assert.That(destroying.IsCompleted).IsFalse().Because(destroying.IsCompleted ? TextOf(await destroying) : string.Empty);
+        await Assert.That(destroying.IsCompleted).IsFalse().Because(destroying.IsCompleted ? LinesOf(await destroying) : string.Empty);
 
         var queued = gate.HoldAsync(LockScopes.PerDirectoryGate);
 
@@ -107,7 +107,7 @@ internal sealed class SessionDestroyTests
 
         // While the record is open here, the second pass does not end and does not give the gate away. So this
         // test has the gate before that pass, or the lock file goes first.
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => queued.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Free,
             "the destroy neither gave the gate away nor reached its second pass");
 
@@ -123,7 +123,7 @@ internal sealed class SessionDestroyTests
         await using (var ours = await queued)
         {
             await Assert.That(ours.Held).IsTrue();
-            await BackgroundServerRig.WaitUntilAsync(
+            await WaitUntilAsync(
                 () => destroying.IsCompleted || !Directory.Exists(last),
                 "the first pass did not delete what was planted for it");
             await Assert.That(destroying.IsCompleted).IsFalse().Because("the destroy went on without the gate that this test holds");
@@ -134,7 +134,7 @@ internal sealed class SessionDestroyTests
                 .Because($"the lock file was not held during the first pass: {kept?.Message ?? "a peer opened it"}");
         }
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => destroying.IsCompleted || LockFile.Probe(location.LockFile).State is LockFileState.Free,
             "the second pass did not delete the lock file");
         await Assert.That(destroying.IsCompleted).IsFalse().Because("the destroy ended while its record was still held open");
@@ -149,7 +149,7 @@ internal sealed class SessionDestroyTests
 
         var destroyed = await destroying;
 
-        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(LinesOf(destroyed));
         await Assert.That(Directory.Exists(location.FullPath)).IsFalse();
 
         // The control: the same question is answered with yes once the destroy is done.
@@ -214,7 +214,7 @@ internal sealed class SessionDestroyTests
 
             await Assert.That((bool?)destroyed["isError"]).IsTrue();
 
-            var answer = TextOf(destroyed);
+            var answer = LinesOf(destroyed);
 
             // The same contract FirefoxSessionTests holds a real Firefox to.
             await DestroyAnswer.AccountsForWhatItLeftAsync(answer, (bool?)destroyed["isError"], directory);
@@ -287,7 +287,7 @@ internal sealed class SessionDestroyTests
                 ["directory"] = directory,
             });
 
-            var answer = TextOf(destroyed);
+            var answer = LinesOf(destroyed);
 
             await DestroyAnswer.AccountsForWhatItLeftAsync(answer, (bool?)destroyed["isError"], directory);
 
@@ -382,7 +382,7 @@ internal sealed class SessionDestroyTests
                 ["directory"] = location.FullPath,
             });
 
-            var answer = TextOf(destroyed);
+            var answer = LinesOf(destroyed);
 
             await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(answer);
             await Assert.That(answer).Contains("Its purpose was: the session that fills its volume");
@@ -427,15 +427,15 @@ internal sealed class SessionDestroyTests
         var refused = await CallAsync(rig, SessionToolSurface.Destroy, (JsonObject)destroying.DeepClone());
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(TextOf(refused)).Contains("9999");
-        await Assert.That(TextOf(refused)).EndsWith(SessionAnswers.ClosedBeforeTheRefusal);
+        await Assert.That(LinesOf(refused)).Contains("9999");
+        await Assert.That(LinesOf(refused)).EndsWith(SessionAnswers.ClosedBeforeTheRefusal);
         await Assert.That(File.Exists(location.DataFile)).IsTrue();
 
         // The control: sent again, there is nothing open to close, and the answer says nothing of it.
         var again = await CallAsync(rig, SessionToolSurface.Destroy, destroying);
 
         await Assert.That((bool?)again["isError"]).IsTrue();
-        await Assert.That(TextOf(again)).DoesNotContain(SessionAnswers.ClosedBeforeTheRefusal);
+        await Assert.That(LinesOf(again)).DoesNotContain(SessionAnswers.ClosedBeforeTheRefusal);
     }
 
     /// <summary>
@@ -468,7 +468,7 @@ internal sealed class SessionDestroyTests
 
         var opened = await CallAsync(rig, SessionToolSurface.Init, arguments());
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(LinesOf(opened));
 
         await Assert.That(File.Exists(theirs)).IsTrue();
 
@@ -478,7 +478,7 @@ internal sealed class SessionDestroyTests
             ["why"] = "the suite deleting a session whose folder held something else",
         });
 
-        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(LinesOf(destroyed));
         await Assert.That(Directory.Exists(directory)).IsFalse();
     }
 
@@ -513,7 +513,7 @@ internal sealed class SessionDestroyTests
 
         await Assert.That((bool?)answer["isError"]).IsTrue();
 
-        var text = TextOf(answer);
+        var text = LinesOf(answer);
 
         await Assert.That(text).Contains("I cannot clean this up -- remove the entire directory yourself.");
 
@@ -531,18 +531,4 @@ internal sealed class SessionDestroyTests
     /// <summary>Indented lines shaped like the ones <c>TreeDelete</c> produces.</summary>
     private static string[] Items(int count) =>
         [.. Enumerable.Range(0, count).Select(index => $"  item-{index.ToString("D3", CultureInfo.InvariantCulture)}")];
-
-    private static string TextOf(JsonObject answer) =>
-        string.Join(
-            "\n",
-            (answer["content"]?.AsArray() ?? [])
-                .Where(block => (string?)block!["type"] == "text")
-                .Select(block => (string?)block!["text"] ?? string.Empty));
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
 }

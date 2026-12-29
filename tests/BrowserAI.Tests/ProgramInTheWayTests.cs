@@ -175,7 +175,7 @@ internal sealed class ProgramInTheWayTests
         hanging.Clock.Advance(OneTick);
 
         // The bound ends the wait on a thread of the pool.
-        await BackgroundServerRig.WaitUntilAsync(() => hanging.Logged(80), "a look that never answered was not given up");
+        await WaitUntilAsync(() => hanging.Logged(80), "a look that never answered was not given up");
 
         await Assert.That(hanging.Logged(79)).IsTrue().Because("event 79 says the look took too long");
         await Assert.That(hanging.Folder.Token.IsCancellationRequested).IsTrue();

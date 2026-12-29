@@ -118,7 +118,7 @@ internal sealed class DownloadWaitTests
         await Assert.That(rig.Session(directory).HasACallRunning).IsFalse().Because("a call that only waits for a download would keep a session with no browser");
 
         rig.TheBrowserLands();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Snapshot) is 1, "the call never went on to the browser server");
+        await WaitUntilAsync(() => rig.Received(Snapshot) is 1, "the call never went on to the browser server");
         await Assert.That(rig.Session(directory).HasACallRunning).IsTrue();
 
         rig.Clock.Advance(RelayConstants.AnswerWithin);
@@ -129,7 +129,7 @@ internal sealed class DownloadWaitTests
         await Assert.That(answer.ToolText).IsEqualTo(StillRunningText.Of(value, Snapshot, RelayConstants.AnswerWithin, directory));
 
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Session(directory).IsDetached, "the session still counts as driven by a client that went");
+        await WaitUntilAsync(() => rig.Session(directory).IsDetached, "the session still counts as driven by a client that went");
         await Assert.That(rig.Background.Host.Sessions.HeldCount).IsEqualTo(1);
 
         rig.LetTheSnapshotGo();
@@ -497,7 +497,7 @@ internal sealed class DownloadWaitTests
         var value = ValueIn((await leaving.AnswerToAsync("slow-1")).Answer);
 
         leaving.Dispose();
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "a session with no browser is held for a client that went, by a call that only waits");
+        await WaitUntilAsync(() => rig.Background.Host.Sessions.HeldCount is 0, "a session with no browser is held for a client that went, by a call that only waits");
         await RowSaysAsync(directory, Navigate, SessionStore.Failed);
 
         var ended = await FetchAsync(next, "fetch", value);
@@ -917,11 +917,11 @@ internal sealed class DownloadWaitTests
         /// Waits until a request waits for a result. Its own bound runs by then, so the test may move the clock.
         /// </summary>
         public Task WaitIsArmedAsync() =>
-            BackgroundServerRig.WaitUntilAsync(() => Background.Host.SlowCalls.Waiting is 1, "a request should wait for a result, and none does");
+            WaitUntilAsync(() => Background.Host.SlowCalls.Waiting is 1, "a request should wait for a result, and none does");
 
         /// <summary>Waits until the log says that a tool with no row of its own waits for the browser.</summary>
         public Task ItWaitsAsync(string tool) =>
-            BackgroundServerRig.WaitUntilAsync(
+            WaitUntilAsync(
                 () => Background.Logs.Records.Any(record => record.Message.StartsWith($"'{tool}' on the session at ", StringComparison.Ordinal) && record.Message.Contains(" waits until ", StringComparison.Ordinal)),
                 $"'{tool}' never waited for the browser");
 

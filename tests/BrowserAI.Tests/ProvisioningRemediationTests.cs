@@ -280,15 +280,4 @@ internal sealed class ProvisioningRemediationTests
             .IsNull()
             .Because("the rewrite fired on a message that does not carry upstream's subcommand, so the positive arm above says nothing about the anchor");
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

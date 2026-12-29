@@ -748,20 +748,8 @@ internal sealed class LosslessPassthroughTests
         return (JsonSpan.MemberOf(SentByChild(rig, "result"), "result"), JsonSpan.MemberOf(response.Frame, "result"));
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException("The condition never became true within the rig's patience.");
-            }
-
-            await Task.Delay(5);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition) =>
+        Waits.WaitUntilAsync(condition, "The condition never became true within the rig's patience.");
 }
 
 /// <summary>What the SDK does with a remote error, which the product works around.</summary>

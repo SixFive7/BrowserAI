@@ -328,30 +328,4 @@ internal sealed class NestedSessionTests
 
         return answer;
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (clock.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException(whatWentWrong);
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(10));
-        }
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

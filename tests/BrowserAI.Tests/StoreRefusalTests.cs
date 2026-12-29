@@ -50,16 +50,16 @@ internal sealed class StoreRefusalTests
 
         var navigated = await NavigateAsync(rig);
 
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(navigated));
-        await Assert.That(HostConnection.TextOf(navigated)).Contains(Navigated);
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That(TextOf(navigated)).Contains(Navigated);
 
         var closed = await CloseAsync(rig);
 
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
-        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         // The navigation's outcome is written after its answer has gone out, so its record is waited for.
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Logs.Records.Count(static record => record.Message.Contains(OutcomeMissing, StringComparison.Ordinal)) >= 2,
             "the log never said of both calls that their outcome is not in the record");
 
@@ -96,14 +96,14 @@ internal sealed class StoreRefusalTests
 
         var closed = await CloseAsync(rig);
 
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
-        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         // The browser really was closed, and the session's child ended with it.
         var first = sessions.SessionChildren[0];
 
         await Assert.That(first.ToolCallsReceived.Count(static tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
-        await BackgroundServerRig.WaitUntilAsync(() => first.HasStopped, "the close never ended the session's browser server");
+        await WaitUntilAsync(() => first.HasStopped, "the close never ended the session's browser server");
 
         await Assert.That(TheRefusalLoggedAs(rig, $"was closed ({nameof(SessionCloseCause.Caller)}) could not be recorded")).Contains(Refusal);
 
@@ -111,14 +111,14 @@ internal sealed class StoreRefusalTests
         var refused = await NavigateAsync(rig);
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).Contains(SessionToolSurface.Resume);
+        await Assert.That(TextOf(refused)).Contains(SessionToolSurface.Resume);
 
         Execute(session, $"DROP TRIGGER {Trigger};");
 
         var resumed = await ResumeAsync(rig);
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
-        await Assert.That(HostConnection.TextOf(await NavigateAsync(rig))).Contains(Navigated);
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(await NavigateAsync(rig))).Contains(Navigated);
     }
 
     /// <summary>The opening of a session cannot be written. The session is open, and its calls are answered.</summary>
@@ -134,9 +134,9 @@ internal sealed class StoreRefusalTests
 
         var resumed = await ResumeAsync(rig);
 
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
         await Assert.That(TheRefusalLoggedAs(rig, "was closed (opening) could not be recorded")).Contains(Refusal);
-        await Assert.That(HostConnection.TextOf(await NavigateAsync(rig))).Contains(Navigated);
+        await Assert.That(TextOf(await NavigateAsync(rig))).Contains(Navigated);
     }
 
     /// <summary>The start of a destroy cannot be written. The destroy goes on, and the folder is gone.</summary>
@@ -156,8 +156,8 @@ internal sealed class StoreRefusalTests
             ["why"] = "the suite destroying a session whose record takes no word of it",
         });
 
-        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(destroyed));
-        await Assert.That(HostConnection.TextOf(destroyed)).Contains("Destroyed the session");
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
+        await Assert.That(TextOf(destroyed)).Contains("Destroyed the session");
         await Assert.That(Directory.Exists(session)).IsFalse();
         await Assert.That(TheRefusalLoggedAs(rig, "The start of the destroy of")).Contains(Refusal);
     }
@@ -233,12 +233,5 @@ internal sealed class StoreRefusalTests
             ["transcript"] = false,
             ["captureNetwork"] = false,
             ["idleMinutes"] = 10,
-        });
-
-    private static Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
         });
 }

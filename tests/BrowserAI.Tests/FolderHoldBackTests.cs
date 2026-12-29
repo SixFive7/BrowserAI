@@ -179,11 +179,11 @@ internal sealed class FolderHoldBackTests
         await Assert.That((bool?)heldOnFirst["isError"]).IsTrue();
         await Assert.That((bool?)heldOnSecond["isError"]).IsTrue()
             .Because("a folder one connection was told of went through on another");
-        await Assert.That(HostConnection.TextOf(heldOnSecond)).IsEqualTo(HostConnection.TextOf(heldOnFirst));
+        await Assert.That(TextOf(heldOnSecond)).IsEqualTo(TextOf(heldOnFirst));
 
         var through = await second.CallAsync(SessionToolSurface.Init, InitArguments(directory));
 
-        await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(through));
+        await Assert.That((bool?)through["isError"]).IsNotEqualTo(true).Because(TextOf(through));
     }
 
     /// <summary>
@@ -440,8 +440,4 @@ internal sealed class FolderHoldBackTests
             ["name"] = SessionToolSurface.Init,
             ["arguments"] = arguments,
         });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

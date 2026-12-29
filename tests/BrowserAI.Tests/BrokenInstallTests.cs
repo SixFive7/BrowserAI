@@ -323,9 +323,6 @@ internal sealed class BrokenInstallTests
         await Assert.That(Page.Start.StartModes.ArgumentsFor(ToastActivation.StatusPage)).IsEmpty().Because("the status page is a start with no argument");
     }
 
-    private static string TextOf(JsonObject answer) =>
-        string.Concat((answer["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
-
     /// <summary>The failure beside a log record, or a sentence that says there is no such record.</summary>
     private static string Failure(CapturingLoggerProvider logs, string message) =>
         logs.Records.FirstOrDefault(record => string.Equals(record.Message, message, StringComparison.Ordinal)) is { } logged

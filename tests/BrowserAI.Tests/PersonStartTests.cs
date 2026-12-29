@@ -471,7 +471,7 @@ internal sealed class PersonStartTests
 
         var standIn = await scope.LaunchAsync(standInImage, scratch.DataRoot, "background-standin", scratch.PipeName, scratch.RecordPath, ready, "0");
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
         var recordAtTheRun = new List<bool>();
@@ -602,7 +602,7 @@ internal sealed class PersonStartTests
 
         var standIn = await scope.LaunchAsync(standInImage, scratch.DataRoot, "background-standin", scratch.PipeName, scratch.RecordPath, ready, "0");
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
         using var another = NamedPipes.OpenClient(scratch.PipeName, out var error, out _);
@@ -783,7 +783,7 @@ internal sealed class PersonStartTests
         var ready = Path.Combine(scratch.DataRoot, "stand-in.ready");
         var standIn = await scope.LaunchAsync(Path.Combine(AppContext.BaseDirectory, ProbeImage.Name + ".exe"), scratch.DataRoot, "background-standin", scratch.PipeName, scratch.RecordPath, ready, "0");
 
-        await BackgroundServerRig.WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
+        await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
 
         var started = new ConcurrentQueue<Task<BackgroundServerRig>>();

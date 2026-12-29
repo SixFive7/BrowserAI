@@ -277,26 +277,6 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         _loggerFactory.Dispose();
         Logs.Dispose();
     }
-
-    /// <summary>
-    /// Waits until a condition on the background holds, up to the suite's hang detector.
-    /// </summary>
-    public static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        ArgumentNullException.ThrowIfNull(condition);
-
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(10));
-        }
-    }
 }
 
 /// <summary>

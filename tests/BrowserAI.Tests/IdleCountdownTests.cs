@@ -600,25 +600,6 @@ internal sealed class IdleCountdownTests
     private static SessionCountdown CountdownOf(McpTestHarness harness, string directory) =>
         harness.Host.Sessions.Countdowns().Single(entry => string.Equals(entry.Directory, SessionPath.For(directory).FullPath, StringComparison.OrdinalIgnoreCase));
 
-    private static Task<JsonObject> NavigateAsync(McpTestHarness harness, string directory, string why) =>
-        CallAsync(harness, "browser_navigate", new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = why,
-            ["url"] = "data:text/html,<h1>ok</h1>",
-        });
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness harness, string tool, JsonObject arguments) =>
-        await harness.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
-
     private static async Task<JsonObject> ConfigOfAsync(BrowserAI.Protocol.ChildProcessOptions launch)
     {
         var file = launch.Arguments[launch.Arguments.ToList().IndexOf("--config") + 1];
@@ -641,22 +622,6 @@ internal sealed class IdleCountdownTests
                 string.Equals(held.Directory, SessionPath.For(directory).FullPath, StringComparison.OrdinalIgnoreCase)
                 && held.IdleCloseAt is not null)),
             $"a call still held the countdown of {string.Join(" and ", directories.Select(Path.GetFileName))} before the arm stepped the clock to its deadline");
-
-    /// <summary>Waits for an event with the clock still, bounded by the suite's hang detector.</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds:F1} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-    }
 
     /// <summary>
     /// Moves the clock a step at a time until an event, bounded by the suite's hang detector.

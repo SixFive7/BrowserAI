@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Background;
 using BrowserAI.Runtime;
@@ -32,7 +31,7 @@ internal sealed class SessionHostTests
         var first = await rig.ConnectAsync("the client before its restart");
         var directory = await OpenAsync(first, sessions, "kept-across-a-restart");
 
-        await NavigateAsync(first, directory);
+        _ = await NavigateOkAsync(first.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -52,7 +51,7 @@ internal sealed class SessionHostTests
             ["why"] = "the suite's client after a restart, picking its session up again",
         });
 
-        await Assert.That((bool?)snapshot["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(snapshot));
+        await Assert.That((bool?)snapshot["isError"]).IsNotEqualTo(true).Because(TextOf(snapshot));
         await Assert.That(child.ToolCallsReceived).Contains("browser_snapshot");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1)
             .Because("the call went to the child the session already had, and none was started");
@@ -68,7 +67,7 @@ internal sealed class SessionHostTests
         var driving = await rig.ConnectAsync("the client that opened it");
         var directory = await OpenAsync(driving, sessions, "driven-elsewhere");
 
-        await NavigateAsync(driving, directory);
+        _ = await NavigateOkAsync(driving.Client, directory);
 
         var other = await rig.ConnectAsync("another client");
 
@@ -79,7 +78,7 @@ internal sealed class SessionHostTests
         });
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).IsEqualTo(
+        await Assert.That(TextOf(refused)).IsEqualTo(
             SessionErrors.SessionDrivenByAnotherClient("browser_snapshot", directory, driving.Proxy.Connection.Conversation()));
         await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).DoesNotContain("browser_snapshot");
 
@@ -90,7 +89,7 @@ internal sealed class SessionHostTests
             ["why"] = "the suite's driving client, still served",
         });
 
-        await Assert.That((bool?)served["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(served));
+        await Assert.That((bool?)served["isError"]).IsNotEqualTo(true).Because(TextOf(served));
     }
 
     [Test]
@@ -120,7 +119,7 @@ internal sealed class SessionHostTests
         var client = await rig.ConnectAsync();
         var directory = await OpenAsync(client, sessions, "closed-then-left");
 
-        await NavigateAsync(client, directory);
+        _ = await NavigateOkAsync(client.Client, directory);
 
         var closed = await client.CallAsync(SessionToolSurface.Close, new JsonObject
         {
@@ -128,7 +127,7 @@ internal sealed class SessionHostTests
             ["why"] = "the suite closing its own browser before it goes",
         });
 
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
 
         // The close alone frees the browsers: a refused reinstall tells its caller to close, and that has
         // to be enough.
@@ -152,7 +151,7 @@ internal sealed class SessionHostTests
         var client = await rig.ConnectAsync();
         var directory = await OpenAsync(client, sessions, "kept-until-idle");
 
-        await NavigateAsync(client, directory);
+        _ = await NavigateOkAsync(client.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -189,8 +188,8 @@ internal sealed class SessionHostTests
         var used = await OpenAsync(client, sessions, "used-twice");
         var left = await OpenAsync(client, sessions, "used-once");
 
-        await NavigateAsync(client, used);
-        await NavigateAsync(client, left);
+        _ = await NavigateOkAsync(client.Client, used);
+        _ = await NavigateOkAsync(client.Client, left);
 
         var once = clock.GetUtcNow();
 
@@ -199,7 +198,7 @@ internal sealed class SessionHostTests
         await Assert.That(Held(rig, left).LastUsedAt).IsEqualTo(once);
 
         clock.AdvanceTicks(ShortPeriod.Ticks / 2);
-        await NavigateAsync(client, used);
+        _ = await NavigateOkAsync(client.Client, used);
 
         await Assert.That(Held(rig, used).LastUsedAt).IsEqualTo(clock.GetUtcNow());
         await Assert.That(Held(rig, left).LastUsedAt).IsEqualTo(once);
@@ -220,8 +219,8 @@ internal sealed class SessionHostTests
         var headless = await OpenAsync(client, sessions, "described-headless");
         var headed = await OpenAsync(client, sessions, "described-headed", headed: true);
 
-        await NavigateAsync(client, headless);
-        await NavigateAsync(client, headed);
+        _ = await NavigateOkAsync(client.Client, headless);
+        _ = await NavigateOkAsync(client.Client, headed);
 
         // Waited for below, because the timer starts when the call's own scope is released, after its answer.
         var idleCloseAt = clock.GetUtcNow() + ShortPeriod;
@@ -275,7 +274,7 @@ internal sealed class SessionHostTests
         var client = await rig.ConnectAsync();
         var directory = await OpenAsync(client, sessions, "kept-while-its-window-is-open", headed: true);
 
-        await NavigateAsync(client, directory);
+        _ = await NavigateOkAsync(client.Client, directory);
 
         var child = sessions.SessionChildren.Single();
 
@@ -313,7 +312,7 @@ internal sealed class SessionHostTests
         var first = await rig.ConnectAsync();
         var directory = await OpenAsync(first, sessions, "resumed-after-a-restart");
 
-        await NavigateAsync(first, directory);
+        _ = await NavigateOkAsync(first.Client, directory);
         await first.EndAsync();
 
         var second = await rig.ConnectAsync();
@@ -328,7 +327,7 @@ internal sealed class SessionHostTests
             ["idleMinutes"] = 10,
         });
 
-        var text = HostConnection.TextOf(resumed);
+        var text = TextOf(resumed);
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).Contains(SessionAnswers.KeptWhileItsClientWasAway);
@@ -377,7 +376,7 @@ internal sealed class SessionHostTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         // Closed, so that the resume below tears the session down and opens it again.
         await CloseAsync(creator, directory, "the suite closing the session so a resume opens it again");
@@ -399,7 +398,7 @@ internal sealed class SessionHostTests
         var refused = await creator.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite resuming while something holds the profile"));
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).Contains("is held open by another process");
+        await Assert.That(TextOf(refused)).Contains("is held open by another process");
 
         ProcessIdentity.Terminate(holder.Id, holderCreated);
 
@@ -407,7 +406,7 @@ internal sealed class SessionHostTests
         await Assert.That(FirefoxProfile.Inspect(profile).MayLaunch).IsTrue();
 
         var resumed = await creator.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite resuming once the profile is free"));
-        var text = HostConnection.TextOf(resumed);
+        var text = TextOf(resumed);
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).DoesNotContain(NotCreatedHere);
@@ -419,7 +418,7 @@ internal sealed class SessionHostTests
 
         var other = await rig.ConnectAsync("a client that did not create the session");
         var theirs = await other.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite resuming a session another client made"));
-        var told = HostConnection.TextOf(theirs);
+        var told = TextOf(theirs);
 
         await Assert.That((bool?)theirs["isError"]).IsNotEqualTo(true).Because(told);
         await Assert.That(told).Contains(NotCreatedHere);
@@ -435,7 +434,7 @@ internal sealed class SessionHostTests
         var first = await rig.ConnectAsync();
         var directory = await OpenAsync(first, sessions, "kept-and-resumed-with-settings");
 
-        await NavigateAsync(first, directory);
+        _ = await NavigateOkAsync(first.Client, directory);
         await first.EndAsync();
 
         var second = await rig.ConnectAsync();
@@ -450,7 +449,7 @@ internal sealed class SessionHostTests
             ["idleMinutes"] = 10,
         });
 
-        var heldText = HostConnection.TextOf(held);
+        var heldText = TextOf(held);
         var lastRun = new SessionRunSettings(false, false, false, BrowserAI.Runtime.RunOptions.Default, IdleSetting.Of(10));
 
         await Assert.That((bool?)held["isError"]).IsTrue().Because(heldText);
@@ -471,7 +470,7 @@ internal sealed class SessionHostTests
             ["idleMinutes"] = 10,
         });
 
-        var text = HostConnection.TextOf(same);
+        var text = TextOf(same);
 
         await Assert.That((bool?)same["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).StartsWith("The session is already live");
@@ -495,7 +494,7 @@ internal sealed class SessionHostTests
         });
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).IsEqualTo(
+        await Assert.That(TextOf(refused)).IsEqualTo(
             SessionErrors.SessionDrivenByAnotherClient("browserai_destroy", directory, driving.Proxy.Connection.Conversation()));
         await Assert.That(Directory.Exists(directory)).IsTrue();
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
@@ -542,7 +541,7 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That((row.Tool, row.Why, row.Outcome, row.Failure))
-            .IsEqualTo((tool, Reason, SessionStore.Failed, HostConnection.TextOf(refused)));
+            .IsEqualTo((tool, Reason, SessionStore.Failed, TextOf(refused)));
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull();
     }
 
@@ -572,7 +571,7 @@ internal sealed class SessionHostTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That((row.Tool, row.Why, row.Outcome, row.Failure))
-            .IsEqualTo((tool, string.Empty, SessionStore.Failed, HostConnection.TextOf(refused)));
+            .IsEqualTo((tool, string.Empty, SessionStore.Failed, TextOf(refused)));
     }
 
     [Test]
@@ -586,7 +585,7 @@ internal sealed class SessionHostTests
         var first = await rig.ConnectAsync();
         var directory = await OpenAsync(first, sessions, "progress-after-a-takeover");
 
-        await NavigateAsync(first, directory);
+        _ = await NavigateOkAsync(first.Client, directory);
         await first.EndAsync();
 
         var second = await rig.ConnectAsync();
@@ -602,7 +601,7 @@ internal sealed class SessionHostTests
             ["_meta"] = new JsonObject { ["progressToken"] = "takeover-progress" },
         });
 
-        await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answered));
+        await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(TextOf(answered));
 
         // A notification may land after the result of the call that caused it.
         int progress() => second.Client.FramesReceived
@@ -651,7 +650,7 @@ internal sealed class SessionHostTests
 
         if ((bool?)answer["isError"] is true)
         {
-            throw new InvalidOperationException($"The rig could not open '{directory}': {HostConnection.TextOf(answer)}");
+            throw new InvalidOperationException($"The rig could not open '{directory}': {TextOf(answer)}");
         }
 
         return directory;
@@ -668,7 +667,7 @@ internal sealed class SessionHostTests
 
         if ((bool?)closed["isError"] is true)
         {
-            throw new InvalidOperationException($"The close of '{directory}' failed: {HostConnection.TextOf(closed)}");
+            throw new InvalidOperationException($"The close of '{directory}' failed: {TextOf(closed)}");
         }
     }
 
@@ -682,22 +681,6 @@ internal sealed class SessionHostTests
         ["captureNetwork"] = false,
         ["idleMinutes"] = 10,
     };
-
-    /// <summary>Navigates a session, which brings its double's browser up.</summary>
-    private static async Task NavigateAsync(HostConnection connection, string directory)
-    {
-        var answer = await connection.CallAsync("browser_navigate", new JsonObject
-        {
-            ["url"] = "data:text/html,<h1>ok</h1>",
-            ["session"] = directory,
-            ["why"] = "the suite bringing the session's browser up",
-        });
-
-        if ((bool?)answer["isError"] is true)
-        {
-            throw new InvalidOperationException($"The navigation on '{directory}' failed: {HostConnection.TextOf(answer)}");
-        }
-    }
 
     private static HeldSession Held(SessionHostRig rig, string directory) =>
         rig.Host.Sessions.Held().Single(session => string.Equals(
@@ -715,21 +698,5 @@ internal sealed class SessionHostTests
 
         await Assert.That(guard.State).IsNotEqualTo(SessionLiveness.Held)
             .Because("a session the host let go must leave its directory free");
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (!condition())
-        {
-            // A hang detector. Nothing asserts on how long the wait took.
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"{whatWentWrong} -- after {waited.Elapsed.TotalSeconds:F1} s.");
-            }
-
-            await Task.Delay(50);
-        }
     }
 }

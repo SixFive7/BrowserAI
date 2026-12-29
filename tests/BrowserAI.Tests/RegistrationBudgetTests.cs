@@ -300,7 +300,7 @@ internal sealed class RegistrationBudgetTests
         }.RunAsync(holder.Arguments, budget);
 
         // The one timer on this clock is the drain's. A drain with no time left makes none and ends the run.
-        await BackgroundServerRig.WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || running.IsCompleted, "the run neither ended nor began its drain");
+        await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || running.IsCompleted, "the run neither ended nor began its drain");
         await Assert.That(clock.UntilTheNewestTimerFires() ?? TimeSpan.Zero).IsEqualTo(expected).Because("what is left of the budget is all the drain may take");
 
         if (expected > TimeSpan.Zero)

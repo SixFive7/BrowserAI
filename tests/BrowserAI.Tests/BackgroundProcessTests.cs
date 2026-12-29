@@ -56,7 +56,7 @@ internal sealed class BackgroundProcessTests
         {
             _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-            await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
+            _ = await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, kept across a relay's death",
@@ -66,7 +66,7 @@ internal sealed class BackgroundProcessTests
                 ["idleMinutes"] = 10,
             });
 
-            await CallOkAsync(first, "browser_navigate", new JsonObject
+            _ = await CallOkAsync(first, "browser_navigate", new JsonObject
             {
                 ["url"] = "data:text/html," + Uri.EscapeDataString($"<title>{marker}</title><h1>{marker}</h1><input id=typed value=left-as-it-was>"),
                 ["session"] = session,
@@ -115,7 +115,7 @@ internal sealed class BackgroundProcessTests
         {
             _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-            await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
+            _ = await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, kept across a relay whose input ended",
@@ -125,7 +125,7 @@ internal sealed class BackgroundProcessTests
                 ["idleMinutes"] = 10,
             });
 
-            await CallOkAsync(first, "browser_navigate", new JsonObject
+            _ = await CallOkAsync(first, "browser_navigate", new JsonObject
             {
                 ["url"] = "data:text/html," + Uri.EscapeDataString($"<title>{marker}</title><h1>{marker}</h1>"),
                 ["session"] = session,
@@ -207,7 +207,7 @@ internal sealed class BackgroundProcessTests
             [IdleSetting.ParameterName] = IdleSetting.NeverWord,
         });
 
-        await CallOkAsync(first, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(first, "browser_navigate", new JsonObject
         {
             ["url"] = site.Url(KeptPage),
             ["session"] = session,
@@ -290,7 +290,7 @@ internal sealed class BackgroundProcessTests
 
         await Assert.That(TextOf(fresh)).Contains($"{ClosingName}={closing}");
 
-        await CallOkAsync(second, SessionToolSurface.Close, new JsonObject
+        _ = await CallOkAsync(second, SessionToolSurface.Close, new JsonObject
         {
             ["session"] = session,
             ["why"] = "the suite closing the session, so that what is read next comes from its files",
@@ -300,7 +300,7 @@ internal sealed class BackgroundProcessTests
             .Because("what is read next has to come from the profile's files and not from the browser that wrote them");
 
         // Once: it asks for what the session's last run used, so nothing is held back.
-        await CallOkAsync(second, SessionToolSurface.Resume, new JsonObject
+        _ = await CallOkAsync(second, SessionToolSurface.Resume, new JsonObject
         {
             ["directory"] = session,
             ["why"] = "the suite reopening the session to read its profile back",
@@ -310,7 +310,7 @@ internal sealed class BackgroundProcessTests
             [IdleSetting.ParameterName] = IdleSetting.NeverWord,
         });
 
-        await CallOkAsync(second, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(second, "browser_navigate", new JsonObject
         {
             ["url"] = site.Url("read-back"),
             ["session"] = session,
@@ -443,7 +443,7 @@ internal sealed class BackgroundProcessTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = session,
             ["purpose"] = "the background arm's session, which dies with its background",
@@ -453,7 +453,7 @@ internal sealed class BackgroundProcessTests
             ["idleMinutes"] = 10,
         });
 
-        await CallOkAsync(relay, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(relay, "browser_navigate", new JsonObject
         {
             ["url"] = SliceRun.TargetUrl,
             ["session"] = session,
@@ -542,7 +542,7 @@ internal sealed class BackgroundProcessTests
 
         foreach (var session in new[] { browsing, waiting })
         {
-            await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
+            _ = await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, which a stop through the pipe closes",
@@ -554,7 +554,7 @@ internal sealed class BackgroundProcessTests
             });
         }
 
-        await CallOkAsync(relay, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(relay, "browser_navigate", new JsonObject
         {
             ["url"] = SliceRun.TargetUrl,
             ["session"] = browsing,
@@ -620,7 +620,7 @@ internal sealed class BackgroundProcessTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
+        _ = await CallOkAsync(relay, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = session,
             ["purpose"] = "the background arm's session, which a sign-out closes",
@@ -630,7 +630,7 @@ internal sealed class BackgroundProcessTests
             ["idleMinutes"] = 10,
         });
 
-        await CallOkAsync(relay, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(relay, "browser_navigate", new JsonObject
         {
             ["url"] = SliceRun.TargetUrl,
             ["session"] = session,
@@ -724,27 +724,6 @@ internal sealed class BackgroundProcessTests
                 ["why"] = "the suite cleaning up its session",
             },
         });
-
-    /// <summary>Calls a tool and requires an answer that is not an error.</summary>
-    private static async Task<JsonObject> CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        if ((bool?)result["isError"] is true)
-        {
-            throw new InvalidOperationException($"'{tool}' was refused: {TextOf(result)}{Environment.NewLine}{client.StandardErrorSoFar()}");
-        }
-
-        return result;
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 
     /// <summary>A browser process, by what tells it from a later one with its pid.</summary>
     private sealed record BrowserIdentity(int ProcessId, long Created);

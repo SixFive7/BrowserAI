@@ -265,15 +265,4 @@ internal sealed class RecordWithoutASessionTests
         },
         _ => new JsonObject { [SessionToolSurface.SessionParameter] = directory, ["why"] = "the suite calling every tool" },
     };
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

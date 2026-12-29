@@ -62,7 +62,7 @@ internal sealed class CallsThatOutlastTheEndTests
 
             var ending = rig.Host.DisposeAsync().AsTask();
 
-            await BackgroundServerRig.WaitUntilAsync(
+            await WaitUntilAsync(
                 () => ending.IsCompleted || clock.UntilTheNewestTimerFires() == SessionTimes.BrowserCloseCap,
                 "the end armed no wait for the call that still runs");
 
@@ -82,7 +82,7 @@ internal sealed class CallsThatOutlastTheEndTests
 
             await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
             await Assert.That(first.ToolCallsReceived.Count(static tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
-            await BackgroundServerRig.WaitUntilAsync(() => first.HasStopped, "the open session's browser server was never ended");
+            await WaitUntilAsync(() => first.HasStopped, "the open session's browser server was never ended");
         }
         finally
         {
@@ -91,7 +91,7 @@ internal sealed class CallsThatOutlastTheEndTests
 
         // The call that was held goes on now, and what it opened is let go with its client.
         await client.EndAsync();
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => sessions.SessionChildren.All(static child => child.HasStopped) && rig.Host.Sessions.HeldCount is 0,
             "the session the held call opened was never let go");
     }
@@ -107,7 +107,7 @@ internal sealed class CallsThatOutlastTheEndTests
     };
 
     private static async Task AssertAnsweredAsync(JsonObject answer) =>
-        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answer));
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
 
     /// <summary>
     /// Hears that an install is whole, which a session's open waits for without the call's own token. So it

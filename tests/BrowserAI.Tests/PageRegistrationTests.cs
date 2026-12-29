@@ -1917,24 +1917,6 @@ internal sealed partial class PageRegistrationTests
         return null;
     }
 
-    /// <summary>Polls a condition until it holds or the hang detector runs out.</summary>
-    private static async Task<bool> WaitForAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(50));
-        }
-
-        return true;
-    }
-
     /// <summary>The name a reset keeps the old file under.</summary>
     [GeneratedRegex(@"^settings-unreadable-\d{4}-\d{2}-\d{2}-\d{6}\.json$", RegexOptions.CultureInvariant)]
     private static partial Regex KeptName();

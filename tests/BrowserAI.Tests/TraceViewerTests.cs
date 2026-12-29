@@ -500,7 +500,7 @@ internal sealed class TraceViewerTests
             }
 
             var answer = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-            var text = string.Join("\n", (answer["content"]?.AsArray() ?? []).Where(block => (string?)block!["type"] == "text").Select(block => (string?)block!["text"]));
+            var text = LinesOf(answer);
 
             await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because($"{tool}: {text}");
             return text;
@@ -757,20 +757,6 @@ internal sealed class TraceViewerTests
 
     private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
 
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow + TestDefaults.BrowserHang;
-
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
-        }
-
-        return true;
-    }
+    private static Task<bool> WaitForAsync(Func<Task<bool>> condition) =>
+        Waits.WaitForAsync(condition, TestDefaults.BrowserHang);
 }

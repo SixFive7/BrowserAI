@@ -586,8 +586,8 @@ internal sealed class LowPriorityTests
             opening["why"] = "the suite opening the session again after its background was started anew";
         }
 
-        await CallOkAsync(client, tool, opening);
-        await CallOkAsync(client, "browser_navigate", new JsonObject
+        _ = await CallOkAsync(client, tool, opening);
+        _ = await CallOkAsync(client, "browser_navigate", new JsonObject
         {
             ["url"] = "data:text/html," + Uri.EscapeDataString("<title>low</title><h1>low</h1>"),
             ["session"] = session,
@@ -601,17 +601,6 @@ internal sealed class LowPriorityTests
         ["directory"] = Path.Combine(root, browser),
         ["why"] = "the suite done with the session",
     };
-
-    /// <summary>Calls a tool and requires it to succeed.</summary>
-    private static async Task CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
-    {
-        var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-
-        if ((bool?)result["isError"] is true)
-        {
-            throw new InvalidOperationException($"'{tool}' was refused: {result.ToJsonString()}{Environment.NewLine}{client.StandardErrorSoFar()}");
-        }
-    }
 
     /// <summary>A published background started from a process at Normal, in a job of its own.</summary>
     private sealed class Started

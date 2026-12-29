@@ -347,15 +347,4 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(asked).IsNotNull().Because("the provisioned Chromium has to answer for this arm to compare anything");
         await Assert.That(HeadedUserAgent.Expected()).IsEqualTo(asked);
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

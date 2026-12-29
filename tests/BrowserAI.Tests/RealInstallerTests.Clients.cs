@@ -274,7 +274,7 @@ internal sealed partial class RealInstallerTests
 
         foreach (var file in Directory.EnumerateFiles(place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal))
         {
-            said.AddRange((await ReadSharedAsync(file)).Split('\n').Where(line => line.Contains("BrowserAI.Registration[", StringComparison.Ordinal)).Select(line => line.TrimEnd('\r')));
+            said.AddRange((await TestFiles.ReadSharedAsync(file)).Split('\n').Where(line => line.Contains("BrowserAI.Registration[", StringComparison.Ordinal)).Select(line => line.TrimEnd('\r')));
         }
 
         return $"{Environment.NewLine}--- what the hook and the background recorded about it ---{Environment.NewLine}{string.Join(Environment.NewLine, said)}";

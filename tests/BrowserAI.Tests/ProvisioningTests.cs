@@ -1871,13 +1871,6 @@ internal sealed partial class ProvisioningTests
         ["why"] = "the suite exercising this call",
     };
 
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
     /// <summary>The download sizes the product quotes at a caller are the figures the knowledge base publishes.</summary>
     /// <remarks>
     /// A new browser revision changes the sizes on upstream's schedule, and a caller would go on reading
@@ -1942,9 +1935,4 @@ internal sealed partial class ProvisioningTests
     /// <summary>The Firefox download, as the article's table totals it.</summary>
     [GeneratedRegex(@"\|\s*\*\*total\*\*\s*\|\s*\*\*(?<bytes>[\d,]+) B = (?<mb>[\d.]+) MB\*\*")]
     private static partial Regex FirefoxDownloadTotal();
-
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

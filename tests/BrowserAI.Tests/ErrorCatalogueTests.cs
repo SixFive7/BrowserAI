@@ -1528,7 +1528,6 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(TextOf(closed)).StartsWith(SessionAnswers.ClosedByTheAgent);
         await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
 
-
         await Assert.That(TextOf(closed)).Contains($" This call is missing from the session's log, because its row in '{location.DataFile}' could not be written (");
         await Assert.That(TextOf(closed)).Contains("no such table: log");
         Record(nameof(SessionErrors.CloseIsNotInTheLog));
@@ -2008,7 +2007,7 @@ internal sealed partial class ErrorCatalogueTests
             },
         });
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Logs.Records.Any(IsAWait),
             "the call never waited for the browser");
         clock.Advance(RelayConstants.AnswerWithin);
@@ -2054,7 +2053,7 @@ internal sealed partial class ErrorCatalogueTests
             },
         });
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Logs.Records.Count(IsAWait) is 2,
             "the second call never waited for the browser");
 
@@ -2123,7 +2122,7 @@ internal sealed partial class ErrorCatalogueTests
             },
         });
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => host.Logs.Records.Any(record => record.Message.Contains(" waits until ", StringComparison.Ordinal)),
             "the resume never waited for the browser");
         clock.Advance(RelayConstants.AnswerWithin);
@@ -2133,7 +2132,7 @@ internal sealed partial class ErrorCatalogueTests
         await leaving.EndAsync();
 
         Match(
-            HostConnection.TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = (string)still[SessionToolSurface.CallParameter]! })),
+            TextOf(await next.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = (string)still[SessionToolSurface.CallParameter]! })),
             nameof(SessionErrors.TheClientWentWhileTheCallWaited),
             SessionErrors.TheClientWentWhileTheCallWaited(SessionToolSurface.Resume));
     }
@@ -2169,7 +2168,7 @@ internal sealed partial class ErrorCatalogueTests
             },
         });
 
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => rig.Logs.Records.Any(record => record.Message.Contains(" waits for this machine's browsers ", StringComparison.Ordinal)),
             "the init never waited for the reinstall");
         clock.Advance(RelayConstants.AnswerWithin);
@@ -2750,7 +2749,7 @@ internal sealed partial class ErrorCatalogueTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(opened));
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         var other = await host.ConnectAsync("another client");
 
@@ -2763,12 +2762,12 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That((bool?)refused["isError"]).IsTrue();
 
         Match(
-            HostConnection.TextOf(refused),
+            TextOf(refused),
             nameof(SessionErrors.SessionDrivenByAnotherClient),
             SessionErrors.SessionDrivenByAnotherClient("browser_snapshot", directory, driving.Proxy.Connection.Conversation()));
 
         // The other side is named by its app and folder, never by a pid.
-        await Assert.That(HostConnection.TextOf(refused)).DoesNotContain("pid");
+        await Assert.That(TextOf(refused)).DoesNotContain("pid");
     }
 
     [Test]
@@ -3349,15 +3348,4 @@ internal sealed partial class ErrorCatalogueTests
             _ = Triggered.Add(row);
         }
     }
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
-        await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }

@@ -462,8 +462,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
         {
             throw new InvalidOperationException(
                 "The rig could not open its default session, so no tools/call in this layer can reach a child: "
-                + string.Concat((answer["content"]?.AsArray() ?? [])
-                    .Select(block => (string?)block?["text"] ?? string.Empty)));
+                + TextOf(answer));
         }
 
         return directory;

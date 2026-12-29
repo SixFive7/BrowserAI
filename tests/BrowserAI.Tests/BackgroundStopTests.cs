@@ -235,7 +235,7 @@ internal sealed class BackgroundStopTests
     /// </summary>
     private static async Task<TimeSpan> ArmedAsync(ManualClock clock, Task<(BackgroundStopOutcome Outcome, string Detail)> stopping, int timers)
     {
-        await BackgroundServerRig.WaitUntilAsync(
+        await WaitUntilAsync(
             () => stopping.IsCompleted || (clock.TimersCreated >= timers && clock.UntilTheNewestTimerFires() is not null),
             "the stop neither returned nor armed its next wait");
 

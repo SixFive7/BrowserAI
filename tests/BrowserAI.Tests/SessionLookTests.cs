@@ -192,14 +192,14 @@ internal sealed class SessionLookTests
 
         // Rows 1 and 2: the init, and a call that brings the browser up, so that the session is kept when
         // its chat goes.
-        await NavigateAsync(opener, directory);
+        _ = await NavigateOkAsync(opener.Client, directory);
 
         _ = await LookAsync(opener, directory, "the opener reading its own session back");
         _ = await LookAsync(looker, directory, "another chat reading along");
         await opener.EndAsync();
         _ = await LookAsync(looker, directory, "reading a session whose chat has gone");
 
-        var text = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the looks back"));
+        var text = TextOf(await LookAsync(looker, directory, "the suite reading the looks back"));
 
         await Assert.That(RowOf(text, 3)).IsEqualTo(
             "LOOKED AT by Claude Code in BrowserAI, the chat that had it open (page 1, entries 1 to 2) | why: the opener reading its own session back");
@@ -225,7 +225,7 @@ internal sealed class SessionLookTests
         var looker = await rig.ConnectAsync(KnownClients.Codex, folder: LookersFolder);
 
         var before = (await SessionLock.ReadRecordAsync(path))!;
-        var listedBefore = LastUsedIn(HostConnection.TextOf(await ListAsync(looker, sessions.Root)));
+        var listedBefore = LastUsedIn(TextOf(await ListAsync(looker, sessions.Root)));
 
         var first = await LookAsync(looker, directory, "finding out what was left open here");
 
@@ -233,10 +233,10 @@ internal sealed class SessionLookTests
         var files = Directory.EnumerateFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
 
         var after = (await SessionLock.ReadRecordAsync(path))!;
-        var second = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
+        var second = TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
 
-        await Assert.That((bool?)first["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(first));
-        await Assert.That(HostConnection.TextOf(first)).DoesNotContain("LOOKED AT");
+        await Assert.That((bool?)first["isError"]).IsNotEqualTo(true).Because(TextOf(first));
+        await Assert.That(TextOf(first)).DoesNotContain("LOOKED AT");
         await Assert.That(RowOf(second, before.LogLength + 1)).IsEqualTo(
             $"LOOKED AT by Codex in OutlookAI while it was closed (page 1, entries 1 to {before.LogLength}) | why: finding out what was left open here");
         await Assert.That(after.LogLength).IsEqualTo(before.LogLength + 1);
@@ -247,7 +247,7 @@ internal sealed class SessionLookTests
         await Assert.That(after.PurposeHistory.Count).IsEqualTo(before.PurposeHistory.Count);
         await Assert.That(after.BrowserAiVersionHistory.Count).IsEqualTo(before.BrowserAiVersionHistory.Count);
         await Assert.That(after.HolderHistory.Count).IsEqualTo(before.HolderHistory.Count);
-        await Assert.That(LastUsedIn(HostConnection.TextOf(await ListAsync(looker, sessions.Root)))).IsEqualTo(listedBefore);
+        await Assert.That(LastUsedIn(TextOf(await ListAsync(looker, sessions.Root)))).IsEqualTo(listedBefore);
         await Assert.That(string.Join(", ", files)).IsEqualTo($"{SessionLayout.DataFileName}, {SessionLayout.LockFileName}");
     }
 
@@ -268,11 +268,11 @@ internal sealed class SessionLookTests
             ["why"] = "the suite closing its browser and staying connected",
         });
 
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
 
         _ = await LookAsync(looker, directory, "reading a session its chat has closed");
 
-        var text = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
+        var text = TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
         var row = (await RecordedSession.LogOfAsync(directory)).Count - 1;
 
         await Assert.That(RowOf(text, row)).IsEqualTo(
@@ -304,7 +304,7 @@ internal sealed class SessionLookTests
 
         _ = await LookAsync(looker, directory, "looking at a session another copy has open");
 
-        var text = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
+        var text = TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
 
         await Assert.That(RowOf(text, 1)).IsEqualTo(
             "LOOKED AT by Codex in OutlookAI while another copy of BrowserAI had it open (page 1, no entries) | why: looking at a session another copy has open");
@@ -317,7 +317,7 @@ internal sealed class SessionLookTests
         var shared = await OpenAsync(opener, otherSessions, "written-by-two");
 
         _ = await LookAsync(looker, shared, "a row between two of the holder's");
-        await NavigateAsync(opener, shared);
+        _ = await NavigateOkAsync(opener.Client, shared);
 
         var log = await RecordedSession.LogOfAsync(shared);
 
@@ -344,8 +344,8 @@ internal sealed class SessionLookTests
         {
             var answered = await LookAsync(looker, readOnly, "looking at a record that may only be read");
 
-            await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answered));
-            await Assert.That(HostConnection.TextOf(answered)).Contains("WHAT WAS DONE HERE");
+            await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(TextOf(answered));
+            await Assert.That(TextOf(answered)).Contains("WHAT WAS DONE HERE");
             await Assert.That((await RecordedSession.LogOfAsync(readOnly)).Count).IsEqualTo(rows);
         }
         finally
@@ -365,7 +365,7 @@ internal sealed class SessionLookTests
             var answered = await LookAsync(looker, locked, "looking at a record another program has locked")
                 .WaitAsync(TestDefaults.InProcessHang);
 
-            await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(answered));
+            await Assert.That((bool?)answered["isError"]).IsNotEqualTo(true).Because(TextOf(answered));
 
             writer.Execute("ROLLBACK;");
         }
@@ -383,7 +383,7 @@ internal sealed class SessionLookTests
         var refused = await LookAsync(looker, later, "looking at a record of a later shape");
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).Contains("9999");
+        await Assert.That(TextOf(refused)).Contains("9999");
         await AssertLoggedAsync(rig, "looking at a record of a later shape", later);
     }
 
@@ -412,7 +412,7 @@ internal sealed class SessionLookTests
 
         _ = await LookAsync(looker, directory, "a look at a record version 2 made");
 
-        var text = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the looks back"));
+        var text = TextOf(await LookAsync(looker, directory, "the suite reading the looks back"));
 
         await Assert.That(RowOf(text, 2)).IsEqualTo("LOOKED AT; who looked was not recorded | why: a look version 2 recorded");
         await Assert.That(RowOf(text, 3)).IsEqualTo(
@@ -489,7 +489,7 @@ internal sealed class SessionLookTests
 
                 if ((bool?)answer["isError"] is true)
                 {
-                    refused.Add(HostConnection.TextOf(answer));
+                    refused.Add(TextOf(answer));
                 }
             }
 
@@ -526,7 +526,7 @@ internal sealed class SessionLookTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
 
-        var text = HostConnection.TextOf(await LookAsync(looker, directory, "the suite reading the refused look back"));
+        var text = TextOf(await LookAsync(looker, directory, "the suite reading the refused look back"));
 
         await Assert.That(RowOf(text, row)).IsEqualTo(
             "LOOKED AT by Codex in OutlookAI while it was closed (asked for page 7 and was refused) | why: looking for a page that is not there");
@@ -547,7 +547,7 @@ internal sealed class SessionLookTests
         _ = await LookAsync(unnamed, directory, "looking without saying which app this is");
         _ = await LookAsync(forging, directory, "looking under a name with a line break in it");
 
-        var text = HostConnection.TextOf(await LookAsync(unnamed, directory, "the suite reading the looks back"));
+        var text = TextOf(await LookAsync(unnamed, directory, "the suite reading the looks back"));
 
         await Assert.That(RowOf(text, row)).IsEqualTo(
             $"LOOKED AT by a chat in OutlookAI whose app gave no name while it was closed (page 1, entries 1 to {row - 1}) | why: looking without saying which app this is");
@@ -593,7 +593,7 @@ internal sealed class SessionLookTests
 
             refusals.AddRange((await Task.WhenAll(looks))
                 .Where(answer => (bool?)answer["isError"] is true)
-                .Select(answer => $"round {round}, a look: {HostConnection.TextOf(answer)}"));
+                .Select(answer => $"round {round}, a look: {TextOf(answer)}"));
         }
 
         await Assert.That(string.Join(Environment.NewLine, refusals)).IsEmpty();
@@ -691,22 +691,7 @@ internal sealed class SessionLookTests
         });
 
         return (bool?)answer["isError"] is true
-            ? throw new InvalidOperationException($"The rig could not open '{directory}': {HostConnection.TextOf(answer)}")
+            ? throw new InvalidOperationException($"The rig could not open '{directory}': {TextOf(answer)}")
             : directory;
-    }
-
-    private static async Task NavigateAsync(HostConnection connection, string directory)
-    {
-        var answer = await connection.CallAsync("browser_navigate", new JsonObject
-        {
-            ["url"] = "data:text/html,<h1>ok</h1>",
-            ["session"] = directory,
-            ["why"] = "the suite bringing the session's browser up",
-        });
-
-        if ((bool?)answer["isError"] is true)
-        {
-            throw new InvalidOperationException($"The navigation on '{directory}' failed: {HostConnection.TextOf(answer)}");
-        }
     }
 }

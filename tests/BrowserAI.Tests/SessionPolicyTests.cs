@@ -808,19 +808,4 @@ internal sealed class SessionPolicyTests
         ["browser_storage_state", "browser_run_code_unsafe", RepositoryVerdicts.ADenial.Name, "browser_navigate"];
 
     private static bool Allows(string tool) => RepositoryVerdicts.Committed.Decide(tool).IsAllowed;
-
-    private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments)
-    {
-        var result = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        return result;
-    }
-
-    private static string TextOf(JsonObject result) =>
-        string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
 }
