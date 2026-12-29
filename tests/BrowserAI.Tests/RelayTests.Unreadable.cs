@@ -156,6 +156,63 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// A request whose id is neither a string nor a whole number of 64 bits is refused, whatever it asks for, and nothing of
+    /// it runs: with no answer its sender would wait for ever. A number goes back as the client wrote it, and JSON-RPC 2.0
+    /// has <c>null</c> for an id that is anything else.
+    /// </summary>
+    [Test]
+    public async Task ARequestWithAnIdThatIsNoStringAndNo64BitIntegerIsRefused()
+    {
+        (string Id, string Answered)[] ids =
+        [
+            .. new[] { "9223372036854775808", "-9223372036854775809", "1.0", "1.5", "1e3" }.Select(static number => (number, number)),
+            .. new[] { "{\"a\":1}", "[1]", "true", "false" }.Select(static other => (other, "null")),
+        ];
+
+        string[] methods = ["initialize", "ping", "tools/list", "tools/call", "no/such-method"];
+
+        await using var rig = RelayRig.Start();
+
+        await eachIsRefusedAsync();
+
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await eachIsRefusedAsync();
+
+        // MCP forbids an id that is null, and a message with one is a notification here: nobody waits for it by that id.
+        const string NoId = "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"no/such-notification\"}";
+
+        await rig.SendAsync(NoId);
+        await Assert.That((await background.NextAsync()).Text).IsEqualTo(NoId).Because("a refused request was passed on");
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        // The largest number that an id can be.
+        var call = RelayRig.CallFrame("9223372036854775807");
+
+        await rig.SendAsync(call);
+        await Assert.That((await background.NextAsync()).Text).IsEqualTo(call);
+
+        async Task eachIsRefusedAsync()
+        {
+            foreach (var (id, answered) in ids)
+            {
+                foreach (var method in methods)
+                {
+                    var frame = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\",\"params\":{{\"name\":\"browser_navigate\",\"arguments\":{{}}}}}}";
+
+                    await rig.SendAsync(frame);
+                    var answers = await rig.BarrierAsync();
+
+                    await Assert.That(answers.Count).IsEqualTo(1).Because(frame);
+                    await Assert.That(answers[0].Text).StartsWith($"{{\"jsonrpc\":\"2.0\",\"id\":{answered},\"error\":{{\"code\":-32600,").Because(frame);
+                    Match(Json.Text(answers[0].Error, "message") ?? string.Empty, nameof(RelayErrors.IdNotTaken), RelayErrors.IdNotTaken());
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// An <c>initialize</c> whose client is no text, or that carries anything else that cannot be read,
     /// is answered and ends no relay.
     /// </summary>

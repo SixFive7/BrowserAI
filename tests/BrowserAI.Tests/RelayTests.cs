@@ -470,6 +470,7 @@ internal sealed partial class RelayTests
     [DependsOn(nameof(AHeldCallWhoseReasonIsNotThereInTimeIsAnsweredWithoutIt))]
     [DependsOn(nameof(AProcessWithNoPipeIsAPersonsToEndOnlyOnceItIsOldEnough))]
     [DependsOn(nameof(AHeldCallWhoseDeadlineComesDuringTheGreetingIsAnsweredAsNotRunAndNotAsAHang))]
+    [DependsOn(nameof(ARequestWithAnIdThatIsNoStringAndNo64BitIntegerIsRefused))]
     public async Task EveryRelayErrorsRowWasProvokedByAnArmAbove()
     {
         var rows = typeof(RelayErrors)
@@ -487,7 +488,7 @@ internal sealed partial class RelayTests
         await Assert.That(string.Join(Environment.NewLine, unprovoked)).IsEmpty();
 
         // The count too, so that a row that is deleted because nothing provokes it does not go unseen.
-        await Assert.That(rows.Count).IsEqualTo(21);
+        await Assert.That(rows.Count).IsEqualTo(22);
     }
 
     /// <summary>Holds that a row came out as the catalogue writes it, and counts it for the census.</summary>

@@ -297,6 +297,10 @@ internal static class RelayErrors
     public static string UnreadableFrame() =>
         "BrowserAI could not read that frame as one JSON-RPC message, so nothing was passed on: send the request again.";
 
+    /// <summary>A request whose id is neither a string nor a whole number of 64 bits: the message of the <c>-32600</c> it is refused with.</summary>
+    public static string IdNotTaken() =>
+        "The id of that request is neither a string nor a whole number that fits in 64 bits, so BrowserAI did nothing with it: send the request again with an id that is one of the two.";
+
     /// <summary>The tool that waits for the result of a call that answered <c>still_running</c>.</summary>
     internal const string WaitForResult = SessionToolSurface.WaitForResult;
 

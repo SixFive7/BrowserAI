@@ -89,6 +89,13 @@ internal sealed partial class RelayEngine
             Activity();
         }
 
+        if (frame.Kind is FrameKind.InvalidRequest)
+        {
+            RelayLog.IdRefused(_logger);
+            await WriteToClientAsync(RelayWire.InvalidRequest(frame.NumericId, RelayErrors.IdNotTaken())).ConfigureAwait(false);
+            return;
+        }
+
         // The revision is settled once, when the frame arrives, and kept by its id: a frame that an update
         // agreement held is handled at the revision it arrived at.
         if (arrivedAt is null && !await AdmitAsync(frame).ConfigureAwait(false))

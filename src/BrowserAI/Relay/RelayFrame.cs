@@ -15,7 +15,10 @@ internal enum FrameKind
     /// <summary>A <c>method</c> and an <c>id</c>: somebody waits for an answer.</summary>
     Request,
 
-    /// <summary>A <c>method</c> and no <c>id</c>: nobody waits.</summary>
+    /// <summary>A request whose <c>id</c> is neither a string nor a whole number of 64 bits, so that no call can be kept under it.</summary>
+    InvalidRequest,
+
+    /// <summary>A <c>method</c> and no <c>id</c>, or one that is <c>null</c>: nobody waits.</summary>
     Notification,
 
     /// <summary>No <c>method</c>, and a <c>result</c> or an <c>error</c>.</summary>
@@ -34,6 +37,7 @@ internal enum FrameKind
 internal sealed class RelayFrame
 {
     private (int Start, int Length)? _id;
+    private JsonTokenType _idIs;
     private (int Start, int Length)? _params;
     private (int Start, int Length)? _payload;
 
@@ -48,6 +52,9 @@ internal sealed class RelayFrame
 
     /// <summary>The id of a request or a response, when it is a string or an integer.</summary>
     public RequestId? Id { get; private set; }
+
+    /// <summary>The id's bytes when it is a number, of whatever size.</summary>
+    public ReadOnlySpan<byte> NumericId => _idIs is JsonTokenType.Number ? Slice(_id) : [];
 
     /// <summary>Whether a response carries an <c>error</c> and no <c>result</c>.</summary>
     public bool IsError { get; private set; }
@@ -270,6 +277,7 @@ internal sealed class RelayFrame
 
                 case Member.Id:
                     Id = IdAt(ref reader);
+                    _idIs = reader.TokenType;
                     reader.Skip();
                     _id = (start, (int)reader.BytesConsumed - start);
                     break;
@@ -306,9 +314,11 @@ internal sealed class RelayFrame
         // be dropped without a word.
         _ = reader.Read();
 
-        Kind = Method is not null
-            ? Id is null ? FrameKind.Notification : FrameKind.Request
-            : hasResult || hasError ? FrameKind.Response : FrameKind.Unreadable;
+        Kind = Method is null
+            ? hasResult || hasError ? FrameKind.Response : FrameKind.Unreadable
+            : Id is not null ? FrameKind.Request
+            : _idIs is JsonTokenType.None or JsonTokenType.Null ? FrameKind.Notification
+            : FrameKind.InvalidRequest;
         IsError = hasError && !hasResult;
     }
 

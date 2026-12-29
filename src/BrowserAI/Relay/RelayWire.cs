@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
@@ -77,6 +78,31 @@ internal static class RelayWire
 
     public static byte[] Error(RequestId id, int code, string message) =>
         Encode(new JsonRpcError { Id = id, Error = new JsonRpcErrorDetail { Code = code, Message = message } });
+
+    /// <summary>The refusal of a request whose id no <see cref="RequestId"/> can hold.</summary>
+    /// <param name="number">The id as the client wrote it when it is a number, so that the client finds its request by it. JSON-RPC 2.0 has <c>null</c> for any other.</param>
+    /// <param name="message">The sentence.</param>
+    public static byte[] InvalidRequest(ReadOnlySpan<byte> number, string message)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = JsonLines.CreateWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("jsonrpc"u8, "2.0"u8);
+            writer.WritePropertyName("id"u8);
+
+            // Not validated again: the number comes from a frame that has already been parsed.
+            writer.WriteRawValue(number.IsEmpty ? "null"u8 : number, skipInputValidation: true);
+            writer.WriteStartObject("error"u8);
+            writer.WriteNumber("code"u8, (int)McpErrorCode.InvalidRequest);
+            writer.WriteString("message"u8, message);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return buffer.WrittenSpan.ToArray();
+    }
 
     /// <summary>A request of the relay's own, whose id starts with <see cref="IdPrefix"/>.</summary>
     public static byte[] Request(string id, string method, JsonNode? parameters) =>

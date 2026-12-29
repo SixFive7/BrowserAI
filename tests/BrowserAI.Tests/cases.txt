@@ -140,7 +140,7 @@ RegistrationPassLockTests 27
 RegistrationTests 23
 ReinstallBrowserTests 23
 RelayFrameTests 28
-RelayTests 99
+RelayTests 100
 ReleaseCutTests 1
 ReleaseFailureTests 1
 ReleaseRunsTests 1

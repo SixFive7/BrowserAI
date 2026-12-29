@@ -228,4 +228,10 @@ internal static partial class RelayLog
         Level = LogLevel.Information,
         Message = "Relay: the result that wait {Id} was for came after the relay had answered that wait, so it goes to the next wait for it.")]
     public static partial void LateResultKept(ILogger logger, RequestId id);
+
+    [LoggerMessage(
+        EventId = 37,
+        Level = LogLevel.Warning,
+        Message = "Relay: a request from the client was refused, because its id is neither a string nor a whole number of 64 bits.")]
+    public static partial void IdRefused(ILogger logger);
 }
