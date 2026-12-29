@@ -455,7 +455,7 @@ internal sealed class SessionPlaceTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var received = await PlantAsync(Path.Combine(sessions.Root, "received"));
+        var received = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "received"));
 
         using (var record = SqliteDatabase.OpenForWriting(received.DataFile))
         {
