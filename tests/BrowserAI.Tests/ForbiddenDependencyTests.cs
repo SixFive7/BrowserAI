@@ -34,7 +34,7 @@ internal sealed partial class ForbiddenDependencyTests
     [
         @"src\BrowserAI\Sessions\DeviceTabs.cs: BrowserCloseTool, RunCodeTool",
         @"src\BrowserAI\Sessions\FirefoxRestore.cs: RunCodeTool, TabsTool",
-        @"src\BrowserAI\Sessions\LiveSession.cs: BrowserCloseTool",
+        @"src\BrowserAI\Sessions\LiveSession.Closing.cs: BrowserCloseTool",
         @"src\BrowserAI\Sessions\PageTools.cs: TabsTool",
     ];
 
