@@ -364,19 +364,19 @@ internal sealed class SessionRecordTests
         await Assert.That(entry.Why).IsEqualTo(Why);
     }
 
+    /// <summary>
+    /// Every BrowserAI refuses a lock file without <c>clientProcessName</c>. This one has nothing to say
+    /// there, and reads the file of one that wrote a name.
+    /// </summary>
     [Test]
-    public async Task AClientProcessNameThatCouldNotBeReadIsRecordedAsAbsentRatherThanGuessed()
+    public async Task AHolderIsWrittenWithoutAClientsNameAndReadWithOne()
     {
-        var anonymous = new LockFileHolder(4321, 133_000_000_000_000_000L, null);
-        var value = SessionRecordReader.WriteHolder(anonymous);
+        var holder = new LockFileHolder(4321, 133_000_000_000_000_000L);
+        var value = SessionRecordReader.WriteHolder(holder);
 
         await Assert.That(value).Contains(@"""clientProcessName"": null");
-
-        var back = LockFile.Parse(Encoding.UTF8.GetBytes(value), "holder");
-
-        await Assert.That(back.ClientProcessName).IsNull();
-        await Assert.That(back.ProcessId).IsEqualTo(4321);
-        await Assert.That(back.ProcessCreatedFileTime).IsEqualTo(133_000_000_000_000_000L);
+        await Assert.That(LockFile.Parse(Encoding.UTF8.GetBytes(value), "holder")).IsEqualTo(holder);
+        await Assert.That(LockFile.Parse(Encoding.UTF8.GetBytes(value.Replace("null", "\"svchost\"", StringComparison.Ordinal)), "holder")).IsEqualTo(holder);
     }
 
     /// <summary>

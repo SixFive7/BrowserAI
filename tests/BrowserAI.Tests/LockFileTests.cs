@@ -147,11 +147,11 @@ internal sealed class LockFileTests
         await Assert.That(bytes[0]).IsNotEqualTo((byte)0xEF);
         await Assert.That(text).Contains("\"processId\":");
         await Assert.That(text).Contains("\"processCreatedFileTime\":");
-        await Assert.That(text).Contains("\"clientProcessName\":");
+        await Assert.That(text).Contains("\"clientProcessName\": null");
         await Assert.That(text).DoesNotContain("\r");
 
         // The same pid with another creation time is not this process.
-        await Assert.That(new LockFileHolder(mine.ProcessId, mine.ProcessCreatedFileTime + 1, null).IsAlive()).IsFalse();
+        await Assert.That(new LockFileHolder(mine.ProcessId, mine.ProcessCreatedFileTime + 1).IsAlive()).IsFalse();
     }
 
     /// <summary>

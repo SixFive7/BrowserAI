@@ -14,8 +14,7 @@ namespace BrowserAI.Interop;
 /// <remarks>
 /// <para>
 /// A pid alone is not enough, because Windows reuses pids, and a stranger would then read as the
-/// recorded process. No process is chosen by its name here; the parent's name is read for display
-/// only.
+/// recorded process.
 /// </para>
 /// <para>
 /// A wait that failed is thrown and never read as an answer. "Alive" would make a relay wait for a
@@ -109,47 +108,6 @@ internal static partial class ProcessLiveness
 
         // Equal is allowed: a FILETIME counts in 100 ns, and two processes can share one.
         return created <= ours;
-    }
-
-    /// <summary>
-    /// The image name of the process that started this one, without its extension, or
-    /// <see langword="null"/> when it cannot be read. Only for the lock file, which has always held it.
-    /// </summary>
-    public static string? ClientProcessName()
-    {
-        try
-        {
-            var parent = ParentProcessId();
-
-            if (parent <= 0)
-            {
-                return null;
-            }
-
-            using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)parent);
-
-            if (handle.IsInvalid)
-            {
-                return null;
-            }
-
-            // Without this check the name of a stranger that took the parent's pid could be recorded.
-            if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out _))
-            {
-                return null;
-            }
-
-            var path = ImagePathOf(handle);
-            GC.KeepAlive(handle);
-
-            return path is null ? null : Path.GetFileNameWithoutExtension(path);
-        }
-#pragma warning disable CA1031 // A name for display that cannot be read is no reason to refuse a session.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
     }
 
     /// <summary>The pid of the process that started this one, or <c>0</c> when it cannot be read.</summary>
@@ -335,20 +293,6 @@ internal static partial class ProcessLiveness
         }
     }
 
-    private static unsafe string? ImagePathOf(SafeProcessHandle handle)
-    {
-        // Sized for long paths and not for MAX_PATH, because a client can be installed anywhere.
-        var buffer = new char[32768];
-        var length = (uint)buffer.Length;
-
-        fixed (char* start = buffer)
-        {
-            return QueryFullProcessImageNameW(handle.DangerousGetHandle(), 0, start, ref length)
-                ? new string(buffer, 0, (int)length)
-                : null;
-        }
-    }
-
     // The documented x64 layout. The compiler adds the same padding as the header does.
     [StructLayout(LayoutKind.Sequential)]
     private struct ProcessBasicInformation
@@ -387,15 +331,6 @@ internal static partial class ProcessLiveness
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool QueryFullProcessImageNameW(
-        IntPtr hProcess,
-        uint dwFlags,
-        char* lpExeName,
-        ref uint lpdwSize);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]

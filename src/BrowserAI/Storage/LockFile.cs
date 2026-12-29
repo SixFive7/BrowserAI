@@ -162,15 +162,8 @@ internal static class LockFile
             writer.WriteNumber(ProcessIdProperty, holder.ProcessId);
             writer.WriteNumber(ProcessCreatedFileTimeProperty, holder.ProcessCreatedFileTime);
 
-            if (holder.ClientProcessName is { } client)
-            {
-                writer.WriteString(ClientProcessNameProperty, client);
-            }
-            else
-            {
-                writer.WriteNull(ClientProcessNameProperty);
-            }
-
+            // A BrowserAI of another version refuses a lock file without it.
+            writer.WriteNull(ClientProcessNameProperty);
             writer.WriteEndObject();
         }
 
@@ -183,7 +176,6 @@ internal static class LockFile
     {
         int? processId = null;
         long? createdFileTime = null;
-        string? client = null;
         var sawClient = false;
 
         try
@@ -220,7 +212,9 @@ internal static class LockFile
                         break;
 
                     case ClientProcessNameProperty:
-                        client = reader.TokenType is JsonTokenType.Null ? null : reader.GetString();
+                        // Read as a text or a null and not kept: other versions name the program there that started
+                        // the holder.
+                        _ = reader.GetString();
                         sawClient = true;
                         break;
 
@@ -265,7 +259,7 @@ internal static class LockFile
             throw Damaged(path, $"it does not say '{ClientProcessNameProperty}'");
         }
 
-        return new LockFileHolder(pid, created, client);
+        return new LockFileHolder(pid, created);
     }
 
     private static InvalidDataException Damaged(string path, string because) =>
@@ -306,16 +300,11 @@ internal readonly record struct LockFileAnswer(LockFileState State, string? Why)
 /// <summary>Who holds a session directory.</summary>
 /// <param name="ProcessId">The holder's process.</param>
 /// <param name="ProcessCreatedFileTime">When that process was created, as a FILETIME. The two together are its identity, because Windows reuses process ids.</param>
-/// <param name="ClientProcessName">
-/// The program that started the holder, or <see langword="null"/> when it could not be read. The holder is the background,
-/// which Windows' task scheduler or the desktop starts, so this names no AI app and nobody is told it. It stays in the file
-/// because a BrowserAI of another version refuses a lock file without it. Never choose or end a process by it.
-/// </param>
-internal sealed record LockFileHolder(int ProcessId, long ProcessCreatedFileTime, string? ClientProcessName)
+internal sealed record LockFileHolder(int ProcessId, long ProcessCreatedFileTime)
 {
     /// <summary>This process, as a holder record.</summary>
     public static LockFileHolder ForThisProcess() =>
-        new(Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess(), ProcessLiveness.ClientProcessName());
+        new(Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
 
     /// <summary>Whether the process this record names still runs. It only explains: whether the directory is held is what the open says.</summary>
     public bool IsAlive() => ProcessLiveness.IsAlive(ProcessId, ProcessCreatedFileTime);

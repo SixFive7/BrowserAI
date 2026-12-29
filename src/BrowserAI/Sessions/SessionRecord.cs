@@ -629,7 +629,7 @@ internal static class SessionRecordReader
         }
         catch (Exception failure) when (failure is InvalidDataException or JsonException)
         {
-            return new LockFileHolder(0, 0, null);
+            return new LockFileHolder(0, 0);
         }
     }
 }
