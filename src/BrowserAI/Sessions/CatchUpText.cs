@@ -127,8 +127,16 @@ internal static class CatchUpText
         /// A path or a name, with its middle taken out when it is too long: its start says where it
         /// is and its end what it is.
         /// </summary>
-        public string Shown(string name) =>
-            name.Length <= Name ? name : $"{name[..Whole(name, Name / 3)]}{Marker}{name[Whole(name, name.Length - (Name - (Name / 3) - Marker.Length))..]}";
+        /// <remarks>
+        /// A page can choose the name of a file it lets the browser download, so what does not show in one is written
+        /// out.
+        /// </remarks>
+        public string Shown(string name)
+        {
+            var shown = RecordText.Escape(name);
+
+            return shown.Length <= Name ? shown : $"{shown[..Whole(shown, Name / 3)]}{Marker}{shown[Whole(shown, shown.Length - (Name - (Name / 3) - Marker.Length))..]}";
+        }
 
         /// <summary>A text, ended early when it is too long.</summary>
         public string Cut(string text) => text.Length <= Text ? text : $"{text[..Whole(text, Text)]} {Marker}";
@@ -497,7 +505,8 @@ internal static class CatchUpText
 
         _ = text
             .Append("  total: ").Append(Sizes.Describe(contents.Bytes)).Append(" in ")
-            .Append(contents.Files.ToString(CultureInfo.InvariantCulture)).Append(" file(s)\n")
+            .Append(contents.Files.ToString(CultureInfo.InvariantCulture)).Append(" file(s)")
+            .Append(contents.IsPartial ? ", without what is in the folders that Windows does not let BrowserAI list" : string.Empty).Append('\n')
             .Append("  ").Append(output).Append('\n');
 
         if (contents.LastWritten is { } written)
@@ -510,11 +519,12 @@ internal static class CatchUpText
 
         // A profile is named even without a cookie store: it holds history, the cache, the sites'
         // storage and the tabs to restore. And nothing is concluded from a missing cookie store
-        // that a destroy can have deleted.
+        // that a destroy can have deleted, or that lies in a folder nobody could look into.
         var signedIn = destroy switch
         {
             DestroyStands.UnderWay => $"which does not say that nothing signed in (a {SessionToolSurface.Destroy} call is deleting the session right now)",
             DestroyStands.CutOff => $"which does not say that nothing signed in (the {SessionToolSurface.Destroy} that has not finished can have deleted it)",
+            _ when contents.IsPartial => "which does not say that nothing signed in (Windows does not let BrowserAI list every folder of the session)",
             _ => "so nothing has signed in through this session yet",
         };
 

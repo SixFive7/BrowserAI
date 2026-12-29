@@ -10,6 +10,9 @@ internal sealed record SessionContents
 
     public int Files { get; init; }
 
+    /// <summary>Whether Windows would not list a folder in it, so that nothing here is about all of it.</summary>
+    public bool IsPartial { get; init; }
+
     /// <summary>
     /// When something under the folder was last written, or <c>null</c> when there is nothing. A
     /// browser moves this while a page is open; the record's <c>lastUsed</c> moves only when

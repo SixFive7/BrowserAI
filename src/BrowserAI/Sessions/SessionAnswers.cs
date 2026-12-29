@@ -266,13 +266,14 @@ internal static class SessionAnswers
     /// One line per item, up to <see cref="SurvivorsNamed"/>, and a sentence when the list was cut.
     /// </summary>
     /// <remarks>
-    /// That sentence is not indented as the items are, or it would be read as one of them.
+    /// That sentence is not indented as the items are, or it would be read as one of them. An item names a file, and a
+    /// page can have chosen that name, so what does not show in it is written out.
     /// </remarks>
     internal static string Listing(IReadOnlyList<string> items)
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        var listing = string.Join("\n", items.Take(SurvivorsNamed));
+        var listing = string.Join("\n", items.Take(SurvivorsNamed).Select(RecordText.Escape));
 
         return items.Count <= SurvivorsNamed ? listing : $"{listing}\n{TruncationNote(items.Count)}";
     }

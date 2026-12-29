@@ -158,7 +158,7 @@ internal static class SessionRecordReader
                 RecordText.Sanitise(row.Why),
                 row.Outcome,
                 row.SettledAt is null ? null : Moment(row.SettledAt),
-                row.Failure is null ? null : Encoding.UTF8.GetString(row.Failure),
+                row.Failure is null ? null : RecordText.Sanitise(Encoding.UTF8.GetString(row.Failure)),
                 row.Look is null ? null : SessionLook.Read(row.Look)));
         }
 

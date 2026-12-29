@@ -504,6 +504,20 @@ puts each headline on the release page, with a link to its details.
   said that its `browserai.data` was missing, while it was there. They now say what is wrong with it, and
   whether a destroy can delete it.
 
+- 🐛 **A file that a page lets the browser download no longer stops `browserai_catch_up`.**
+  A `.json` with half a character in it was enough. The answer was "An error occurred." until somebody
+  removed the file.
+
+- 🐛 **`browserai_catch_up` says that nothing signed in only when it saw the whole profile.**
+  When Windows did not let BrowserAI list a part of the session's folder, it said so all the same, and an
+  agent reads that before it destroys a session. The answer now says that it did not see everything.
+
+- 🔒 **The text of a failed call reaches an agent without hidden characters.**
+  It can quote a web page. `browserai_catch_up` showed it as it was written down, so a page could hide
+  words in it that a person does not see, or begin a line that looked like one of BrowserAI's own. The
+  same goes for the name of a file that a page let the browser download: it is shown with such a
+  character written out, as `<U+202E>`.
+
 - 🐛 **One odd name no longer blocks all the tools of a page.**
   A page names its own tools, and can cut a name in the middle of a character, such as an emoji.
   `browserai_page_tool` then failed for every tool of that page and said only "An error occurred." Now each

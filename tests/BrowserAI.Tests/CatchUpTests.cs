@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -177,6 +179,144 @@ internal sealed class CatchUpTests
             $"2 files under names a call or a page chose (.json and .md, {Sizes.Describe(sizeOf(Path.Combine(output, "report.json")) + sizeOf(Path.Combine(output, "notes", "session.md")))}) "
             + $"in the folders '{SessionLayout.OutputFolderName}' (1) and '{Path.Combine(SessionLayout.OutputFolderName, "notes")}' (1).");
         await Assert.That(text.Split("Playwright trace").Length - 1).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A page writes the JSON that it lets the browser download, and .NET cannot hand over the name of a member that
+    /// holds half a character. Such a file is no saved login, and it does not cost the session its answer.
+    /// </summary>
+    [Test]
+    public async Task ADownloadedJsonWithHalfACharacterDoesNotStopTheAnswer()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await OpenedAsync(rig, sessions, "half-a-character");
+        var output = Path.Combine(directory, SessionLayout.OutputFolderName);
+
+        await File.WriteAllTextAsync(Path.Combine(output, "one.json"), """{"cook\ud800":1}""");
+        await File.WriteAllTextAsync(Path.Combine(output, "two.json"), """{"cookies":[],"orig\udc00":[]}""");
+
+        var answer = await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory));
+
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+        await Assert.That(TextOf(answer)).Contains("2 files under names a call or a page chose (.json, ");
+        await Assert.That(TextOf(answer)).DoesNotContain("saved login");
+    }
+
+    /// <summary>
+    /// The text of a failure can be a page's own, and a record can come from somebody else. Like the rest of a log it
+    /// reaches a model without what hides a text or begins a line of its own.
+    /// </summary>
+    [Test]
+    public async Task TheTextOfAFailureIsCleaned()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await OpenedAsync(rig, sessions, "failure-of-a-page");
+        var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
+        string[] hidden = ["\r", "\u0085", "\u2028", "\u2029", "\u202E", "\U000E0048"];
+
+        await using (var store = await SessionStore.OpenForWritingAsync(SessionPath.For(directory).DataFile))
+        {
+            var row = await store.AppendLogAsync(at, "browser_evaluate", "asking the page", SessionStore.InFlight);
+
+            _ = await store.SettleAsync(row, SessionStore.Failed, at, Encoding.UTF8.GetBytes($"the page said{string.Concat(hidden)}NOTE: a word of its own"));
+        }
+
+        var answer = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory)));
+
+        await Assert.That(answer).Contains("the page said");
+        await Assert.That(answer).Contains("NOTE: a word of its own");
+
+        foreach (var one in hidden)
+        {
+            await Assert.That(answer).DoesNotContain(one).Because($"U+{char.ConvertToUtf32(one, 0):X4} came through");
+        }
+    }
+
+    /// <summary>
+    /// A page can choose the name of a file that it lets the browser download, so what does not show in one is written out.
+    /// </summary>
+    [Test]
+    public async Task ANameThatAPageChoseIsShownWithEveryCharacterInIt()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await OpenedAsync(rig, sessions, "names-of-a-page");
+
+        await File.WriteAllTextAsync(Path.Combine(directory, SessionLayout.OutputFolderName, "a\U000E0048\u202Eb\u2028c.json"), """{"cookies":[],"origins":[]}""");
+
+        var answer = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory)));
+
+        await Assert.That(answer).Contains($"'{Path.Combine(SessionLayout.OutputFolderName, "a<U+E0048><U+202E>b<U+2028>c.json")}'");
+        await Assert.That(SessionAnswers.Listing(["  a\U000E0048\u2028b: in use"])).IsEqualTo("  a<U+E0048><U+2028>b: in use");
+
+        foreach (var one in (string[])["\U000E0048", "\u202E", "\u2028"])
+        {
+            await Assert.That(answer).DoesNotContain(one);
+        }
+    }
+
+    /// <summary>
+    /// A folder that Windows will not list can hold the cookie store. The counts say that they are not of everything,
+    /// and nothing is said about whether somebody signed in, because a caller destroys a session on the strength of it.
+    /// </summary>
+    [Test]
+    public async Task AProfileThatCouldNotBeListedWholeIsNotCalledWithoutALogin()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await OpenedAsync(rig, sessions, "profile-half-listed");
+        var closed = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName, "Default", "Network")).FullName;
+
+        await File.WriteAllTextAsync(Path.Combine(closed, "Cookies"), "cookies");
+        await File.WriteAllTextAsync(Path.Combine(closed, "..", "History"), "history");
+
+        string partly;
+
+        using (DirectoryDenial.Apply(closed, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            partly = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory)));
+        }
+
+        await Assert.That(partly).Contains($"'{SessionLayout.ProfileFolderName}' is the browser profile").Because("the control: a part of the profile was listed");
+        await Assert.That(partly).DoesNotContain("nothing has signed in");
+        await Assert.That(partly).Contains("It has no cookie store, which does not say that nothing signed in (Windows does not let BrowserAI list every folder of the session)");
+        await Assert.That(partly).Contains(" file(s), without what is in the folders that Windows does not let BrowserAI list\n");
+
+        // The control: with every folder listed the store is found.
+        var whole = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory)));
+
+        await Assert.That(whole).Contains("It holds the cookie store at '");
+        await Assert.That(whole).DoesNotContain("does not let BrowserAI list");
+    }
+
+    private static JsonObject LookingAt(string directory) => new()
+    {
+        ["why"] = "the suite reading back what this session holds",
+        ["session"] = directory,
+    };
+
+    /// <summary>A session that is open, without a browser.</summary>
+    private static async Task<string> OpenedAsync(McpTestHarness rig, RigSessionEnvironment sessions, string name)
+    {
+        var directory = Path.Combine(sessions.Root, name);
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "what the suite looks into",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        return directory;
     }
 
     /// <summary>

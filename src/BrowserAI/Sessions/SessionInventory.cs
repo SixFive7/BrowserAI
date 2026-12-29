@@ -4,6 +4,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Sessions;
@@ -47,12 +48,7 @@ internal static partial class SessionInventory
                 return SessionContents.Unreadable($"'{session.FullPath}' does not exist.");
             }
 
-            var files = (await FileSystemThread.RunAsync(() => FileSystemThread.Here.FilesWithSizes(session.FullPath, "*", new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-            })).ConfigureAwait(false)).ToList();
+            var (files, areAll) = await FileSystemThread.RunAsync(() => FileSystemThread.Here.EveryFileWithSizes(session.FullPath)).ConfigureAwait(false);
 
             var kinds = new Dictionary<string, ArtifactKind>(StringComparer.OrdinalIgnoreCase);
             var sensitive = new Dictionary<SensitiveKind, List<SessionFile>>();
@@ -151,6 +147,7 @@ internal static partial class SessionInventory
             {
                 Bytes = bytes,
                 Files = files.Count,
+                IsPartial = !areAll,
                 LastWritten = touched == DateTimeOffset.MinValue ? null : touched,
                 Kinds =
                 [
@@ -169,7 +166,7 @@ internal static partial class SessionInventory
                             group.Key is SensitiveKind.Trace ? traceBytes : group.Value.Sum(file => file.Bytes))),
                 ],
                 Profile = profileFiles is 0 ? null : new SessionFile(SessionLayout.ProfileFolderName, profileBytes),
-                CookieStore = await FileSystemThread.RunAsync(() => CookieStoreIn(session)).ConfigureAwait(false),
+                CookieStore = CookieStoreAmong(files.Where(file => IsUnder(profile, file))) is { } store ? Path.GetRelativePath(session.FullPath, store.FullName) : null,
             };
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
@@ -322,8 +319,9 @@ internal static partial class SessionInventory
                     && origins.ValueKind is JsonValueKind.Array;
             }
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException || WireJson.IsUnreadable(failure))
         {
+            // A page can have written the file, so anything can be in it.
             return false;
         }
     }
@@ -374,42 +372,11 @@ internal static partial class SessionInventory
         SessionLayout.DownloadsFolderName,
         SessionLayout.TemporaryFolderName);
 
-    /// <summary>Where the profile's cookie store is, or <c>null</c>.</summary>
+    /// <summary>The cookie store among the files of the profile, or <c>null</c>.</summary>
     /// <remarks>
-    /// Searched by file name, <c>Cookies</c> for Chromium and <c>cookies.sqlite</c> for Firefox,
-    /// because where it lies inside the profile is the browser's own choice.
+    /// By its name, <c>Cookies</c> for Chromium and <c>cookies.sqlite</c> for Firefox, because where it
+    /// lies inside the profile is the browser's own choice.
     /// </remarks>
-    private static string? CookieStoreIn(SessionPath session)
-    {
-        var profile = Path.Combine(session.FullPath, SessionLayout.ProfileFolderName);
-
-        if (!Directory.Exists(profile))
-        {
-            return null;
-        }
-
-        foreach (var name in new[] { "Cookies", "cookies.sqlite" })
-        {
-            try
-            {
-                var found = FileSystemThread.Here.FirstFile(profile, name, new EnumerationOptions
-                {
-                    RecurseSubdirectories = true,
-                    IgnoreInaccessible = true,
-                    AttributesToSkip = FileAttributes.ReparsePoint,
-                });
-
-                if (found is not null)
-                {
-                    return Path.GetRelativePath(session.FullPath, found);
-                }
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
-        }
-
-        return null;
-    }
+    private static FileInfo? CookieStoreAmong(IEnumerable<FileInfo> profile) =>
+        profile.FirstOrDefault(static file => file.Name.Equals("Cookies", StringComparison.OrdinalIgnoreCase) || file.Name.Equals("cookies.sqlite", StringComparison.OrdinalIgnoreCase));
 }
