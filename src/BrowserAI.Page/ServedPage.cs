@@ -28,16 +28,17 @@ internal sealed class ServedPage : IAsyncDisposable
         try
         {
             listener = await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false);
-            return new ServedPage(new PageTabs(recall.Tab), listener);
+
+            var served = new ServedPage(new PageTabs(recall.Tab), listener);
+            listener = null;
+            return served;
         }
-        catch
+        finally
         {
             if (listener is not null)
             {
                 await listener.DisposeAsync().ConfigureAwait(false);
             }
-
-            throw;
         }
     }
 
