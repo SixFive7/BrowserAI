@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -590,6 +591,42 @@ internal sealed class RegisterAiTests
 
         await Assert.That(report.RootElement.GetProperty("unanswered").GetString()!).Contains("is not there");
         await Assert.That(report.RootElement.GetProperty("status").GetString()!).Contains("is not there");
+    }
+
+    /// <summary>What the record has nothing to say about stands in it as null, and not as an empty text.</summary>
+    [Test]
+    public async Task TheRecordWritesNullForWhatItHasNothingToSayAbout()
+    {
+        var report = new RegistrationReport(RegistrationStatus.ClientNotFound, "It was not found.", null, null);
+        var record = RegistrationRecord.ToUtf8([new ClientRegistration("codex", "Codex", report)], null, RegistrationIntent.Install, "9.9.9", DateTimeOffset.UnixEpoch);
+
+        await Assert.That(Encoding.UTF8.GetString(record)).IsEqualTo(
+            """
+            {
+              "schemaVersion": SCHEMA,
+              "when": "1970-01-01T00:00:00.0000000+00:00",
+              "intent": "Install",
+              "isWhatWasAskedFor": true,
+              "server": "browserai",
+              "browserAiVersion": "9.9.9",
+              "problem": null,
+              "clients": [
+                {
+                  "key": "codex",
+                  "displayName": "Codex",
+                  "outcome": "ClientNotFound",
+                  "isWhatWasAskedFor": true,
+                  "client": null,
+                  "command": null,
+                  "toolApproval": null,
+                  "error": null,
+                  "advice": [],
+                  "manual": null,
+                  "detail": "It was not found."
+                }
+              ]
+            }
+            """.ReplaceLineEndings("\n").Replace("SCHEMA", RegistrationRecord.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
 
     /// <summary>

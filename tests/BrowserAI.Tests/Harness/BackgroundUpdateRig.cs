@@ -58,6 +58,9 @@ internal sealed class BackgroundUpdateRig : IDisposable
 
     public CapturingLoggerProvider Log { get; } = new();
 
+    /// <summary>What the request to exit throws, if anything.</summary>
+    public Exception? ExitFailure { get; set; }
+
     public int ExitRequests => Events.Count(entry => entry is "exit");
 
     public int ClientsBuilt { get; private set; }
@@ -121,7 +124,7 @@ internal sealed class BackgroundUpdateRig : IDisposable
             () =>
             {
                 Events.Enqueue("exit");
-                return Task.CompletedTask;
+                return ExitFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
             },
             Clock,
             Log.CreateLogger("BrowserAI.Updates"));
@@ -280,8 +283,11 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
         StagedCandidate = candidate;
     }
 
+    /// <summary>What a look at the packages directory throws, if anything.</summary>
+    public Exception? StagedFailure { get; set; }
+
     /// <inheritdoc />
-    public UpdateCandidate? Staged() => StagedCandidate;
+    public UpdateCandidate? Staged() => StagedFailure is { } failure ? throw failure : StagedCandidate;
 
     /// <inheritdoc />
     public void ApplyAndRestartAfterThisProcessExits(UpdateCandidate candidate, IReadOnlyList<string> restartArguments)
@@ -365,9 +371,26 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
         return waiting?.TrySetResult(answer) ?? false;
     }
 
+    /// <summary>What a read of the relays throws, if anything.</summary>
+    public Exception? ConnectedFailure { get; set; }
+
+    /// <summary>What a call off throws, if anything.</summary>
+    public Exception? CallOffFailure { get; set; }
+
+    /// <summary>What ending the relays throws, if anything.</summary>
+    public Exception? EndFailure { get; set; }
+
+    /// <summary>What ending the relays waits for, if anything.</summary>
+    public TaskCompletionSource? EndWaits { get; set; }
+
     /// <inheritdoc />
     public IReadOnlyList<RelayState> Connected()
     {
+        if (ConnectedFailure is { } failure)
+        {
+            throw failure;
+        }
+
         lock (_gate)
         {
             return [.. _listed];
@@ -443,13 +466,21 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
     public void OpenToNewcomers() => ClosedToNewcomers = false;
 
     /// <inheritdoc />
-    public void CallOff(string version) => events.Enqueue($"call off {version}");
+    public void CallOff(string version)
+    {
+        events.Enqueue($"call off {version}");
+
+        if (CallOffFailure is { } failure)
+        {
+            throw failure;
+        }
+    }
 
     /// <inheritdoc />
     public Task EndAllAsync(string version, bool now, CancellationToken cancellationToken)
     {
         events.Enqueue(now ? $"end relays now {version}" : $"end relays {version}");
-        return Task.CompletedTask;
+        return EndFailure is { } failure ? Task.FromException(failure) : EndWaits?.Task ?? Task.CompletedTask;
     }
 }
 
@@ -467,9 +498,23 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
         }
     }
 
+    /// <summary>What a read of the sessions throws, if anything.</summary>
+    public Exception? CountdownsFailure { get; set; }
+
+    /// <summary>What closing the sessions throws, if anything.</summary>
+    public Exception? CloseFailure { get; set; }
+
+    /// <summary>What closing the sessions waits for, if anything.</summary>
+    public TaskCompletionSource? CloseWaits { get; set; }
+
     /// <inheritdoc />
     public IReadOnlyList<ListedSession> Countdowns()
     {
+        if (CountdownsFailure is { } failure)
+        {
+            throw failure;
+        }
+
         lock (_gate)
         {
             return [.. _listed];
@@ -486,7 +531,7 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
             _listed.Clear();
         }
 
-        return Task.CompletedTask;
+        return CloseFailure is { } failure ? Task.FromException(failure) : CloseWaits?.Task ?? Task.CompletedTask;
     }
 }
 

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -441,6 +442,39 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
+    /// <summary>A download that never stops moving is abandoned all the same once its whole time is over.</summary>
+    [Test]
+    public async Task ADownloadThatKeepsMovingIsAbandonedAtItsAbsoluteBudget()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(BusyRelay(rig, "a"));
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("9.9.9");
+        rig.Client.DownloadWaits = true;
+
+        var updates = await rig.StartAsync();
+        var step = UpdateBudgets.StallBudget / 2;
+        var left = UpdateBudgets.AbsoluteBudget - OneTick;
+
+        // A report every half of the stall budget, up to a tick before the end.
+        while (left > TimeSpan.Zero)
+        {
+            var next = left < step ? left : step;
+
+            rig.Clock.Advance(next);
+            rig.Client.ReportProgress(1);
+            left -= next;
+        }
+
+        await Assert.That(rig.Logged(48)).IsFalse().Because("the download still has a tick of its whole time left");
+
+        rig.Clock.Advance(OneTick);
+        rig.Settle();
+
+        await Assert.That(rig.Log.Logged("its absolute budget ran out")).IsTrue().Because("event 48 says which of the two bounds ended it");
+        await Assert.That(rig.Log.Logged("it made no progress")).IsFalse();
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.None);
+    }
+
     [Test]
     public async Task AStopDuringACheckAbandonsThePassQuietly()
     {
@@ -774,6 +808,182 @@ internal sealed class BackgroundUpdatesTests
         await AssertNothingEnded(rig);
     }
 
+    /// <summary>
+    /// A relay that connects and a session that begins to hold each call the question off. When both are there at
+    /// once, the reason names the holder while the question is out, and the relay at the last look before the
+    /// install.
+    /// </summary>
+    /// <param name="connects">Whether a relay connects that was not asked.</param>
+    /// <param name="holds">Whether a session begins to hold.</param>
+    /// <param name="answered">Whether every relay asked has said yes by then, so that the last look finds it.</param>
+    /// <param name="why">The reason that the log gives.</param>
+    [Test]
+    [Arguments(true, false, false, "relay c connected while the question was out")]
+    [Arguments(false, true, false, "1 session(s) and 0 relay(s) began to hold while the question was out")]
+    [Arguments(true, true, false, "1 session(s) and 0 relay(s) began to hold while the question was out")]
+    [Arguments(true, false, true, "relay c connected while the question was out")]
+    [Arguments(false, true, true, "1 session(s) and 0 relay(s) began to hold while the question was out")]
+    [Arguments(true, true, true, "relay c connected while the question was out")]
+    public async Task ANewRelayAndAFreshHoldCallTheQuestionOffAndTheReasonNamesOneOfThem(bool connects, bool holds, bool answered, string why)
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(QuietRelay(rig, "a"));
+        rig.Relays.Connect(QuietRelay(rig, "b"));
+        rig.Relays.Answer = relay => relay is "a" ? Yes(rig) : null;
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        await Assert.That(rig.EventsStartingWith("call off")).IsEmpty().Because("b has not answered yet");
+
+        if (connects)
+        {
+            rig.Relays.Connect(QuietRelay(rig, "c"));
+        }
+
+        if (holds)
+        {
+            rig.Sessions.Open(new ListedSession(@"C:\work", null, Visible: false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(5)));
+        }
+
+        if (answered)
+        {
+            // The core is not told of the change, so the look before the install is the first that meets it.
+            await Assert.That(rig.Relays.AnswerLater("b", Yes(rig))).IsTrue();
+        }
+        else
+        {
+            updates.Changed();
+        }
+
+        rig.Settle();
+
+        await Assert.That(Joined(rig.EventsStartingWith("call off"))).IsEqualTo("call off 1.2.0");
+        await Assert.That(string.Join('|', rig.Log.Records.Where(record => record.EventId.Id is 53).Select(record => record.Message))).Contains(why);
+        await Assert.That(rig.Log.Records.Count(record => record.EventId.Id is 53)).IsEqualTo(1);
+        await AssertNothingEnded(rig);
+    }
+
+    /// <summary>
+    /// What fails beside the update is a log line, and the update goes on: a toast, the record of the relays, the
+    /// relays' end, the sessions' close, and the request to exit.
+    /// </summary>
+    [Test]
+    public async Task WhatFailsBesideAnInstallIsALogLineAndTheUpdateIsHandedOver()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(BusyRelay(rig, "a"));
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync(new FailingToasts());
+
+        rig.Relays.EndFailure = new IOException("the relays' end");
+        rig.Sessions.CloseFailure = new IOException("the sessions' close");
+        rig.ExitFailure = new IOException("the exit");
+
+        await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None)).IsNull();
+
+        await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+        await Assert.That(Failures(rig, 62)).IsEqualTo("the ready toast, the installed toast, the installing toast").Because("event 62 names the toast that failed");
+        await Assert.That(Failures(rig, 63)).IsEqualTo("the relays' end, the sessions' close").Because("event 63 is a part of the background that failed");
+        await Assert.That(Failures(rig, 67)).IsEqualTo("the exit");
+        await Assert.That(rig.Log.Logged("Ending the relays")).IsTrue();
+        await Assert.That(rig.Log.Logged("Closing the sessions")).IsTrue();
+    }
+
+    /// <summary>Relays that cannot be read cost the installed toast its line, and relays and sessions that take too long are not waited for.</summary>
+    [Test]
+    public async Task AnInstallGoesOnWithoutTheRelaysItCannotReadAndPastTheOnesThatDoNotEnd()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(BusyRelay(rig, "a"));
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        rig.Relays.ConnectedFailure = new IOException("the relays' list");
+        rig.Relays.EndWaits = new TaskCompletionSource();
+        rig.Sessions.CloseWaits = new TaskCompletionSource();
+
+        var installing = updates.InstallNowAsync("1.2.0", CancellationToken.None);
+
+        await Assert.That(Failures(rig, 63)).IsEqualTo("the relays' list");
+        await Assert.That(rig.Log.Logged("Reading what the relays need for the installed toast")).IsTrue();
+        await Assert.That(Joined(rig.EventsStartingWith("reconnects"))).IsEqualTo("reconnects 1.2.0 []");
+
+        rig.Clock.Advance(BackgroundUpdates.ReadyToEndBound - OneTick);
+
+        await Assert.That(rig.Logged(60)).IsFalse();
+
+        rig.Clock.Advance(OneTick);
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Logged(60) && rig.IndexOf("close sessions") >= 0, "relays that did not end were waited for");
+
+        // Again until it is seen, because the wait for the sessions begins on another thread.
+        await BackgroundServerRig.WaitUntilAsync(
+            () =>
+            {
+                rig.Clock.Advance(SessionTimes.BrowserCloseCap);
+                return rig.Logged(61);
+            },
+            "sessions that did not close were waited for");
+
+        await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+    }
+
+    /// <summary>
+    /// Sessions, relays or a package that cannot be read hold nothing that may be installed: the update waits, and
+    /// each failure is a log line.
+    /// </summary>
+    [Test]
+    public async Task WhatCannotBeReadKeepsTheUpdateWaitingAndIsALogLine()
+    {
+        using (var rig = new BackgroundUpdateRig())
+        {
+            rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+            rig.Sessions.CountdownsFailure = new IOException("the sessions' list");
+
+            var updates = await rig.StartAsync();
+
+            await Assert.That(Failures(rig, 63)).Contains("the sessions' list");
+            await Assert.That(rig.Log.Logged("Reading the sessions and the relays")).IsTrue();
+            await AssertNothingEnded(rig);
+
+            // At the next look it can be read, and nothing holds it.
+            rig.Sessions.CountdownsFailure = null;
+            updates.Changed();
+            rig.Settle();
+
+            await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+        }
+
+        using (var rig = new BackgroundUpdateRig())
+        {
+            rig.Client.StagedCandidate = BackgroundUpdateRig.Candidate("1.2.0");
+            rig.Client.StagedFailure = new IOException("the packages folder");
+
+            var updates = await rig.StartAsync();
+
+            await Assert.That(rig.Log.Logged("Reading the staged package")).IsTrue();
+            await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.None);
+        }
+
+        using (var rig = new BackgroundUpdateRig())
+        {
+            rig.Relays.Connect(QuietRelay(rig, "a"));
+            rig.Relays.Answer = _ => No(rig);
+            rig.Relays.CallOffFailure = new IOException("the call off");
+            rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+            var updates = await rig.StartAsync();
+
+            await Assert.That(Failures(rig, 63)).IsEqualTo("the call off");
+            await Assert.That(rig.Log.Logged("Calling the update off")).IsTrue();
+            await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+            await AssertNothingEnded(rig);
+        }
+    }
+
     [Test]
     public async Task WithNoRelayConnectedTheUpdateInstallsWithoutAsking()
     {
@@ -1078,6 +1288,24 @@ internal sealed class BackgroundUpdatesTests
         new(false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(10), CallInFlight: false);
 
     private static string Joined(List<string> events) => string.Join('|', events);
+
+    /// <summary>What the records of one event say went wrong, in order.</summary>
+    private static string Failures(BackgroundUpdateRig rig, int eventId) =>
+        string.Join(", ", rig.Log.Records.Where(record => record.EventId.Id == eventId).Select(record => record.Exception?.Message));
+
+    /// <summary>Toasts that Windows refuses, each with a message of its own.</summary>
+    private sealed class FailingToasts : IUpdateToasts
+    {
+        public Task HeldAsync(string version) => throw new InvalidOperationException("the ready toast");
+
+        public Task InstallingAsync(string version) => throw new InvalidOperationException("the installing toast");
+
+        public Task InstalledAsync(string version) => throw new InvalidOperationException("the installed toast");
+
+        public Task FailedAsync(string version) => throw new InvalidOperationException("the failed toast");
+
+        public Task EndingAsync(string version, IReadOnlyList<RelayReconnect> needs) => throw new InvalidOperationException("the installed toast");
+    }
 
     private static async Task AssertNothingEnded(BackgroundUpdateRig rig)
     {

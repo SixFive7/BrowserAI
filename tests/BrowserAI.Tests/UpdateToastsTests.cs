@@ -424,6 +424,104 @@ internal sealed class UpdateToastsTests
         }
     }
 
+    /// <summary>
+    /// A record between the processes that cannot be read, written or cleared costs a line of a toast and never the
+    /// toast, and what holds the update that cannot be read costs the ready toast alone.
+    /// </summary>
+    [Test]
+    public async Task ARecordThatCannotBeReadWrittenOrClearedIsALogLineAndTheToastIsShown()
+    {
+        var memory = new MemoryInProcess { Failure = new IOException("the record") };
+
+        using (var rig = new Rig(memory: memory))
+        {
+            await rig.Toasts.HeldAsync("1.2.0");
+
+            await Assert.That(rig.Surface.Lines()).Contains("show ready seq=1 banner=yes");
+            await Assert.That(MemoryFailures(rig)).IsEqualTo(1);
+
+            await rig.Toasts.EndingAsync("1.2.0", [RelayReconnect.McpReconnect]);
+
+            await Assert.That(MemoryFailures(rig)).IsEqualTo(2);
+
+            await rig.Toasts.InstalledAsync("1.2.0");
+
+            await Assert.That(rig.Surface.Lines()).Contains("show installed ");
+            await Assert.That(MemoryFailures(rig)).IsEqualTo(4).Because("what the ended relays need was not read, and the record not cleared");
+
+            await rig.Toasts.FailedAsync("1.3.0");
+
+            await Assert.That(rig.Surface.Lines()).Contains("show failed ");
+            await Assert.That(MemoryFailures(rig)).IsEqualTo(5);
+        }
+
+        using (var rig = new Rig())
+        {
+            rig.Holds.Failure = new IOException("the holds");
+            await rig.Toasts.HeldAsync("1.2.0");
+
+            await Assert.That(rig.Surface.Lines()).IsEmpty();
+            await Assert.That(ReadFailures(rig)).IsEqualTo(1);
+
+            // The next time it can be read, and a second of the countdown cannot.
+            rig.Holds.Failure = null;
+            await rig.Toasts.HeldAsync("1.2.0");
+            rig.Holds.Failure = new IOException("the holds");
+            rig.Clock.Advance(UpdateToasts.Tick);
+
+            await Assert.That(ReadFailures(rig)).IsEqualTo(2);
+            await Assert.That(rig.Toasts.Counting).IsTrue();
+
+            rig.Holds.Failure = null;
+            rig.Surface.Clear();
+            rig.Clock.Advance(UpdateToasts.Tick);
+
+            await Assert.That(rig.Surface.Lines()).StartsWith("update ready seq=2 ");
+        }
+    }
+
+    /// <summary>
+    /// A toast is raised in one turn: what comes while Windows still answers waits, and what comes after the
+    /// dispose does nothing.
+    /// </summary>
+    [Test]
+    public async Task EachToastHasItsTurnToTheEndAndNoneComesAfterTheDispose()
+    {
+        using var rig = new Rig();
+
+        rig.Surface.ShowWaits = new TaskCompletionSource();
+
+        var installing = rig.Toasts.InstallingAsync("1.2.0");
+        var installed = rig.Toasts.InstalledAsync("1.2.0");
+
+        await Assert.That(installing.IsCompleted).IsFalse();
+        await Assert.That(rig.Surface.Shown.Count).IsEqualTo(1).Because("a toast was raised while Windows still answered about another one");
+
+        rig.Surface.ShowWaits.SetResult();
+        await installing.WaitAsync(TestDefaults.InProcessHang);
+        await installed.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(rig.Surface.Shown.Count).IsEqualTo(2);
+
+        // One that has its turn when the toasts are disposed ends, and the one that waited for it does nothing.
+        rig.Surface.ShowWaits = new TaskCompletionSource();
+
+        var last = rig.Toasts.FailedAsync("1.2.0");
+        rig.Toasts.Dispose();
+        rig.Surface.ShowWaits.SetResult();
+        await last.WaitAsync(TestDefaults.InProcessHang);
+
+        rig.Surface.Clear();
+        await rig.Toasts.HeldAsync("1.3.0");
+        await rig.Toasts.InstallingAsync("1.3.0");
+        await rig.Toasts.InstalledAsync("1.3.0");
+        await rig.Toasts.FailedAsync("1.3.0");
+
+        await Assert.That(rig.Surface.Lines()).IsEmpty();
+        await Assert.That(rig.Surface.Shown.Count).IsEqualTo(3);
+        await Assert.That(rig.Holds.NamedReads).IsEqualTo(0);
+    }
+
     /// <summary>The user's choice to wait is one file in the data folder.</summary>
     [Test]
     public async Task ThePersonsWaitIsOneFileReadBackAndForgotten()
@@ -505,6 +603,12 @@ internal sealed class UpdateToastsTests
 
         return ([.. toast.Descendants("text").Select(text => text.Value)], await memory.EndedForAsync("1.2.0"));
     }
+
+    /// <summary>How many times the record between the processes could not be used.</summary>
+    private static int MemoryFailures(Rig rig) => rig.Logs.Records.Count(record => record.EventId.Id is 7109 && record.Exception is IOException);
+
+    /// <summary>How many times what holds the update could not be read.</summary>
+    private static int ReadFailures(Rig rig) => rig.Logs.Records.Count(record => record.EventId.Id is 7108 && record.Exception is IOException);
 
     /// <summary>A conversation without a running call, whose countdown runs out at this moment.</summary>
     private static RelayState RelayIdleAt(DateTimeOffset idleAt) =>
@@ -609,6 +713,9 @@ internal sealed class UpdateToastsTests
 
         public bool ShowThrows { get; set; }
 
+        /// <summary>What Windows' answer to a shown toast waits for, if anything.</summary>
+        public TaskCompletionSource? ShowWaits { get; set; }
+
         public bool UpdateThrows { get; set; }
 
         /// <summary>An answer to an update that comes only when the test gives it.</summary>
@@ -630,7 +737,7 @@ internal sealed class UpdateToastsTests
             Shown.Add(toast);
             _lines.Add($"show {tag} seq={sequence} banner={(toast.SuppressPopup ? "no" : "yes")} reboot={(toast.ExpiresOnReboot ? "yes" : "no")}"
                 + (toast.Data is { } data ? $" status='{data[UpdateToastContent.StatusField]}' title='{data[UpdateToastContent.HoldersField]}'" : string.Empty));
-            return Task.CompletedTask;
+            return ShowWaits?.Task ?? Task.CompletedTask;
         }
 
         public Task<ToastUpdateResult> UpdateAsync(string tag, string group, IReadOnlyDictionary<string, string> values, uint sequence)
@@ -671,6 +778,9 @@ internal sealed class UpdateToastsTests
 
         public required UpdateHoldSnapshot Snapshot { get; set; }
 
+        /// <summary>What a read throws, if anything.</summary>
+        public Exception? Failure { get; set; }
+
         /// <summary>How many reads named every conversation.</summary>
         public int NamedReads => Volatile.Read(ref _named);
 
@@ -684,7 +794,7 @@ internal sealed class UpdateToastsTests
         {
             _ = Interlocked.Increment(ref _named);
 
-            var began = Snapshot;
+            var began = Failure is { } failure ? throw failure : Snapshot;
 
             await NamedReadWaitsFor;
             return began;
@@ -693,7 +803,7 @@ internal sealed class UpdateToastsTests
         public UpdateHoldSnapshot ReadCountdown()
         {
             _ = Interlocked.Increment(ref _countdown);
-            return Snapshot;
+            return Failure is { } failure ? throw failure : Snapshot;
         }
 
         public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
@@ -705,7 +815,10 @@ internal sealed class UpdateToastsTests
         private string? _version;
         private (string Version, IReadOnlyList<RelayReconnect> Needs)? _ended;
 
-        public Task<string?> WaitedForAsync() => Task.FromResult(_version);
+        /// <summary>What every read, write and clearing throws, if anything.</summary>
+        public Exception? Failure { get; init; }
+
+        public Task<string?> WaitedForAsync() => Failure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(_version);
 
         public Task WaitedAsync(string version)
         {
@@ -715,15 +828,26 @@ internal sealed class UpdateToastsTests
 
         public Task EndedAsync(string version, IReadOnlyList<RelayReconnect> needs)
         {
+            if (Failure is { } failure)
+            {
+                return Task.FromException(failure);
+            }
+
             _ended = (version, [.. needs]);
             return Task.CompletedTask;
         }
 
         public Task<IReadOnlyList<RelayReconnect>?> EndedForAsync(string version) =>
-            Task.FromResult(_ended is { } ended && string.Equals(ended.Version, version, StringComparison.OrdinalIgnoreCase) ? ended.Needs : null);
+            Failure is { } failure ? Task.FromException<IReadOnlyList<RelayReconnect>?>(failure)
+            : Task.FromResult(_ended is { } ended && string.Equals(ended.Version, version, StringComparison.OrdinalIgnoreCase) ? ended.Needs : null);
 
         public Task ForgetAsync()
         {
+            if (Failure is { } failure)
+            {
+                return Task.FromException(failure);
+            }
+
             _version = null;
             _ended = null;
             return Task.CompletedTask;

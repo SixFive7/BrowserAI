@@ -1313,6 +1313,72 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(SettingsRegistration.UninstallUnderWayIn(install.Path)).IsFalse();
     }
 
+    /// <summary>
+    /// A switch and a change made for one app read, change and write the settings alike, and each keeps its own
+    /// answer for settings that cannot be read, for a change that fails, and for one that changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ASwitchAndAChangeOfOneAppKeepTheirOwnAnswersToTheSameSettings()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-two-ways");
+        using var data = await ScratchDirectory.CreateAsync("follow-two-ways-data");
+        using var log = new CapturingLoggerProvider();
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var file = RegistrationSettingsFile.In(data.Path);
+        var raised = 0;
+
+        await using var following = new SettingsFollower(image, new FakeRegisterAi(), data.Path, ScratchLogonTasks.AppId, Version, log.CreateLogger("BrowserAI.Registration"));
+
+        following.Changed += () => raised++;
+
+        // Settings that cannot be read: both say why, nothing is written, and only the switch is a pass.
+        await File.WriteAllTextAsync(file.Where, "no settings");
+
+        var switched = await following.ChangeAsync(settings => settings.With("codex", on: false));
+        var made = await following.RunAsync(settings => settings.With("codex", on: false), _ => Task.FromResult("it ran"), why => why);
+
+        await Assert.That(switched.NotFollowed).Contains("cannot be used as BrowserAI's settings");
+        await Assert.That(made).IsEqualTo(switched.NotFollowed);
+        await Assert.That(await File.ReadAllTextAsync(file.Where)).IsEqualTo("no settings");
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(following.Last).IsEqualTo(switched);
+
+        File.Delete(file.Where);
+
+        // A change that throws.
+        switched = await following.ChangeAsync(_ => throw new InvalidOperationException("It broke."));
+        made = await following.RunAsync(_ => throw new InvalidOperationException("It broke."), _ => Task.FromResult("it ran"), why => why);
+
+        await Assert.That(switched.NotFollowed).IsEqualTo("The settings could not be changed: It broke.");
+        await Assert.That(made).IsEqualTo("The change could not be made: It broke.");
+        await Assert.That(File.Exists(file.Where)).IsFalse();
+        await Assert.That(raised).IsEqualTo(2);
+
+        // A change that changes nothing writes nothing, and runs all the same.
+        made = await following.RunAsync(settings => settings, settings => Task.FromResult($"codex {(settings.IsSetUpIn("codex") ? "on" : "off")}"), why => why);
+
+        await Assert.That(made).IsEqualTo("codex on");
+        await Assert.That(await following.RunAsync(null, _ => Task.FromResult("without a change"), why => why)).IsEqualTo("without a change");
+        await Assert.That(File.Exists(file.Where)).IsFalse();
+        await Assert.That(raised).IsEqualTo(2);
+
+        // One that does is written before the change runs, and is told of afterwards, also when the run fails.
+        made = await following.RunAsync(
+            settings => settings.With("codex", on: false),
+            async settings => $"codex {(settings.IsSetUpIn("codex") ? "on" : "off")}, on disk {((await file.ReadAsync()).Settings!.IsSetUpIn("codex") ? "on" : "off")}, told {raised}",
+            why => why);
+
+        await Assert.That(made).IsEqualTo("codex off, on disk off, told 2");
+        await Assert.That(raised).IsEqualTo(3);
+
+        made = await following.RunAsync<string>(settings => settings.With("codex", on: true), _ => throw new InvalidOperationException("It broke."), why => why);
+
+        await Assert.That(made).IsEqualTo("The change could not be made: It broke.");
+        await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("codex")).IsTrue();
+        await Assert.That(raised).IsEqualTo(4);
+    }
+
     /// <summary>The start's first run is held until the change is seen to wait, or, without a gate, to end.</summary>
     [Test]
     public async Task OnePassRunsAtATimeAndTheStateTheyEndInIsTheLastSettings()
