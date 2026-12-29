@@ -731,10 +731,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             await WaitForTheNoticeAsync().ConfigureAwait(false);
         }
 
-        // The page is drawn with a first reading; the next ones come through its tab's stream.
-        if (ShowsUsage(kind) && LastUsage() is null)
+        // The page is drawn with a reading of now; the next ones come through its tab's stream. With no such tab open
+        // nothing is read, so the last one can be hours old.
+        if (ShowsUsage(kind) && (LastUsage() is not { } last || (_clock.GetUtcNow() - last.At).Duration() >= UsageInterval))
         {
-            await ReadUsageAsync().ConfigureAwait(false);
+            _ = await InPatienceAsync(ReadUsageAsync()).ConfigureAwait(false);
         }
 
         if (kind is PageKind.Status or PageKind.Sessions or PageKind.Storage)

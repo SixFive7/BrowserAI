@@ -79,6 +79,46 @@ internal sealed partial class UsageTests
         await Assert.That(late.Cpu).IsNull();
     }
 
+    /// <summary>
+    /// The reading after one that Windows would not give has nothing to compare with. Compared with the zeros of that
+    /// one, all the CPU time since the start would be a peak on the chart.
+    /// </summary>
+    [Test]
+    public async Task AReadingAfterOneThatWindowsWouldNotGiveStartsTheComparisonAnew()
+    {
+        var before = PageUsage.Next(null, Reading(background: 120_000_000), Start, Window);
+        var none = PageUsage.Next(before, new UsageReading(new ProcessCounters(0, 0, 0), [], [], 4) { Unreadable = true }, Start.AddSeconds(2), Window);
+        var again = PageUsage.Next(none, Reading(background: 120_000_000, own: 46 * Megabyte), Start.AddSeconds(4), Window);
+        var after = PageUsage.Next(again, Reading(background: 120_000_000, own: 46 * Megabyte), Start.AddSeconds(6), Window);
+
+        await Assert.That(again.Cpu).IsNull();
+        await Assert.That(again.Own.Total).IsEqualTo(46 * Megabyte);
+        await Assert.That(after.Cpu).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A reading says what stands for a session it does not have, and the card's sentence, so that an open page does
+    /// not keep the figures of the reading before.
+    /// </summary>
+    [Test]
+    public async Task EachReadingSaysWhatStandsForASessionItDoesNotHave()
+    {
+        var none = PageUsage.Next(null, new UsageReading(new ProcessCounters(0, 0, 0), [], [], 4) { Unreadable = true }, Start, Window);
+
+        foreach (var (usage, words, caption) in new[]
+        {
+            (none, "Not measured", "Windows on this PC does not say what each process uses, so BrowserAI cannot show it."),
+            (PageUsage.Next(none, Reading(), Start.AddSeconds(2), Window), "Not running", "What BrowserAI's own processes use on this PC now."),
+        })
+        {
+            using var data = System.Text.Json.JsonDocument.Parse(UsageContent.EventData(usage, Window));
+
+            await Assert.That(data.RootElement.GetProperty("text").GetProperty("no-session").GetString()).IsEqualTo(words);
+            await Assert.That(data.RootElement.GetProperty("caption").GetString()).IsEqualTo(caption);
+            await Assert.That(UsageContent.Card(View(usage), Window)).Contains($"<p class=\"caption\" id=\"usage-caption\">{PageContent.Text(caption)}</p>");
+        }
+    }
+
     [Test]
     public async Task OwnMemoryIsAddedUpInItsFourPartsAndSharedIsTheLargestAnyOneProcessHolds()
     {

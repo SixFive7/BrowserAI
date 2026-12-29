@@ -131,7 +131,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The CPU and memory figures on BrowserAI's page no longer stop for good.**
   That could happen when an AI app had just lost its connection to BrowserAI and made a new one: the
-  figures and charts then stood still until BrowserAI started again.
+  figures and charts then stood still until BrowserAI started again. A page that you open after a while
+  no longer starts with old figures either, and the CPU chart shows no peak that was never there.
 
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.

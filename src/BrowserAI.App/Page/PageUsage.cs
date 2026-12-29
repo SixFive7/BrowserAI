@@ -78,8 +78,8 @@ internal readonly record struct UsagePoint(DateTimeOffset At, double? Cpu, long 
 /// <i>about</i>.
 /// </para>
 /// <para>
-/// CPU is what was used between two readings, as a share of the whole PC's processor. A first reading, or one
-/// that comes later than the window after the one before, has none.
+/// CPU is what was used between two readings, as a share of the whole PC's processor. A first reading has none, and
+/// neither has one that comes later than the window after the one before, or after one that Windows would not give.
 /// </para>
 /// </remarks>
 internal sealed record PageUsage
@@ -120,7 +120,9 @@ internal sealed record PageUsage
         // A relay stands in a reading twice while its lost connection still ends and it has dialled again.
         reading = reading with { Relays = [.. reading.Relays.DistinctBy(static relay => (relay.ProcessId, relay.CreatedFileTime))] };
 
-        var previous = before?.Reading;
+        // A reading that Windows would not give says zero of everything, and the next one would count each process
+        // from its start.
+        var previous = before is { Unreadable: true } ? null : before?.Reading;
         var elapsed = before is null ? TimeSpan.Zero : at - before.At;
         var compared = previous is not null && elapsed > TimeSpan.Zero && elapsed <= window;
         var processors = Math.Max(1, reading.Processors);

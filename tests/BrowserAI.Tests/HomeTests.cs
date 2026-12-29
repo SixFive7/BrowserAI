@@ -211,6 +211,13 @@ internal sealed class HomeTests
         rig.Clock.Advance(PageService.UsageInterval * 3);
 
         await Assert.That(rig.Usage.Reads).IsEqualTo(reads);
+
+        // A page opened after that is drawn with what BrowserAI uses now, not with the last figures somebody saw.
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(20_000_000, 61 * 1024 * 1024, 30 * 1024 * 1024), [], [], 4);
+
+        var opened = await PageRig.GetAsync(await rig.HandOutAsync());
+
+        await Assert.That(opened.Body).Contains("<b class=\"m-value\" data-usage=\"own\">61 MB</b>");
     }
 
     [Test]

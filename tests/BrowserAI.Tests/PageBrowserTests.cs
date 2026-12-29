@@ -818,6 +818,13 @@ internal sealed class PageBrowserTests
             await stateArrivesAsync(checkoutOpen: false, own: 79);
             _ = await evaluateAsync($"() => {{ {finger("pointerup", 0)} return 'let go'; }}");
             await Assert.That(await stateIsDrawnAsync()).IsTrue();
+
+            // A reading without the session: it runs nothing any more, and its last figures go.
+            rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [], 4);
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+
+            await Assert.That(await WaitForAsync(async () =>
+                (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=Not running", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because("a session that the last reading does not have uses nothing any more");
         }
         finally
         {
@@ -1451,9 +1458,10 @@ internal sealed class PageBrowserTests
     private static async Task<bool> WaitForAsync(Func<bool> condition) =>
         await WaitForAsync(() => Task.FromResult(condition()));
 
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
+    /// <summary>Waits for a condition for <paramref name="bound"/>, or for as long as a whole conversation with a browser may take.</summary>
+    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null)
     {
-        var deadline = DateTime.UtcNow + TestDefaults.BrowserHang;
+        var deadline = DateTime.UtcNow + (bound ?? TestDefaults.BrowserHang);
 
         while (!await condition())
         {

@@ -108,6 +108,24 @@ internal sealed class HomeBrowserTests
             await Assert.That(await evaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
             await Assert.That(await evaluateAsync("() => 'paths=' + document.querySelectorAll('[data-usage-chart=\"cpu\"] svg path').length")).DoesNotContain("paths=0");
 
+            // A reading that Windows would not give takes the place of the figures and of the card's sentence, and the
+            // next one that it gives puts them back.
+            foreach (var (reading, shown) in new[]
+            {
+                (new UsageReading(new ProcessCounters(0, 0, 0), [], [], 4) { Unreadable = true }, "Not measured Windows on this PC does not say"),
+                (new UsageReading(new ProcessCounters(4_000_000, 53 * 1024 * 1024, 30 * 1024 * 1024), [], [], 4), "53 MB What BrowserAI's own processes use"),
+            })
+            {
+                rig.Usage.Reading = reading;
+                rig.Clock.Advance(PageService.UsageInterval);
+
+                await Assert.That(await WaitForAsync(async () =>
+                    (await evaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent + ' ' + document.getElementById('usage-caption').textContent"))
+                        .Contains(shown, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because("the figure and the card's sentence follow a reading at once, and this one says: " + shown);
+            }
+
+            await Assert.That(await evaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
+
             // The notice folds and its action is sent. The fold is paused, so the new state arrives
             // while it still folds.
             await Assert.That(await evaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'")).Contains("notice");
@@ -146,9 +164,10 @@ internal sealed class HomeBrowserTests
     private static async Task<bool> WaitForAsync(Func<bool> condition) =>
         await WaitForAsync(() => Task.FromResult(condition()));
 
-    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)
+    /// <summary>Waits for a condition for <paramref name="bound"/>, or for as long as a whole conversation with a browser may take.</summary>
+    private static async Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null)
     {
-        var deadline = DateTime.UtcNow + TestDefaults.BrowserHang;
+        var deadline = DateTime.UtcNow + (bound ?? TestDefaults.BrowserHang);
 
         while (!await condition())
         {

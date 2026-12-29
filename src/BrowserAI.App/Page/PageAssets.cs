@@ -904,8 +904,11 @@ internal static class PageAssets
           window.addEventListener('blur', letGo);
 
           on.usage = (usage) => {
+            const caption = document.getElementById('usage-caption');
+            if (caption) { caption.textContent = usage.caption; }
             for (const element of main.querySelectorAll('[data-usage]')) {
-              const words = usage.text[element.dataset.usage];
+              // A session that the reading does not have would otherwise keep its last figures.
+              const words = usage.text[element.dataset.usage] ?? (element.dataset.usage.startsWith('s:') ? usage.text['no-session'] : undefined);
               if (words !== undefined) { element.textContent = words; }
             }
             for (const element of main.querySelectorAll('[data-usage-chart]')) {

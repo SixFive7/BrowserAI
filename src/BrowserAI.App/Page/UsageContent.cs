@@ -38,6 +38,12 @@ internal static class UsageContent
     /// <summary>The id of the overview's card with the totals, which a session's shared line links to.</summary>
     public const string CardId = "card-usage";
 
+    /// <summary>
+    /// The name of the words for a session that a reading does not have, in <see cref="Figures"/>. The page's script
+    /// writes them where such a session is drawn.
+    /// </summary>
+    private const string NoSession = "no-session";
+
     private const string SharedUnmeasured = "Counted once for all of BrowserAI";
 
     /// <summary>The chart's drawing box, which the browser stretches to the chart's size.</summary>
@@ -61,12 +67,7 @@ internal static class UsageContent
 
         var id = PageContent.Text(session.Id);
         var figures = Figures(view.Usage);
-        var notInTheReading = view.Usage switch
-        {
-            null => Measuring,
-            { Unreadable: true } => NotMeasured,
-            _ => NotRunning,
-        };
+        var notInTheReading = figures[NoSession];
 
         return new StringBuilder()
             .Append("<dt>CPU</dt><dd data-usage=\"").Append(SessionKey(session.Id, "cpu")).Append("\">").Append(PageContent.Text(figures.GetValueOrDefault(SessionKey(session.Id, "cpu"), notInTheReading))).Append("</dd>")
@@ -92,10 +93,7 @@ internal static class UsageContent
             .Append("<div class=\"card-head\">").Append(PageIcons.Of("cpu")).Append("<h2>CPU and memory</h2>")
             .Append("<span class=\"live\"><span class=\"pulse\" aria-hidden=\"true\"></span>Live</span>")
             .Append("<a class=\"more\" id=\"l-per-session\" href=\"").Append(PageContent.Route(PageKind.Sessions, view.Tab)).Append("\">Per session").Append(PageIcons.Of("chevron")).Append("</a></div>\n")
-            .Append("<p class=\"caption\">")
-            .Append(PageContent.Text(usage is { Unreadable: true }
-                ? "Windows on this PC does not say what each process uses, so BrowserAI cannot show it."
-                : "What BrowserAI's own processes use on this PC now."))
+            .Append("<p class=\"caption\" id=\"usage-caption\">").Append(PageContent.Text(Caption(usage)))
             .Append("</p>\n<div class=\"metrics tall\">");
 
         _ = html.Append("<div class=\"metric\" id=\"m-cpu\"><div class=\"m-top\">").Append(PageIcons.Of("cpu")).Append("<span class=\"m-label\">CPU</span></div>")
@@ -121,6 +119,10 @@ internal static class UsageContent
         return html.Append("</div>\n</article>\n").ToString();
     }
 
+    private static string Caption(PageUsage? usage) => usage is { Unreadable: true }
+        ? "Windows on this PC does not say what each process uses, so BrowserAI cannot show it."
+        : "What BrowserAI's own processes use on this PC now.";
+
     /// <summary>
     /// Every live figure's words, as plain text, by the name its element carries in <c>data-usage</c>: what
     /// the page draws first and what each new reading sends.
@@ -143,6 +145,7 @@ internal static class UsageContent
             ["shared-all"] = measured is null
                 ? usage is { Unreadable: true } ? NotMeasured : SharedUnmeasured
                 : string.Create(CultureInfo.InvariantCulture, $"About {Megabytes(measured.Shared)} for all of BrowserAI"),
+            [NoSession] = measured is null ? none : NotRunning,
         };
 
         if (measured is null)
@@ -185,7 +188,7 @@ internal static class UsageContent
         };
     }
 
-    /// <summary>What one new reading sends to every tab that shows the figures: one line of JSON with each figure's words and each chart.</summary>
+    /// <summary>What one new reading sends to every tab that shows the figures: one line of JSON with the card's sentence, each figure's words and each chart.</summary>
     public static string EventData(PageUsage usage, TimeSpan window)
     {
         ArgumentNullException.ThrowIfNull(usage);
@@ -195,6 +198,7 @@ internal static class UsageContent
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
+            writer.WriteString("caption", Caption(usage));
             writer.WriteStartObject("text");
 
             foreach (var (name, words) in Figures(usage))
