@@ -299,6 +299,9 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The log names the whole time that BrowserAI waited for its background.** It could say that no
   answer came within 0 seconds.
 
+- 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
+  The call is refused when the list of tabs does not say for certain which page is in front.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

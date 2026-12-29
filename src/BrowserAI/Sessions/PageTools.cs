@@ -15,7 +15,8 @@ namespace BrowserAI.Sessions;
 /// tool.
 /// </param>
 /// <param name="Title">
-/// The page's own title for the tool, and the tool's name when the page set none.
+/// The tool's name as the page spells it, in the field where upstream puts it
+/// (<c>annotations.title</c>, <c>@playwright/mcp</c> 0.0.88).
 /// </param>
 internal sealed record PageTool(string WireName, string? Title);
 
@@ -40,8 +41,9 @@ internal sealed record PageToolResolution(string Name, string WireName, JsonObje
 /// </summary>
 /// <remarks>
 /// <para>
-/// Matched on the wire name and not on <c>annotations.title</c>: the title is the page's own title
-/// when it sets one, while a snapshot prints the tool's name (<c>@playwright/mcp</c> 0.0.82).
+/// Matched on the wire name, which is what the child is called with. <c>annotations.title</c> holds
+/// the page's own name for the tool, and is read only to say what went wrong when no wire name
+/// matches.
 /// </para>
 /// <para>
 /// Resolved again at every call. The child lists the tools of the current tab only, and after a
@@ -52,12 +54,6 @@ internal static class PageTools
 {
     /// <summary>What upstream puts in front of every page tool's name.</summary>
     public const string WirePrefix = "webmcp_";
-
-    /// <summary>
-    /// Upstream's mark on the current tab in a <c>browser_tabs</c> answer. A single tab carries it
-    /// too (<c>@playwright/mcp</c> 0.0.82).
-    /// </summary>
-    public const string CurrentTabMarker = "(current)";
 
     /// <summary>
     /// Where upstream's <c>sanitizeToolName</c> cuts a name, in UTF-16 code units, which is also
@@ -163,40 +159,17 @@ internal static class PageTools
 
     /// <summary>
     /// The address of the current tab, read from the answer of <c>browser_tabs</c>, or <c>null</c>
-    /// when no line names it. No tool gives it as data.
+    /// when it does not say for certain. No tool gives it as data.
     /// </summary>
     /// <remarks>
-    /// The address begins at the last link mark on the line, because the title before it is the
-    /// page's own text and may hold one too. A page could otherwise put a false address there.
+    /// A page writes its own title and its own address, and either can hold the mark that stands
+    /// between the two on the line. Then no reading of the line is safe: a page could give itself the
+    /// address of another one.
     /// </remarks>
-    public static string? CurrentTabUrl(string? tabs)
-    {
-        foreach (var line in (tabs ?? string.Empty).Split('\n'))
-        {
-            var trimmed = line.TrimEnd('\r', ' ');
-
-            if (!trimmed.Contains(CurrentTabMarker, StringComparison.Ordinal) || !trimmed.EndsWith(')', StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var opened = trimmed.LastIndexOf("](", StringComparison.Ordinal);
-
-            if (opened < 0)
-            {
-                continue;
-            }
-
-            var url = trimmed[(opened + 2)..^1];
-
-            if (url.Length is not 0)
-            {
-                return url;
-            }
-        }
-
-        return null;
-    }
+    public static string? CurrentTabUrl(string? tabs) =>
+        UpstreamTab.ParseList(tabs ?? string.Empty).Find(static tab => tab.IsCurrent) is { AddressIsCertain: true, Url.Length: > 0 } current
+            ? current.Url
+            : null;
 
     private static bool IsKept(char character) =>
         char.IsAsciiLetterOrDigit(character) || character is '_' or '-';

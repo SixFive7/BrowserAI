@@ -234,7 +234,7 @@ internal static class FirefoxRestore
 
         reopened = 1;
 
-        if (tabs.Count < 2 || !EveryTabHasAnAddress(tabs) || !string.Equals(tabs[0].Url, BrowserConfiguration.DefaultPageArgument, StringComparison.Ordinal))
+        if (tabs.Count < 2 || !EveryTabHasAnAddress(tabs) || !tabs[0].AddressIsCertain || !string.Equals(tabs[0].Url, BrowserConfiguration.DefaultPageArgument, StringComparison.Ordinal))
         {
             return false;
         }
@@ -622,6 +622,12 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
     /// <remarks>
     /// An answer can hold two lists, when a tab changed while it was built (<c>playwright-core</c>
     /// 1.67.0-alpha-2026-12-17). Each counts from 0, so a tab 0 starts the later list and the
+    /// <summary>
+    /// Whether the line can be read in one way only. A title and an address are the page's own, and
+    /// when one of them holds the mark between the two, nobody can tell where the address begins.
+    /// </summary>
+    public bool AddressIsCertain { get; init; } = true;
+
     /// earlier one is dropped.
     /// </remarks>
     public static List<UpstreamTab> ParseList(string text)
@@ -695,7 +701,10 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
             return null;
         }
 
-        return new UpstreamTab(index, current, rest[..split], rest[(split + 2)..^1], crashed);
+        return new UpstreamTab(index, current, rest[..split], rest[(split + 2)..^1], crashed)
+        {
+            AddressIsCertain = rest.IndexOf(TitleThenAddress, StringComparison.Ordinal) == split,
+        };
     }
 
     private static string OneLine(string text) =>
