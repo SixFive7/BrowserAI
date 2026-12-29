@@ -364,12 +364,13 @@ internal sealed partial class BrowserProvisioner
         await run.OutputEndedAsync().ConfigureAwait(false);
 
         var exitCode = run.ExitCode;
+        var output = run.Network.Quotable(run.Output);
 
         // The markers as well as the exit code: an installer can exit with 0 without them, and a browser
         // without its marker fails to start with "spawn EFTYPE".
         if (exitCode is not 0 || !IsComplete(directory) || MissingHelpers(manifest).Count is not 0)
         {
-            var said = Said(run.Output) + (run.Network.Explain(run.Output) is { } way ? $"\n{way}" : string.Empty);
+            var said = Said(output) + (run.Network.Explain(output) is { } way ? $"\n{way}" : string.Empty);
             var exited = $"The installer for {revision.Description} exited with code {exitCode.ToString(CultureInfo.InvariantCulture)}";
 
             ProvisioningLog.InstallerRefused(_logger, browser, exitCode, said);
@@ -383,7 +384,7 @@ internal sealed partial class BrowserProvisioner
 
         if (_logger.IsEnabled(LogLevel.Debug))
         {
-            var said = run.Output.Trim();
+            var said = output.Trim();
             ProvisioningLog.InstallerSaid(_logger, browser, said);
         }
 
@@ -534,10 +535,10 @@ internal sealed partial class BrowserProvisioner
     private static string Minutes(TimeSpan span) =>
         span.TotalMinutes.ToString(span.TotalMinutes < 1 ? "F2" : "F0", CultureInfo.InvariantCulture);
 
-    /// <summary>How much of what a failed installer wrote is quoted, counted back from its end.</summary>
+    /// <summary>How much of what a failed installer wrote is quoted, counted back from its end, and how much of its error line.</summary>
     internal const int InstallerTailCharacters = 800;
 
-    /// <summary>What a failed installer said, as a failure quotes it: its error line whole, and the end of everything it wrote.</summary>
+    /// <summary>What a failed installer said, as a failure quotes it: its error line, and the end of everything it wrote.</summary>
     /// <remarks>
     /// Node prints the error line first and a long stack under it, so the end alone can miss the line that
     /// names the error. The error line is quoted only when the end does not already hold it.
@@ -560,7 +561,7 @@ internal sealed partial class BrowserProvisioner
         // run on into the next sentence.
         return error is null || tail.Contains(error, StringComparison.Ordinal)
             ? "The installer said: " + tail
-            : $"The installer's error line: {error}\nThe end of what it said: {tail}";
+            : $"The installer's error line: {(error.Length > InstallerTailCharacters ? $"{error[..InstallerTailCharacters]} [...]" : error)}\nThe end of what it said: {tail}";
     }
 
     /// <summary>A line that names an error the way Node and commander print one.</summary>

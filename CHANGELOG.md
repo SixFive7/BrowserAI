@@ -110,6 +110,10 @@ puts each headline on the release page, with a link to its details.
   password, the answer says what to set. A proxy or a network that gives another file in the place of the
   browser is refused, and the answer names it.
 
+- 🔒 **The password of a proxy is not repeated when a browser cannot be downloaded.**
+  A password in `HTTPS_PROXY` with a character such as `#` or `/` stopped the download, and the whole
+  address stood in the answer and in the log. The answer now says how to write such a password.
+
 - 🐛 **Chromium and Firefox can both be missing without the second download failing.**
   On a slow connection the second one waited behind the first until it gave up, and it could end the
   first as well. Now they are downloaded one after the other. A call that waits says so, and shows how far
