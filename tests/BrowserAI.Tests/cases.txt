@@ -129,7 +129,7 @@ ProtocolSplitTests 4
 ProvisioningRemediationTests 7
 ProvisioningTests 30
 ProxyLogTests 1
-QuickCheckTests 21
+QuickCheckTests 22
 RealInstallerTests 10
 RegisterAiPayloadTests 5
 RegisterAiTests 20

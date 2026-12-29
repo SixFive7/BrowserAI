@@ -49,6 +49,19 @@ internal sealed class QuickCheckTests
     }
 
     /// <summary>
+    /// Its build puts nothing of a commit into the programs: not the number of commits, which the version has,
+    /// and not the commit's hash, which goes to the compiler for the debugger. With either, a commit alone
+    /// would make the next quick check compile everything again.
+    /// </summary>
+    [Test]
+    public async Task ItsBuildPutsNothingOfACommitIntoThePrograms()
+    {
+        var script = await File.ReadAllTextAsync(Script);
+
+        await Assert.That(script).Contains("-p:MinVerVersionOverride=").And.Contains("'-p:EnableSourceLink=false'");
+    }
+
+    /// <summary>
     /// The change is what git says: what is committed since the main branch, and what is not committed yet, new
     /// files among it. Without a main branch only the second counts, and the script says so.
     /// </summary>

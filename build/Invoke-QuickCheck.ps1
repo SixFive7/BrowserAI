@@ -221,14 +221,14 @@ function Test-Publish {
 $configuration = 'Quick'
 $buildLog = Join-Path $logs 'quick-build.log'
 
-# One version for all commits since the last tag. The version is compiled into every
-# program and has the number of commits in it, so each commit would compile all of them
-# again.
+# Nothing of a commit goes into the programs, or each commit would compile all of them
+# again. The version has the number of commits in it, so all since the last tag get one.
+# The commit's hash is for a debugger that looks up the source online.
 $version = @()
 $tag = Invoke-Git @('describe', '--tags', '--abbrev=0', '--match', 'v*')
 if ($tag) { $version = @("-p:MinVerVersionOverride=$($tag[0].Substring(1))-alpha.0") }
 Write-Host 'Compiling the tests ...'
-$code = Invoke-Logged 'dotnet' (@('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403') + $version) $buildLog
+$code = Invoke-Logged 'dotnet' (@('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403', '-p:EnableSourceLink=false') + $version) $buildLog
 if ($code -ne 0) {
     Select-String -LiteralPath $buildLog -Pattern ': error ' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 40 | Write-Host
     Write-Host "NOT COMPILED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $buildLog"
