@@ -63,10 +63,11 @@ internal static class WhyNoPage
     public static NoPage NoTaskName() =>
         new("BrowserAI is not running, and this install does not know the name of the task that starts it.", Reinstall);
 
+    /// <summary>It does not say that BrowserAI starts by itself after the update: with its task disabled or deleted it does not.</summary>
     public static NoPage TheUpdaterStillRuns() =>
         new(
             "BrowserAI's updater is still running, so BrowserAI has not started.",
-            "BrowserAI starts by itself once the update is installed. Start it from the Start Menu then to see its page. When nothing has happened after a few minutes, restart the PC.");
+            "Start BrowserAI from the Start Menu again in a few minutes. When this message comes again, restart the PC.");
 
     public static NoPage NoSavedTask() =>
         new("The task that starts BrowserAI is missing, and the copy of it that the install saved could not be read.", Reinstall);

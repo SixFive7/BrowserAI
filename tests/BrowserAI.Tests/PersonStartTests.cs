@@ -913,7 +913,7 @@ internal sealed class PersonStartTests
             await caseAsync(
                 "an updater that still runs",
                 scratch => Task.FromResult(scratch.Settings(starting()) with { FindUpdater = static _ => new MemoryStream(), StartBound = PersonStart.LookInterval }),
-                _ => "BrowserAI's updater is still running, so BrowserAI has not started.\n\nBrowserAI starts by itself once the update is installed. Start it from the Start Menu then to see its page. When nothing has happened after a few minutes, restart the PC.");
+                _ => "BrowserAI's updater is still running, so BrowserAI has not started.\n\nStart BrowserAI from the Start Menu again in a few minutes. When this message comes again, restart the PC.");
 
             await caseAsync(
                 "a missing task without its saved copy",
