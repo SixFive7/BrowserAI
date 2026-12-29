@@ -175,7 +175,7 @@ From here nothing can be taken back.
 ## 8. Write down what follows
 
 - [ ] **Keep `Releases/archive`.** Git ignores it, so the record of what a release was made from exists on this PC alone.
-- [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads were corrected with [the review](UPSTREAM-REVIEW.md) that brought the new browsers.
+- [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads go with [the review](UPSTREAM-REVIEW.md) that brings the new browsers.
 - [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](HAZARDS.md), and correct this page where it was wrong.
 
 ## When something is red

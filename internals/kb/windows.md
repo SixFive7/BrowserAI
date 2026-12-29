@@ -370,7 +370,7 @@ Firefox hands the link to Explorer, which starts BrowserAI with the right to the
 - **Check again:** on a screen at 150%, call both from a thread that was set to know nothing of scaling (`SetThreadDpiAwarenessContext` with -1).
 
 ### Memory that processes share is counted for each of them
-The working set less its private part is a steady measure of it; the shared commit is not. The processor time of a job includes the processes that have ended. The page's figures are built on both. The private part comes from `PROCESS_MEMORY_COUNTERS_EX2`, which Windows 11 has from version 22H2 with the update of September 2023. An older one refuses the question, and the page says that it could not measure.
+The working set less its private part is a steady measure of it; the shared commit is not. The processor time of a job includes the processes that have ended. The page's figures are built on both. The private part comes from `PROCESS_MEMORY_COUNTERS_EX2`, which Windows 11 has from version 23H2, and version 22H2 has with its later updates. An older one refuses the question, and the page says that it could not measure.
 - **Holds for:** build 26300.10253, Chromium 160.0.8195.19
 - **Relied on by:** `ProcessUsage`, `PageUsage`
 - **Check again:** read both figures every two seconds for an idle browser and compare how much they move.
