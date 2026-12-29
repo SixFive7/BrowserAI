@@ -144,6 +144,12 @@ internal static class ProcessBounds
     /// <summary>After how much time a hook writes into its log how long each of its steps took.</summary>
     public static TimeSpan HookSlowAfter { get; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How long the uninstall hook waits for a program that has something of the data open, before it leaves the
+    /// folder that is in use where it is.
+    /// </summary>
+    public static TimeSpan DataRootMovePatience { get; } = TimeSpan.FromSeconds(2);
+
     /// <summary>What the uninstall hook keeps of its time for deleting the data after a yes.</summary>
     public static TimeSpan DataRootRemovalReserve { get; } = TimeSpan.FromSeconds(15);
 

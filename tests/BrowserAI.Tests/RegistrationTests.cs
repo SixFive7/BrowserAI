@@ -6,6 +6,7 @@ using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 
@@ -657,31 +658,137 @@ internal sealed class RegistrationTests
     [Test]
     public async Task ADeletionThatIsCutOffLeavesNothingUnderTheDataRootsNameAndIsFinishedLater()
     {
-        using var data = await ScratchDirectory.CreateAsync("uninstall-cut-off-data");
+        using var scratch = await ScratchDirectory.CreateAsync("uninstall-cut-off-data");
         using var log = new CapturingLoggerProvider();
 
-        var paths = new LocalAppDataPaths(data.Path);
+        var paths = new LocalAppDataPaths(Path.Combine(scratch.Path, "BrowserAI"));
         _ = await PlantADataRootAsync(paths);
 
-        var aside = DataRootDisposal.SetAsideFor(data.Path);
         var there = new List<bool>();
 
         // The hook that is ended here deletes nothing.
         _ = await DataRootDisposal.RemoveAsync(
-            new DataRootDisposalReport(DataRootChoice.Remove, data.Path, 1, Asked: true, []),
-            (_, _) =>
+            new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []),
+            delete: (_, _) =>
             {
-                there.Add(Directory.Exists(data.Path));
+                there.Add(Directory.Exists(paths.RootAppDir));
                 return Task.CompletedTask;
             });
 
         await Assert.That(there).IsNotEmpty();
         await Assert.That(there).DoesNotContain(true);
-        await Assert.That(Directory.EnumerateFiles(aside, "chrome.exe", SearchOption.AllDirectories).Count()).IsEqualTo(1);
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, "chrome.exe", SearchOption.AllDirectories).Count()).IsEqualTo(1);
 
-        await DataRootDisposal.FinishAsync(data.Path, log.CreateLogger("start"));
+        await DataRootDisposal.FinishAsync(paths.RootAppDir, log.CreateLogger("start"));
 
-        await Assert.That(Directory.Exists(aside)).IsFalse();
+        await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A background deletes what a person said yes to at an uninstall and nothing else, whatever stands beside the
+    /// data root under a name that looks like it.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundDeletesOnlyWhatAnUninstallMovedAside()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("uninstall-look-alikes");
+        using var log = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(Path.Combine(scratch.Path, "BrowserAI"));
+        var id = Guid.CreateVersion7().ToString("N");
+
+        string[] theirs =
+        [
+            Path.Combine(scratch.Path, "BrowserAI.deleting", "backup.zip"),
+            Path.Combine(scratch.Path, "BrowserAI.deleting", "shop", SessionLayout.LockFileName),
+            Path.Combine(scratch.Path, "BrowserAI.deleting", id, "backup.zip"),
+            Path.Combine(scratch.Path, "BrowserAI.deleting-old", "backup.zip"),
+            Path.Combine(scratch.Path, $"BrowserAI.deleting-{id} - Copy", "backup.zip"),
+            Path.Combine(scratch.Path, $"BrowserAI.app.deleting-{id}", "backup.zip"),
+            Path.Combine(scratch.Path, $"BrowserAI.deleting-{id}"),
+        ];
+
+        foreach (var file in theirs)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "theirs");
+        }
+
+        // No uninstall has been here.
+        await DataRootDisposal.FinishAsync(paths.RootAppDir, log.CreateLogger("start"));
+        await Assert.That(theirs.Where(static file => !File.Exists(file))).IsEmpty();
+
+        // One that is ended before it deletes anything, and the start after it.
+        _ = await PlantADataRootAsync(paths);
+        _ = await DataRootDisposal.RemoveAsync(
+            new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []),
+            delete: static (_, _) => Task.CompletedTask);
+
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, "chrome.exe", SearchOption.AllDirectories).Count()).IsEqualTo(1);
+
+        await DataRootDisposal.FinishAsync(paths.RootAppDir, log.CreateLogger("start"));
+
+        await Assert.That(theirs.Where(static file => !File.Exists(file))).IsEmpty();
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, "*", SearchOption.AllDirectories).Count()).IsEqualTo(theirs.Length);
+
+        // One that gets to its end leaves them alone too.
+        _ = await PlantADataRootAsync(paths);
+
+        var removed = await DataRootDisposal.RemoveAsync(new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []));
+
+        await Assert.That(removed.LeftIn).IsEmpty();
+        await Assert.That(Directory.Exists(paths.RootAppDir)).IsFalse();
+        await Assert.That(theirs.Where(static file => !File.Exists(file))).IsEmpty();
+    }
+
+    /// <summary>
+    /// What a program has open stays whole and in its place, and the person hears of it before the rest is deleted,
+    /// because that can take all the time that the hook has left.
+    /// </summary>
+    [Test]
+    public async Task APersonIsToldWhatStaysBeforeTheRestIsDeleted()
+    {
+        using var install = await ScratchDirectory.CreateAsync("uninstall-held-slow");
+        using var scratch = await ScratchDirectory.CreateAsync("uninstall-held-slow-data");
+
+        var paths = new LocalAppDataPaths(Path.Combine(scratch.Path, "BrowserAI"));
+        var held = await PlantADataRootAsync(paths);
+        var beside = Path.Combine(paths.BrowsersDirectory, "firefox-0000", "firefox.exe");
+        var told = new List<string>();
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(beside)!);
+        await File.WriteAllTextAsync(beside, "goes with the browser that is open");
+
+        await using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            var outcome = await HookRegistration.RunAsync(
+                RegistrationIntent.Uninstall,
+                "9.9.9",
+                await InstalledLayout.CreateAsync(install.Path),
+                new FakeRegisterAi(),
+                paths,
+                new ScratchUserPath(),
+                new ScratchLogonTasks(),
+                ScratchLogonTasks.AppId,
+                silent: false,
+                ask: _ => Task.FromResult(true),
+                tell: message =>
+                {
+                    told.Add(message);
+                    return Task.CompletedTask;
+                },
+                elapsed: () => Directory.GetFiles(scratch.Path, "*.log", SearchOption.AllDirectories).Length is 0 ? ProcessBounds.VelopackUninstallHookLimit : TimeSpan.Zero);
+
+            await Assert.That(told.Count).IsEqualTo(1);
+            await Assert.That(told[0]).Contains(paths.RootAppDir);
+            await Assert.That(outcome.Disposal!.LeftIn).IsEquivalentTo([paths.RootAppDir]);
+
+            // The one folder that is in use is whole, and the rest is gone.
+            await Assert.That(File.Exists(held)).IsTrue();
+            await Assert.That(File.Exists(beside)).IsTrue();
+            await Assert.That(Directory.EnumerateFileSystemEntries(paths.RootAppDir)).IsEquivalentTo([paths.BrowsersDirectory]);
+            await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEquivalentTo([paths.RootAppDir]);
+        }
     }
 
     /// <summary>

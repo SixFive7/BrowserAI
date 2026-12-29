@@ -388,12 +388,9 @@ internal static class HookRegistration
 
             if (disposal is not null)
             {
-                disposal = await DataRootDisposal.RemoveAsync(disposal).ConfigureAwait(false);
-
-                if (disposal.LeftIn.Count > 0 && tell is not null)
-                {
-                    await TellWhatIsLeftAsync(tell, disposal.LeftIn, elapsed()).ConfigureAwait(false);
-                }
+                disposal = await DataRootDisposal.RemoveAsync(
+                    disposal,
+                    folder => tell is null ? Task.CompletedTask : TellWhatIsLeftAsync(tell, folder, elapsed())).ConfigureAwait(false);
             }
 
             return new HookOutcome(pass.Clients, disposal, pathEntry, signIn, Problem: pass.Problem);
@@ -434,7 +431,7 @@ internal static class HookRegistration
     }
 
     /// <summary>Tells the person what is left of the data, for as long as Velopack lets the hook run.</summary>
-    private static async Task TellWhatIsLeftAsync(Func<string, Task> tell, IReadOnlyList<string> leftIn, TimeSpan elapsed)
+    private static async Task TellWhatIsLeftAsync(Func<string, Task> tell, string folder, TimeSpan elapsed)
     {
         var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.HookMargin;
 
@@ -445,7 +442,7 @@ internal static class HookRegistration
 
         try
         {
-            await tell(DataRootDisposal.LeftBehind(leftIn)).WaitAsync(left).ConfigureAwait(false);
+            await tell(DataRootDisposal.LeftBehind(folder)).WaitAsync(left).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

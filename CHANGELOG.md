@@ -265,9 +265,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
   With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts
-  the folder aside in one step before it deletes it. When something stays behind, a box names it, and a
-  later install deletes the rest. The question itself waits about half a minute, and without an answer
-  everything stays.
+  the folder aside in one step before it deletes it, and a later install deletes what the time did not
+  reach. A part that another program has open stays whole where it is, and a box names the folder at once.
+  The question itself waits about half a minute, and without an answer everything stays.
 
 - 🐛 **BrowserAI ends when another program asks it to, and a sign-out meanwhile still closes every browser.**
   It wrote down that it had ended and ran on, so a crash after that had no explanation. And at a sign-out

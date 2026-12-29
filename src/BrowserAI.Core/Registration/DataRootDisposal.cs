@@ -52,8 +52,8 @@ internal sealed record DataRootDisposalReport(
 /// It runs inside the uninstall hook, which Velopack ends after 60 seconds. So
 /// <see cref="HookRegistration"/> asks only when everything an uninstall must do is done, the question
 /// waits no longer than leaves time for the deletion, and the data root is moved aside in one step
-/// before it is deleted. A hook that is ended during the deletion leaves nothing under the data root's
-/// own name, and the next background deletes the rest (<see cref="FinishAsync"/>).
+/// before it is deleted. A hook that is ended during the deletion leaves nothing half deleted under the
+/// data root's own name, and the next background deletes the rest (<see cref="FinishAsync"/>).
 /// </para>
 /// </remarks>
 internal static class DataRootDisposal
@@ -96,11 +96,34 @@ internal static class DataRootDisposal
         return false;
     }
 
-    /// <summary>What a data root's name gets while it is deleted.</summary>
-    public const string SetAsideSuffix = ".deleting";
+    /// <summary>What stands between a data root's name and an id in the name of a folder that it is deleted from.</summary>
+    public const string SetAsideMark = ".deleting-";
 
-    /// <summary>The folder beside a data root that it is moved into before it is deleted.</summary>
-    public static string SetAsideFor(string dataRoot) => Path.TrimEndingDirectorySeparator(dataRoot) + SetAsideSuffix;
+    /// <summary>A new folder beside a data root, for what a person said yes to.</summary>
+    /// <remarks>
+    /// The name is the record of that yes. The data gets it in the same step in which it is moved, and nobody else
+    /// gives a folder this name with an id behind it, so what has it can be deleted later without a question.
+    /// </remarks>
+    private static string NewSetAsideFor(string dataRoot) =>
+        Path.TrimEndingDirectorySeparator(dataRoot) + SetAsideMark + Guid.CreateVersion7().ToString("N");
+
+    /// <summary>The folders beside a data root that an uninstall moved aside and that are still there.</summary>
+    private static IReadOnlyList<string> SetAsideHere(string dataRoot)
+    {
+        var root = Path.TrimEndingDirectorySeparator(dataRoot);
+
+        if (Path.GetDirectoryName(root) is not { } parent)
+        {
+            return [];
+        }
+
+        var name = Path.GetFileName(root) + SetAsideMark;
+
+        return [.. FileSystemThread.Here.Directories(parent).Where(folder =>
+            Path.GetFileName(folder) is var found
+            && found.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParseExact(found.AsSpan(name.Length), "N", out _))];
+    }
 
     /// <summary>
     /// How long the question may wait for an answer: what is left of Velopack's 60 s after
@@ -127,9 +150,9 @@ internal static class DataRootDisposal
         + string.Create(CultureInfo.InvariantCulture, $"Without an answer in {Math.Floor(patience.TotalSeconds):0} seconds it is kept.");
 
     /// <summary>What the person who asked for the deletion is told when something is left.</summary>
-    /// <param name="leftIn">The folders that are left.</param>
-    public static string LeftBehind(IReadOnlyList<string> leftIn) =>
-        $"BrowserAI could not delete all of its data, because another program has a part of it open. What is left is in:\n\n{string.Join('\n', leftIn)}\n\n"
+    /// <param name="folder">The folder that is left.</param>
+    public static string LeftBehind(string folder) =>
+        $"BrowserAI could not delete all of its data, because another program has a part of it open. What is left is in:\n\n{folder}\n\n"
         + "Close that program, and delete the folder in Explorer. It can hold the logins of a session you made inside it.";
 
     /// <summary>
@@ -230,7 +253,12 @@ internal static class DataRootDisposal
     /// <para>
     /// The data root is moved aside first, which is one step, so that a hook that is ended meanwhile does
     /// not leave half a data root that a later install takes for its own. Windows refuses that move while a
-    /// program has something open inside; then what can go goes from where it is.
+    /// program has something open inside. Then each folder and file directly in it is moved by itself, and what
+    /// is in use stays whole where it is.
+    /// </para>
+    /// <para>
+    /// Whoever asked for the deletion hears what stays before the rest is deleted, because that can take all the
+    /// time that the hook has left.
     /// </para>
     /// <para>
     /// Through <see cref="TreeDelete"/>, which removes a junction itself and never what it points at,
@@ -239,8 +267,9 @@ internal static class DataRootDisposal
     /// </para>
     /// </remarks>
     /// <param name="decision">What was decided.</param>
+    /// <param name="tell">Told of a folder in which something is left, or <see langword="null"/>.</param>
     /// <param name="delete">Deletes a tree, or <see langword="null"/> for <see cref="TreeDelete.RemoveAsync"/>. A test hands another.</param>
-    public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision, Func<string, List<string>, Task>? delete = null)
+    public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision, Func<string, Task>? tell = null, Func<string, List<string>, Task>? delete = null)
     {
         ArgumentNullException.ThrowIfNull(decision);
 
@@ -249,48 +278,102 @@ internal static class DataRootDisposal
             return decision;
         }
 
+        tell ??= static _ => Task.CompletedTask;
         delete ??= TreeDelete.RemoveAsync;
 
-        var aside = SetAsideFor(decision.DataRoot);
+        var aside = NewSetAsideFor(decision.DataRoot);
         var failures = new List<string>();
+        var left = new List<string>();
 
         try
         {
-            // Into a folder of its own name, so that it goes beside whatever an earlier uninstall left there.
-            _ = await FileSystemThread.CreateDirectoryAsync(aside).ConfigureAwait(false);
-            await FileSystemThread.MoveDirectoryAsync(decision.DataRoot, Path.Combine(aside, Guid.CreateVersion7().ToString("N"))).ConfigureAwait(false);
+            // A program that only passes through, such as a scanner, is waited out.
+            await FileSystemThread.WaitOutABusyDestinationAsync(() => FileSystemThread.MoveDirectoryAsync(decision.DataRoot, aside), ProcessBounds.DataRootMovePatience).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            await delete(decision.DataRoot, failures).ConfigureAwait(false);
+            if (await FileSystemThread.RunAsync(() => MoveInPartsHere(decision.DataRoot, aside, failures)).ConfigureAwait(false))
+            {
+                left.Add(decision.DataRoot);
+            }
         }
 
-        await delete(aside, failures).ConfigureAwait(false);
+        var told = left.Count > 0 ? tell(decision.DataRoot) : Task.CompletedTask;
 
-        return decision with
+        await delete(aside, failures).ConfigureAwait(false);
+        await told.ConfigureAwait(false);
+
+        if (Directory.Exists(aside))
         {
-            Failures = failures,
-            LeftIn = failures.Count is 0 ? [] : [.. new[] { decision.DataRoot, aside }.Where(Directory.Exists)],
-        };
+            left.Add(aside);
+            await tell(aside).ConfigureAwait(false);
+        }
+
+        return decision with { Failures = failures, LeftIn = left };
     }
 
-    /// <summary>Deletes what an uninstall moved aside and did not get to delete. Nothing when there is none.</summary>
+    /// <summary>
+    /// Moves aside what can be moved of a data root that a program has something open in, and answers whether
+    /// something stays. Inside an item on the file-system thread.
+    /// </summary>
+    private static bool MoveInPartsHere(string dataRoot, string aside, List<string> failures)
+    {
+        try
+        {
+            _ = FileSystemThread.Here.CreateDirectory(aside);
+
+            foreach (var entry in FileSystemThread.Here.Entries(dataRoot, int.MaxValue))
+            {
+                MoveOne(entry, Path.Combine(aside, entry.Name), failures);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            failures.Add($"  {dataRoot}\\: {failure.Message}");
+        }
+
+        if (failures.Count > 0)
+        {
+            return true;
+        }
+
+        // Empty now. A program that has only the folder itself open keeps nothing of the person's there.
+        TreeDelete.RemoveHere(dataRoot, failures);
+        return false;
+    }
+
+    private static void MoveOne(FileSystemInfo entry, string to, List<string> failures)
+    {
+        try
+        {
+            if (entry is DirectoryInfo)
+            {
+                FileSystemThread.Here.MoveDirectory(entry.FullName, to);
+            }
+            else
+            {
+                FileSystemThread.Here.MoveFile(entry.FullName, to, overwrite: false);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            failures.Add($"  {entry.FullName}: {failure.Message}");
+        }
+    }
+
+    /// <summary>Deletes what an uninstall moved aside and did not get to delete, and nothing else beside the data root.</summary>
     /// <param name="dataRoot">The data root, which itself is not touched.</param>
     /// <param name="logger">Where it reports.</param>
     public static async Task FinishAsync(string dataRoot, ILogger logger)
     {
-        var aside = SetAsideFor(dataRoot);
-
-        if (!Directory.Exists(aside))
+        foreach (var aside in await FileSystemThread.RunAsync(() => SetAsideHere(dataRoot)).ConfigureAwait(false))
         {
-            return;
+            var failures = new List<string>();
+
+            await TreeDelete.RemoveAsync(aside, failures).ConfigureAwait(false);
+
+            DataRootLog.Finished(logger, aside, failures.Count);
         }
-
-        var failures = new List<string>();
-
-        await TreeDelete.RemoveAsync(aside, failures).ConfigureAwait(false);
-
-        DataRootLog.Finished(logger, aside, failures.Count);
     }
 
     /// <summary>
