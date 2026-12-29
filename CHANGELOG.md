@@ -89,6 +89,9 @@ puts each headline on the release page, with a link to its details.
   When another program held one file, the rest of the browser was gone and it still counted as installed,
   so nothing downloaded it again.
 
+- 🐛 **When another program holds the browsers' folder, an agent is told so after a minute.**
+  Opening a session waited for as long as that took, and called it a reinstall.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

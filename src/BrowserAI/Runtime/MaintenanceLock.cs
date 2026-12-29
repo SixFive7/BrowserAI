@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
@@ -37,7 +39,7 @@ namespace BrowserAI.Runtime;
 /// form.
 /// </para>
 /// </remarks>
-internal sealed class MaintenanceLock : IDisposable
+internal sealed partial class MaintenanceLock : IDisposable
 {
     /// <summary>The claim file's name, at the root of the browsers directory and not inside a browser's tree, because those get deleted.</summary>
     public const string FileName = "reinstall.lock";
@@ -153,6 +155,25 @@ internal sealed class MaintenanceLock : IDisposable
         return ReadAsync(PathIn(browsersDirectory));
     }
 
+    /// <summary>Whether what holds the claim, so that it could not be taken shared, is a reinstall: its line names a process that still runs.</summary>
+    /// <remarks>
+    /// The refused open says only that somebody has the file, and a virus scanner or a backup program can have it too. A reinstall
+    /// shares reading, and says who it is as the first thing it does. So a file nobody may read, or a line whose process has gone,
+    /// belongs to something else, and nobody knows whether that ever lets go.
+    /// </remarks>
+    public static async Task<bool> IsHeldByAReinstallAsync(string browsersDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(browsersDirectory);
+
+        var line = Holder().Match(await ReadAsync(PathIn(browsersDirectory)).ConfigureAwait(false));
+
+        return line.Success
+            && int.TryParse(line.Groups["pid"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
+            && DateTime.TryParseExact(line.Groups["started"].ValueSpan, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var started)
+            && started.Year > 1601
+            && ProcessLiveness.IsAlive(pid, started.ToFileTimeUtc());
+    }
+
     /// <summary>How far the reinstall that holds this root is, measured from outside its process, or <see langword="null"/> when there is no claim file.</summary>
     /// <remarks>
     /// The time counts from the claim file's last write. The bytes are those of the download staging folder alone, because a reinstall
@@ -233,13 +254,20 @@ internal sealed class MaintenanceLock : IDisposable
     }
 
     /// <summary>What this process is doing, for a refused process to quote.</summary>
-    /// <remarks>The process id goes with the creation time, because Windows uses ids again.</remarks>
+    /// <remarks>
+    /// The process id goes with the creation time, because Windows uses ids again. <see cref="Holder"/> reads the beginning, in every
+    /// version of BrowserAI, so that stays as it is.
+    /// </remarks>
     private static string DescribeSelf(string target)
     {
         using var self = System.Diagnostics.Process.GetCurrentProcess();
 
         return $"PID {self.Id.ToString(CultureInfo.InvariantCulture)}, started {self.StartTime.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)}, is reinstalling '{target}'; it took this claim at {DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture)}";
     }
+
+    /// <summary>The beginning of what <see cref="DescribeSelf"/> writes.</summary>
+    [GeneratedRegex(@"^PID (?<pid>[0-9]+), started (?<started>[^,]+), is reinstalling ", RegexOptions.CultureInvariant)]
+    private static partial Regex Holder();
 
     private static async Task<string> ReadAsync(string path)
     {
@@ -287,8 +315,8 @@ internal readonly record struct MaintenanceClaim(MaintenanceLock? Lock, Maintena
 /// <summary>Why a claim on the browsers root could not be taken.</summary>
 /// <remarks>
 /// A holder always shows as <see cref="Contended"/>, so nobody who is behind a reinstall is told that the file is unreachable. The
-/// reverse can happen: a virus scanner or a backup program that holds the file reads as a reinstall too. To wait and look again is
-/// right for both.
+/// reverse can happen: a virus scanner or a backup program that holds the file reads as contended too. To wait and look again is
+/// right for both, and <see cref="MaintenanceLock.IsHeldByAReinstallAsync"/> tells the one that ends by itself from the one that may not.
 /// </remarks>
 internal enum MaintenanceDenial
 {

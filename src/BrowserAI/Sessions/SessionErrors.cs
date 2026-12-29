@@ -606,6 +606,15 @@ internal static class SessionErrors
         + "The usual causes are an ACL that denies this account, a full or failing volume, a profile directory that is not writable, and a filter driver holding the file open; BrowserAI cannot tell which of those it is from here and has deliberately not guessed. "
         + $"Check that '{browsersDirectory}' exists and is writable by this account and that its volume has space, then call '{tool}' again. Nothing was terminated and nothing was changed.";
 
+    /// <summary>Something that is no reinstall has the file that claims this machine's browsers, and has not let go of it.</summary>
+    /// <remarks>For a tool that opens a session. A reinstall has a sentence of its own, because an open session stops it too.</remarks>
+    /// <param name="tool">The tool that was refused.</param>
+    /// <param name="browsersDirectory">The browsers root.</param>
+    public static string TheBrowsersClaimIsHeldByAStranger(string tool, string browsersDirectory) =>
+        $"'{tool}' was not run and nothing was changed: for {SessionTimes.BrowserCloseCap.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} seconds something has had '{Path.Combine(browsersDirectory, MaintenanceLock.FileName)}' open and shared it with nobody. "
+        + "It is not a reinstall, and no session can start while it has that file. A virus scanner or a backup program can do this. "
+        + $"The person has to find the program that has the file open and close it. Then call '{tool}' again.";
+
     /// <summary>How far another call's reinstall is, with a space before it, or nothing.</summary>
     /// <remarks>
     /// No bytes can mean deleting or unpacking, and this cannot tell which. No percentage, because

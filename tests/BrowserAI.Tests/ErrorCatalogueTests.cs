@@ -1929,6 +1929,77 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// A program that holds the claim's file and shares it with nobody is no reinstall, whatever an earlier reinstall
+    /// left in the file, so an init waits for it no longer than for any holder that nobody knows.
+    /// </summary>
+    [Test]
+    public async Task AnInitIsRefusedWhenSomethingThatIsNoReinstallKeepsTheBrowsersClaim()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, clock: clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var root = sessions.Environment.Paths.BrowsersDirectory;
+
+        // The line of a reinstall that has ended, of a process that still runs.
+        using ((await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock)
+        {
+        }
+
+        await using var stranger = new FileStream(MaintenanceLock.PathIn(root), FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+
+        var directory = Path.Combine(sessions.Root, "refused-because-a-stranger-has-the-claim");
+        var answering = CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "a session that cannot start while something else has the claim",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+        var refused = await AfterItsWaitAsync(rig, clock, answering);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        Match(
+            TextOf(refused),
+            nameof(SessionErrors.TheBrowsersClaimIsHeldByAStranger),
+            SessionErrors.TheBrowsersClaimIsHeldByAStranger(SessionToolSurface.Init, root));
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+    }
+
+    /// <summary>The answer of a call that waits on the clock, fetched by its value for as long as it is still running.</summary>
+    private static async Task<JsonObject> AfterItsWaitAsync(McpTestHarness rig, ManualClock clock, Task<JsonObject> answering)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        while (true)
+        {
+            while (!answering.IsCompleted)
+            {
+                if (waited.Elapsed > TestDefaults.InProcessHang)
+                {
+                    throw new TimeoutException($"The call was still waiting after {waited.Elapsed.TotalSeconds:F0} s, with {clock.GetElapsedTime(0).TotalMinutes:F0} minutes gone by on its own clock.");
+                }
+
+                clock.Advance(SessionTimes.ProvisioningPoll);
+                await Task.Delay(TimeSpan.FromMilliseconds(20));
+            }
+
+            var answer = await answering;
+            var text = TextOf(answer);
+
+            if (!text.StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
+            {
+                return answer;
+            }
+
+            answering = CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = (string)JsonNode.Parse(text)!["call"]! });
+        }
+    }
+
+    /// <summary>
     /// A sharing violation means that somebody holds the claim, and waiting helps. Any other error means that the file
     /// cannot be reached, and waiting does not. The control is
     /// <see cref="TheMaintenanceRowIsEmittedByAnInitThatMeetsARunningReinstall"/>. The rig has a browsers folder of its own,
@@ -2501,7 +2572,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(56);
+        await Assert.That(rows.Count).IsEqualTo(59);
     }
 
     /// <summary>

@@ -3383,6 +3383,7 @@ internal sealed class SessionManager : IAsyncDisposable
     private async Task<ToolOutcome> OnceTheReinstallIsOverAsync(CallInHand call, string tool, Func<Task<ToolOutcome>> again, CancellationToken cancellationToken)
     {
         var logged = false;
+        long? unknownSince = null;
 
         try
         {
@@ -3404,14 +3405,30 @@ internal sealed class SessionManager : IAsyncDisposable
                     return TheRootCouldNotBeOpened(tool, shared.Detail);
                 }
 
-                call.WaitsFor(SessionErrors.WaitsForTheBrowsers(tool, BrowsersHeldBy.AReinstall, await HowFarItIsAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false)));
-
-                if (!logged)
+                if (await MaintenanceLock.IsHeldByAReinstallAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false))
                 {
-                    var what = await WhatHoldsThemAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false);
+                    unknownSince = null;
+                    call.WaitsFor(SessionErrors.WaitsForTheBrowsers(tool, BrowsersHeldBy.AReinstall, await HowFarItIsAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false)));
 
-                    logged = true;
-                    SessionToolLog.WaitsForTheBrowsers(_logger, tool, what);
+                    if (!logged)
+                    {
+                        var what = await WhatHoldsThemAsync(BrowsersHeldBy.AReinstall).ConfigureAwait(false);
+
+                        logged = true;
+                        SessionToolLog.WaitsForTheBrowsers(_logger, tool, what);
+                    }
+                }
+                else
+                {
+                    // Some other program, for as long as a reinstall gives one; or a reinstall in the
+                    // moment it begins or ends, which the next look tells.
+                    call.WaitsFor(null);
+                    unknownSince ??= _environment.Clock.GetTimestamp();
+
+                    if (_environment.Clock.GetElapsedTime(unknownSince.Value) >= SessionTimes.BrowserCloseCap)
+                    {
+                        return new ToolOutcome(SessionErrors.TheBrowsersClaimIsHeldByAStranger(tool, _environment.Paths.BrowsersDirectory), IsError: true);
+                    }
                 }
             }
             while (await StillThereAfterAMomentAsync(call, cancellationToken).ConfigureAwait(false));
@@ -3462,10 +3479,11 @@ internal sealed class SessionManager : IAsyncDisposable
     /// because a count of no sessions would then be taken for another reinstall.
     /// </para>
     /// <para>
-    /// A reinstall is asked of the kernel too: it holds the claim alone, so a shared open that is
-    /// refused means one is running. When the shared open succeeds, something else has the claim: a
-    /// session, the browser of a closed one that is still ending, or something without a name, for
-    /// which no call may wait without an end.
+    /// A reinstall is asked of the kernel too: it holds the claim alone, so a shared open is refused
+    /// while one is running, and the claim's own line says that a reinstall is what refuses it. When
+    /// the shared open succeeds, something else has the claim: a session, the browser of a closed
+    /// one that is still ending, or something without a name, for which no call may wait without an
+    /// end.
     /// </para>
     /// <para>
     /// An open session is refused for and not waited for, because when it closes is somebody's
@@ -3496,7 +3514,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (!noReinstall)
         {
-            return (null, BrowsersHeldBy.AReinstall);
+            return (null, await MaintenanceLock.IsHeldByAReinstallAsync(root).ConfigureAwait(false) ? BrowsersHeldBy.AReinstall : null);
         }
 
         var claimants = await LiveSessionsAsync().ConfigureAwait(false);

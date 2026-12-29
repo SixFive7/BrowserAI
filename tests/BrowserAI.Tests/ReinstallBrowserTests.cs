@@ -655,6 +655,93 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
     }
 
+    /// <summary>
+    /// A reinstall waits for a program that shares the claim's file with nobody no longer than for any
+    /// holder nobody knows, and does not say that it waits for another reinstall.
+    /// </summary>
+    /// <param name="readable">
+    /// Whether the program lets the file be read. Then the line in it names a process that has gone,
+    /// which was no reinstall either.
+    /// </param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AReinstallIsRefusedAfterAMinuteForAHolderThatSharesTheClaimWithNobody(bool readable)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var root = sessions.Environment.Paths.BrowsersDirectory;
+
+        // What a reinstall wrote before: here by this process, which still runs, or by one that has gone.
+        using ((await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock)
+        {
+        }
+
+        if (readable)
+        {
+            await File.WriteAllTextAsync(MaintenanceLock.PathIn(root), "PID 2147483644, started 2026-01-01T00:00:00.0000000Z, is reinstalling 'chromium'; it took this claim at 2026-01-01T00:00:01.0000000+00:00");
+        }
+
+        await using var stranger = new FileStream(
+            MaintenanceLock.PathIn(root),
+            FileMode.Open,
+            readable ? FileAccess.ReadWrite : FileAccess.Read,
+            readable ? FileShare.Read : FileShare.None,
+            bufferSize: 1,
+            FileOptions.Asynchronous);
+
+        var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser, ["arguments"] = Chromium });
+        var still = JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!;
+
+        await Assert.That((string?)still["status"]).IsEqualTo(StillRunningText.Status);
+        await Assert.That(still["waitingFor"]).IsNull().Because("nobody knows what this waits for");
+
+        var (text, isError) = await ResultAsync(rig, clock, (string)still["call"]!);
+
+        await Assert.That(isError).IsTrue();
+        await Assert.That(text).Contains($"something has '{MaintenanceLock.PathIn(root)}' open, and it is neither a reinstall nor a session BrowserAI knows of");
+        await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>A reinstall that takes long is waited for, however much longer than a minute that is.</summary>
+    [Test]
+    public async Task AReinstallThatRunsForAnHourIsStillWaitedFor()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        using var claim = (await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
+
+        await Assert.That(claim).IsNotNull();
+
+        var (value, _) = await AskAndWaitAsync(rig, clock, SessionToolSurface.ReinstallBrowser, Chromium);
+
+        for (var look = 0; look < 4; look++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(15));
+
+            var asked = await rig.Client.BeginAsync("tools/call", new JsonObject
+            {
+                ["name"] = SessionToolSurface.WaitForResult,
+                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = value },
+            });
+
+            await Assert.That((string?)JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!["status"]).IsEqualTo(StillRunningText.Status);
+        }
+
+        claim!.Dispose();
+
+        var (text, isError) = await ResultAsync(rig, clock, value);
+
+        await Assert.That(isError).IsFalse().Because(text);
+        await Assert.That(text).Contains("Re-provisioned");
+    }
+
     /// <summary>Waits until no install is in flight against a browsers root.</summary>
     /// <remarks>
     /// <c>WaitAsync</c> is not enough. It returns as soon as <c>INSTALLATION_COMPLETE</c> appears, while
