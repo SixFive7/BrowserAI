@@ -2803,6 +2803,9 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder))]
     [DependsOn(nameof(TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount))]
     [DependsOn(nameof(TheCallThatCannotBeReadRowIsEmittedWhereverTheCallHoldsHalfACharacter))]
+    [DependsOn(nameof(AnInitInAFolderThatBrowserAiEmptiesIsRefused))]
+    [DependsOn(nameof(AnInitIsRefusedWhenSomethingThatIsNoReinstallKeepsTheBrowsersClaim))]
+    [DependsOn(nameof(TheRecorderRowIsEmittedByARecordingWhoseRecorderIsMissing))]
     public async Task EveryRowInTheCatalogueWasTriggeredBySomethingAbove()
     {
         // A text that nothing sends would read as if its case were covered.
