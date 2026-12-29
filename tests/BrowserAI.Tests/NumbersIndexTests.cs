@@ -14,47 +14,15 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The numbers index and the code, held against each other: every number in a named
-/// class has a row with its value, every row names a number that exists and holds that
-/// value, and no literal duration lives anywhere else in the product.
+/// <c>internals/kb/numbers.md</c> and the code say the same: every number in a named class has a row
+/// with its value, every row names a number that exists and holds that value, and no time is written
+/// as a number anywhere else in the product.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Decision F3 of the one-binary build</b>, after the maintainer's question of
-/// 2026-10-07, verbatim: <i>"Maybe we should start tracking all magical numbers used in
-/// this project in an index of sorts so that we can at a later date re-check the data by
-/// using the provenance of these records to re-determine if the number is still
-/// accurate?"</i>, and his <i>"f3 a"</i> of 2026-10-08. The index is
-/// <see href="../../internals/kb/numbers.md">internals/kb/numbers.md</see>; what a row says and what this
-/// class can and cannot see are written at its head.
-/// </para>
-/// <para>
-/// <b>Both directions, and the second is not symmetry for its own sake.</b> A number
-/// declared with no row is a number nobody can trace, which is what F3 exists to end. A
-/// row naming a member that is gone, or holding a value the code no longer has, is
-/// provenance for a number the product does not use, and it reads exactly like provenance
-/// for one it does.
-/// </para>
-/// <para>
-/// <b>Planted red before it went in, 2026-10-09</b>, one plant at a time, against the
-/// tree with the index and the sweep in place. A row taken out of the index turned the
-/// first arm red, naming the member; a value changed in a row turned both directions
-/// red, naming the member and the line; a row for a member nobody declared turned the
-/// second, naming the line; and a literal duration written back into an owner's source
-/// turned the scan, naming the file, the line and the shape. The controls' arm went red
-/// on the first two plants as well, because it counted every disagreement the doctored
-/// index had, the plant's own included; it now counts only what a control adds to what
-/// the index says that day.
-/// </para>
-/// </remarks>
+/// <remarks>What this cannot see is said at the head of that page.</remarks>
 internal sealed partial class NumbersIndexTests
 {
-    /// <summary>The classes every tunable duration in the product is declared in.</summary>
-    /// <remarks>
-    /// A class joins this list in the same change that names it in the index's own
-    /// sentence about what holds it; each maps to exactly one source file, which the scan
-    /// leaves out, and that mapping is asserted, so a rename cannot exempt a stranger.
-    /// </remarks>
+    /// <summary>The classes that hold every time the product tunes.</summary>
+    /// <remarks>Each stands in one source file, which the search for times in the code leaves out.</remarks>
     internal static Type[] NamedClasses { get; } =
     [
         typeof(SessionTimes),
@@ -65,11 +33,11 @@ internal sealed partial class NumbersIndexTests
         typeof(WordingTimes),
     ];
 
-    /// <summary>The four kinds a row may be, as the index defines them.</summary>
+    /// <summary>The kinds of a row, as the page explains them.</summary>
     private static readonly string[] Kinds = ["Measured", "Derived", "Chosen", "Upstream"];
 
-    /// <summary>The cells of a row of the index, after the empty ones outside the first and last pipe.</summary>
-    private const int Cells = 9;
+    /// <summary>The parts a row falls into: five cells, and nothing before the first pipe and behind the last.</summary>
+    private const int Cells = 7;
 
     private static string IndexPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "numbers.md");
 
@@ -77,11 +45,6 @@ internal sealed partial class NumbersIndexTests
     private static Assembly[] ProductAssemblies { get; } =
         [typeof(SessionTimes).Assembly, typeof(RelayConstants).Assembly, typeof(PageGate).Assembly];
 
-    /// <summary>
-    /// Every number in a named class has a row in the index, and the row holds the value
-    /// the code holds.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryNumberInANamedClassHasARowWithItsValue()
     {
@@ -91,7 +54,6 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(string.Join(Environment.NewLine, MissingOrWrong(named, rows))).IsEmpty()
             .Because("every number in a named class is a row of internals/kb/numbers.md with the value the code holds: add the row, or correct its value from the code, in the same change");
 
-        // Not vacuous: a reflection that found nothing would agree with any index.
         foreach (var type in NamedClasses)
         {
             await Assert.That(named.Count(number => number.Symbol.StartsWith(type.Name + ".", StringComparison.Ordinal))).IsGreaterThan(0)
@@ -99,34 +61,24 @@ internal sealed partial class NumbersIndexTests
         }
     }
 
-    /// <summary>
-    /// Every row of the index names a static number the product declares, and the number
-    /// holds the value the row says.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryRowNamesANumberThatExistsAndHoldsItsValue()
     {
         var (rows, unreadable) = Read(await File.ReadAllLinesAsync(IndexPath));
 
         await Assert.That(string.Join(Environment.NewLine, unreadable)).IsEmpty()
-            .Because("every line of a table in internals/kb/numbers.md is a header, a separator or a row of nine cells whose first is a `Type.Member` code span; a line the parser cannot read would be a row that vanished from every check");
+            .Because("every line of a table in internals/kb/numbers.md is a header, a separator or a row of five cells whose first is a `Type.Member` code span; a row that cannot be read is in no check");
         await Assert.That(string.Join(Environment.NewLine, Unresolvable(rows))).IsEmpty();
 
-        // Each symbol once: two rows for one number are two provenances for it.
         var twice = rows.GroupBy(row => row.Symbol, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key);
 
         await Assert.That(string.Join(", ", twice)).IsEmpty();
         await Assert.That(rows.Count).IsGreaterThanOrEqualTo(NamedNumbers().Count);
     }
 
-    /// <summary>
-    /// Every row says what kind of number it is, when it was established and how to
-    /// check it again, and a derived row names the rows it comes from.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A derived row also names the rows it comes from.</summary>
     [Test]
-    public async Task EveryRowSaysItsKindWhenItWasEstablishedAndHowToCheckItAgain()
+    public async Task EveryRowSaysItsKindAndHowToCheckItAgain()
     {
         var (rows, _) = Read(await File.ReadAllLinesAsync(IndexPath));
 
@@ -134,16 +86,7 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(rows.Count).IsGreaterThan(0);
     }
 
-    /// <summary>
-    /// The comparisons above, against an index doctored each way, so that they cannot
-    /// pass by asking nothing.
-    /// </summary>
-    /// <remarks>
-    /// <b>A check that returns no disagreement needs a positive control</b>, because it
-    /// reads the same whether the index is complete or the comparison is broken. Each
-    /// control below changes one thing and expects exactly that thing back.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The comparisons above, on a page changed in one place each time.</summary>
     [Test]
     public async Task TheComparisonsFindAMissingRowAWrongValueARowForNothingAndALineTheyCannotRead()
     {
@@ -151,9 +94,7 @@ internal sealed partial class NumbersIndexTests
         var (rows, _) = Read(lines);
         var named = NamedNumbers();
 
-        // Each control is read against what the index says today, so that it asks
-        // about the one thing it changed and not about the rest of the index: a row
-        // missing from the real index is the first arm's to report, not this one's.
+        // Only what the change adds counts. A row that is missing today is for the first test.
         var today = MissingOrWrong(named, rows);
 
         // One row taken out.
@@ -170,57 +111,33 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(wrong.Count).IsEqualTo(1);
         await Assert.That(wrong[0]).Contains(taken);
 
-        // A row for a member nobody declared, and one for a type nobody declared.
+        // A member and a type that nobody declared.
         var nobody = rows[0] with { Symbol = nameof(SessionTimes) + ".ANumberNobodyDeclared" };
         var nowhere = rows[0] with { Symbol = "ATypeNobodyDeclared.Bound" };
 
         await Assert.That(Unresolvable([nobody, nowhere]).Count).IsEqualTo(2);
 
-        // A value the index cannot spell.
         var unspelled = rows[0] with { Value = "`ten minutes`" };
 
         await Assert.That(Unresolvable([unspelled]).Count).IsEqualTo(1);
 
-        // A row with a pipe in a cell, which splits it past nine cells, and a header so
-        // the table is a table.
+        // A row with a pipe too many.
         var header = lines.First(line => line.StartsWith("| Symbol |", StringComparison.Ordinal));
-        var broken = "| `SessionTimes.ChildShutdown` | `5 s` | a cell | with a stray | pipe | **Chosen** | it | 2026-10-09 | nothing |";
-        var (_, unreadable) = Read([header, "|---|---|---|---|---|---|---|", broken]);
+        var broken = "| `SessionTimes.ChildShutdown` | `5 s` | a cell with a stray | pipe | **Chosen** | nothing |";
+        var (_, unreadable) = Read([header, "|---|---|---|---|---|", broken]);
 
         await Assert.That(unreadable.Count).IsEqualTo(1);
 
-        // An incomplete row: no kind, no date.
-        var bare = rows[0] with { Kind = "chosen", Established = "the first build" };
+        // An incomplete row: a kind that is not in bold, and no way to check it.
+        var bare = rows[0] with { Kind = "chosen", Recheck = string.Empty };
 
         await Assert.That(Incomplete([bare]).Count).IsEqualTo(2);
     }
 
     /// <summary>
-    /// Every wait a tool call can meet ends inside the stricter client's limit on one
-    /// call, as the table of "The first call" in the one-binary design says.
+    /// Every wait that a call of a tool can meet ends inside the shorter of the two limits that
+    /// Claude Code and Codex put on one call. A new wait joins the list by hand.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer's question, R, 2026-10-08, verbatim:</b> <i>"Do all these
-    /// timeouts work within both the claude or codex timeouts?"</i> The table that answered
-    /// it, answered in turn with <i>"r ok"</i>, names four waits, and they are the first four.
-    /// Nothing here can find a fifth: a new wait inside a tool call joins this list by
-    /// hand.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A fifth joined on 2026-10-13 by hand, the maintainer's 161</b>:
-    /// <see cref="SessionTimes.FirefoxRestoreWait"/>, the wait a resumed Firefox session's
-    /// resume makes for Firefox's session restore. It comes after Playwright's own launch,
-    /// whose 180 s is upstream's and is not in this list, and the two together are 190 s,
-    /// inside the stricter limit too.
-    /// </para>
-    /// <para>
-    /// <b>Not planted red against the product</b>, because no number in the tree breaks
-    /// it and none should be made to. The control at the end is a wait of exactly the
-    /// limit, which the same predicate refuses.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryWaitAToolCallCanMeetEndsInsideTheStricterClientsLimit()
     {
@@ -236,33 +153,19 @@ internal sealed partial class NumbersIndexTests
 
         await Assert.That(string.Join(Environment.NewLine, Outside(waits, ClientLimits.StricterToolCall))).IsEmpty();
 
-        // The stricter limit is the shorter of the two clients'.
         await Assert.That(ClientLimits.StricterToolCall).IsLessThanOrEqualTo(ClientLimits.CodexToolCall);
         await Assert.That(ClientLimits.StricterToolCall).IsLessThanOrEqualTo(ClientLimits.ClaudeCodeToolCall);
         await Assert.That(ClientLimits.StricterToolCall == ClientLimits.CodexToolCall || ClientLimits.StricterToolCall == ClientLimits.ClaudeCodeToolCall).IsTrue();
 
-        // The control: a wait as long as the limit is outside it.
+        // A wait as long as the limit is outside it.
         await Assert.That(Outside([("a wait of the limit itself", ClientLimits.StricterToolCall)], ClientLimits.StricterToolCall).Count).IsEqualTo(1);
     }
 
     /// <summary>
-    /// The longest a call goes without an answer ends inside the shortest limit any of the
-    /// three clients puts on one, with room for the answer to travel.
+    /// The longest time a call goes without an answer ends inside the shortest limit of any of the
+    /// three apps, with room for the answer to travel. A wait above may take longer: a slow call is
+    /// answered at <see cref="RelayConstants.AnswerWithin"/> and fetched later.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>250, 2026-12-28</b>: DeepSeek Harness gives up after 60 s and loses the result. The
-    /// waits of the arm above may each take longer, because since that day none of them keeps
-    /// a call waiting: the background answers a call that is slow at
-    /// <see cref="RelayConstants.AnswerWithin"/>, and the relay answers at that or
-    /// <see cref="RelayConstants.AnswerGrace"/> later where the background does not.
-    /// </para>
-    /// <para>
-    /// <b>Green from the start</b>, the numbers being decided before it. Planted red on
-    /// 2026-12-28 with a grace of the whole margin, which puts the last answer on the limit.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryCallHasItsAnswerInsideTheShortestClientsLimit()
     {
@@ -275,11 +178,6 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(RelayConstants.SilentAfter).IsLessThan(RelayConstants.AnswerWithin);
     }
 
-    /// <summary>
-    /// No source file of the product outside the named classes writes a duration as a
-    /// number.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoLiteralDurationLivesOutsideTheNamedClasses()
     {
@@ -307,8 +205,7 @@ internal sealed partial class NumbersIndexTests
             .Because("a duration the product tunes is declared in a named class and has a row in internals/kb/numbers.md; the owner keeps a member whose value is the named one");
         await Assert.That(scanned).IsGreaterThan(100);
 
-        // The positive control on real files: the named classes' own declarations are
-        // literal durations, and the same scan finds them in every one.
+        // The named classes are full of times, so the search has to find some in each of them.
         foreach (var path in exempt)
         {
             await Assert.That(LiteralDurations(await File.ReadAllTextAsync(path)).Count).IsGreaterThan(0)
@@ -316,17 +213,8 @@ internal sealed partial class NumbersIndexTests
         }
     }
 
-    /// <summary>
-    /// The scan finds every shape it names, and lets through what the index says it
-    /// lets through.
-    /// </summary>
-    /// <remarks>
-    /// Synthetic, because the tree is clean and a clean tree reads the same as a scan
-    /// whose patterns stopped matching. The timed wait on a child's exit is composed from
-    /// halves, so that <c>ProcessLogTests</c>' own scan of the suite does not read this
-    /// sample as a call.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The search finds every shape it names, and lets through what the page says it lets through.</summary>
+    /// <remarks>The wait on a child's end is put together from halves, or another test would read it as a call.</remarks>
     [Test]
     public async Task TheScanFindsEveryShapeItNamesAndPassesWhatItLetsThrough()
     {
@@ -377,28 +265,16 @@ internal sealed partial class NumbersIndexTests
         }
     }
 
-    /// <summary>One row of the index, its cells trimmed.</summary>
-    /// <param name="Line">The line it is written on, from one.</param>
-    /// <param name="Symbol">The member, as <c>Type.Member</c>.</param>
-    /// <param name="Value">The value cell, a code span.</param>
-    /// <param name="Governs">What it governs.</param>
-    /// <param name="Kind">Its kind, in bold first.</param>
-    /// <param name="Evidence">What it rests on.</param>
-    /// <param name="Established">When, and under which versions.</param>
-    /// <param name="Recheck">How to check it again.</param>
+    /// <summary>One row of the page. The line counts from one, and the cells are trimmed.</summary>
     internal sealed record NumberRow(
         int Line,
         string Symbol,
         string Value,
         string Governs,
         string Kind,
-        string Evidence,
-        string Established,
         string Recheck);
 
     /// <summary>Every row of the index, and every table line that is neither a row nor a header nor a separator.</summary>
-    /// <param name="lines">The index's lines.</param>
-    /// <returns>The rows, and a sentence for each line that could not be read.</returns>
     internal static (List<NumberRow> Rows, List<string> Unreadable) Read(IReadOnlyList<string> lines)
     {
         var rows = new List<NumberRow>();
@@ -413,7 +289,7 @@ internal sealed partial class NumbersIndexTests
                 continue;
             }
 
-            var cells = HazardIndex.SplitRow(line);
+            var cells = UnescapedPipe().Split(line);
 
             if (cells.Skip(1).SkipLast(1).All(cell => cell.Trim().Trim('-', ':').Length is 0))
             {
@@ -437,16 +313,13 @@ internal sealed partial class NumbersIndexTests
                 cells[2].Trim(),
                 cells[3].Trim(),
                 cells[4].Trim(),
-                cells[5].Trim(),
-                cells[6].Trim(),
-                cells[7].Trim()));
+                cells[5].Trim()));
         }
 
         return (rows, unreadable);
     }
 
     /// <summary>Every static number the named classes declare, with its value.</summary>
-    /// <returns>Each as <c>Type.Member</c> and its value, normalised.</returns>
     internal static List<(string Symbol, object Value)> NamedNumbers() =>
     [
         .. NamedClasses.SelectMany(type =>
@@ -459,9 +332,6 @@ internal sealed partial class NumbersIndexTests
     ];
 
     /// <summary>Every named number with no row, or with a row that says another value.</summary>
-    /// <param name="named">The named numbers.</param>
-    /// <param name="rows">The index's rows.</param>
-    /// <returns>A sentence for each disagreement, naming the symbol.</returns>
     internal static List<string> MissingOrWrong(IReadOnlyList<(string Symbol, object Value)> named, IReadOnlyList<NumberRow> rows)
     {
         var found = new List<string>();
@@ -484,8 +354,6 @@ internal sealed partial class NumbersIndexTests
     }
 
     /// <summary>Every row whose symbol names no static number, or whose number holds another value.</summary>
-    /// <param name="rows">The index's rows.</param>
-    /// <returns>A sentence for each, naming the row.</returns>
     internal static List<string> Unresolvable(IReadOnlyList<NumberRow> rows)
     {
         var found = new List<string>();
@@ -511,9 +379,7 @@ internal sealed partial class NumbersIndexTests
         return found;
     }
 
-    /// <summary>Every row that leaves out its kind, its date or how to check it again.</summary>
-    /// <param name="rows">The index's rows.</param>
-    /// <returns>A sentence for each thing left out.</returns>
+    /// <summary>What a row leaves out: its kind, what it governs, or how to check it.</summary>
     internal static List<string> Incomplete(IReadOnlyList<NumberRow> rows)
     {
         var found = new List<string>();
@@ -531,14 +397,9 @@ internal sealed partial class NumbersIndexTests
                 found.Add($"line {row.Line}: {row.Symbol} is derived and its kind names no other row it is derived from");
             }
 
-            if (!IsoDate().IsMatch(row.Established))
+            if (row.Governs.Length is 0 || row.Recheck.Length is 0)
             {
-                found.Add($"line {row.Line}: {row.Symbol} carries no date in its Established cell");
-            }
-
-            if (row.Governs.Length is 0 || row.Evidence.Length is 0 || row.Recheck.Length is 0)
-            {
-                found.Add($"line {row.Line}: {row.Symbol} leaves what it governs, its evidence or its re-check empty");
+                found.Add($"line {row.Line}: {row.Symbol} does not say what it governs, or how to check it");
             }
         }
 
@@ -546,9 +407,6 @@ internal sealed partial class NumbersIndexTests
     }
 
     /// <summary>Every wait that is not shorter than the limit.</summary>
-    /// <param name="waits">The waits, named.</param>
-    /// <param name="limit">The limit they must end inside.</param>
-    /// <returns>A sentence for each.</returns>
     internal static List<string> Outside(IReadOnlyList<(string Name, TimeSpan Wait)> waits, TimeSpan limit) =>
     [
         .. waits
@@ -557,8 +415,6 @@ internal sealed partial class NumbersIndexTests
     ];
 
     /// <summary>Every literal duration in one file's code, comments left out.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>Each hit, with its line from one, the shape it has and the line's text.</returns>
     internal static List<(int Line, string Shape, string Text)> LiteralDurations(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -607,7 +463,6 @@ internal sealed partial class NumbersIndexTests
     ];
 
     /// <summary>The source file of each named class, by its full path.</summary>
-    /// <returns>The paths, one per named class.</returns>
     private static HashSet<string> NamedClassFiles()
     {
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -671,8 +526,6 @@ internal sealed partial class NumbersIndexTests
         || type == typeof(float) || type == typeof(double) || type == typeof(decimal);
 
     /// <summary>A value as the index compares it: a duration, or a whole number as a <see cref="long"/>.</summary>
-    /// <param name="value">The member's value.</param>
-    /// <returns>The value to compare; a fractional number stays what it was, and no row can equal it.</returns>
     private static object Normalise(object value) => value switch
     {
         TimeSpan duration => duration,
@@ -685,8 +538,6 @@ internal sealed partial class NumbersIndexTests
     };
 
     /// <summary>A value cell as the index spells it.</summary>
-    /// <param name="cell">The cell, trimmed.</param>
-    /// <returns>The value, or null when the cell is not one the index can read.</returns>
     private static object? ParseValue(string cell)
     {
         if (ValueCell().Match(cell) is not { Success: true } span)
@@ -752,8 +603,9 @@ internal sealed partial class NumbersIndexTests
     [GeneratedRegex("`(?<text>[^`]+)`")]
     private static partial Regex CodeSpan();
 
-    [GeneratedRegex(@"\b\d{4}-\d{2}-\d{2}\b")]
-    private static partial Regex IsoDate();
+    /// <summary>The pipe between two cells. A pipe inside a cell has a backslash before it.</summary>
+    [GeneratedRegex(@"(?<!\\)\|")]
+    private static partial Regex UnescapedPipe();
 
     [GeneratedRegex(@"\bTimeSpan\s*\.\s*From(?:Ticks|Microseconds|Milliseconds|Seconds|Minutes|Hours|Days)\s*\(\s*[-+]?\d[\d_]*(?:\.\d+)?[dDfFmMlLuU]?\s*[,)]")]
     private static partial Regex TimeSpanFromANumber();

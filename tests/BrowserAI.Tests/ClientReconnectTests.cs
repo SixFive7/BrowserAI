@@ -33,7 +33,7 @@ internal sealed class ClientReconnectTests
 {
     /// <summary>The scripts these tests run: the shim, the model stub and the driver of the Codex app-server.</summary>
     private static string Rig { get; } =
-        Path.Combine(RepositoryLayout.Root.FullName, "internals", "probes", "2026-09-24-q261");
+        Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "RealApps");
 
     /// <summary>The <c>--timeout</c> RegisterAI gets here in place of its own.</summary>
     private static TimeSpan SandboxTimeout { get; } = TestDefaults.ProcessHang;
@@ -60,7 +60,7 @@ internal sealed class ClientReconnectTests
     /// when <c>MCP_PROTOCOL_NEGOTIATION=legacy</c> says so. It also falls back to <c>initialize</c> when the first
     /// answer takes 3 s, so a slow machine can move one connection to the older revision, and the test allows
     /// that. It lists the tools after <c>notifications/tools/list_changed</c>, which older versions did not.
-    /// <c>internals/kb/mcp/protocol.md</c> says how to check this again.
+    /// <c>internals/kb/ai-apps.md</c> says how to check this again.
     ///
     /// <c>MCP_TIMEOUT</c> is raised because a headless Claude Code goes on without the server's tools after its own
     /// 30 s, and then no call reaches BrowserAI at all.
@@ -119,12 +119,12 @@ internal sealed class ClientReconnectTests
                     ["args"] = new JsonArray(Path.Combine(Rig, "shim.js")),
                     ["env"] = new JsonObject
                     {
-                        ["Q261_SERVER"] = PublishedSlice.Executable,
-                        ["Q261_SERVER_ARGS"] = background.RelayArguments,
-                        ["Q261_LOGDIR"] = work.FullName,
-                        ["Q261_TAG"] = run,
-                        ["Q261_DIE_AFTER_CALLS"] = "1",
-                        ["Q261_DIED_MARKER"] = Path.Combine(work.FullName, "died-once"),
+                        ["SHIM_SERVER"] = PublishedSlice.Executable,
+                        ["SHIM_SERVER_ARGS"] = background.RelayArguments,
+                        ["SHIM_LOGDIR"] = work.FullName,
+                        ["SHIM_TAG"] = run,
+                        ["SHIM_DIE_AFTER_CALLS"] = "1",
+                        ["SHIM_DIED_MARKER"] = Path.Combine(work.FullName, "died-once"),
                     },
                 },
             },
@@ -274,12 +274,12 @@ internal sealed class ClientReconnectTests
             $"command = {Quote(RepositoryPayload.Layout.NodeExecutable)}",
             $"args = [{Quote(Path.Combine(Rig, "shim.js"))}]",
             "env = { "
-                + $"Q261_SERVER = {Quote(PublishedSlice.Executable)}, "
-                + $"Q261_SERVER_ARGS = {Quote(background.RelayArguments)}, "
-                + $"Q261_LOGDIR = {Quote(work.FullName)}, "
-                + $"Q261_TAG = {Quote(run)}, "
+                + $"SHIM_SERVER = {Quote(PublishedSlice.Executable)}, "
+                + $"SHIM_SERVER_ARGS = {Quote(background.RelayArguments)}, "
+                + $"SHIM_LOGDIR = {Quote(work.FullName)}, "
+                + $"SHIM_TAG = {Quote(run)}, "
                 + (revision is null ? string.Empty : $"CODEX_MCP_PROTOCOL_VERSION = {Quote(revision)}, ")
-                + "Q261_DIE_AFTER_CALLS = \"0\" }",
+                + "SHIM_DIE_AFTER_CALLS = \"0\" }",
             "startup_timeout_sec = 60",
             "tool_timeout_sec = 120",
             string.Empty));
