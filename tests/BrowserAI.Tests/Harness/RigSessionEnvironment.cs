@@ -237,7 +237,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                 }
 
                 var connection = await ChildConnection.ConnectAsync(
-                    new PipeClientTransport(hop, loggerFactory),
+                    new PipeClientTransport(hop, loggerFactory, LongestAnswer),
                     loggerFactory,
                     idPrefix,
                     relay,
@@ -318,6 +318,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
     /// <summary>What every double waits for before it starts, so that an <c>init</c> takes as long as a test wants.</summary>
     public Task? HoldEveryChildUntil { get; set; }
+
+    /// <summary>The longest line taken from a double, in bytes. A test sets a small one, so that it need not send what the product takes.</summary>
+    public long LongestAnswer { get; set; } = BrowserAI.Protocol.JsonLinesTransport.LongestAnswer;
 
     /// <summary>Every double this rig made, one for each session.</summary>
     public IReadOnlyList<FakePlaywrightChild> SessionChildren

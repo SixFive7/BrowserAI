@@ -3,8 +3,10 @@
 
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,6 +35,20 @@ internal enum JsonLinesRole
 /// </remarks>
 internal abstract class JsonLinesTransport : TransportBase
 {
+    /// <summary>The longest line that is taken from a child, in bytes. A longer one is thrown away while it is read.</summary>
+    /// <remarks>
+    /// A web page decides how long an answer is, by its title, its text or what it downloads, and the memory is that of
+    /// every conversation. The largest answer that is any use is a full-page screenshot: in a window of the standard width
+    /// and as high as Chromium draws one right (<see cref="Proxy.ScreenshotLimit.LargestFaithfulSide"/>) it has 126 MB as
+    /// text when nothing in it can be compressed, and a few when it can.
+    /// </remarks>
+    internal const long LongestAnswer = 128L * 1024 * 1024;
+
+    private const double BytesPerMebibyte = 1024 * 1024;
+
+    /// <summary>How many bytes of a line that is thrown away stay for the next look, so that an id that two reads cut in half is found.</summary>
+    private const int KeptForTheNextLook = 256;
+
     private readonly ArrayBufferWriter<byte> _outgoing = new();
     private readonly Utf8JsonWriter _writer;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
@@ -43,6 +59,13 @@ internal abstract class JsonLinesTransport : TransportBase
     private readonly Dictionary<long, TaskCompletionSource> _waitingForTurn = [];
     private readonly Lock _relayGate = new();
     private readonly JsonLinesRole _role;
+    private readonly long _longestLine;
+
+    /// <summary>The calls that the line in hand answers, when it cannot be taken. Only the read loop uses it.</summary>
+    private readonly HashSet<RequestId> _answered = [];
+
+    /// <summary>How many bytes of the line in hand were thrown away before its end came. Only the read loop uses it.</summary>
+    private long _thrownAway;
 
     private Task _readLoop = Task.CompletedTask;
     private long _arrivals;
@@ -53,10 +76,12 @@ internal abstract class JsonLinesTransport : TransportBase
     /// <param name="name">The transport's name, used in diagnostics.</param>
     /// <param name="role">Which side of the proxy this transport serves.</param>
     /// <param name="loggerFactory">Where the transport logs, or <see langword="null"/> to log nowhere.</param>
-    protected JsonLinesTransport(string name, JsonLinesRole role, ILoggerFactory? loggerFactory)
+    /// <param name="longestAnswer">The longest line taken from a child, in bytes. Only a test gives another one.</param>
+    protected JsonLinesTransport(string name, JsonLinesRole role, ILoggerFactory? loggerFactory, long longestAnswer = LongestAnswer)
         : base(name, loggerFactory)
     {
         _role = role;
+        _longestLine = role is JsonLinesRole.ChildFacing ? longestAnswer : long.MaxValue;
         ShutdownToken = _shutdown.Token;
 
         // The logger of the SDK's TransportBase (2.2.0) cannot be reached from another assembly.
@@ -381,18 +406,24 @@ internal abstract class JsonLinesTransport : TransportBase
                 var result = await reader.ReadAsync(_shutdown.Token).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
-                while (lines.TryCut(ref buffer, out var frame))
+                while (lines.TryCut(ref buffer, out var line))
                 {
-                    await DispatchAsync(frame).ConfigureAwait(false);
+                    await TakeAsync(line).ConfigureAwait(false);
                 }
 
                 if (result.IsCompleted)
                 {
                     // A last frame without a newline: the peer closed its end halfway.
-                    await DispatchAsync(buffer).ConfigureAwait(false);
+                    await TakeAsync(buffer).ConfigureAwait(false);
                     reader.AdvanceTo(buffer.End);
                     TransportLog.EndOfStream(Log, Name);
                     break;
+                }
+
+                if (_thrownAway > 0 || buffer.Length > _longestLine)
+                {
+                    NoteTheCallsItAnswers(buffer);
+                    _thrownAway += lines.Drop(ref buffer, KeptForTheNextLook);
                 }
 
                 // Every ReadAsync needs exactly one AdvanceTo, the one that ends the loop included.
@@ -423,6 +454,24 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
+    /// <summary>Takes one line, or what is left of one that was too long and is thrown away.</summary>
+    private async ValueTask TakeAsync(ReadOnlySequence<byte> line)
+    {
+        var length = _thrownAway + line.Length;
+
+        if (length <= _longestLine)
+        {
+            await DispatchAsync(line).ConfigureAwait(false);
+            return;
+        }
+
+        _thrownAway = 0;
+        TransportLog.LineTooLong(Log, Name, length, _longestLine);
+
+        NoteTheCallsItAnswers(line);
+        await EndTheCallsItAnswersAsync(McpErrorCode.InternalError, TooLong(length, _longestLine)).ConfigureAwait(false);
+    }
+
     private async ValueTask DispatchAsync(ReadOnlySequence<byte> frame)
     {
         frame = TrimTerminator(frame);
@@ -444,7 +493,9 @@ internal abstract class JsonLinesTransport : TransportBase
             TransportLog.FrameNotParsed(Log, Name, frame.Length, ex);
 
             await AnswerUnparseableFrameAsync(frame).ConfigureAwait(false);
-            await FailTheRequestItAnswersAsync(frame).ConfigureAwait(false);
+
+            NoteTheCallsItAnswers(frame);
+            await EndTheCallsItAnswersAsync(McpErrorCode.ParseError, Unreadable).ConfigureAwait(false);
             return;
         }
 
@@ -481,38 +532,57 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
-    /// <summary>Ends the open request that an answer which failed to parse belongs to, so that its caller does not wait for ever.</summary>
+    /// <summary>What a caller reads of an answer that is no JSON-RPC message.</summary>
+    private const string Unreadable =
+        "The session's browser server answered this call with something that BrowserAI could not read, so what the call did is not known. The session goes on. Look at the page before you make the call again.";
+
+    /// <summary>What a caller reads of an answer that is longer than BrowserAI takes.</summary>
+    private static string TooLong(long length, long longest) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"The session's browser server answered this call with {length / BytesPerMebibyte:0.#} MiB, and BrowserAI takes at most {longest / BytesPerMebibyte:0.#} MiB in one answer. The answer was thrown away, so what the call did is not known. The session goes on. Ask for less of the page, or give the tool a 'filename' if it takes one. When every call on this page ends like this, open another page.");
+
+    /// <summary>Notes the open calls whose id stands in a line, or in a part of one, that cannot be taken as a message.</summary>
     /// <remarks>
-    /// Only on the child's side, and only for a request that the proxy waits for: the child has answered it and will not do
-    /// so again. The error is BrowserAI's own and stays inside; nothing of the answer goes further, because any part of it may be
-    /// wrong, and the child is told nothing.
+    /// The bytes are searched and not parsed, because Playwright (1.66) writes the id behind the result, and so behind what
+    /// cannot be read. Nothing on a page can name a call: the quotes of a text are escaped inside JSON, and an id has random
+    /// characters. Nothing is watched on the caller's side, so nothing is noted there.
     /// </remarks>
-    private async ValueTask FailTheRequestItAnswersAsync(ReadOnlySequence<byte> frame)
+    private void NoteTheCallsItAnswers(in ReadOnlySequence<byte> bytes)
     {
-        if (_role is not JsonLinesRole.ChildFacing || !JsonLines.TryRecoverRequestId(frame, out var id) || !_watched.ContainsKey(id))
+        foreach (var (id, answer) in _watched)
         {
-            return;
+            var reader = new SequenceReader<byte>(bytes);
+
+            if (answer is null && reader.TryReadTo(out ReadOnlySequence<byte> _, Encoding.UTF8.GetBytes($"\"id\":\"{id}\"")))
+            {
+                _ = _answered.Add(id);
+            }
+        }
+    }
+
+    /// <summary>Ends the calls that were noted, so that their callers do not wait for ever: the child has answered them and will not do so again.</summary>
+    /// <remarks>
+    /// The error is BrowserAI's own and stays inside. Nothing of the answer goes further, because any part of it may be wrong,
+    /// and the child is told nothing.
+    /// </remarks>
+    private async ValueTask EndTheCallsItAnswersAsync(McpErrorCode code, string message)
+    {
+        foreach (var id in _answered)
+        {
+            TransportLog.AnswerNotTaken(Log, Name, id.ToString());
+
+            await WriteMessageAsync(
+                new JsonRpcError { Id = id, Error = new JsonRpcErrorDetail { Code = (int)code, Message = message } },
+                _shutdown.Token).ConfigureAwait(false);
         }
 
-        TransportLog.AnswerNotRead(Log, Name, id.ToString());
-
-        await WriteMessageAsync(
-            new JsonRpcError
-            {
-                Id = id,
-                Error = new JsonRpcErrorDetail
-                {
-                    Code = (int)McpErrorCode.ParseError,
-                    Message = "The session's browser server answered this call with something that BrowserAI could not read, so what the call did is not known. The session goes on. Look at the page before you make the call again.",
-                },
-            },
-            _shutdown.Token).ConfigureAwait(false);
+        _answered.Clear();
     }
 
     /// <summary>Answers a frame that failed to parse, so that its sender does not wait for ever.</summary>
     /// <remarks>
     /// Only on the caller's side: the child sends responses, and those are not answered. Every other text for a model is in
-    /// <see cref="Sessions.SessionErrors"/>; the two in this file are below the sessions and have none to name.
+    /// <see cref="Sessions.SessionErrors"/>; those in this file are below the sessions and have none to name.
     /// </remarks>
     private async ValueTask AnswerUnparseableFrameAsync(ReadOnlySequence<byte> frame)
     {
@@ -660,8 +730,14 @@ internal static partial class TransportLog
     [LoggerMessage(
         EventId = 17,
         Level = LogLevel.Error,
-        Message = "{Transport}: the answer to request {RequestId} could not be read, so that request ends with an error.")]
-    public static partial void AnswerNotRead(ILogger logger, string transport, string requestId);
+        Message = "{Transport}: the answer to request {RequestId} could not be taken, so that request ends with an error.")]
+    public static partial void AnswerNotTaken(ILogger logger, string transport, string requestId);
+
+    [LoggerMessage(
+        EventId = 18,
+        Level = LogLevel.Error,
+        Message = "{Transport}: a line of {Bytes} bytes was thrown away while it was read, because at most {Longest} are taken.")]
+    public static partial void LineTooLong(ILogger logger, string transport, long bytes, long longest);
 
     /// <summary>The read loop was given up, because the peer is not this process's to close. The normal end of the caller's side.</summary>
     [LoggerMessage(

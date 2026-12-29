@@ -24,8 +24,6 @@ internal sealed class AnswerBytesNotKeptTests
     [Test]
     public async Task AResultWhoseBytesWereNotKeptReachesTheCallerAndTheLogSaysSo()
     {
-        const string Page = "Page URL: data:text/html,<h1>ok</h1>";
-
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(static child =>
             child.Tools["browser_navigate"] = new FakeToolBehaviour
             {
@@ -85,8 +83,6 @@ internal sealed class AnswerBytesNotKeptTests
     [Test]
     public async Task AnAnswerThatCannotBeReadEndsItsCallAndNoOther()
     {
-        const string Page = "Page URL: data:text/html,<h1>ok</h1>";
-
         // One closing brace too many.
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(static child =>
             child.Tools["browser_navigate"] = new FakeToolBehaviour
@@ -110,6 +106,105 @@ internal sealed class AnswerBytesNotKeptTests
 
         await Assert.That(TextOf((await rig.Client.SendAsync("tools/call", Navigate(rig))).Result)).IsEqualTo(Page);
     }
+
+    /// <summary>
+    /// Playwright writes the <c>id</c> behind the result, so damage in the result stands before it. A line that names
+    /// no call that is waited for ends none, also when it quotes one: that is text.
+    /// </summary>
+    [Test]
+    public async Task AnAnswerThatCannotBeReadEndsItsCallAlsoWhenTheIdStandsBehindTheDamage()
+    {
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(static child =>
+            child.Tools["browser_navigate"] = new FakeToolBehaviour
+            {
+                RawLineFor = static id => $$"""{"result":{"content":[{"type":"text","text":"half"},},"jsonrpc":"2.0","id":{{id}}}""",
+            });
+
+        var answer = await rig.Client.SendAsync("tools/call", Navigate(rig));
+
+        await Assert.That(answer.Result).IsNull().Because(answer.Envelope.ToJsonString());
+        await Assert.That((int?)answer.Error?["code"]).IsEqualTo(-32700);
+        await Assert.That((string?)answer.Error?["message"]).IsEqualTo(Unreadable);
+        await Assert.That((await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate")).Failure).IsEqualTo(Unreadable);
+
+        rig.Child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = PageAnswer, HoldUntil = goOn.Task };
+
+        var reached = rig.Child.FramesReceived.Count;
+        var next = rig.Client.SendAsync("tools/call", Navigate(rig));
+
+        await WaitUntilAsync(() => rig.Child.FramesReceived.Count > reached, "the second call never reached the browser server");
+
+        var id = (string)JsonNode.Parse(rig.Child.FramesReceived[^1])!["id"]!;
+
+        await rig.Child.SendRawAsync($$$"""{"method":"notifications/progress","params":{"message":"\"id\":\"{{{id}}}\""]},"jsonrpc":"2.0"}""");
+        await rig.Child.SendRawAsync("no message at all");
+        goOn.SetResult();
+
+        await Assert.That(TextOf((await next).Result)).IsEqualTo(Page);
+    }
+
+    /// <summary>
+    /// A web page decides how long an answer is. One that is longer than BrowserAI takes is thrown away while it is
+    /// read, wherever its <c>id</c> stands, and the call hears how long it was. The next call is not touched.
+    /// </summary>
+    /// <param name="idFirst">Whether the <c>id</c> stands before the result.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnAnswerThatIsTooLongEndsItsCallWithItsLength(bool idFirst)
+    {
+        const int Longest = 256 * 1024;
+
+        var sessions = await RigSessionEnvironment.CreateAsync(child =>
+            child.Tools["browser_navigate"] = new FakeToolBehaviour
+            {
+                RawLineFor = id =>
+                {
+                    var result = $$"""{"content":[{"type":"text","text":"- Page Title: {{new string('x', 3 * 1024 * 1024)}}"}]}""";
+
+                    return idFirst
+                        ? $$"""{"jsonrpc":"2.0","id":{{id}},"result":{{result}}}"""
+                        : $$"""{"result":{{result}},"jsonrpc":"2.0","id":{{id}}}""";
+                },
+            });
+
+        sessions.LongestAnswer = Longest;
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        const string TooLong =
+            "The session's browser server answered this call with 3 MiB, and BrowserAI takes at most 0.3 MiB in one answer. The answer was thrown away, so what the call did is not known. The session goes on. Ask for less of the page, or give the tool a 'filename' if it takes one. When every call on this page ends like this, open another page.";
+
+        var answer = await rig.Client.SendAsync("tools/call", Navigate(rig));
+
+        await Assert.That(answer.Result).IsNull();
+        await Assert.That((int?)answer.Error?["code"]).IsEqualTo(-32603);
+        await Assert.That((string?)answer.Error?["message"]).IsEqualTo(TooLong);
+        await Assert.That((await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate")).Failure).IsEqualTo(TooLong);
+
+        // As long as it may be, to the byte, and then the ordinary answer.
+        rig.Child.Tools["browser_navigate"] = new FakeToolBehaviour
+        {
+            RawLineFor = static id =>
+            {
+                var around = $$"""{"result":{"content":[{"type":"text","text":""}]},"jsonrpc":"2.0","id":{{id}}}""".Length;
+
+                return $$"""{"result":{"content":[{"type":"text","text":"{{new string('y', Longest - around)}}"}]},"jsonrpc":"2.0","id":{{id}}}""";
+            },
+        };
+
+        await Assert.That(TextOf((await rig.Client.SendAsync("tools/call", Navigate(rig))).Result)).StartsWith("yyy");
+
+        rig.Child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = PageAnswer };
+
+        await Assert.That(TextOf((await rig.Client.SendAsync("tools/call", Navigate(rig))).Result)).IsEqualTo(Page);
+    }
+
+    private const string Page = "Page URL: data:text/html,<h1>ok</h1>";
+
+    private const string PageAnswer = $$"""{"content":[{"type":"text","text":"{{Page}}"}]}""";
 
     /// <summary>What a caller reads of an answer of the browser server that BrowserAI could not read.</summary>
     private const string Unreadable =

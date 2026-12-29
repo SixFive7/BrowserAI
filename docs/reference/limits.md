@@ -50,6 +50,7 @@ There is no setting that lifts these.
 | Size of the page, `viewport` | 200 to 4096 on each side |
 | A screenshot in Chromium | At most 16,384 pixels on a side. A taller page is refused, because Chromium can repeat a part of it and report no fault |
 | A picture of a whole page in Firefox | At most 32,767 pixels |
+| The answer of one call | At most 128 MiB. A longer one is thrown away, and the call ends with an error that says how long it was. The session goes on |
 | `file:` addresses | Not opened |
 | Files a browser tool can read or write | Only in the session's `output` folder. `browser_run_code_unsafe` is outside this once you [switched it on](settings.md#settings-on-browserais-page): its code can reach what your account can reach |
 | Names of files on another computer, such as `\\server\share\x.png` | Refused, because Windows would sign in to that computer with your account to look |

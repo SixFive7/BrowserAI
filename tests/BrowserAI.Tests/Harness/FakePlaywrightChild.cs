@@ -31,6 +31,9 @@ internal sealed record FakeToolBehaviour
     /// </summary>
     public string? RawMembers { get; init; }
 
+    /// <summary>The whole line, made from the request's <c>id</c> as JSON, in place of every other answer.</summary>
+    public Func<string, string>? RawLineFor { get; init; }
+
     /// <summary>A JSON-RPC error code to answer with, in place of a result.</summary>
     public int? ErrorCode { get; init; }
 
@@ -681,7 +684,8 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
             }
         }
 
-        var frame = behaviour.RawMembers is { } members ? $$"""{"jsonrpc":"2.0","id":{{id}},{{members}}}"""
+        var frame = behaviour.RawLineFor is { } line ? line(id)
+            : behaviour.RawMembers is { } members ? $$"""{"jsonrpc":"2.0","id":{{id}},{{members}}}"""
             : behaviour.ErrorCode is { } code ? Error(id, code, behaviour.ErrorMessage, behaviour.RawErrorData)
             : Result(id, behaviour.RawResultFor?.Invoke(request?["params"]?["arguments"]) ?? behaviour.RawResult ?? """{"content":[{"type":"text","text":"ok"}]}""");
 

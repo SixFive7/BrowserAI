@@ -13,7 +13,7 @@ namespace BrowserAI.Tests.Harness;
 /// (<c>JsonLinesTransport</c>) over in-memory pipes. It proves nothing about
 /// <see cref="ChildProcessSession"/>: not its job, its exit code or its stderr drain.
 /// </summary>
-internal sealed class PipeClientTransport(PipeDuplex link, ILoggerFactory? loggerFactory = null) : IClientTransport
+internal sealed class PipeClientTransport(PipeDuplex link, ILoggerFactory? loggerFactory = null, long longestAnswer = JsonLinesTransport.LongestAnswer) : IClientTransport
 {
     /// <inheritdoc />
     public string Name => "fake child (pipes)";
@@ -23,7 +23,7 @@ internal sealed class PipeClientTransport(PipeDuplex link, ILoggerFactory? logge
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return Task.FromResult<ITransport>(new PipeChildSession(link, loggerFactory));
+        return Task.FromResult<ITransport>(new PipeChildSession(link, loggerFactory, longestAnswer));
     }
 }
 
@@ -34,8 +34,8 @@ internal sealed class PipeChildSession : JsonLinesTransport
 
     private readonly Stream _toChild;
 
-    public PipeChildSession(PipeDuplex link, ILoggerFactory? loggerFactory)
-        : base("fake child (pipes)", JsonLinesRole.ChildFacing, loggerFactory)
+    public PipeChildSession(PipeDuplex link, ILoggerFactory? loggerFactory, long longestAnswer)
+        : base("fake child (pipes)", JsonLinesRole.ChildFacing, loggerFactory, longestAnswer)
     {
         ArgumentNullException.ThrowIfNull(link);
 

@@ -507,6 +507,11 @@ puts each headline on the release page, with a link to its details.
 - 🔒 **A session record that somebody prepared can no longer keep BrowserAI busy without end.**
   One that carries something which runs by itself whenever BrowserAI writes to it is refused as well.
 
+- 🔒 **A web page can no longer fill BrowserAI's memory with one very long answer.**
+  All conversations share that memory, and a page decides how long its title or its text is. An answer of
+  more than 128 MiB is now thrown away while it arrives. The agent hears how long it was, and the session
+  goes on.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

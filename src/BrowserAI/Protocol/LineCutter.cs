@@ -45,4 +45,17 @@ internal sealed class LineCutter
         buffer = buffer.Slice(buffer.GetPosition(1, newline));
         return true;
     }
+
+    /// <summary>Drops the start of a line whose end has not come, so that a line does not fill the memory. Call it once <see cref="TryCut"/> found no line.</summary>
+    /// <param name="buffer">Everything read and not cut yet. Moved past what is dropped.</param>
+    /// <param name="keep">How many of the last bytes stay.</param>
+    /// <returns>How many bytes were dropped.</returns>
+    public long Drop(ref ReadOnlySequence<byte> buffer, int keep)
+    {
+        var dropped = Math.Max(0, buffer.Length - keep);
+
+        buffer = buffer.Slice(dropped);
+        _searched = buffer.Length;
+        return dropped;
+    }
 }
