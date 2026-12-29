@@ -109,7 +109,8 @@ internal sealed class SessionManager : IAsyncDisposable
         Located(directory) is { } location && _live.TryGetValue(location.Key, out var session) ? session : null;
 
     /// <summary>
-    /// The session folder a call named, or <c>null</c> when what it named cannot be one.
+    /// The session folder that a call or a record names, or <c>null</c> when this build would not
+    /// have written that path. It compares text and asks no disk.
     /// </summary>
     public static SessionPath? Located(string? directory)
     {
@@ -389,12 +390,12 @@ internal sealed class SessionManager : IAsyncDisposable
                 return await _claims.RefuseAsync(SessionToolSurface.Init, arguments, existing).ConfigureAwait(false);
             }
 
-            if (FolderWithoutSessionsAround(location) is { } emptied)
+            if (TheOneAround(location, _environment.FoldersWithoutSessions) is { } emptied)
             {
                 return new ToolOutcome(SessionErrors.NoSessionInAFolderBrowserAiEmpties(location.FullPath, emptied), IsError: true);
             }
 
-            if (ProgramFolderAround(location) is { } program)
+            if (TheOneAround(location, _environment.InstallRoots) is { } program)
             {
                 return new ToolOutcome(SessionErrors.NoSessionInTheProgramFolder(location.FullPath, program), IsError: true);
             }
@@ -502,11 +503,11 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// The folder a session's folder is or lies in that may hold no session, or <c>null</c>. Both paths
-    /// have every link and every other spelling resolved.
+    /// The first of some folders that a session's folder is or lies in, or <c>null</c>. Both paths have
+    /// every link and every other spelling resolved.
     /// </summary>
-    private string? FolderWithoutSessionsAround(SessionPath location) =>
-        _environment.FoldersWithoutSessions.FirstOrDefault(folder =>
+    private static string? TheOneAround(SessionPath location, IEnumerable<string> folders) =>
+        folders.FirstOrDefault(folder =>
             CanonicalPath.PrefixOf(location.FullPath).StartsWith(
                 CanonicalPath.PrefixOf(CanonicalPath.Of(folder, PathOrigin.Named, "directory").Canonical ?? folder),
                 StringComparison.Ordinal));
@@ -788,7 +789,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             // An init there is refused, and a folder can still be moved there. The resume goes on,
             // because it is the way to the logins in it.
-            if (ProgramFolderAround(location) is { } program)
+            if (TheOneAround(location, _environment.InstallRoots) is { } program)
             {
                 notes.Add(SessionErrors.SessionLiesInTheProgramFolder(program));
             }
@@ -1260,28 +1261,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// written is not this folder, and the caller then decides between a move and a copy.
     /// </remarks>
     private static bool SamePath(string recorded, SessionPath location) =>
-        Recorded(recorded) is { } path && string.Equals(path.Key, location.Key, StringComparison.Ordinal);
-
-    /// <summary>
-    /// A path out of a record as a session's folder, or <c>null</c> when this build would not have
-    /// written it. It compares text and asks no disk.
-    /// </summary>
-    private static SessionPath? Recorded(string recorded)
-    {
-        if (CanonicalPath.Of(recorded, PathOrigin.Read, RecordFields.Directory).Canonical is not { } canonical)
-        {
-            return null;
-        }
-
-        try
-        {
-            return SessionPath.For(canonical);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+        Located(recorded) is { } path && string.Equals(path.Key, location.Key, StringComparison.Ordinal);
 
     /// <summary>What is at the path a record names.</summary>
     private enum SessionThere
@@ -1306,7 +1286,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </remarks>
     private static async Task<SessionThere> TheSessionAtAsync(string recorded)
     {
-        if (Recorded(recorded) is not { } path)
+        if (Located(recorded) is not { } path)
         {
             return SessionThere.Gone;
         }
@@ -1321,19 +1301,9 @@ internal sealed class SessionManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// The folder of BrowserAI's own program that a session's folder is or lies in, or <c>null</c>.
-    /// Both paths have every link and every other spelling resolved.
-    /// </summary>
-    private string? ProgramFolderAround(SessionPath location) =>
-        _environment.InstallRoots.FirstOrDefault(root =>
-            CanonicalPath.PrefixOf(location.FullPath).StartsWith(
-                CanonicalPath.PrefixOf(CanonicalPath.Of(root, PathOrigin.Named, "directory").Canonical ?? root),
-                StringComparison.Ordinal));
-
-    /// <summary>
     /// Whether this install has opened the session in a folder, or the one at the path its record
     /// names, from which a person then moved or copied it.
     /// </summary>
     private bool IsKnownHere(SessionPath location, string recorded) =>
-        _index.Knows(location) || (Recorded(recorded) is { } path && _index.Knows(path));
+        _index.Knows(location) || (Located(recorded) is { } path && _index.Knows(path));
 }
