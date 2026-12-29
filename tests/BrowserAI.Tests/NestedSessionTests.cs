@@ -177,6 +177,42 @@ internal sealed class NestedSessionTests
     }
 
     /// <summary>
+    /// A folder that Windows will not list can hold a session that nobody sees. The answer says so, for a folder with
+    /// files, for one that lies in a session and for one that holds another session.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatCouldNotBeListedIsToldWhenAnInitIsHeldBack()
+    {
+        const string NotAll =
+            "Windows does not let BrowserAI list every folder in it. There can be a session that it did not see, and browserai_destroy refuses this one for as long as another lies in it.\n";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var plain = Path.Combine(sessions.Root, "plain");
+        var inASession = Path.Combine((await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "around"))).FullPath, "work");
+        var aroundOne = Path.Combine(sessions.Root, "holds-another");
+
+        _ = await SessionFolders.PlantAsync(Path.Combine(aroundOne, "seen"));
+
+        foreach (var (folder, says) in new[] { (plain, " already holds "), (inASession, "lies in the session at"), (aroundOne, "1 other session lies in ") })
+        {
+            var closed = Directory.CreateDirectory(Path.Combine(folder, "closed")).FullName;
+            var hidden = await SessionFolders.PlantAsync(Path.Combine(closed, "deeper"));
+
+            using (DirectoryDenial.Apply(closed, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+            {
+                var heldBack = TextOf(await CallAsync(rig, SessionToolSurface.Init, Init(folder)));
+
+                await Assert.That(heldBack).Contains(says);
+                await Assert.That(heldBack).DoesNotContain(hidden.FullPath);
+                await Assert.That(heldBack).Contains(NotAll);
+                await Assert.That(heldBack).DoesNotContain("10,000");
+            }
+        }
+    }
+
+    /// <summary>
     /// A page chooses the name of a file it lets the browser download. One that is called like the record of a
     /// session would otherwise keep the session from ever being destroyed. The same goes for a file with that name in
     /// which nothing is recorded, and for one that another program made.

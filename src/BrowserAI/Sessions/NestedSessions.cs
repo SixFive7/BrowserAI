@@ -17,7 +17,8 @@ namespace BrowserAI.Sessions;
 /// <param name="Inside">The folders of the sessions inside it, in order. A session inside one of those is named only when the index knows it.</param>
 /// <param name="Around">The nearest folder above it that is a session, or <c>null</c>.</param>
 /// <param name="More">Whether the look at the disk stopped before the end.</param>
-internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Around, bool More)
+/// <param name="Unlisted">Whether Windows would not list a folder that the look came to.</param>
+internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Around, bool More, bool Unlisted = false)
 {
     /// <summary>
     /// How many files and folders an <c>init</c> looks at on the disk, those nearest the top first.
@@ -53,7 +54,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
 
         await SettleTheUnsureAsync(seen).ConfigureAwait(false);
 
-        return new NestedSessions(await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), around, seen.More);
+        return new NestedSessions(await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), around, seen.More, seen.Unlisted);
     }
 
     /// <summary>
@@ -253,7 +254,8 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
     /// <param name="Unsure">Folders with a record and no profile. Only the record itself says what they are.</param>
     /// <param name="Bytes">The size of the files that were looked at.</param>
     /// <param name="More">Whether it stopped before the end.</param>
-    private sealed record Seen(List<string> Sessions, List<string> Unsure, long Bytes, bool More);
+    /// <param name="Unlisted">Whether Windows would not list one of them.</param>
+    private sealed record Seen(List<string> Sessions, List<string> Unsure, long Bytes, bool More, bool Unlisted);
 
     /// <summary>
     /// Looks at the folders under a root, a level at a time. It does not go into a session it found, and
@@ -265,6 +267,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
         var unsure = new List<string>();
         var bytes = 0L;
         var left = most;
+        var unlisted = false;
         var waiting = new Queue<string>([root]);
 
         while (waiting.TryDequeue(out var directory))
@@ -289,7 +292,8 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                // A delete cannot look into it either, and leaves it.
+                // A delete cannot look into it either, and leaves it. One that went meanwhile hides nothing.
+                unlisted |= failure is not DirectoryNotFoundException;
                 continue;
             }
 
@@ -297,7 +301,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             {
                 if (left-- is 0)
                 {
-                    return new Seen(sessions, unsure, bytes, More: true);
+                    return new Seen(sessions, unsure, bytes, More: true, unlisted);
                 }
 
                 if (entry is FileInfo file)
@@ -311,7 +315,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             }
         }
 
-        return new Seen(sessions, unsure, bytes, More: false);
+        return new Seen(sessions, unsure, bytes, More: false, unlisted);
     }
 
     /// <summary>

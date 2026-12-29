@@ -74,7 +74,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. In a folder with more than 10,000 files and
-  folders it says that there can be one it did not see. Sent again, the call goes through.
+  folders, or with one that Windows does not let BrowserAI list, it says that there can be one it did not
+  see. Sent again, the call goes through.
 
 - 🔧 **A line from an AI app with anything behind its message is refused whole.**
   The answer is the error `-32700`, and nothing on that line is run. An app writes one message on a

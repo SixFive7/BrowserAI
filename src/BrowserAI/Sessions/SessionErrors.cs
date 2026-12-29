@@ -998,8 +998,8 @@ internal static class SessionErrors
     /// <param name="longerIdle">
     /// The call's settings when its idle time is longer than the default, or <c>null</c>.
     /// </param>
-    /// <param name="lookStopped">Whether the look for sessions in it ended before all of it was seen.</param>
-    public static string FolderWithFilesHeldBack(string directory, FolderContents holds, SessionRunSettings? longerIdle, bool lookStopped = false)
+    /// <param name="look">The look for sessions in it, which found none and can have missed one.</param>
+    public static string FolderWithFilesHeldBack(string directory, FolderContents holds, SessionRunSettings? longerIdle, NestedSessions? look = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(holds);
@@ -1010,7 +1010,8 @@ internal static class SessionErrors
 
         return $"{SettingsHoldBack.HeldBackOnce} '{directory}' already holds {holds.Describe()}, and BrowserAI holds that back so that it is a choice and not an accident.\n"
             + $"A session is its whole folder, so {SessionToolSurface.Destroy} deletes what is in it now as well.\n"
-            + (lookStopped ? TheLookForSessionsStopped : string.Empty)
+            + (look is { More: true } ? TheLookForSessionsStopped : string.Empty)
+            + (look is { Unlisted: true } ? AFolderCouldNotBeListed : string.Empty)
             + updates
             + "A new folder keeps the two apart.\n"
             + SettingsHoldBack.SendItAgain;
@@ -1022,6 +1023,11 @@ internal static class SessionErrors
     private static string TheLookForSessionsStopped =>
         $"BrowserAI looked for sessions inside the folder among its first {NestedSessions.LookedAtMost.ToString("N0", CultureInfo.InvariantCulture)} files and folders and in its own list of sessions, and found none. "
         + $"There can be one that it did not see, and {SessionToolSurface.Destroy} refuses this one for as long as another lies in it.\n";
+
+    /// <summary>What an init is told when Windows would not list a folder in which the look for sessions wanted to go on.</summary>
+    private const string AFolderCouldNotBeListed =
+        "Windows does not let BrowserAI list every folder in it. There can be a session that it did not see, and "
+        + SessionToolSurface.Destroy + " refuses this one for as long as another lies in it.\n";
 
     /// <summary>
     /// An init in a folder that lies in a session or holds one, held back once with their paths,
@@ -1075,6 +1081,11 @@ internal static class SessionErrors
         if (others is { More: true, Inside.Count: 0 })
         {
             _ = text.Append(TheLookForSessionsStopped);
+        }
+
+        if (others.Unlisted)
+        {
+            _ = text.Append(AFolderCouldNotBeListed);
         }
 
         if (longerIdle is not null)
