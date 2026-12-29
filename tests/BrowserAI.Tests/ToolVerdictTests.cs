@@ -525,7 +525,7 @@ internal sealed class ToolVerdictTests
             .Select(tool =>
                 $"'{tool}' is in upstream-snapshots/tools-list.json and has no row in {ToolVerdicts.FileName}. "
                 + "A tool arrives unadjudicated when a Playwright bump adds one: nobody has decided whether BrowserAI forwards it, so it is denied at the door until somebody does. "
-                + "Follow internals/UPSTREAM-REVIEW.md, then add a row -- 'allow', or 'deny' with the reason a caller will read and the date. internals/RELEASING.md item 4 is where the decision is recorded."));
+                + "Follow internals/UPSTREAM-REVIEW.md, then add a row -- 'allow', or 'deny' with the reason a caller will read and the date."));
 
         disagreements.AddRange(judged
             .Except(snapshot, StringComparer.Ordinal)

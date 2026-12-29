@@ -1235,7 +1235,7 @@ internal sealed class ReleaseScriptTests
             "-OverrideHeldAt", "0.0.700",
             "-OverrideNewest", "0.0.777",
             "-OverrideReason", "0.0.777 renamed browser_click and the release could not wait",
-            "-OverrideDecidedBy", "the maintainer");
+            "-OverrideDecidedBy", "the owner");
 
         await Assert.That(overrideExit).IsEqualTo(0);
 
@@ -1246,7 +1246,7 @@ internal sealed class ReleaseScriptTests
         await Assert.That(stated).Contains("\"heldAt\": \"0.0.700\"");
         await Assert.That(stated).Contains("\"newest\": \"0.0.777\"");
         await Assert.That(stated).Contains("renamed browser_click");
-        await Assert.That(stated).Contains("\"decidedBy\": \"the maintainer\"");
+        await Assert.That(stated).Contains("\"decidedBy\": \"the owner\"");
     }
 
     /// <summary>
@@ -1548,7 +1548,7 @@ internal sealed class ReleaseScriptTests
     /// real bytes and break one property each.
     /// </remarks>
     [Test]
-    public async Task TheShippedIconIsTheOneTheMaintainerChose()
+    public async Task TheShippedIconIsTheChosenOne()
     {
         var assets = Path.Combine(RepositoryLayout.Root.FullName, "assets");
         var ico = await File.ReadAllBytesAsync(Path.Combine(assets, "BrowserAI.ico"));
@@ -1815,7 +1815,7 @@ internal sealed class ReleaseScriptTests
         // The portable archive first and by name, so that a failure says which file was kept.
         await Assert.That(written)
             .DoesNotContain(portable)
-            .Because("vpk upload publishes every file this list names, and the portable archive left the upload set by the maintainer's decision");
+            .Because("vpk upload publishes every file this list names, and the portable archive is not published");
 
         await Assert.That(written).IsEquivalentTo([installer, package]);
 

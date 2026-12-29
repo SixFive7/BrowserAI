@@ -413,7 +413,7 @@ internal static class PublishedSlice
 
         return verdict is PublishFreshnessVerdict.Stale
             ? sentence + $" · {reading.Newer.Count.ToString(CultureInfo.InvariantCulture)} of {inputs} are newer" + versions + " · the comparison PublishedSlice.EnsureFresh refused on"
-            : sentence + versions + " · the comparison PublishedSlice.EnsureFresh passed silently until 2026-08-30";
+            : sentence + versions + " · the comparison PublishedSlice.EnsureFresh passed";
     }
 
     /// <summary>A file time in UTC, to the millisecond.</summary>

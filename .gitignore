@@ -552,8 +552,3 @@ downloads/
 **/output/storage-state/
 **/output/video/
 **/output/traces/
-
-###############################################################################
-# This stays the last rule: a later one that matches would ignore the files again.
-###############################################################################
-!internals/evidence/**

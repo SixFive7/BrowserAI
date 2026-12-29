@@ -10,22 +10,19 @@ namespace BrowserAI.App.Page;
 internal sealed record ChangelogSection(string? Version, string? Date, string Markdown);
 
 /// <summary>
-/// A file of this repository that a released section links by today's name, and that the release's tag holds
-/// as <see cref="Was"/>. <see cref="On"/> is the last day, <c>yyyy-MM-dd</c>, on which a release still held it so.
+/// A file that a released section links by a later name, and that the release's tag holds as <see cref="Was"/>.
+/// <see cref="On"/> is the last day, <c>yyyy-MM-dd</c>, on which a release still held it so.
 /// </summary>
 internal sealed record RenamedFile(string Path, string Was, string On);
 
-/// <summary>
-/// The refs that a section's links into the repository are drawn at: the section's own, which is its
-/// release's tag; the build's, for a file renamed after that release; and the day of the release.
-/// </summary>
-internal sealed record LinkRefs(string Section, string Build, string? Dated)
+/// <summary>Where a section's links into the repository open: at one ref, for a release the one of its tag, with the day of that release.</summary>
+internal sealed record LinkRef(string Ref, string? Dated)
 {
-    /// <summary>The ref for one file: the build's when it was renamed after the section's release, and the section's own otherwise.</summary>
-    public string At(string path) =>
-        Dated is { } day && ChangelogPageContent.Renamed.Any(renamed => string.Equals(renamed.Path, path, StringComparison.Ordinal) && string.CompareOrdinal(day, renamed.On) <= 0)
-            ? Build
-            : Section;
+    /// <summary>The name under which this ref holds a file.</summary>
+    public string NameOf(string path) =>
+        Dated is { } day && ChangelogPageContent.Renamed.FirstOrDefault(renamed => string.Equals(renamed.Path, path, StringComparison.Ordinal) && string.CompareOrdinal(day, renamed.On) <= 0) is { } older
+            ? older.Was
+            : path;
 }
 
 /// <summary>The page that shows the changelog inside the build: the installed version's section, with every other release beside it.</summary>
@@ -37,8 +34,8 @@ internal sealed record LinkRefs(string Section, string Build, string? Dated)
 /// </para>
 /// <para>
 /// A link to a file of the repository opens that file on GitHub, at the tag of the section's
-/// release, because the section's anchors were written for the files as they were then. A file that
-/// was renamed since is not in that tag under today's name, so it is opened at the build's ref.
+/// release, because the section speaks of the files as they were then. What is not yet released
+/// opens at the build's ref.
 /// </para>
 /// </remarks>
 internal static partial class ChangelogPageContent
@@ -56,9 +53,9 @@ internal static partial class ChangelogPageContent
     public const string PreReleaseRef = "master";
 
     /// <summary>
-    /// The files that were renamed after a release whose section links them. A test holds the list to
-    /// git, in both directions: a link that a release's tag does not hold needs a row here, and a row
-    /// that sends a link away from a tag that does hold it is refused.
+    /// The files that a released section links by another name than its tag has for them. A test holds
+    /// the list to git: every link has to open a file of its tag, and every row has to be needed. A file
+    /// that is renamed or deleted now needs no row, because a released section keeps the names of its day.
     /// </summary>
     public static IReadOnlyList<RenamedFile> Renamed { get; } =
     [
@@ -104,7 +101,7 @@ internal static partial class ChangelogPageContent
     /// that stays inside this repository. Paths are read from the root, where the changelog is, and an
     /// anchor alone points into the changelog itself.
     /// </summary>
-    internal static string? InRepository(string target, LinkRefs links)
+    internal static string? InRepository(string target, LinkRef links)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(links);
@@ -150,7 +147,9 @@ internal static partial class ChangelogPageContent
             return null;
         }
 
-        return RepositoryFiles + Uri.EscapeDataString(links.At(string.Join('/', segments))) + "/" + string.Join('/', segments.Select(Uri.EscapeDataString))
+        var file = links.NameOf(string.Join('/', segments));
+
+        return RepositoryFiles + Uri.EscapeDataString(links.Ref) + "/" + string.Join('/', file.Split('/').Select(Uri.EscapeDataString))
             + (anchor.Length is 0 ? string.Empty : "#" + Uri.EscapeDataString(Uri.UnescapeDataString(anchor)));
     }
 
@@ -266,7 +265,7 @@ internal static partial class ChangelogPageContent
                 : html.Append("<p class=\"small\">This build's changelog holds no release ").Append(PageContent.Text(unknown)).Append(", so the page shows the installed one.</p>\n");
         }
 
-        var links = new LinkRefs(section.Version is { } itsVersion ? RefFor(itsVersion) : RefFor(installed), RefFor(installed), section.Version is null ? null : section.Date);
+        var links = new LinkRef(RefFor(section.Version ?? installed), section.Version is null ? null : section.Date);
 
         if (view.Releases.Count < 2)
         {
@@ -300,7 +299,7 @@ internal static partial class ChangelogPageContent
     /// One section's Markdown as HTML: its group headings, and each entry folded under its headline.
     /// Without <paramref name="links"/>, a link into the repository is shown as its label.
     /// </summary>
-    internal static void AppendBody(StringBuilder html, string markdown, LinkRefs? links = null)
+    internal static void AppendBody(StringBuilder html, string markdown, LinkRef? links = null)
     {
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(markdown);
@@ -386,7 +385,7 @@ internal static partial class ChangelogPageContent
     /// Escapes text and then reads the inline Markdown that the changelog uses. Without
     /// <paramref name="links"/>, a link into the repository is shown as its label.
     /// </summary>
-    internal static string Inline(string text, LinkRefs? links = null)
+    internal static string Inline(string text, LinkRef? links = null)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -418,7 +417,7 @@ internal static partial class ChangelogPageContent
         return Placeholder().Replace(html, match => "<code>" + PageContent.Text(spans[int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)]) + "</code>");
     }
 
-    private static void AppendEntry(StringBuilder html, List<string> lines, LinkRefs? links)
+    private static void AppendEntry(StringBuilder html, List<string> lines, LinkRef? links)
     {
         // The headline is the first paragraph: the icon and the bold sentence.
         var headline = new List<string>();

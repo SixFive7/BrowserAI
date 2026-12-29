@@ -772,7 +772,7 @@ internal sealed partial class ChangelogTests
 
     /// <summary>
     /// GitHub refuses a release body over 125,000 characters. A small limit drives the fallback through the
-    /// same code; <c>internals/kb/re-verification.md</c> says how to check GitHub's number again.
+    /// same code; <c>internals/kb/toolchain.md</c> says how to check GitHub's number again.
     /// </summary>
     [Test]
     public async Task ABodyThatDoesNotFitFallsBackToHeadlinesAndSaysSo()

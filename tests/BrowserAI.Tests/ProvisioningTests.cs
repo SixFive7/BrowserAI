@@ -1402,14 +1402,14 @@ internal sealed partial class ProvisioningTests
     /// <summary>The download sizes the product quotes at a caller are the figures the knowledge base publishes.</summary>
     /// <remarks>
     /// A new browser revision changes the sizes on upstream's schedule, and a caller would go on reading
-    /// an old number. The sentences in <c>internals/kb/playwright/provisioning-and-timings.md</c> are the
+    /// an old number. The sentences in <c>internals/kb/playwright.md</c> are the
     /// anchors, so rewording them fails this test on purpose.
     /// </remarks>
     [Test]
     public async Task TheQuotedFirstRunDownloadSizeIsTheFigureTheKnowledgeBasePublishes()
     {
         var article = await File.ReadAllTextAsync(Path.Combine(
-            RepositoryLayout.Root.FullName, "internals", "kb", "playwright", "provisioning-and-timings.md"));
+            RepositoryLayout.Root.FullName, "internals", "kb", "playwright.md"));
 
         var chromium = ChromiumDownloadTotal().Match(article);
         var firefox = FirefoxDownloadTotal().Match(article);
@@ -1417,28 +1417,26 @@ internal sealed partial class ProvisioningTests
         await Assert.That(chromium.Success)
             .IsTrue()
             .Because(
-                "internals/kb/playwright/provisioning-and-timings.md no longer carries the Chromium measurement clause this "
-                + "test reads as its anchor. Rewording it is what would unhook the check, so the reword fails here.");
+                "internals/kb/playwright.md no longer holds the sentence with the size of the Chromium download, "
+                + "which this test reads by its words.");
 
         await Assert.That(firefox.Success)
             .IsTrue()
             .Because(
-                "internals/kb/playwright/provisioning-and-timings.md no longer carries the Firefox total row this test reads "
-                + "as its anchor. Rewording it is what would unhook the check, so the reword fails here.");
+                "internals/kb/playwright.md no longer holds the row with the total of the Firefox download, which "
+                + "this test reads by its words.");
 
         await Assert.That(BrowserProvisioner.FirstRunDownloadBytes[ProvisionedBrowsers.Chromium])
             .IsEqualTo(Bytes(chromium))
             .Because(
-                "BrowserProvisioner.FirstRunDownloadBytes quotes a Chromium first-run download at every caller who "
-                + "is refused while provisioning runs, and the kb article is where that figure is measured. "
-                + "Re-measure -- internals/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
+                "BrowserProvisioner.FirstRunDownloadBytes tells a caller how much the first Chromium download is, and "
+                + "internals/kb/playwright.md says how to measure it. Measure again and change both.");
 
         await Assert.That(BrowserProvisioner.FirstRunDownloadBytes[ProvisionedBrowsers.Firefox])
             .IsEqualTo(Bytes(firefox))
             .Because(
-                "BrowserProvisioner.FirstRunDownloadBytes quotes a Firefox first-run download at every caller who "
-                + "is refused while provisioning runs, and the kb article is where that figure is measured. "
-                + "Re-measure -- internals/probes/2026-09-16-provisioning is the rig -- and move BOTH.");
+                "BrowserProvisioner.FirstRunDownloadBytes tells a caller how much the first Firefox download is, and "
+                + "internals/kb/playwright.md says how to measure it. Measure again and change both.");
 
         // The text a caller reads, too, because the formatting can change on its own.
         await Assert.That(BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Chromium))

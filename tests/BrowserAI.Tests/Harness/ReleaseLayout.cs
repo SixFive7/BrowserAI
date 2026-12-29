@@ -192,7 +192,7 @@ internal static partial class ReleaseLayout
                 if (!string.Equals(inside, outside, StringComparison.Ordinal))
                 {
                     return $"{name}'s {entry} is not {published}, so the pack is not the build this run tested. "
-                        + "Publish both slices and run: pwsh -File build/New-Release.ps1 -TestPackOnly (every gate driver does)";
+                        + "Publish the program and run: pwsh -File build/New-Release.ps1 -TestPackOnly (every gate driver does)";
                 }
             }
 

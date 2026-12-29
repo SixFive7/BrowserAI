@@ -225,7 +225,7 @@ if ($statedParts.Count -eq 5) {
 }
 
 $manifest = [ordered]@{
-    '_what_this_is' = 'The resolved set this release was cut from. internals/RELEASING.md item 11. Copied, never transcribed: every version below was read back out of the file beside it.'
+    '_what_this_is' = 'The versions this release was made from. Copied, never typed over: every version below was read back out of the file beside it.'
     '_override'     = 'null means this release took the newest resolve. A block means a HUMAN held an upstream back -- internals/DECISIONS.md, "Every release builds against the latest Playwright, and only a human may say otherwise". The key is always present, because an absent key is not a statement.'
     '_pulledForward' = 'THE OPPOSITE OF `override`, and the two are never the same thing. `override` is a dependency HELD BACK from what a resolve returned; this is a dependency the payload ships PULLED FORWARD of what the packages in it declare for themselves, which is what an npm `overrides` entry in build/payload/package.json does. null means no override was in force. A block names, per overridden package, the version that SHIPPED (read from payload.package-lock.json), the version the override PINNED TO (read from payload.package.json) and what each package in the lock DECLARES for itself -- and a declared version at or above the pin is the exit condition, the day the override is deleted. The key is always present, for the same reason `override` is. npm writes no `overrides` block into the lock it produces, so the copied payload.package.json beside this file is the only record that one was in force.'
     writtenUtc      = (Get-Date).ToUniversalTime().ToString('o')

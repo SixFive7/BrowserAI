@@ -137,7 +137,7 @@ internal static partial class ReleaseCut
         if (reading.TagAtHead is null)
         {
             problems.Add(
-                $"No tag is exactly at HEAD, so this release run gates a commit no release is cut from. internals/RELEASING.md's running order stamps the changelog with build/Get-ReleaseNotes.ps1 -StampVersion, seals the section in the same commit and tags that commit before the publishes and the six runs. The newest dated section here is [{version}], whose tag would be {tag}.");
+                $"No tag is exactly at HEAD, so this release run gates a commit no release is cut from. The steps of internals/RELEASING.md stamp the changelog with build/Get-ReleaseNotes.ps1 -StampVersion, seal the section in the same commit and tag that commit before the publishes and the six runs. The newest dated section here is [{version}], whose tag would be {tag}.");
         }
         else if (!string.Equals(reading.TagAtHead, tag, StringComparison.Ordinal))
         {

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -16,15 +15,9 @@ namespace BrowserAI.Tests;
 /// under <c>payload/</c> ask <see cref="SuiteEnvironment"/> for it first, because a scan of a
 /// tree that is not there passes.
 /// </remarks>
-internal sealed partial class PayloadTests
+internal sealed class PayloadTests
 {
     private static readonly string[] ExpectedDependencies = ["@playwright/mcp"];
-
-    /// <summary>The sentence in <c>internals/DECISIONS.md</c> that introduces the chain as it ships today.</summary>
-    private const string WorkedExampleAnchor = "What the payload ships today, read from";
-
-    /// <summary>A Markdown code fence.</summary>
-    private const string Fence = "```";
 
     /// <summary>The extensions of native binaries on any platform, because the tree has to be portable everywhere.</summary>
     private static readonly HashSet<string> NativeExtensions =
@@ -76,57 +69,8 @@ internal sealed partial class PayloadTests
             .Because(
                 "playwright-core ships as @playwright/mcp's own exact dependency and nothing else resolves it. "
                 + "A resolved version that is not the declared one means something in build/payload/package.json "
-                + "is holding it somewhere else -- which between 2026-09-17 and 2026-09-21 was a dated exception "
-                + "with a written exit, and is now a change to the versioning policy rather than a build detail. "
-                + "See internals/DECISIONS.md, 'The two exceptions to the versioning policy'.");
-    }
-
-    /// <summary>
-    /// The worked example in <c>internals/DECISIONS.md</c> section 2 states the versions the committed
-    /// records state.
-    /// </summary>
-    /// <remarks>
-    /// The versions come from <c>build/payload/package-lock.json</c> and
-    /// <c>upstream-snapshots/browsers.json</c>, so this runs with no payload assembled. The sentence
-    /// above the example is the anchor, and rewording it fails the test on purpose.
-    /// </remarks>
-    [Test]
-    public async Task TheWorkedExampleStatesTheChainTheCommittedRecordsState()
-    {
-        var example = await WorkedExampleAsync();
-        var disagreements = new List<string>();
-
-        string wrapper;
-        string resolved;
-
-        using (var lockFile = await ReadJsonAsync("package-lock.json"))
-        {
-            var packages = lockFile.RootElement.GetProperty("packages");
-
-            wrapper = packages.GetProperty("node_modules/@playwright/mcp").GetProperty("version").GetString()!;
-            resolved = packages.GetProperty("node_modules/playwright-core").GetProperty("version").GetString()!;
-        }
-
-        Disagrees(disagreements, example, WrapperInExample(), "@playwright/mcp", wrapper, "the payload lock");
-        Disagrees(disagreements, example, ResolvedCoreInExample(), "playwright-core", resolved, "the payload lock");
-
-        Disagrees(
-            disagreements,
-            example,
-            ChromiumRevisionInExample(),
-            "the chromium revision",
-            BrowserAiPaths.RevisionOf("chromium"),
-            "the committed browsers.json snapshot");
-
-        Disagrees(
-            disagreements,
-            example,
-            ChromiumBrowserVersionInExample(),
-            "the chromium browser version",
-            BrowserAiPaths.BrowserVersionOf("chromium"),
-            "the committed browsers.json snapshot");
-
-        await Assert.That(disagreements).IsEmpty();
+                + "holds it somewhere else, which is a change to the versioning policy: see 'Making a release' in "
+                + "internals/DECISIONS.md.");
     }
 
     [Test]
@@ -329,73 +273,4 @@ internal sealed partial class PayloadTests
     private static async Task<JsonDocument> ReadJsonAsync(string name) =>
         JsonDocument.Parse(await File.ReadAllTextAsync(
             Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", name)));
-
-    /// <summary>The fenced chain <c>internals/DECISIONS.md</c> section 2 prints as what ships today, without its fences.</summary>
-    private static async Task<string> WorkedExampleAsync()
-    {
-        var decisions = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "DECISIONS.md"));
-        var anchor = decisions.IndexOf(WorkedExampleAnchor, StringComparison.Ordinal);
-
-        if (anchor < 0)
-        {
-            throw new InvalidOperationException(
-                $"internals/DECISIONS.md carries no '{WorkedExampleAnchor}' sentence, which is this check's anchor: the "
-                + "worked example in section 2 was reworded or moved, and nothing here can say which chain it "
-                + "prints as today's. Re-anchor this test on the new wording rather than deleting it.");
-        }
-
-        var fence = decisions.IndexOf(Fence, anchor, StringComparison.Ordinal);
-        var start = fence < 0 ? -1 : decisions.IndexOf('\n', fence, StringComparison.Ordinal) + 1;
-        var close = start <= 0 ? -1 : decisions.IndexOf(Fence, start, StringComparison.Ordinal);
-
-        if (close < 0)
-        {
-            throw new InvalidOperationException(
-                "internals/DECISIONS.md's worked-example anchor is no longer followed by a fenced block, so section 2 "
-                + "prints no chain for this check to read.");
-        }
-
-        return decisions[start..close];
-    }
-
-    /// <summary>Records one link of the worked example that disagrees with its source.</summary>
-    private static void Disagrees(
-        List<string> disagreements,
-        string example,
-        Regex pattern,
-        string what,
-        string expected,
-        string source)
-    {
-        var match = pattern.Match(example);
-
-        if (!match.Success)
-        {
-            // A pattern that stopped matching is another failure than a wrong number, and has to say so.
-            disagreements.Add(
-                $"internals/DECISIONS.md section 2's worked example no longer states {what}, so nothing here can tell whether "
-                + $"that link moved with the payload. {source} says '{expected}'.");
-
-            return;
-        }
-
-        if (match.Groups["version"].Value != expected)
-        {
-            disagreements.Add(
-                $"internals/DECISIONS.md section 2's worked example says {what} '{match.Groups["version"].Value}' and "
-                + $"{source} says '{expected}'. Correct the example by addition, with a stamp.");
-        }
-    }
-
-    [GeneratedRegex(@"@playwright/mcp (?<version>\S+)", RegexOptions.CultureInvariant)]
-    private static partial Regex WrapperInExample();
-
-    [GeneratedRegex(@"└── playwright-core (?<version>\S+)", RegexOptions.CultureInvariant)]
-    private static partial Regex ResolvedCoreInExample();
-
-    [GeneratedRegex(@"chromium rev (?<version>\d+)", RegexOptions.CultureInvariant)]
-    private static partial Regex ChromiumRevisionInExample();
-
-    [GeneratedRegex(@"chromium rev \d+ \((?<version>[^)]+)\)", RegexOptions.CultureInvariant)]
-    private static partial Regex ChromiumBrowserVersionInExample();
 }

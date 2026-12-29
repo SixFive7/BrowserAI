@@ -295,16 +295,20 @@ internal sealed partial class ChangelogPageTests
     }
 
     /// <summary>
-    /// A release's tag holds a renamed file under its old name, so a link drawn there opens nothing.
-    /// Only that link moves to the build's ref; the others in the section stay at the release's tag.
+    /// A release's tag holds a renamed file under its old name, so the link opens it there under that name.
     /// </summary>
     [Test]
-    public async Task AnOlderReleasesLinkToAFileRenamedSinceOpensTodaysFileAtTheBuildsRef()
+    public async Task AnOlderReleasesLinkToAFileRenamedSinceOpensItUnderTheNameItsTagHas()
     {
         const string Renamed = $$"""
             # Changelog
 
             ## [Unreleased]
+
+            ### Added
+
+            - ✨ **Next.**
+              [The instructions{{To}}AGENTS.md#subfolder-instructions).
 
             ## [2.0.0] - 2026-10-20
 
@@ -324,46 +328,34 @@ internal sealed partial class ChangelogPageTests
         static string link(string at, string path, string label) =>
             $"<a href=\"https://github.com/SixFive7/BrowserAI/blob/{at}/{path}\" target=\"_blank\" rel=\"noopener noreferrer\">{label}</a>";
 
-        // A release build, 2.0.0: the older section's renamed file at the build's tag, its other
-        // file at its own.
-        await using var release = await PageRig.CreateAsync(
-            changelog: ChangelogPageContent.SectionFor(Renamed, "2.0.0"),
-            releases: ChangelogPageContent.Releases(Renamed),
-            facts: facts => facts with { Version = "2.0.0" });
-
-        _ = await release.HandOutAsync(PageKind.Changelog);
-
-        var older = (await PageRig.GetAsync(release.Root + "changelog?tab=1&version=1.0.0")).Body;
-
-        await Assert.That(older).Contains(link("v2.0.0", "AGENTS.md#subfolder-instructions", "The instructions"));
-        await Assert.That(older).Contains(link("v1.0.0", "README.md", "the readme"));
-        await Assert.That(older).DoesNotContain("blob/v1.0.0/AGENTS.md");
-
-        // A pre-release build: the renamed file at master from the older section, and at its own
-        // tag from the section dated after the rename.
-        await using var development = await PageRig.CreateAsync(
+        await using var rig = await PageRig.CreateAsync(
             changelog: ChangelogPageContent.SectionFor(Renamed, "2.0.1-alpha.0.3"),
             releases: ChangelogPageContent.Releases(Renamed),
             facts: facts => facts with { Version = "2.0.1-alpha.0.3" });
 
-        _ = await development.HandOutAsync(PageKind.Changelog);
+        _ = await rig.HandOutAsync(PageKind.Changelog);
 
-        var there = (await PageRig.GetAsync(development.Root + "changelog?tab=1&version=1.0.0")).Body;
+        // The section dated before the rename: the old name for that file, and today's for the other.
+        var older = (await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=1.0.0")).Body;
 
-        await Assert.That(there).Contains(link("master", "AGENTS.md#subfolder-instructions", "The instructions"));
-        await Assert.That(there).Contains(link("v1.0.0", "README.md", "the readme"));
-        await Assert.That((await PageRig.GetAsync(development.Root + "changelog?tab=1&version=2.0.0")).Body)
+        await Assert.That(older).Contains(link("v1.0.0", "CLAUDE.md#subfolder-instructions", "The instructions"));
+        await Assert.That(older).Contains(link("v1.0.0", "README.md", "the readme"));
+        await Assert.That(older).DoesNotContain("AGENTS.md");
+
+        // The section dated after it, and what is not yet released: today's name.
+        await Assert.That((await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=2.0.0")).Body)
             .Contains(link("v2.0.0", "AGENTS.md#subfolder-instructions", "The instructions"));
+        await Assert.That((await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=unreleased")).Body)
+            .Contains(link("master", "AGENTS.md#subfolder-instructions", "The instructions"));
     }
 
     /// <summary>
-    /// Git is the oracle for what a tag holds. A file renamed after a release that links it fails here
-    /// until the page knows of the rename, and so does a link sent to the build's ref although its tag
-    /// holds the file. The page is drawn as a pre-release build, so the build's ref is
-    /// <see cref="ChangelogPageContent.PreReleaseRef"/> and every other ref is a release's tag.
+    /// Git is the oracle for what a tag holds: every link of a released section is drawn at the section's
+    /// own tag and names a file or folder of that tag, and every row of
+    /// <see cref="ChangelogPageContent.Renamed"/> is the reason that some link does.
     /// </summary>
     [Test]
-    public async Task EveryLinkTheShippedReleasesDrawIntoTheRepositoryOpensAFileItsRefHolds()
+    public async Task EveryLinkTheShippedReleasesDrawIntoTheRepositoryOpensAFileItsTagHolds()
     {
         await SuiteEnvironment.RequireGitAsync();
 
@@ -379,6 +371,7 @@ internal sealed partial class ChangelogPageTests
 
         var drawn = 0;
         var wrong = new List<string>();
+        var older = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var release in releases.Where(static release => release.Version is not null))
         {
@@ -396,33 +389,28 @@ internal sealed partial class ChangelogPageTests
             {
                 var at = Uri.UnescapeDataString(link.Groups["at"].Value);
                 var path = Uri.UnescapeDataString(link.Groups["path"].Value).TrimEnd('/');
-                var here = Path.Combine(RepositoryLayout.Root.FullName, path);
 
                 drawn++;
 
-                if (string.Equals(at, tag, StringComparison.Ordinal))
+                if (!string.Equals(at, tag, StringComparison.Ordinal))
                 {
-                    if (!held.Contains(path))
-                    {
-                        wrong.Add($"[{release.Version}] {path}: drawn at {tag}, which does not hold it");
-                    }
+                    wrong.Add($"[{release.Version}] {path}: drawn at {at}, which is not its release's tag");
                 }
-                else if (!string.Equals(at, ChangelogPageContent.PreReleaseRef, StringComparison.Ordinal))
+                else if (!held.Contains(path))
                 {
-                    wrong.Add($"[{release.Version}] {path}: drawn at {at}, which is neither its release's tag nor the build's ref");
+                    wrong.Add($"[{release.Version}] {path}: {tag} does not hold it");
                 }
-                else if (held.Contains(path))
-                {
-                    wrong.Add($"[{release.Version}] {path}: drawn at the build's ref, although {tag} holds it");
-                }
-                else if (!File.Exists(here) && !Directory.Exists(here))
-                {
-                    wrong.Add($"[{release.Version}] {path}: drawn at the build's ref, and this tree does not hold it");
-                }
+
+                _ = older.Add(path);
             }
         }
 
-        await Assert.That(drawn).IsGreaterThan(30).Because("the positive control: the shipped [1.0.0] section alone links the repository more than thirty times");
+        foreach (var row in ChangelogPageContent.Renamed.Where(row => !older.Contains(row.Was)))
+        {
+            wrong.Add($"{row.Was}: no released section links it, so its row in ChangelogPageContent.Renamed can go");
+        }
+
+        await Assert.That(drawn).IsGreaterThan(100).Because("the positive control: the shipped [1.0.0] section alone links the repository more than a hundred times");
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
     }
 

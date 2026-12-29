@@ -158,7 +158,7 @@ $publishes = @(
 )
 
 # The icon of the installer, the Add/Remove entry, the Start Menu entry and the
-# program. ReleaseScriptTests.TheShippedIconIsTheOneTheMaintainerChose holds it.
+# program. ReleaseScriptTests.TheShippedIconIsTheChosenOne holds it.
 $icon = Join-Path $root 'assets' 'BrowserAI.ico'
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'Releases' }
 if (-not $ArchiveDir) { $ArchiveDir = Join-Path $OutputDir 'archive' }
@@ -312,7 +312,7 @@ if ($TestPackOnly) {
             $found = Get-Item -LiteralPath (Join-Path $releasePublish $publish.Exe) -ErrorAction SilentlyContinue
 
             if (-not $found) {
-                Write-Error "There is no $($publish.Exe) in $releasePublish, which a release gate packs the suite's installer from. Publish the release first: pwsh -File build/New-Release.ps1 (release checklist item 7)."
+                Write-Error "There is no $($publish.Exe) in $releasePublish, which a release gate packs the suite's installer from. Publish the release first: pwsh -File build/New-Release.ps1."
                 exit 1
             }
         }
@@ -454,7 +454,7 @@ elseif (-not $SkipPublish) {
         exit 1
     }
 
-    Write-Host "No decorated version string for $PackVersion in either linked binary ($($decorated.Count) third-party decorations present and inert)."
+    Write-Host "No decorated version string for $PackVersion in the program ($($decorated.Count) third-party decorations present and inert)."
 } else {
     Write-Warning "-SkipPublish: the ILC output check and the decorated-version-string scan did NOT run for this pack."
 }
