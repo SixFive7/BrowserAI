@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Text;
-using BrowserAI.Hosting;
 using BrowserAI.Logging;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;

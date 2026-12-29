@@ -3,7 +3,6 @@
 
 using System.Reflection;
 using System.Text.RegularExpressions;
-using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
