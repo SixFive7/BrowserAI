@@ -1226,6 +1226,59 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// No session is made where BrowserAI deletes by itself: not in the folders of its runs and of its browsers, not
+    /// in a folder of an old browser, and not under another spelling of any of them.
+    /// </summary>
+    [Test]
+    public async Task AnInitInAFolderThatBrowserAiEmptiesIsRefused()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var paths = sessions.Environment.Paths;
+        var link = Path.Combine(sessions.Root, "link-to-the-runs");
+
+        _ = Directory.CreateDirectory(paths.InstanceRoot);
+        await PathAliases.JunctionAsync(link, paths.InstanceRoot);
+
+        foreach (var (named, folder, emptied) in new[]
+        {
+            (Path.Combine(paths.InstanceRoot, "shopping"), Path.Combine(paths.InstanceRoot, "shopping"), paths.InstanceRoot),
+            (paths.InstanceRoot, paths.InstanceRoot, paths.InstanceRoot),
+            (Path.Combine(link, "shopping"), Path.Combine(paths.InstanceRoot, "shopping"), paths.InstanceRoot),
+            (Path.Combine(paths.BrowsersDirectory, "chromium-1"), Path.Combine(paths.BrowsersDirectory, "chromium-1"), paths.BrowsersDirectory),
+        })
+        {
+            var refused = await initAsync(named);
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(named);
+
+            Match(
+                TextOf(refused),
+                nameof(SessionErrors.NoSessionInAFolderBrowserAiEmpties),
+                SessionErrors.NoSessionInAFolderBrowserAiEmpties(folder, emptied));
+
+            await Assert.That(File.Exists(Path.Combine(folder, SessionLayout.LockFileName))).IsFalse();
+            await Assert.That(Directory.Exists(Path.Combine(folder, SessionLayout.ProfileFolderName))).IsFalse();
+        }
+
+        // A folder beside one of them, whose name begins the same way, is anybody's.
+        var beside = await initAsync(paths.InstanceRoot + "-of-mine");
+
+        await Assert.That((bool?)beside["isError"]).IsNotEqualTo(true).Because(TextOf(beside));
+
+        Task<JsonObject> initAsync(string directory) => CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "an init in a folder of BrowserAI's own",
+            [RunSettingNames.Headed] = false,
+            [RunSettingNames.Transcript] = false,
+            [RunSettingNames.CaptureNetwork] = false,
+            [IdleSetting.ParameterName] = 10,
+        });
+    }
+
+    /// <summary>
     /// A session's child that does not answer the <c>tools/list</c> BrowserAI asks right after its handshake. The reason
     /// ends as a sentence, and the cause carries no .NET type name.
     /// </summary>

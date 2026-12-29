@@ -23,6 +23,10 @@ namespace BrowserAI.Runtime;
 /// fails only on the directory itself; a rename is refused with nothing touched. The rename is also a claim that only one of
 /// two sweeping BrowserAIs can win.
 /// </para>
+/// <para>
+/// It takes only the names that a run or a sweep makes, and never a directory with a session in it. Older versions let a
+/// session be made anywhere, here as well.
+/// </para>
 /// </remarks>
 internal static class InstanceDirectory
 {
@@ -150,8 +154,13 @@ internal static class InstanceDirectory
 
         foreach (var directory in FileSystemThread.Here.Directories(root))
         {
-            // First, because the kernel answers it: a held marker is a live BrowserAI. The rename below is
-            // refused for a scanner's handle as well, so it cannot say why.
+            if (!IsOneOfOurs(Path.GetFileName(directory)))
+            {
+                continue;
+            }
+
+            // Before anything else is asked, because the kernel answers it: a held marker is a live BrowserAI. The
+            // rename below is refused for a scanner's handle as well, so it cannot say why.
             if (IsMarkerHeld(directory))
             {
                 InstanceDirectoryLog.HeldByALiveInstance(logger, directory, MarkerFileName);
@@ -172,6 +181,12 @@ internal static class InstanceDirectory
                 continue;
             }
 
+            if (SessionLayout.HoldsASessionHere(directory))
+            {
+                InstanceDirectoryLog.HoldsASession(logger, directory);
+                continue;
+            }
+
             if (Claim(directory) is not { } claimed)
             {
                 InstanceDirectoryLog.StillHeld(logger, directory);
@@ -180,6 +195,16 @@ internal static class InstanceDirectory
 
             DeleteHere(claimed, logger);
         }
+    }
+
+    /// <summary>Whether a name is one that <see cref="CreateFreshAsync"/> or <see cref="Claim"/> gives a directory: a process id and a GUID, or the prefix and a GUID.</summary>
+    internal static bool IsOneOfOurs(string name)
+    {
+        var dash = name.IndexOf('-', StringComparison.Ordinal);
+
+        return dash > 0
+            && Guid.TryParseExact(name.AsSpan(dash + 1), "N", out _)
+            && (name.StartsWith(ClaimedPrefix, StringComparison.Ordinal) || !name.AsSpan(0, dash).ContainsAnyExceptInRange('0', '9'));
     }
 
     /// <summary>Whether a live process holds a directory's marker open.</summary>
@@ -288,4 +313,11 @@ internal static partial class InstanceDirectoryLog
         Level = LogLevel.Warning,
         Message = "'{Marker}' could not be created and held, so this run cannot prove its instance directory is live. It is serving anyway; another BrowserAI's sweep now judges that directory on a rename and a timestamp, which is what the marker replaced.")]
     public static partial void NotMarked(ILogger logger, string marker, Exception failure);
+
+    /// <summary>A candidate has a session in it, which no sweep may delete.</summary>
+    [LoggerMessage(
+        EventId = 5,
+        Level = LogLevel.Information,
+        Message = "The instance directory {Directory} holds a BrowserAI session, or could not be looked through, so nothing in it was touched.")]
+    public static partial void HoldsASession(ILogger logger, string directory);
 }

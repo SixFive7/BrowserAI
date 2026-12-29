@@ -27,7 +27,7 @@ internal sealed class InstanceDirectoryTests
         using var scratch = await ScratchDirectory.CreateAsync("instance-sweep");
         var paths = new LocalAppDataPaths(scratch.Path);
 
-        var abandoned = Path.Combine(paths.InstanceRoot, "1234-abandoned");
+        var abandoned = Path.Combine(paths.InstanceRoot, NameOfARun(1234));
         _ = Directory.CreateDirectory(abandoned);
         await File.WriteAllTextAsync(Path.Combine(abandoned, "playwright-mcp.config.json"), "{}");
         Directory.SetLastWriteTimeUtc(abandoned, DateTime.UtcNow.AddHours(-1));
@@ -55,6 +55,46 @@ internal sealed class InstanceDirectoryTests
 
         await Assert.That(created.Directory).StartsWith(paths.InstanceRoot);
     }
+
+    /// <summary>
+    /// The sweep takes what a run or an earlier sweep made, and nothing that somebody else put there: no
+    /// directory of another name, and none with a session in it.
+    /// </summary>
+    [Test]
+    public async Task TheSweepTakesOnlyItsOwnNamesAndNeverASession()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("instance-sweep-sessions");
+        var paths = new LocalAppDataPaths(scratch.Path);
+
+        var abandoned = NameOfARun(1234);
+        var halfRemoved = $"sweeping-{Guid.NewGuid():N}";
+        var withASession = NameOfARun(4321);
+        string[] theirs = ["shopping", "1234-shopping", $"shopping-{Guid.NewGuid():N}", $"-{Guid.NewGuid():N}", $"{Guid.NewGuid():N}"];
+
+        foreach (var name in (string[])[abandoned, halfRemoved, withASession, .. theirs])
+        {
+            _ = Directory.CreateDirectory(Path.Combine(paths.InstanceRoot, name, "output"));
+        }
+
+        // A session of an older version, which was made where a session can no longer be made.
+        await File.WriteAllTextAsync(Path.Combine(paths.InstanceRoot, withASession, "output", "browserai.data"), "a session");
+
+        foreach (var directory in Directory.EnumerateDirectories(paths.InstanceRoot))
+        {
+            await WaitUntilNothingHoldsAsync(directory);
+            Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddHours(-1));
+        }
+
+        using var created = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
+
+        await Assert.That(Directory.EnumerateDirectories(paths.InstanceRoot).Select(directory => Path.GetFileName(directory)).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(((string[])[Path.GetFileName(created.Directory), withASession, .. theirs]).Order(StringComparer.Ordinal));
+
+        await Assert.That(InstanceDirectory.IsOneOfOurs(Path.GetFileName(created.Directory))).IsTrue();
+    }
+
+    /// <summary>The name a run gives its directory.</summary>
+    private static string NameOfARun(int processId) => $"{processId}-{Guid.NewGuid():N}";
 
     /// <summary>
     /// Waits until a directory can be renamed, which is the only way to ask Windows whether anything holds
@@ -98,7 +138,7 @@ internal sealed class InstanceDirectoryTests
 
         // The one gap the working-directory lock does not cover: between a run that creates its directory and
         // its child that adopts it as its current directory. Anything touched recently is skipped.
-        var young = Path.Combine(paths.InstanceRoot, "5678-just-started");
+        var young = Path.Combine(paths.InstanceRoot, NameOfARun(5678));
         _ = Directory.CreateDirectory(young);
 
         using var mine = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
@@ -273,7 +313,7 @@ internal sealed class InstanceDirectoryTests
 
         var paths = new LocalAppDataPaths(scratch.Path);
 
-        var live = Path.Combine(paths.InstanceRoot, "4321-still-running");
+        var live = Path.Combine(paths.InstanceRoot, NameOfARun(4321));
         var profile = Path.Combine(live, "profile");
         _ = Directory.CreateDirectory(profile);
 

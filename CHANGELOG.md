@@ -38,6 +38,11 @@ puts each headline on the release page, with a link to its details.
   It is [`SECURITY.md`](SECURITY.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) is new too, for whoever
   wants to send in a change.
 
+- 🔧 **No session can be made in the two folders that BrowserAI empties by itself.**
+  They are `browsers` and `instances` in `%LocalAppData%\BrowserAI`. A session in there could disappear
+  with them. An agent that names such a folder is told to choose another one, and a session that is there
+  already is never deleted.
+
 ### Fixed
 
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**

@@ -56,6 +56,12 @@ internal sealed record SessionEnvironment
     /// </summary>
     public required string InstanceDirectory { get; init; }
 
+    /// <summary>
+    /// The folders BrowserAI empties by itself, so no session is made in them: each run's own files, and the
+    /// downloaded browsers.
+    /// </summary>
+    public IReadOnlyList<string> FoldersWithoutSessions => [Paths.InstanceRoot, Paths.BrowsersDirectory];
+
     /// <summary>Opens one session's log, over the process log's own file.</summary>
     public required Func<string, LogLevel, SessionLogging> OpenSessionLog { get; init; }
 

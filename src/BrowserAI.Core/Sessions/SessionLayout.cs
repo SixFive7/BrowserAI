@@ -62,6 +62,9 @@ internal static class SessionLayout
     /// </summary>
     public const string NewLockFilePattern = $"{LockFileName}.new-*";
 
+    /// <summary>The guard, the record and its companions, and the record of older builds: every name begins this way.</summary>
+    private const string SessionFilePattern = "browserai.*";
+
     /// <summary>
     /// Why a directory holding the old record is not a session this build can open, or
     /// <see langword="null"/> when it holds none. The refusal does not send the caller to
@@ -112,6 +115,34 @@ internal static class SessionLayout
             _ = FileSystemThread.Here.CreateDirectory(Path.Combine(path.FullPath, OutputFolderName));
             _ = FileSystemThread.Here.CreateDirectory(Path.Combine(path.FullPath, DownloadsFolderName));
         });
+    }
+
+    /// <summary>
+    /// Whether a directory is a session, or has one anywhere beneath it. For a cleanup, which must never
+    /// remove one. On the file-system thread.
+    /// </summary>
+    /// <remarks>
+    /// By the names of the files at a session's root, those of older builds included. A directory that
+    /// cannot be looked through counts as having one, and one that is not there has none. A link is not
+    /// followed, and the delete unlinks it.
+    /// </remarks>
+    public static bool HoldsASessionHere(string directory)
+    {
+        try
+        {
+            return FileSystemThread.Here.FirstFile(
+                directory,
+                SessionFilePattern,
+                new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }) is not null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     /// <summary>What a directory tree adds up to, in bytes.</summary>

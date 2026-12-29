@@ -990,6 +990,11 @@ internal sealed class SessionManager : IAsyncDisposable
                 return new ToolOutcome(existing, IsError: true);
             }
 
+            if (FolderWithoutSessionsAround(location) is { } emptied)
+            {
+                return new ToolOutcome(SessionErrors.NoSessionInAFolderBrowserAiEmpties(location.FullPath, emptied), IsError: true);
+            }
+
             // A folder that holds anything is held back once, before anything is made in it. One
             // answer carries this and the warning about the idle time, because the same call sent
             // again must go through.
@@ -1069,6 +1074,16 @@ internal sealed class SessionManager : IAsyncDisposable
             claim?.Dispose();
         }
     }
+
+    /// <summary>
+    /// The folder a session's folder is or lies in that may hold no session, or <c>null</c>. Both paths
+    /// have every link and every other spelling resolved.
+    /// </summary>
+    private string? FolderWithoutSessionsAround(SessionPath location) =>
+        _environment.FoldersWithoutSessions.FirstOrDefault(folder =>
+            CanonicalPath.PrefixOf(location.FullPath).StartsWith(
+                CanonicalPath.PrefixOf(CanonicalPath.Of(folder, PathOrigin.Named, "directory").Canonical ?? folder),
+                StringComparison.Ordinal));
 
     /// <summary>
     /// Holds a call back once. That its connection was told is noted only when the answer goes out.

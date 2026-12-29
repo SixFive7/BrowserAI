@@ -925,6 +925,18 @@ internal static class SessionErrors
             + "Nothing was created and nothing was changed. Name another folder, or ask the person to give this Windows account access to this one.";
     }
 
+    /// <summary>An init in a folder that BrowserAI empties by itself. Refused every time.</summary>
+    /// <param name="directory">The folder that was named.</param>
+    /// <param name="emptied">The folder of BrowserAI's own that it is or lies in.</param>
+    public static string NoSessionInAFolderBrowserAiEmpties(string directory, string emptied)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(emptied);
+
+        return $"No session was made in '{directory}', because BrowserAI keeps files of its own in '{emptied}' and deletes there by itself what it no longer needs. "
+            + "Nothing was created. Choose a directory outside that folder, such as one in the project you are working on.";
+    }
+
     /// <summary>
     /// A reason with a full stop at its end, because one read from an exception may have none.
     /// </summary>

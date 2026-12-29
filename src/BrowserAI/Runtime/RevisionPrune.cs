@@ -289,6 +289,13 @@ internal static class RevisionPrune
             return new Outcome(0, $"'{candidate}' is superseded but {holders.Count} process(es) are running out of it (pid {pids}), so it was left alone.");
         }
 
+        // A person or an agent can have put one there, and older versions let them.
+        if (SessionLayout.HoldsASessionHere(candidate))
+        {
+            PruneLog.HoldsASession(logger, candidate);
+            return new Outcome(0, $"'{candidate}' is superseded and was left alone: there is a BrowserAI session in it, or it could not be looked through.");
+        }
+
         var before = SizeOf(candidate);
         var failures = new List<string>();
 
@@ -455,4 +462,11 @@ internal static partial class PruneLog
         Level = LogLevel.Information,
         Message = "The prune at this background's start is over: {Removed} superseded browser revision(s) removed from {Root}, {Retained} left with a reason.")]
     public static partial void StartPassIsOver(ILogger logger, int removed, string root, int retained);
+
+    /// <summary>A superseded revision has a session in it, which no prune may delete.</summary>
+    [LoggerMessage(
+        EventId = 91,
+        Level = LogLevel.Information,
+        Message = "{Directory} is superseded and was not pruned: there is a BrowserAI session in it, or it could not be looked through.")]
+    public static partial void HoldsASession(ILogger logger, string directory);
 }
