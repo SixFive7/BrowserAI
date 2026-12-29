@@ -703,13 +703,13 @@ internal sealed class BackgroundServerTests
                 }
 
                 await Assert.That(answer.Result).IsNotNull().Because(answer.Text);
-                await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that was greeted never came into the roster");
+                await WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that was greeted never came into the roster");
 
                 var greeting = (await rig.Roster.NamedAsync()).Single().Greeting;
                 var facts = greeting.Conversation;
 
                 relay.Dispose();
-                await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that left stayed in the roster");
+                await WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that left stayed in the roster");
 
                 return string.Join(' ', new object?[]
                 {
