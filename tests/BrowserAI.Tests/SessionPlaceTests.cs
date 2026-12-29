@@ -71,7 +71,7 @@ internal sealed class SessionPlaceTests
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var elsewhere = Directory.CreateDirectory(Path.Combine(sessions.Root, "elsewhere")).FullName;
-        var made = await PlantAsync(Path.Combine(sessions.Root, "a-session"));
+        var made = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "a-session"));
         var link = Path.Combine(made.FullPath, folder);
 
         if (Directory.Exists(link))
@@ -136,7 +136,7 @@ internal sealed class SessionPlaceTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+        var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
         var received = Path.Combine(sessions.Root, "received");
 
         Directory.Move(theirs.FullPath, received);
@@ -156,7 +156,7 @@ internal sealed class SessionPlaceTests
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(received));
 
         // A person's own, moved from a folder in which this BrowserAI opened it.
-        var known = await PlantAsync(Path.Combine(sessions.Root, "their-own"));
+        var known = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "their-own"));
 
         var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
 
@@ -168,7 +168,7 @@ internal sealed class SessionPlaceTests
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(moved));
 
         // Each start of BrowserAI forgets a folder that is gone, and after that it cannot tell the two apart.
-        var forgotten = await PlantAsync(Path.Combine(sessions.Root, "their-own-too"));
+        var forgotten = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "their-own-too"));
 
         await index.RecordAsync(forgotten);
 
@@ -182,7 +182,7 @@ internal sealed class SessionPlaceTests
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(movedLater));
 
         // And one that lies where its record says, as every session does whose index entry was lost.
-        var unlisted = await PlantAsync(Path.Combine(sessions.Root, "unlisted"));
+        var unlisted = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "unlisted"));
 
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(unlisted.FullPath));
     }
@@ -245,7 +245,7 @@ internal sealed class SessionPlaceTests
 
         if (fromElsewhere)
         {
-            var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+            var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
 
             path = SessionPath.For(Path.Combine(sessions.Root, "received"));
             Directory.Move(theirs.FullPath, path.FullPath);
@@ -492,24 +492,10 @@ internal sealed class SessionPlaceTests
         await Assert.That(Directory.Exists(there)).IsEqualTo(tool is SessionToolSurface.Init);
     }
 
-    /// <summary>A session that was opened and closed before the test, by a BrowserAI that left no trace of it.</summary>
-    private static async Task<SessionPath> PlantAsync(string directory)
-    {
-        var path = SessionPath.For(directory);
-
-        SessionFolders.Create(path);
-        await (await SessionLock.TryAcquireAsync(
-            path,
-            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
-            NullLogger.Instance)).Acquired!.DisposeAsync();
-
-        return path;
-    }
-
-    /// <summary>The same, by this BrowserAI, which has it in its index.</summary>
+    /// <summary>A session that was opened and closed before the test by this BrowserAI, which has it in its index.</summary>
     private static async Task<SessionPath> PlantKnownAsync(RigSessionEnvironment sessions, string name)
     {
-        var path = await PlantAsync(Path.Combine(sessions.Root, name));
+        var path = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, name));
 
         await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(path);
 

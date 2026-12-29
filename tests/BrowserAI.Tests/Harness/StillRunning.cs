@@ -28,6 +28,13 @@ internal static class StillRunning
         return (string?)JsonNode.Parse(text)?[SessionToolSurface.CallParameter];
     }
 
+    /// <summary>The parameters of the call that fetches the result under a value.</summary>
+    public static JsonObject Fetching(string call) => new()
+    {
+        ["name"] = SessionToolSurface.WaitForResult,
+        ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
+    };
+
     /// <summary>The text, or <see langword="null"/> for one that holds half a character, which a child may send and BrowserAI never writes.</summary>
     private static string? TextOf(JsonNode? value)
     {

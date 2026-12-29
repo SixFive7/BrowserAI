@@ -113,8 +113,8 @@ internal sealed class NestedSessionTests
         using var scratch = await ScratchDirectory.CreateAsync("nested-both-asked");
         var index = new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "app")), NullLogger.Instance);
         var folder = SessionPath.For(Path.Combine(scratch.Path, "folder"));
-        var unlisted = await PlantAsync(Path.Combine(folder.FullPath, "a", "unlisted"));
-        var listed = await PlantAsync(Path.Combine(folder.FullPath, "b", "c", "listed"));
+        var unlisted = await SessionFolders.PlantAsync(Path.Combine(folder.FullPath, "a", "unlisted"));
+        var listed = await SessionFolders.PlantAsync(Path.Combine(folder.FullPath, "b", "c", "listed"));
 
         await index.RecordAsync(listed);
 
@@ -136,7 +136,7 @@ internal sealed class NestedSessionTests
         // The folder itself is no session in it, and the session around another is the nearest one.
         await Assert.That((await NestedSessions.OfAsync(listed, index, isEmpty: true)).Any).IsFalse();
 
-        var nearest = await PlantAsync(Path.Combine(folder.FullPath, "b"));
+        var nearest = await SessionFolders.PlantAsync(Path.Combine(folder.FullPath, "b"));
 
         await Assert.That((await NestedSessions.OfAsync(listed, index, isEmpty: true)).Around).IsEqualTo(nearest.FullPath);
     }
@@ -373,7 +373,7 @@ internal sealed class NestedSessionTests
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = Path.Combine(sessions.Root, "holds-a-link");
-        var elsewhere = await PlantAsync(Path.Combine(sessions.Root, "elsewhere", "another"));
+        var elsewhere = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "elsewhere", "another"));
 
         _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(directory));
         await PathAliases.JunctionAsync(Path.Combine(directory, "link"), Path.Combine(sessions.Root, "elsewhere"));
@@ -394,8 +394,8 @@ internal sealed class NestedSessionTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var outer = await PlantAsync(Path.Combine(sessions.Root, "destroyed-slowly"));
-        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"));
+        var outer = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "destroyed-slowly"));
+        var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready"));
         var inner = Path.Combine(outer.FullPath, "made-meanwhile");
         Task<JsonObject> destroying;
 
@@ -437,7 +437,7 @@ internal sealed class NestedSessionTests
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var outer = SessionPath.For(Path.Combine(sessions.Root, "open-around-another"));
-        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"));
+        var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready"));
         var inner = Path.Combine(outer.FullPath, "made-meanwhile");
         Task<JsonObject> destroying;
 
@@ -478,20 +478,6 @@ internal sealed class NestedSessionTests
 
         await Assert.That((row.Tool, row.Outcome, row.Failure)).IsEqualTo((SessionToolSurface.Destroy, SessionStore.Failed, TextOf(refused)));
         await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [inner]));
-    }
-
-    /// <summary>A session that was opened and closed before the test, by a BrowserAI that left no trace of it.</summary>
-    private static async Task<SessionPath> PlantAsync(string directory)
-    {
-        var path = SessionPath.For(directory);
-
-        SessionFolders.Create(path);
-        await (await SessionLock.TryAcquireAsync(
-            path,
-            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
-            NullLogger.Instance)).Acquired!.DisposeAsync();
-
-        return path;
     }
 
     private static JsonObject Init(string directory) => new()

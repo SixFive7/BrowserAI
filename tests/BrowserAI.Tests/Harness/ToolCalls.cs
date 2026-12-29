@@ -66,6 +66,21 @@ internal static class ToolCalls
             ["url"] = "data:text/html,<h1>ok</h1>",
         });
 
+    /// <summary>The merged configuration of a Playwright server, as <c>browser_get_config</c> reports it.</summary>
+    /// <remarks>Playwright puts a heading around every text, so the JSON is cut out of the answer.</remarks>
+    public static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child)
+    {
+        var text = TextOf(await CallAsync(child, "browser_get_config", []));
+
+        var start = text.IndexOf('{', StringComparison.Ordinal);
+        var end = text.LastIndexOf('}', StringComparison.Ordinal);
+
+        return (start >= 0 && end > start
+            ? JsonNode.Parse(text[start..(end + 1)])?.AsObject()
+            : null)
+            ?? throw new InvalidOperationException($"browser_get_config returned no JSON object: {text}");
+    }
+
     /// <summary>The text of an answer, with nothing between two blocks of it.</summary>
     public static string TextOf(JsonObject? result) =>
         string.Concat((result?["content"]?.AsArray() ?? []).Select(static block => (string?)block?["text"] ?? string.Empty));

@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -36,7 +35,7 @@ namespace BrowserAI.Tests;
 internal sealed class FirstRunProvisioningTests
 {
     /// <summary>
-    /// How long the whole first run gets. At 1 Mbps the download takes 27 minutes, and a deadline
+    /// How long the whole first run gets, and the call that waits for it. At 1 Mbps the download takes 27 minutes, and a deadline
     /// that fires on a slow link would look like a defect.
     /// </summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(45);
@@ -68,12 +67,13 @@ internal sealed class FirstRunProvisioningTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task AnEmptyBrowsersRootIsProvisionedAndTheSameChildThenNavigates()
     {
-        await SuiteEnvironment.RequirePublishedSliceAsync();
+        // It makes its own browser, so it asks for none that is there.
+        SuiteRings.HoldABrowser();
 
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
 
         // Decided before anything starts, because it decides what has to be held before BrowserAI's
         // first init.
@@ -115,7 +115,8 @@ internal sealed class FirstRunProvisioningTests
             PublishedSlice.Executable,
             [.. PublishedSlice.Mcp, BrowserAiPaths.DataRootArgument, appRoot],
             scratch.Path,
-            environment);
+            environment,
+            perCall: Patience);
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
@@ -174,23 +175,16 @@ internal sealed class FirstRunProvisioningTests
         await Assert.That(landed).IsTrue().Because(failure ?? "the marker did not land within the patience, and BrowserAI's log reported no failure");
 
         // The same session and the same child, without a restart: the call that was made before
-        // there was a browser now runs. After 45 seconds its answer so far is `still_running`,
-        // which says what it waits for, and the result is fetched with the value in it.
+        // there was a browser now runs. After 45 seconds its answer so far is `still_running`, which
+        // says what it waits for, and the client fetches the result with the value in it.
         var navigate = await navigating;
 
-        while (TextOf(navigate).StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
+        foreach (var still in client.StillRunningAnswers)
         {
-            var still = JsonNode.Parse(TextOf(navigate))!;
-
-            if ((string?)still["waitingFor"] is { } waitsFor)
+            if ((string?)JsonNode.Parse(TextOf(still["result"]!.AsObject()))!["waitingFor"] is { } waitsFor)
             {
                 await Assert.That(waitsFor).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
             }
-
-            navigate = await CallAsync(client, SessionToolSurface.WaitForResult, new JsonObject
-            {
-                [SessionToolSurface.CallParameter] = (string)still[SessionToolSurface.CallParameter]!,
-            });
         }
 
         await Assert.That((bool?)navigate["isError"]).IsNotEqualTo(true);

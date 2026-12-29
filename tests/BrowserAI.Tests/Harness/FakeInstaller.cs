@@ -192,62 +192,6 @@ internal sealed class FakeInstaller : IInstallerRun
         Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 0, "Downloading a browser", thenHang: true);
 
     /// <summary>
-    /// An installer that is slow but working: it writes a little every step, for much longer than
-    /// the stall cap it runs under, and then completes.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The stall cap measures the time between writes. A cap on the whole install would end this
-    /// one.
-    /// </para>
-    /// <para>
-    /// Each step is a new file and not an append, because an append can still be in a buffer when
-    /// the product adds up the file lengths.
-    /// </para>
-    /// </remarks>
-    /// <param name="directory">The browser folder it creates and fills.</param>
-    /// <param name="step">How long between writes.</param>
-    /// <param name="steps">How many writes.</param>
-    public static FakeInstaller CreepingForward(string directory, TimeSpan step, int steps)
-    {
-        var installer = new FakeInstaller();
-
-        _ = Interlocked.Increment(ref _starts);
-
-        // It awaits a timer, as the watcher does. If a busy machine delayed this more than the
-        // watcher, the stall cap would fire on the scheduler and not on what the test is about.
-        _ = Task.Run(async () =>
-        {
-            _ = Directory.CreateDirectory(directory);
-
-            for (var index = 0; index < steps; index++)
-            {
-                try
-                {
-                    await Task.Delay(step, installer._stopped.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Stopped by a cap.
-                    return;
-                }
-
-                await PlantPartAsync(directory, index);
-                installer.StepsWritten = index + 1;
-            }
-
-            await InstallationMarker.WriteAsync(directory);
-            await InstallationMarker.WriteHelpersAsync(Path.GetDirectoryName(directory)!);
-
-            installer.Output = "Downloading a browser\nDone";
-            installer.ExitCode = 0;
-            installer.HasExited = true;
-        });
-
-        return installer;
-    }
-
-    /// <summary>
     /// An installer that writes a known number of bytes into a file and then waits, so that a
     /// progress sentence has a fixed number in it. It never creates the browser folder, which keeps
     /// the product in its download phase.
@@ -309,11 +253,6 @@ internal sealed class FakeInstaller : IInstallerRun
         _ = Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(Path.Combine(directory, "chrome.exe"), "not really a browser");
     }
-
-    private static async Task PlantPartAsync(string directory, int index) =>
-        await File.WriteAllTextAsync(
-            Path.Combine(directory, $"part-{index.ToString(System.Globalization.CultureInfo.InvariantCulture)}.bin"),
-            new string('x', 512));
 
     /// <summary>
     /// A download that is under way, as bytes in the folder upstream downloads into.

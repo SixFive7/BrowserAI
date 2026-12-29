@@ -85,6 +85,35 @@ internal sealed class KeptOnRedTests
     }
 
     /// <summary>
+    /// A folder with a file in it that somebody holds is moved once that is let go, and one that is not there fails
+    /// at the first try: no wait brings it back.
+    /// </summary>
+    [Test]
+    public async Task AFolderIsMovedOnceNothingHoldsItAndAMissingOneIsNotWaitedFor()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("kept-while-held");
+
+        var folder = Directory.CreateDirectory(Path.Combine(scratch.Path, "held")).FullName;
+        var moved = Path.Combine(scratch.Path, "moved");
+        var tries = 0;
+
+        await using (var held = new FileStream(Path.Combine(folder, "browserai.data"), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            await KeptOnRed.MoveOnceReleasedAsync(folder, moved, () =>
+            {
+                tries++;
+                held.Dispose();
+            });
+        }
+
+        await Assert.That(tries).IsEqualTo(1);
+        await Assert.That(File.Exists(Path.Combine(moved, "browserai.data"))).IsTrue();
+
+        _ = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => KeptOnRed.MoveOnceReleasedAsync(folder, moved, () => tries++));
+        await Assert.That(tries).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// The kept root is <c>.work\kept</c> in the repository, outside the scratch that the cleanup at the
     /// start of every run deletes and every gate driver clears.
     /// </summary>

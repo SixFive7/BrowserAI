@@ -193,6 +193,76 @@ internal sealed class AppBinaryTests
     }
 
     /// <summary>
+    /// The suite's client gives every exchange the whole of its limit, and the call that they belong to a limit of its
+    /// own. So a call that is healthy and long is followed to its end, one that says for ever that it still runs ends,
+    /// and a peer that stops answering is found.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task TheSuitesStdioClientLimitsEachExchangeAndTheWholeCall()
+    {
+        var limit = TimeSpan.FromSeconds(60);
+        var most = TimeSpan.FromSeconds(40);
+
+        using var scratch = await ScratchDirectory.CreateAsync("stdio-limits");
+
+        var script = Path.Combine(scratch.Path, "peer.ps1");
+
+        // It answers by the name of the tool, and fetches come back with that name as the value.
+        await File.WriteAllTextAsync(script, $$$"""
+            $answer = 0
+            while ($null -ne ($line = [Console]::In.ReadLine())) {
+                $request = $line | ConvertFrom-Json
+                $tool = $request.params.name
+                if ($tool -eq '{{{SessionToolSurface.WaitForResult}}}') { $tool = $request.params.arguments.call }
+                if ($tool -eq 'silent') { continue }
+                $answer++
+                if ($tool -eq 'gated') {
+                    while (-not [IO.File]::Exists("$PSScriptRoot\go-$answer")) { Start-Sleep -Milliseconds 20 }
+                }
+                $text = if ($tool -eq 'gated' -and $answer -eq 3) { 'done' } else { '{"status":"still_running","call":"' + $tool + '"}' }
+                $result = [ordered]@{ content = @([ordered]@{ type = 'text'; text = $text }) }
+                [Console]::Out.WriteLine(([ordered]@{ jsonrpc = '2.0'; id = $request.id; result = $result } | ConvertTo-Json -Compress -Depth 6))
+            }
+            """);
+
+        var clock = new ManualClock();
+
+        await using var client = await RawStdioClient.StartAsync(
+            ChildRunner.Resolve("pwsh"),
+            ["-NoProfile", "-NonInteractive", "-File", script],
+            scratch.Path,
+            PublishedSlice.InheritedEnvironment(),
+            perExchange: limit,
+            perCall: limit + most,
+            clock: clock);
+
+        // Three exchanges of 40 seconds are longer than one may be, and none of them is.
+        var healthy = client.RoundTripAsync("tools/call", new JsonObject { ["name"] = "gated" });
+
+        for (var exchange = 1; exchange <= 3; exchange++)
+        {
+            await WaitUntilAsync(() => client.StillRunningAnswers.Count == exchange - 1 || healthy.IsCompleted, $"exchange {exchange} was not reached");
+            clock.Advance(most);
+            await File.WriteAllTextAsync(Path.Combine(scratch.Path, $"go-{exchange}"), string.Empty);
+        }
+
+        await Assert.That(TextOf(await healthy)).IsEqualTo("done");
+        await Assert.That(client.StillRunningAnswers.Count).IsEqualTo(2);
+
+        // Each answer comes well within its own limit, and there is no end to them.
+        var endless = client.RoundTripAsync("tools/call", new JsonObject { ["name"] = "endless" });
+        await clock.AdvanceUntilAsync(Task.WhenAny(endless), TimeSpan.FromSeconds(25));
+
+        await Assert.That((await Assert.ThrowsAsync<TimeoutException>(() => endless))!.Message).Contains("still ran");
+
+        var silent = client.RoundTripAsync("tools/call", new JsonObject { ["name"] = "silent" });
+        await clock.AdvanceUntilAsync(Task.WhenAny(silent), limit + TimeSpan.FromSeconds(1));
+
+        await Assert.That((await Assert.ThrowsAsync<TimeoutException>(() => silent))!.Message).Contains("went unanswered");
+    }
+
+    /// <summary>
     /// A start of the published binary in any mode but stdio becomes a background over this PC's own data root and
     /// opens its page in the person's browser. A client that only speaks MCP over stdio needs no other mode.
     /// </summary>

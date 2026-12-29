@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -138,13 +137,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
                 throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {response.Envelope.ToJsonString()}");
             }
 
-            var wait = new JsonObject
-            {
-                ["name"] = SessionToolSurface.WaitForResult,
-                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
-            };
-
-            response = await AwaitAsync(await BeginAsync(method, wait), method);
+            response = await AwaitAsync(await BeginAsync(method, StillRunning.Fetching(call)), method);
         }
 
         return response;
@@ -158,19 +151,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
     {
         var id = Interlocked.Increment(ref _nextId);
 
-        var request = new JsonObject
-        {
-            ["jsonrpc"] = "2.0",
-            ["id"] = id,
-            ["method"] = method,
-        };
-
-        if (parameters is not null)
-        {
-            request["params"] = parameters;
-        }
-
-        await WriteOneAsync(request.ToJsonString(), $"the '{method}' request (id {id})");
+        await WriteOneAsync(JsonRpc.Request(id, method, parameters).ToJsonString(), $"the '{method}' request (id {id})");
         return id;
     }
 
@@ -288,21 +269,8 @@ internal sealed class RawPipeClient : IAsyncDisposable
     public Task SendRawAsync(string frame) => WriteOneAsync(frame, "a literal frame");
 
     /// <summary>Sends a notification, which has no reply.</summary>
-    public async Task NotifyAsync(string method, JsonNode? parameters = null)
-    {
-        var notification = new JsonObject
-        {
-            ["jsonrpc"] = "2.0",
-            ["method"] = method,
-        };
-
-        if (parameters is not null)
-        {
-            notification["params"] = parameters;
-        }
-
-        await WriteOneAsync(notification.ToJsonString(), $"the '{method}' notification");
-    }
+    public async Task NotifyAsync(string method, JsonNode? parameters = null) =>
+        await WriteOneAsync(JsonRpc.Notification(method, parameters).ToJsonString(), $"the '{method}' notification");
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()

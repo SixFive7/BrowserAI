@@ -80,10 +80,13 @@ internal static class KeptOnRed
     }
 
     /// <summary>
-    /// Renames a folder once nothing holds a file in it any more. The parent of the new name has to
-    /// exist.
+    /// Renames a folder once nothing holds a file in it any more. The parent of the new name has to exist, and a
+    /// folder that is not there fails at once, because no wait brings it back.
     /// </summary>
-    private static async Task MoveOnceReleasedAsync(string from, string to)
+    /// <param name="from">The folder.</param>
+    /// <param name="to">Its new name.</param>
+    /// <param name="whenHeld">Called after every try that something in the folder stopped.</param>
+    public static async Task MoveOnceReleasedAsync(string from, string to, Action? whenHeld = null)
     {
         var waited = Stopwatch.StartNew();
 
@@ -99,10 +102,11 @@ internal static class KeptOnRed
                 if (waited.Elapsed > TestDefaults.ProcessHang)
                 {
                     throw new TimeoutException(
-                        $"something still held '{from}' {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after the arm's rig was disposed, so it could not be renamed",
+                        $"something still held '{from}' {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after the first try, so it could not be renamed",
                         held);
                 }
 
+                whenHeld?.Invoke();
                 await Task.Delay(TimeSpan.FromMilliseconds(25));
             }
         }

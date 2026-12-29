@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -38,6 +39,9 @@ internal sealed class RawStdioClient : IAsyncDisposable
     private readonly StringBuilder _standardError = new();
     private readonly Task _standardErrorPump;
     private readonly TimeSpan _perExchange;
+    private readonly TimeSpan _perCall;
+    private readonly TimeProvider _clock;
+    private readonly ConcurrentQueue<JsonObject> _stillRunning = [];
     private readonly Stopwatch _sinceStart = Stopwatch.StartNew();
 
     private int _nextId;
@@ -48,6 +52,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
         LaunchedProcess process,
         IReadOnlyList<string> arguments,
         TimeSpan perExchange,
+        TimeSpan perCall,
+        TimeProvider clock,
         LaunchedProcess? background,
         string? backgroundPipe,
         string? backgroundRecord,
@@ -63,6 +69,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
         _backgroundStandardError = backgroundStandardError;
         _backgroundStandardErrorPump = backgroundStandardErrorPump;
         _perExchange = perExchange;
+        _perCall = perCall;
+        _clock = clock;
 
         _toChild = new StreamWriter(process.StandardInput, Utf8NoBom) { NewLine = "\n", AutoFlush = false };
         _fromChild = new StreamReader(process.StandardOutput, Utf8NoBom);
@@ -84,6 +92,12 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
     /// <summary>That background's record, or <see langword="null"/>.</summary>
     public string? BackgroundRecordPath { get; }
+
+    /// <summary>
+    /// Every answer so far that said that a call still runs, in the order they came. This client fetches the
+    /// result itself, so a test that asks what a call says meanwhile reads it here.
+    /// </summary>
+    public IReadOnlyCollection<JsonObject> StillRunningAnswers => _stillRunning;
 
     /// <summary>What this client calls itself in its handshake.</summary>
     public const string DefaultClientName = "BrowserAI.RawStdioClient";
@@ -141,9 +155,20 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
     /// <summary>
     /// Starts a process to speak JSON-RPC to. Dispose the client to end the process and
-    /// everything it started. <paramref name="perExchange"/> is the hang detector for one
-    /// exchange, <see cref="TestDefaults.BrowserHang"/> by default.
+    /// everything it started.
     /// </summary>
+    /// <param name="command">The program.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="workingDirectory">The folder it starts in.</param>
+    /// <param name="environment">Its whole environment.</param>
+    /// <param name="perExchange">
+    /// The hang detector for one request and its answer, <see cref="TestDefaults.BrowserHang"/> by default.
+    /// </param>
+    /// <param name="perCall">
+    /// How long a call that keeps answering that it still runs is followed, <see cref="TestDefaults.BrowserHang"/>
+    /// by default. A call that waits for a download takes as long as the download does.
+    /// </param>
+    /// <param name="clock">What measures both, for a test of this client. The system's clock by default.</param>
     /// <exception cref="InvalidOperationException">
     /// The start is refused by <see cref="RefusalFor(string, IReadOnlyList{string})"/>, or by
     /// <see cref="AppVariables.RefuseUnlessEverythingIsMoved"/> because the environment of an
@@ -154,7 +179,9 @@ internal sealed class RawStdioClient : IAsyncDisposable
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment,
-        TimeSpan? perExchange = null)
+        TimeSpan? perExchange = null,
+        TimeSpan? perCall = null,
+        TimeProvider? clock = null)
     {
         if (RefusalFor(command, arguments) is { } refusal)
         {
@@ -187,7 +214,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
             var process = await JobLauncher.Start(job, command, relayArguments, workingDirectory, environment);
 
-            return new RawStdioClient(job, process, arguments, perExchange ?? TestDefaults.BrowserHang, background, pipe, record, backgroundError, backgroundPump);
+            return new RawStdioClient(job, process, arguments, perExchange ?? TestDefaults.BrowserHang, perCall ?? TestDefaults.BrowserHang, clock ?? TimeProvider.System, background, pipe, record, backgroundError, backgroundPump);
         }
         catch
         {
@@ -251,51 +278,42 @@ internal sealed class RawStdioClient : IAsyncDisposable
             throw new InvalidOperationException(refusal);
         }
 
-        var id = Interlocked.Increment(ref _nextId);
+        var began = _clock.GetTimestamp();
+        var envelope = await ExchangeAsync(method, parameters).ConfigureAwait(false);
 
-        var request = new JsonObject
+        while (method is "tools/call" && StillRunning.Under(envelope) is { } call)
         {
-            ["jsonrpc"] = "2.0",
-            ["id"] = id,
-            ["method"] = method,
-        };
+            _stillRunning.Enqueue(envelope);
 
-        if (parameters is not null)
-        {
-            request["params"] = parameters;
+            if (_clock.GetElapsedTime(began) > _perCall)
+            {
+                throw new TimeoutException(
+                    await DiagnosticsAsync($"'{method}' still ran {_perCall.TotalMinutes:F0} minutes after it was sent: {envelope.ToJsonString()}").ConfigureAwait(false));
+            }
+
+            envelope = await ExchangeAsync(method, StillRunning.Fetching(call)).ConfigureAwait(false);
         }
 
-        // One deadline per exchange. One for the whole conversation would end a long one that is
-        // healthy, and could hide Playwright's own launch timeout and what it says. A peer that
-        // has died closes its stdout, which the read sees at once.
-        using var deadline = new CancellationTokenSource(_perExchange);
+        return envelope;
+    }
+
+    /// <summary>Sends one request and reads until its answer.</summary>
+    /// <remarks>
+    /// Each has a deadline of its own. One for the whole conversation would end a long one that is healthy, and
+    /// could hide Playwright's own launch timeout and what it says. A peer that has died closes its stdout,
+    /// which the read sees at once.
+    /// </remarks>
+    private async Task<JsonObject> ExchangeAsync(string method, JsonNode? parameters)
+    {
+        var id = Interlocked.Increment(ref _nextId);
+
+        using var deadline = new CancellationTokenSource(_perExchange, _clock);
 
         try
         {
-            var envelope = await ExchangeAsync(method, request, id, deadline.Token).ConfigureAwait(false);
+            await SendAsync(JsonRpc.Request(id, method, parameters), deadline.Token).ConfigureAwait(false);
 
-            while (method is "tools/call" && StillRunning.Under(envelope) is { } call)
-            {
-                var next = Interlocked.Increment(ref _nextId);
-
-                envelope = await ExchangeAsync(
-                    method,
-                    new JsonObject
-                    {
-                        ["jsonrpc"] = "2.0",
-                        ["id"] = next,
-                        ["method"] = method,
-                        ["params"] = new JsonObject
-                        {
-                            ["name"] = SessionToolSurface.WaitForResult,
-                            ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
-                        },
-                    },
-                    next,
-                    deadline.Token).ConfigureAwait(false);
-            }
-
-            return envelope;
+            return await AnswerToAsync(id, method, deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -309,10 +327,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
         }
     }
 
-    private async Task<JsonObject> ExchangeAsync(string method, JsonObject request, int id, CancellationToken cancellationToken)
+    private async Task<JsonObject> AnswerToAsync(int id, string method, CancellationToken cancellationToken)
     {
-        await SendAsync(request, cancellationToken).ConfigureAwait(false);
-
         while (true)
         {
             var line = await _fromChild.ReadLineAsync(cancellationToken).ConfigureAwait(false)
@@ -348,9 +364,9 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// <summary>Sends a notification, which has no reply.</summary>
     public async Task NotifyAsync(string method)
     {
-        using var deadline = new CancellationTokenSource(_perExchange);
+        using var deadline = new CancellationTokenSource(_perExchange, _clock);
 
-        await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method }, deadline.Token).ConfigureAwait(false);
+        await SendAsync(JsonRpc.Notification(method), deadline.Token).ConfigureAwait(false);
     }
 
     /// <summary>
