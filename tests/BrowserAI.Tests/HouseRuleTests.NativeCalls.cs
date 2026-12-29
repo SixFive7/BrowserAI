@@ -30,7 +30,7 @@ internal sealed partial class HouseRuleTests
     [
         (
             "TryTakeWithoutWritingAsync",
-            @"src\BrowserAI\Sessions\SessionManager.cs: TakeToDestroyAsync",
+            @"src\BrowserAI\Sessions\DestroyTool.cs: TakeToDestroyAsync",
             "it takes a session without writing down who holds it, which only a delete may do"),
         (
             "OpenAsItStandsAsync",

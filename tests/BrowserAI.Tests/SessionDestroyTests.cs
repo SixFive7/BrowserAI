@@ -271,7 +271,7 @@ internal sealed class SessionDestroyTests
 
         try
         {
-            for (var index = 0; index <= SessionManager.SurvivorsNamed; index++)
+            for (var index = 0; index <= SessionAnswers.SurvivorsNamed; index++)
             {
                 var path = Path.Combine(directory, $"held-{index.ToString("D3", CultureInfo.InvariantCulture)}.bin");
                 var handle = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
@@ -297,10 +297,10 @@ internal sealed class SessionDestroyTests
 
             // More than the cap and not an exact figure: the directory above the files counts too, and so
             // would a log beside them.
-            await Assert.That(survivors!.Value.Stated).IsGreaterThan(SessionManager.SurvivorsNamed).Because(answer);
-            await Assert.That(survivors.Value.Listed.Count).IsEqualTo(SessionManager.SurvivorsNamed).Because(answer);
+            await Assert.That(survivors!.Value.Stated).IsGreaterThan(SessionAnswers.SurvivorsNamed).Because(answer);
+            await Assert.That(survivors.Value.Listed.Count).IsEqualTo(SessionAnswers.SurvivorsNamed).Because(answer);
 
-            await Assert.That(answer).Contains(SessionManager.TruncationNote(survivors.Value.Stated));
+            await Assert.That(answer).Contains(SessionAnswers.TruncationNote(survivors.Value.Stated));
         }
         finally
         {
@@ -322,27 +322,27 @@ internal sealed class SessionDestroyTests
     [Test]
     public async Task TheListingSaysNothingAboutTruncationUntilItTruncates()
     {
-        var cap = SessionManager.SurvivorsNamed;
+        var cap = SessionAnswers.SurvivorsNamed;
 
         // Exactly at the cap: everything is named, and no cut is claimed.
-        var complete = SessionManager.Listing(Items(cap));
+        var complete = SessionAnswers.Listing(Items(cap));
 
         await Assert.That(complete.Split('\n').Length).IsEqualTo(cap);
         await Assert.That(complete).DoesNotContain("Only the first");
 
         // The refused reinstall has an empty list when no session of the browser is live.
-        await Assert.That(SessionManager.Listing([])).IsEmpty();
+        await Assert.That(SessionAnswers.Listing([])).IsEmpty();
 
-        var cut = SessionManager.Listing(Items(cap + 1));
+        var cut = SessionAnswers.Listing(Items(cap + 1));
 
         await Assert.That(cut.Split('\n').Length).IsEqualTo(cap + 1);
-        await Assert.That(cut).EndsWith(SessionManager.TruncationNote(cap + 1));
+        await Assert.That(cut).EndsWith(SessionAnswers.TruncationNote(cap + 1));
         await Assert.That(cut).Contains("1 more are not named here");
         await Assert.That(cut).DoesNotContain($"item-{cap.ToString("D3", CultureInfo.InvariantCulture)}");
 
         // Well past the cap, so the note has to compute its number.
-        await Assert.That(SessionManager.Listing(Items(cap + 5))).EndsWith(SessionManager.TruncationNote(cap + 5));
-        await Assert.That(SessionManager.TruncationNote(cap + 5)).Contains("5 more are not named here");
+        await Assert.That(SessionAnswers.Listing(Items(cap + 5))).EndsWith(SessionAnswers.TruncationNote(cap + 5));
+        await Assert.That(SessionAnswers.TruncationNote(cap + 5)).Contains("5 more are not named here");
     }
 
     /// <summary>
@@ -428,14 +428,14 @@ internal sealed class SessionDestroyTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That(TextOf(refused)).Contains("9999");
-        await Assert.That(TextOf(refused)).EndsWith(SessionManager.ClosedBeforeTheRefusal);
+        await Assert.That(TextOf(refused)).EndsWith(SessionAnswers.ClosedBeforeTheRefusal);
         await Assert.That(File.Exists(location.DataFile)).IsTrue();
 
         // The control: sent again, there is nothing open to close, and the answer says nothing of it.
         var again = await CallAsync(rig, SessionToolSurface.Destroy, destroying);
 
         await Assert.That((bool?)again["isError"]).IsTrue();
-        await Assert.That(TextOf(again)).DoesNotContain(SessionManager.ClosedBeforeTheRefusal);
+        await Assert.That(TextOf(again)).DoesNotContain(SessionAnswers.ClosedBeforeTheRefusal);
     }
 
     /// <summary>

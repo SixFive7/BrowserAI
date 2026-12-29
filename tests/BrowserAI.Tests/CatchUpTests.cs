@@ -456,10 +456,10 @@ internal sealed class CatchUpTests
 
         var breakdown = Breakdown(text);
         var walked = breakdown.Where(line => line.StartsWith($"  {Path.Combine(output, "customer-portal-")}", StringComparison.Ordinal)).ToList();
-        var left = Folders - SessionManager.FoldersInTheBreakdown;
+        var left = Folders - CatchUpText.FoldersInTheBreakdown;
 
         await Assert.That(string.Join('\n', walked)).IsEqualTo(string.Join('\n', Enumerable
-            .Range(0, SessionManager.FoldersInTheBreakdown)
+            .Range(0, CatchUpText.FoldersInTheBreakdown)
             .Select(place => Folders - 1 - place)
             .Select(index => $"  {Path.Combine(output, named(index))}: 2 file(s), {Sizes.Describe(Snapshot.Length + ImageBytes + index)}")));
 
@@ -715,7 +715,7 @@ internal sealed class CatchUpTests
 
         var first = await read(1);
 
-        await Assert.That(first.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(first);
+        await Assert.That(first.Length).IsLessThanOrEqualTo(CatchUpText.PageOneLength).Because(first);
         await Assert.That(first.Length).IsLessThan(CodexPassesOn).Because(first);
 
         // Ordinary entries stand whole, and the line of each kind of file is there.
@@ -730,7 +730,7 @@ internal sealed class CatchUpTests
         await Assert.That(first).DoesNotContain("did not fit on this page").Because(first);
 
         // Every entry is on one page and on one only: the init, the planted ones and this look's own.
-        var pages = 1 + ((1 + Planted + 1 - Entries(first).Count + SessionManager.PageSize - 1) / SessionManager.PageSize);
+        var pages = 1 + ((1 + Planted + 1 - Entries(first).Count + CatchUpText.PageSize - 1) / CatchUpText.PageSize);
         var numbers = new List<string>();
 
         for (var page = 1; page <= pages; page++)
@@ -780,7 +780,7 @@ internal sealed class CatchUpTests
             ["session"] = directory,
         }));
 
-        await Assert.That(text.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(text);
+        await Assert.That(text.Length).IsLessThanOrEqualTo(CatchUpText.PageOneLength).Because(text);
         await Assert.That(Entries(text).Count).IsEqualTo(1).Because(text);
         await Assert.That(text).Contains($" more characters, which '{SessionLayout.DataFileName}' holds\n").Because(text);
         await Assert.That(text).Contains("WHAT IS HERE NOW").Because(text);
@@ -1075,7 +1075,7 @@ internal sealed class CatchUpTests
         var onPageOne = Entries(first).Count;
 
         await Assert.That(onPageOne).IsGreaterThan(20);
-        await Assert.That(onPageOne).IsLessThan(SessionManager.PageSize);
+        await Assert.That(onPageOne).IsLessThan(CatchUpText.PageSize);
         await Assert.That(first).Contains("page 1 of 2");
         await Assert.That(first).Contains($"entries 1-{onPageOne} of 121");
         await Assert.That(first).Contains($"{SessionToolSurface.CatchUp}(session='{directory}', {SessionToolSurface.PageParameter}=2, {SessionToolSurface.WhyParameter}='...')");
@@ -1201,7 +1201,7 @@ internal sealed class CatchUpTests
         await Assert.That(numbers(second)[0]).IsEqualTo((numbers(before).Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).Because(second);
 
         // The page stays as short as it has to be, and what is missing of the text is counted.
-        await Assert.That(after.Length).IsLessThanOrEqualTo(SessionManager.PageOneLength).Because(after);
+        await Assert.That(after.Length).IsLessThanOrEqualTo(CatchUpText.PageOneLength).Because(after);
         await Assert.That(after).Contains("what the page said about its own error, ").Because(after);
         await Assert.That(after).Contains($" more characters, which '{SessionLayout.DataFileName}' holds").Because(after);
         await Assert.That(after).Contains("WHAT IS HERE NOW").Because(after);

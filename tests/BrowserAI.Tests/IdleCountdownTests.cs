@@ -302,7 +302,7 @@ internal sealed class IdleCountdownTests
         var notYetAnswer = TextOf(await ResumeAsync(harness, notYet, headed: false));
         var neverAnswer = TextOf(await ResumeAsync(harness, never, headed: false, idle: IdleSetting.NeverWord));
 
-        await Assert.That(upAnswer).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
+        await Assert.That(upAnswer).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
         await Assert.That(upAnswer).StartsWith(
             "The session is already live, so nothing changed: its browser, its tabs and its settings are as they were. "
             + "This call started its idle countdown again, as every call that names the session does.");

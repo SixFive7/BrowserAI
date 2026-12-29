@@ -1344,7 +1344,7 @@ internal sealed class ModelSurfaceTests
             (SessionToolSurface.Resume, "idleMinutes", $"The usual values are {hidden} minutes without a window and {visible} with one."),
             (SessionToolSurface.Init, "viewport", $"between {InvariantText(ViewportSize.Smallest)} and {InvariantText(ViewportSize.Largest)} on each side"),
             (SessionToolSurface.Resume, "viewport", $"between {InvariantText(ViewportSize.Smallest)} and {InvariantText(ViewportSize.Largest)} on each side"),
-            (SessionToolSurface.CatchUp, null, $"{InvariantText(SessionManager.PageSize)} entries a page"),
+            (SessionToolSurface.CatchUp, null, $"{InvariantText(CatchUpText.PageSize)} entries a page"),
             (SessionToolSurface.PageTool, null, $"does not answer within {InvariantText((int)SessionToolSurface.PageToolBudget.TotalSeconds)} seconds"),
             (SessionToolSurface.Close, null, "given up to a minute to write"),
         })

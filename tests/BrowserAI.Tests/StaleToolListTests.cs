@@ -133,7 +133,7 @@ internal sealed class StaleToolListTests
         });
 
         await Assert.That((bool?)resumedOlder["isError"]).IsFalse();
-        await Assert.That(TextOf(resumedOlder)).Contains(SessionManager.ServedByADifferentVersion(AnOlderBuild));
+        await Assert.That(TextOf(resumedOlder)).Contains(SessionAnswers.ServedByADifferentVersion(AnOlderBuild));
 
         // The resume added this build beside the old one, and the history shows both.
         await Assert.That(TextOf(resumedOlder)).Contains(AnOlderBuild);
@@ -169,7 +169,7 @@ internal sealed class StaleToolListTests
         var read = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["why"] = "the suite reading back what this session did", [SessionToolSurface.SessionParameter] = older });
 
         await Assert.That((bool?)read["isError"]).IsFalse();
-        await Assert.That(TextOf(read)).Contains(SessionManager.ServedByADifferentVersion(AnOlderBuild));
+        await Assert.That(TextOf(read)).Contains(SessionAnswers.ServedByADifferentVersion(AnOlderBuild));
 
         // The record still names only the build that wrote it.
         var after = (await SessionLock.ReadRecordAsync(SessionPath.For(older)))!;

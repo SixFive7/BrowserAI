@@ -472,11 +472,11 @@ internal sealed class SessionListTests
 
         var second = TimeSpan.FromSeconds(1);
 
-        await Assert.That(SessionManager.Age(second)).IsEqualTo("1 second");
+        await Assert.That(SessionAnswers.Age(second)).IsEqualTo("1 second");
 
         // The plural of each, as the control.
-        await Assert.That(SessionManager.Age(second * 2)).IsEqualTo("2 seconds");
-        await Assert.That(SessionManager.Age(SessionTimes.FolderSizesFreshFor * 3)).IsEqualTo("3 minutes");
+        await Assert.That(SessionAnswers.Age(second * 2)).IsEqualTo("2 seconds");
+        await Assert.That(SessionAnswers.Age(SessionTimes.FolderSizesFreshFor * 3)).IsEqualTo("3 minutes");
     }
 
     private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>

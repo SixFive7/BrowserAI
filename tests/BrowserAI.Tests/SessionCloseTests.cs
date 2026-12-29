@@ -112,7 +112,7 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(resumed)).Contains("BrowserAI closed this session's browser at");
-        await Assert.That(TextOf(resumed)).Contains(SessionManager.WhatTheFirstBrowserCallReopens);
+        await Assert.That(TextOf(resumed)).Contains(SessionAnswers.WhatTheFirstBrowserCallReopens);
 
         // This connection made the session, and a resume that opens it again must not say otherwise.
         await Assert.That(TextOf(resumed)).DoesNotContain("this connection did not create");
@@ -168,7 +168,7 @@ internal sealed class SessionCloseTests
 
         // BrowserAI's own answer, and not Playwright's.
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         var first = sessions.SessionChildren[0];
 
@@ -237,7 +237,7 @@ internal sealed class SessionCloseTests
             var switched = Path.Combine(sessions.Root, $"server-ended-in-the-switch-{capture}");
 
             // What a run that captures the network has lost as well, and any other has not.
-            var lost = capture ? $" {SessionManager.TheCaptureIsLost}" : string.Empty;
+            var lost = capture ? $" {SessionAnswers.TheCaptureIsLost}" : string.Empty;
 
             foreach (var opened in new[] { directory, switched })
             {
@@ -261,7 +261,7 @@ internal sealed class SessionCloseTests
             });
 
             await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-            await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheServerEnded + lost);
+            await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedWhenTheServerEnded + lost);
 
             // The switch: held back once, and sent again it closes the browser itself.
             JsonObject withAWindow() => new()
@@ -281,8 +281,8 @@ internal sealed class SessionCloseTests
             var resumed = await CallAsync(rig, SessionToolSurface.Resume, withAWindow());
 
             await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
-            await Assert.That(TextOf(resumed)).Contains(SessionManager.SwitchedWhenTheServerEnded + lost);
-            await Assert.That(TextOf(resumed).Contains(SessionManager.TheCaptureIsLost, StringComparison.Ordinal)).IsEqualTo(capture);
+            await Assert.That(TextOf(resumed)).Contains(SessionAnswers.SwitchedWhenTheServerEnded + lost);
+            await Assert.That(TextOf(resumed).Contains(SessionAnswers.TheCaptureIsLost, StringComparison.Ordinal)).IsEqualTo(capture);
         }
     }
 
@@ -333,9 +333,9 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
         await Assert.That(TextOf(closed)).IsEqualTo(
-            confirmed ? SessionManager.ClosedByTheAgent
-            : answer is null ? SessionManager.ClosedWhenTheServerEnded
-            : SessionManager.ClosedWhenTheCloseFailed);
+            confirmed ? SessionAnswers.ClosedByTheAgent
+            : answer is null ? SessionAnswers.ClosedWhenTheServerEnded
+            : SessionAnswers.ClosedWhenTheCloseFailed);
 
         var record = await SessionLock.ReadRecordAsync(SessionPath.For(directory));
 
@@ -359,8 +359,8 @@ internal sealed class SessionCloseTests
         var switched = await CallAsync(rig, SessionToolSurface.Resume, opening("why", headed: true));
 
         await Assert.That((bool?)switched["isError"]).IsNotEqualTo(true).Because(TextOf(switched));
-        await Assert.That(TextOf(switched).Contains(SessionManager.SwitchedWhenTheServerEnded, StringComparison.Ordinal)).IsEqualTo(answer is null);
-        await Assert.That(TextOf(switched).Contains(SessionManager.SwitchedWhenTheCloseFailed, StringComparison.Ordinal)).IsEqualTo(!confirmed && answer is not null);
+        await Assert.That(TextOf(switched).Contains(SessionAnswers.SwitchedWhenTheServerEnded, StringComparison.Ordinal)).IsEqualTo(answer is null);
+        await Assert.That(TextOf(switched).Contains(SessionAnswers.SwitchedWhenTheCloseFailed, StringComparison.Ordinal)).IsEqualTo(!confirmed && answer is not null);
     }
 
     /// <summary>
@@ -401,7 +401,7 @@ internal sealed class SessionCloseTests
         var first = sessions.SessionChildren[0];
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWithNoBrowserUp);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedWithNoBrowserUp);
         await Assert.That(first.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
         await WaitUntilAsync(() => first.HasStopped, "browserai_close left the child of a session with no browser running");
 
@@ -495,7 +495,7 @@ internal sealed class SessionCloseTests
         });
 
         await Assert.That((bool?)nothingLeft["isError"]).IsNotEqualTo(true).Because(TextOf(nothingLeft));
-        await Assert.That(TextOf(nothingLeft)).IsEqualTo(SessionManager.ServerHadAlreadyEnded);
+        await Assert.That(TextOf(nothingLeft)).IsEqualTo(SessionAnswers.ServerHadAlreadyEnded);
 
         // Closed as well, so neither session stops a reinstall of the browsers.
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
@@ -517,7 +517,7 @@ internal sealed class SessionCloseTests
         });
 
         await Assert.That((bool?)notOpen["isError"]).IsNotEqualTo(true).Because(TextOf(notOpen));
-        await Assert.That(TextOf(notOpen)).IsEqualTo(SessionManager.NotOpenSoNothingToClose(SessionPath.For(nobody).FullPath, lastClose: null));
+        await Assert.That(TextOf(notOpen)).IsEqualTo(SessionAnswers.NotOpenSoNothingToClose(SessionPath.For(nobody).FullPath, lastClose: null));
 
         // Nothing was started for any of the three.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
@@ -689,8 +689,8 @@ internal sealed class SessionCloseTests
         var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = closeValue });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedWhenTheCapRanOut + (capture ? $" {SessionManager.TheCaptureIsLost}" : string.Empty));
-        await Assert.That(rig.Logs.Logged(SessionManager.TheCaptureIsLost)).IsEqualTo(capture);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedWhenTheCapRanOut + (capture ? $" {SessionAnswers.TheCaptureIsLost}" : string.Empty));
+        await Assert.That(rig.Logs.Logged(SessionAnswers.TheCaptureIsLost)).IsEqualTo(capture);
 
         var after = await NavigateAsync(rig, directory, "the call the new child answers");
 
@@ -795,7 +795,7 @@ internal sealed class SessionCloseTests
             var same = await CallAsync(rig, SessionToolSurface.Resume, asked);
 
             await Assert.That((bool?)same["isError"]).IsNotEqualTo(true);
-            await Assert.That(TextOf(same)).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
+            await Assert.That(TextOf(same)).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
             await Assert.That(TextOf(same)).StartsWith("The session is already live");
             await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
         }
@@ -857,7 +857,7 @@ internal sealed class SessionCloseTests
         var same = await CallAsync(rig, SessionToolSurface.Resume, withTheViewport);
 
         await Assert.That((bool?)same["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(same)).StartsWith(SessionManager.AlreadyLive(browserUp: false, purposeChanged: false));
+        await Assert.That(TextOf(same)).StartsWith(SessionAnswers.AlreadyLive(browserUp: false, purposeChanged: false));
         await Assert.That(TextOf(same)).Contains("viewport: 1280x720");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
     }
@@ -917,7 +917,7 @@ internal sealed class SessionCloseTests
         var applied = await CallAsync(rig, SessionToolSurface.Resume, asked);
 
         await Assert.That((bool?)applied["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(applied)).Contains(SessionManager.AppliedWithNoBrowserUp);
+        await Assert.That(TextOf(applied)).Contains(SessionAnswers.AppliedWithNoBrowserUp);
         await Assert.That(TextOf(applied)).Contains("viewport: 1280x720");
         await Assert.That(TextOf(applied)).Contains("headed: true");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
@@ -1175,7 +1175,7 @@ internal sealed class SessionCloseTests
             ["why"] = "the suite closing a browser that never started",
         });
 
-        await Assert.That(TextOf(nothing)).IsEqualTo(SessionManager.ClosedWithNoBrowserUp);
+        await Assert.That(TextOf(nothing)).IsEqualTo(SessionAnswers.ClosedWithNoBrowserUp);
 
         var reopened = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
         {
@@ -1206,7 +1206,7 @@ internal sealed class SessionCloseTests
         });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-        await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         var refused = await NavigateAsync(rig, directory, "the suite calling after its own close");
 

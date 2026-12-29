@@ -184,7 +184,7 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(closed["error"]).IsNull();
         await Assert.That((bool?)closed["result"]?["isError"]).IsNotEqualTo(true);
-        await Assert.That(TextOf(closed["result"]?.AsObject())).IsEqualTo(SessionManager.ClosedByTheAgent);
+        await Assert.That(TextOf(closed["result"]?.AsObject())).IsEqualTo(SessionAnswers.ClosedByTheAgent);
     }
 
     /// <summary>
@@ -461,7 +461,7 @@ internal sealed class CloseOrderingTests
         await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(harness.Logs.Logged(atShutdown ? UnansweredCloseAtShutdown : UnansweredIdleClose)).IsTrue();
-        await Assert.That(harness.Logs.Logged(SessionManager.TheCaptureIsLost)).IsEqualTo(capture);
+        await Assert.That(harness.Logs.Logged(SessionAnswers.TheCaptureIsLost)).IsEqualTo(capture);
     }
 
     /// <summary>A destroy deletes the profile the close would save, so its caller does not wait for that close.</summary>
@@ -619,7 +619,7 @@ internal sealed class CloseOrderingTests
         var text = TextOf(response.Result);
 
         await Assert.That((bool?)response.Result?["isError"]).IsNotEqualTo(true).Because(text);
-        await Assert.That(text).DoesNotContain(SessionManager.KeptWhileItsClientWasAway);
+        await Assert.That(text).DoesNotContain(SessionAnswers.KeptWhileItsClientWasAway);
         await Assert.That(text).Contains("BrowserAI closed this session's browser at");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(next.Proxy.Connection);
@@ -908,7 +908,7 @@ internal sealed class CloseOrderingTests
         var text = TextOf(response.Result);
 
         await Assert.That((bool?)response.Result?["isError"]).IsNotEqualTo(true).Because(text);
-        await Assert.That(text).DoesNotContain(SessionManager.KeptWhileItsClientWasAway);
+        await Assert.That(text).DoesNotContain(SessionAnswers.KeptWhileItsClientWasAway);
         await Assert.That(sessions.RealSessionChildren.Count).IsEqualTo(2);
         await Assert.That(rig.Logs.Logged(UnansweredIdleClose)).IsFalse();
 

@@ -97,13 +97,13 @@ internal sealed class SessionLookTests
         await Assert.That(await SessionStore.RecordLookAsync(path.DataFile, look, first)).IsFalse();
         await Assert.That((await RecordedSession.LogOfAsync(path.FullPath)).Count).IsEqualTo(before.Count);
 
-        var refused = await Assert.That(async () => await SessionManager.PageOfAsync(path, first, skip: 0, page: 1)).Throws<SessionToolException>();
+        var refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(path, first, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(refused!.Message).IsEqualTo(
             $"The session at '{path.FullPath}' was removed while this call was reading it: another session has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one.");
 
         // The control: whoever began with the second one reads it, and leaves its row.
-        await Assert.That((await SessionManager.PageOfAsync(path, second, skip: 0, page: 1)).Count).IsEqualTo(1);
+        await Assert.That((await CatchUpTool.PageOfAsync(path, second, skip: 0, page: 1)).Count).IsEqualTo(1);
         await Assert.That(await SessionStore.RecordLookAsync(path.DataFile, look, second)).IsTrue();
         await Assert.That((await RecordedSession.LogOfAsync(path.FullPath)).Count).IsEqualTo(before.Count + 1);
 

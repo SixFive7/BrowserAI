@@ -51,7 +51,7 @@ internal sealed class SessionToolTests
         await Assert.That(run.Text("waitForNothing")).IsEqualTo(SessionErrors.NoResultUnderThatCall());
 
         await Assert.That(run.IsError("closeGamma")).IsFalse();
-        await Assert.That(run.Text("closeGamma")).IsEqualTo(SessionManager.ClosedWithNoBrowserUp);
+        await Assert.That(run.Text("closeGamma")).IsEqualTo(SessionAnswers.ClosedWithNoBrowserUp);
 
         // A refusal is the right answer here too: the session's tab is on a page that offers no tools.
         // PageToolTests has pages that do.

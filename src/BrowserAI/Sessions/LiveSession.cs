@@ -1175,7 +1175,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
     /// nothing.
     /// </summary>
     private string TheCaptureThatIsLost =>
-        Settings.Run.CaptureNetwork ? $" {SessionManager.TheCaptureIsLost}" : string.Empty;
+        Settings.Run.CaptureNetwork ? $" {SessionAnswers.TheCaptureIsLost}" : string.Empty;
 
     /// <summary>
     /// Ends the child, and the browser with it, and then gives up the claim on the installed

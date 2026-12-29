@@ -375,9 +375,9 @@ internal sealed class SessionHostTests
         var text = HostConnection.TextOf(resumed);
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
-        await Assert.That(text).Contains(SessionManager.KeptWhileItsClientWasAway);
+        await Assert.That(text).Contains(SessionAnswers.KeptWhileItsClientWasAway);
 
-        await Assert.That(text).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
+        await Assert.That(text).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1).Because("the resume started no child");
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(second.Proxy.Connection);
     }

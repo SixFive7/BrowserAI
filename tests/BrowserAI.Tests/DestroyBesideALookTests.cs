@@ -494,7 +494,7 @@ internal sealed class DestroyBesideALookTests
         var gone = SessionPath.For(Path.Combine(scratch.Path, "destroyed-meanwhile"));
 
         // The record goes between the look's first read of it and its page.
-        var refused = await Assert.That(async () => await SessionManager.PageOfAsync(gone, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
+        var refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(gone, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(refused!.Message).Contains(NothingThere);
         await Assert.That(refused.Message).DoesNotContain("could not be read");
@@ -506,14 +506,14 @@ internal sealed class DestroyBesideALookTests
         _ = Directory.CreateDirectory(damaged.FullPath);
         await File.WriteAllTextAsync(damaged.DataFile, new string('x', 4096));
 
-        var unreadable = await Assert.That(async () => await SessionManager.PageOfAsync(damaged, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
+        var unreadable = await Assert.That(async () => await CatchUpTool.PageOfAsync(damaged, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(unreadable!.Message).Contains("could not be read for page 1");
 
         // The folder goes between the page and the walk.
         var text = new StringBuilder();
 
-        await SessionManager.AppendWhatIsHereNowAsync(text, gone, DateTimeOffset.Now);
+        await CatchUpText.AppendWhatIsHereNowAsync(text, gone, DateTimeOffset.Now);
 
         await Assert.That(text.ToString()).Contains("the directory is gone");
         await Assert.That(text.ToString()).DoesNotContain("UNKNOWN");

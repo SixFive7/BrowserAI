@@ -914,7 +914,7 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(IndexWalks(corrected)).IsEmpty();
 
-        // Not vacuous: two loops in the product read the whole machine, SessionManager's before a reinstall and
+        // Not vacuous: two loops in the product read the whole machine, ReinstallTool's before a reinstall and
         // StraySweep's, and both have to. SessionIndex.Sweep does too, but into a local, which this scan does
         // not see.
         await Assert.That(walks).IsGreaterThanOrEqualTo(2);
@@ -990,7 +990,7 @@ internal sealed partial class HouseRuleTests
     /// <remarks>
     /// <para>
     /// Scoped to a folder, <c>SessionIndex.Sweep</c> would leave entries unswept for good,
-    /// <c>SessionManager.LiveSessionsAsync</c> would miss sessions that use the machine-wide browsers, and
+    /// <c>ReinstallTool.LiveSessionsAsync</c> would miss sessions that use the machine-wide browsers, and
     /// <c>StraySweep</c> would miss browsers.
     /// <see cref="NoIndexWalkFiltersBySubtreeAfterFollowingTheEntry"/> sees two of the three and names
     /// none.
@@ -1005,7 +1005,7 @@ internal sealed partial class HouseRuleTests
         (string File, string Member)[] readers =
         [
             (Path.Combine("src", "BrowserAI", "Sessions", "SessionIndex.cs"), "public async Task<SessionIndexSweep> SweepAsync()"),
-            (Path.Combine("src", "BrowserAI", "Sessions", "SessionManager.cs"), "private async Task<List<string>> LiveSessionsAsync()"),
+            (Path.Combine("src", "BrowserAI", "Sessions", "ReinstallTool.cs"), "private async Task<List<string>> LiveSessionsAsync()"),
             (Path.Combine("src", "BrowserAI", "Sessions", "StraySweep.cs"), "private async Task<int> AttributeByProfileLockAsync("),
         ];
 

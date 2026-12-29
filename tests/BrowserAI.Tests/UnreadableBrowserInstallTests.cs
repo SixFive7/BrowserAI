@@ -83,7 +83,7 @@ internal sealed class UnreadableBrowserInstallTests
         }));
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(resumed));
-        await Assert.That(HostConnection.TextOf(resumed)).Contains(SessionManager.WhatTheFirstBrowserCallReopens);
+        await Assert.That(HostConnection.TextOf(resumed)).Contains(SessionAnswers.WhatTheFirstBrowserCallReopens);
         await Assert.That(TheFailureLogged(rig)).IsEqualTo(Said);
 
         // No call of the resume's own reached the new child, so it started no browser.

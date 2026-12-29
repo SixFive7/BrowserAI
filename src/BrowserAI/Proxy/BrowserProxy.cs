@@ -711,7 +711,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         // with upstream's npx advice. The look starts the download; the call meets every other refusal first
         // and waits after them. A video can need a program that is downloaded after the browser.
         var alsoNeeds = ProvisionedBrowsers.NeededBy(live.Config.Browser, tool, WireJson.Text(WireJson.Member(arguments, "filename")));
-        var (waitsFor, noBrowser) = await _sessions.LookForTheBrowserAsync(tool, alsoNeeds, live).ConfigureAwait(false);
+        var (waitsFor, noBrowser) = await _sessions.Browsers.LookForTheBrowserAsync(tool, alsoNeeds, live).ConfigureAwait(false);
 
         if (noBrowser is not null)
         {
@@ -819,7 +819,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // `still_running` meanwhile, with how far the download is.
             if (waitsForItsBrowser)
             {
-                if (await _sessions.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
+                if (await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
                 {
                     outcome = SessionStore.Failed;
                     payload = Encoding.UTF8.GetBytes(whyNot);
@@ -842,7 +842,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
             if (isPageTool)
             {
-                resolved = await SessionManager.ResolvePageToolAsync(live, arguments, cancellationToken).ConfigureAwait(false);
+                resolved = await PageTools.ResolvePageToolAsync(live, arguments, cancellationToken).ConfigureAwait(false);
 
                 if (resolved.Refusal is { } unresolved)
                 {
@@ -1115,7 +1115,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
         try
         {
-            value = SessionManager.Required(arguments, SessionToolSurface.CallParameter);
+            value = CallArguments.Required(arguments, SessionToolSurface.CallParameter);
         }
         catch (SessionToolException refusal)
         {

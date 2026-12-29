@@ -3,6 +3,8 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
+using static BrowserAI.Sessions.CallArguments;
 
 namespace BrowserAI.Sessions;
 
@@ -173,4 +175,126 @@ internal static class PageTools
 
     private static bool IsKept(char character) =>
         char.IsAsciiLetterOrDigit(character) || character is '_' or '-';
+
+    /// <summary>
+    /// The two JSON-RPC methods that finding the page of a page tool sends to the child.
+    /// </summary>
+    private const string ToolsListMethod = "tools/list";
+
+    /// <inheritdoc cref="ToolsListMethod"/>
+    private const string ToolsCallMethod = "tools/call";
+
+    /// <summary>The upstream tool that says which page a page tool would run in.</summary>
+    /// <remarks>
+    /// A name and an argument value of upstream's own, not a schema. When upstream renames the
+    /// tool, the snapshot diff says so.
+    /// </remarks>
+    private const string TabsTool = "browser_tabs";
+
+    /// <inheritdoc cref="TabsTool"/>
+    private const string TabsList = "list";
+
+    /// <summary>
+    /// Turns a <c>browserai_page_tool</c> call into the <c>tools/call</c> for the session's child,
+    /// or into a refusal.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked of the live tab at every call and never cached, because after a navigation the same
+    /// name is another page's code. The page is checked before the name, because a caller whose tab
+    /// has moved must hear that and not that the tool is missing.
+    /// </para>
+    /// <para>
+    /// The page's arguments go to the child as they are, because their schema is the page's.
+    /// </para>
+    /// </remarks>
+    public static async Task<PageToolResolution> ResolvePageToolAsync(
+        LiveSession live,
+        JsonObject? arguments,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+
+        string name;
+        string? page;
+        JsonNode? sending;
+
+        try
+        {
+            name = Required(arguments, SessionToolSurface.NameParameter);
+            page = Optional(arguments, SessionToolSurface.PageParameter);
+            sending = ArgumentObject(arguments);
+        }
+        catch (SessionToolException wrongShape)
+        {
+            return PageToolResolution.Refused(wrongShape.Message);
+        }
+
+        var listed = await live.Child.AskAsync(ToolsListMethod, new JsonObject(), cancellationToken).ConfigureAwait(false);
+
+        if (listed.Response?.Result is not JsonObject list)
+        {
+            return PageToolResolution.Refused(
+                SessionErrors.PageToolIsNotOnThePage(name, []));
+        }
+
+        var present = PageTools.In(list);
+
+        if (page is { Length: > 0 } expected)
+        {
+            var tabs = await live.Child.AskAsync(
+                ToolsCallMethod,
+                new JsonObject
+                {
+                    ["name"] = TabsTool,
+                    ["arguments"] = new JsonObject { ["action"] = TabsList },
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            var listing = WireJson.TextOf(tabs.Response?.Result);
+
+            if (PageTools.CurrentTabUrl(listing) is not { } actual)
+            {
+                return PageToolResolution.Refused(
+                    SessionErrors.PageToolCurrentPageIsUnknown(
+                        name,
+                        expected,
+                        listing is { Length: > 0 } said ? $"\"{said}\"" : "it said nothing this build could read"));
+            }
+
+            if (!string.Equals(actual, expected, StringComparison.Ordinal))
+            {
+                return PageToolResolution.Refused(SessionErrors.PageToolPageHasMoved(name, expected, actual));
+            }
+        }
+
+        var wanted = PageTools.WireNameFor(name);
+        var matches = present.Where(tool => PageTools.WireNameMatches(tool.WireName, wanted)).ToList();
+
+        if (matches.Count is 0)
+        {
+            // Only when the rule found nothing: the tool is there under the page's own name, so
+            // upstream has changed how it builds the wire names.
+            var titled = present.Where(tool => string.Equals(tool.Title, name, StringComparison.Ordinal)).ToList();
+
+            return PageToolResolution.Refused(
+                titled is [var only]
+                    ? SessionErrors.PageToolNameDoesNotFollowTheRule(name, wanted, only.WireName)
+                    : SessionErrors.PageToolIsNotOnThePage(name, present));
+        }
+
+        if (matches.Count > 1)
+        {
+            return PageToolResolution.Refused(SessionErrors.PageToolIsAmbiguous(name, matches));
+        }
+
+        return PageToolResolution.Forwarding(
+            name,
+            matches[0].WireName,
+            new JsonObject
+            {
+                ["name"] = matches[0].WireName,
+                ["arguments"] = sending,
+            });
+    }
 }

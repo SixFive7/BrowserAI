@@ -59,7 +59,7 @@ internal sealed class DeadChildTests
             ["idleMinutes"] = 10,
         }));
 
-        await Assert.That(resumed).Contains(SessionManager.ChildWasRelaunched);
+        await Assert.That(resumed).Contains(SessionAnswers.ChildWasRelaunched);
         await Assert.That(resumed).DoesNotContain("nothing was changed");
 
         // The next call reaches the second child, which is what makes the advice in the refusal true.
@@ -108,8 +108,8 @@ internal sealed class DeadChildTests
             ["idleMinutes"] = 10,
         }));
 
-        await Assert.That(resumed).StartsWith(SessionManager.AlreadyLive(browserUp: false, purposeChanged: false));
-        await Assert.That(resumed).DoesNotContain(SessionManager.ChildWasRelaunched);
+        await Assert.That(resumed).StartsWith(SessionAnswers.AlreadyLive(browserUp: false, purposeChanged: false));
+        await Assert.That(resumed).DoesNotContain(SessionAnswers.ChildWasRelaunched);
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
     }
 
@@ -271,7 +271,7 @@ internal sealed class DeadChildTests
             ["idleMinutes"] = 10,
         }));
 
-        await Assert.That(resumed).Contains(SessionManager.ChildWasRelaunched);
+        await Assert.That(resumed).Contains(SessionAnswers.ChildWasRelaunched);
 
         var after = await CallAsync(rig, "browser_navigate", new JsonObject
         {
@@ -373,7 +373,7 @@ internal sealed class DeadChildTests
     [Test]
     public async Task TheRelaunchNoteDoesNotPromiseThatStoredStateSurvived()
     {
-        var note = SessionManager.ChildWasRelaunched;
+        var note = SessionAnswers.ChildWasRelaunched;
 
         await Assert.That(note)
             .DoesNotContain("stored state are still there")

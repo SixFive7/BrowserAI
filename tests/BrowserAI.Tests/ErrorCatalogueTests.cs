@@ -1488,7 +1488,7 @@ internal sealed partial class ErrorCatalogueTests
         });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
-        await Assert.That(TextOf(closed)).StartsWith(SessionManager.ClosedByTheAgent);
+        await Assert.That(TextOf(closed)).StartsWith(SessionAnswers.ClosedByTheAgent);
         await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
 
 

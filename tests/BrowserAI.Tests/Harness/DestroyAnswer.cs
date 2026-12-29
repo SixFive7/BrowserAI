@@ -23,7 +23,7 @@ namespace BrowserAI.Tests.Harness;
 /// destroy waited, the session is still there, and the answer says to ask again.
 /// </para>
 /// <para>
-/// The heading, the cap and the truncation note are read from <see cref="SessionManager"/>. A copy
+/// The heading, the cap and the truncation note are read from <see cref="SessionAnswers"/>. A copy
 /// of the text here would stop matching when somebody rewords it, and the test would then pass
 /// without checking anything.
 /// </para>
@@ -69,12 +69,12 @@ internal static class DestroyAnswer
             // was given. An item outside it would mean that the delete left its folder.
             await Assert.That(named.Stated).IsGreaterThan(0).Because(answer);
             await Assert.That(named.Listed.Count)
-                .IsEqualTo(Math.Min(named.Stated, SessionManager.SurvivorsNamed))
+                .IsEqualTo(Math.Min(named.Stated, SessionAnswers.SurvivorsNamed))
                 .Because(answer);
 
             // The answer says so when it cut the list, and only then.
-            await Assert.That(answer.Contains(SessionManager.TruncationNote(named.Stated), StringComparison.Ordinal))
-                .IsEqualTo(named.Stated > SessionManager.SurvivorsNamed)
+            await Assert.That(answer.Contains(SessionAnswers.TruncationNote(named.Stated), StringComparison.Ordinal))
+                .IsEqualTo(named.Stated > SessionAnswers.SurvivorsNamed)
                 .Because(answer);
 
             var elsewhere = named.Listed.Where(line => !line.StartsWith(session, StringComparison.OrdinalIgnoreCase));
@@ -108,7 +108,7 @@ internal static class DestroyAnswer
         ArgumentNullException.ThrowIfNull(answer);
 
         var lines = answer.Split('\n');
-        var heading = Array.FindIndex(lines, line => line.Contains(SessionManager.SurvivorsHeading, StringComparison.Ordinal));
+        var heading = Array.FindIndex(lines, line => line.Contains(SessionAnswers.SurvivorsHeading, StringComparison.Ordinal));
 
         if (heading < 0)
         {

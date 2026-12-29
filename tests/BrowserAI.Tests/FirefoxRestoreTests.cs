@@ -224,7 +224,7 @@ internal sealed partial class FirefoxRestoreTests
         await Assert.That(text).Contains(new UpstreamTab(0, IsCurrent: true, Reopened.Title, Reopened.Url, Crashed: false).Line);
         await Assert.That(text).Contains($"{new UpstreamTab(1, IsCurrent: false, Unreachable.Title, Unreachable.Url, Crashed: false).Line} -- Firefox's error page: nothing answered at this address");
         await Assert.That(text).DoesNotContain($"({Reopened.Url}) -- Firefox's error page");
-        await Assert.That(text).DoesNotContain(SessionManager.WhatTheFirstBrowserCallReopens);
+        await Assert.That(text).DoesNotContain(SessionAnswers.WhatTheFirstBrowserCallReopens);
 
         // Which tabs show the error page is read once, for all tabs together.
         await Assert.That(tabs.DocumentReads).IsEqualTo(1);

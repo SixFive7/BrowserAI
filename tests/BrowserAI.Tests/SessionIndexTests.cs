@@ -766,7 +766,7 @@ internal sealed class SessionIndexTests
         }
     }
 
-    /// <summary>Spelled the way <c>SessionManager.Subtree</c> does it: upper case, with a separator at the end.</summary>
+    /// <summary>Spelled the way <c>CallArguments.Subtree</c> does it: upper case, with a separator at the end.</summary>
     private static string Prefix(string root)
     {
         var key = Path.GetFullPath(root).ToUpperInvariant();

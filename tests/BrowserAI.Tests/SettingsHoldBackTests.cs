@@ -260,7 +260,7 @@ internal sealed class SettingsHoldBackTests
         });
 
         await Assert.That((bool?)kept["isError"]).IsFalse();
-        await Assert.That(TextOf(kept)).StartsWith(SessionManager.AlreadyLive(browserUp: true, purposeChanged: false));
+        await Assert.That(TextOf(kept)).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
     }
 
     /// <summary>
@@ -561,7 +561,7 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That(opened.TrimEnd('\n')).EndsWith("\nWhen the part that needs the person is done, resume with headed: false. The browser closes and opens again without a window, and a clean close keeps its logins, cookies, storage, tabs and history.");
         await Assert.That(openedHidden).DoesNotContain(SettingsHoldBack.HeadedHint);
-        await Assert.That(alreadyLive).StartsWith(SessionManager.AlreadyLive(browserUp: false, purposeChanged: false));
+        await Assert.That(alreadyLive).StartsWith(SessionAnswers.AlreadyLive(browserUp: false, purposeChanged: false));
         await Assert.That(alreadyLive).DoesNotContain(SettingsHoldBack.HeadedHint)
             .Because("an answer that opened no window carried the line");
     }

@@ -227,14 +227,14 @@ These stay in the type that uses them.
 | `SessionStore.MostStatements` | `1,000,000` | How many statements a session's record may hold before it is refused | **Chosen** | Never measured. An opening writes a handful. |
 | `SessionStore.MostLogRows` | `100,000,000` | How many calls its log may hold before it is refused | **Chosen** | Never measured. It is a call every second for three years. |
 | `SessionStore.MostReadAtOnce` | `256 MiB` | How much text one read of a record returns before it is refused | **Chosen** | Never measured. One failed call can hold a very long error, and this holds any that was seen. |
-| `SessionManager.SurvivorsNamed` | `20` | How many files that could not be removed `browserai_destroy` names; it always counts them all | **Chosen** | Never measured. |
-| `SessionManager.PageSize` | `100` | How many entries of the log one page of `browserai_catch_up` holds, after the first | **Chosen** | Never measured. |
-| `SessionManager.FoldersNamedPerKind` | `3` | How many folders `browserai_catch_up` names for one kind of files | **Chosen** | Never measured. BrowserAI's own tools write one kind into one folder. |
-| `SessionManager.FoldersInTheBreakdown` | `10` | How many folders named by a call or a page get a line of their own | **Chosen** | `CatchUpTests.HundredsOfFoldersAreTheLargestOfThemAndOneLineForTheRest` holds an answer about 300 folders inside what Codex passes on. |
-| `SessionManager.SavedLoginNamesLength` | `1,000` | How many characters go to the names of saved logins | **Chosen** | It is a twelfth of what Codex passes on, about twenty names. |
-| `SessionManager.PageOneLength` | `11,900` | How long the first page of `browserai_catch_up` may be, in characters | **Chosen** | Answer a call in Codex with texts between 11,500 characters, which pass whole, and 12,000, which are cut. Nobody tried a length in between. |
-| `SessionManager.LogOnPageOne` | `4,500` | How much of that page the log gets, the errors of failed calls aside | **Chosen** | Never measured. It is about 25 to 30 entries, and the rest is for the folder. |
-| `SessionManager.FailuresOnPageOne` | `1,000` | The least room the errors of failed calls get on that page before what is said about the folder is shortened for them | **Chosen** | Never measured. |
+| `SessionAnswers.SurvivorsNamed` | `20` | How many files that could not be removed `browserai_destroy` names; it always counts them all | **Chosen** | Never measured. |
+| `CatchUpText.PageSize` | `100` | How many entries of the log one page of `browserai_catch_up` holds, after the first | **Chosen** | Never measured. |
+| `CatchUpText.FoldersNamedPerKind` | `3` | How many folders `browserai_catch_up` names for one kind of files | **Chosen** | Never measured. BrowserAI's own tools write one kind into one folder. |
+| `CatchUpText.FoldersInTheBreakdown` | `10` | How many folders named by a call or a page get a line of their own | **Chosen** | `CatchUpTests.HundredsOfFoldersAreTheLargestOfThemAndOneLineForTheRest` holds an answer about 300 folders inside what Codex passes on. |
+| `CatchUpText.SavedLoginNamesLength` | `1,000` | How many characters go to the names of saved logins | **Chosen** | It is a twelfth of what Codex passes on, about twenty names. |
+| `CatchUpText.PageOneLength` | `11,900` | How long the first page of `browserai_catch_up` may be, in characters | **Chosen** | Answer a call in Codex with texts between 11,500 characters, which pass whole, and 12,000, which are cut. Nobody tried a length in between. |
+| `CatchUpText.LogOnPageOne` | `4,500` | How much of that page the log gets, the errors of failed calls aside | **Chosen** | Never measured. It is about 25 to 30 entries, and the rest is for the folder. |
+| `CatchUpText.FailuresOnPageOne` | `1,000` | The least room the errors of failed calls get on that page before what is said about the folder is shortened for them | **Chosen** | Never measured. |
 | `PageGate.MaximumBody` | `64 KiB` | The largest request that changes something on the page | **Chosen** | Never measured, and no reason is known. |
 | `PageGate.TokenBytes` | `32` | How many random bytes are in the token of the page | **Chosen** | 256 bits cannot be guessed. |
 | `PageGate.TokenCharacters` | `43` | How many characters that token has | **Derived** from `PageGate.TokenBytes` | 256 bits in characters of 6 bits. |

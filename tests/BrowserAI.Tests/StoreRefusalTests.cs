@@ -55,7 +55,7 @@ internal sealed class StoreRefusalTests
         var closed = await CloseAsync(rig);
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
-        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
+        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         // The navigation's outcome is written after its answer has gone out, so its record is waited for.
         await BackgroundServerRig.WaitUntilAsync(
@@ -96,7 +96,7 @@ internal sealed class StoreRefusalTests
         var closed = await CloseAsync(rig);
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(closed));
-        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
+        await Assert.That(HostConnection.TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         // The browser really was closed, and the session's child ended with it.
         var first = sessions.SessionChildren[0];
