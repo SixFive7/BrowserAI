@@ -30,6 +30,7 @@ ChildEnvironmentTests 10
 ClaudeCodeTitleTests 5
 ClientRecognitionTests 40
 ClientReconnectTests 7
+ClientRecordFileTests 2
 ClientRunTests 2
 CloseBoundsTests 3
 CloseOrderingTests 11
@@ -138,6 +139,7 @@ RegistrationBudgetTests 10
 RegistrationPassLockTests 27
 RegistrationTests 23
 ReinstallBrowserTests 23
+RelayFrameTests 28
 RelayTests 99
 ReleaseCutTests 1
 ReleaseFailureTests 1
