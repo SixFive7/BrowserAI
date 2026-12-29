@@ -7,15 +7,20 @@
   const main = document.getElementById('main');
   const banner = document.getElementById('banner');
   // What a press was answered with stays until the next press. A new state takes away every
-  // other word, and one can come a moment after the answer.
-  let told = false;
-  const say = (text, answer = false) => { banner.textContent = text; banner.hidden = false; told = answer; };
+  // other word, and one can come a moment after the answer. Told is the number of that press,
+  // or 0.
+  let told = 0;
+  const say = (text, press = 0) => { banner.textContent = text; banner.hidden = false; told = press; };
+  // An answer can come late: it takes away neither that to a later press nor the page's
+  // last word.
+  const reply = (press, text) => { if (press >= told && !finished) { say(text, press); } };
   const unanswered = body.dataset.unanswered;
   const subject = body.dataset.subject ? '&id=' + encodeURIComponent(body.dataset.subject) : '';
   const stream = new URL('events?tab=' + encodeURIComponent(body.dataset.tab) + '&page=' + encodeURIComponent(body.dataset.page) + subject, location.href);
   const on = {};
   const svg = 'http://www.w3.org/2000/svg';
   let finished = false;
+  let presses = 0;
   let chosen = null;
   let folding = null;
   let pressing = false;
@@ -207,8 +212,9 @@
     return best;
   };
 
-  // What a person has selected, as the steps down to each of its ends from the nearest
-  // element with an id, which finds the same place in a new state.
+  // Where something stands, as the steps down to it from the nearest element with an id,
+  // which finds the same place in a new state: each end of what a person has selected, and
+  // what has the keyboard's focus.
   const placeOf = (node) => {
     const steps = [];
     for (; !node.id; node = node.parentNode) { steps.unshift([...node.parentNode.childNodes].indexOf(node)); }
@@ -257,7 +263,7 @@
   const drawAll = (html) => {
     const came = cameFrom;
     const active = document.activeElement;
-    const focused = active && active !== main && main.contains(active) ? active.id : '';
+    const focused = active && active !== main && main.contains(active) ? placeOf(active) : null;
     const open = [...main.querySelectorAll('details[open]')].map((element) => element.id).filter((id) => id);
     const scrolled = document.getElementById('inspector') ? document.getElementById('inspector').scrollTop : 0;
     const kept = selected();
@@ -276,10 +282,10 @@
     // scrolled to.
     const box = document.getElementById('inspector');
     if (box) { box.scrollTop = scrolled; }
-    if (focused) {
-      const again = document.getElementById(focused);
-      if (again) { again.focus({ preventScroll: true }); }
-    }
+    // A link in the changelog's text has no id, and is found by its place. Something else can
+    // stand there by now.
+    const again = focused ? nodeAt(focused) : null;
+    if (again && (active.id || again.isEqualNode(active))) { again.focus({ preventScroll: true }); }
     if (kept) { select(kept); }
     // A new state keeps the row the arrow keys came into BrowserAI's column from, as it
     // keeps the focus.
@@ -419,15 +425,16 @@
     if (!button || finished) { return; }
     if (button.dataset.action === 'dismiss-notice') { fold(button); }
     const request = { ...button.dataset };
-    if (told) { told = false; banner.hidden = true; }
+    const mine = ++presses;
+    if (told) { told = 0; banner.hidden = true; }
     button.disabled = true;
     try {
       const response = await fetch('action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
-      if (!response.ok) { say('BrowserAI did not take that request.', true); }
+      if (!response.ok) { reply(mine, 'BrowserAI did not take that request.'); }
       // An answer with words says what did not work. One without has nothing to say.
-      if (response.status === 200) { say(await response.text(), true); }
+      if (response.status === 200) { reply(mine, await response.text()); }
     } catch {
-      say(unanswered);
+      if (!finished) { say(unanswered); }
     } finally {
       button.disabled = false;
     }

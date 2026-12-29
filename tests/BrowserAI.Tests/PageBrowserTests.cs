@@ -403,8 +403,8 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// An entry of the changelog that a person has open stays open, with the keyboard on it, when another
-    /// conversation starts a session and the page is drawn again.
+    /// An entry of the changelog that a person has open stays open, with the keyboard on it or on a link in it, when
+    /// another conversation starts a session and the page is drawn again.
     /// </summary>
     [Test]
     [Property("Ring", "Browser")]
@@ -431,17 +431,31 @@ internal sealed class PageBrowserTests
                     "() => { const headline = document.querySelectorAll('details.entry > summary')[1];"
                     + " headline.click(); headline.focus(); document.querySelector('#main > *').dataset.old = 'yes'; return 'opened'; }");
 
-                rig.Sessions.Snapshot = PageBoardTests.Busy();
-                rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
+                await drawnAnewAsync(PageBoardTests.Busy());
+                await Assert.That(await evaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<The second.>");
 
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
+                // A link in the text of the entry, which has no id of its own.
+                _ = await evaluateAsync(
+                    "() => { [...document.querySelectorAll('details.entry[open] a')].find((link) => link.textContent === 'its home').focus();"
+                    + " document.querySelector('#main > *').dataset.old = 'yes'; return document.activeElement.textContent; }");
 
-                await Assert.That(await evaluateAsync(
-                    "() => 'open=<' + [...document.querySelectorAll('details.entry[open]')].map((entry) => entry.querySelector('summary').textContent.trim()).join('|')"
-                    + " + '> focus=<' + (document.activeElement ? document.activeElement.textContent.trim() : '') + '>'"))
-                    .Contains("open=<The second.> focus=<The second.>");
+                await drawnAnewAsync(PageBoardTests.Snapshot([], []));
+                await Assert.That(await evaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<its home>");
+
+                async Task drawnAnewAsync(SessionsSnapshot sessions)
+                {
+                    rig.Sessions.Snapshot = sessions;
+                    rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
+
+                    await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
+                }
             },
-            new ChangelogSection("9.0.0", "2026-10-10", "### Fixed\n\n- **The first.** One detail.\n- **The second.** Another detail.\n"));
+            new ChangelogSection("9.0.0", "2026-10-10", "### Fixed\n\n- **The first.** One detail.\n- **The second.** Another detail, with [a page](https://example.invalid/a) and [its home](https://example.invalid/home).\n"));
+
+    /// <summary>Which entries of the changelog are open, and what has the keyboard.</summary>
+    private const string OpenAndFocus =
+        "() => 'open=<' + [...document.querySelectorAll('details.entry[open]')].map((entry) => entry.querySelector('summary').textContent.trim()).join('|')"
+        + " + '> focus=<' + (document.activeElement ? document.activeElement.textContent.trim() : '') + '>'";
 
     /// <summary>
     /// A window too narrow for the map shows each session's CPU and memory in the list, and a new reading
@@ -580,6 +594,73 @@ internal sealed class PageBrowserTests
 
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("banner=hidden", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue();
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
+        });
+    }
+
+    /// <summary>
+    /// Two presses can be answered the wrong way round, because Windows takes its own time over each folder. The page
+    /// keeps what it says about the later one, and what it says last of all.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Browser")]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserALateAnswerTakesTheWordsOfNoLaterOneAway(string browser)
+    {
+        const string Banner = "() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)";
+        const string Goodbye = "BrowserAI is closing, and the suite says so.";
+
+        static string press(string folder) => $"() => {{ document.getElementById('b-open-folder-{folder}').click(); return 'pressed'; }}";
+        static string answered(string folder) => $"() => 'answered=' + !document.getElementById('b-open-folder-{folder}').disabled";
+
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            var data = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var logs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var again = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var answers = new Queue<TaskCompletionSource<bool>>([data, logs, again]);
+
+            rig.Host.Answers = () => answers.Dequeue().Task;
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = await rig.HandOutAsync(),
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+
+            // The states a tab gets as it connects come before the presses.
+            rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
+
+            _ = await evaluateAsync(press("data"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 1)).IsTrue();
+            _ = await evaluateAsync(press("logs"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
+
+            logs.SetResult(false);
+            await isAnsweredAsync("logs");
+
+            var said = await evaluateAsync(Banner);
+
+            await Assert.That(said).Contains("Windows did not open the folder ");
+
+            data.SetResult(false);
+            await isAnsweredAsync("data");
+            await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("the first press was answered after the second");
+
+            // The page's last word is its last.
+            _ = await evaluateAsync(press("data"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 3)).IsTrue();
+            rig.Page.Tell(Goodbye);
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Goodbye, StringComparison.Ordinal))).IsTrue();
+            again.SetResult(false);
+            await isAnsweredAsync("data");
+            await Assert.That(await evaluateAsync(Banner)).Contains(Goodbye);
+
+            async Task isAnsweredAsync(string folder) =>
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(answered(folder))).Contains("answered=true", StringComparison.Ordinal))).IsTrue();
         });
     }
 

@@ -273,10 +273,10 @@ internal sealed class FakeUsage : IPageUsage
     /// <summary>What a reading throws, or <see langword="null"/> for <see cref="Reading"/>.</summary>
     public Exception? Failure { get; set; }
 
-    public int Reads => Volatile.Read(ref _reads);
     /// <summary>While it is set, every reading waits on it.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
+    public int Reads => Volatile.Read(ref _reads);
 
     private int _reads;
 
@@ -301,10 +301,13 @@ internal sealed class RecordingHost : IPageHost
     /// <summary>Whether every folder is said to have opened.</summary>
     public bool Opens { get; set; } = true;
 
+    /// <summary>What answers each folder in place of <see cref="Opens"/>, where a test ends the answers itself.</summary>
+    public Func<Task<bool>>? Answers { get; set; }
+
     public Task<bool> OpenFolderAsync(string directory)
     {
         Opened.Enqueue(directory);
-        return Task.FromResult(Opens);
+        return Answers?.Invoke() ?? Task.FromResult(Opens);
     }
 }
 
@@ -390,15 +393,15 @@ internal sealed class FakeRegistration : IPageRegistration
         Settings = new RegistrationSettingsReading(next, null);
         Actions.Enqueue(("settings", string.Empty));
 
-        var outcome = Follow(next);
-
-        RaiseFollowed(outcome);
-        return outcome;
         if (Held is { } held)
         {
             await held.Task;
         }
 
+        var outcome = Follow(next);
+
+        RaiseFollowed(outcome);
+        return outcome;
     }
 
     /// <summary>Puts unreadable settings back to the defaults. Settings that can be read stay.</summary>

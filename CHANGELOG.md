@@ -238,7 +238,8 @@ puts each headline on the release page, with a link to its details.
   The sums on the home and on the storage page had its files twice.
 
 - 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
-  Every entry folded shut again when an agent opened or closed a browser.
+  Every entry folded shut again when an agent opened or closed a browser. A link in it that you reached with
+  the keyboard keeps the keyboard too.
 
 - 🐛 **An open tab of BrowserAI's page follows a conversation that you rename.**
   The new name is there within a minute. Before, it came when you loaded the page again or an agent used
