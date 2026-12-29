@@ -51,8 +51,7 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
     {
         while (_live.TryGetValue(location.Key, out var found))
         {
-            // Under any spelling of the folder. The look by the call's own text, before this, finds
-            // only the canonical one.
+            // Once more: a call can have waited for minutes since it came.
             found.NoteActivity();
 
             origin ??= found.Lock.Record.Origin;

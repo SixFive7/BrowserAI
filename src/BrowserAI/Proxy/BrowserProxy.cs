@@ -240,7 +240,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
     /// <returns>The session's own logger, or the shared one when there is none.</returns>
     private async Task<ILogger> RecordOnTheNamedSessionAsync(string? session, string tool, string? why, string refusal)
     {
-        if (string.IsNullOrWhiteSpace(session) || _sessions.Find(session) is not { } named)
+        if (_sessions.FindNamed(session) is not { } named)
         {
             return _logger;
         }

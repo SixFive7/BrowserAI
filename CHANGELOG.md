@@ -158,6 +158,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A session shows its last use also after the clock of your PC was set back.**
   The list kept the time from before, until the clock had passed it again.
 
+- 🐛 **A refused call keeps its session open in every spelling of the folder.**
+  With `C:/work` in the place of `C:\work` the browser could close a moment later, and some of those calls
+  were missing from the session's log.
+
 - 🐛 **A session as a phone, made over an existing Chromium profile, opens with that profile's tabs.**
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser
   first, as a resume did.

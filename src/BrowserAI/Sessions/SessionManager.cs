@@ -108,6 +108,35 @@ internal sealed class SessionManager : IAsyncDisposable
     public LiveSession? Find(string? directory) =>
         Located(directory) is { } location && _live.TryGetValue(location.Key, out var session) ? session : null;
 
+    /// <summary>The open session that a call names in any spelling that BrowserAI's own tools take, if there is one.</summary>
+    /// <remarks>
+    /// For what is done with a call before its tool has it: its session's countdown starts again, and
+    /// a refusal goes into that session's log. Only a spelling that <see cref="Find"/> misses is
+    /// resolved, and only while a session is open.
+    /// </remarks>
+    public LiveSession? FindNamed(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || _live.IsEmpty)
+        {
+            return null;
+        }
+
+        if (Find(directory) is { } found)
+        {
+            return found;
+        }
+
+        try
+        {
+            return _live.TryGetValue(Resolve(directory, SessionToolSurface.SessionParameter).Key, out var named) ? named : null;
+        }
+        catch (SessionToolException)
+        {
+            // It names no folder, and the tool says why.
+            return null;
+        }
+    }
+
     /// <summary>
     /// The session folder that a call or a record names, or <c>null</c> when this build would not
     /// have written that path. It compares text and asks no disk.
@@ -182,21 +211,13 @@ internal sealed class SessionManager : IAsyncDisposable
     /// A call named a session: when this process has it open, its countdown starts again. Called
     /// before anything can refuse the call.
     /// </summary>
-    public void NoteActivity(string? directory)
-    {
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            return;
-        }
-
-        Find(directory)?.NoteActivity();
-    }
+    public void NoteActivity(string? directory) => FindNamed(directory)?.NoteActivity();
 
     /// <summary>
     /// Whether a session this caller drives has its window on the person's screen.
     /// </summary>
     public bool HasAVisibleWindow(string? directory, CallerConnection connection) =>
-        !string.IsNullOrWhiteSpace(directory) && Find(directory) is { WindowIsVisible: true } session && session.IsDrivenBy(connection);
+        FindNamed(directory) is { WindowIsVisible: true } session && session.IsDrivenBy(connection);
 
     /// <summary>
     /// Why a <c>session</c> argument led to nothing: no usable path, no session there, or a session

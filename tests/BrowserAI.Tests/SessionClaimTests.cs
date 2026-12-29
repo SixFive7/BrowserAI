@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -236,6 +237,52 @@ internal sealed class SessionClaimTests
 
             await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
             await Assert.That(live.LastActivity).IsEqualTo(clock.GetUtcNow()).Because(tool);
+        }
+    }
+
+    /// <summary>
+    /// The same for a call that is refused before it looks for a session: an init where one is open, and one with an
+    /// argument that no tool has. The refusal goes into the session's log with what the call gave as its reason.
+    /// </summary>
+    [Test]
+    public async Task ARefusedInitThatSpellsTheFolderAnotherWayCountsAsUseAndIsInTheLog()
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, clock: clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var directory = Path.Combine(sessions.Root, "spelled-with-slashes");
+        var client = await rig.ConnectAsync("a client that writes slashes");
+        var opened = await client.CallAsync(SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, directory));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var live = rig.Host.Sessions.Find(directory)!;
+
+        foreach (var unknown in new[] { false, true })
+        {
+            clock.Advance(TimeSpan.FromMinutes(1));
+
+            var arguments = ArgumentsOf(SessionToolSurface.Init, directory.Replace('\\', '/'));
+
+            arguments["purpose"] = $"what this call is for, with an argument nobody knows: {unknown}";
+
+            if (unknown)
+            {
+                arguments["noSuchArgument"] = true;
+            }
+
+            var refused = await client.CallAsync(SessionToolSurface.Init, arguments);
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+            await Assert.That(live.LastActivity).IsEqualTo(clock.GetUtcNow()).Because(TextOf(refused));
+            await Assert.That(live.Idle!.ClosesAt).IsEqualTo(clock.GetUtcNow() + live.Idle.Period);
+
+            var row = (await RecordedSession.LogOfAsync(directory))[^1];
+
+            await Assert.That((row.Tool, row.Outcome, row.Why, row.Failure))
+                .IsEqualTo((SessionToolSurface.Init, SessionStore.Failed, (string)arguments["purpose"]!, TextOf(refused)));
         }
     }
 
