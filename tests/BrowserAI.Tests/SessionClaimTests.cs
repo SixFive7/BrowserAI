@@ -88,6 +88,46 @@ internal sealed class SessionClaimTests
     }
 
     /// <summary>
+    /// A resume waits for a reinstall and then begins again. The session it read before is still the one it means, so
+    /// it gives its new purpose to no other session that stands in the folder by then.
+    /// </summary>
+    [Test]
+    public async Task AResumeThatWaitedForAReinstallDoesNothingToAnotherSessionThere()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = await PlantAsync(Path.Combine(sessions.Root, "one-folder"), "the first session here");
+        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"), "the second session here");
+        var second = (await SessionLock.ReadRecordAsync(ready))!;
+        var arguments = ArgumentsOf(SessionToolSurface.Resume, path.FullPath);
+        Task<JsonObject> asking;
+
+        arguments["purpose"] = "what the first session is for now";
+
+        using ((await MaintenanceLock.TryTakeExclusiveAsync(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock)
+        {
+            asking = CallAsync(rig, SessionToolSurface.Resume, arguments);
+
+            await WaitUntilAsync(() => rig.Logs.Logged("waits for this machine's browsers"), "the resume never waited for the reinstall");
+
+            Directory.Move(path.FullPath, Path.Combine(sessions.Root, "moved-away"));
+            Directory.Move(ready.FullPath, path.FullPath);
+        }
+
+        var refused = await asking.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        await Assert.That(TextOf(refused)).Contains(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(0);
+
+        var there = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That((there.Origin, there.Purpose, there.HolderHistory.Count, there.LogLength))
+            .IsEqualTo((second.Origin, "the second session here", second.HolderHistory.Count, second.LogLength));
+    }
+
+    /// <summary>
     /// Whoever takes the folder next finds it as after any destroy. Were the entry in the index removed later than
     /// that, a session made there in between would lose its own.
     /// </summary>

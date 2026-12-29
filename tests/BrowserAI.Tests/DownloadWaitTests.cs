@@ -10,6 +10,7 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -682,6 +683,62 @@ internal sealed class DownloadWaitTests
 
         await Assert.That(done.IsToolError).IsTrue();
         await Assert.That(done.ToolText).Contains(SessionErrors.TabsOfADeviceNotKept(TheSettingsPageSaid));
+    }
+
+    /// <summary>
+    /// The wait for the browser is long, and the resume begins again after it. It opens the session that it read before,
+    /// and no other one that stands in the folder by then.
+    /// </summary>
+    /// <param name="open">Whether the session was open when the resume came.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AResumeThatWaitedForTheBrowserOpensNoOtherSessionThere(bool open)
+    {
+        await using var rig = await DownloadRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = open ? await rig.OpenAsync(relay, "phone-replaced") : await plantAsync(rig.FolderOf("phone-replaced"));
+        var other = await plantAsync(rig.FolderOf("phone-replacement"));
+
+        _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName, "Default"));
+
+        if (open)
+        {
+            await Assert.That((await relay.RequestAsync("tools/call", Resume(directory, (RunSettingNames.Device, Phone)))).ToolText).Contains($"this call asks for '{Phone}'");
+        }
+
+        await relay.SendAsync(Request("resume", Resume(directory, (RunSettingNames.Device, Phone))));
+        await rig.ItWaitsAsync(SessionToolSurface.Resume);
+
+        var destroyed = await relay.RequestAsync("tools/call", Tool(SessionToolSurface.Destroy, new JsonObject { ["directory"] = directory, ["why"] = "the suite putting another session in its place" }));
+
+        await Assert.That(destroyed.IsToolError).IsFalse().Because(destroyed.ToolText);
+        Directory.Move(other, directory);
+
+        var before = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
+
+        rig.TheBrowserLands();
+
+        var refused = (await relay.AnswerToAsync("resume")).Answer;
+        var after = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
+
+        await Assert.That(refused.IsToolError).IsTrue();
+        await Assert.That(refused.ToolText).Contains(SessionErrors.SessionWasDeletedWhileTheCallWaited(directory, another: true));
+        await Assert.That((after.Origin, after.HolderHistory.Count, after.LogLength)).IsEqualTo((before.Origin, before.HolderHistory.Count, before.LogLength));
+
+        static async Task<string> plantAsync(string folder)
+        {
+            var path = SessionPath.For(folder);
+
+            SessionFolders.Create(path);
+            await (await SessionLock.TryAcquireAsync(
+                path,
+                new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
+                NullLogger.Instance)).Acquired!.DisposeAsync();
+
+            return path.FullPath;
+        }
     }
 
     /// <summary>

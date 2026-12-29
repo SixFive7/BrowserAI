@@ -540,7 +540,15 @@ internal sealed class SessionManager : IAsyncDisposable
         return new(text, IsError: true) { GoesOut = reader => reader.HeldBack.Tell(held, reader.NextMoment()) };
     }
 
-    private async Task<ToolOutcome> ResumeAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
+    /// <summary><c>browserai_resume</c>: opens a session that exists, or answers for one that is open.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="cancellationToken">Ends the caller's wait.</param>
+    /// <param name="origin">
+    /// For a call that waited and begins again: the <see cref="SessionRecord.Origin"/> of the session it
+    /// read before the wait. Another one can stand in the folder by then, and this call does not mean it.
+    /// </param>
+    private async Task<ToolOutcome> ResumeAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken, string? origin = null)
     {
         var connection = call.Connection;
 
@@ -580,7 +588,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // Who drives it comes first. Another open connection's session is refused, one whose
             // client went is taken over, and one that is being let go is waited for, because this
             // process holds its lock until then.
-            var claimed = await _claims.ClaimAsync(SessionToolSurface.Resume, why, location, connection, cutTheCloseShort: false, origin: null, cancellationToken).ConfigureAwait(false);
+            var claimed = await _claims.ClaimAsync(SessionToolSurface.Resume, why, location, connection, cutTheCloseShort: false, origin, cancellationToken).ConfigureAwait(false);
 
             if (claimed.Refusal is { } notToHave)
             {
@@ -663,7 +671,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 // the session is touched before that has ended.
                 if (claim is null)
                 {
-                    return await _reinstall.OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    return await _reinstall.OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken, claimed.Origin), cancellationToken).ConfigureAwait(false);
                 }
 
                 // Nothing of the session is touched before the browser that prepares its tabs is
@@ -675,7 +683,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     claim.Dispose();
                     claim = null;
 
-                    return await Browsers.OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    return await Browsers.OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, already.Lock.Record.Browser, () => ResumeAsync(call, arguments, cancellationToken, claimed.Origin), cancellationToken).ConfigureAwait(false);
                 }
 
                 // A resume sent again after its settings were held back closes the browser itself,
@@ -731,8 +739,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
             var found = await SessionLock.LookForRecordAsync(location).ConfigureAwait(false);
 
-            // The session that was open when this call came is the one it means.
-            if (claimed.Origin is { } origin && !string.Equals(found.Record?.Origin, origin, StringComparison.Ordinal))
+            // The session that was open when this call came is the one it means, or the one it read before
+            // it waited.
+            if (claimed.Origin is { } meant && !string.Equals(found.Record?.Origin, meant, StringComparison.Ordinal))
             {
                 return new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: found.Record is not null), IsError: true);
             }
@@ -783,7 +792,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (claim is null)
             {
-                return await _reinstall.OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await _reinstall.OnceTheReinstallIsOverAsync(call, SessionToolSurface.Resume, arguments, () => ResumeAsync(call, arguments, cancellationToken, record.Origin), cancellationToken).ConfigureAwait(false);
             }
 
             // After the hold-back, which answers at once: a call that waited first would hear only
@@ -794,7 +803,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 claim.Dispose();
                 claim = null;
 
-                return await Browsers.OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, record.Browser, () => ResumeAsync(call, arguments, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return await Browsers.OnceTheBrowserIsThereAsync(call, SessionToolSurface.Resume, arguments, location, record.Browser, () => ResumeAsync(call, arguments, cancellationToken, record.Origin), cancellationToken).ConfigureAwait(false);
             }
 
             string? movedFrom = null;

@@ -440,9 +440,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A stop or an update no longer ends a browser that was just about to save its logins.**
   A session that closed by itself in the same moment could lose what it wrote last.
 
-- 🐛 **A call that had to wait for a session never acts on another one made in the same folder meanwhile.**
-  A destroy could delete the new session, and a resume or a new purpose could change it. The answer
-  now says that the first one is gone.
+- 🐛 **A call that had to wait never acts on another session that is in the folder by then.**
+  It can wait for a session, for a reinstall or for a browser that is being downloaded. A destroy could
+  delete the new session, and a resume or a new purpose could change it. The answer now says that the
+  first one is gone.
 
 - 🐛 **A session whose making was cut off can be made again or destroyed.**
   A full disk or a crash at that moment left a folder that every call refused. Some of the answers also
