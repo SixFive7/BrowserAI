@@ -7,7 +7,7 @@ namespace BrowserAI.Runtime;
 /// <param name="Task">The install, running in the background.</param>
 /// <param name="Started">When it was started.</param>
 /// <param name="Phase">What it is doing now, for the sentence a caller reads.</param>
-internal sealed record Attempt(Task<ProvisioningResult> Task, DateTimeOffset Started, AttemptPhase Phase);
+internal sealed record InstallAttempt(Task<ProvisioningResult> Task, DateTimeOffset Started, AttemptPhase Phase);
 
 /// <summary>What an attempt is doing, written by the install and read by whoever answers a caller.</summary>
 /// <remarks>

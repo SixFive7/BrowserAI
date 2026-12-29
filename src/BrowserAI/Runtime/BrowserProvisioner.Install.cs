@@ -32,7 +32,7 @@ internal sealed partial class BrowserProvisioner
         }
     }
 
-    private Attempt Start(string browser, BrowsersManifest manifest)
+    private InstallAttempt Start(string browser, BrowsersManifest manifest)
     {
         var started = DateTimeOffset.Now;
         var phase = new AttemptPhase();
@@ -47,7 +47,7 @@ internal sealed partial class BrowserProvisioner
             return result;
         });
 
-        return new Attempt(task, started, phase);
+        return new InstallAttempt(task, started, phase);
     }
 
     private async Task<ProvisioningResult> InstallAsync(string browser, BrowsersManifest manifest, AttemptPhase phase)

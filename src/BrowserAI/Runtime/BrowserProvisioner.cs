@@ -125,7 +125,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             : "a size nobody has measured for this browser";
     }
 
-    private readonly ConcurrentDictionary<string, Attempt> _attempts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, InstallAttempt> _attempts = new(StringComparer.OrdinalIgnoreCase);
     private readonly PayloadLayout _payload;
     private readonly ILogger _logger;
     private readonly ProvisioningTimers _timers;
@@ -217,7 +217,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <param name="attempt">The family's attempt in this process, or <see langword="null"/>.</param>
     /// <param name="alsoNeeds">A shared component without which this is not told as installed either, or <see langword="null"/>.</param>
     /// <returns>Where it stands.</returns>
-    private ProvisioningStatus StatusOf(string browser, BrowsersManifest manifest, Attempt? attempt, string? alsoNeeds = null)
+    private ProvisioningStatus StatusOf(string browser, BrowsersManifest manifest, InstallAttempt? attempt, string? alsoNeeds = null)
     {
         var revision = manifest.For(browser);
         var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
@@ -274,7 +274,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// The only helper a usable browser can miss: Chromium starts without <c>winldd</c>, and a Firefox
     /// without it is not told as installed (<see cref="IsUsable"/>).
     /// </remarks>
-    private string AboutTheRecorder(BrowsersManifest manifest, bool running, Attempt? attempt)
+    private string AboutTheRecorder(BrowsersManifest manifest, bool running, InstallAttempt? attempt)
     {
         if (!MissingHelpers(manifest).Contains(ProvisionedBrowsers.Recorder))
         {
@@ -308,7 +308,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         IsComplete(Path.Combine(BrowsersDirectory, manifest.For(browser).DirectoryName)) && MissingHelpers(manifest).Count is 0;
 
     /// <summary>What is left of the pause after an attempt that has ended, or <see langword="null"/> once it is over.</summary>
-    private TimeSpan? LeftOfThePause(Attempt attempt)
+    private TimeSpan? LeftOfThePause(InstallAttempt attempt)
     {
         var left = _timers.RetryPause - _timers.Clock.GetElapsedTime(attempt.Phase.Ended);
 
@@ -321,7 +321,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <see cref="ProvisioningTimers.RetryPause"/>. One that succeeded starts again as soon as the browser is
     /// gone. A helper missing beside a browser that works waits out the pause, because no call waits for it.
     /// </remarks>
-    private bool MayStartAgain(string browser, Attempt existing, BrowsersManifest manifest)
+    private bool MayStartAgain(string browser, InstallAttempt existing, BrowsersManifest manifest)
     {
         // The disk is read after the attempt, for the reason in StatusOf.
         if (!existing.Task.IsCompleted || IsWhole(browser, manifest))
@@ -351,7 +351,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     }
 
     /// <summary>What <see cref="EnsureAsync"/> does, with the attempt that was joined or started, or none when nothing is left to install.</summary>
-    private async Task<(ProvisioningStatus Status, Attempt? Attempt, BrowsersManifest Manifest)> JoinAsync(string browser, string? alsoNeeds = null)
+    private async Task<(ProvisioningStatus Status, InstallAttempt? Attempt, BrowsersManifest Manifest)> JoinAsync(string browser, string? alsoNeeds = null)
     {
         ArgumentNullException.ThrowIfNull(browser);
 
@@ -366,7 +366,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             return (new ProvisioningStatus(browser, ProvisioningState.Installed, directory, InstalledAt(revision, directory)), null, manifest);
         }
 
-        Attempt attempt;
+        InstallAttempt attempt;
 
         // A lock and not AddOrUpdate, whose factories may run several times for one key: each run would start
         // an install, and all but one would go on without anybody to see how they end.
@@ -487,7 +487,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
     /// <summary>How a finished attempt ended.</summary>
     /// <remarks>Read from the attempt, which records it as its last step, because the build refuses a task's <c>Result</c>.</remarks>
-    private static ProvisioningResult Result(Attempt attempt) =>
+    private static ProvisioningResult Result(InstallAttempt attempt) =>
         attempt.Task.IsCompletedSuccessfully && attempt.Phase.Outcome is { } outcome
             ? outcome
             : new ProvisioningResult(false, "The provisioning task itself failed.");
@@ -502,7 +502,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         string browser,
         string directory,
         BrowserRevision revision,
-        Attempt attempt,
+        InstallAttempt attempt,
         string? missing) =>
         new(
             browser,
