@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Sessions;
+
 namespace BrowserAI.Runtime;
 
 /// <summary>
@@ -19,12 +21,20 @@ namespace BrowserAI.Runtime;
 /// profiles hold them, for example a <c>downloads</c> junction to the real Downloads folder:
 /// entering one deletes files outside the tree.
 /// </para>
+/// <para>
+/// A session stays with its whole folder wherever the walk meets one, and is named like everything else that stays.
+/// BrowserAI empties folders of its own, a person can move a session into any of them, and a look before the walk
+/// misses one that comes after it. Two callers can delete a session, and they say so by the name of the call:
+/// <c>browserai_destroy</c> through <see cref="RemoveAroundHere"/>, which asks it about each folder, and an uninstall
+/// through <see cref="RemoveWithSessionsAsync"/>. <c>HouseRuleTests.OnlyADestroyAndAnUninstallMayDeleteASession</c>
+/// holds that there is no third.
+/// </para>
 /// </remarks>
 internal static class TreeDelete
 {
     /// <summary>
-    /// Deletes a directory and everything under it, as one item on the file-system thread. A path
-    /// that does not exist is no failure.
+    /// Deletes a directory and everything under it but a session, as one item on the file-system thread.
+    /// A path that does not exist is no failure.
     /// </summary>
     /// <param name="directory">The directory to remove.</param>
     /// <param name="failures">
@@ -37,16 +47,49 @@ internal static class TreeDelete
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(failures);
 
+        return FileSystemThread.RunAsync(() => RemoveHere(directory, failures));
+    }
+
+    /// <summary>
+    /// The same, and every session under the directory goes too. For an uninstall alone, whose question says that they do.
+    /// </summary>
+    /// <param name="directory">The directory to remove.</param>
+    /// <param name="failures">As for <see cref="RemoveAsync"/>.</param>
+    /// <returns>The walk.</returns>
+    public static Task RemoveWithSessionsAsync(string directory, List<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(failures);
+
         return FileSystemThread.RunAsync(() => Walk(directory, failures, OnTheFileSystemThread.Instance));
     }
 
     /// <summary>
-    /// The same inside an item already running on the file-system thread, for a walk that deletes a
-    /// tree as one step of a larger one.
+    /// What <see cref="RemoveAsync"/> does, inside an item already running on the file-system thread, for a walk
+    /// that deletes a tree as one step of a larger one.
     /// </summary>
+    /// <param name="directory">The directory to remove.</param>
+    /// <param name="failures">As for <see cref="RemoveAsync"/>. A session that stays is one line, and the folders above it are none.</param>
+    /// <param name="calls">The calls, or <see langword="null"/> for the file-system thread's. A test hands others.</param>
     /// <exception cref="InvalidOperationException">The caller is not on the file-system thread.</exception>
-    internal static void RemoveHere(string directory, List<string> failures) =>
-        Walk(directory, failures, OnTheFileSystemThread.Instance);
+    internal static void RemoveHere(string directory, List<string> failures, ITreeCalls? calls = null)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+
+        _ = Walk(directory, failures, calls ?? OnTheFileSystemThread.Instance, (folder, files) =>
+        {
+            var why = files is null ? "its files could not be listed, so it can be a BrowserAI session and stays"
+                : files.Any(static file => SessionLayout.IsAtASessionsRoot(Path.GetFileName(file))) ? "it is a BrowserAI session, so it stays"
+                : null;
+
+            if (why is not null)
+            {
+                failures.Add($"  {folder}\\: {why}.");
+            }
+
+            return why is not null;
+        });
+    }
 
     /// <summary>
     /// Deletes a directory and everything under it but what is to be kept: what is under it first, and the files
@@ -80,9 +123,9 @@ internal static class TreeDelete
 
         var kept = false;
 
-        foreach (var child in SafeEnumerate(() => calls.Directories(directory)))
+        foreach (var child in SafeEnumerate(() => calls.Directories(directory)) ?? [])
         {
-            kept |= Walk(child, failures, calls, keep);
+            kept |= Walk(child, failures, calls, (folder, _) => keep(folder));
         }
 
         if (kept)
@@ -90,7 +133,7 @@ internal static class TreeDelete
             return true;
         }
 
-        foreach (var file in SafeEnumerate(() => calls.Files(directory)))
+        foreach (var file in SafeEnumerate(() => calls.Files(directory)) ?? [])
         {
             if (!keep(file))
             {
@@ -137,13 +180,23 @@ internal static class TreeDelete
             }
         }
 
-        Walk(directory, failures, calls);
+        RemoveHere(directory, failures);
         return true;
     }
 
-    /// <summary>The walk itself, on the calling thread, through the calls it is handed. A test hands it calls that need no file-system thread.</summary>
+    /// <summary>
+    /// The walk itself, on the calling thread, through the calls it is handed. A test hands it calls that need no
+    /// file-system thread, and clears its own sessions away with it.
+    /// </summary>
+    /// <param name="directory">The directory to remove.</param>
+    /// <param name="failures">As for <see cref="RemoveAsync"/>.</param>
+    /// <param name="calls">The calls.</param>
+    /// <param name="keep">
+    /// Whether a directory stays, with all that is in it. It is given the files directly in the directory, which are
+    /// the ones that go when it answers no, or <see langword="null"/> when they could not be listed.
+    /// </param>
     /// <returns>Whether something was kept, which only <paramref name="keep"/> can ask for.</returns>
-    internal static bool Walk(string directory, List<string> failures, ITreeCalls calls, Func<string, bool>? keep = null)
+    internal static bool Walk(string directory, List<string> failures, ITreeCalls calls, Func<string, IReadOnlyList<string>?, bool>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(failures);
@@ -156,19 +209,21 @@ internal static class TreeDelete
             return false;
         }
 
-        if (keep is not null && keep(directory))
+        var files = SafeEnumerate(() => calls.Files(directory));
+
+        if (keep is not null && keep(directory, files))
         {
             return true;
         }
 
-        foreach (var file in SafeEnumerate(() => calls.Files(directory)))
+        foreach (var file in files ?? [])
         {
             RemoveOneFile(file, failures, calls);
         }
 
         var kept = false;
 
-        foreach (var child in SafeEnumerate(() => calls.Directories(directory)))
+        foreach (var child in SafeEnumerate(() => calls.Directories(directory)) ?? [])
         {
             kept |= Walk(child, failures, calls, keep);
         }
@@ -310,18 +365,22 @@ internal static class TreeDelete
     }
 
     /// <summary>
-    /// One level's entries, or nothing when the level cannot be read. A list and not a lazy
-    /// enumeration, because the walk deletes what it enumerates.
+    /// One level's entries, none for a folder that is gone, or <see langword="null"/> when the level cannot be
+    /// read. A list and not a lazy enumeration, because the walk deletes what it enumerates.
     /// </summary>
-    private static IReadOnlyList<string> SafeEnumerate(Func<IReadOnlyList<string>> enumerate)
+    private static IReadOnlyList<string>? SafeEnumerate(Func<IReadOnlyList<string>> enumerate)
     {
         try
         {
             return [.. enumerate()];
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        catch (DirectoryNotFoundException)
         {
             return [];
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

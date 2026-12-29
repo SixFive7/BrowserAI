@@ -9,6 +9,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -107,6 +108,49 @@ internal sealed partial class InstallerGuardTests
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed).Because(status.Detail);
         await Assert.That(status.Detail).Contains("BrowserAI refused this download: cdn.playwright.dev sent it to an address without encryption.");
         await Assert.That(stranger.Asked).IsEmpty();
+    }
+
+    /// <summary>
+    /// A session that a person moves into the browser's folder during the download is there after it, whether the browser
+    /// was unpacked around it or the download failed.
+    /// </summary>
+    /// <remarks>
+    /// Playwright deletes that folder itself, just before it unpacks there and after each of its five tries that failed, and
+    /// then nothing of BrowserAI's own runs but the module.
+    /// </remarks>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ASessionMovedInDuringTheDownloadIsThereAfterIt(bool succeeds)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("installer-guard-session");
+        using var certificate = SitesCertificate();
+        using var trusted = await TrustAsync(certificate, scratch.Path);
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var from = (await MovedSession.LayDownAsync(Path.Combine(scratch.Path, "mine"))).Folder;
+        var to = Path.Combine(directory, "Mine");
+        var download = Download();
+
+        await using var proxy = SitesBehindAProxy(certificate, (_, _) =>
+        {
+            // The first time that the installer asks. A move that something stops for a moment is made at the next try.
+            if (Directory.Exists(from))
+            {
+                _ = Directory.CreateDirectory(directory);
+                Directory.Move(from, to);
+            }
+
+            return succeeds ? download : [.. "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8];
+        });
+
+        var status = await InstallAsync(root, proxy.Address);
+
+        await Assert.That(status.State).IsEqualTo(succeeds ? ProvisioningState.Installed : ProvisioningState.Failed).Because(status.Detail);
+        await Assert.That(File.Exists(Path.Combine(to, SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(to, SessionLayout.ProfileFolderName, "Default", "Login Data"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(directory, "chrome-win64", "chrome.exe"))).IsEqualTo(succeeds);
     }
 
     /// <summary>Whatever runs in the installer's process, no request goes out to another site or past the module.</summary>

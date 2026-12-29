@@ -43,8 +43,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🔧 **No session can be made in the two folders that BrowserAI empties by itself.**
   They are `browsers` and `instances` in `%LocalAppData%\BrowserAI`. A session in there could disappear
-  with them. An agent that names such a folder is told to choose another one, and a session that is there
-  already is never deleted.
+  with them. An agent that names such a folder is told to choose another one. A session that is there
+  already, or that you move there, is no longer deleted, also not when a download fails or BrowserAI ends.
+  Only removing BrowserAI with all its data takes it along, and the question about that says so.
 
 - 🔒 **BrowserAI's page has a longer address, and a link that you saved to it no longer opens.**
   The new part is a random name that belongs to your PC. Your browser sends the page's cookie to

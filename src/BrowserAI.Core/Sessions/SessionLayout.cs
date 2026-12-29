@@ -65,6 +65,14 @@ internal static class SessionLayout
     /// <summary>The guard, the record and its companions, and the record of older builds: every name begins this way.</summary>
     private const string SessionFilePattern = "browserai.*";
 
+    /// <summary>Whether a file has a name that stands at the root of a session and nowhere else, those of older builds included.</summary>
+    public static bool IsAtASessionsRoot(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        return fileName.StartsWith(SessionFilePattern[..^1], StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// Why a directory holding the old record is not a session this build can open, or
     /// <see langword="null"/> when it holds none. The refusal does not send the caller to

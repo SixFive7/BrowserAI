@@ -12,6 +12,7 @@
 - **What must survive a crash is written through to the disk**, without flushing the disk itself. A power cut can cost the last rows, and that is accepted, because the conversation is gone then too.
 - **A file that is replaced is written beside it and moved over it, and the move waits for a reader to let go.** Windows refuses the move while anyone has the old file open.
 - **A folder is deleted through `TreeDelete` only**, which does not follow a link out of the folder and names what it could not remove.
+- **Nothing that BrowserAI cleans up by itself takes a session along, and `TreeDelete` sees to that, not its callers.** A look before a delete misses a session that is moved in after it, and each new clean-up could forget the look. A look stays where a session has to stop more than the delete, such as a download or a reinstall. The two exceptions are asked for by name: `browserai_destroy`, and an uninstall whose question says that the sessions go too.
 - **A rule that a test or an analyzer can hold is held by one.** The other rules are in [AGENTS.md](../../AGENTS.md).
 - **TUnit, with a test bench of our own.** The MCP library's test classes know a client and a server, and not a program in between.
 - **A switch that only a test or a builder uses is an exception, and is named here**: the other desktop of `JobLauncher.Start`, which keeps the tests' windows off the person's screen, and the arguments `--pipe`, `--write-address`, `--app-home`, `--report` and `--sweep`. The installed BrowserAI ignores `--app-home`.

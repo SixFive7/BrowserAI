@@ -312,6 +312,13 @@ The five that can cost a user the most:
 - **Why it stays:** an uninstall and an installer empty that folder, and BrowserAI moves no session out of it by itself.
 - **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`). 2.1.0 and older do not look, and their update takes such a session along; the hook of the new version puts it back (`ReplacedProgramFolder`).
 
+### A session that arrives in BrowserAI's own folders at the wrong moment can lose files
+
+- **You notice:** a session that somebody moved into `browsers` or `instances` in `%LocalAppData%\BrowserAI` misses files.
+- **When:** BrowserAI empties the folder around it while the session still arrives file by file from another drive, and its record is not there yet. Or the move falls into the few milliseconds between the last look of `installer-guard.cjs` and Playwright's own delete.
+- **Why it stays:** a folder is known as a session by the files at its root. Until they are there it looks like any other.
+- **What softens it:** no session is made there, and a move on one drive is a single step. Every delete looks again at each folder when it comes to it.
+
 ### A long job on files holds up every other
 
 - **You notice:** opening a session, or a tab of the page, takes seconds longer than usual.

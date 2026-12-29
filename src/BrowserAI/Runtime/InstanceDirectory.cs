@@ -24,8 +24,9 @@ namespace BrowserAI.Runtime;
 /// two sweeping BrowserAIs can win.
 /// </para>
 /// <para>
-/// It takes only the names that a run or a sweep makes, and never a directory with a session in it. Older versions let a
-/// session be made anywhere, here as well.
+/// It takes only the names that a run or a sweep makes, and never a directory with a session in it: a person can move one
+/// in, and older versions let one be made here. A run that ends keeps such a session too, because <see cref="TreeDelete"/>
+/// does.
 /// </para>
 /// </remarks>
 internal static class InstanceDirectory

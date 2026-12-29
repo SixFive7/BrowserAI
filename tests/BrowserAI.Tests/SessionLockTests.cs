@@ -1307,7 +1307,7 @@ internal sealed class SessionLockTests
             await held.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
             disposedDuringTheDelete = true;
 
-            await TreeDelete.RemoveAsync(path.FullPath, []);
+            await TreeDelete.RemoveWithSessionsAsync(path.FullPath, []);
         });
 
         await Assert.That(disposedDuringTheDelete).IsTrue();
@@ -1389,7 +1389,7 @@ internal sealed class SessionLockTests
         // The control: the same session, taken again, is deleted once the gate is free.
         var again = await SessionLock.TryTakeWithoutWritingAsync(path, NullLogger.Instance);
 
-        await Assert.That(await again.Acquired!.ReleaseAndDeleteAsync(() => TreeDelete.RemoveAsync(path.FullPath, []))).IsTrue();
+        await Assert.That(await again.Acquired!.ReleaseAndDeleteAsync(() => TreeDelete.RemoveWithSessionsAsync(path.FullPath, []))).IsTrue();
         await Assert.That(Directory.Exists(path.FullPath)).IsFalse();
     }
 
@@ -1498,7 +1498,7 @@ internal sealed class SessionLockTests
         try
         {
             // Marked before its first await: the release now waits for the gate.
-            release = held.ReleaseAndDeleteAsync(() => TreeDelete.RemoveAsync(path.FullPath, []));
+            release = held.ReleaseAndDeleteAsync(() => TreeDelete.RemoveWithSessionsAsync(path.FullPath, []));
 
             await Assert.That(release.IsCompleted).IsFalse();
 

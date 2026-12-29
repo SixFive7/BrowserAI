@@ -263,12 +263,13 @@ internal static class DataRootDisposal
     /// <para>
     /// Through <see cref="TreeDelete"/>, which removes a junction itself and never what it points at,
     /// and names everything it could not remove. A junction inside a browser profile would otherwise
-    /// empty a folder nobody named.
+    /// empty a folder nobody named. A session inside the data root goes too: <see cref="Question"/> says so, and the
+    /// person said yes.
     /// </para>
     /// </remarks>
     /// <param name="decision">What was decided.</param>
     /// <param name="tell">Told of a folder in which something is left, or <see langword="null"/>.</param>
-    /// <param name="delete">Deletes a tree, or <see langword="null"/> for <see cref="TreeDelete.RemoveAsync"/>. A test hands another.</param>
+    /// <param name="delete">Deletes a tree, or <see langword="null"/> for <see cref="TreeDelete.RemoveWithSessionsAsync"/>. A test hands another.</param>
     public static async Task<DataRootDisposalReport> RemoveAsync(DataRootDisposalReport decision, Func<string, Task>? tell = null, Func<string, List<string>, Task>? delete = null)
     {
         ArgumentNullException.ThrowIfNull(decision);
@@ -279,7 +280,7 @@ internal static class DataRootDisposal
         }
 
         tell ??= static _ => Task.CompletedTask;
-        delete ??= TreeDelete.RemoveAsync;
+        delete ??= TreeDelete.RemoveWithSessionsAsync;
 
         var aside = NewSetAsideFor(decision.DataRoot);
         var failures = new List<string>();
@@ -370,7 +371,7 @@ internal static class DataRootDisposal
         {
             var failures = new List<string>();
 
-            await TreeDelete.RemoveAsync(aside, failures).ConfigureAwait(false);
+            await TreeDelete.RemoveWithSessionsAsync(aside, failures).ConfigureAwait(false);
 
             DataRootLog.Finished(logger, aside, failures.Count);
         }

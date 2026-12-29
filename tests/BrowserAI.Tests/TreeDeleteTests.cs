@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -186,6 +187,102 @@ internal sealed class TreeDeleteTests
 
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(tree)).IsFalse();
+    }
+
+    /// <summary>
+    /// A session that somebody moved into a folder that is being deleted stays, whichever of its files is there, and
+    /// everything around it goes.
+    /// </summary>
+    /// <param name="file">The file that tells that the folder is a session.</param>
+    /// <param name="marked">Whether the folder that goes is one with a file that marks it as complete.</param>
+    [Test]
+    [Arguments(SessionLayout.DataFileName, false)]
+    [Arguments(SessionLayout.LockFileName, false)]
+    [Arguments(SessionLayout.LegacyRecordFileName, false)]
+    [Arguments(SessionLayout.DataFileName, true)]
+    public async Task ASessionStaysWhereTheDeleteMeetsOne(string file, bool marked)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-delete-session");
+
+        var tree = Path.Combine(scratch.Path, "tree");
+        var session = await MovedSession.LayDownAsync(Path.Combine(tree, "below", "mine"), file);
+
+        string[] around = [Path.Combine(tree, "marker"), Path.Combine(tree, "below", "beside.txt"), Path.Combine(tree, "other", "deep", "leaf.txt")];
+
+        foreach (var path in around)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "goes");
+        }
+
+        var failures = new List<string>();
+
+        if (marked)
+        {
+            await Assert.That(await FileSystemThread.RunAsync(() => TreeDelete.RemoveMarkedHere(tree, "marker", failures))).IsTrue();
+        }
+        else
+        {
+            await TreeDelete.RemoveAsync(tree, failures);
+        }
+
+        await Assert.That(session.IsWhole).IsTrue();
+        await Assert.That(around.Where(File.Exists)).IsEmpty();
+        await Assert.That(Directory.Exists(Path.Combine(tree, "other"))).IsFalse();
+
+        // One line, which says why, and none for the folders above it.
+        await Assert.That(failures.Count).IsEqualTo(1);
+        await Assert.That(failures[0]).IsEqualTo($"  {session.Folder}\\: it is a BrowserAI session, so it stays.");
+    }
+
+    /// <summary>A folder that is a session itself stays whole, whatever else lies in it.</summary>
+    [Test]
+    public async Task AFolderThatIsASessionStaysWhole()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-delete-session-itself");
+
+        var session = await MovedSession.LayDownAsync(Path.Combine(scratch.Path, "tree"));
+        var beside = Path.Combine(session.Folder, "chrome-win64", "chrome.exe");
+        var failures = new List<string>();
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(beside)!);
+        await File.WriteAllTextAsync(beside, "stays with the session");
+
+        await TreeDelete.RemoveAsync(session.Folder, failures);
+
+        await Assert.That(session.IsWhole).IsTrue();
+        await Assert.That(File.Exists(beside)).IsTrue();
+        await Assert.That(failures.Count).IsEqualTo(1);
+    }
+
+    /// <summary>A folder whose files Windows does not list for a moment can be a session, so nothing under it goes.</summary>
+    [Test]
+    public async Task AFolderWhoseFilesCannotBeListedStaysWhole()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-delete-unlisted");
+
+        var tree = Path.Combine(scratch.Path, "tree");
+        var session = await MovedSession.LayDownAsync(Path.Combine(tree, "mine"));
+        var failures = new List<string>();
+
+        TreeDelete.RemoveHere(tree, failures, new FilesOfOneCannotBeListed(session.Folder));
+
+        await Assert.That(session.IsWhole).IsTrue();
+        await Assert.That(failures.Count).IsEqualTo(1);
+        await Assert.That(failures[0]).StartsWith($"  {session.Folder}\\: ");
+    }
+
+    /// <summary>The ordinary calls, and a folder whose files cannot be listed while the folders in it can.</summary>
+    private sealed class FilesOfOneCannotBeListed(string folder) : ITreeCalls
+    {
+        public IReadOnlyList<string> Files(string directory) =>
+            directory == folder ? throw new IOException("The suite does not list these.") : SuiteTreeCalls.Instance.Files(directory);
+
+        public IReadOnlyList<string> Directories(string directory) => SuiteTreeCalls.Instance.Directories(directory);
+
+        public void DeleteFile(string path) => SuiteTreeCalls.Instance.DeleteFile(path);
+
+        public void DeleteEmptyDirectory(string path) => SuiteTreeCalls.Instance.DeleteEmptyDirectory(path);
     }
 
     /// <summary>The ordinary calls, and a folder that somebody else removes as soon as its files are listed.</summary>

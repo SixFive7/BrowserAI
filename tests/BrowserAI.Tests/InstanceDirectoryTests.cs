@@ -298,6 +298,36 @@ internal sealed class InstanceDirectoryTests
         await Assert.That(provider.Records.Where(record => record.Level >= LogLevel.Warning).Select(record => record.Message).ToList()).IsEmpty();
     }
 
+    /// <summary>
+    /// A session that a person moved into the directory of the BrowserAI that runs is there after that one has ended,
+    /// and the log names it.
+    /// </summary>
+    [Test]
+    public async Task TheEndOfARunKeepsASessionInItsDirectory()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("instance-end-session");
+        using var provider = new CapturingLoggerProvider();
+
+        MovedSession session;
+        string config;
+
+        using (var created = await InstanceDirectory.CreateFreshAsync(new LocalAppDataPaths(scratch.Path), NullLogger.Instance))
+        {
+            config = Path.Combine(created.Directory, "one-session", "playwright-mcp.config.json");
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+            await File.WriteAllTextAsync(config, "{}");
+
+            session = await MovedSession.LayDownAsync(Path.Combine(created.Directory, "mine"));
+        }
+
+        // One pass: what the later ones do is the same.
+        await InstanceDirectory.DeleteAsync(Path.GetDirectoryName(session.Folder)!, provider.CreateLogger("BrowserAI.Tests"), TimeSpan.Zero);
+
+        await Assert.That(session.IsWhole).IsTrue();
+        await Assert.That(Directory.Exists(Path.GetDirectoryName(config))).IsFalse();
+        await Assert.That(provider.Records.Single(record => record.Level >= LogLevel.Warning).Message).Contains(session.Folder);
+    }
+
     /// <summary>A run that is still going keeps its instance directory, contents and all.</summary>
     /// <remarks>
     /// Windows refuses to remove a directory that is a live process's current directory, but it does delete

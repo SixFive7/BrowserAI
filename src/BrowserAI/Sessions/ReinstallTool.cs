@@ -254,7 +254,7 @@ internal sealed class ReinstallTool(
             return new ToolOutcome(
                 $"'{outcome.Named}' was only partly removed, so nothing was downloaded on top of it and the {target} install is now incomplete. {outcome.Failures.Count.ToString(CultureInfo.InvariantCulture)} item(s) survived:\n"
                 + Listing(outcome.Failures)
-                + $"\nSomething still has those files open. Once it has exited, call {SessionToolSurface.ReinstallBrowser} again -- it will delete what is left and download a complete tree.",
+                + $"\nOnce whatever has those files open has exited, and a session in the list has been moved to another place, call {SessionToolSurface.ReinstallBrowser} again -- it will delete what is left and download a complete tree.",
                 IsError: true);
         }
 

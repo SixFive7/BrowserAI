@@ -526,7 +526,7 @@ internal sealed partial class ProvisioningTests
 
     /// <summary>
     /// A session of an older version in the folder that the installer downloads into is there after the
-    /// install. Without one, what an earlier download left there goes first.
+    /// install. What an earlier download left there goes first, also with such a session beside it.
     /// </summary>
     /// <remarks>The preparation is the product's own, with a script in the place of Playwright's.</remarks>
     [Test]
@@ -576,7 +576,94 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
         await Assert.That(File.Exists(guard)).IsEqualTo(withASession);
         await Assert.That(File.Exists(saved)).IsEqualTo(withASession);
-        await Assert.That(File.Exists(residue)).IsEqualTo(withASession);
+        await Assert.That(File.Exists(residue)).IsFalse();
+    }
+
+    /// <summary>
+    /// A session that a person moves into a browser's folder while that browser is downloaded is there after the
+    /// download has failed or was stopped, and the answer says what to do about it.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASessionMovedInDuringADownloadOutlivesItsFailure(bool stopped)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-session-meanwhile");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        MovedSession? session = null;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            stopped ? new ProvisioningTimers { StallCap = TimeSpan.FromMilliseconds(200), Poll = TimeSpan.FromMilliseconds(20) } : Quick())
+        {
+            StartInstaller = async (_, _) =>
+            {
+                // The installer runs from here on: every look before it has been.
+                session = await MovedSession.LayDownAsync(Path.Combine(directory, "mine"));
+                return stopped ? FakeInstaller.StallingInExtraction(directory) : FakeInstaller.Failing(directory, "Error: The suite's installer failed.");
+            },
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(session!.IsWhole).IsTrue().Because(status.Detail);
+        await Assert.That(File.Exists(Path.Combine(directory, "chrome.exe"))).IsFalse();
+        await Assert.That(status.Detail).Contains($"there is a BrowserAI session in '{directory}'");
+        await Assert.That(status.Detail).Contains("has to be moved to another place first");
+        await Assert.That(status.Detail).DoesNotContain("Nothing usable was left on disk");
+        await Assert.That(status.Detail).Contains(stopped ? "was stopped" : "The suite's installer failed.");
+    }
+
+    /// <summary>
+    /// A session that comes into a browser's folder when a reinstall has looked and begins to delete stays, and nothing
+    /// is downloaded over it.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task ASessionThatComesAsAReinstallBeginsToDeleteStays(string target)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-session-at-the-delete");
+        using var elsewhere = await ScratchDirectory.CreateAsync("provision-session-comes-from");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var chromium = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+
+        await InstallationMarker.WriteAsync(chromium);
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        var directory = target is ProvisionedBrowsers.Shared ? BrowserAiPaths.SharedComponentDirectoriesIn(root)[0] : chromium;
+        var from = (await MovedSession.LayDownAsync(Path.Combine(elsewhere.Path, "mine"))).Folder;
+        var to = Path.Combine(directory, "mine");
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                installs++;
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
+            },
+        };
+
+        void moveItIn() => Directory.Move(from, to);
+
+        var outcome = await (target is ProvisionedBrowsers.Shared
+            ? provisioner.ReinstallSharedAsync(moveItIn)
+            : provisioner.ReinstallAsync(target, moveItIn));
+
+        await Assert.That(File.Exists(Path.Combine(to, SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(to, SessionLayout.ProfileFolderName, "Default", "Login Data"))).IsTrue();
+        await Assert.That(outcome.Status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(string.Join(Environment.NewLine, outcome.Failures)).Contains(to);
+        await Assert.That(installs).IsEqualTo(0);
     }
 
     /// <summary>

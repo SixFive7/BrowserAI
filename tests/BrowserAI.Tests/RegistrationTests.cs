@@ -742,6 +742,34 @@ internal sealed class RegistrationTests
     }
 
     /// <summary>
+    /// A session that somebody made inside the data root goes with it: the question says so, and the person said yes.
+    /// </summary>
+    /// <param name="cutOff">Whether the hook is ended before it deletes anything, so that the next background does it.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASessionInsideTheDataRootGoesWithIt(bool cutOff)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("uninstall-session-in-the-data");
+        using var log = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(Path.Combine(scratch.Path, "BrowserAI"));
+
+        _ = await PlantADataRootAsync(paths);
+        _ = await MovedSession.LayDownAsync(Path.Combine(paths.BrowsersDirectory, "mine"));
+
+        await Assert.That(DataRootDisposal.Question(paths.RootAppDir, 1, TimeSpan.FromSeconds(30))).Contains("A session you made inside this folder is deleted with it, its logins included.");
+
+        _ = await DataRootDisposal.RemoveAsync(
+            new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []),
+            delete: cutOff ? static (_, _) => Task.CompletedTask : null);
+
+        await DataRootDisposal.FinishAsync(paths.RootAppDir, log.CreateLogger("start"));
+
+        await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEmpty();
+    }
+
+    /// <summary>
     /// What a program has open stays whole and in its place, and the person hears of it before the rest is deleted,
     /// because that can take all the time that the hook has left.
     /// </summary>

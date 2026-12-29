@@ -45,6 +45,35 @@ internal sealed partial class HouseRuleTests
         await Assert.That(Scope().Count).IsGreaterThan(200);
     }
 
+    /// <summary>
+    /// Two callers in the program may delete a session: <c>browserai_destroy</c>, and an uninstall of which a person said that
+    /// the data goes too. Every other delete is one of the calls that keep it.
+    /// </summary>
+    [Test]
+    public async Task OnlyADestroyAndAnUninstallMayDeleteASession()
+    {
+        string[] callsThatCan = ["TreeDelete.RemoveAroundHere", "TreeDelete.RemoveWithSessionsAsync", "TreeDelete.Walk"];
+        var callers = new SortedSet<string>(StringComparer.Ordinal);
+        var others = 0;
+
+        foreach (var file in RepositoryLayout.ProductSourceFiles)
+        {
+            var code = await RepositoryLayout.ReadCodeAsync(file);
+
+            if (callsThatCan.Any(call => code.Contains(call, StringComparison.Ordinal)))
+            {
+                _ = callers.Add(file.Name);
+            }
+
+            others += code.Contains("TreeDelete.Remove", StringComparison.Ordinal) ? 1 : 0;
+        }
+
+        await Assert.That(string.Join(", ", callers)).IsEqualTo("DataRootDisposal.cs, DestroyTool.cs");
+
+        // The control: the scan finds the callers of the other calls too.
+        await Assert.That(others).IsGreaterThan(callers.Count);
+    }
+
     [Test]
     public async Task NoTestInTheTreeIsSkipped()
     {

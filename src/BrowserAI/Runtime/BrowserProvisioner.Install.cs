@@ -355,7 +355,7 @@ internal sealed partial class BrowserProvisioner
             return new ProvisioningResult(
                 false,
                 await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false)
-                    ? $"{failure} Nothing usable was left on disk."
+                    ? $"{failure} {await LeftAsync(directory).ConfigureAwait(false) ?? "Nothing usable was left on disk."}"
                     : $"{failure} {Kept(revision, directory, MissingHelpers(manifest))}");
         }
 
@@ -378,7 +378,7 @@ internal sealed partial class BrowserProvisioner
             return new ProvisioningResult(
                 false,
                 await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false)
-                    ? $"{exited} and left no '{BrowsersManifest.InstallationCompleteMarker}' in '{directory}'. {said}"
+                    ? $"{exited} and left no '{BrowsersManifest.InstallationCompleteMarker}' in '{directory}'. {(await LeftAsync(directory).ConfigureAwait(false) is { } left ? $"{left} " : string.Empty)}{said}"
                     : $"{exited}. {Kept(revision, directory, MissingHelpers(manifest))} {said}");
         }
 
@@ -429,7 +429,7 @@ internal sealed partial class BrowserProvisioner
     /// that failed on a helper has left a complete browser, which sessions may already be using.
     /// </remarks>
     /// <param name="directory">The browser's folder.</param>
-    /// <returns>Whether it was removed; <see langword="false"/> means that it is complete and still there.</returns>
+    /// <returns>Whether what was left was removed; <see langword="false"/> means that the browser is complete and still there.</returns>
     private static async Task<bool> RemoveUnlessCompleteAsync(string directory)
     {
         if (IsComplete(directory))
@@ -440,6 +440,12 @@ internal sealed partial class BrowserProvisioner
         await TreeDelete.RemoveAsync(directory, []).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>What a failed install says of a session that came into the browser's folder meanwhile, or <see langword="null"/> when none did.</summary>
+    private static async Task<string?> LeftAsync(string directory) =>
+        await ASessionIsInAsync(directory).ConfigureAwait(false) is { } inTheWay
+            ? $"Before the next download: {inTheWay}"
+            : null;
 
     /// <summary>What a failed install says when the browser itself is complete.</summary>
     private static string Kept(BrowserRevision revision, string directory, List<string> missing) =>

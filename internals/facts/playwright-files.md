@@ -187,11 +187,11 @@ Upstream takes the lock `<browsers folder>\__dirlock` before it writes anything.
 
 ### A browser counts as installed when its marker file is there
 
-`INSTALLATION_COMPLETE` in the browser's folder is written last. Every later install looks no further, also when the program beside it is damaged. A damaged `chrome.exe` fails to start with `spawn EFTYPE` or `spawn UNKNOWN`, and only deleting the folder brings a new one. That is what `browserai_reinstall_browser` does. A folder without the marker stays until the new archive is there, and is deleted just before that is unpacked.
+`INSTALLATION_COMPLETE` in the browser's folder is written last. Every later install looks no further, also when the program beside it is damaged. A damaged `chrome.exe` fails to start with `spawn EFTYPE` or `spawn UNKNOWN`, and only deleting the folder brings a new one. That is what `browserai_reinstall_browser` does. A folder without the marker stays until the new archive is there, and is deleted just before that is unpacked, and also after each of five tries that failed. Both go through `fs.promises.rm`, and the install goes on when that fails, so `installer-guard.cjs` can keep a folder with a session in it.
 
 - **Holds for:** `@playwright/mcp` 0.0.88 for the marker, `playwright-core` 1.64.0-alpha-1790635538000 for the two errors
-- **Relied on by:** `BrowsersManifest.InstallationCompleteMarker`, `ProvisioningRemediation.Replacement`, `ReinstallBrowserTests`
-- **Check again:** `browserDirectoryToMarkerFilePath` in the bundle. In a copy of the browsers folder, replace `chrome.exe` by an empty file, run the install and start it.
+- **Relied on by:** `BrowsersManifest.InstallationCompleteMarker`, `ProvisioningRemediation.Replacement`, `ReinstallBrowserTests`, `InstallerGuardTests.ASessionMovedInDuringTheDownloadIsThereAfterIt`
+- **Check again:** `browserDirectoryToMarkerFilePath` and `removeFolders` in the bundle. In a copy of the browsers folder, replace `chrome.exe` by an empty file, run the install and start it.
 
 ### The folder names come from `browsers.json`
 

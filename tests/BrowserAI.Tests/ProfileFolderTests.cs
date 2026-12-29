@@ -94,7 +94,7 @@ internal sealed class ProfileFolderTests
 
         List<string> left = [];
 
-        await TreeDelete.RemoveAsync(renamed, left);
+        await TreeDelete.RemoveWithSessionsAsync(renamed, left);
 
         await Assert.That(left).IsEmpty();
         await Assert.That(Directory.Exists(renamed)).IsFalse();
