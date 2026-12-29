@@ -45,8 +45,9 @@
 
 .PARAMETER PackDir
     With -SkipPublish, the publish to pack; nothing in it is changed. Without it, the
-    folder this script gathers what it packs in, which has to be empty or not there:
-    the script empties that folder itself only when it is its own, under `artifacts`.
+    folder this script gathers what it packs in, which has to be empty or not there,
+    now and when the publish is done. Nothing in a folder that is named here is ever
+    deleted or written over; the script empties only its own, under `artifacts`.
 
 .PARAMETER AllowPreRelease
     Permits a version with a pre-release suffix, for trying the update path.
@@ -116,9 +117,8 @@ $ErrorView = 'NormalView'
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
 
 # --- What was asked for goes together ------------------------------------------
-# Before anything is deleted: a test pack and a publish both begin with emptying the
-# folder they gather what they pack in, and a folder that somebody named can hold
-# files of theirs.
+# Before anything is done: what goes into a folder that somebody named goes in minutes
+# later, after a publish. Add-ToPack looks at it again then.
 if ($FromReleasePublish -and -not $TestPackOnly) {
     Write-Error "-FromReleasePublish chooses where a TEST pack is packed from, and means nothing without -TestPackOnly. A release packs from its own publish already."
     exit 1
@@ -129,9 +129,16 @@ if ($TestPackOnly -and $SkipPublish) {
     exit 1
 }
 
-if ($PackDir -and -not $SkipPublish -and (Test-Path -LiteralPath $PackDir) -and
-    @(Get-ChildItem -LiteralPath $PackDir -Force | Select-Object -First 1).Count -gt 0) {
-    Write-Error "'$PackDir' is not empty, and this script would empty it before it gathers there what it packs. Name a folder that is empty or not there yet, or pass -SkipPublish to pack what is in it. Nothing was deleted."
+$named = [bool] $PackDir
+if ($named) { $PackDir = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($PackDir) }
+$notEmpty = "'$PackDir' is not empty, and this script would gather there what it packs. Name a folder that is empty or not there yet, or pass -SkipPublish to pack what is in it. Nothing in it was changed."
+
+function Test-HoldsAnything([string] $Folder) {
+    (Test-Path -LiteralPath $Folder) -and @(Get-ChildItem -LiteralPath $Folder -Force | Select-Object -First 1).Count -gt 0
+}
+
+if ($named -and -not $SkipPublish -and (Test-HoldsAnything $PackDir)) {
+    Write-Error $notEmpty
     exit 1
 }
 
@@ -315,12 +322,37 @@ if (-not $PackDir) {
     $PackDir = Join-Path $root 'artifacts' $(if ($TestPackOnly) { 'publish-test-pack' } else { 'publish-release' })
 }
 
+# Copies a publish into the folder that is packed. One that somebody named is looked at
+# again before the first copy, because a file can have come into it since this script
+# began, and a copy into it never takes the place of a file.
+$gathered = $false
+
+function Add-ToPack([string] $From) {
+    if (-not $named) {
+        $null = New-Item -ItemType Directory -Force -Path $PackDir
+        Copy-Item -Path (Join-Path $From '*') -Destination $PackDir -Recurse -Force
+        return
+    }
+
+    if (-not $script:gathered -and (Test-HoldsAnything $PackDir)) {
+        Write-Error $notEmpty
+        exit 1
+    }
+
+    $script:gathered = $true
+
+    foreach ($file in Get-ChildItem -LiteralPath $From -Recurse -File) {
+        $to = Join-Path $PackDir ([System.IO.Path]::GetRelativePath($From, $file.FullName))
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to)
+        [System.IO.File]::Copy($file.FullName, $to, $false)
+    }
+}
+
 if ($TestPackOnly) {
     # The publish the published-program tests drive, and not a new one: ILC does not
     # write the same bytes twice from one tree, so a publish made here would be a
     # program no test ran.
-    if (Test-Path -LiteralPath $PackDir) { Remove-Item -LiteralPath $PackDir -Recurse -Force }
-    $null = New-Item -ItemType Directory -Force -Path $PackDir
+    if (-not $named -and (Test-Path -LiteralPath $PackDir)) { Remove-Item -LiteralPath $PackDir -Recurse -Force }
 
     # A release gate packs from the release publish, so that the installer tests
     # install the bytes the release ships.
@@ -356,14 +388,14 @@ if ($TestPackOnly) {
             exit 1
         }
 
-        Copy-Item -Path (Join-Path $found.Directory.FullName '*') -Destination $PackDir -Recurse -Force
+        Add-ToPack $found.Directory.FullName
         Write-Host "Copied the $($publish.What), $baked, from $($found.Directory.FullName)."
     }
 
     Write-Warning "-TestPackOnly: the ILC output check and the decorated-version-string scan are the release's, and did NOT run here; the gate reads each publish's log."
 }
 elseif (-not $SkipPublish) {
-    if (Test-Path -LiteralPath $PackDir) { Remove-Item -LiteralPath $PackDir -Recurse -Force }
+    if (-not $named -and (Test-Path -LiteralPath $PackDir)) { Remove-Item -LiteralPath $PackDir -Recurse -Force }
 
     # The native object files go as well. `IlcCompile` is an incremental target, so a
     # publish whose assemblies did not change skips it and links the old object file.
@@ -444,8 +476,7 @@ elseif (-not $SkipPublish) {
 
         Write-Host "ILC output for the $($publish.What) is clean ($($ilc.Count) lines read, 0 complaints)."
 
-        $null = New-Item -ItemType Directory -Force -Path $PackDir
-        Copy-Item -Path (Join-Path $stage '*') -Destination $PackDir -Recurse -Force
+        Add-ToPack $stage
 
         Write-Host "Copied the $($publish.What) into $PackDir."
     }
@@ -467,8 +498,8 @@ elseif (-not $SkipPublish) {
     }
 
     # `<version>+<sha>`, or with a full stop where the version already carries metadata.
-    $decorated = [regex]::Matches($text, '\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?\+[0-9a-f]{7,40}') |
-        ForEach-Object { $_.Value } | Sort-Object -Unique
+    $decorated = @([regex]::Matches($text, '\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?\+[0-9a-f]{7,40}') |
+        ForEach-Object { $_.Value } | Sort-Object -Unique)
 
     # Only a string whose version is the one being packed counts. Packages that are
     # linked in carry decorated versions of their own, which nothing compares.

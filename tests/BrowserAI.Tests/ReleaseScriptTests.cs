@@ -507,6 +507,49 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
+    /// What was published is asked of <c>origin</c>, so a release is not cut again, or a lower one after it, on a PC whose
+    /// archive has lost a package. A pre-release is never published, and asks nobody.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task APublishedVersionIsRefusedAlsoWhenItsPackageIsNotInTheArchive()
+    {
+        await SuiteEnvironment.RequireGitAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("release-no-package");
+        var archive = Directory.CreateDirectory(Path.Combine(scratch.Path, "archive")).FullName;
+        var noFeed = Path.Combine(scratch.Path, "releases.win.json");
+        var checkout = await CheckoutWithAnOriginAsync(scratch.Path, "v2.1.0", "v2.2.0", "v3.0.0-first-try", "v2.3.0-alpha.0.1");
+
+        // The record of the release is there, and only an older package.
+        _ = Directory.CreateDirectory(Path.Combine(archive, "BrowserAI-2.2.0-manifest"));
+        await File.WriteAllTextAsync(Path.Combine(archive, "BrowserAI.app-2.1.0-full.nupkg"), string.Empty);
+
+        var (publishedExit, publishedVerdict, publishedSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.0", "-Repository", checkout);
+
+        await Assert.That(publishedExit).IsNotEqualTo(0).Because(publishedSaid);
+        await Assert.That(publishedVerdict.Trim()).IsEmpty();
+        await Assert.That(publishedSaid).Contains("2.2.0 is published").Because(publishedSaid);
+
+        var (lowerExit, _, lowerSaid) = await ValidateAgainstAsync(noFeed, archive, "2.1.5", "-Repository", checkout);
+
+        await Assert.That(lowerExit).IsNotEqualTo(0).Because(lowerSaid);
+        await Assert.That(lowerSaid).Contains("2.1.5 is older than 2.2.0").Because(lowerSaid);
+        await Assert.That(lowerSaid).Contains("BrowserAI only goes forward").Because(lowerSaid);
+
+        // A tag that is no version of a release counts for nothing.
+        var (higherExit, higherVerdict, higherSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.1", "-Repository", checkout);
+
+        await Assert.That(higherExit).IsEqualTo(0).Because(higherSaid);
+        await Assert.That(higherVerdict.Trim()).IsEqualTo("monotonic");
+
+        var nowhere = Directory.CreateDirectory(Path.Combine(scratch.Path, "no checkout")).FullName;
+        var (packExit, _, packSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.1-alpha.0.3", "-Repository", nowhere);
+
+        await Assert.That(packExit).IsEqualTo(0).Because(packSaid);
+    }
+
+    /// <summary>
     /// The release script empties no folder that somebody named, and refuses switches that do not go
     /// together before it deletes anything.
     /// </summary>
@@ -543,6 +586,93 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
+    /// The packer looks into a folder that somebody named when it starts, and fills it minutes later. A file that came in
+    /// between stays, and nothing is packed. Where none came, the folder is filled and packed.
+    /// </summary>
+    /// <remarks>
+    /// The script runs for real in a scratch tree, with stand-ins for <c>vpk</c> and <c>dotnet</c>. One of them saves
+    /// the file, while the script waits for it. The program that is packed is a small one with a version of its own.
+    /// </remarks>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments(true, "vpk")]
+    [Arguments(false, "vpk")]
+    [Arguments(false, "the publish")]
+    [Arguments(true, "nobody")]
+    [Arguments(false, "nobody")]
+    public async Task AFileThatArrivesInANamedFolderStaysAndStopsThePack(bool testPack, string savedBy)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-named-late");
+        var tree = Path.Combine(scratch.Path, "tree");
+        var standIn = Directory.CreateDirectory(Path.Combine(scratch.Path, "bin")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(tree, "src", "BrowserAI")).FullName;
+        var named = Path.Combine(scratch.Path, "my folder");
+        var kept = Path.Combine(named, "kept.txt");
+        var program = SmallRealExecutable();
+        var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(program).ProductVersion!;
+        var save = $"@mkdir \"{named}\" 2>nul\r\n@>\"{kept}\" echo mine\r\n";
+
+        // The folder is there and empty, or it comes with the file.
+        if (savedBy is not "the publish")
+        {
+            _ = Directory.CreateDirectory(named);
+        }
+
+        foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1", "Clear-TestPackFeed.ps1"])
+        {
+            await TestFiles.CopyAsync(RepositoryLayout.Script(name), RepositoryLayout.ScriptIn(tree, name));
+        }
+
+        var published = Directory.CreateDirectory(Path.Combine(project, "bin", "Release", "net", "win-x64", "publish")).FullName;
+        var staged = Path.Combine(tree, "artifacts", "publish-BrowserAI");
+
+        await TestFiles.CopyAsync(program, Path.Combine(published, "BrowserAI.exe"));
+        await File.WriteAllTextAsync(Path.Combine(project, "packages.lock.json"), """{"dependencies":{"net":{"Velopack":{"resolved":"1.2.3"}}}}""");
+        await File.WriteAllTextAsync(RepositoryLayout.ScriptIn(tree, "Test-IlcFullPass.ps1"), "param([string] $Log)\nexit 0\n");
+        await File.WriteAllTextAsync(Path.Combine(standIn, "git.cmd"), "@exit /b 0\r\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(standIn, "vpk.cmd"),
+            $"@if \"%~1\"==\"pack\" echo the stand-in was asked to pack\r\n@if \"%~1\"==\"pack\" exit /b 1\r\n{(savedBy is "vpk" ? save : string.Empty)}@echo Velopack CLI 1.2.3, for distributing applications\r\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(standIn, "dotnet.cmd"),
+            $"@mkdir \"{staged}\"\r\n@copy /y \"{Path.Combine(published, "BrowserAI.exe")}\" \"{staged}\" >nul\r\n@echo one line\r\n@echo and another\r\n{(savedBy is "the publish" ? save : string.Empty)}@exit /b 0\r\n");
+
+        const string Today = "2026-10-10";
+
+        var run = await ChildRunner.RunAsync(
+            "pwsh",
+            [
+                "-NoProfile", "-NonInteractive", "-File", RepositoryLayout.ScriptIn(tree, "New-Release.ps1"),
+                .. testPack
+                    ? (string[])["-TestPackOnly"]
+                    : ["-AllowPreRelease", "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }), "-DriftCheckToday", Today],
+                "-PackVersion", version,
+                "-PackDir", named,
+                "-OutputDir", Path.Combine(scratch.Path, "Releases"),
+            ],
+            scratch.Path,
+            TestDefaults.ProcessHang,
+            new Dictionary<string, string?> { ["PATH"] = standIn + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH") });
+
+        var said = run.StandardOutput + run.StandardError;
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(said);
+
+        if (savedBy is "nobody")
+        {
+            await Assert.That(said).Contains("the stand-in was asked to pack").Because(said);
+            await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(named).Select(Path.GetFileName))).IsEqualTo("BrowserAI.exe");
+            return;
+        }
+
+        await Assert.That(File.Exists(kept)).IsTrue().Because(said);
+        await Assert.That((await File.ReadAllTextAsync(kept)).Trim()).IsEqualTo("mine");
+        await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(named).Select(Path.GetFileName))).IsEqualTo("kept.txt");
+        await Assert.That(said).DoesNotContain("the stand-in was asked to pack").Because(said);
+        await Assert.That(said).Contains($"'{named}' is not empty").Because(said);
+    }
+
+    /// <summary>
     /// A process that the publish leaves behind does not hold the release script up.
     /// </summary>
     /// <remarks>
@@ -568,6 +698,7 @@ internal sealed class ReleaseScriptTests
 
         await File.WriteAllTextAsync(Path.Combine(project, "packages.lock.json"), """{"dependencies":{"net":{"Velopack":{"resolved":"1.2.3"}}}}""");
         await File.WriteAllTextAsync(Path.Combine(standIn, "vpk.cmd"), "@echo Velopack CLI 1.2.3, for distributing applications\r\n");
+        await File.WriteAllTextAsync(Path.Combine(standIn, "git.cmd"), "@exit /b 0\r\n");
         await File.WriteAllTextAsync(Path.Combine(standIn, "dotnet.cmd"), "@pwsh -NoProfile -NonInteractive -File \"%~dp0publish.ps1\"\r\n@exit /b %errorlevel%\r\n");
         await File.WriteAllTextAsync(
             Path.Combine(standIn, "publish.ps1"),
@@ -830,7 +961,7 @@ internal sealed class ReleaseScriptTests
         // Each publish stages into a directory of its own and is copied in afterwards: two publishes
         // with `-o` at one directory can leave one of the two executables out.
         await Assert.That(script).Contains("$stage = Join-Path $root 'artifacts' (\"publish-\" + [System.IO.Path]::GetFileNameWithoutExtension($publish.Exe))");
-        await Assert.That(script).Contains("Copy-Item -Path (Join-Path $stage '*') -Destination $PackDir -Recurse -Force");
+        await Assert.That(script).Contains("Add-ToPack $stage");
     }
 
     [Test]
@@ -1788,8 +1919,49 @@ internal sealed class ReleaseScriptTests
     private static Task<(int Exit, string Verdict, string Everything)> ValidateAsync(string manifest, string version, params string[] more) =>
         ValidateAgainstAsync(manifest, Path.Combine(Path.GetDirectoryName(manifest)!, "archive"), version, more);
 
-    private static Task<(int Exit, string Verdict, string Everything)> ValidateAgainstAsync(string manifest, string archive, string version, params string[] more) =>
-        RunAsync(ValidationScript, ["-Manifest", manifest, "-Archive", archive, "-Version", version, .. more]);
+    /// <summary>
+    /// Asks the version check. Unless the test names a checkout, it is one whose <c>origin</c> has no tag, so that no test
+    /// asks the origin of this one.
+    /// </summary>
+    private static async Task<(int Exit, string Verdict, string Everything)> ValidateAgainstAsync(string manifest, string archive, string version, params string[] more)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-origin");
+
+        string[] repository = more.Contains("-Repository", StringComparer.Ordinal) ? [] : ["-Repository", await CheckoutWithAnOriginAsync(scratch.Path)];
+
+        return await RunAsync(ValidationScript, ["-Manifest", manifest, "-Archive", archive, "-Version", version, .. repository, .. more]);
+    }
+
+    /// <summary>A checkout with one commit, and beside it a repository as its <c>origin</c>, which has the tags named here.</summary>
+    private static async Task<string> CheckoutWithAnOriginAsync(string directory, params string[] tags)
+    {
+        var origin = Path.Combine(directory, "origin");
+        var checkout = Path.Combine(directory, "checkout");
+
+        await gitAsync("init", "--quiet", "--bare", origin);
+        await gitAsync("init", "--quiet", checkout);
+        await gitAsync("-C", checkout, "remote", "add", "origin", origin);
+
+        if (tags.Length > 0)
+        {
+            await gitAsync("-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "a commit");
+
+            foreach (var tag in tags)
+            {
+                await gitAsync("-C", checkout, "-c", "tag.gpgsign=false", "tag", tag);
+            }
+
+            await gitAsync("-C", checkout, "push", "--quiet", "origin", "--tags");
+        }
+
+        return checkout;
+
+        async Task gitAsync(params string[] arguments)
+        {
+            var (exit, said) = await RunGitAsync(directory, arguments);
+            await Assert.That(exit).IsEqualTo(0).Because(said);
+        }
+    }
 
     private static async Task<string> WriteFeedAsync(string directory, params string[] versions)
     {

@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-    Refuses a version that is not higher than the newest one in the feed or the archive.
+    Refuses a version that is published already, or that is lower than one that was.
 
 .DESCRIPTION
     BrowserAI only goes forward. A lower or equal version is refused and no switch
@@ -12,30 +12,31 @@
     src/BrowserAI.Core/Updates/VelopackUpdateClient.cs, so an older version in the feed
     reaches nobody.
 
-    The feed alone cannot say what was released: it is emptied before every release. The
-    archive keeps the package of each one, so the higher of the two is what counts.
+    The tags at `origin` say what was published: a release's tag is pushed as the first
+    step of publishing, and is never moved or deleted after that. The feed here cannot
+    say it, because it is emptied before every release, and neither can the archive
+    alone, because a package can be missing from it. A version that is cut again after it
+    was published would write over the only record of what that release was made from.
 
-    A version whose package is in the archive is allowed once more, because a cut that a
-    red test stopped is made again under the same number. After its release was published
-    it is refused: the archive holds the only record of what that release was made from,
-    and a second cut writes over it. The tag tells the two apart. It is pushed as the
-    first step of publishing and is never moved after that, so a version whose tag is at
-    `origin` is a published one.
+    A version whose package is in the archive and whose tag is not at `origin` is allowed
+    once more, because a cut that a red test stopped is made again under the same number.
+
+    A pre-release is never published, so for one nobody is asked.
 
 .PARAMETER Manifest
     The channel's `releases.<channel>.json`. A file that does not exist is an empty feed.
 
 .PARAMETER Archive
     The folder that keeps the full package of every release. Only the names are read, and
-    a name with a pre-release suffix is left out, because nothing pre-release is ever
-    published. Without a feed and with nothing in the archive, any version is taken.
+    a name with a pre-release suffix is left out. Without a feed, with nothing in the
+    archive and without a tag at `origin`, any version is taken.
 
 .PARAMETER Version
     The version being cut.
 
 .PARAMETER Repository
-    The checkout whose `origin` is asked for the tag, and only when the archive holds
-    the package of this very version. Defaults to the one this script is in.
+    The checkout whose `origin` is asked for the tags. Defaults to the one this script is
+    in.
 
 .OUTPUTS
     `first` or `monotonic`. A refusal is a non-zero exit and a message.
@@ -81,29 +82,31 @@ if (Test-Path -LiteralPath $Archive) {
         ForEach-Object { $_.Groups['v'].Value })
 }
 
-$highestReleased = Get-Highest $released
+$pushed = @()
+if (-not $candidate.PreReleaseLabel) {
+    if (-not $Repository) { $Repository = Join-Path $PSScriptRoot '..' '..' }
 
-if ($null -ne $highestReleased -and $candidate -lt $highestReleased) {
-    Write-Error "$Version is older than $highestReleased, whose package is in '$Archive', and BrowserAI only goes forward: no BrowserAI goes back to an older version, and no switch lets one through. Release what $Version would bring back as a repaired version higher than $highestReleased."
+    $answer = & git -C $Repository ls-remote --tags origin 'refs/tags/v*' 2>&1 | Out-String
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "The tags at origin say which versions are published, and origin could not be asked whether $Version is published. Cutting a published version again would write over its record, so nothing goes on without the answer. Repair that and cut again. Git said: $($answer.Trim())"
+        exit 1
+    }
+
+    $pushed = @([regex]::Matches($answer, '(?m)\srefs/tags/v(?<v>\d+\.\d+\.\d+)\r?$') | ForEach-Object { $_.Groups['v'].Value })
+}
+
+if ($pushed -contains $Version) {
+    Write-Error "$Version is published: its tag v$Version is at origin. Cutting it again would write over its package and over the record of what it was made from, in '$Archive'. Release a repaired version higher than $Version."
     exit 1
 }
 
-if ($null -ne $highestReleased -and $candidate -eq $highestReleased) {
-    if (-not $Repository) { $Repository = Join-Path $PSScriptRoot '..' '..' }
+$highestReleased = Get-Highest ($released + $pushed)
 
-    # With --exit-code git ends with 0 for a tag that is there, with 2 for one that is
-    # not, and with something else when it could not ask.
-    $answer = & git -C $Repository ls-remote --exit-code --tags origin "refs/tags/v$Version" 2>&1 | Out-String
-
-    if ($LASTEXITCODE -eq 0) {
-        Write-Error "$Version is published: its tag v$Version is at origin. Its package and the record of what it was made from are in '$Archive', and cutting it again would write over both. Release a repaired version higher than $Version."
-        exit 1
-    }
-
-    if ($LASTEXITCODE -ne 2) {
-        Write-Error "The package of $Version is in '$Archive', and origin could not be asked whether $Version is published. Cutting a published version again would write over its record, so nothing goes on without the answer. Repair that and cut again. Git said: $($answer.Trim())"
-        exit 1
-    }
+if ($null -ne $highestReleased -and $candidate -lt $highestReleased) {
+    $known = if ($pushed -contains "$highestReleased") { 'whose tag is at origin' } else { "whose package is in '$Archive'" }
+    Write-Error "$Version is older than $highestReleased, $known, and BrowserAI only goes forward: no BrowserAI goes back to an older version, and no switch lets one through. Release what $Version would bring back as a repaired version higher than $highestReleased."
+    exit 1
 }
 
 $published = @()
