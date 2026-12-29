@@ -63,7 +63,7 @@ internal static class RegistrationRecord
             writer.WriteBoolean("isWhatWasAskedFor", RegistrationPass.IsAsAsked(passes, problem));
             writer.WriteString("server", McpRegistrar.ServerName);
             writer.WriteString("browserAiVersion", version);
-            WriteNullable(writer, "problem", problem);
+            writer.WriteString("problem", problem);
 
             writer.WritePropertyName("clients");
             writer.WriteStartArray();
@@ -76,10 +76,10 @@ internal static class RegistrationRecord
                 writer.WriteString("outcome", pass.Report.Status.ToString());
                 writer.WriteBoolean("isWhatWasAskedFor", pass.Report.IsWhatWasAskedFor);
 
-                WriteNullable(writer, "client", pass.Report.ClientPath);
-                WriteNullable(writer, "command", pass.Report.Command);
-                WriteNullable(writer, "toolApproval", pass.Report.ToolApproval);
-                WriteNullable(writer, "error", pass.Report.Error);
+                writer.WriteString("client", pass.Report.ClientPath);
+                writer.WriteString("command", pass.Report.Command);
+                writer.WriteString("toolApproval", pass.Report.ToolApproval);
+                writer.WriteString("error", pass.Report.Error);
 
                 writer.WritePropertyName("advice");
                 writer.WriteStartArray();
@@ -94,7 +94,7 @@ internal static class RegistrationRecord
 
                 writer.WriteEndArray();
 
-                WriteNullable(writer, "manual", pass.Report.Manual);
+                writer.WriteString("manual", pass.Report.Manual);
                 writer.WriteString("detail", pass.Report.Detail);
                 writer.WriteEndObject();
             }
@@ -121,17 +121,5 @@ internal static class RegistrationRecord
         await File.WriteAllBytesAsync(path, ToUtf8(passes, problem, intent, version, when)).ConfigureAwait(false);
 
         return path;
-    }
-
-    private static void WriteNullable(Utf8JsonWriter writer, string name, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNull(name);
-        }
-        else
-        {
-            writer.WriteString(name, value);
-        }
     }
 }

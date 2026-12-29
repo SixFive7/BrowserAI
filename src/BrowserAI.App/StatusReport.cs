@@ -74,17 +74,17 @@ internal static class StatusReport
             // another program, so the report names it.
             writer.WriteString("apartment", shellApartment.ToString());
 
-            WriteNullable(writer, "installRoot", state.InstallRoot);
+            writer.WriteString("installRoot", state.InstallRoot);
             writer.WriteString("dataRoot", state.DataRoot);
-            WriteNullable(writer, "serverCommand", state.ServerCommand);
-            WriteNullable(writer, "serverRefusal", state.ServerRefusal);
+            writer.WriteString("serverCommand", state.ServerCommand);
+            writer.WriteString("serverRefusal", state.ServerRefusal);
             writer.WriteString("status", state.StatusSentence());
-            WriteNullable(writer, "lastUpdateCheck", state.LastUpdateCheck);
+            writer.WriteString("lastUpdateCheck", state.LastUpdateCheck);
 
             writer.WritePropertyName("settings");
             WriteSettings(writer, state.Settings, state.Clients);
 
-            WriteNullable(writer, "unanswered", state.Unanswered);
+            writer.WriteString("unanswered", state.Unanswered);
 
             // Each app has an entry of its own, because what is wrong is almost always wrong in one of them.
             writer.WritePropertyName("clients");
@@ -95,14 +95,14 @@ internal static class StatusReport
                 writer.WriteStartObject();
                 writer.WriteString("key", client.Client.Key);
                 writer.WriteString("displayName", client.Client.DisplayName);
-                WriteNullable(writer, "clientPath", client.ClientPath);
+                writer.WriteString("clientPath", client.ClientPath);
                 writer.WriteBoolean("clientFound", client.ClientFound);
                 writer.WriteString("status", client.StatusSentence());
 
                 writer.WritePropertyName("userScope");
                 WriteEntry(writer, client.UserScope);
 
-                WriteNullable(writer, "error", client.Error);
+                writer.WriteString("error", client.Error);
                 writer.WriteStartArray("advice");
 
                 foreach (var advice in client.Advice)
@@ -130,9 +130,9 @@ internal static class StatusReport
     {
         writer.WriteStartObject();
         writer.WriteString("file", view.File);
-        WriteNullable(writer, "command", view.Command);
+        writer.WriteString("command", view.Command);
         writer.WriteString("ownership", view.Ownership.ToString());
-        WriteNullable(writer, "toolApproval", view.ToolApproval);
+        writer.WriteString("toolApproval", view.ToolApproval);
 
         if (view.Enabled is { } enabled)
         {
@@ -143,7 +143,7 @@ internal static class StatusReport
             writer.WriteNull("enabled");
         }
 
-        WriteNullable(writer, "unreadable", view.Unreadable);
+        writer.WriteString("unreadable", view.Unreadable);
         writer.WriteEndObject();
     }
 
@@ -176,19 +176,7 @@ internal static class StatusReport
             writer.WriteString("toolsWithoutAsking", RegistrationSettingsFile.WordOf(settings.ToolsWithoutAsking));
         }
 
-        WriteNullable(writer, "unreadable", read.Unreadable);
+        writer.WriteString("unreadable", read.Unreadable);
         writer.WriteEndObject();
-    }
-
-    private static void WriteNullable(Utf8JsonWriter writer, string name, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNull(name);
-        }
-        else
-        {
-            writer.WriteString(name, value);
-        }
     }
 }
