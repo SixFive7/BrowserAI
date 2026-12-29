@@ -154,11 +154,17 @@ internal sealed partial class MaintenanceLock : IDisposable
         return ReadAsync(PathIn(browsersDirectory));
     }
 
-    /// <summary>Whether what holds the claim, so that it could not be taken shared, is a reinstall: its line names a process that still runs.</summary>
+    /// <summary>Whether what holds the claim, so that it could not be taken shared, is a reinstall: its line names a process that still runs and has the file open.</summary>
     /// <remarks>
+    /// <para>
     /// The refused open says only that somebody has the file, and a virus scanner or a backup program can have it too. A reinstall
     /// shares reading, and says who it is as the first thing it does. So a file nobody may read, or a line whose process has gone,
     /// belongs to something else, and nobody knows whether that ever lets go.
+    /// </para>
+    /// <para>
+    /// A process that runs is not enough: BrowserAI 2.1.0 leaves its line behind when a reinstall ends, and goes on running. When
+    /// Windows does not say who has the file, the line is believed, because a reinstall that takes long must not be given up.
+    /// </para>
     /// </remarks>
     public static async Task<bool> IsHeldByAReinstallAsync(string browsersDirectory)
     {
@@ -170,7 +176,9 @@ internal sealed partial class MaintenanceLock : IDisposable
             && int.TryParse(line.Groups["pid"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
             && DateTime.TryParseExact(line.Groups["started"].ValueSpan, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var started)
             && started.Year > 1601
-            && ProcessLiveness.IsAlive(pid, started.ToFileTimeUtc());
+            && ProcessLiveness.IsAlive(pid, started.ToFileTimeUtc())
+            && FileUsers.Of(PathIn(browsersDirectory)) is var users
+            && (users.Count is 0 || users.Contains(pid));
     }
 
     /// <summary>How far the reinstall that holds this root is, measured from outside its process, or <see langword="null"/> when there is no claim file.</summary>

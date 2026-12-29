@@ -822,16 +822,20 @@ internal sealed class ReinstallBrowserTests
     /// holder nobody knows, and does not say that it waits for another reinstall.
     /// </summary>
     /// <param name="readable">Whether the program lets the file be read.</param>
-    /// <param name="crashed">
-    /// Whether the last reinstall crashed, so that its line is still there and names a process that has gone. One that
-    /// ended by itself was made by this process, which still runs.
+    /// <param name="line">
+    /// The line of the last reinstall: taken away when it ended, or left by one that crashed, or left by an older
+    /// version of BrowserAI that ended its reinstall and still runs.
     /// </param>
     [Test]
-    [Arguments(false, false)]
-    [Arguments(true, true)]
-    [Arguments(true, false)]
-    public async Task AReinstallIsRefusedAfterAMinuteForAHolderThatSharesTheClaimWithNobody(bool readable, bool crashed)
+    [Arguments(false, "taken away")]
+    [Arguments(true, "left by a crash")]
+    [Arguments(true, "taken away")]
+    [Arguments(true, "left by an older version")]
+    public async Task AReinstallIsRefusedAfterAMinuteForAHolderThatSharesTheClaimWithNobody(bool readable, string line)
     {
+        using var elsewhere = await ScratchDirectory.CreateAsync("claim-of-an-older-version");
+        using var scope = new JobObjectScope();
+
         var clock = new ManualClock();
 
         await using var sessions = await InstalledAsync(clock);
@@ -844,9 +848,21 @@ internal sealed class ReinstallBrowserTests
         {
         }
 
-        if (crashed)
+        if (line is not "taken away")
         {
-            await File.WriteAllTextAsync(MaintenanceLock.PathIn(root), "PID 2147483644, started 2026-01-01T00:00:00.0000000Z, is reinstalling 'chromium'; it took this claim at 2026-01-01T00:00:01.0000000+00:00");
+            var (id, started) = (2147483644, "2026-01-01T00:00:00.0000000Z");
+
+            if (line is "left by an older version")
+            {
+                // A process that runs and has nothing to do with the file.
+                id = (await PlantedProcess.StartAtAsync(scope, Path.Combine(elsewhere.Path, "older-version.exe"))).Id;
+
+                using var older = System.Diagnostics.Process.GetProcessById(id);
+
+                started = older.StartTime.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            await File.WriteAllTextAsync(MaintenanceLock.PathIn(root), $"PID {id}, started {started}, is reinstalling 'chromium'; it took this claim at 2026-01-01T00:00:01.0000000+00:00");
         }
 
         await using var stranger = new FileStream(
