@@ -78,7 +78,7 @@ BrowserAI refuses to run when its folders would be on a network drive, which is 
 
 ## Report it
 
-Write to [GitHub issues](https://github.com/SixFive7/BrowserAI/issues). Helpful to add:
+Write to [GitHub issues](https://github.com/SixFive7/BrowserAI/issues), which everybody can read. **Did you find a way to somebody's logins or files? Do not write it there**, but report it [in private](../../SECURITY.md). Helpful to add:
 
 - the version, from **This install** on BrowserAI's page;
 - the lines around the fault from that day's log, in `%LocalAppData%\BrowserAI\logs`. **Read them before you post them.** They hold your folder names and session names. BrowserAI takes typed text, sign-in headers and all but the site's name of an address out of them, by their usual shapes, and can miss one in another shape;

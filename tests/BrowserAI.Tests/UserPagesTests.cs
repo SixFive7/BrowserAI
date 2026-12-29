@@ -37,7 +37,7 @@ internal sealed partial class UserPagesTests
     private const string To = "]" + "(";
 
     /// <summary>What a page for users may link to besides another such page and a picture.</summary>
-    private static readonly string[] AlsoForUsers = ["CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.txt", "llms.txt"];
+    private static readonly string[] AlsoForUsers = ["CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "SECURITY.md", "THIRD-PARTY-NOTICES.txt", "llms.txt"];
 
     /// <summary>What the front page says under "Before you install".</summary>
     private static readonly string[] BeforeAnInstall =
@@ -212,6 +212,45 @@ internal sealed partial class UserPagesTests
         }
     }
 
+    /// <summary>The front page leads to the way to report a security hole, and to the way to help.</summary>
+    [Test]
+    [Arguments("SECURITY.md")]
+    [Arguments("CONTRIBUTING.md")]
+    public async Task TheFrontPageLeadsToThePagesThatGitHubShowsBesideIt(string page)
+    {
+        var front = (await PagesAsync()).Single(static candidate => string.Equals(candidate.Page, "README.md", StringComparison.Ordinal)).Text;
+
+        await Assert.That(Targets("README.md", front)).Contains(page);
+        await Assert.That(File.Exists(Path.Combine(RepositoryLayout.Root.FullName, page))).IsTrue();
+    }
+
+    /// <summary>
+    /// Every size in MB that a page gives beside the name of a browser is what the program downloads for it, and the
+    /// four pages that say what the first use costs do give it. A new Playwright changes both sizes.
+    /// </summary>
+    [Test]
+    public async Task EveryDownloadSizeOnAPageIsTheProgramsOwn()
+    {
+        var known = BrowserProvisioner.FirstRunDownloadBytes.Values
+            .SelectMany(static bytes => new[] { "F0", "F1" }.Select(format => (bytes / 1_000_000d).ToString(format, CultureInfo.InvariantCulture)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var pages = await PagesAsync();
+        var sizes = pages.SelectMany(static page => SizesBesideABrowser(page.Text).Select(size => (page.Page, Size: size))).ToList();
+
+        await Assert.That(string.Join(", ", sizes.Where(found => !known.Contains(found.Size)).Select(static found => $"{found.Page}: {found.Size} MB"))).IsEmpty();
+        await Assert.That(sizes.Select(static found => found.Page).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["README.md", "docs/guide/first-session.md", "docs/guide/updates.md", "docs/reference/session-tools.md"]);
+
+        await Assert.That(string.Join(", ", SizesBesideABrowser("It downloads Chromium, 203.8 MB.\nThe log has files of 8 MB.\n"))).IsEqualTo("203.8");
+    }
+
+    private static IEnumerable<string> SizesBesideABrowser(string text) =>
+        text.Split('\n')
+            .Where(static line => line.Contains("Chromium", StringComparison.Ordinal) || line.Contains("Firefox", StringComparison.Ordinal))
+            .SelectMany(static line => Megabytes().Matches(line))
+            .Select(static match => match.Groups["size"].Value);
+
     /// <summary>Which of <see cref="BeforeAnInstall"/> a section does not say.</summary>
     private static IEnumerable<string> Unsaid(string section) =>
         BeforeAnInstall.Where(words => !section.Contains(words, StringComparison.Ordinal));
@@ -316,6 +355,9 @@ internal sealed partial class UserPagesTests
 
     [GeneratedRegex(@"https://raw\.githubusercontent\.com/SixFive7/BrowserAI/master/(?<path>[^)\s]+)")]
     private static partial Regex RawAddress();
+
+    [GeneratedRegex(@"\b(?<size>\d+(?:\.\d+)?) MB\b")]
+    private static partial Regex Megabytes();
 
     [GeneratedRegex(@"`(?<text>[^`]+)`")]
     private static partial Regex CodeSpan();

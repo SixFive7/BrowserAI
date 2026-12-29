@@ -31,9 +31,12 @@ puts each headline on the release page, with a link to its details.
 
 ### Changed
 
-- 📝 **The documents and comments of this repository say only what is true now.**
-  Dates, corrections and quotations are gone from them, and the raw measurements, reviews and drafts
-  left the tree. The tag `records-2026-12-29` keeps everything as it was.
+- 📝 **The documentation is written anew: shorter pages, in plain words, one subject each.**
+  [Its home](docs/README.md) lists them all.
+
+- 🔒 **A page says how to report a security hole without telling everybody.**
+  It is [`SECURITY.md`](SECURITY.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) is new too, for whoever
+  wants to send in a change.
 
 ### Fixed
 

@@ -92,9 +92,9 @@ AI apps reach other programs through a standard called MCP, and BrowserAI is an 
 
 BrowserAI is released, and the newest version is [the one GitHub marks Latest](https://github.com/SixFive7/BrowserAI/releases/latest). [The changelog](CHANGELOG.md) says what each version brought. No version is released while a test of its suite fails.
 
-Something does not work, or you miss something? [Tell it on GitHub](https://github.com/SixFive7/BrowserAI/issues).
+Something does not work, or you miss something? [Tell it on GitHub](https://github.com/SixFive7/BrowserAI/issues). A security hole you report [in private](SECURITY.md).
 
-Do you want to build BrowserAI or change it? Begin at [`internals/README.md`](internals/README.md).
+Do you want to build BrowserAI or change it? Begin at [`internals/README.md`](internals/README.md). [How to send a change in](CONTRIBUTING.md) is on a page of its own.
 
 ## License
 
