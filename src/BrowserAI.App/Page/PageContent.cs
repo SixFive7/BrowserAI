@@ -49,7 +49,7 @@ internal static class PageContent
         var tabText = tab.ToString(CultureInfo.InvariantCulture);
         var subject = view.Subject is { Length: > 0 } named ? $" data-subject=\"{Text(named)}\"" : string.Empty;
 
-        // The hint goes under the first folder link; the script puts it there.
+        // The hint goes under the first folder link that shows; the script puts it there.
         var linkHint = view.Links is not null ? $" data-link-hint=\"{Text(LinkHint)}\"" : string.Empty;
 
         return $"""
@@ -98,7 +98,7 @@ internal static class PageContent
         : "BrowserAI is not answering this page.";
 
     /// <summary>
-    /// The line under a page's first folder link. Firefox asks once per address, with a box to always
+    /// The line under the first folder link that a page shows. Firefox asks once per address, with a box to always
     /// allow it, and the address stays the same across BrowserAI's restarts. The line says <i>may</i>,
     /// because another browser may not ask or may not offer that box.
     /// </summary>

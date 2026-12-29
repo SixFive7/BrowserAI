@@ -444,10 +444,90 @@ internal sealed class PageBrowserTests
             new ChangelogSection("9.0.0", "2026-10-10", "### Fixed\n\n- **The first.** One detail.\n- **The second.** Another detail.\n"));
 
     /// <summary>
+    /// A window too narrow for the map shows each session's CPU and memory in the list, and a new reading
+    /// reaches them. The line about the browser's question stands under the first folder link that shows: in
+    /// the list, and in a wide window in the panel of the card that is chosen.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Browser")]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserANarrowWindowShowsWhatASessionUsesAndTheLineAboutTheBrowsersQuestion(string browser)
+    {
+        const long MiB = 1024 * 1024;
+        const string Hint =
+            "() => { const lines = [...document.querySelectorAll('.link-hint')]; const line = lines[0];"
+            + " return 'hints=' + lines.length + (line ? ' shows=' + (line.offsetParent !== null) + ' list=' + (line.closest('.sess') === document.querySelector('.list-view .sess'))"
+            + " + ' panel=' + (line.closest('.inspect') || { id: 'none' }).id : ''); }";
+
+        var checkout = CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var figures = $"() => ['cpu', 'own'].map((name) => document.querySelector('#d-sess-{checkout} [data-usage=\"s:{checkout}:' + name + '\"]')).map((figure) => figure && figure.checkVisibility() ? figure.textContent : 'not shown').join(' ')";
+
+        await InABrowserAsync(
+            browser,
+            async (rig, client, session, evaluateAsync) =>
+            {
+                async Task resizeAsync(int width) =>
+                    _ = await CallAsync(client, "browser_resize", new JsonObject
+                    {
+                        ["width"] = width,
+                        ["height"] = 900,
+                        [SessionToolSurface.SessionParameter] = session,
+                        [SessionToolSurface.WhyParameter] = "the suite giving BrowserAI's own page a narrow and a wide window",
+                    });
+
+                async Task hintIsAsync(string expected, string because) =>
+                    await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Hint)).Contains(expected, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because(because);
+
+                rig.Sessions.Snapshot = DashboardTests.Busy();
+                rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 0, 405 * MiB, 133 * MiB, 141 * MiB)], 4);
+
+                await resizeAsync(1100);
+
+                _ = await CallAsync(client, "browser_navigate", new JsonObject
+                {
+                    ["url"] = await rig.HandOutAsync(PageKind.Sessions),
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite opening the page that Per session leads to",
+                });
+
+                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+
+                _ = await evaluateAsync($"() => {{ document.getElementById('d-sess-{checkout}-s').click(); return 'opened'; }}");
+
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(figures)).Contains("538 MB", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
+                    .Because("the list is all that a narrow window shows");
+
+                // 2,080,000 ticks more in two seconds on four processors are 2.6% of the PC.
+                rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 2_080_000, 605 * MiB, 133 * MiB, 141 * MiB)], 4);
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.UsageInterval);
+
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(figures)).Contains("2.6% 738 MB", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
+                    .Because("a new reading reaches the list too");
+
+                await hintIsAsync("hints=1 shows=true list=true panel=none", "the first folder link that shows is the list's");
+
+                await resizeAsync(1440);
+                await hintIsAsync("hints=0", "the map shows no folder link until a card is chosen");
+
+                _ = await evaluateAsync($"() => {{ document.getElementById('n-s-{checkout}').click(); return 'chosen'; }}");
+                await hintIsAsync($"hints=1 shows=true list=false panel=inspect-s-{checkout}", "the chosen card's panel has the only folder link that shows");
+
+                await resizeAsync(1100);
+                await hintIsAsync("hints=1 shows=true list=true panel=none", "the map is hidden again, with the panel");
+            },
+            facts: facts => facts with { LinkScheme = "browserai-test" });
+    }
+
+    /// <summary>
     /// Runs a test against a page of its own in a hidden browser of its own, and ends the browser's session
     /// after it.
     /// </summary>
-    private static async Task InABrowserAsync(string browser, Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act, ChangelogSection? changelog = null)
+    private static async Task InABrowserAsync(
+        string browser,
+        Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act,
+        ChangelogSection? changelog = null,
+        Func<PageFacts, PageFacts>? facts = null)
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
@@ -462,7 +542,7 @@ internal sealed class PageBrowserTests
 
         PublishedSlice.EnsureFresh();
 
-        await using var rig = await PageRig.CreateAsync(changelog: changelog);
+        await using var rig = await PageRig.CreateAsync(changelog: changelog, facts: facts);
         using var scratch = await ScratchDirectory.CreateAsync($"page-tabs-{browser}");
 
         var session = Path.Combine(scratch.Path, "page-session");

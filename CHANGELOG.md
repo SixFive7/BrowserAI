@@ -154,6 +154,11 @@ puts each headline on the release page, with a link to its details.
   *Per session* on the home leads to a list when the window is narrower than 1,200 pixels, and the list
   did not have them. They stand with the folder and the size now: open the line under a session.
 
+- 🐛 **BrowserAI's page tells you about your browser's question where you can see it.**
+  Your browser may ask whether the page may open BrowserAI, and a line under the first folder button
+  says so beforehand. In a narrow window, or with a session chosen on the map, that line was in a part
+  of the page that did not show.
+
 
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.

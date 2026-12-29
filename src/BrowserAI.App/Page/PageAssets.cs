@@ -187,6 +187,7 @@ internal static class PageAssets
         .btn:disabled { opacity: 0.55; cursor: default; }
         .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .link-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); max-width: 560px; }
+        .sess > .link-hint { grid-column: 2 / -1; }
         .notice > .btn, .notice > a.btn { align-self: center; }
 
         .app-rows { display: flex; flex-direction: column; gap: 12px; margin: 6px 0 4px; }
@@ -632,17 +633,22 @@ internal static class PageAssets
             const none = document.getElementById('inspect-none');
             if (none) { none.hidden = chosen !== null; }
             for (const node of main.querySelectorAll('.node[data-inspect]')) { node.setAttribute('aria-pressed', String(node.dataset.inspect === chosen)); }
+            hint();
             point();
           };
 
+          // The line about the browser's question stands under the first folder link that shows. The
+          // map's panels and the list each have such links, and the chosen card and the window's
+          // width decide which of them show.
           const hint = () => {
             const words = body.dataset.linkHint;
-            const first = main.querySelector('a[data-link]');
-            if (!words || !first || main.querySelector('.link-hint')) { return; }
-            const line = document.createElement('p');
+            if (!words) { return; }
+            const first = [...main.querySelectorAll('a[data-link]')].find((link) => link.offsetParent !== null);
+            const line = main.querySelector('.link-hint') || document.createElement('p');
+            if (!first) { line.remove(); return; }
             line.className = 'link-hint';
             line.textContent = words;
-            const anchor = first.closest('.btn-row, td') || first;
+            const anchor = first.closest('.btn-row, .sess-actions, td') || first;
             if (anchor.tagName === 'TD') { anchor.appendChild(line); } else { anchor.after(line); }
           };
 
@@ -846,7 +852,6 @@ internal static class PageAssets
             // scrolled to.
             const box = document.getElementById('inspector');
             if (box) { box.scrollTop = scrolled; }
-            hint();
             if (focused) {
               const again = document.getElementById(focused);
               if (again) { again.focus({ preventScroll: true }); }
@@ -1017,14 +1022,13 @@ internal static class PageAssets
             }
           });
 
-          window.addEventListener('resize', () => { samples(); wires(); point(); });
+          window.addEventListener('resize', () => { samples(); wires(); hint(); point(); });
           window.addEventListener('scroll', point, { passive: true });
           tick();
           samples();
           wires();
           const pressed = main.querySelector('.node[aria-pressed="true"]');
           inspect(pressed ? pressed.dataset.inspect : null);
-          hint();
           if (pressed) { pressed.scrollIntoView({ block: 'nearest' }); }
           const row = main.querySelector('.sess.chosen');
           if (row && row.offsetParent !== null) { row.scrollIntoView({ block: 'nearest' }); }
