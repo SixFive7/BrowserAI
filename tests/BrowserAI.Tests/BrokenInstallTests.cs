@@ -187,12 +187,13 @@ internal sealed class BrokenInstallTests
         await Assert.That(changes).IsEqualTo(1);
         await Assert.That(Failure(logs, "Windows did not show the toast that says BrowserAI needs reinstalling.")).IsEqualTo(RecordingSurface.Said);
 
-        // No toast was shown, so there is none to remove once the install is whole again.
+        // An earlier background can have left the toast, so it is asked away once the install is whole again, also
+        // when this one's was refused.
         await notice.IntactAsync();
 
         await Assert.That(notice.Difference).IsNull();
         await Assert.That(changes).IsEqualTo(2);
-        await Assert.That(surface.Lines()).IsEmpty();
+        await Assert.That(surface.Lines()).IsEqualTo($"remove {InstallToastContent.Tag} {InstallToastContent.Group}");
     }
 
     /// <summary>
