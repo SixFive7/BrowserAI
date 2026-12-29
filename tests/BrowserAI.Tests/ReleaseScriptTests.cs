@@ -34,6 +34,8 @@ internal sealed class ReleaseScriptTests
 
     private static string ClearScript => RepositoryLayout.Script("Clear-TestPackFeed.ps1");
 
+    private static string ShippingFilesScript => RepositoryLayout.Script("Test-ShippingFiles.ps1");
+
     private static string PublishCommandScript => RepositoryLayout.Script("Get-PublishCommand.ps1");
 
     private static string UploadAssetsScript => RepositoryLayout.Script("Set-UploadAssets.ps1");
@@ -1446,6 +1448,63 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
+    /// The comparison around the test pack finds a file of a release that is gone, new or changed, also when its
+    /// times say nothing, and looks at nothing under <c>test-pack</c>.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task AFileOfAReleaseThatChangesWhileTheTestPackIsMadeIsFound()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-files-left-alone");
+
+        var releases = Path.Combine(scratch.Path, "Releases");
+        var list = Path.Combine(scratch.Path, "files.txt");
+        var feed = Path.Combine(releases, $"releases.{ReleaseLayout.Channel}.json");
+        var archived = Path.Combine(releases, "archive", "a package-1.0.0-full.nupkg");
+        var pack = Path.Combine(releases, "test-pack", "RELEASES");
+
+        foreach (var file in (string[])[feed, archived, pack])
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, $"keep {Path.GetFileName(file)}");
+        }
+
+        await Assert.That(await meanwhileAsync(() => File.WriteAllTextAsync(pack, "another pack"))).IsEqualTo((0, true, string.Empty));
+
+        await Assert.That(await meanwhileAsync(() => File.WriteAllTextAsync(archived + ".new", "more")))
+            .IsEqualTo((1, false, $"new: {Path.GetRelativePath(releases, archived)}.new"));
+
+        await Assert.That(await meanwhileAsync(async () =>
+        {
+            var (made, written) = (File.GetCreationTimeUtc(feed), File.GetLastWriteTimeUtc(feed));
+
+            await File.WriteAllTextAsync(feed, (await File.ReadAllTextAsync(feed)).ToUpperInvariant());
+            File.SetCreationTimeUtc(feed, made);
+            File.SetLastWriteTimeUtc(feed, written);
+        })).IsEqualTo((1, false, $"other bytes: {Path.GetFileName(feed)}"));
+
+        await Assert.That(await meanwhileAsync(() =>
+        {
+            File.Delete(archived);
+            return Task.CompletedTask;
+        })).IsEqualTo((1, false, $"gone: {Path.GetRelativePath(releases, archived)}"));
+
+        // The exit code, whether the list is still there, and which files are named.
+        async Task<(int Exit, bool Kept, string Named)> meanwhileAsync(Func<Task> change)
+        {
+            var (taken, _, said) = await RunAsync(ShippingFilesScript, "-Directory", releases, "-List", list, "-Take");
+
+            await Assert.That(taken).IsEqualTo(0).Because(said);
+            await change();
+
+            var (exit, output, _) = await RunAsync(ShippingFilesScript, "-Directory", releases, "-List", list);
+            var named = output.ReplaceLineEndings("\n").Split('\n').Where(static line => line.StartsWith("  ", StringComparison.Ordinal));
+
+            return (exit, File.Exists(list), string.Join(", ", named.Select(static line => line.Trim())));
+        }
+    }
+
+    /// <summary>
     /// A test-pack-only run packs the suite's installer and its shipping-id twin from this tree's
     /// publish, and leaves everything a release is made of alone.
     /// </summary>
@@ -1461,20 +1520,40 @@ internal sealed class ReleaseScriptTests
     {
         _ = await SuiteEnvironment.RequirePackagedReleaseAsync();
         await SuiteEnvironment.RequirePublishedSliceAsync();
-        PublishedSlice.EnsureFresh();
 
         if (await TheGatesPackAsync() is { } made)
         {
             await (TestContext.Current?.OutputWriter.WriteLineAsync($"Looked at the pack under {ReleaseLayout.TestDirectory}, made from {made.From:O} to {made.To:O}, and made none.") ?? Task.CompletedTask);
 
-            // Nothing was written among the files of a release while it was made. A release that was cut before
-            // it or after it may stand there.
-            await Assert.That(string.Join(", ", WrittenAmongTheReleases(made.From, made.To))).IsEmpty();
             await HoldsTheInstallerAndItsTwinAsync(ReleaseLayout.TestDirectory, ReleaseLayout.PackedBinaries);
+
+            // The run itself compared the files of a release from before it with those after it. A release that was
+            // cut since may stand there, so they are not compared again. A list that did not hold is removed.
+            var list = new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "artifacts", "publish-test-pack-release-files.txt"));
+
+            await Assert.That(list.Exists).IsTrue().Because("the run that made this pack found a file of a release changed, or never looked");
+            await Assert.That(list.LastWriteTimeUtc).IsBetween(made.From, made.To);
 
             // What that run said is in the gate's own log, so the lines with the times are looked for in the
             // script.
             var script = await File.ReadAllTextAsync(ReleaseScript);
+
+            // Before the first step that writes beside the release, and after the last one.
+            string[] order =
+            [
+                "'Test-ShippingFiles.ps1') @releaseFiles -Take",
+                "'Clear-TestPackFeed.ps1')",
+                "& vpk @testPackArgs",
+                "& vpk @twinPackArgs",
+                "Remove-Item -LiteralPath $path -Force",
+                "'Test-ShippingFiles.ps1') @releaseFiles\n    if ($LASTEXITCODE -ne 0) { exit 1 }",
+                "    exit 0",
+            ];
+
+            var places = order.Select(step => script.ReplaceLineEndings("\n").LastIndexOf(step, StringComparison.Ordinal)).ToList();
+
+            await Assert.That(places).DoesNotContain(-1);
+            await Assert.That(places).IsInOrder();
 
             await Assert.That(script).Contains("Write-Host \"vpk pack of $testPackId took");
             await Assert.That(script).Contains("Write-Host \"vpk pack of the twin took");
@@ -1558,25 +1637,6 @@ internal sealed class ReleaseScriptTests
             && await ReleaseLayout.MismatchBetweenAsync(package.FullName, ReleaseLayout.PackedBinaries) is null
                 ? (from, to)
                 : null;
-    }
-
-    /// <summary>
-    /// Every file of a release, everything under the release folder but the test pack, that was written or made
-    /// between two moments.
-    /// </summary>
-    private static List<string> WrittenAmongTheReleases(DateTime from, DateTime to)
-    {
-        return
-        [
-            .. new DirectoryInfo(ReleaseLayout.Directory)
-                .EnumerateFiles("*", SearchOption.AllDirectories)
-                .Where(static file => !WindowWatch.IsUnder(file.FullName, ReleaseLayout.TestDirectory))
-                .Where(file => isBetween(file.LastWriteTimeUtc) || isBetween(file.CreationTimeUtc))
-                .Select(static file => Path.GetRelativePath(ReleaseLayout.Directory, file.FullName))
-                .Order(StringComparer.Ordinal),
-        ];
-
-        bool isBetween(DateTime moment) => from <= moment && moment <= to;
     }
 
     /// <summary>

@@ -101,7 +101,8 @@ The version of the program comes from this tag. Without it the build makes somet
 - the feed in `Releases` holds this version, a higher one or a pre-release, or `Releases/archive` holds the package of a higher one;
 - `origin` has the tag of this version or of a higher one, because then that version is published, or `origin` could not be asked;
 - the native compiler did not run, or said that something will always fail;
-- the program calls itself anything but exactly the version.
+- the program calls itself anything but exactly the version;
+- a file of the release changed while the test pack was made beside it.
 
 What it leaves in `Releases`:
 
@@ -252,6 +253,7 @@ Each says at its top what it does and how it is called.
 | `build/release/New-Release.ps1` | Publishes, checks and packs, with the scripts below |
 | `build/release/Test-ReleaseVersion.ps1` | Refuses a version that is published, by its tag at `origin`, and one that is not higher than what the feed, the archive and those tags have |
 | `build/release/Test-IlcFullPass.ps1` | Refuses a publish in which the native compiler did not run |
+| `build/release/Test-ShippingFiles.ps1` | Refuses a test pack whose making changed a file of a release |
 | `build/release/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
 | `build/release/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
 | `build/release/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |

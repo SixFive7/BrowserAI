@@ -618,6 +618,11 @@ if (-not $TestPackOnly) {
 $testOutputDir = Join-Path $OutputDir 'test-pack'
 $null = New-Item -ItemType Directory -Force -Path $testOutputDir
 
+# What is made from here on is beside the release and may touch none of its files.
+$releaseFiles = @{ Directory = $OutputDir; List = "$([System.IO.Path]::TrimEndingDirectorySeparator($PackDir))-release-files.txt" }
+& (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles -Take
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
 # --- 6c-i. Clear the second feed before packing into it ------------------------
 # The test-pack folder is a feed, and vpk refuses to pack a version that is not
 # higher than what a feed holds. Every gate packs a pre-release into it, so at a
@@ -704,6 +709,9 @@ if ($TestPackOnly) {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
 
+    & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+
     [pscustomobject]@{
         Version         = $PackVersion
         Channel         = $Channel
@@ -716,6 +724,9 @@ if ($TestPackOnly) {
 
     exit 0
 }
+
+& (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') @releaseFiles
+if ($LASTEXITCODE -ne 0) { exit 1 }
 
 # --- 7. Archive the full package ----------------------------------------------
 $null = New-Item -ItemType Directory -Force -Path $ArchiveDir
