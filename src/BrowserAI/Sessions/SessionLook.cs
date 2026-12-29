@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
 
@@ -67,27 +68,21 @@ internal sealed record SessionLook(string By, SessionLookState State, string? He
     {
         try
         {
-            if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read || textOf(read, "by") is not { } by)
+            if (System.Text.Json.Nodes.JsonNode.Parse(value) is not System.Text.Json.Nodes.JsonObject read || WireJson.TextMember(read, "by") is not { } by)
             {
                 return null;
             }
 
-            var state = Enum.TryParse<SessionLookState>(textOf(read, "state"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
+            var state = Enum.TryParse<SessionLookState>(WireJson.TextMember(read, "state"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
                 ? parsed
                 : SessionLookState.Unknown;
 
-            return new SessionLook(by, state, textOf(read, "heldBy"), numberOf(read, "page"), numberOf(read, "from"), numberOf(read, "to"));
+            return new SessionLook(by, state, WireJson.TextMember(read, "heldBy"), WireJson.Value<long>(read["page"]), WireJson.Value<long>(read["from"]), WireJson.Value<long>(read["to"]));
         }
         catch (JsonException)
         {
             return null;
         }
-
-        static string? textOf(System.Text.Json.Nodes.JsonObject node, string name) =>
-            node[name] is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var said) ? said : null;
-
-        static long? numberOf(System.Text.Json.Nodes.JsonObject node, string name) =>
-            node[name] is System.Text.Json.Nodes.JsonValue number && number.TryGetValue<long>(out var said) ? said : null;
     }
 
     /// <summary>The look as a reader of the log meets it: <c>by Codex in OutlookAI while it was closed (page 1, entries 1 to 40)</c>.</summary>

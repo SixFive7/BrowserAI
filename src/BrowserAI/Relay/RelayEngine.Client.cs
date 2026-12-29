@@ -65,12 +65,6 @@ internal sealed partial class RelayEngine
 
     private static string? Text(JsonNode? node) => WireJson.Text(node);
 
-    private static bool Flag(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
-
-    private static int? Number(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
-
     /// <summary>Handles one client frame.</summary>
     /// <param name="frame">The frame.</param>
     /// <param name="arrivedAt">

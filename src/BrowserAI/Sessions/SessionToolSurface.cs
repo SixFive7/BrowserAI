@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Sessions;
@@ -233,11 +234,7 @@ internal static class SessionToolSurface
             return;
         }
 
-        var upstream = tool[DescriptionMember] is JsonValue value && value.GetValueKind() is System.Text.Json.JsonValueKind.String
-            ? value.GetValue<string>()
-            : string.Empty;
-
-        tool[DescriptionMember] = upstream + NoteMarker + note;
+        tool[DescriptionMember] = WireJson.TextMember(tool, DescriptionMember) + NoteMarker + note;
     }
 
     private static void InjectSession(JsonObject tool)

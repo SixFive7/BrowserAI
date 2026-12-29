@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.Interop;
+using BrowserAI.Protocol;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Background;
@@ -49,11 +50,7 @@ internal sealed record BackgroundAnswer(BackgroundAnswerOutcome Outcome, string?
 
         using var document = JsonDocument.Parse(Result);
 
-        return document.RootElement.ValueKind is JsonValueKind.Object
-            && document.RootElement.TryGetProperty(name, out var value)
-            && value.ValueKind is JsonValueKind.String
-                ? value.GetString()
-                : null;
+        return document.RootElement.ValueKind is JsonValueKind.Object ? WireJson.TextMember(document.RootElement, name) : null;
     }
 }
 

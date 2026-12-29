@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers.Binary;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Sessions;
@@ -127,16 +126,11 @@ internal static class ScreenshotLimit
         foreach (var block in content)
         {
             if (block is not JsonObject image
-                || image["type"] is not JsonValue type
-                || type.GetValueKind() is not JsonValueKind.String
-                || !string.Equals(type.GetValue<string>(), "image", StringComparison.Ordinal)
-                || image["data"] is not JsonValue data
-                || data.GetValueKind() is not JsonValueKind.String)
+                || WireJson.TextMember(image, "type") is not "image"
+                || WireJson.TextMember(image, "data") is not { } text)
             {
                 continue;
             }
-
-            var text = data.GetValue<string>();
 
             // Base64 makes four characters of three bytes, so this is cut to a whole group of four.
             var characters = Math.Min(text.Length, HeadBytes / 3 * 4) & ~3;

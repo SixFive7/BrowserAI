@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
 
@@ -74,25 +75,22 @@ internal sealed record RecordedClose(
                 return new RecordedClose(SessionCloseCause.Unknown, Detail: value);
             }
 
-            var cause = Enum.TryParse<SessionCloseCause>(textOf(read, "cause"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
+            var cause = Enum.TryParse<SessionCloseCause>(WireJson.TextMember(read, "cause"), ignoreCase: false, out var parsed) && Enum.IsDefined(parsed)
                 ? parsed
                 : SessionCloseCause.Unknown;
 
             return new RecordedClose(
                 cause,
-                textOf(read, "by"),
-                textOf(read, "why"),
-                read["exitCode"] is System.Text.Json.Nodes.JsonValue exit && exit.TryGetValue<int>(out var code) ? code : null,
-                textOf(read, "openedAt") is { } stamp ? SessionRecordReader.Moment(stamp) : null,
-                textOf(read, "detail") ?? (cause is SessionCloseCause.Unknown ? textOf(read, "cause") : null),
-                read["unconfirmed"] is System.Text.Json.Nodes.JsonValue unconfirmed && unconfirmed.TryGetValue<bool>(out var said) && said);
+                WireJson.TextMember(read, "by"),
+                WireJson.TextMember(read, "why"),
+                WireJson.Value<int>(read["exitCode"]),
+                WireJson.TextMember(read, "openedAt") is { } stamp ? SessionRecordReader.Moment(stamp) : null,
+                WireJson.TextMember(read, "detail") ?? (cause is SessionCloseCause.Unknown ? WireJson.TextMember(read, "cause") : null),
+                WireJson.Value<bool>(read["unconfirmed"]) is true);
         }
         catch (JsonException)
         {
             return new RecordedClose(SessionCloseCause.Unknown, Detail: value);
         }
-
-        static string? textOf(System.Text.Json.Nodes.JsonObject node, string name) =>
-            node[name] is System.Text.Json.Nodes.JsonValue text && text.TryGetValue<string>(out var read) ? read : null;
     }
 }

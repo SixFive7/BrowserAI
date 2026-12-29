@@ -304,9 +304,7 @@ internal sealed partial class LiveSession
 
     private static bool ClosesATab(string tool, JsonObject? arguments) =>
         string.Equals(tool, TabsTool, StringComparison.Ordinal)
-            && arguments?["action"] is JsonValue action
-            && action.GetValueKind() is System.Text.Json.JsonValueKind.String
-            && string.Equals(action.GetValue<string>(), "close", StringComparison.Ordinal);
+            && WireJson.TextMember(arguments, "action") is "close";
 
     /// <summary>
     /// The folder this session's Chromium keeps its profile in when that is not the session's own,

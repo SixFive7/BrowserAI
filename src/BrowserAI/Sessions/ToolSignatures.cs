@@ -4,6 +4,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
 
@@ -48,9 +49,7 @@ internal sealed class ToolSignatures
 
         foreach (var node in result[ToolsMember] as JsonArray ?? [])
         {
-            if (node is not JsonObject tool
-                || tool[NameMember] is not JsonValue name
-                || name.GetValueKind() is not JsonValueKind.String)
+            if (node is not JsonObject tool || WireJson.TextMember(tool, NameMember) is not { } name)
             {
                 continue;
             }
@@ -69,7 +68,7 @@ internal sealed class ToolSignatures
 
             var signature = new ToolSignature
             {
-                Name = name.GetValue<string>(),
+                Name = name,
                 Arguments = arguments,
                 Required = required,
                 Definition = (JsonObject)tool.DeepClone(),

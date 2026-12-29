@@ -436,8 +436,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
     private async Task AnswerShowAsync(FileStream stream, JsonRpcRequest request)
     {
-        var page = request.Params?["page"] is JsonValue value && value.TryGetValue<string>(out var named) ? named : null;
-        var (address, refusal) = await _verbs.ShowAsync(page).ConfigureAwait(false);
+        var (address, refusal) = await _verbs.ShowAsync(WireJson.TextMember(request.Params, "page")).ConfigureAwait(false);
 
         // The product's own verbs always say why they give no address. An error needs a message, whatever
         // another implementation answers.
@@ -483,19 +482,19 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
     /// <summary>A link start's question, as its parameters carry it, or <see langword="null"/> for one that names nothing the page draws.</summary>
     private static LinkAsk? LinkAskOf(JsonNode? parameters) =>
-        (Text(parameters, "verb"), Text(parameters, "token")) switch
+        (WireJson.TextMember(parameters, "verb"), WireJson.TextMember(parameters, "token")) switch
         {
             (_, null or "") => null,
-            ("open-folder", { } token) when Text(parameters, "folder") is { Length: > 0 } folder => new LinkAsk(LinkVerb.OpenFolder, token, Folder: folder),
-            ("open-session", { } token) when Text(parameters, "session") is { Length: > 0 } session => new LinkAsk(LinkVerb.OpenSession, token, Session: session),
+            ("open-folder", { } token) when WireJson.TextMember(parameters, "folder") is { Length: > 0 } folder => new LinkAsk(LinkVerb.OpenFolder, token, Folder: folder),
+            ("open-session", { } token) when WireJson.TextMember(parameters, "session") is { Length: > 0 } session => new LinkAsk(LinkVerb.OpenSession, token, Session: session),
             _ => null,
         };
 
     private async Task ServeRelayAsync(FileStream stream, JsonRpcRequest hello, int? relayPid)
     {
         var parameters = hello.Params;
-        var build = Text(parameters, "build");
-        var dataRoot = Text(parameters, "dataRoot");
+        var build = WireJson.TextMember(parameters, "build");
+        var dataRoot = WireJson.TextMember(parameters, "dataRoot");
 
         if (Judge(build, dataRoot) is { } refused)
         {
@@ -504,18 +503,18 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         }
 
         // The client's folder, for the words a model reads about this conversation.
-        var connection = new CallerConnection(relayPid) { Folder = Text(parameters, "folder") };
+        var connection = new CallerConnection(relayPid) { Folder = WireJson.TextMember(parameters, "folder") };
         var greeting = new RelayGreeting(
             Id: string.Create(CultureInfo.InvariantCulture, $"{relayPid ?? 0}-{connection.Number}"),
             RelayPid: relayPid ?? 0,
-            ClientPid: Number(parameters, "clientPid"),
-            ClientName: Text(parameters?["client"], "name"),
-            ClientVersion: Text(parameters?["client"], "version"),
-            Folder: Text(parameters, "folder"),
-            Reconnect: Enum.TryParse<RelayReconnect>(Text(parameters, "reconnect"), out var reconnect) ? reconnect : RelayReconnect.Unknown,
+            ClientPid: WireJson.Value<int>(parameters?["clientPid"]),
+            ClientName: WireJson.TextMember(parameters?["client"], "name"),
+            ClientVersion: WireJson.TextMember(parameters?["client"], "version"),
+            Folder: WireJson.TextMember(parameters, "folder"),
+            Reconnect: Enum.TryParse<RelayReconnect>(WireJson.TextMember(parameters, "reconnect"), out var reconnect) ? reconnect : RelayReconnect.Unknown,
             Conversation: ConversationFacts.From(parameters?[ConversationFacts.Member]),
-            Window: Text(parameters, ConversationFacts.WindowMember));
-        var idleAt = Instant(parameters, "idleAt") ?? DateTimeOffset.UtcNow;
+            Window: WireJson.TextMember(parameters, ConversationFacts.WindowMember));
+        var idleAt = RelayWire.Instant(WireJson.TextMember(parameters, "idleAt")) ?? DateTimeOffset.UtcNow;
 
         // Before the answer: from the answer on the relay passes on its client's calls, and an update that
         // did not see it could cut one off.
@@ -752,18 +751,6 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
         Id = id,
         Error = new JsonRpcErrorDetail { Code = code, Message = sentence, Data = JsonSerializer.SerializeToElement(new JsonObject { ["refusal"] = kind }, McpJsonUtilities.DefaultOptions.GetTypeInfo<JsonObject>()) },
     };
-
-    private static string? Text(JsonNode? parameters, string name) =>
-        parameters?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-
-    private static int? Number(JsonNode? parameters, string name) =>
-        parameters?[name] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
-
-    private static DateTimeOffset? Instant(JsonNode? parameters, string name) =>
-        Text(parameters, name) is { } text
-        && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
-            ? at
-            : null;
 }
 
 /// <summary>Who a background is, as a relay's greeting is judged against it.</summary>

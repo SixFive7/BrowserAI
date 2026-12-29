@@ -4,6 +4,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using ModelContextProtocol.Protocol;
 
@@ -133,8 +134,8 @@ internal static class FirefoxErrorPages
                 }
 
                 return [.. array.Select(entry => (
-                    Url: entry?["url"] is JsonValue url && url.GetValueKind() is JsonValueKind.String ? url.GetValue<string>() : string.Empty,
-                    DocumentUri: entry?["documentURI"] is JsonValue uri && uri.GetValueKind() is JsonValueKind.String ? uri.GetValue<string>() : null))];
+                    Url: WireJson.TextMember(entry, "url") ?? string.Empty,
+                    DocumentUri: WireJson.TextMember(entry, "documentURI")))];
             }
             catch (JsonException)
             {

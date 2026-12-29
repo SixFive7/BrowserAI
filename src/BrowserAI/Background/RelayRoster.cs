@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Clients;
 using BrowserAI.Interop;
+using BrowserAI.Protocol;
 using BrowserAI.Relay;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
@@ -395,13 +395,9 @@ internal sealed class RelayRoster : IUpdateRelays
             return new RelayReadiness(false, entry.IdleAt, entry.Link.CallInFlight);
         }
 
-        var ready = result["ready"] is JsonValue flag && flag.TryGetValue<bool>(out var yes) && yes;
-        var idleAt = result["idleAt"] is JsonValue at
-            && at.TryGetValue<string>(out var text)
-            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? new IdleMoment(_clock, parsed).At
-                : entry.IdleAt;
-        var callInFlight = result["callInFlight"] is JsonValue busy && busy.TryGetValue<bool>(out var inFlight) && inFlight;
+        var ready = WireJson.Value<bool>(result["ready"]) is true;
+        var idleAt = RelayWire.Instant(WireJson.TextMember(result, "idleAt")) is { } at ? new IdleMoment(_clock, at).At : entry.IdleAt;
+        var callInFlight = WireJson.Value<bool>(result["callInFlight"]) is true;
 
         // The relay holds no call that was answered with still_running, or that it answered itself
         // because the background was silent. Either may still run here, so the link is asked too.

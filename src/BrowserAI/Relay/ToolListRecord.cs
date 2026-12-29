@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Relay;
@@ -228,11 +229,11 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
             var root = document.RootElement;
 
             return root.ValueKind is JsonValueKind.Object
-                && Text(root, "digest") is { } digest
+                && WireJson.TextMember(root, "digest") is { } digest
                 && digest.Length == SHA256.HashSizeInBytes * 2
                 && digest.All(char.IsAsciiHexDigitLower)
-                && Text(root, "build") is { } build
-                && Text(root, "listedAt") is { } at
+                && WireJson.TextMember(root, "build") is { } build
+                && WireJson.TextMember(root, "listedAt") is { } at
                 && DateTimeOffset.TryParseExact(at, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var listedAt)
                     ? new ListedToolList(digest, build, listedAt)
                     : null;
@@ -242,9 +243,6 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
             return null;
         }
     }
-
-    private static string? Text(JsonElement owner, string name) =>
-        owner.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
     /// <summary>
     /// Removes every file of the folder whose name names a client process that has gone. It never throws: a file that

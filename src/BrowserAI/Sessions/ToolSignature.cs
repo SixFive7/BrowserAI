@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
 
@@ -34,7 +34,7 @@ internal sealed record ToolSignature
     {
         var text = new StringBuilder(Name);
 
-        if (Text(Definition["description"]) is { Length: > 0 } description)
+        if (WireJson.TextMember(Definition, "description") is { Length: > 0 } description)
         {
             _ = text.Append(": ").Append(description);
         }
@@ -58,7 +58,7 @@ internal sealed record ToolSignature
                 facts.Add("required");
             }
 
-            if (Text(property?["type"]) is { Length: > 0 } type)
+            if (WireJson.TextMember(property, "type") is { Length: > 0 } type)
             {
                 facts.Add(type);
             }
@@ -80,7 +80,7 @@ internal sealed record ToolSignature
                 _ = text.Append(" (").AppendJoin(", ", facts).Append(')');
             }
 
-            if (Text(property?["description"]) is { Length: > 0 } said)
+            if (WireJson.TextMember(property, "description") is { Length: > 0 } said)
             {
                 _ = text.Append(": ").Append(said);
             }
@@ -97,12 +97,12 @@ internal sealed record ToolSignature
     /// </remarks>
     public string WhatItDoes()
     {
-        if (Text(Definition["title"]) is { Length: > 0 } title)
+        if (WireJson.TextMember(Definition, "title") is { Length: > 0 } title)
         {
             return title.Trim();
         }
 
-        if (Text(Definition["description"]) is { Length: > 0 } description)
+        if (WireJson.TextMember(Definition, "description") is { Length: > 0 } description)
         {
             var line = description.Split('\n', 2)[0].Trim();
             var stop = line.IndexOf(". ", StringComparison.Ordinal);
@@ -110,13 +110,10 @@ internal sealed record ToolSignature
             return stop < 0 ? line : line[..(stop + 1)];
         }
 
-        return Text(Definition["annotations"]?["title"])?.Trim() ?? string.Empty;
+        return WireJson.TextMember(Definition["annotations"], "title")?.Trim() ?? string.Empty;
     }
-
-    private static string? Text(JsonNode? node) =>
-        node is JsonValue value && value.GetValueKind() is JsonValueKind.String ? value.GetValue<string>() : null;
 
     /// <summary>A value as a reader writes it: a string in quotes, anything else as its JSON.</summary>
     private static string Shown(JsonNode? node) =>
-        Text(node) is { } text ? $"'{text}'" : node?.ToJsonString() ?? "null";
+        WireJson.Text(node) is { } text ? $"'{text}'" : node?.ToJsonString() ?? "null";
 }

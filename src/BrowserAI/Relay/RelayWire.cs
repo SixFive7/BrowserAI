@@ -115,6 +115,10 @@ internal static class RelayWire
     public static string Instant(DateTimeOffset instant) =>
         instant.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
+    /// <summary>The instant that such a text names, or <see langword="null"/> when there is none or it is no time.</summary>
+    public static DateTimeOffset? Instant(string? text) =>
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
+
     public static bool IsRelays(RequestId id) =>
         id.Id is string text && text.StartsWith(IdPrefix, StringComparison.Ordinal);
 }

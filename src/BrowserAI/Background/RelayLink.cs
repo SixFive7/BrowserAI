@@ -208,9 +208,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
             case JsonRpcNotification { Method: RelayProtocol.Waited } waited:
                 // How long the relay held the call that comes next: its caller has been waiting since then.
                 if (RequestIdIn(waited.Params) is { } held
-                    && WireJson.Member(waited.Params, "milliseconds") is JsonValue length
-                    && length.TryGetValue<long>(out var milliseconds)
-                    && milliseconds > 0)
+                    && WireJson.Value<long>(WireJson.Member(waited.Params, "milliseconds")) is > 0 and var milliseconds)
                 {
                     _connection.WaitedInTheRelay(held, TimeSpan.FromMilliseconds(Math.Min(milliseconds, int.MaxValue)));
                 }
@@ -262,10 +260,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     private void Report(RelayNotice notice) => _notice(this, notice);
 
     private static DateTimeOffset? IdleAtIn(JsonNode? parameters) =>
-        WireJson.Text(WireJson.Member(parameters, "idleAt")) is { } text
-        && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
-            ? at
-            : null;
+        RelayWire.Instant(WireJson.Text(WireJson.Member(parameters, "idleAt")));
 
     /// <summary>The thread a call's <c>_meta</c> names, Codex's <c>threadId</c>, or <see langword="null"/>.</summary>
     private static string? ThreadIn(JsonNode? parameters) =>

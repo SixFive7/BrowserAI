@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Sessions;
@@ -79,24 +80,17 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
         try
         {
             if (JsonNode.Parse(value) is not JsonObject read
-                || flag(read, RunSettingNames.Headed) is not { } headed
-                || flag(read, RunSettingNames.Transcript) is not { } transcript
-                || flag(read, RunSettingNames.CaptureNetwork) is not { } capture
-                || flag(read, RunSettingNames.IgnoreHttpsErrors) is not { } ignore
-                || flag(read, RunSettingNames.Debug) is not { } debug
-                || text(read, RunSettingNames.Locale) is not { } locale
-                || text(read, RunSettingNames.Viewport) is not { } viewport
+                || WireJson.Value<bool>(read[RunSettingNames.Headed]) is not { } headed
+                || WireJson.Value<bool>(read[RunSettingNames.Transcript]) is not { } transcript
+                || WireJson.Value<bool>(read[RunSettingNames.CaptureNetwork]) is not { } capture
+                || WireJson.Value<bool>(read[RunSettingNames.IgnoreHttpsErrors]) is not { } ignore
+                || WireJson.Value<bool>(read[RunSettingNames.Debug]) is not { } debug
+                || WireJson.TextMember(read, RunSettingNames.Locale) is not { } locale
+                || WireJson.TextMember(read, RunSettingNames.Viewport) is not { } viewport
                 || !ViewportSize.TryParse(viewport, out var size)
                 || idle(read) is not { } setting
-                || read[RunSettingNames.TimeZone] is not (null or JsonValue)
-                || (read[RunSettingNames.Device] is not null && text(read, RunSettingNames.Device) is null))
-            {
-                return null;
-            }
-
-            var zone = read[RunSettingNames.TimeZone] is JsonValue named && named.TryGetValue<string>(out var spelled) ? spelled : null;
-
-            if (read[RunSettingNames.TimeZone] is not null && zone is null)
+                || (read[RunSettingNames.Device] is not null && WireJson.TextMember(read, RunSettingNames.Device) is null)
+                || (read[RunSettingNames.TimeZone] is not null && WireJson.TextMember(read, RunSettingNames.TimeZone) is null))
             {
                 return null;
             }
@@ -110,9 +104,9 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                     Viewport = size,
 
                     // Older records have no device, and those runs had none.
-                    Device = text(read, RunSettingNames.Device),
+                    Device = WireJson.TextMember(read, RunSettingNames.Device),
                     Locale = locale,
-                    TimeZone = zone,
+                    TimeZone = WireJson.TextMember(read, RunSettingNames.TimeZone),
                     IgnoreHttpsErrors = ignore,
                     CaptureNetwork = capture,
                 },
@@ -122,12 +116,6 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
         {
             return null;
         }
-
-        static bool? flag(JsonObject node, string name) =>
-            node[name] is JsonValue value && value.TryGetValue<bool>(out var read) ? read : null;
-
-        static string? text(JsonObject node, string name) =>
-            node[name] is JsonValue value && value.TryGetValue<string>(out var read) ? read : null;
 
         static IdleSetting? idle(JsonObject node) => node[IdleSetting.ParameterName] switch
         {

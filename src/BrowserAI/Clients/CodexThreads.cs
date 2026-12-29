@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Clients;
 
@@ -85,11 +86,11 @@ internal static class CodexThreads
     private static string? MessageIn(JsonElement record)
     {
         if (record.ValueKind is not JsonValueKind.Object
-            || Text(record, "type") is not "event_msg"
+            || WireJson.TextMember(record, "type") is not "event_msg"
             || !record.TryGetProperty("payload", out var payload) || payload.ValueKind is not JsonValueKind.Object
-            || Text(payload, "type") is not "item_completed"
+            || WireJson.TextMember(payload, "type") is not "item_completed"
             || !payload.TryGetProperty("item", out var item) || item.ValueKind is not JsonValueKind.Object
-            || Text(item, "type") is not "UserMessage"
+            || WireJson.TextMember(item, "type") is not "UserMessage"
             || !item.TryGetProperty("content", out var content) || content.ValueKind is not JsonValueKind.Array)
         {
             return null;
@@ -99,7 +100,7 @@ internal static class CodexThreads
 
         foreach (var part in content.EnumerateArray())
         {
-            if (part.ValueKind is JsonValueKind.Object && Text(part, "type") is "text" && Text(part, "text") is { Length: > 0 } text)
+            if (part.ValueKind is JsonValueKind.Object && WireJson.TextMember(part, "type") is "text" && WireJson.TextMember(part, "text") is { Length: > 0 } text)
             {
                 texts.Add(text);
             }
@@ -110,8 +111,6 @@ internal static class CodexThreads
         return string.IsNullOrWhiteSpace(joined) ? null : joined;
     }
 
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
     /// <summary>The name a thread was last given, or <see langword="null"/> when Codex's index has none.</summary>
     /// <remarks>The last line can be read half appended, so when it does not parse the file is read once more.</remarks>
     /// <param name="home">Codex's home.</param>
@@ -153,11 +152,10 @@ internal static class CodexThreads
                     tornAtTheEnd = false;
 
                     if (entry.ValueKind is JsonValueKind.Object
-                        && entry.TryGetProperty("id", out var id) && id.ValueKind is JsonValueKind.String
-                        && string.Equals(id.GetString(), threadId, StringComparison.OrdinalIgnoreCase)
-                        && entry.TryGetProperty("thread_name", out var named) && named.ValueKind is JsonValueKind.String)
+                        && string.Equals(WireJson.TextMember(entry, "id"), threadId, StringComparison.OrdinalIgnoreCase)
+                        && WireJson.TextMember(entry, "thread_name") is { } named)
                     {
-                        name = named.GetString();
+                        name = named;
                     }
                 }
                 catch (JsonException)

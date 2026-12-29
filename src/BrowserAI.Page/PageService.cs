@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Updates;
@@ -594,9 +595,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             using var document = JsonDocument.Parse(body);
 
             request = document.RootElement.Clone();
-            action = request.ValueKind is JsonValueKind.Object && request.TryGetProperty("action", out var named) && named.ValueKind is JsonValueKind.String
-                ? named.GetString()
-                : null;
+            action = request.ValueKind is JsonValueKind.Object ? WireJson.TextMember(request, "action") : null;
         }
         catch (JsonException)
         {
@@ -608,24 +607,24 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         switch (action)
         {
             case "open-folder":
-                return await OpenOwnFolderAsync(context, FolderOf(String(request, "folder"))).ConfigureAwait(false);
+                return await OpenOwnFolderAsync(context, FolderOf(WireJson.TextMember(request, "folder"))).ConfigureAwait(false);
 
             case "open-session":
-                return await OpenFolderAsync(context, SessionFolderOf(String(request, "session"))).ConfigureAwait(false);
+                return await OpenFolderAsync(context, SessionFolderOf(WireJson.TextMember(request, "session"))).ConfigureAwait(false);
         }
 
         var taken = action switch
         {
-            "install-now" => _install.Press(String(request, "version")),
+            "install-now" => _install.Press(WireJson.TextMember(request, "version")),
             "refresh-sessions" => Run(_sessions.RefreshAsync()),
             "measure-sessions" => Run(() => _folders.Measure(asked: true)),
             "dismiss-notice" => Run(_notice.MarkSeenAsync()),
             "read-registration" => _setup.StartRead(),
-            "register" => _setup.StartRegistration(String(request, "client")),
-            "set-up-in" => _setup.StartSettingChange(String(request, "client"), String(request, "on")),
-            "tools-without-asking" => _setup.StartSettingChange(null, String(request, "on")),
+            "register" => _setup.StartRegistration(WireJson.TextMember(request, "client")),
+            "set-up-in" => _setup.StartSettingChange(WireJson.TextMember(request, "client"), WireJson.TextMember(request, "on")),
+            "tools-without-asking" => _setup.StartSettingChange(null, WireJson.TextMember(request, "on")),
             "reset-settings" => _setup.StartSettingsReset(),
-            OwnCodeContent.Action => _ownCode.Press(String(request, "on")),
+            OwnCodeContent.Action => _ownCode.Press(WireJson.TextMember(request, "on")),
             _ => false,
         };
 
@@ -712,9 +711,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// </summary>
     private string AgingWords(DateTimeOffset now) =>
         (_holds.Watch().LastCheck is { } at ? PageWords.When(at, now) : string.Empty) + "|" + PageContent.RunningWords(_facts, now);
-
-    private static string? String(JsonElement request, string name) =>
-        request.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
     private static bool Run(Task work)
     {

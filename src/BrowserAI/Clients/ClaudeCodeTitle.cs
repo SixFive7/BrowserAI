@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Clients;
 
@@ -215,7 +216,7 @@ internal static partial class ClaudeCodeTitle
     private static string? PromptOf(JsonElement record, ref string? commandFallback)
     {
         if (record.ValueKind is not JsonValueKind.Object
-            || !record.TryGetProperty("type", out var type) || type.ValueKind is not JsonValueKind.String || type.GetString() is not "user"
+            || WireJson.TextMember(record, "type") is not "user"
             || IsTrue(record, "isMeta") || IsTrue(record, "isCompactSummary")
             || !record.TryGetProperty("message", out var message) || message.ValueKind is not JsonValueKind.Object
             || !message.TryGetProperty("content", out var content))
@@ -233,19 +234,16 @@ internal static partial class ClaudeCodeTitle
         {
             foreach (var block in content.EnumerateArray())
             {
-                if (block.ValueKind is not JsonValueKind.Object || !block.TryGetProperty("type", out var blockType) || blockType.ValueKind is not JsonValueKind.String)
-                {
-                    continue;
-                }
+                var kind = block.ValueKind is JsonValueKind.Object ? WireJson.TextMember(block, "type") : null;
 
-                if (blockType.GetString() is "tool_result")
+                if (kind is "tool_result")
                 {
                     return null;
                 }
 
-                if (blockType.GetString() is "text" && block.TryGetProperty("text", out var text) && text.ValueKind is JsonValueKind.String)
+                if (kind is "text" && WireJson.TextMember(block, "text") is { } text)
                 {
-                    texts.Add(text.GetString()!);
+                    texts.Add(text);
                 }
             }
         }

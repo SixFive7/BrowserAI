@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BrowserAI.Protocol;
 using BrowserAI.Relay;
 
 namespace BrowserAI.Clients;
@@ -72,14 +73,7 @@ internal static class ClaudeCodeRecords
                     return null;
                 }
 
-                if (!file.TryGetProperty("sessionId", out var id) || id.ValueKind is not JsonValueKind.String || SessionIds.Valid(id.GetString()) is not { } sessionId)
-                {
-                    return null;
-                }
-
-                var folder = file.TryGetProperty("cwd", out var cwd) && cwd.ValueKind is JsonValueKind.String ? cwd.GetString() : null;
-
-                return (sessionId, folder);
+                return SessionIds.Valid(WireJson.TextMember(file, "sessionId")) is { } sessionId ? (sessionId, WireJson.TextMember(file, "cwd")) : null;
             }
             catch (JsonException)
             {
@@ -162,8 +156,7 @@ internal static class ClaudeCodeRecords
                 using var document = JsonDocument.Parse(text);
 
                 return document.RootElement is { ValueKind: JsonValueKind.Object } file
-                    && file.TryGetProperty("customTitle", out var title) && title.ValueKind is JsonValueKind.String
-                    && title.GetString() is { } named && !string.IsNullOrWhiteSpace(named)
+                    && WireJson.TextMember(file, "customTitle") is { } named && !string.IsNullOrWhiteSpace(named)
                         ? named
                         : null;
             }

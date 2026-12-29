@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
@@ -166,7 +167,7 @@ internal sealed partial class RelayEngine
     /// <returns>A task that completes once every call is answered and the pipe is closed.</returns>
     private async Task OnEndAsync(JsonNode? parameters)
     {
-        var now = Flag(Member(parameters, "now"));
+        var now = WireJson.Value<bool>(Member(parameters, "now")) is true;
         var version = Text(Member(parameters, "version"));
 
         _ending = true;

@@ -565,7 +565,7 @@ internal sealed partial class LiveSession
         }
 
         var said = answer.ProtocolFailure?.Message ?? WireJson.TextOf(answer.Response?.Result);
-        var failed = answer.ProtocolFailure is not null || (answer.Response?.Result is JsonObject result && result["isError"] is JsonValue error && error.TryGetValue<bool>(out var isError) && isError);
+        var failed = answer.ProtocolFailure is not null || (answer.Response?.Result is JsonObject result && WireJson.Value<bool>(result["isError"]) is true);
 
         if (!failed || said.Contains(TheClosingLine, StringComparison.Ordinal))
         {

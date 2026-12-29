@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 
@@ -286,9 +287,7 @@ internal static class BackgroundRecord
     /// </summary>
     private static BackgroundEnd? EndOf(JsonElement root)
     {
-        if (!root.TryGetProperty("ended", out var ended)
-            || ended.ValueKind is not JsonValueKind.String
-            || ended.GetString() is not { Length: > 0 } name)
+        if (WireJson.TextMember(root, "ended") is not { Length: > 0 } name)
         {
             return null;
         }
@@ -312,7 +311,7 @@ internal static class BackgroundRecord
             return null;
         }
 
-        JudgedRoot? which = Member(refused, "which") switch
+        JudgedRoot? which = WireJson.TextMember(refused, "which") switch
         {
             "data" => JudgedRoot.Data,
             "install" => JudgedRoot.Install,
@@ -320,20 +319,15 @@ internal static class BackgroundRecord
         };
 
         return which is { } judged
-            && Member(refused, "root") is { Length: > 0 } path
-            && Member(refused, "why") is { Length: > 0 } why
-            && Member(refused, "remedy") is { Length: > 0 } remedy
+            && WireJson.TextMember(refused, "root") is { Length: > 0 } path
+            && WireJson.TextMember(refused, "why") is { Length: > 0 } why
+            && WireJson.TextMember(refused, "remedy") is { Length: > 0 } remedy
                 ? new RootRefusal(judged, path, why, remedy)
                 : null;
     }
 
-    private static string? Member(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
-
     private static DateTimeOffset? Time(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String
-            ? DateTimeOffset.Parse(value.GetString()!, CultureInfo.InvariantCulture)
-            : null;
+        WireJson.TextMember(root, name) is { } text ? DateTimeOffset.Parse(text, CultureInfo.InvariantCulture) : null;
 
     private static async Task WriteAsync(string path, BackgroundRecordState state)
     {

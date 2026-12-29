@@ -4,6 +4,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Sessions;
 
@@ -78,9 +79,7 @@ internal sealed record ArgumentRefusal(
     {
         ArgumentNullException.ThrowIfNull(isOn);
 
-        return arguments?[Argument] is JsonValue value
-            && value.TryGetValue<string>(out var named)
-            && named.Length > 0
+        return WireJson.TextMember(arguments, Argument) is { Length: > 0 } named
             && !Exempt.Contains(named, StringComparer.Ordinal)
             && isOn(Setting);
     }
@@ -365,8 +364,8 @@ internal sealed class ToolVerdicts
                 $"'{member}.{row.Name}' carries 'answer', which says BrowserAI implements it. Upstream's tools are 'allow' or 'deny'");
         }
 
-        var why = Optional(row.Value, WhyMember);
-        var since = Optional(row.Value, SinceMember);
+        var why = WireJson.TextMember(row.Value, WhyMember);
+        var since = WireJson.TextMember(row.Value, SinceMember);
         var note = Note(origin, member, row, kind);
         var refusals = Refusals(origin, member, row, kind);
         var behind = Switch(origin, member, row, kind);
@@ -509,7 +508,7 @@ internal sealed class ToolVerdicts
                 : throw Unreadable(origin, $"{where}.{UntilMember} is there and is not a non-empty string. A refusal that stands for good carries no '{UntilMember}' at all");
 
     private static string Required(string origin, string where, JsonElement rule, string member) =>
-        rule.TryGetProperty(member, out var value) && value.ValueKind is JsonValueKind.String && value.GetString() is { Length: > 0 } text
+        WireJson.TextMember(rule, member) is { Length: > 0 } text
             ? text
             : throw Unreadable(origin, $"{where} carries no '{member}' as a non-empty string");
 
@@ -536,11 +535,6 @@ internal sealed class ToolVerdicts
 
         return values;
     }
-
-    private static string? Optional(JsonElement row, string member) =>
-        row.TryGetProperty(member, out var value) && value.ValueKind is JsonValueKind.String
-            ? value.GetString()
-            : null;
 
     private static InvalidOperationException Unreadable(string origin, string what) =>
         new($"'{origin}' is not a tool-verdicts file this build can read: {what}. "

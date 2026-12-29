@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Updates;
 
 namespace BrowserAI.Relay;
@@ -94,9 +95,7 @@ internal sealed record ConversationFacts(
     }
 
     private static string? Text(JsonObject json, string name) =>
-        json.TryGetPropertyValue(name, out var node) && node is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0
-            ? text
-            : null;
+        WireJson.TextMember(json, name) is { Length: > 0 } text ? text : null;
 }
 
 /// <summary>What a relay read about its client once the client had said who it is.</summary>

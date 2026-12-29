@@ -100,18 +100,13 @@ internal static class PageTools
         foreach (var tool in result?["tools"] as JsonArray ?? [])
         {
             if (tool is not JsonObject definition
-                || (definition["name"] as JsonValue)?.GetValueKind() is not System.Text.Json.JsonValueKind.String
-                || definition["name"]!.GetValue<string>() is not { } name
+                || WireJson.TextMember(definition, "name") is not { } name
                 || !name.StartsWith(WirePrefix, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var title = (definition["annotations"] as JsonObject)?["title"];
-
-            found.Add(new PageTool(
-                name,
-                title?.GetValueKind() is System.Text.Json.JsonValueKind.String ? title.GetValue<string>() : null));
+            found.Add(new PageTool(name, WireJson.TextMember(definition["annotations"] as JsonObject, "title")));
         }
 
         return found;

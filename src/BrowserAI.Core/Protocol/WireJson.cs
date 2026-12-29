@@ -12,6 +12,8 @@ namespace BrowserAI.Protocol;
 /// .NET parses two things and throws only when they are asked for: half of a surrogate pair, which JavaScript writes when it
 /// cuts a string in the middle of a character, and an object with one key twice. The relay's loop and the background's pump
 /// read a client's frames only through here, because an exception in either costs the client all its tools.
+/// <c>TextMember</c> is for the rest: a file, an answer, the first message on a pipe. It throws on half a pair, and in a node
+/// on a key twice, so that its caller fails as a whole and does not go on as if only that text were missing.
 /// </remarks>
 internal static partial class WireJson
 {
@@ -58,6 +60,24 @@ internal static partial class WireJson
             return null;
         }
     }
+
+    /// <summary>The text of a member, or <see langword="null"/> when there is none or it is no string.</summary>
+    /// <remarks>Of a key twice the last one counts.</remarks>
+    /// <exception cref="InvalidOperationException">The owner is no object, or the string is no text.</exception>
+    public static string? TextMember(JsonElement owner, string name) =>
+        owner.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>The text of a member, or <see langword="null"/> when there is no owner, no such member, or it is no string.</summary>
+    /// <exception cref="InvalidOperationException">The owner is no object, or the string is no text.</exception>
+    /// <exception cref="ArgumentException">The owner has one key twice.</exception>
+    public static string? TextMember(JsonNode? owner, string name) =>
+        owner?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>A flag or a whole number, or <see langword="null"/> when there is none, it is of another kind or it does not fit.</summary>
+    /// <typeparam name="T"><see langword="bool"/>, <see langword="int"/> or <see langword="long"/>.</typeparam>
+    public static T? Value<T>(JsonNode? node)
+        where T : struct =>
+        node is JsonValue value && value.TryGetValue<T>(out var read) ? read : null;
 
     /// <summary>The first thing in a value that .NET cannot hand over, or <see langword="null"/> when all of it can be read.</summary>
     /// <remarks>

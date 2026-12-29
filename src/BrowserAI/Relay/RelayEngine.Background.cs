@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using BrowserAI.Protocol;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -298,7 +299,7 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        _backgroundPid = Number(Member(RelayFrame.Node(frame.Payload), "pid"));
+        _backgroundPid = WireJson.Value<int>(Member(RelayFrame.Node(frame.Payload), "pid"));
         RelayLog.Connected(_logger, _backgroundPid);
 
         // The client's own handshake under an id of the relay's, so the background meets the client as the

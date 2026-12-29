@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
@@ -377,7 +376,7 @@ internal static class TabRestore
 
         var text = WireJson.TextOf(result);
 
-        return (text, result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True ? FirstLine(text) : null);
+        return (text, WireJson.Value<bool>(result["isError"]) is true ? FirstLine(text) : null);
     }
 
     /// <summary>

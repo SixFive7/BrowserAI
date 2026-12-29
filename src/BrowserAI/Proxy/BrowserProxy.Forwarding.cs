@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Runtime;
@@ -344,7 +343,7 @@ internal sealed partial class BrowserProxy
     {
         if (answer.Response is { } response)
         {
-            if ((response.Result as JsonObject)?["isError"]?.GetValueKind() is not JsonValueKind.True)
+            if (WireJson.Value<bool>((response.Result as JsonObject)?["isError"]) is not true)
             {
                 return (SessionStore.Successful, null);
             }
@@ -374,10 +373,10 @@ internal sealed partial class BrowserProxy
     /// </remarks>
     private JsonObject? Remediate(JsonRpcResponse response)
     {
-        // `GetValueKind()` and WireJson, because the plain reads throw on a wrong type or on half a character.
+        // Through WireJson, because the plain reads throw on a wrong type or on half a character.
         if (response.Result is not JsonObject result
             || result["content"] is not JsonArray
-            || result["isError"]?.GetValueKind() is not JsonValueKind.True)
+            || WireJson.Value<bool>(result["isError"]) is not true)
         {
             return null;
         }

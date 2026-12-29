@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -208,7 +209,7 @@ internal sealed partial class RelayEngine
         var answer = RelayFrame.Read(refusal);
         var error = answer.IsError ? RelayFrame.Node(answer.Payload) : null;
 
-        switch (Number(Member(error, "code")))
+        switch (WireJson.Value<int>(Member(error, "code")))
         {
             case (int)McpErrorCode.InvalidParams:
                 break;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using BrowserAI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Runtime;
@@ -160,12 +161,12 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
 
-            if (root.ValueKind is not JsonValueKind.Object || !IsBrowserAIs(StringOf(root, "title"), StringOf(root, "playwrightLib")))
+            if (root.ValueKind is not JsonValueKind.Object || !IsBrowserAIs(WireJson.TextMember(root, "title"), WireJson.TextMember(root, "playwrightLib")))
             {
                 return null;
             }
 
-            return StringOf(root, "endpoint") is { } endpoint && endpoint.StartsWith(PipeDirectory, StringComparison.OrdinalIgnoreCase)
+            return WireJson.TextMember(root, "endpoint") is { } endpoint && endpoint.StartsWith(PipeDirectory, StringComparison.OrdinalIgnoreCase)
                 ? endpoint
                 : null;
         }
@@ -174,9 +175,6 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
             return null;
         }
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
     /// <summary>
     /// Whether a title and a library path are a BrowserAI's. Playwright names a second client of

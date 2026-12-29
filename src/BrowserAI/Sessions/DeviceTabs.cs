@@ -95,7 +95,7 @@ internal static class DeviceTabs
         {
             var settings = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(profileDirectory, SignedSettings)).ConfigureAwait(false));
 
-            return settings?["session"]?["restore_on_startup"] is JsonValue value && value.TryGetValue<int>(out var set) && set is ContinueWhereYouLeftOff;
+            return WireJson.Value<int>(settings?["session"]?["restore_on_startup"]) is ContinueWhereYouLeftOff;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Registration;
 
@@ -95,14 +96,14 @@ internal static class ToolDocuments
 
                 if (exitCode is 2)
                 {
-                    return (null, $"it did not understand the command line BrowserAI gave it: {Text(root, "error") ?? "<no reason given>"}");
+                    return (null, $"it did not understand the command line BrowserAI gave it: {WireJson.TextMember(root, "error") ?? "<no reason given>"}");
                 }
 
                 var results = root.GetProperty("results").EnumerateArray().ToList();
 
                 return results.Select(Missing).FirstOrDefault(static key => key is not null) is { } missing
                     ? (null, Older(root, missing))
-                    : (new ToolDocument(exitCode, Text(root, "error"), [.. results.Select(Result)], Text(root, "version")), string.Empty);
+                    : (new ToolDocument(exitCode, WireJson.TextMember(root, "error"), [.. results.Select(Result)], WireJson.TextMember(root, "version")), string.Empty);
             },
             out problem);
 
@@ -154,7 +155,7 @@ internal static class ToolDocuments
     /// </summary>
     private static string? NotRead(ToolRun run, JsonElement root)
     {
-        if (root.ValueKind is not JsonValueKind.Object || Text(root, "tool") is not "registerai")
+        if (root.ValueKind is not JsonValueKind.Object || WireJson.TextMember(root, "tool") is not "registerai")
         {
             return $"it exited {Describe(run.ExitCode)} and printed something that is not a RegisterAI document: {Clip(run)}";
         }
@@ -166,7 +167,7 @@ internal static class ToolDocuments
 
     /// <summary>What is said of a RegisterAI whose answer lacks a key this build needs.</summary>
     private static string Older(JsonElement root, string missing) =>
-        $"it is RegisterAI {Text(root, "version") ?? "<of no version>"}, whose answer carries no '{missing}', and this BrowserAI needs RegisterAI {FirstVersion} or later";
+        $"it is RegisterAI {WireJson.TextMember(root, "version") ?? "<of no version>"}, whose answer carries no '{missing}', and this BrowserAI needs RegisterAI {FirstVersion} or later";
 
     /// <summary>What is said of a run whose output could not be read.</summary>
     private static string Unreadable(ToolRun run, Exception failure) =>
@@ -176,12 +177,12 @@ internal static class ToolDocuments
     private static string? Missing(JsonElement result)
     {
         // The app's own keys come first, because an older RegisterAI gives those another name.
-        if (Text(result, "harness") is not { Length: > 0 })
+        if (WireJson.TextMember(result, "harness") is not { Length: > 0 })
         {
             return "harness";
         }
 
-        if (Text(result, "harnessName") is not { Length: > 0 })
+        if (WireJson.TextMember(result, "harnessName") is not { Length: > 0 })
         {
             return "harnessName";
         }
@@ -205,28 +206,25 @@ internal static class ToolDocuments
         var after = result.TryGetProperty("after", out var now) ? Entry(now) : before;
 
         return new ToolResult(
-            new AiApp(Text(result, "harness")!, Text(result, "harnessName")!),
-            Text(result, "harnessPath"),
-            Text(result, "config"),
+            new AiApp(WireJson.TextMember(result, "harness")!, WireJson.TextMember(result, "harnessName")!),
+            WireJson.TextMember(result, "harnessPath"),
+            WireJson.TextMember(result, "config"),
             before,
-            Text(result, "action"),
+            WireJson.TextMember(result, "action"),
             after,
-            Text(result, "said"),
-            [.. result.GetProperty("advice").EnumerateArray().Select(item => new ToolAdvice(Text(item, "code") ?? string.Empty, Text(item, "text") ?? string.Empty))],
-            Text(result, "manual"),
-            Text(result, "error"));
+            WireJson.TextMember(result, "said"),
+            [.. result.GetProperty("advice").EnumerateArray().Select(item => new ToolAdvice(WireJson.TextMember(item, "code") ?? string.Empty, WireJson.TextMember(item, "text") ?? string.Empty))],
+            WireJson.TextMember(result, "manual"),
+            WireJson.TextMember(result, "error"));
     }
 
     private static ToolEntry Entry(JsonElement entry) =>
         new(
-            Text(entry, "state") ?? "unknown",
-            Text(entry, "command"),
-            Text(entry, "resolvesTo"),
-            Text(entry, "toolApproval"),
+            WireJson.TextMember(entry, "state") ?? "unknown",
+            WireJson.TextMember(entry, "command"),
+            WireJson.TextMember(entry, "resolvesTo"),
+            WireJson.TextMember(entry, "toolApproval"),
             entry.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False ? enabled.GetBoolean() : null);
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
     private static string Describe(int? exitCode) =>
         exitCode is { } code ? code.ToString(CultureInfo.InvariantCulture) : "<none>";

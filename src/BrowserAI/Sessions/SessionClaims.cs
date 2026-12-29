@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Storage;
 using Microsoft.Extensions.Logging;
@@ -295,7 +296,7 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
 
     /// <summary>An argument's text, or <c>null</c> when it is missing or is no text.</summary>
     private static string? Said(JsonObject? arguments, string name) =>
-        arguments?[name] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+        WireJson.TextMember(arguments, name) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
 
     /// <summary>
     /// Writes a refused call into a session's log, whether it was for one of BrowserAI's own tools
