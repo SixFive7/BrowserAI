@@ -522,6 +522,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// Holds a call back once. That a connection was told is noted only when the answer goes out, and for the
     /// connection it goes to.
     /// </summary>
+    /// <remarks>
+    /// It goes into BrowserAI's own log only. A session that is open here has a row of it as well, which its
+    /// caller writes. Any other folder is not taken yet, and nothing is written into it: a session from elsewhere
+    /// is not accepted before the call comes again, a row would count as a use of a closed session that nobody
+    /// opened, and an init has no session to write into.
+    /// </remarks>
     private ToolOutcome HoldBack(HeldBackCall held, string text)
     {
         SessionToolLog.CallHeldBack(_logger, held.Tool, held.Session);

@@ -312,10 +312,12 @@ puts each headline on the release page, with a link to its details.
   BrowserAI looked for the end of an answer from its first letter again at every piece that came in.
   An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one.
 
-- 🐛 **The log of a session has every call to it that BrowserAI refused.**
+- 🐛 **The log of an open session has the calls to it that BrowserAI refused.**
   A `browserai_close` without its reason, or with an argument it does not take, left no trace there. The
   same went for BrowserAI's other tools, and for a resume, a destroy or a change of the purpose by a chat
   while another one had the session open. So the next agent could not see that somebody had tried.
+  A resume that is held back before the session opens, such as one of a session that somebody else made,
+  is in BrowserAI's own log alone.
 
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing

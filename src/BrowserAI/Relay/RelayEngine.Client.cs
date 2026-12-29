@@ -400,6 +400,9 @@ internal sealed partial class RelayEngine
     /// At MCP revision <c>2026-07-28</c> there is no handshake to count from, so the question is asked once
     /// in the relay's life.
     /// </para>
+    /// <para>
+    /// The call does not reach the background, so an open session that it names has no row of it. The log has it.
+    /// </para>
     /// </remarks>
     /// <param name="id">The call.</param>
     /// <param name="tool">The tool it named.</param>

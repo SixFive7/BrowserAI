@@ -229,6 +229,48 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// A resume that is held back has not taken the folder. So the session's own record stays as it was, and
+    /// BrowserAI's own log has the call.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AResumeThatIsHeldBackWritesNothingIntoASessionThatIsNotOpen(bool fromElsewhere)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var path = await PlantKnownAsync(sessions, "closed");
+        var asked = Resume(path.FullPath);
+
+        if (fromElsewhere)
+        {
+            var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+
+            path = SessionPath.For(Path.Combine(sessions.Root, "received"));
+            Directory.Move(theirs.FullPath, path.FullPath);
+            asked = Resume(path.FullPath);
+        }
+        else
+        {
+            asked[IdleSetting.ParameterName] = IdleSetting.NeverWord;
+        }
+
+        var before = await File.ReadAllBytesAsync(path.DataFile);
+        var guard = await File.ReadAllBytesAsync(path.LockFile);
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, (JsonObject)asked.DeepClone()))).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await Assert.That(await File.ReadAllBytesAsync(path.DataFile)).IsEquivalentTo(before);
+        await Assert.That(await File.ReadAllBytesAsync(path.LockFile)).IsEquivalentTo(guard);
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LogLength).IsEqualTo(0);
+        await Assert.That(rig.Logs.Logged($"'{SessionToolSurface.Resume}' on {path.Key} was held back once.")).IsTrue();
+
+        // The control: the same call opens the session, and has its row.
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, asked);
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LogLength).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// The folder a session was moved from often exists again, for something else. Only a session there makes this
     /// one a copy.
     /// </summary>
