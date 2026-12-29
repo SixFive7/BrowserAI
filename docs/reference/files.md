@@ -27,7 +27,7 @@ Everything here stays over an update and a new install. An uninstall asks whethe
 
 | Path in `%LocalAppData%\BrowserAI` | What it is | Can you delete it? |
 |---|---|---|
-| `browsers\` | The downloaded Chromium and Firefox | Yes, with every session closed. The next session downloads what it needs |
+| `browsers\` | The downloaded Chromium and Firefox | Let [a reinstall](../guide/troubleshooting.md#a-browser-is-broken) do it, which deletes no session. To delete it yourself, close every session first and move out any session folder that lies in it. The next session downloads what it needs |
 | `index\` | The list of where the session folders are, for the Storage page | Better not. No session is lost, but each is missing from the Storage page until an agent opens it again |
 | `logs\` | BrowserAI's log, one file or more for each day and 128 MB a day at most. A file goes by itself after 30 days | Yes |
 | `settings.json` | What you chose on the page Your AI apps | Yes. BrowserAI is then set up again in every app, also one you had switched off, with the approval |
@@ -59,7 +59,7 @@ An agent chooses where it is. Inside it:
 |---|---|
 | `browserai.data` | The session's record: its purpose, its settings and the log of every call. A SQLite database, with `browserai.data-wal` and `browserai.data-shm` beside it while it is open |
 | `browserai.lock` | Says who has the session open |
-| `profile\` | The browser's profile: logins, cookies, site data, open tabs. Other accounts on the PC cannot open it, unless you copied the session here or the drive has no permissions, as many USB sticks do |
+| `profile\` | The browser's profile: logins, cookies, site data, open tabs. Other accounts on the PC cannot open one that BrowserAI made here. One that [was there already](../guide/privacy.md#what-a-session-folder-holds) keeps the permissions it had |
 | `output\` | Everything a browser tool writes, and every downloaded file. The browser tools read files only from here, but for `browser_run_code_unsafe`, which is off until you switch it on |
 | `downloads\` | A download that is still on its way |
 | `temp\` | The browser's temporary files |

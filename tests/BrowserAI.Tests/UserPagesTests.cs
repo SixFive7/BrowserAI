@@ -46,6 +46,7 @@ internal sealed partial class UserPagesTests
     [
         "runs in the background",
         "without asking you first",
+        "off until you switch it on",
         "deletes its whole folder",
         "not signed",
         "Copy-protected video",
@@ -215,6 +216,32 @@ internal sealed partial class UserPagesTests
         {
             await Assert.That(string.Join(", ", Unsaid(section.Replace(words, string.Empty, StringComparison.Ordinal)))).IsEqualTo(words);
         }
+    }
+
+    /// <summary>
+    /// What a person loses by when a page leaves it out: a session that goes with the browsers, a login that others can read
+    /// or that ends up in a commit, and the way in for another AI app.
+    /// </summary>
+    [Test]
+    [Arguments("docs/reference/files.md", "| `browsers\\` |", "Let [a reinstall]")]
+    [Arguments("docs/reference/files.md", "| `browsers\\` |", "move out any session")]
+    [Arguments("docs/reference/files.md", "| `profile\\` |", "was there already")]
+    [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "`browsers` and `instances`")]
+    [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "still opens")]
+    [Arguments("docs/reference/session-tools.md", "- A folder inside BrowserAI's own", "`browsers` and `instances`")]
+    [Arguments("docs/guide/privacy.md", "**The logins are in the folder `profile`", "was there already")]
+    [Arguments("docs/guide/sign-in.md", "**Take a new, empty folder", "your own user folder")]
+    [Arguments("docs/guide/first-session.md", "**In a project under git", ".gitignore")]
+    [Arguments("docs/reference/for-agents.md", "- Do not make a session inside", "the inner one")]
+    [Arguments("docs/reference/for-agents.md", "| `Held back once, and the call is valid:`", "a second time")]
+    [Arguments("README.md", "You need ", "(docs/guide/ai-apps.md#set-up-another-app)")]
+    public async Task ALineOnAPageSaysWhatAPersonWouldLoseBy(string page, string line, string words)
+    {
+        var text = (await PagesAsync()).Single(candidate => string.Equals(candidate.Page, page, StringComparison.Ordinal)).Text;
+        var found = text.Split('\n').Where(candidate => candidate.StartsWith(line, StringComparison.Ordinal)).ToList();
+
+        await Assert.That(found.Count).IsEqualTo(1).Because($"{page} has one line that begins with '{line}'");
+        await Assert.That(found.Single()).Contains(words);
     }
 
     /// <summary>The front page leads to the way to report a security hole, and to the way to help.</summary>

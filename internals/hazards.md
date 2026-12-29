@@ -245,7 +245,7 @@ The five that can cost a user the most:
 - **You notice:** nothing.
 - **When:** a session lies in a folder that other accounts can read, which is so for a folder somebody made on `C:\`. They can then read the screenshots, downloads, page snapshots, transcripts, network recordings and traces in `output`, and some of those hold a login. On `C:\` they can also put files there, and move the whole session folder away and another one in its place.
 - **Why it stays:** accepted. Codex 0.166 can run an agent's commands on Windows under an account of its own, and that account has to read `output`.
-- **What softens it:** the logins themselves are in `profile`, which is closed to other accounts (`FolderRights`). A profile that an older version made is not, nor is a copy of a session, or one on a drive without permissions. [The guide](../docs/guide/privacy.md#what-a-session-folder-holds) tells a user where to keep sessions.
+- **What softens it:** the logins themselves are in `profile`, and one that BrowserAI makes is closed to other accounts (`FolderRights`). One that was there already keeps the rights it had, because somebody may have given them on purpose: that of an older version, of a copied session, or of a folder that held a `profile` before the session. A drive without permissions closes none. [The guide](../docs/guide/privacy.md#what-a-session-folder-holds) tells a user where to keep sessions.
 
 ### A browser dies at its start when Windows' room for windows is used up
 

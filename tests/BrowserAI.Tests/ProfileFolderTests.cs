@@ -124,6 +124,11 @@ internal sealed class ProfileFolderTests
         await Assert.That(await ProfileFolder.WhyUnusableAsync(there.FullName)).IsNull();
         await Assert.That(new DirectoryInfo(there.FullName).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access)).IsEqualTo(before);
         await Assert.That(before).Contains(";;;AU)");
+
+        // Making a session around a profile that is there does not close it either, which the pages say.
+        await SessionLayout.CreateAsync(SessionPath.For(Path.GetDirectoryName(there.FullName)!));
+
+        await Assert.That(new DirectoryInfo(there.FullName).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access)).IsEqualTo(before);
     }
 
     /// <summary>

@@ -25,6 +25,8 @@ You can say where the folder goes, and what happens to it afterwards:
 
 > Use BrowserAI with a session in `C:\Work\webshop\sessions\checkout`. Keep the session when you are done.
 
+**In a project under git, put the folder of the sessions in `.gitignore` first**, here with the line `sessions/`. A session's files can hold logins and passwords, and a commit would take them along.
+
 ## The first time takes longer
 
 BrowserAI uses browsers of its own and downloads each one when a session first needs it:

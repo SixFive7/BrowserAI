@@ -63,7 +63,7 @@ These two rules are shared word for word with another program that serves the sa
 ### A call held back
 
 - **Only a valid call that a person could regret is held back**, once, before anything is changed. It steers an agent that did not think of something, and stops nobody.
-- **The answer opens and ends with fixed sentences and names every reason at once.** To go on, the agent sends exactly the same call again. When it first has to read or ask something, the ending says that instead.
+- **The answer opens and ends with fixed sentences and names every reason at once**, but for one: that a connection never asked for the tool list. The relay asks that before the background sees the call, so the same call can be held back a second time, about the session. To go on, the agent sends exactly the same call again. When it first has to read or ask something, the ending says that instead.
 - **The same call is the same tool with the same deciding arguments.** Another wording in `why` makes no difference. When what the call acts on can change, a folder's files for example, its content counts too; of a folder with more than a thousand entries only that it holds more than that.
 - **A repeat counts only when it came after the answer went out**, so two calls sent side by side do not confirm each other. A connection remembers what it held back for as long as it lives, and forgets it when the call has gone through.
 - **A held-back call is no failure in the session's record**, though the app gets it as an error, so that the model stops and reads it.

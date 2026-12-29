@@ -411,13 +411,13 @@ puts each headline on the release page, with a link to its details.
 - 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
   The call is refused when the list of tabs does not say for certain which page is in front.
 
-- 🔒 **Other accounts on your PC can no longer read the logins of a new session.**
+- 🔒 **Other accounts on your PC can no longer read the logins of a session in a new folder.**
   A session in a folder that others can read, such as one made on `C:\`, let them into the browser's
   profile: what sites keep there to know you, and in Firefox the cookies as well. The folder `profile`
   is now open to your account, Windows and the administrators only. What the session writes for the
   agent, such as screenshots and downloads, keeps the permissions of the folder around it. A session
-  you already have stays as it is: to protect its logins, copy its folder into your own user folder
-  and delete the old one.
+  you already have stays as it is, and so does a folder `profile` that was there before the session: to
+  protect those logins, copy the session's folder into your own user folder and delete the old one.
 
 - 🐛 **A session on a drive that is not connected stays in the list.**
   And records that cannot be read hold a list up for two seconds together, no longer each for itself.

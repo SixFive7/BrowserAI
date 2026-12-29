@@ -30,7 +30,7 @@ This page lists what BrowserAI cannot do or refuses, and every time after which 
 - **A network drive or a network path**, for a session and for BrowserAI's own data. A session's record is a database that is known to be safe only on a local disk, and one share that does not answer would hold up every session on it.
 - **A Windows profile that is kept on a network drive**, as some organisations do. BrowserAI then does not start and says so.
 - **An install or data folder outside your own Windows profile.** Two users who shared one would end each other's browsers at an update.
-- **BrowserAI's own program folder**, `%LocalAppData%\BrowserAI.app`, for a session. An install empties it and an uninstall deletes it.
+- **BrowserAI's own folders**, for a new session: the program folder `%LocalAppData%\BrowserAI.app`, and `browsers` and `instances` in `%LocalAppData%\BrowserAI`. BrowserAI empties these by itself. A session that is there already still opens: close it and [move its folder out](../guide/sessions.md#move-it-but-do-not-copy-it).
 - **A relative path**, such as `sessions\test`. There is no folder it would be relative to.
 
 There is no setting that lifts these.

@@ -22,7 +22,7 @@ PC, while you go on working in yours.
 
 ## Install
 
-You need Windows 11 and one of those AI apps. BrowserAI starts with Windows, and your AI apps may use its tools without asking you, also the one that runs code on your PC: read [what to know first](#before-you-install).
+You need 64-bit Windows 11 and an AI app. BrowserAI sets itself up in the three above, and those are the ones it was tried with. In another app that can start a local MCP server [you set it up yourself](docs/guide/ai-apps.md#set-up-another-app). BrowserAI starts with Windows, and your AI apps may use its tools without asking you: read [what to know first](#before-you-install).
 
 1. **Download [`BrowserAI.exe`](https://github.com/SixFive7/BrowserAI/releases/latest/download/BrowserAI.exe) and run it.** The installer is not signed, so Windows may warn. To go on, choose *More info* and then *Run anyway*.
 2. **Wait until BrowserAI's page opens in your browser.** It says in which of your AI apps BrowserAI is set up.
@@ -50,7 +50,8 @@ Three things you can ask for:
 ## Before you install
 
 - **It runs in the background** from the moment you sign in to Windows, and it starts again by itself after an update.
-- **Your AI apps may use every BrowserAI tool without asking you first.** One of those tools runs code, which can do on your PC what any program of yours can. One switch on BrowserAI's page takes this approval back from Claude Code and Codex. DeepSeek Harness never asks before any tool.
+- **Your AI apps may use BrowserAI's tools without asking you first.** One switch on BrowserAI's page takes this approval back from Claude Code and Codex. DeepSeek Harness never asks before any tool.
+- **One tool runs code that the agent writes, and it is off until you switch it on.** That code can do on your PC what any program of yours can. [The switch](docs/guide/ai-apps.md#change-it-on-browserais-page) is on BrowserAI's page and counts for all your apps at once.
 - **The agent can do what you can do** on a site where you signed in for it. What it reads there goes to your AI app, and from there usually to the company whose model it uses.
 - **A web page in its Chromium can read and replace what is on your clipboard**, without a question.
 - **A session folder holds the logins made in it.** Any program that runs under your Windows account can read them. Have the agent delete the session when the work is done.

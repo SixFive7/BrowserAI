@@ -38,7 +38,7 @@ Makes a session in the folder you name, and the folder itself when it is not the
 - A folder that already holds files is held back once, with their number, because `browserai_destroy` deletes them too. The same call sent again makes the session there.
 - A folder that lies in another session, or in which other sessions lie, is held back once as well, with their folders. Sessions side by side can each be destroyed by itself.
 - A folder that BrowserAI may not look into is refused every time, with what Windows said, because nobody could tell you what a later delete would take with it.
-- A folder inside BrowserAI's own program folder, `%LocalAppData%\BrowserAI.app`, is refused, because an install or an uninstall would delete the session.
+- A folder inside BrowserAI's own program folder, `%LocalAppData%\BrowserAI.app`, is refused, and so is one in its `browsers` and `instances` in `%LocalAppData%\BrowserAI`. BrowserAI empties these by itself, and the session would go with it.
 - It starts the download of the browser when that is not there yet. The first browser call then waits for it, and answers `still_running` when that takes longer than 45 seconds.
 
 ## browserai_resume

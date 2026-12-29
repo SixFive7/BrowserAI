@@ -9,6 +9,8 @@ This page shows how to let an AI agent work on a website that needs your login, 
 
 ## The steps
 
+**Take a new, empty folder for a session you sign in to**, and one inside your own user folder when other people use your PC too. The login stays in that folder, and [elsewhere they may be able to read it](privacy.md#what-a-session-folder-holds).
+
 You sign in yourself, in a window on your screen. The agent goes on after that, with the window gone.
 
 ```mermaid
