@@ -13,6 +13,8 @@ Why so much of it uses the real thing: Playwright's server can look healthy when
 
 ## How to run the suite
 
+The clone has to lie [outside your user profile](build.md#what-you-need).
+
 **Publish first**, also after a commit. [When to publish again](build.md#when-to-publish-again) lists what makes the published program too old:
 
 ```powershell
@@ -33,7 +35,7 @@ nohup bash build/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.log 2>&
 
 The folder `.work/suite` has to exist. Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
 
-- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`. A last line with `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. The lines above it say what.
+- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`. That line says that the run ended, and not that it passed. A last line with `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. The lines above it say what.
 - **The run itself is in `.work/suite/<tag>.log`**, with the counts, every failure, and at the end what the run says about itself.
 - A run takes ten to twenty-five minutes, depending on what else the PC does.
 
@@ -224,7 +226,9 @@ Use neither to cure a test that fails now and then. Find what it shares.
 
 ## The upstream-review gate
 
-Every build makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` and compares them with the committed ones. A difference stops the build.
+`dotnet build BrowserAI.slnx` makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` and compares them with the committed ones. A difference stops the build. Without a `payload` it says that nothing was compared, and goes on.
+
+Publishing the program alone does not compare. When the two differ, the publish succeeds and every session of that program refuses to open, so build after each new payload.
 
 The tests add three things:
 

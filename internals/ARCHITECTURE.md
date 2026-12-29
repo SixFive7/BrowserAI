@@ -41,7 +41,7 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 |---|---|---|---|
 | `--mcp` | An AI app, for each connection it makes | The **relay**: speaks MCP over standard input and output and passes calls to the background | When the app closes its standard input or is gone, or for an update |
 | `--background` | The Task Scheduler: at sign-in, or when another start of BrowserAI runs the task | The **background**: holds the sessions, serves the page, installs updates | At sign-out, for an update, for an uninstall, or when the task is ended |
-| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. Starts the background first when there is none | At once |
+| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first, and one that is not installed [writes in its log how to](build.md#start-what-you-built) | At once |
 | `--link` | The person's browser, for a `browserai:` link on the page | Opens a session's folder | At once |
 | `--after-update` | Velopack, when it has replaced the program | Tells the person and starts the new background | At once |
 | `--veloapp-install` and its kin | Velopack | The hooks of an install, an update and an uninstall | At once |
@@ -198,7 +198,7 @@ Then the call is written to the session's log, sent on under a request id of our
 
 Apps give a tool call up after a time of their own, and an agent that is told "timed out" does the work again. So no call waits longer than `RelayConstants.AnswerWithin`, which stays under the strictest app.
 
-`SlowCalls` counts from the moment the call reached the relay. When the time is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. When an agent sends the same call again in place of waiting, it joins the running one. An app's cancel ends the work only as long as the call has not turned slow.
+`SlowCalls` counts from the moment the call reached the relay. When the time is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. Those who wait for it at that moment all get it. When an agent sends the same call again on the same connection in place of waiting, it joins the first one. An app's cancel ends the work only as long as the call has not turned slow.
 
 ## The life of a session
 

@@ -54,9 +54,9 @@ in the repository root. Read it now and follow it there. It is the single source
 for what a review consists of and for what the entry has to record, and it is deliberately
 not restated here, because a copy of it would drift.
 
-Nothing here blocks this edit. The gate is the RELEASE, and it is mechanical: the build
-diffs the snapshots against the resolved payload, runs the full suite, and fails if this
-file does not adjudicate what moved. See internals/TESTING.md, "The upstream-review gate".
+Nothing here blocks this edit. The gate is the RELEASE, and it is mechanical: a build of
+BrowserAI.slnx compares the snapshots with the payload, and the tests fail while this file
+does not explain what moved. See internals/TESTING.md, "The upstream-review gate".
 '@
 
 # No permissionDecision, so it asks and blocks nothing. With permission prompts

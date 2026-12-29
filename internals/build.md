@@ -12,6 +12,7 @@ This page takes a developer from a fresh clone to a running program, a run of th
 | | What for |
 |---|---|
 | 64-bit Windows 11 | BrowserAI runs on Windows only |
+| A folder for the clone **outside your user profile**, such as `C:\Source` | Some tests take the clone as an example of a folder that is not in the profile, and fail in one below `C:\Users\<you>` |
 | The .NET 11 SDK, 11.0.100 or newer | `global.json` takes the newest one that is installed |
 | Visual Studio's C++ tools, the workload *Desktop development with C++* | The program is compiled to native code, and its last step is Microsoft's linker. Without it the publish fails with an error that looks like a fault in a library |
 | Node.js with npm | To put Playwright's server together. The Node that ships is another copy, which the build downloads |
@@ -55,15 +56,34 @@ Use `dotnet tool update` in its place when you have another version.
 
 A warning is an error in every project.
 
+### Start what you built
+
+Only an installed BrowserAI starts its background by itself. For the program you published, start it yourself, with a data folder of its own:
+
+```powershell
+$program = Convert-Path src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe
+$data = "$env:LOCALAPPDATA\BrowserAI-dev"
+$background = Start-Process $program "--background --data-root `"$data`"" -PassThru
+Start-Process $program "--data-root `"$data`""
+```
+
+The last line opens BrowserAI's page in your browser. When nothing opens, the background was not ready yet: run that line again.
+
+- **The data folder has to lie in your user profile**, or the background refuses to run. `.work` is therefore no place for it when the clone lies outside the profile.
+- **Both starts name the same folder**, because they find each other by it. An installed BrowserAI has another one, and the two do not meet.
+- **What goes wrong is in the log**, `logs` in that folder.
+- To use it from an AI app, give the app this program with `--mcp --data-root <that folder>`. The page cannot do that for a program that is not installed. The first session downloads its browser into the folder.
+- **To end it**, close its sessions and run `Stop-Process -Id $background.Id`. Browsers that are still open end with it, without writing what they hold.
+
 ### When to publish again
 
 The tests refuse a published program that does not belong to the files it is made from. Publish again:
 
-- **after every commit**, because the version counts the commits since the last tag;
+- **after every commit and every new tag**, because the version counts the commits since the last tag;
 - after a change to a C# file under `src/`;
 - after a change to a build file: a project file (`.csproj`), also one under `tests/`, `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
 - after a change under `third-party/`;
-- after a new payload, which changes `build/payload/package-lock.json`;
+- after a new payload, which changes `build/payload/package-lock.json`. Build first: only the build of step 2 sees that the payload and `upstream-snapshots` differ, and a program made from two that differ opens no session;
 - after a change to a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
 
 ### Versions
@@ -112,7 +132,17 @@ The hooks of the installer read three variables, once, while it installs. They e
 | `BROWSERAI_UPDATE_FEED` | Another place to look for updates: a folder or an address |
 | `BROWSERAI_HARNESS_HOMES` | Other settings folders for all AI apps, so that a test changes nothing in yours. The installer that users download ignores it |
 
-The values are written into the sign-in task as arguments, `--data-root` and `--update-source`. An app's own entry for BrowserAI gets `--data-root` when there is another data folder.
+The values are written into the sign-in task as arguments, `--data-root`, `--update-source` and a `--harness-home` for each folder. An app's own entry for BrowserAI gets `--data-root` when there is another data folder.
+
+`BROWSERAI_HARNESS_HOMES` is a list of `NAME=full path`, with `|` between them:
+
+```text
+CLAUDE_CONFIG_DIR=C:\x\claude|CODEX_HOME=C:\x\codex|DSH_HOME=C:\x\dsh|USERPROFILE=C:\x\home|HOME=C:\x\home|APPDATA=C:\x\home\AppData\Roaming|LOCALAPPDATA=C:\x\home\AppData\Local|TEMP=C:\x\temp|TMP=C:\x\temp
+```
+
+- **Name the variable of every AI app.** RegisterAI's `describe` gives them. An app that is left out keeps its real settings, and the test copy changes those.
+- **Name all six of the profile too**, `USERPROFILE` to `TMP`, because an app writes files of its own there. When one of them is missing, or a path is not a full one, the test copy sets up no app. The same goes for a test copy that got no list at all.
+- In a test, `ScratchHomes` makes the folders, and `HarnessHomes.InstallerValue` is the list.
 
 ---
 

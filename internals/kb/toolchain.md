@@ -344,7 +344,7 @@ Git for Windows puts two folders with a `git.exe` on the path. Take the first; b
 `gh api /markdown` asks for `C:/Program Files/Git/markdown`. Leave the slash out: `gh api markdown`. The scripts of the release run ask `cygpath` for the exact form of a path.
 
 - **Holds for:** Git for Windows 2.56.1
-- **Relied on by:** `build/invoke-ordinary-gate.sh`, `build/invoke-release-gate.sh`, the check of the release text in [Releasing](../RELEASING.md)
+- **Relied on by:** `build/invoke-ordinary-gate.sh`, `build/invoke-release-gate.sh`
 - **Check again:** `gh api /markdown` in Git Bash. `gh` names the rewritten path in its error.
 
 ## GitHub
@@ -356,14 +356,6 @@ The documentation gives no limit. The refusal does: `body is too long (maximum i
 - **Holds for:** GitHub's REST API, December 2026
 - **Relied on by:** `build/New-ReleaseNotes.ps1`, `ChangelogTests`
 - **Check again:** in a scratch repository, make a draft release with a longer text and read the answer.
-
-### GitHub shows a text as it will look, without publishing it
-
-`gh api -X POST markdown -f mode=gfm -F text=@<file>` answers with the HTML.
-
-- **Holds for:** GitHub's REST API, December 2026
-- **Relied on by:** [Releasing](../RELEASING.md)
-- **Check again:** run it on any Markdown file.
 
 ### A link can mark lines of a file, and only a browser shows it
 

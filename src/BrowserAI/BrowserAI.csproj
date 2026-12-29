@@ -141,9 +141,10 @@
   </Target>
 
   <!--
-      The tool list and the verdicts are part of the program. Every build compares the
-      snapshot with the payload, so the list in the program and the Playwright beside
-      it belong together. UpstreamToolList and ToolVerdicts read them.
+      The tool list and the verdicts are part of the program. A build of the tests
+      compares the snapshot with the payload, so that the list in the program and the
+      Playwright beside it belong together. A publish of this project alone does not
+      compare. UpstreamToolList and ToolVerdicts read them.
     -->
   <ItemGroup>
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\upstream-snapshots\tools-list.json"

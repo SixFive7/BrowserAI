@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using BrowserAI.Proxy;
+using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
@@ -10,7 +13,8 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The pages for whoever builds BrowserAI leave nothing out of the lists they give: what makes a publish old,
-/// the arguments of the program, the calls that are held back, and the variables, scripts and rules of the tests.
+/// the arguments of the program, the calls that are held back, and the variables, scripts and rules of the tests. The
+/// commands and limits they show are those of the code.
 /// </summary>
 /// <remarks>
 /// <see cref="DocumentedSymbolTests"/> looks the other way: whether what a page names is there. No test sees
@@ -41,6 +45,60 @@ internal sealed partial class BuildersPagesTests
         // One kind taken out of the page is missed, and a kind that nobody thought of is asked for by its name.
         await Assert.That(Unnamed(makesItOld, section.Replace("`third-party/`", string.Empty, StringComparison.Ordinal))).IsEqualTo("`third-party/`");
         await Assert.That(HowThePageNames("some/other.file")).IsEqualTo("`some/other.file`");
+    }
+
+    /// <summary>A program that is not installed has no task that starts its background, so whoever built it has to know the two starts.</summary>
+    [Test]
+    public async Task ThePageAboutBuildingStartsTheProgramThatIsPublished()
+    {
+        var page = await PageAsync("internals/build.md");
+        var published = Path.GetRelativePath(RepositoryLayout.Root.FullName, PublishedSlice.Executable).Replace('\\', '/');
+
+        await Assert.That(Unnamed([PublishedSlice.PublishCommand, published], page)).IsEmpty();
+        await Assert.That(page).Contains($"\"{Program.BackgroundArgument} {Program.DataRootArgument} ");
+        await Assert.That(page).Contains($"\"{Program.DataRootArgument} ");
+    }
+
+    /// <summary>A list with a mistake in it, or without the folders of the profile, makes a test copy that sets up nothing.</summary>
+    [Test]
+    public async Task TheListOfFoldersThatThePageAboutBuildingShowsIsOneThatTheInstallerTakes()
+    {
+        var page = await PageAsync("internals/build.md");
+        var shown = page.Split('\n').SingleOrDefault(static line => line.StartsWith($"{HarnessVariables.ClaudeConfigDir}=", StringComparison.Ordinal)) ?? string.Empty;
+        var homes = HarnessHomes.InInstallerValue(shown);
+
+        await Assert.That(homes.Problem).IsNull();
+        await Assert.That(string.Join(", ", HarnessVariables.KnownToday.Concat(HarnessHomes.ProfileVariables).Where(name => !homes.Folders.ContainsKey(name)))).IsEmpty();
+        await Assert.That(HarnessHomes.In([.. homes.Arguments])).IsEqualTo(homes);
+        await Assert.That(page).Contains($"`{HarnessHomes.Argument}`");
+    }
+
+    /// <summary>One limit for every text would have a refusal cut short that has to carry a tool's whole definition.</summary>
+    [Test]
+    [Arguments("AGENTS.md")]
+    [Arguments("internals/DECISIONS.md")]
+    public async Task APageThatSaysHowLongATextForAnAiMayBeNamesBothLimits(string page)
+    {
+        var descriptions = ClientTruncationBudget.Characters.ToString("N0", CultureInfo.InvariantCulture);
+        var errors = ClientTruncationBudget.ErrorResultCharacters.ToString("N0", CultureInfo.InvariantCulture);
+        var lines = (await PageAsync(page)).Split('\n').Where(line => line.Contains($"{descriptions} characters", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(lines.Count).IsGreaterThan(0);
+        await Assert.That(string.Join('\n', lines.Where(line => !line.Contains($"an error in {errors}", StringComparison.Ordinal)))).IsEmpty();
+    }
+
+    /// <summary>The owner's go comes in step 6, and no command before it may take anything off the PC.</summary>
+    [Test]
+    public async Task NoCommandOfAReleaseSendsAnythingBeforeTheOwnersGo()
+    {
+        var page = await PageAsync("internals/RELEASING.md");
+        var go = page.IndexOf("\n## 6. ", StringComparison.Ordinal);
+
+        await Assert.That(go).IsGreaterThan(0);
+        await Assert.That(string.Join('\n', SendingIn(page[..go]))).IsEmpty();
+
+        // Publishing comes after it, by commands that this does see.
+        await Assert.That(SendingIn(page[go..])).IsNotEmpty();
     }
 
     [Test]
@@ -216,6 +274,10 @@ internal sealed partial class BuildersPagesTests
             : [.. pages.Where(static page => !page.Contains('/', StringComparison.Ordinal) || !File.Exists(Path.Combine(RepositoryLayout.Root.FullName, page)))];
     }
 
+    /// <summary>The lines in a page's blocks of code that send something to GitHub.</summary>
+    private static List<string> SendingIn(string page) =>
+        [.. CodeBlock().Matches(page).SelectMany(static block => block.Value.Split('\n')).Where(static line => Sends().IsMatch(line)).Select(static line => line.Trim())];
+
     private static bool Carries(MethodInfo method, string attribute) =>
         method.CustomAttributes.Any(data => string.Equals(data.AttributeType.Name, attribute, StringComparison.Ordinal));
 
@@ -264,6 +326,12 @@ internal sealed partial class BuildersPagesTests
 
     [GeneratedRegex(@"[\w./-]*\w\.md\b")]
     private static partial Regex PageName();
+
+    [GeneratedRegex(@"(?ms)^ *```.*?^ *```")]
+    private static partial Regex CodeBlock();
+
+    [GeneratedRegex(@"\bgit push\b|\bgh (?:api|release (?:create|edit|upload))\b")]
+    private static partial Regex Sends();
 
     [GeneratedRegex(@"\b(?:Next|Previous): \[[^\]]+\]")]
     private static partial Regex Neighbour();

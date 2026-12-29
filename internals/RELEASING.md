@@ -85,13 +85,12 @@ The version of the program comes from this tag. Without it the build makes somet
   ```
 
 - [ ] **Read what it says.** It ends with the three files to publish and a `gh release create` line for step 7.
-- [ ] **Look at the text of the release** as GitHub will show it. In Git Bash, from the root of the repository:
+- [ ] **Look at the text of the release** in a browser. PowerShell makes the page on this PC. GitHub could show it to the letter, but would get the text before the owner gave his go.
 
-  ```bash
-  gh api -X POST markdown -f mode=gfm -F text=@Releases/archive/BrowserAI-2.2.0-manifest/BrowserAI-2.2.0-release-body.md > .work/release-body.html
+  ```powershell
+  (ConvertFrom-Markdown Releases/archive/BrowserAI-2.2.0-manifest/BrowserAI-2.2.0-release-body.md).Html | Set-Content .work/release-body.html
   ```
 
-  Without a slash before `markdown`: Git Bash turns that into a path. This publishes nothing.
 - [ ] **Have somebody else read that text**, a person or a fresh agent, for what a stranger does not understand and for sentences that sound like a machine.
 
 `New-Release.ps1` publishes the program a second time, into `artifacts`, and packs that one. It stops when:
@@ -171,6 +170,7 @@ From here nothing can be taken back.
   ```
 
 - [ ] `gh release view v2.2.0` shows three files, no draft and no pre-release, and `gh release list` calls it `Latest`. Installed copies ask for the release that carries that mark.
+- [ ] Look at the release's page on GitHub. When it shows something of the text wrongly, `gh release edit v2.2.0 --notes-file <file>` replaces the text and nothing else.
 
 ## 8. Write down what follows
 
@@ -205,7 +205,8 @@ Do this only when the owner asks for it, for instance after a change to one of t
 
 1. Make a copy: `git clone --local . <folder>`. The folder has to be **outside the user profile**, because some tests use the checkout as an example of a folder that is not in it. Do not use a worktree: it shares its tags with this checkout.
 2. Copy `payload` and `Releases`, with `archive` and `test-pack`, into it.
-3. Do steps 2 to 4 there with version 9.9.9, and one run from each shell:
+3. Look at `lastChecked` in the `drift-check.json` of the copy. When it is not today, do step 1 there first, or step 4 refuses to pack.
+4. Do steps 2 to 4 there with version 9.9.9, also in the paths that hold the version, and one run from each shell:
 
    ```powershell
    pwsh -File build/Invoke-ReleaseGate.ps1 -Runs 1 -Prefix rehearsal-ps
@@ -215,7 +216,7 @@ Do this only when the owner asks for it, for instance after a change to one of t
    bash build/invoke-release-gate.sh 1 rehearsal-bash
    ```
 
-4. Push nothing from there, and delete the folder afterwards.
+5. Push nothing from there, and delete the folder afterwards.
 
 ## The scripts
 

@@ -65,7 +65,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | Playwright's tools pass through with their own names, schemas and descriptions. The list is compiled in, and every session's Playwright has to give the same list. BrowserAI's advice about a tool is a `note` in [`tool-verdicts.json`](tool-verdicts.json), added behind the description. | `LosslessPassthroughTests`, `BuiltInToolListTests` |
 | Every tool has a verdict in [`tool-verdicts.json`](tool-verdicts.json): `allow`, `deny` or `answer`. A name without one is refused. A new row is the owner's to approve. | `ToolVerdictTests` |
 | Playwright is driven through its MCP server only. [The scope](internals/scope.md) says why. | `ForbiddenDependencyTests` |
-| No text for an AI is longer than 2,048 characters. An AI app cuts a longer one without saying so. | `ModelSurfaceTests` |
+| The server's instructions and each description of a tool or an argument fit in 2,048 characters, and an error in 10,000. An AI app cuts a longer one without telling us. | `ModelSurfaceTests`, `UnrecognisedArgumentTests`, `ToolListInRefusalsTests` |
 
 **The build and what it depends on**
 
@@ -116,7 +116,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Scratch files
 
-Everything you make while working goes into `.work/` at the root, which git ignores, and nowhere else on the PC.
+Everything you make while working goes into `.work/` at the root, which git ignores, and nowhere else on the PC. The one exception is the data folder of a BrowserAI that you start yourself, which [has to lie in the user profile](internals/build.md#start-what-you-built).
 
 ## Once a day: is there something newer?
 
