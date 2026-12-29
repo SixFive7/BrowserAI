@@ -106,6 +106,15 @@ internal static partial class Program
 
             var host = SessionHost.Create(log.Factory, environment);
 
+            var ending = new BackgroundEnding(
+                recordPath,
+                () => host.Sessions.CloseEverySessionAsync(SessionCloseCause.SignOut),
+                () => verbs.State,
+                clock,
+                backgroundLogger);
+
+            await using var endingScope = ending.ConfigureAwait(false);
+
             BackgroundServer? server = null;
 
             try
@@ -139,7 +148,7 @@ internal static partial class Program
                     return 0;
                 }
 
-                return await ServeTheBackgroundAsync(args, paths, log, logger, backgroundLogger, host, server, roster, verbs, install, recordPath, startedBy, installRoot, clock).ConfigureAwait(false);
+                return await ServeTheBackgroundAsync(args, paths, log, logger, backgroundLogger, host, server, ending, roster, verbs, install, recordPath, startedBy, installRoot, clock).ConfigureAwait(false);
             }
             finally
             {
@@ -154,10 +163,7 @@ internal static partial class Program
                 // Closes every session cleanly, each within a minute.
                 await host.DisposeAsync().ConfigureAwait(false);
 
-                if (server is not null && verbs.State is BackgroundState.Stopping)
-                {
-                    _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, BackgroundEnd.Stopped, clock.GetUtcNow()).ConfigureAwait(false);
-                }
+                await ending.EverySessionIsClosedAsync(stopped: server is not null && verbs.State is BackgroundState.Stopping).ConfigureAwait(false);
             }
         }
 #pragma warning disable CA1031 // The process boundary reports every failure the same way: a log record and a non-zero exit code.
@@ -182,32 +188,6 @@ internal static partial class Program
         BackgroundState.Stopping => SessionCloseCause.Stopped,
         _ => SessionCloseCause.Failed,
     };
-
-    /// <summary>What a background does when Windows says that it ends it: closes its sessions at a sign-out, and records its end as a clean one.</summary>
-    /// <remarks>
-    /// Windows ends the process five seconds after a sign-out's notice, and about one second after the Task
-    /// Scheduler's End, too short to close anything. A browser that is not closed by then is killed with this
-    /// process and can lose up to 30 s of cookies. So the sessions are asked at once and not after the record:
-    /// a write of a file waits for the file system's one thread, which can be in the middle of a long delete.
-    /// </remarks>
-    /// <param name="notice">What Windows said.</param>
-    /// <param name="closeEverySession">Asks every session to close, and ends when they have.</param>
-    /// <param name="record">Writes how this background ends into its record.</param>
-    /// <param name="logger">The background's own log.</param>
-    internal static async Task WhenWindowsEndsItAsync(SessionEndNotice notice, Func<Task> closeEverySession, Func<BackgroundEnd, Task> record, ILogger logger)
-    {
-        var how = notice is SessionEndNotice.SessionEnding ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand;
-        var closing = how is BackgroundEnd.SessionEnding ? closeEverySession() : Task.CompletedTask;
-        var recording = record(how);
-
-        BackgroundLog.EndingBecause(
-            logger,
-            how is BackgroundEnd.SessionEnding
-                ? "the session is ending, for a sign-out or a shutdown"
-                : "the Task Scheduler's End command, or schtasks /end, closed its window");
-
-        await Task.WhenAll(closing, recording).ConfigureAwait(false);
-    }
 
     /// <summary>Records that this start was refused, why, and the remedy. Never faults when the record cannot be written.</summary>
     /// <remarks>A record that names another live process belongs to that background and stays as it is.</remarks>
@@ -239,6 +219,7 @@ internal static partial class Program
         ILogger backgroundLogger,
         SessionHost host,
         BackgroundServer server,
+        BackgroundEnding ending,
         RelayRoster roster,
         BackgroundVerbs verbs,
         BrokenInstallNotice install,
@@ -247,8 +228,7 @@ internal static partial class Program
         string? installRoot,
         TimeProvider clock)
     {
-        using var stopping = new CancellationTokenSource();
-        verbs.StopRequested = stopping.Cancel;
+        verbs.StopRequested = ending.Stop;
 
         // Written once the pipe is ours and before anything can fail: an end that no clean end has marked
         // in it then reads as the crash it is.
@@ -268,27 +248,25 @@ internal static partial class Program
 
         BackgroundLog.Started(backgroundLogger, server.Name, how, recordPath);
 
-        var window = await SessionEndWindow.CreateAsync(notice => WhenWindowsEndsItAsync(
-            notice,
-            () => host.Sessions.CloseEverySessionAsync(SessionCloseCause.SignOut),
-            how => BackgroundRecord.EndedCleanlyAsync(recordPath, how, clock.GetUtcNow()),
-            backgroundLogger)).ConfigureAwait(false);
-
-        await using var windowScope = window.ConfigureAwait(false);
+        await ending.ListenAsync().ConfigureAwait(false);
 
         // The product's only stray sweep, once, before this process holds a session. After it goes every
         // browser revision that this build, the installed BrowserAI and any running browser do not use.
         StraySweep.StartInBackground(
             () => CreateSweepAsync(paths, installRoot ?? paths.RootAppDir, log.Factory),
             logger,
-            afterwards: () => RevisionPrune.AtStartAsync(paths.BrowsersDirectory, new PayloadLayout(), StandardLocation.InstallRoot, log.Factory.CreateLogger("BrowserAI.Prune")));
+            afterwards: async () =>
+            {
+                await RevisionPrune.AtStartAsync(paths.BrowsersDirectory, new PayloadLayout(), StandardLocation.InstallRoot, log.Factory.CreateLogger("BrowserAI.Prune")).ConfigureAwait(false);
+                await DataRootDisposal.FinishAsync(paths.RootAppDir, log.Factory.CreateLogger("BrowserAI.Prune")).ConfigureAwait(false);
+            });
 
         // The update core and the toasts need each other, so the toasts get the holds through this.
         var holds = new DeferredUpdateHolds();
 
         using var updates = new BackgroundUpdates(
             UpdateInstall.OfThisProcess(),
-            UpdateSource.Read(args),
+            UpdateSource.Read(InstallLocation.AppId, args),
             static feed => new VelopackUpdateClient(feed),
             UpdateTriesFile.In(paths.RootAppDir),
             roster,
@@ -301,7 +279,7 @@ internal static partial class Program
             {
                 verbs.State = BackgroundState.Updating;
                 _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, BackgroundEnd.Update, clock.GetUtcNow()).ConfigureAwait(false);
-                await stopping.CancelAsync().ConfigureAwait(false);
+                await ending.StopAsync().ConfigureAwait(false);
             },
             clock,
             log.Factory.CreateLogger("BrowserAI.Updates"));
@@ -379,13 +357,13 @@ internal static partial class Program
         {
             while (true)
             {
-                await inbox.ArrivedAsync(stopping.Token).ConfigureAwait(false);
+                await inbox.ArrivedAsync(ending.Stopping).ConfigureAwait(false);
 
                 // Only asks. The page keeps its listener while the background runs.
                 _ = await page.TryStopAsync(final: false).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (ending.Stopping.IsCancellationRequested)
         {
             // The stop, an update's hand-over or the end of the session.
         }

@@ -287,7 +287,7 @@ BrowserAI never ends a process by its name. It ends what is in a job object it m
 | Playwright's browser installer | The background, in a job object too | The download |
 | RegisterAI | A hook or the background, outside any job, because an AI app's program it starts may have to live on | Itself, by a time limit of its own |
 | The relay | An AI app | The app: `ClientLivenessWatcher` sees that it is gone, also when the pipe stays open |
-| The background | The Task Scheduler | `browserai/stop`, an update, or `SessionEndWindow`, which Windows tells of a sign-out and of the task's End |
+| The background | The Task Scheduler | `browserai/stop`, an update, or `BackgroundEnding`, which Windows tells through `SessionEndWindow` of a sign-out, of the task's End and of any other request to close |
 | A hung background | | Only a person's start ends it, after `ProcessBounds.PersonStartHungBound` without an answer, once its id, start time and place match the record |
 
 ## Which thread does what

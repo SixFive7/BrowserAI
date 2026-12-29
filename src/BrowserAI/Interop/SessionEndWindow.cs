@@ -12,7 +12,10 @@ internal enum SessionEndNotice
     /// <summary><c>WM_ENDSESSION</c> with its flag set: the person is signing out, or Windows is shutting down.</summary>
     SessionEnding,
 
-    /// <summary><c>WM_CLOSE</c>: the Task Scheduler ends the task, and terminates the process about a second later.</summary>
+    /// <summary>
+    /// <c>WM_CLOSE</c>: somebody asks the background to go. The Task Scheduler does when it ends the task, and
+    /// terminates the process about a second later; another program may wait for as long as it takes.
+    /// </summary>
     CloseRequested,
 }
 
@@ -24,8 +27,9 @@ internal enum SessionEndNotice
 /// <para>
 /// It is a top-level window, because a message-only window gets no <c>WM_QUERYENDSESSION</c> and
 /// <c>WM_ENDSESSION</c>. Windows terminates a process without a visible window that does not answer these
-/// within 5 seconds; the background closes its sessions' browsers in that time. After <c>WM_CLOSE</c> there is
-/// about one second, enough to write the record. Browsers that are still open end with the background's jobs.
+/// within 5 seconds; the background closes its sessions' browsers in that time. After the Task Scheduler's
+/// <c>WM_CLOSE</c> there is about one second, enough to write the record. Browsers that are still open end with
+/// the background's jobs.
 /// </para>
 /// <para>
 /// The window has its own thread, because messages go to the thread that created it. The window procedure does
@@ -61,7 +65,10 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
 
     private nint _window;
     private int _disposed;
-    private int _telling;
+
+    /// <summary>What is being told now. Only the window's thread reads and writes it.</summary>
+    private SessionEndNotice? _telling;
+
     private bool _leaveAsked;
 
     private SessionEndWindow(Func<SessionEndNotice, Task> notice)
@@ -226,13 +233,9 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
-        while (GetMessageW(out var message, 0, 0, 0) > 0)
+        // A notice told inside another one reads the other's WmTold as well, so that message only wakes the loop.
+        while (!told.IsCompleted && GetMessageW(out var message, 0, 0, 0) > 0)
         {
-            if (message.Message is WmTold)
-            {
-                return;
-            }
-
             if (message.Message is WmLeave)
             {
                 // Pump leaves its loop once this notice is told.
@@ -274,11 +277,16 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
             return;
         }
 
-        // One notice is enough: the first one's record says that the background ended cleanly.
-        if (Interlocked.Exchange(ref window._telling, 1) is not 0)
+        var told = window._telling;
+
+        // The one that must not wait is a sign-out that comes while a request to close is told: only the
+        // sign-out closes the browsers before Windows ends the process, which it does when this returns.
+        if (told is not null && (told is SessionEndNotice.SessionEnding || notice is SessionEndNotice.CloseRequested))
         {
             return;
         }
+
+        window._telling = notice;
 
         try
         {
@@ -291,7 +299,7 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
         }
         finally
         {
-            Volatile.Write(ref window._telling, 0);
+            window._telling = told;
         }
     }
 

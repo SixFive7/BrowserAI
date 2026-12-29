@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
-using BrowserAI.Coordination;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -647,47 +646,6 @@ internal sealed class CloseReasonTests
         await Assert.That(Program.WhySessionsClose(Background.BackgroundState.Updating)).IsEqualTo(SessionCloseCause.Updating);
         await Assert.That(Program.WhySessionsClose(Background.BackgroundState.Stopping)).IsEqualTo(SessionCloseCause.Stopped);
         await Assert.That(Program.WhySessionsClose(Background.BackgroundState.Serving)).IsEqualTo(SessionCloseCause.Failed);
-    }
-
-    /// <summary>
-    /// At a sign-out every session is asked to close at once, also while the background's record cannot be written yet,
-    /// because a long delete keeps the file system's one thread. The Task Scheduler's End leaves no time to close anything.
-    /// </summary>
-    [Test]
-    public async Task ASignOutAsksEverySessionToCloseWithoutWaitingForTheRecord()
-    {
-        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var asked = 0;
-        BackgroundEnd? recorded = null;
-
-        var ending = endsAsync(SessionEndNotice.SessionEnding);
-
-        await Assert.That(asked).IsEqualTo(1).Because("the sessions waited for the record, and Windows gives the two of them five seconds");
-        await Assert.That(ending.IsCompleted).IsFalse().Because("Windows ends the process when this returns, and the record is not written yet");
-
-        written.SetResult();
-        await ending;
-
-        await Assert.That(recorded).IsEqualTo(BackgroundEnd.SessionEnding);
-
-        await endsAsync(SessionEndNotice.CloseRequested);
-
-        await Assert.That(asked).IsEqualTo(1);
-        await Assert.That(recorded).IsEqualTo(BackgroundEnd.EndCommand);
-
-        Task endsAsync(SessionEndNotice notice) => Program.WhenWindowsEndsItAsync(
-            notice,
-            () =>
-            {
-                asked++;
-                return Task.CompletedTask;
-            },
-            async how =>
-            {
-                await written.Task;
-                recorded = how;
-            },
-            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
     }
 
     /// <summary>

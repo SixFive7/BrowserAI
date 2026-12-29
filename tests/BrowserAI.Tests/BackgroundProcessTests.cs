@@ -590,9 +590,9 @@ internal sealed class BackgroundProcessTests
     /// younger than about 30 seconds is lost and the session's record names no close.
     /// </summary>
     /// <remarks>
-    /// The message goes to this test's own background and to no other window. Nobody ends the process here, so
-    /// only the background's own close can have ended the browser. How far a real sign-out lets it come within
-    /// Windows' five seconds is not tested.
+    /// The message goes to this test's own background and to no other window. The background ends by itself after
+    /// it, and the session's record says that the browser was closed first. How far a real sign-out lets it come
+    /// within Windows' five seconds is not tested.
     /// </remarks>
     [Test]
     public async Task ABackgroundToldOfASignOutClosesEveryBrowserBeforeWindowsEndsIt()
@@ -628,12 +628,8 @@ internal sealed class BackgroundProcessTests
         });
 
         var browser = background.BrowserProcess();
-        var members = background.JobProcessIds();
-        var window = TopLevelWindows.All().Single(candidate =>
-            members.Contains(TopLevelWindows.ProcessIdOf(candidate))
-            && TopLevelWindows.ClassNameOf(candidate) is SessionEndWindow.ClassName);
 
-        await Assert.That(TopLevelWindows.SayTheSessionIsEnding(window)).IsTrue();
+        await Assert.That(TopLevelWindows.SayTheSessionIsEnding(await background.HiddenWindowAsync())).IsTrue();
 
         var waited = Stopwatch.StartNew();
 
@@ -649,13 +645,32 @@ internal sealed class BackgroundProcessTests
             await Task.Delay(50);
         }
 
-        await Assert.That(background.JobProcessIds()).Contains(TopLevelWindows.ProcessIdOf(window)).Because("the background still runs, so nothing but its own close ended the browser");
+        await Assert.That(await background.EndsByItselfAsync()).IsTrue();
         await Assert.That((await BackgroundRecord.ReadAsync(background.Record))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
 
         var close = (await SessionLock.ReadRecordAsync(SessionPath.For(session)))!.LastClose!;
 
         await Assert.That(close.Value.Cause).IsEqualTo(SessionCloseCause.SignOut).Because(CloseReasons.Of(close));
         await Assert.That(CloseReasons.Of(close)).IsEqualTo($"BrowserAI closed this session at {SessionErrors.When(close.At)} because Windows was signing out or shutting down.");
+    }
+
+    /// <summary>
+    /// <c>taskkill</c> without <c>/F</c> and an installer that needs a file only ask. A background that ran on after it
+    /// had recorded its end would leave a later crash unnamed.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundWhoseWindowIsAskedToCloseEndsAndItsRecordSaysSo()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+        PublishedSlice.EnsureFresh();
+
+        using var scratch = await ScratchDirectory.CreateAsync("background-window-closed");
+        await using var background = await BackgroundRun.StartAsync(scratch.Path);
+
+        await Assert.That(TopLevelWindows.Close(await background.HiddenWindowAsync())).IsTrue();
+
+        await Assert.That(await background.EndsByItselfAsync()).IsTrue();
+        await Assert.That((await BackgroundRecord.ReadAsync(background.Record))!.Ended).IsEqualTo(BackgroundEnd.EndCommand);
     }
 
     /// <summary>Writes a line to the test's own output, which a report of the run carries.</summary>
@@ -911,6 +926,34 @@ internal sealed class BackgroundProcessTests
         }
 
         public IReadOnlyList<int> JobProcessIds() => _job.ProcessIds();
+
+        /// <summary>The window through which Windows tells the background that it ends, which it makes just after its record.</summary>
+        public async Task<nint> HiddenWindowAsync()
+        {
+            var waited = Stopwatch.StartNew();
+
+            while (true)
+            {
+                var members = JobProcessIds();
+
+                if (TopLevelWindows.All().SingleOrDefault(candidate =>
+                    members.Contains(TopLevelWindows.ProcessIdOf(candidate))
+                    && TopLevelWindows.ClassNameOf(candidate) is SessionEndWindow.ClassName) is var window and not 0)
+                {
+                    return window;
+                }
+
+                if (waited.Elapsed > TestDefaults.ProcessHang)
+                {
+                    throw new TimeoutException($"The background had made no hidden window after {waited.Elapsed}.");
+                }
+
+                await Task.Delay(50);
+            }
+        }
+
+        /// <summary>Whether the background ended without being ended.</summary>
+        public Task<bool> EndsByItselfAsync() => _process.WaitForExitAsync(TestDefaults.ProcessHang);
 
         /// <summary>Ends the background by the identity recorded at its start.</summary>
         public void Kill() => ProcessIdentity.Terminate(_process.Id, _created);

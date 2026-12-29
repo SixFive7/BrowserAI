@@ -22,7 +22,7 @@ internal enum BackgroundEnd
     /// <summary>Windows told it that the session is ending: a sign-out or a shutdown.</summary>
     SessionEnding,
 
-    /// <summary>The Task Scheduler's End command, or <c>schtasks /end</c>, asked its window to close.</summary>
+    /// <summary>Its window was asked to close: by the Task Scheduler's End command, by <c>schtasks /end</c> or by another program.</summary>
     EndCommand,
 
     /// <summary>
