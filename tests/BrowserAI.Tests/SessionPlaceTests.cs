@@ -443,6 +443,50 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// The same for a record that does not say where the session was: BrowserAI names the folder first of all, so a
+    /// record that names it later, or never, was written by somebody else.
+    /// </summary>
+    /// <param name="opened">Whether the record names a folder behind its opening, and not none at all.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASessionWhoseRecordDoesNotSayWhereItWasIsHeldBackAlsoAfterAChangeOfItsPurpose(bool opened)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var received = await PlantAsync(Path.Combine(sessions.Root, "received"));
+
+        using (var record = SqliteDatabase.OpenForWriting(received.DataFile))
+        {
+            record.Execute($"DELETE FROM statements WHERE field = '{RecordFields.Directory}';");
+
+            if (opened)
+            {
+                var now = SessionRecordReader.Stamp(DateTimeOffset.Now);
+
+                record.Execute($"INSERT INTO statements(field, at, value) VALUES ('{RecordFields.Opened}', '{now}', '{SessionToolSurface.Init}'), ('{RecordFields.Directory}', '{now}', 'C:\\somewhere\\else');");
+            }
+        }
+
+        _ = await ThroughAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = received.FullPath,
+            ["purpose"] = "what its maker asked to call it",
+            ["why"] = "the suite naming the session before it opens it",
+        });
+
+        await Assert.That((await SessionLock.ReadRecordAsync(received))!.Directory).IsEqualTo(received.FullPath);
+
+        var held = await CallAsync(rig, SessionToolSurface.Resume, Resume(received.FullPath));
+
+        await Assert.That((bool?)held["isError"]).IsTrue().Because(TextOf(held));
+        await Assert.That(TextOf(held)).StartsWith(SessionErrors.SessionFromElsewhereHeldBack(received.FullPath, madeAt: string.Empty));
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(received.FullPath));
+    }
+
+    /// <summary>
     /// Every use of a session writes its index entry again when it was lost, also a resume that finds the session
     /// open.
     /// </summary>

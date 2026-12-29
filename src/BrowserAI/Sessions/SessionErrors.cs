@@ -1113,13 +1113,13 @@ internal static class SessionErrors
     /// else holds the call back follows, so that one answer carries every reason.
     /// </remarks>
     /// <param name="directory">The folder.</param>
-    /// <param name="madeAt">Where the record says it was made.</param>
+    /// <param name="madeAt">Where the record says it was made, or nothing when it does not say.</param>
     public static string SessionFromElsewhereHeldBack(string directory, string madeAt)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(madeAt);
 
-        return $"{SettingsHoldBack.HeldBackOnce} this BrowserAI has never opened a session in '{directory}', and its record says that it was made at '{RecordText.Escape(madeAt)}'.\n"
+        return $"{SettingsHoldBack.HeldBackOnce} this BrowserAI has never opened a session in '{directory}', and its record {(madeAt.Length is 0 ? "does not say where it was made" : $"says that it was made at '{RecordText.Escape(madeAt)}'")}.\n"
             + "A session that somebody else made can bring a prepared browser: with an add-on or a proxy that reads every page and every password, with tabs that open by themselves, and with a purpose and a log written to mislead you.\n"
             + "Go on only when the person you work for knows where this folder comes from.\n";
     }

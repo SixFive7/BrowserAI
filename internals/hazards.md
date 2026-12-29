@@ -301,9 +301,9 @@ The five that can cost a user the most:
 ### A session folder from somebody else can bring a prepared browser
 
 - **You notice:** nothing. The browser has an add-on or a proxy that reads what is typed, or it opens pages by itself.
-- **When:** an agent resumes a session folder that somebody handed over, and its record names exactly the folder it now lies in.
+- **When:** an agent resumes a session folder that somebody handed over, and its record names exactly the folder it now lies in, or the folder of a session that this BrowserAI has opened.
 - **Why it stays:** the record is an ordinary file, and whoever makes one can write any path into it. BrowserAI cannot tell a profile that was prepared from one that was used.
-- **What softens it:** when the record names another folder, which it does unless somebody took the trouble, the resume is held back once and says what such a session can bring. A folder inside it that is a link is refused, and so is a record that runs something of its own. An agent reads the log and the purpose as somebody else's words.
+- **What softens it:** when the record names another folder, or does not say where the session was, the resume is held back once and says what such a session can bring. A folder inside it that is a link is refused, and so is a record that runs something of its own. An agent reads the log and the purpose as somebody else's words.
 
 ### A session in the program folder goes with an uninstall
 

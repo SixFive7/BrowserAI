@@ -79,16 +79,17 @@ internal sealed class SessionRecord
     /// <summary>The path the newest <c>directory</c> statement names.</summary>
     public string Directory => Newest(DirectoryHistory) ?? string.Empty;
 
-    /// <summary>The path the session was at when it was last opened, which is what its last user knew. The first one when no opening is recorded.</summary>
+    /// <summary>The path the session was at when it was last opened, which is what its last user knew. Without an opening it is the one it was made at. Empty when the record does not say.</summary>
     /// <remarks>
-    /// A change of purpose and an opening that failed write the path they find as well, and open nothing. So without an
-    /// opening only the first path is sure to be no such one: taken for the last, a session that somebody else made would
-    /// look like one that was always here.
+    /// A change of purpose and an opening that failed write the path they find as well, and open nothing. Taken for the last,
+    /// a session that somebody else made would look like one that was always here. BrowserAI writes the path before
+    /// anything else when it makes a record, and again before an opening, so a path at any other place answers nothing.
     /// </remarks>
-    public string DirectoryWhenLastOpened => OpenedHistory.Count is 0 && DirectoryHistory.Count > 0 ? DirectoryHistory[0].Value : AtTheLastOpening(DirectoryHistory);
+    public string DirectoryWhenLastOpened =>
+        (OpenedHistory.Count is not 0 ? AtTheLastOpening(DirectoryHistory) : DirectoryHistory is [{ Order: 1 } made, ..] ? made.Value : null) ?? string.Empty;
 
     /// <summary>The build that last opened the session, and the newest one when no opening is recorded.</summary>
-    public string BrowserAiVersionWhenLastOpened => AtTheLastOpening(BrowserAiVersionHistory);
+    public string BrowserAiVersionWhenLastOpened => AtTheLastOpening(BrowserAiVersionHistory) ?? Newest(BrowserAiVersionHistory) ?? string.Empty;
 
     /// <summary>The family the newest <c>browser</c> statement names.</summary>
     public string Browser => Newest(BrowserHistory) ?? string.Empty;
@@ -128,11 +129,11 @@ internal sealed class SessionRecord
     private static string? Newest(IReadOnlyList<Statement<string>> statements) =>
         statements.Count is 0 ? null : statements[^1].Value;
 
-    /// <summary>What a field said at the last opening. The newest when no opening is recorded, as in the records of older builds.</summary>
-    private string AtTheLastOpening(IReadOnlyList<Statement<string>> statements)
+    /// <summary>What a field said at the last opening, or <see langword="null"/> when it said nothing before it. The newest when no opening is recorded.</summary>
+    private string? AtTheLastOpening(IReadOnlyList<Statement<string>> statements)
     {
         var opened = OpenedHistory.Count is 0 ? int.MaxValue : OpenedHistory[^1].Order;
 
-        return statements.LastOrDefault(statement => statement.Order < opened)?.Value ?? Newest(statements) ?? string.Empty;
+        return statements.LastOrDefault(statement => statement.Order < opened)?.Value;
     }
 }

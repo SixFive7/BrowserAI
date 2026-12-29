@@ -60,7 +60,7 @@ puts each headline on the release page, with a link to its details.
 - 🔒 **An agent is stopped once before it opens a session folder that somebody else made.**
   Whoever made such a folder also chose its browser profile, which can hold an add-on or a proxy that
   reads what is typed. BrowserAI sees it when it never opened the folder and the session's record
-  names another one. A session of your own that you copied opens as before. One that you moved does so
+  names another one, or none. A session of your own that you copied opens as before. One that you moved does so
   until BrowserAI starts again, and is held back once after that. A session in which the profile, the
   output or the downloads are a link to another place is refused.
 
