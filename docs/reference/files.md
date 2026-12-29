@@ -25,10 +25,12 @@ Do not put anything of your own in `BrowserAI.app`: a repair deletes it.
 
 Everything here stays over an update and a new install. An uninstall asks whether to delete it.
 
+**Look for sessions before you delete a folder from this table.** An agent can have made one in any of them, and it goes with the folder. A folder that holds a file `browserai.data` is a session: move it out first.
+
 | Path in `%LocalAppData%\BrowserAI` | What it is | Can you delete it? |
 |---|---|---|
-| `browsers\` | The downloaded Chromium and Firefox | Let [a reinstall](../guide/troubleshooting.md#a-browser-is-broken) do it, which deletes no session. To delete it yourself, close every session first and move out any session folder that lies in it. The next session downloads what it needs |
-| `index\` | The list of where the session folders are, for the Storage page | Better not. No session is lost, but each is missing from the Storage page until an agent opens it again |
+| `browsers\` | The downloaded Chromium and Firefox | Let [a reinstall](../guide/troubleshooting.md#a-browser-is-broken) do it, which deletes no session. To delete it yourself, close every session first. The next session downloads what it needs |
+| `index\` | The list of where the session folders are, for the Storage page | Better not. Every session is then missing from the Storage page until an agent opens it again |
 | `logs\` | BrowserAI's log, one file or more for each day and 128 MB a day at most. A file goes by itself after 30 days | Yes |
 | `settings.json` | What you chose on the page Your AI apps | Yes. BrowserAI is then set up again in every app, also one you had switched off, with the approval |
 | `own-code.txt` | Whether agents may run [their own code on this PC](settings.md#settings-on-browserais-page): `on` or `off` | Yes. It is then off |
@@ -74,7 +76,7 @@ A file in `output` keeps the name the agent gave it, and a name used twice overw
 | a file ending in `.har` | The network recording of one run, with `captureNetwork` on |
 | `traces\` | Recordings for Playwright's trace viewer |
 
-You can delete a session's folder in Explorer when no browser is open in it. [Privacy and safety](../guide/privacy.md#what-can-hold-a-password-or-a-login) says which files can hold a password.
+You can delete a session's folder in Explorer when no browser is open in it. Move out any other session that lies inside it first: Explorer deletes that one too. [Privacy and safety](../guide/privacy.md#what-can-hold-a-password-or-a-login) says which files can hold a password.
 
 ---
 

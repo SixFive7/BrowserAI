@@ -111,7 +111,7 @@ Calls a tool that the open web page offers. Arguments: **`session`**, **`name`**
 
 Gets the result of a call that answered `still_running`. Argument: **`call`**, the value from that answer.
 
-It returns the call's own result as soon as it is ready, or `still_running` again after 45 seconds. A result can be fetched once, within an hour after it is ready, by whoever has the value. [Calls that take long](../guide/slow-calls.md) says when the original call sent again gets the same result, and when it runs a second time.
+It returns the call's own result as soon as it is ready, or `still_running` again after 45 seconds. A result can be fetched once, within an hour after it is ready, by whoever has the value. Use this and do not send the original call again: after the app has connected again, that runs a second time. [Calls that take long](../guide/slow-calls.md) has the other cases.
 
 ## browserai_reinstall_browser
 

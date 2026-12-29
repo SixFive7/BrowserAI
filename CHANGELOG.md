@@ -35,7 +35,10 @@ puts each headline on the release page, with a link to its details.
 ### Changed
 
 - 📝 **The documentation is written anew: shorter pages, in plain words, one subject each.**
-  [Its home](docs/README.md) lists them all.
+  [Its home](docs/README.md) lists them all. Two pages now say what can go wrong: a folder of
+  BrowserAI's own [can hold a session](docs/reference/files.md#the-data), so look before you delete one,
+  and a slow call that is [sent again](docs/guide/slow-calls.md#what-happens) after the app has connected
+  again runs a second time.
 
 - 🔒 **A page says how to report a security hole without telling everybody.**
   It is [`SECURITY.md`](SECURITY.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) is new too, for whoever

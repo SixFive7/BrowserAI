@@ -886,6 +886,32 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
+    /// A repeat is known by its connection. An app that connected again may be another conversation, so its same
+    /// call runs, and the value still gives the first one's result.
+    /// </summary>
+    [Test]
+    public async Task AfterTheAppConnectedAgainTheSameCallRunsAndTheValueGivesTheFirstOnesResult()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var before = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(before, "connected-again");
+        var value = await rig.GoSlowAsync(before, "slow-1", directory, Navigate);
+
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(value);
+        before.Dispose();
+        await WaitUntilAsync(() => rig.Background.Roster.Count is 0, "a client that went is still on the roster");
+
+        using var after = await rig.Background.ConnectARelayAsync();
+        await after.SendAsync(Repeat("again", directory));
+
+        await Assert.That((await after.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", RawAnswer));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
+        await Assert.That((await FetchAsync(after, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+    }
+
+    /// <summary>
     /// Whoever has the value can take the result, so it stands in the answer to its caller and nowhere else.
     /// </summary>
     [Test]

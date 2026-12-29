@@ -65,11 +65,11 @@ Ask for a list: *List the BrowserAI sessions under `C:\Work`.* The answer gives 
 
 **BrowserAI never deletes a session.** Not after a time and not at a size. The agent that made it destroys it when the work is done, and you can ask for that: *Destroy the session.* That deletes the folder with everything in it, so have the files you want to keep moved out first.
 
-You can also delete the folder yourself in Explorer, once no browser is open in it.
+You can also delete the folder yourself in Explorer, once no browser is open in it. Look first whether another session lies inside it: Explorer deletes that one too, and does not warn you.
 
 **Give a session a new or an empty folder.** A folder that already holds files becomes part of the session, and is deleted with it. An agent that names such a folder is stopped once and told how many files are there.
 
-**Keep sessions side by side, not one inside another.** An agent that makes one inside another session's folder is stopped once and told where the other lies. A session in which others lie is not destroyed until those are gone or moved out.
+**Keep sessions side by side, not one inside another.** An agent that makes one inside another session's folder is stopped once and told where the other lies. BrowserAI does not destroy a session in which others lie until those are gone or moved out. Explorer does.
 
 ## Move it, but do not copy it
 

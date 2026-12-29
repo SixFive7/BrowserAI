@@ -219,12 +219,17 @@ internal sealed partial class UserPagesTests
     }
 
     /// <summary>
-    /// What a person loses by when a page leaves it out: a session that goes with the browsers, a login that others can read
-    /// or that ends up in a commit, and the way in for another AI app.
+    /// What a person loses by when a page leaves it out: a session that goes with a folder that is deleted, a call that runs
+    /// twice, a login that others can read or that ends up in a commit, and the way in for another AI app.
     /// </summary>
     [Test]
     [Arguments("docs/reference/files.md", "| `browsers\\` |", "Let [a reinstall]")]
-    [Arguments("docs/reference/files.md", "| `browsers\\` |", "move out any session")]
+    [Arguments("docs/reference/files.md", "**Look for sessions before you delete a folder", "move it out first")]
+    [Arguments("docs/reference/files.md", "You can delete a session's folder in Explorer", "Move out any other session")]
+    [Arguments("docs/guide/sessions.md", "You can also delete the folder yourself in Explorer", "Explorer deletes that one too")]
+    [Arguments("docs/guide/page.md", "Every session folder that BrowserAI knows", "that one goes too")]
+    [Arguments("docs/guide/slow-calls.md", "**The same call sent again", "over the same connection")]
+    [Arguments("docs/reference/session-tools.md", "It returns the call's own result", "do not send the original call again")]
     [Arguments("docs/reference/files.md", "| `profile\\` |", "was there already")]
     [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "`browsers` and `instances`")]
     [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "still opens")]
