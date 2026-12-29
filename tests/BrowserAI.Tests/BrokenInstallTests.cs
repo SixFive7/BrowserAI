@@ -217,6 +217,30 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
+    /// A toast that Windows did not remove is asked away again by the next session that finds the install whole, until
+    /// Windows did it once.
+    /// </summary>
+    [Test]
+    public async Task AToastWindowsDidNotRemoveIsAskedAwayAgain()
+    {
+        var surface = new RecordingSurface { RemoveThrows = true };
+        var changes = 0;
+
+        using var notice = new BrokenInstallNotice(surface, NullLogger.Instance) { Changed = () => changes++ };
+
+        await notice.IntactAsync();
+        await Assert.That(surface.Lines()).IsEmpty();
+
+        surface.RemoveThrows = false;
+
+        await notice.IntactAsync();
+        await notice.IntactAsync();
+
+        await Assert.That(surface.Lines()).IsEqualTo($"remove {InstallToastContent.Tag} {InstallToastContent.Group}");
+        await Assert.That(changes).IsEqualTo(0).Because("nothing on the page changed");
+    }
+
+    /// <summary>
     /// The page cannot be told. The notice stands for the next page that asks, the toast is shown, and nothing
     /// is thrown into the session's open.
     /// </summary>
@@ -339,7 +363,7 @@ internal sealed class BrokenInstallTests
 
         public bool ShowThrows { get; init; }
 
-        public bool RemoveThrows { get; init; }
+        public bool RemoveThrows { get; set; }
 
         public List<ToastRequest> Shown { get; } = [];
 

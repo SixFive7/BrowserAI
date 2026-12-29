@@ -167,6 +167,12 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
 #pragma warning restore CA1031
         {
             InstallToastsLog.RemoveThrew(_logger, failure);
+
+            // It may still be there, so the next healthy session asks again.
+            lock (_gate)
+            {
+                _mayStand = true;
+            }
         }
     }
 
