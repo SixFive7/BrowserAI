@@ -1,0 +1,88 @@
+This version does a few things on your PC without your doing anything.
+
+**It sets itself up in your AI apps**, DeepSeek Harness now among them, and those apps may use its tools without asking you each time. The setup page, *Your AI apps*, has a switch for each app and one that takes that approval back. If you had removed BrowserAI from an app with the button on that page, it is set up there again: turn that app's switch off to keep it out.
+
+**Chromium and Firefox are newer, and each is downloaded again** the first time a session needs it: Chromium 331.1 MB, Firefox 136.4 MB. Your sessions keep their logins.
+
+**Sites see your real screen size and your light or dark theme.** If your Windows is dark, an AI's screenshots are dark too, on every site that has a dark version.
+
+**BrowserAI and its browsers give way to your own programs.** They run at low priority now.
+
+If 2.0.0 keeps telling you that this update failed, close Firefox, or whatever else has a folder of BrowserAI open.
+
+### Added
+
+- ✨ **BrowserAI sets itself up in every AI app it knows, and a switch for each app keeps it out.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L63-L79)
+- ✨ **Your AI apps may use every BrowserAI tool without asking, from the first install on.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L81-L97)
+- ✨ **A session can act as a phone or a tablet.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L99-L108)
+- ✨ **A call that takes longer than 45 seconds goes on, and the agent gets its result later.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L110-L120)
+- ✨ **An AI gets more from Playwright's tools, such as a tab that does not share the session's logins.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L122-L134)
+- ✨ **A trace on the conversations page is now a link that opens it in Playwright's trace viewer.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L136-L140)
+- ✨ **The conversations page now says when each browser session was last used.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L142-L145)
+- ✨ **A session's log now shows every chat that read it back, when, why, and who had it open.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L147-L158)
+- 📝 **BrowserAI has documentation written for the people who use it.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L160-L164)
+
+### Changed
+
+- ⬆️ **Chromium moves to 160 and Firefox to 162, and each is downloaded again at its next use.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L168-L177)
+- 🔧 **A site sees your real screen size and your light or dark theme, and pop-ups are blocked.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L179-L188)
+- 🔧 **BrowserAI and every browser it drives now run at low priority, so your own programs go first.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L190-L199)
+- 🔧 **While a browser window is visible, every answer reminds the agent to go on without it.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L201-L207)
+- 🔧 **An agent that starts a session in a folder that already holds files is stopped once first.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L209-L214)
+- 🔧 **A call that needs a browser that is still being downloaded waits for it and then runs.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L216-L220)
+- 🔧 **A page in a Chromium session may now replace what is on your clipboard, and do six things more.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L222-L229)
+- 🔧 **Claude Code and Codex connect to BrowserAI at the first try, and fewer first calls are refused.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L231-L241)
+- 🔧 **BrowserAI only goes forward: it never installs an older version by itself.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L243-L246)
+- 🔧 **The conversations page now draws its map however many conversations there are.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L248-L252)
+- 🔧 **A tool that a page offers has to be registered with the browser, and is given up after 20 seconds.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L254-L259)
+- 🔧 **A script that reads `mcp-registration.json` or a `BrowserAI.exe --report` file meets a new shape.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L261-L263)
+- ⬆️ **BrowserAI is built with .NET 11.0.1, ModelContextProtocol 2.5.0 and SQLite 3.55.0.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L265-L268)
+
+### Removed
+
+- 🗑️ **The setup page no longer sets BrowserAI up in one project: it is set up for all your projects.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L272-L277)
+
+### Fixed
+
+- 🔒 **A file that a website downloads can no longer be started in place of a Windows program.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L281-L285)
+- 🔒 **A link that opens a session's folder can do nothing else.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L287-L291)
+- 🐛 **An update no longer closes your sessions for nothing when another program stops it.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L293-L314)
+- 🐛 **After an update BrowserAI comes back also when Windows is slow to start it.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L316-L320)
+- 🐛 **Opening BrowserAI from the Start Menu no longer closes its browsers when it is only slow.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L322-L332)
+- 🐛 **A click on BrowserAI's page counts while an AI works, and what the page says stays true.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L334-L349)
+- 🐛 **One bad message, cancelled call or failed connection no longer cuts an app off from BrowserAI.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L351-L360)
+- 🐛 **After a power cut, the first call waits for BrowserAI and is not told that it crashed.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L362-L366)
+- 🐛 **A damaged browser can be downloaded again once the sessions have closed theirs.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L368-L372)
+- 🐛 **Destroying a session no longer leaves files behind, and it works on a disk that is full.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L374-L383)
+- 🐛 **BrowserAI no longer tells an AI something untrue about a session it closed, lists or could not save.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L385-L391)
+- 🐛 **A session is free as soon as its conversation ends, and a chat keeps the sessions it made.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L393-L401)
+- 🐛 **A Firefox session with default settings now opens its pages on a PC in India or Finland.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L403-L408)
+- 🐛 **A session now has the time zone of your own country, and follows your PC when you travel.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L410-L422)
+- 🐛 **A Firefox session resumed after its last page's server stopped no longer waits 3 minutes and fails.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L424-L429)
+- 🐛 **A hidden Chromium session now always gives sites the name that a visible one gives.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L431-L440)
+- 🐛 **When a session's profile folder cannot be used, the answer says so.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L442-L445)
+- 🐛 **A Windows policy that moves the browser to another profile no longer goes unnoticed.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L447-L450)
+- 🐛 **Signing out of Windows now closes the browsers and no longer cuts them off.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L452-L455)
+- 🐛 **A browser download that fails now says why, and a browser that did arrive is kept.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L457-L472)
+- 🐛 **Setting BrowserAI up in your AI apps, or taking it out, is no longer cut short on a busy PC.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L474-L484)
+- 🐛 **BrowserAI no longer loses a write to a virus scan, or starts a file that is not a program.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L486-L495)
+- 🐛 **What goes wrong in a browser session can be found afterwards, in BrowserAI's log.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L497-L503)
+- 🐛 **An AI is told when a session is only what a deletion that was cut off left behind.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L505-L509)
+- 🐛 **An AI is told when the recording of a session's network traffic was lost.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L511-L514)
+- 🐛 **The first page of what was done in a session reaches Codex whole.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L516-L520)
+- 🐛 **An AI is told what a saved login leaves out, and that a tall screenshot can repeat itself.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L522-L525)
+- 🐛 **A session in the root of a disk that is mounted in a folder is found again.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L527-L528)
+- 🐛 **The question when you remove BrowserAI says what happens to sessions inside its own folder.** [read more](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md?plain=1#L530-L532)
+
+---
+
+| Icon | Meaning | Icon | Meaning |
+|---|---|---|---|
+| ✨ | new capability | 🐛 | fix |
+| 🔧 | behaviour or configuration change | 🔒 | security or permissions |
+| 🗑️ | removal or deprecation | 💥 | breaking, or the reader must act |
+| 📝 | documentation | ✅ | tests and the gate |
+| 📦 | packaging, installer, release pipeline | ⚡ | performance |
+| ♻️ | refactor with no behaviour change | ⬆️ | dependency move |
+
+The full changelog for this release: [CHANGELOG.md](https://github.com/SixFive7/BrowserAI/blob/v2.1.0/CHANGELOG.md#210---2026-12-29)
