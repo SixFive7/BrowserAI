@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
-using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -45,13 +44,29 @@ internal sealed partial class PageService
     }
 
     /// <summary>
-    /// Sends every tab a state drawn now, or only the tabs that <paramref name="only"/> picks. One push
-    /// draws and sends at a time (<see cref="_pushing"/>). Two at once could send their states the wrong
-    /// way round, and the tab would show the older one until the next change.
+    /// Sends every tab a state drawn now, or only the tabs that <paramref name="only"/> picks. Two pushes at once
+    /// could send their states the wrong way round, and the tab would show the older one until the next change.
     /// </summary>
-    private void Push(Func<TabStream, bool>? only = null) => _ = DrawAndSendInTurnAsync(only);
+    private void Push(Func<TabStream, bool>? only = null) =>
+        _ = DrawInTurnAsync(() => Tabs?.Broadcast(stream => only is null || only(stream) ? StateFor(stream) : null));
 
-    private async Task DrawAndSendInTurnAsync(Func<TabStream, bool>? only)
+    /// <summary>
+    /// Sends a stream its first state, in turn with every push. Out of turn, a push could send a newer state
+    /// first, and the tab would show the older one until the next change.
+    /// </summary>
+    private Task SendFirstStateAsync(TabStream stream) => DrawInTurnAsync(() =>
+    {
+        if (!stream.Superseded)
+        {
+            stream.Send(StateFor(stream));
+        }
+    });
+
+    /// <summary>
+    /// Draws and sends when it is this caller's turn (<see cref="_pushing"/>). What is drawn is therefore what the page
+    /// shows at that moment and not at the call. Once the page is gone, and its tabs with it, nothing is drawn.
+    /// </summary>
+    private async Task DrawInTurnAsync(Action draw)
     {
         try
         {
@@ -59,29 +74,23 @@ internal sealed partial class PageService
         }
         catch (ObjectDisposedException)
         {
-            // The page is gone, and its tabs with it.
             return;
         }
 
         try
         {
-            Tabs?.Broadcast(stream => only is null || only(stream) ? StateFor(stream) : null);
+            draw();
         }
         finally
         {
-            ReleasePushing();
-        }
-    }
-
-    private void ReleasePushing()
-    {
-        try
-        {
-            _ = _pushing.Release();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Disposed with the page while this push drew; nothing waits for it now.
+            try
+            {
+                _ = _pushing.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed with the page while this draw ran; nothing waits for it now.
+            }
         }
     }
 
@@ -117,14 +126,14 @@ internal sealed partial class PageService
         var page = PageNames.Parse(PageGate.QueryValue(query, "page"));
         var stream = tabs.Connect(TabOf(query), page, SubjectOf(page, query));
 
-        if (ShowsUsage(page))
+        if (ShownFigures.AreOn(page))
         {
-            _usageWatch.TabArrived();
+            _figures.TabArrived();
         }
 
         try
         {
-            await WaitForTheNoticeAsync().ConfigureAwait(false);
+            await _notice.WaitAsync().ConfigureAwait(false);
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
@@ -132,11 +141,11 @@ internal sealed partial class PageService
             // holds the update is read here as well.
             if (page is PageKind.Update or PageKind.Status or PageKind.Sessions)
             {
-                await RefreshHoldsAsync().ConfigureAwait(false);
+                await _holds.RefreshAsync().ConfigureAwait(false);
             }
 
             await SendFirstStateAsync(stream).ConfigureAwait(false);
-            await SendUntilItGoesAsync(socket, stream, context.RequestAborted).ConfigureAwait(false);
+            await TabSocket.SendUntilItGoesAsync(socket, stream, context.RequestAborted).ConfigureAwait(false);
 
             if (stream.FellBehind.IsCompleted)
             {
@@ -147,108 +156,12 @@ internal sealed partial class PageService
         finally
         {
             // Before the tab is let go, so that no reading comes for a tab that counts as gone.
-            if (ShowsUsage(page))
+            if (ShownFigures.AreOn(page))
             {
-                _usageWatch.TabLeft();
+                _figures.TabLeft();
             }
 
             tabs.Disconnect(stream);
-        }
-    }
-
-    /// <summary>
-    /// Sends a tab its events until the tab goes, falls behind or has had the last one, and then closes. A tab
-    /// that went is no failure.
-    /// </summary>
-    private static async Task SendUntilItGoesAsync(WebSocket socket, TabStream stream, CancellationToken aborted)
-    {
-        using var gone = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-
-        var going = CancelWhenItGoesAsync(socket, stream, gone.CancelAsync, gone.Token);
-
-        try
-        {
-            await foreach (var @event in stream.Events.ReadAllAsync(gone.Token).ConfigureAwait(false))
-            {
-                await socket.SendAsync(Encoding.UTF8.GetBytes($"{{\"event\":\"{@event.Name}\",\"data\":{@event.Data}}}"), WebSocketMessageType.Text, endOfMessage: true, gone.Token).ConfigureAwait(false);
-            }
-
-            // Waits for the tab's own goodbye: ending the read early resets the connection, and the last
-            // thing the tab was told is lost with it. A tab that never answers holds BrowserAI's end up no
-            // longer than ProcessBounds.PageListenerStopBound.
-            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, gone.Token).ConfigureAwait(false);
-            await going.ConfigureAwait(false);
-        }
-        catch (Exception failure) when (failure is OperationCanceledException or WebSocketException)
-        {
-            // The tab went, which is how nearly every stream ends.
-        }
-        finally
-        {
-            await gone.CancelAsync().ConfigureAwait(false);
-            await going.ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Calls <paramref name="gone"/> once the tab has gone or has fallen behind, also in the middle of a send. It never faults.</summary>
-    /// <remarks>
-    /// Kestrel does not notice a tab that takes nothing in. It cuts a connection that goes slower than its
-    /// lowest rate, but every write adds to the time it allows, and time that was not needed stays: a tab
-    /// that worked for a day would have days. Kestrel's stop ends no read of a WebSocket, so what a tab is
-    /// told last still goes out. Both are in the source of ASP.NET Core 11.0.1.
-    /// </remarks>
-    private static async Task CancelWhenItGoesAsync(WebSocket socket, TabStream stream, Func<Task> gone, CancellationToken ended)
-    {
-        var reading = ReadUntilItGoesAsync(socket, ended);
-
-        _ = await Task.WhenAny(reading, stream.FellBehind).ConfigureAwait(false);
-        await gone().ConfigureAwait(false);
-        await reading.ConfigureAwait(false);
-    }
-
-    /// <summary>Reads what a tab sends, and drops it, until the tab closes its end or is gone. It never faults.</summary>
-    private static async Task ReadUntilItGoesAsync(WebSocket socket, CancellationToken ended)
-    {
-        var dropped = new byte[128];
-
-        try
-        {
-            while ((await socket.ReceiveAsync(dropped.AsMemory(), ended).ConfigureAwait(false)).MessageType is not WebSocketMessageType.Close)
-            {
-            }
-        }
-        catch (Exception failure) when (failure is OperationCanceledException or WebSocketException)
-        {
-            // Gone without a word, or this stream has ended already.
-        }
-    }
-
-    /// <summary>
-    /// Sends a stream its first state, in turn with every push. Out of turn, a push could send a newer state
-    /// first, and the tab would show the older one until the next change.
-    /// </summary>
-    private async Task SendFirstStateAsync(TabStream stream)
-    {
-        try
-        {
-            await _pushing.WaitAsync().ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-            // The page is gone, and its tabs with it.
-            return;
-        }
-
-        try
-        {
-            if (!stream.Superseded)
-            {
-                stream.Send(StateFor(stream));
-            }
-        }
-        finally
-        {
-            ReleasePushing();
         }
     }
 }

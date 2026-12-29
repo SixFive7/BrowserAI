@@ -6,37 +6,82 @@ using BrowserAI.Registration;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>How the AI apps are set up, and the buttons of the setup page.</summary>
-internal sealed partial class PageService
+/// <summary>How the AI apps are set up, as the page shows it, and the buttons of the setup page.</summary>
+internal sealed class PageSetup : IDisposable
 {
+    private readonly Lock _gate = new();
+
+    /// <summary>The reads of the apps' entries.</summary>
+    private readonly OneAtATime _reads = new();
+
+    private readonly IPageRegistration _registrar;
+    private readonly TimeProvider _clock;
+    private readonly Action _push;
     private RegistrationSnapshot? _registration;
     private string? _registering;
     private ImmutableDictionary<string, AppSaid> _setUps = [];
+    private PageNote? _note;
+    private bool _over;
 
-    /// <summary>Whether a read of the apps' entries is running, and whether another was asked for while it ran.</summary>
-    private bool _readingRegistration;
+    /// <param name="registrar">What reads and changes how the apps are set up.</param>
+    /// <param name="clock">The page's clock.</param>
+    /// <param name="push">Sends every tab a new state.</param>
+    public PageSetup(IPageRegistration registrar, TimeProvider clock, Action push)
+    {
+        _registrar = registrar;
+        _clock = clock;
+        _push = push;
 
-    private bool _readRegistrationAgain;
+        // Every pass, a start's included, is on the setup page when it ends.
+        _registrar.Followed += OnFollowed;
+    }
+
+    /// <summary>What was read last, what runs now, what each app's own set-up came to, and the sentence about the last change.</summary>
+    public (RegistrationSnapshot? Registration, string? Registering, ImmutableDictionary<string, AppSaid> SetUps, PageNote? Note) Last
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_registration, _registering, _setUps, _note);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the sentence about the last change away. It does not say when that was, and it could stand there for
+    /// weeks. A change that still runs keeps its sentence.
+    /// </summary>
+    public void LetGoOfTheNote()
+    {
+        lock (_gate)
+        {
+            _note = _registering is null ? null : _note;
+        }
+    }
+
+    public void Dispose()
+    {
+        Volatile.Write(ref _over, true);
+        _registrar.Followed -= OnFollowed;
+    }
 
     /// <summary>
     /// Reads every app's entry again: now, or after the read that runs. That read can have passed an app before
     /// the change this request follows, so its answer will not do.
     /// </summary>
     /// <param name="joins">Whether the read that runs will do. It does for a page that is only opened, because nothing changed.</param>
-    private bool StartRegistrationRead(bool joins = false)
+    public bool StartRead(bool joins = false)
     {
         lock (_gate)
         {
-            if (_readingRegistration)
+            if (!_reads.Starts(joins))
             {
-                _readRegistrationAgain |= !joins;
                 return true;
             }
-
-            _readingRegistration = true;
         }
 
-        _ = Task.Run(ReadRegistrationAsync, CancellationToken.None);
+        _ = Task.Run(ReadAsync, CancellationToken.None);
         return true;
     }
 
@@ -44,30 +89,28 @@ internal sealed partial class PageService
     /// Reads the apps' entries until a read ends during which no other was asked for. Such an earlier read is
     /// not shown: it can hold the state from before a change, and would turn a switch on the page back.
     /// </summary>
-    private async Task ReadRegistrationAsync()
+    private async Task ReadAsync()
     {
         while (true)
         {
-            var read = await ReadRegistrationOnceAsync().ConfigureAwait(false);
+            var read = await ReadOnceAsync().ConfigureAwait(false);
             bool again;
 
             lock (_gate)
             {
-                again = _readRegistrationAgain;
-                _readRegistrationAgain = false;
-                _readingRegistration = again;
+                again = _reads.RunsAgain();
                 _registration = again ? _registration : read;
             }
 
             if (!again)
             {
-                Push();
+                _push();
                 return;
             }
         }
     }
 
-    private async Task<RegistrationSnapshot> ReadRegistrationOnceAsync()
+    private async Task<RegistrationSnapshot> ReadOnceAsync()
     {
         RegistrationSettingsReading? settings = null;
 
@@ -93,7 +136,7 @@ internal sealed partial class PageService
     /// like an unknown action. One set-up runs at a time (<see cref="TakesTurn"/>), and the page offers no button
     /// meanwhile.
     /// </summary>
-    private bool StartRegistration(string? key)
+    public bool StartRegistration(string? key)
     {
         AiApp who;
 
@@ -114,7 +157,7 @@ internal sealed partial class PageService
             }
         }
 
-        Push();
+        _push();
         _ = Task.Run(() => RegisterAsync(who), CancellationToken.None);
         return true;
     }
@@ -144,7 +187,7 @@ internal sealed partial class PageService
     /// without asking. It is refused like an unknown action while the settings cannot be read, for an app the
     /// page did not show, and for a state that is neither <c>true</c> nor <c>false</c>.
     /// </summary>
-    private bool StartSettingChange(string? key, string? on)
+    public bool StartSettingChange(string? key, string? on)
     {
         if (!bool.TryParse(on, out var turnedOn))
         {
@@ -180,7 +223,7 @@ internal sealed partial class PageService
             }
         }
 
-        Push();
+        _push();
         _ = Task.Run(() => ChangeSettingAsync(who, turnedOn), CancellationToken.None);
         return true;
     }
@@ -211,7 +254,7 @@ internal sealed partial class PageService
     /// Resets settings that cannot be read, when the page offered it. The page's last read decides whether it was
     /// offered, and the file itself whether anything is moved: one that can be read again is left alone.
     /// </summary>
-    private bool StartSettingsReset()
+    public bool StartSettingsReset()
     {
         lock (_gate)
         {
@@ -226,7 +269,7 @@ internal sealed partial class PageService
             }
         }
 
-        Push();
+        _push();
         _ = Task.Run(ResetSettingsAsync, CancellationToken.None);
         return true;
     }
@@ -259,7 +302,7 @@ internal sealed partial class PageService
         lock (_gate)
         {
             _registering = null;
-            _notes[PageKind.Setup] = note;
+            _note = note;
 
             if (_registration is { } shown)
             {
@@ -267,8 +310,8 @@ internal sealed partial class PageService
             }
         }
 
-        Push();
-        _ = StartRegistrationRead();
+        _push();
+        _ = StartRead();
     }
 
     /// <summary>
@@ -277,7 +320,7 @@ internal sealed partial class PageService
     /// </summary>
     private void OnFollowed()
     {
-        if (Volatile.Read(ref _disposed) is not 0)
+        if (Volatile.Read(ref _over))
         {
             return;
         }
@@ -286,16 +329,16 @@ internal sealed partial class PageService
 
         lock (_gate)
         {
-            read = (_registration is not null || _readingRegistration) && _registrar.LastFollow is { Wrote: true };
+            read = (_registration is not null || _reads.Runs) && _registrar.LastFollow is { Wrote: true };
         }
 
         if (read)
         {
-            _ = StartRegistrationRead();
+            _ = StartRead();
         }
         else
         {
-            Push();
+            _push();
         }
     }
 
@@ -329,10 +372,10 @@ internal sealed partial class PageService
                 _setUps = _setUps.SetItem(who.Key, said);
             }
 
-            _notes[PageKind.Setup] = note;
+            _note = note;
         }
 
-        Push();
-        _ = StartRegistrationRead();
+        _push();
+        _ = StartRead();
     }
 }

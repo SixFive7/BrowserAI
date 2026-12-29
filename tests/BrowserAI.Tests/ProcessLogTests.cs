@@ -392,7 +392,7 @@ internal sealed partial class ProcessLogTests
                     typeof(BrowserAI.Background.BackgroundVerbs).GetNestedType("VerbsLog", Nested)!,
                     typeof(BrowserAI.Updates.UpdateToastsLog),
                     typeof(BrowserAI.Updates.BrokenInstallNotice).GetNestedType("InstallToastsLog", Nested)!,
-                    typeof(BrowserAI.App.Page.PageService).GetNestedType("PageServiceLog", Nested)!,
+                    typeof(BrowserAI.App.Page.PageServiceLog),
                     typeof(BrowserAI.App.Page.PageListener).GetNestedType("PageListenerLog", Nested)!,
                     typeof(BrowserAI.App.Page.FolderWindow).GetNestedType("FolderWindowLog", Nested)!,
                 ]),

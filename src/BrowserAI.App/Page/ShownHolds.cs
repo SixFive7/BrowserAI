@@ -2,25 +2,25 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Updates;
+using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What holds a downloaded update, as the page shows it.</summary>
-internal sealed partial class PageService
+/// <summary>What holds a downloaded update, as the page shows it, and where the updates come from.</summary>
+/// <param name="source">The background's update core.</param>
+/// <param name="patience">How long a page waits for the conversations' names.</param>
+/// <param name="logger">The page's log.</param>
+internal sealed class ShownHolds(IUpdateHolds source, PagePatience patience, ILogger logger)
 {
-    /// <summary>
-    /// What holds the update, with every conversation named, as it was last read; <see langword="null"/>
-    /// where the read failed or before the first.
-    /// </summary>
-    private UpdateHoldSnapshot? _holds;
+    private readonly Lock _gate = new();
 
-    /// <summary>How many reads of what holds the update have begun, and which of them <see cref="_holds"/> is from.</summary>
-    private long _holdsReads;
+    /// <summary>How many reads of what holds the update have begun, and which of them <see cref="Last"/> is from.</summary>
+    private long _reads;
 
-    private long _holdsKept;
+    private long _kept;
 
     /// <summary>A read of the holds' names that took longer than the page waits, and has not ended yet.</summary>
-    private Task? _lateHolds;
+    private Task? _late;
 
     /// <summary>
     /// The relays as the last read of their names gave them, however late that was. Where every such read takes
@@ -28,40 +28,62 @@ internal sealed partial class PageService
     /// </summary>
     private IReadOnlyList<HoldingRelay> _namedRelays = [];
 
-    /// <summary>What holds a downloaded update, and the person's install-now: the background's update core.</summary>
-    internal required IUpdateHolds Holds { get; init; }
+    /// <summary>
+    /// What holds the update, with every conversation named, as it was last read; <see langword="null"/>
+    /// where the read failed or before the first.
+    /// </summary>
+    public UpdateHoldSnapshot? Last
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return field;
+            }
+        }
+
+        private set;
+    }
 
     /// <summary>
     /// Reads what holds the update and keeps it, unless a read that began later is kept already. The order
     /// in which they end will not do: the watch compares with what it saw last itself, so an older read
     /// that ended late would stay on the page until the next change.
     /// </summary>
-    private async Task RefreshHoldsAsync()
+    public async Task RefreshAsync()
     {
         long began;
 
         lock (_gate)
         {
-            began = ++_holdsReads;
+            began = ++_reads;
         }
 
-        var read = await ReadHoldsAsync().ConfigureAwait(false);
+        var read = await ReadAsync().ConfigureAwait(false);
 
         lock (_gate)
         {
-            if (began > _holdsKept)
+            if (began > _kept)
             {
-                _holdsKept = began;
-                _holds = read;
+                _kept = began;
+                Last = read;
             }
         }
     }
 
-    private UpdateHoldSnapshot? LastHolds()
+    /// <summary>Where the updates come from and when BrowserAI last checked, or nothing reported where the read failed.</summary>
+    public UpdateWatch Watch()
     {
-        lock (_gate)
+        try
         {
-            return _holds;
+            return source.Watch();
+        }
+#pragma warning disable CA1031 // A read that failed is a page that says nothing of it, never a background that stops.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            PageServiceLog.WatchUnread(logger, failure);
+            return UpdateWatch.Unreported;
         }
     }
 
@@ -72,43 +94,43 @@ internal sealed partial class PageService
     /// <see cref="ProcessBounds.PageReadPatience"/>; until they are in, the page uses the names of the read before,
     /// or BrowserAI's own words, and no second read starts beside a late one.
     /// </remarks>
-    private async Task<UpdateHoldSnapshot?> ReadHoldsAsync()
+    private async Task<UpdateHoldSnapshot?> ReadAsync()
     {
         try
         {
-            var unnamed = Holds.ReadCountdown();
+            var unnamed = source.ReadCountdown();
 
             if (unnamed.State is UpdateHoldState.None)
             {
                 return unnamed;
             }
 
-            if (Volatile.Read(ref _lateHolds) is { IsCompleted: false })
+            if (Volatile.Read(ref _late) is { IsCompleted: false })
             {
                 return WithTheLastNames(unnamed);
             }
 
             var named = readNamesAsync();
 
-            if (await InPatienceAsync(named).ConfigureAwait(false))
+            if (await patience.EndsInTimeAsync(named).ConfigureAwait(false))
             {
                 return await named.ConfigureAwait(false);
             }
 
-            Volatile.Write(ref _lateHolds, named);
+            Volatile.Write(ref _late, named);
             return WithTheLastNames(unnamed);
         }
 #pragma warning disable CA1031 // A read that failed is a page that says so, never a background that stops.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            PageServiceLog.HoldsUnread(_logger, failure);
+            PageServiceLog.HoldsUnread(logger, failure);
             return null;
         }
 
         async Task<UpdateHoldSnapshot> readNamesAsync()
         {
-            var read = await Holds.ReadAsync().ConfigureAwait(false);
+            var read = await source.ReadAsync().ConfigureAwait(false);
 
             Volatile.Write(ref _namedRelays, read.Relays);
             return read;
@@ -131,21 +153,5 @@ internal sealed partial class PageService
                     : relay),
             ],
         };
-    }
-
-    /// <summary>Where the updates come from and when BrowserAI last checked, or nothing reported where the read failed.</summary>
-    private UpdateWatch ReadWatch()
-    {
-        try
-        {
-            return Holds.Watch();
-        }
-#pragma warning disable CA1031 // A read that failed is a page that says nothing of it, never a background that stops.
-        catch (Exception failure)
-#pragma warning restore CA1031
-        {
-            PageServiceLog.WatchUnread(_logger, failure);
-            return UpdateWatch.Unreported;
-        }
     }
 }

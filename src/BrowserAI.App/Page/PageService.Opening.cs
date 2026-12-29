@@ -62,10 +62,7 @@ internal sealed partial class PageService
     /// </summary>
     private string? SessionFolderOf(string? id)
     {
-        lock (_gate)
-        {
-            return id is null ? null : _snapshot.SessionById(id)?.Directory ?? _folders?.ById(id)?.Directory;
-        }
+        return id is null ? null : _sessions.Last.Snapshot.SessionById(id)?.Directory ?? _folders.Last.Folders?.ById(id)?.Directory;
     }
 
     /// <summary>
@@ -77,14 +74,7 @@ internal sealed partial class PageService
     {
         ArgumentNullException.ThrowIfNull(ask);
 
-        PageGate? gate;
-
-        lock (_gate)
-        {
-            gate = _current?.Listener.Gate;
-        }
-
-        if (gate is null || !gate.IsToken(ask.Token))
+        if (Gate is not { } gate || !gate.IsToken(ask.Token))
         {
             return new LinkAnswer.Refused(
                 "This link does not carry the key of the page BrowserAI serves now, so it opens nothing: it comes from a tab of a BrowserAI that has stopped since, or from another page.");

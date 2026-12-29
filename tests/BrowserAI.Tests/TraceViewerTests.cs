@@ -189,7 +189,7 @@ internal sealed class TraceViewerTests
         var answered = await rig.OpenAsync((await rig.TracesAsync()).Single());
 
         await Assert.That(answered.Status).IsEqualTo(404);
-        await Assert.That(answered.Body).IsEqualTo(PageService.TraceIsGone);
+        await Assert.That(answered.Body).IsEqualTo(TraceOpenings.TraceIsGone);
         await Assert.That(rig.Viewers.Count).IsEqualTo(1);
     }
 
@@ -327,7 +327,7 @@ internal sealed class TraceViewerTests
         {
             await Assert.That(answer.Status).IsEqualTo(404);
             await Assert.That(answer.Header("Content-Type")).IsEqualTo("text/plain; charset=utf-8");
-            await Assert.That(answer.Body).IsEqualTo(PageService.TraceIsGone);
+            await Assert.That(answer.Body).IsEqualTo(TraceOpenings.TraceIsGone);
         }
     }
 
@@ -375,7 +375,7 @@ internal sealed class TraceViewerTests
         var followed = await rig.OpenAsync((await rig.TracesAsync()).Single(entry => entry.Name is "trace-1.trace"));
 
         await Assert.That(followed.Status).IsEqualTo(404);
-        await Assert.That(followed.Body).IsEqualTo(PageService.ViewerIsMissing);
+        await Assert.That(followed.Body).IsEqualTo(TraceOpenings.ViewerIsMissing);
         await Assert.That(rig.Viewers.Count).IsEqualTo(0);
     }
 

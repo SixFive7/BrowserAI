@@ -6,19 +6,18 @@ using Microsoft.AspNetCore.Http;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>The tab that a trace's link opens.</summary>
-internal sealed partial class PageService
+/// <summary>Opens a trace in Playwright's viewer for the tab that a trace's link opened.</summary>
+/// <param name="clock">The page's clock.</param>
+/// <param name="patience">How long the tab waits before it says that the trace is still opening.</param>
+internal sealed class TraceOpenings(TimeProvider clock, PagePatience patience)
 {
+    private readonly Lock _gate = new();
+
     /// <summary>
     /// The traces being opened in the viewer, by file, so that a tab that asks again waits for the same opening.
     /// One that has ended stays until a tab takes it, or for <see cref="ProcessBounds.PageOpeningKept"/>.
     /// </summary>
     private readonly Dictionary<string, Task<string?>> _openingTraces = [with(StringComparer.OrdinalIgnoreCase)];
-
-    internal required TraceViewers Traces { get; init; }
-
-    /// <summary>Opens a trace and gives its address. Only a test sets it; the product uses <see cref="TraceViewers.AddressOfAsync"/>.</summary>
-    internal Func<TraceEntry, Task<string?>>? OpensTrace { get; init; }
 
     /// <summary>
     /// What the tab of a trace's link says when the trace cannot be opened. Its files can still be there:
@@ -55,22 +54,19 @@ internal sealed partial class PageService
     /// listed on the file-system thread, where other work can be ahead of it for minutes. After
     /// <see cref="ProcessBounds.PageReadPatience"/> the tab says so, where it would stay blank.
     /// </remarks>
-    private async Task OpenTraceAsync(HttpContext context, string query)
+    /// <param name="context">The tab's request.</param>
+    /// <param name="trace">The trace its link names, or <see langword="null"/> where the page lists none by that name.</param>
+    /// <param name="viewers">Playwright's viewer, which can be missing from this BrowserAI.</param>
+    /// <param name="open">Opens a trace and gives its address, or <see langword="null"/> where it cannot be opened.</param>
+    public async Task AnswerAsync(HttpContext context, TraceEntry? trace, TraceViewers viewers, Func<TraceEntry, Task<string?>> open)
     {
-        TraceEntry? trace;
-
-        lock (_gate)
-        {
-            trace = PageGate.QueryValue(query, "id") is { } id ? _snapshot.TraceById(id) : null;
-        }
-
         if (trace is not null)
         {
-            var opening = OpeningOf(trace);
+            var opening = OpeningOf(trace, open);
 
-            if (!await InPatienceAsync(opening).ConfigureAwait(false))
+            if (!await patience.EndsInTimeAsync(opening).ConfigureAwait(false))
             {
-                await WriteAsync(context, "text/html; charset=utf-8", TraceIsOpening).ConfigureAwait(false);
+                await PageService.WriteAsync(context, "text/html; charset=utf-8", TraceIsOpening).ConfigureAwait(false);
                 return;
             }
 
@@ -86,7 +82,7 @@ internal sealed partial class PageService
 
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         context.Response.ContentType = "text/plain; charset=utf-8";
-        await context.Response.WriteAsync(Traces.IsThere ? TraceIsGone : ViewerIsMissing, context.RequestAborted).ConfigureAwait(false);
+        await context.Response.WriteAsync(viewers.IsThere ? TraceIsGone : ViewerIsMissing, context.RequestAborted).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -94,7 +90,7 @@ internal sealed partial class PageService
     /// nothing more. One that ends between two of its requests waits for the next: without that, an opening that
     /// always takes a little too long would start again each time and never show the trace.
     /// </summary>
-    private Task<string?> OpeningOf(TraceEntry trace)
+    private Task<string?> OpeningOf(TraceEntry trace, Func<TraceEntry, Task<string?>> open)
     {
         Task<string?> opening;
 
@@ -116,14 +112,14 @@ internal sealed partial class PageService
         {
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
-            return await (OpensTrace ?? Traces.AddressOfAsync)(trace).ConfigureAwait(false);
+            return await open(trace).ConfigureAwait(false);
         }
 
         // For a tab that was closed before it asked again: a later click opens the trace as it is then.
         async Task forgetAsync()
         {
             await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            await Task.Delay(ProcessBounds.PageOpeningKept, _clock).ConfigureAwait(false);
+            await Task.Delay(ProcessBounds.PageOpeningKept, clock).ConfigureAwait(false);
             LetGoOf(trace, opening);
         }
     }

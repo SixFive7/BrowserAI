@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -53,8 +54,9 @@ internal interface IPageFolders
 /// (<see cref="IPageListenerMemory"/>).
 /// </para>
 /// <para>
-/// Pipe calls, page requests and timers come in on different threads. One lock guards
-/// the fields and is never held across an await; a page is drawn from a snapshot taken under it.
+/// Pipe calls, page requests and timers come in on different threads. Each part of the page guards what it shows
+/// with a lock of its own, and a page is drawn from what each has at that moment. No lock is held across an await or
+/// while another part is called.
 /// </para>
 /// </remarks>
 internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
@@ -65,30 +67,66 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private readonly SemaphoreSlim _starting = new(1, 1);
     private int _disposed;
     private readonly PageFacts _facts;
-    private readonly IPageSessions _sessions;
     private readonly IPageRegistration _registrar;
     private readonly IPageHost _host;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
-    private readonly Dictionary<PageKind, PageNote?> _notes = NoNotes();
 
-    private Served? _current;
+    private readonly PagePatience _patience;
+    private readonly WritesInTurn _writes = new();
+    private readonly ShownSessions _sessions;
+    private readonly PageSetup _setup;
+    private readonly AfterUpdateNotice _notice;
+    private readonly TraceOpenings _openings;
+    private readonly ShownHolds _holds;
+    private readonly InstallButton _install;
+    private readonly ShownFolders _folders;
+    private readonly ShownFigures _figures;
+
+    private ServedPage? _current;
     private readonly Occasion _firstOccasion;
-    private (Served Listener, int Tab)? _occasionTab;
+    private (ServedPage Listener, int Tab)? _occasionTab;
     private bool _stopping;
-    private string? _holdsSignature;
 
     /// <summary>Whether a second of the watch is running, so that a slow one is not overtaken by the next.</summary>
     private int _watching;
 
+    /// <summary>What held the update when the watch last looked. Only the watch reads and writes this and the next two, one second at a time.</summary>
+    private string? _holdsSignature;
+
     /// <summary>The words the watch last found for the moments a page names (<see cref="AgingWords"/>).</summary>
     private string? _agingWords;
 
-    /// <summary>The last of the page's own records being written, each after the one before it (<see cref="WriteBehind"/>).</summary>
-    private Task _written = Task.CompletedTask;
-
     /// <summary>The sessions held when the watch last looked. When they change, the folders are measured again.</summary>
     private string? _heldFolders;
+
+    /// <summary>What holds a downloaded update, and the person's install-now: the background's update core.</summary>
+    internal required IUpdateHolds Holds
+    {
+        [MemberNotNull(nameof(_holds), nameof(_install))]
+        init
+        {
+            _holds = new ShownHolds(value, _patience, _logger);
+            _install = new InstallButton(value, _clock, () => Push());
+        }
+    }
+
+    internal required IPageFolders Folders
+    {
+        [MemberNotNull(nameof(_folders))]
+        init => _folders = new ShownFolders(value, _logger, Push);
+    }
+
+    internal required IPageUsage Usage
+    {
+        [MemberNotNull(nameof(_figures))]
+        init => _figures = new ShownFigures(value, _clock, _logger, figures => Tabs?.Broadcast(stream => ShownFigures.AreOn(stream.Page) ? figures : null));
+    }
+
+    internal required TraceViewers Traces { get; init; }
+
+    /// <summary>Opens a trace and gives its address. Only a test sets it; the product uses <see cref="TraceViewers.AddressOfAsync"/>.</summary>
+    internal Func<TraceEntry, Task<string?>>? OpensTrace { get; init; }
 
     /// <summary>Where the listener's port, name and last tab number are kept across restarts.</summary>
     internal required IPageListenerMemory Memory { get; init; }
@@ -124,16 +162,16 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         _facts = facts;
         _firstOccasion = firstOccasion;
-        _sessions = sessions;
         _registrar = registrar;
         _host = host;
         _clock = clock;
         _logger = logger;
 
-        _usageWatch = new UsageWatch(clock, UsageInterval, () => _ = ReadUsageAsync());
-
-        // Every pass, a start's included, is on the setup page when it ends.
-        _registrar.Followed += OnFollowed;
+        _patience = new PagePatience(clock);
+        _sessions = new ShownSessions(sessions, clock, _patience, logger, () => Push());
+        _setup = new PageSetup(registrar, clock, () => Push());
+        _notice = new AfterUpdateNotice(facts, firstOccasion is Occasion.AfterUpdate, _patience, _writes, logger, () => Push());
+        _openings = new TraceOpenings(clock, _patience);
     }
 
     public bool IsServing
@@ -168,6 +206,14 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Reads the after-update notice's record, and after an update records the new version as one whose notice
+    /// waits to be seen. The background calls it as it starts, so that this is written also when no page is
+    /// opened before the next start. It waits no longer than <see cref="ProcessBounds.PageReadPatience"/>, because
+    /// the background answers nobody before this returns.
+    /// </summary>
+    public Task PrepareAsync() => _patience.EndsInTimeAsync(_notice.LoadAsync());
 
     /// <summary>
     /// Hands out the address of a new tab, and starts a listener when none is up;
@@ -209,7 +255,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             // moved into place on the file-system thread, which can be busy for minutes with a large
             // session folder. A start left unanswered for ProcessBounds.PersonStartHungBound ends the
             // background with every browser.
-            _ = await InPatienceAsync(WriteBehind(() => RememberAsync(gate, tab))).ConfigureAwait(false);
+            _ = await _patience.EndsInTimeAsync(_writes.Add(() => RememberAsync(gate, tab))).ConfigureAwait(false);
 
             var route = PageNames.RouteOf(kind);
 
@@ -225,7 +271,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// The listener that is up, or one that starts now; <see langword="null"/> once the background is stopping.
     /// Called with <see cref="_starting"/> held.
     /// </summary>
-    private async Task<Served?> ListeningAsync()
+    private async Task<ServedPage?> ListeningAsync()
     {
         lock (_gate)
         {
@@ -238,7 +284,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         var recall = await RecallAsync().ConfigureAwait(false);
 
 #pragma warning disable CA2000 // The service keeps the listener it takes and stops it; the finally stops one it does not take.
-        var started = await Served.StartAsync(this, _clock, _logger, recall).ConfigureAwait(false);
+        var started = await ServedPage.StartAsync(this, _clock, _logger, recall).ConfigureAwait(false);
 #pragma warning restore CA2000
         var taken = false;
 
@@ -287,31 +333,36 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>Everything the page would show now; <paramref name="subject"/> is what its address names (<see cref="SubjectOf"/>).</summary>
     public PageView View(PageKind kind, string? subject = null)
     {
-        // Read outside the lock, so that a page never waits for the background while it holds it.
-        var holds = kind is PageKind.Update or PageKind.Status or PageKind.Sessions ? LastHolds() : null;
-        var updates = kind is PageKind.Update or PageKind.Status or PageKind.Sessions or PageKind.Install ? ReadWatch() : UpdateWatch.Unreported;
-        var opensTraces = kind is PageKind.Sessions && Traces.IsThere;
+        var (sessions, sessionsNote) = _sessions.Last;
+        var (folders, foldersNote, measuring) = _folders.Last;
+        var (registration, registering, setUps, setupNote) = _setup.Last;
 
-        lock (_gate)
+        // What this page itself says above its section.
+        var note = kind switch
         {
-            return new PageView(_facts, _snapshot, _notes[kind], _registration, _registering, holds, Changelog, Install?.Difference)
-            {
-                Subject = subject,
-                Updates = updates,
-                Folders = _folders,
-                FoldersUnmeasured = _notes[PageKind.Storage] is not null,
-                Measuring = _measuring,
-                Now = _clock.GetUtcNow(),
-                Usage = _usage,
-                UpdatedTo = _notice is { Seen: false } waiting && string.Equals(waiting.Version, _facts.Version, StringComparison.Ordinal) ? waiting.Version : null,
-                Releases = Releases,
-                Followed = _registrar.LastFollow,
-                SetUps = _setUps,
-                OpensTraces = opensTraces,
+            PageKind.Status or PageKind.Sessions => sessionsNote,
+            PageKind.Update => _install.Note,
+            PageKind.Setup => setupNote,
+            PageKind.Storage => foldersNote,
+            _ => null,
+        };
 
-                Links = _facts.LinkScheme is { } scheme && _current is { } served ? new PageLinkContext(scheme, served.Listener.Gate.Token) : null,
-            };
-        }
+        return new PageView(_facts, sessions, note, registration, registering, kind is PageKind.Update or PageKind.Status or PageKind.Sessions ? _holds.Last : null, Changelog, Install?.Difference)
+        {
+            Subject = subject,
+            Updates = kind is PageKind.Update or PageKind.Status or PageKind.Sessions or PageKind.Install ? _holds.Watch() : UpdateWatch.Unreported,
+            Folders = folders,
+            FoldersUnmeasured = foldersNote is not null,
+            Measuring = measuring,
+            Now = _clock.GetUtcNow(),
+            Usage = _figures.Last,
+            UpdatedTo = _notice.Waiting,
+            Releases = Releases,
+            Followed = _registrar.LastFollow,
+            SetUps = setUps,
+            OpensTraces = kind is PageKind.Sessions && Traces.IsThere,
+            Links = _facts.LinkScheme is { } scheme && Gate is { } gate ? new PageLinkContext(scheme, gate.Token) : null,
+        };
     }
 
     /// <inheritdoc />
@@ -348,7 +399,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return true;
 
             case "trace" when get:
-                await OpenTraceAsync(context, query).ConfigureAwait(false);
+                await _openings.AnswerAsync(context, PageGate.QueryValue(query, "id") is { } id ? _sessions.Last.Snapshot.TraceById(id) : null, Traces, OpensTrace ?? Traces.AddressOfAsync).ConfigureAwait(false);
                 return true;
 
             case "action" when !get:
@@ -368,9 +419,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return;
         }
 
-        _registrar.Followed -= OnFollowed;
+        _setup.Dispose();
 
-        Served? ending;
+        ServedPage? ending;
 
         await _starting.WaitAsync().ConfigureAwait(false);
 
@@ -396,16 +447,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         await Traces.DisposeAsync().ConfigureAwait(false);
 
         // The next background reads what was written last: the port, the tab and the notice.
-        Task written;
+        _ = await _patience.EndsWithinAsync(_writes.Last, ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
-        lock (_gate)
-        {
-            written = _written;
-        }
-
-        _ = await WithinAsync(written, ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
-
-        _usageWatch.Dispose();
+        _figures.Dispose();
         _starting.Dispose();
         _pushing.Dispose();
     }
@@ -413,17 +457,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>How often the watch looks: once a second, the unit the countdowns count in. The countdowns themselves run in the page's script.</summary>
     internal static TimeSpan HoldsWatchPeriod { get; } = ProcessBounds.PageHoldsWatchPeriod;
 
-    private static Dictionary<PageKind, PageNote?> NoNotes()
-    {
-        var notes = new Dictionary<PageKind, PageNote?>();
+    /// <summary>How often the figures are read while a tab shows them.</summary>
+    internal static TimeSpan UsageInterval { get; } = ProcessBounds.PageUsageInterval;
 
-        foreach (var kind in Enum.GetValues<PageKind>())
-        {
-            notes[kind] = null;
-        }
-
-        return notes;
-    }
+    /// <summary>How far back the CPU and memory charts reach.</summary>
+    internal static TimeSpan UsageWindow { get; } = ProcessBounds.PageUsageWindow;
 
     internal static int TabOf(string query) =>
         PageGate.QueryValue(query, "tab") is { } text
@@ -431,7 +469,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             ? tab
             : 0;
 
-    private static async Task WriteAsync(HttpContext context, string contentType, string text)
+    /// <summary>Answers a request with a text.</summary>
+    internal static async Task WriteAsync(HttpContext context, string contentType, string text)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
 
@@ -470,98 +509,53 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private async Task BeforeDrawingAsync(PageKind kind)
     {
         _ = Zone();
-        LetGoOfTheLastNote(kind);
+
+        // A page that is loaded again no longer says what came of the last change.
+        if (kind is PageKind.Setup)
+        {
+            _setup.LetGoOfTheNote();
+        }
+        else if (kind is PageKind.Update)
+        {
+            _install.LetGoOfTheNote();
+        }
 
         if (kind is PageKind.Status or PageKind.Setup)
         {
-            _ = StartRegistrationRead(joins: true);
+            _ = _setup.StartRead(joins: true);
         }
 
         // Every What is new link opens this page, so opening it counts as having seen the notice.
         if (kind is PageKind.Changelog)
         {
-            _ = await InPatienceAsync(MarkNoticeSeenAsync()).ConfigureAwait(false);
+            _ = await _patience.EndsInTimeAsync(_notice.MarkSeenAsync()).ConfigureAwait(false);
         }
         else
         {
-            await WaitForTheNoticeAsync().ConfigureAwait(false);
+            await _notice.WaitAsync().ConfigureAwait(false);
         }
 
         // The page is drawn with a reading of now; the next ones come through its tab's stream. With no such tab open
         // nothing is read, so the last one can be hours old.
-        if (ShowsUsage(kind) && (LastUsage() is not { } last || (_clock.GetUtcNow() - last.At).Duration() >= UsageInterval))
+        if (ShownFigures.AreOn(kind) && (_figures.Last is not { } last || (_clock.GetUtcNow() - last.At).Duration() >= UsageInterval))
         {
-            _ = await InPatienceAsync(ReadUsageAsync()).ConfigureAwait(false);
+            _ = await _patience.EndsInTimeAsync(_figures.ReadAsync()).ConfigureAwait(false);
         }
 
         if (kind is PageKind.Status or PageKind.Sessions or PageKind.Storage)
         {
-            StartMeasure(asked: false);
+            _folders.Measure(asked: false);
         }
 
         // Both at once, so that a draw waits once and not twice.
-        var sessions = kind is PageKind.Changelog or PageKind.Setup or PageKind.Update ? Task.CompletedTask : RefreshSessionsAsync();
+        var sessions = kind is PageKind.Changelog or PageKind.Setup or PageKind.Update ? Task.CompletedTask : _sessions.RefreshAsync();
 
         if (kind is PageKind.Update or PageKind.Status or PageKind.Sessions)
         {
-            await RefreshHoldsAsync().ConfigureAwait(false);
+            await _holds.RefreshAsync().ConfigureAwait(false);
         }
 
         await sessions.ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Takes the sentence about the last change off the setup page, and the one about a refused install off
-    /// the update page, when that page is loaded again. Neither says when it was, and it could stand there
-    /// for weeks. A change or an install that still runs keeps its sentence.
-    /// </summary>
-    private void LetGoOfTheLastNote(PageKind kind)
-    {
-        lock (_gate)
-        {
-            if ((kind is PageKind.Setup && _registering is null) || (kind is PageKind.Update && !_installingNow))
-            {
-                _notes[kind] = null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Waits for work that the page can do without, for no longer than
-    /// <see cref="ProcessBounds.PageReadPatience"/>, and says whether it ended in time. The work goes on.
-    /// </summary>
-    private Task<bool> InPatienceAsync(Task work) => WithinAsync(work, ProcessBounds.PageReadPatience);
-
-    private async Task<bool> WithinAsync(Task work, TimeSpan bound)
-    {
-        if (!work.IsCompleted)
-        {
-            using var ended = new CancellationTokenSource();
-
-            _ = await Task.WhenAny(work, Task.Delay(bound, _clock, ended.Token)).ConfigureAwait(false);
-            await ended.CancelAsync().ConfigureAwait(false);
-        }
-
-        return work.IsCompleted;
-    }
-
-    /// <summary>
-    /// Writes one of the page's own records after the one before it. Nobody waits for a slow write, so
-    /// without this order two writes could share one temporary file, and the older could end last.
-    /// </summary>
-    private Task WriteBehind(Func<Task> write)
-    {
-        lock (_gate)
-        {
-            return _written = afterAsync(_written, write);
-        }
-
-        // Yields first, so that nothing of a write runs under the lock.
-        static async Task afterAsync(Task before, Func<Task> write)
-        {
-            await before.ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);
-            await write().ConfigureAwait(false);
-        }
     }
 
     private Occasion OccasionFor(int tab)
@@ -610,15 +604,15 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         var taken = action switch
         {
-            "install-now" => StartInstallNow(String(request, "version")),
-            "refresh-sessions" => Run(RefreshSessionsAsync()),
-            "measure-sessions" => MeasureAsked(),
-            "dismiss-notice" => Run(MarkNoticeSeenAsync()),
-            "read-registration" => StartRegistrationRead(),
-            "register" => StartRegistration(String(request, "client")),
-            "set-up-in" => StartSettingChange(String(request, "client"), String(request, "on")),
-            "tools-without-asking" => StartSettingChange(null, String(request, "on")),
-            "reset-settings" => StartSettingsReset(),
+            "install-now" => _install.Press(String(request, "version")),
+            "refresh-sessions" => Run(_sessions.RefreshAsync()),
+            "measure-sessions" => Run(() => _folders.Measure(asked: true)),
+            "dismiss-notice" => Run(_notice.MarkSeenAsync()),
+            "read-registration" => _setup.StartRead(),
+            "register" => _setup.StartRegistration(String(request, "client")),
+            "set-up-in" => _setup.StartSettingChange(String(request, "client"), String(request, "on")),
+            "tools-without-asking" => _setup.StartSettingChange(null, String(request, "on")),
+            "reset-settings" => _setup.StartSettingsReset(),
             _ => false,
         };
 
@@ -633,10 +627,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     /// <summary>
     /// One second of the watch: a new state for every tab when what it shows has changed, and a new
-    /// measurement when other sessions are held. The sessions are compared without their conversations'
-    /// names, so that a second does not read any app's records for them. The names are read again every
-    /// <see cref="ProcessBounds.PageNamesInterval"/>, because nothing tells BrowserAI of a new one. It never
-    /// faults.
+    /// measurement when other sessions are held. It never faults.
     /// </summary>
     private async Task WatchAsync()
     {
@@ -670,47 +661,35 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
 
         _ = Zone();
-        await RefreshHoldsAsync().ConfigureAwait(false);
+        await _holds.RefreshAsync().ConfigureAwait(false);
 
-        var holds = UpdatePageContent.Signature(LastHolds(), _clock.GetUtcNow());
-        var aging = AgingWords(_clock.GetUtcNow());
-        var peeked = await PeekSessionsAsync().ConfigureAwait(false);
-        var sessions = peeked is null ? null : ConversationsContent.Signature(peeked, _clock.GetUtcNow());
-        var held = peeked is null ? null : ConversationsContent.HeldFolders(peeked);
-        bool holdsChanged;
-        bool wordsChanged;
-        bool sessionsChanged;
-        bool namesDue;
-        bool heldChanged;
+        var holdsChanged = isNew(ref _holdsSignature, UpdatePageContent.Signature(_holds.Last, _clock.GetUtcNow()));
+        var wordsChanged = isNew(ref _agingWords, AgingWords(_clock.GetUtcNow()));
+        var (readAgain, held) = await _sessions.LookAsync().ConfigureAwait(false);
 
-        lock (_gate)
+        if (held is not null && isNew(ref _heldFolders, held))
         {
-            holdsChanged = !string.Equals(holds, _holdsSignature, StringComparison.Ordinal);
-            _holdsSignature = holds;
-            wordsChanged = !string.Equals(aging, _agingWords, StringComparison.Ordinal);
-            _agingWords = aging;
-            sessionsChanged = sessions is not null && !string.Equals(sessions, _sessionsSignature, StringComparison.Ordinal);
-            _sessionsSignature = sessions ?? _sessionsSignature;
-            namesDue = _clock.GetElapsedTime(_namesReadAt) >= ProcessBounds.PageNamesInterval;
-            heldChanged = held is not null && !string.Equals(held, _heldFolders, StringComparison.Ordinal);
-            _heldFolders = held ?? _heldFolders;
+            _folders.Measure(asked: false);
         }
 
-        if (heldChanged)
-        {
-            StartMeasure(asked: false);
-        }
+        _folders.TakeTheLatest();
 
-        ShowTheLatestMeasurement();
-
-        if (sessionsChanged || namesDue)
+        if (readAgain)
         {
             // The read pushes when it is in, and whatever else changed goes along.
-            _ = RefreshSessionsAsync();
+            _ = _sessions.RefreshAsync();
         }
         else if (holdsChanged || wordsChanged)
         {
             Push();
+        }
+
+        static bool isNew(ref string? last, string now)
+        {
+            var changed = !string.Equals(last, now, StringComparison.Ordinal);
+            last = now;
+
+            return changed;
         }
     }
 
@@ -719,7 +698,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// and since when it runs, which gets a date after midnight. They also change with the PC's time zone.
     /// </summary>
     private string AgingWords(DateTimeOffset now) =>
-        (ReadWatch().LastCheck is { } at ? PageWords.When(at, now) : string.Empty) + "|" + PageContent.RunningWords(_facts, now);
+        (_holds.Watch().LastCheck is { } at ? PageWords.When(at, now) : string.Empty) + "|" + PageContent.RunningWords(_facts, now);
 
     private static string? String(JsonElement request, string name) =>
         request.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
@@ -727,6 +706,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private static bool Run(Task work)
     {
         _ = work;
+        return true;
+    }
+
+    private static bool Run(Action work)
+    {
+        work();
         return true;
     }
 
@@ -743,7 +728,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             var read = Task.Run(Memory.ReadAsync, CancellationToken.None);
 
-            if (await WithinAsync(read, ProcessBounds.PageRecallPatience).ConfigureAwait(false))
+            if (await _patience.EndsWithinAsync(read, ProcessBounds.PageRecallPatience).ConfigureAwait(false))
             {
                 return await read.ConfigureAwait(false);
             }
