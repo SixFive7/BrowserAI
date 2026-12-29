@@ -29,7 +29,7 @@ namespace BrowserAI.Tests;
 internal sealed class StaleToolListTests
 {
     /// <summary>A version that no build of this repository can have.</summary>
-    private const string AnOlderBuild = "1.0.0-planted.q261";
+    private const string AnOlderBuild = "1.0.0-planted.older";
 
     /// <summary>
     /// The refusal comes once for each connection, because a client that never asks for the list would otherwise be
@@ -43,7 +43,7 @@ internal sealed class StaleToolListTests
             sessions: sessions,
             listsBeforeCalling: false);
 
-        var directory = Path.Combine(sessions.Root, "q261-refused-once");
+        var directory = Path.Combine(sessions.Root, "stale-list-refused-once");
 
         var arguments = new JsonObject
         {
@@ -101,7 +101,7 @@ internal sealed class StaleToolListTests
         {
             ["session"] = rig.Session!,
             ["why"] = "the suite checking that a listed connection is not refused",
-            ["url"] = "data:text/html,q261",
+            ["url"] = "data:text/html,stale",
         });
 
         await Assert.That((bool?)navigate["isError"]).IsNotEqualTo(true);
@@ -119,8 +119,8 @@ internal sealed class StaleToolListTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var older = await PlantASessionWrittenByAsync(sessions, "q261-resume-older", AnOlderBuild);
-        var same = await PlantASessionWrittenByAsync(sessions, "q261-resume-same", BuildVersion.Current);
+        var older = await PlantASessionWrittenByAsync(sessions, "stale-list-resume-older", AnOlderBuild);
+        var same = await PlantASessionWrittenByAsync(sessions, "stale-list-resume-same", BuildVersion.Current);
 
         var resumedOlder = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
         {
@@ -163,8 +163,8 @@ internal sealed class StaleToolListTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var older = await PlantASessionWrittenByAsync(sessions, "q261-catchup-older", AnOlderBuild);
-        var same = await PlantASessionWrittenByAsync(sessions, "q261-catchup-same", BuildVersion.Current);
+        var older = await PlantASessionWrittenByAsync(sessions, "stale-list-catchup-older", AnOlderBuild);
+        var same = await PlantASessionWrittenByAsync(sessions, "stale-list-catchup-same", BuildVersion.Current);
 
         var read = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["why"] = "the suite reading back what this session did", [SessionToolSurface.SessionParameter] = older });
 

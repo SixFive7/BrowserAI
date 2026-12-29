@@ -54,7 +54,7 @@ Opens a session that exists, with its browser, purpose and log. It is also the w
 - Other settings are held back once, and the answer names each difference. The same call sent again closes the browser, when it was open, and opens it with the new settings. Logins and tabs stay.
 - A resume that only takes the window away, with `idleMinutes` 10 or less, goes through at once.
 - `browser` is not an argument here and is refused.
-- A session that was moved to another folder is resumed there, and its record is corrected. One that was copied is opened too, and the answer says that it is a copy.
+- A session that was moved to another folder is resumed there, and its record then names the new folder. One that was copied is opened too, and the answer says that it is a copy.
 
 ## browserai_close
 

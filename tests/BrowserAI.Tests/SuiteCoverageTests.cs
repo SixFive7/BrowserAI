@@ -1445,7 +1445,7 @@ internal sealed partial class SuiteCoverageTests
     [Test]
     public async Task TheClearanceComparesOnlyEachClientsBrowserAiEntry()
     {
-        using var profile = await ScratchDirectory.CreateAsync("clearance-q292");
+        using var profile = await ScratchDirectory.CreateAsync("clearance-tag");
 
         var claude = Path.Combine(profile.Path, ".claude.json");
         var codex = Path.Combine(Directory.CreateDirectory(Path.Combine(profile.Path, ".codex")).FullName, "config.toml");
@@ -1944,7 +1944,7 @@ internal sealed partial class SuiteCoverageTests
     /// </summary>
     private static async Task<List<string>> RegistrationReadingsAsync(string profile)
     {
-        var tag = $"suite-q292-{Guid.NewGuid():N}";
+        var tag = $"suite-tag-{Guid.NewGuid():N}";
         var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
 
         // The child's own block, so this process's environment stays as it is.

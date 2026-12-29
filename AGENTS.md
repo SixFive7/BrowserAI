@@ -25,7 +25,7 @@ Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Inter
 
 Comments, documents and rules say what is true now, and why.
 
-- **No history.** No dates, no "corrected" or "previously", no quotations, and not who decided. Git keeps the history. The tag `records-2026-12-29` holds the old records: reviews, raw measurements, drafts.
+- **No history.** No dates, no word on how it was before, no quotations, and not who decided. Git keeps the history. The tag `records-2026-12-29` holds the old records: reviews, raw measurements, drafts.
 - **A comment gives the reason.** It says what the code cannot say: why it is done this way, and what breaks otherwise. When the code changes, the comment changes with it.
 - **A fact about another program** names the version it was checked with, what relies on it, and how to check it again. It stands on the page of that program in [`internals/kb/`](internals/kb/README.md).
 - **A decision** keeps its reason, and what was not chosen when somebody would propose that again.

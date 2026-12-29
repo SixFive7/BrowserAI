@@ -244,7 +244,7 @@ internal sealed class CatchUpTests
         var pdf = await write(Path.Combine(SessionLayout.OutputFolderName, "page-2026-10-04T14-02-22-372Z.pdf"), "%PDF");
         var video = await write(Path.Combine(SessionLayout.OutputFolderName, "video-2026-10-04T14-02-21-399Z.webm"), "webm");
         var chromiumVideo = await write(Path.Combine(SessionLayout.OutputFolderName, "video-2026-12-21T09-02-21-399Z.mp4"), "mp4");
-        var download = await write(Path.Combine(SessionLayout.OutputFolderName, "q371-sample.txt"), "downloaded");
+        var download = await write(Path.Combine(SessionLayout.OutputFolderName, "sample.txt"), "downloaded");
         var evaluation = await write(Path.Combine(SessionLayout.OutputFolderName, "evaluation.json"), "{\"ls\":1}");
         var inFlight = await write(Path.Combine(SessionLayout.DownloadsFolderName, "0f1e2d3c-4b5a"), "downloading");
 
