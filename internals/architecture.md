@@ -186,7 +186,7 @@ sequenceDiagram
 
 BrowserAI's own tools leave that path early, for [`SessionManager.InvokeAsync`](#the-life-of-a-session). `browserai_page_tool` keeps to it, because it ends in a call to the browser server: it runs a tool that the open page itself offers.
 
-What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`: the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so `CallTurns` notes the order in which a session's calls arrived, and each is sent on after the one before it. A call that waits for a program that only it needs steps out of that order meanwhile, and goes on behind the calls that came after it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
+What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`: the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so what depends on the order of the calls is settled as they arrive (`CallerConnection.Arrived`): whether a call repeats an earlier one, and its turn. `CallTurns` has the order of a session's calls, and each is sent on after the one before it. A call that waits for a program that only it needs steps out of that order meanwhile, and goes on behind the calls that came after it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
 **The answer goes back as the bytes that came in** (`VerbatimPayload`). Five things are exceptions:
 
@@ -202,7 +202,7 @@ What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`
 
 Apps give a tool call up after a time of their own, and an agent that is told "timed out" does the work again. So no call waits longer than `RelayConstants.AnswerWithin`, which stays under the strictest app.
 
-`CallInHand` is one call until its answer has gone, and `SlowCalls` has all of them. The time counts from the moment the call reached the relay. When it is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. Those who wait for it at that moment all get it. When an agent sends the same call again on the same connection in place of waiting, it joins the first one. An app's cancel ends the work only as long as the call has not turned slow.
+`CallInHand` is one call until its answer has gone, and `SlowCalls` has all of them. The time counts from the moment the call reached the relay. When it is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. It is let go when the relay says that the app has it (`RelayProtocol.KeptResult` and `RelayProtocol.ResultReceived`), so an answer that the relay had to drop costs nothing. Those who wait for it at that moment all get it. When an agent sends the same call again on the same connection in place of waiting, it joins the first one. An app's cancel ends the work only as long as the call has not turned slow.
 
 ## The life of a session
 

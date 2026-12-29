@@ -331,10 +331,17 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A slow call whose result came at an awkward moment no longer loses it.**
   When BrowserAI's background took a little too long over an answer, the conversation got a sentence in
-  its place, and a result that came just after that was thrown away. The next
-  `browserai_wait_for_result` now gets it. A call that runs while your PC sleeps is no longer given up
-  when the PC wakes, and a call that is sent while the session's browser server ends is answered: it
-  stayed `still_running` for ever and held updates back.
+  its place, and a result that came just after that was thrown away. BrowserAI now keeps a result
+  until your AI app has it, so the next `browserai_wait_for_result` gets it, also from another
+  conversation. A call that runs while your PC sleeps is no longer given up when the PC wakes. And a
+  call that is sent while the session's browser server ends is answered: it stayed `still_running` for ever and held updates back.
+
+- 🐛 **A slow call that is sent again gets the right answer, also when another call is sent with it.**
+  After `still_running`, an agent could send a navigation and a snapshot side by side and get the
+  snapshot from before that navigation. In the other order, a click could be made twice.
+
+- 🐛 **The result of a slow call is gone once its session is destroyed.**
+  A call that had waited long for BrowserAI to start could keep its result for an hour.
 
 - 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a

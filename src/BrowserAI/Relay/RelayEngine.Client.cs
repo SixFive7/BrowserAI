@@ -341,11 +341,6 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (await AnswerFromALateResultAsync(frame, id, tool).ConfigureAwait(false))
-        {
-            return;
-        }
-
         // Before the agreement: a background that hung during one settles nothing, so holding the call
         // would only make it wait.
         if (_hung)

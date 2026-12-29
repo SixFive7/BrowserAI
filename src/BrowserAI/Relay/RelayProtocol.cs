@@ -51,6 +51,20 @@ internal static class RelayProtocol
     /// </remarks>
     public const string Waited = MethodPrefix + "waited";
 
+    /// <summary>The background's next answer to a call carries a result that it keeps until the relay says what became of it; a notification sent just before that answer.</summary>
+    /// <remarks>
+    /// <c>{"requestId":&lt;the call's id&gt;}</c>. A result can be fetched once, and only the relay knows whether
+    /// its client still waited for the answer: a call that the relay answered itself gets no second one.
+    /// </remarks>
+    public const string KeptResult = MethodPrefix + "kept-result";
+
+    /// <summary>Whether the relay's client got the answer that <see cref="KeptResult"/> announced; a notification.</summary>
+    /// <remarks>
+    /// <c>{"requestId":&lt;the call's id&gt;,"received":true|false}</c>. It goes out before anything the client sends
+    /// after it has read the answer, so that the same call sent again to run anew is not taken for a repeat.
+    /// </remarks>
+    public const string ResultReceived = MethodPrefix + "result-received";
+
     /// <summary>The background's question whether the relay may end for an update, a request.</summary>
     public const string ReadyToEnd = MethodPrefix + "ready-to-end";
 

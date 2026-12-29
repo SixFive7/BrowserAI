@@ -469,6 +469,7 @@ internal sealed class BackgroundPipeClient : IDisposable
 {
     private readonly FileStream _stream;
     private readonly FrameChannel _channel;
+    private readonly HashSet<string> _announced = [with(StringComparer.Ordinal)];
     private int _requests;
     private int _disposed;
 
@@ -554,6 +555,16 @@ internal sealed class BackgroundPipeClient : IDisposable
 
     public const string Folder = @"C:\Projects\BackgroundTests";
 
+    /// <summary>
+    /// Whether every result that the background announced counts as received once the test has read it, as
+    /// when a relay's client still waits for it. Otherwise the test says what became of each itself.
+    /// </summary>
+    public bool ReceivesResults { get; set; } = true;
+
+    /// <summary>What a relay says of an answer that the background announced as a kept result. The id is JSON.</summary>
+    public static string ResultReceived(string id, bool received) =>
+        "{\"jsonrpc\":\"2.0\",\"method\":\"browserai/result-received\",\"params\":{\"requestId\":" + id + ",\"received\":" + (received ? "true" : "false") + "}}";
+
     /// <summary>Writes one frame, given without its newline.</summary>
     public async Task SendAsync(string json)
     {
@@ -570,16 +581,32 @@ internal sealed class BackgroundPipeClient : IDisposable
     }
 
     /// <summary>
-    /// Reads the next frame, and throws when the background closed the connection.
+    /// Reads the next frame, and throws when the background closed the connection. The announcement of a kept
+    /// result is taken in here, and answered when the result has been read.
     /// </summary>
     public async Task<WireFrame> NextAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-        var frame = await _channel.ReadFrameAsync(hang.Token);
 
-        return frame is null
-            ? throw new InvalidOperationException("The background closed this connection with no further frame.")
-            : new WireFrame(frame);
+        while (true)
+        {
+            var frame = await _channel.ReadFrameAsync(hang.Token) is { } read
+                ? new WireFrame(read)
+                : throw new InvalidOperationException("The background closed this connection with no further frame.");
+
+            if (frame.Method is RelayProtocol.KeptResult)
+            {
+                _ = _announced.Add(frame.Params!["requestId"]!.ToJsonString());
+                continue;
+            }
+
+            if (frame.Method is null && frame.Json["id"]?.ToJsonString() is { } id && _announced.Remove(id) && ReceivesResults)
+            {
+                await SendAsync(ResultReceived(id, received: true));
+            }
+
+            return frame;
+        }
     }
 
     /// <summary>

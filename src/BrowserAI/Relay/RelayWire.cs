@@ -119,6 +119,10 @@ internal static class RelayWire
     public static DateTimeOffset? Instant(string? text) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
 
+    /// <summary>A request's id as another message names it: the number or the string that the client wrote.</summary>
+    public static JsonValue IdOf(RequestId id) =>
+        id.Id is long number ? JsonValue.Create(number) : JsonValue.Create(id.ToString());
+
     public static bool IsRelays(RequestId id) =>
         id.Id is string text && text.StartsWith(IdPrefix, StringComparison.Ordinal);
 }

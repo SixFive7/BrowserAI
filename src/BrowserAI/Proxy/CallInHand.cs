@@ -36,7 +36,6 @@ internal sealed class CallInHand
     private readonly TaskCompletionSource<CallAnswer?> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private CallTurn? _turn;
-    private string? _named;
     private string? _waitingFor;
     private LiveSession.DrivingScope? _driving;
     private bool _answered;
@@ -49,7 +48,7 @@ internal sealed class CallInHand
     private ITimer? _askedTimer;
     private ITimer? _hour;
 
-    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, TimeSpan waited, CallTurn? turn)
+    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, long came, TimeSpan waited, CallTurn? turn)
     {
         _calls = calls;
         _caller = caller;
@@ -62,7 +61,7 @@ internal sealed class CallInHand
         Work = _work.Token;
         Connection = connection;
         Tool = BrowserProxy.ToolNameOf(request);
-        Came = connection.NextMoment();
+        Came = came;
     }
 
     public CallerConnection Connection { get; }
@@ -82,21 +81,18 @@ internal sealed class CallInHand
         set => Volatile.Write(ref field, value);
     }
 
-    /// <summary>Whether its result is on its way to a request, so that no repeat joins it any more.</summary>
-    public bool IsHandedOver
-    {
-        get => Volatile.Read(ref field);
-        set => Volatile.Write(ref field, value);
-    }
-
     /// <summary>Whether <c>still_running</c> may be said of the call itself. A wait and a repeat say it of the call they wait for.</summary>
     public bool MayTurnLate => !JoinsAnother && !string.Equals(Tool, SessionToolSurface.WaitForResult, StringComparison.Ordinal);
 
     /// <summary>The value its result is fetched under, once it has turned late.</summary>
     public string? Value { get; private set; }
 
-    /// <summary>The session the call named, read once it has turned late.</summary>
-    public SessionPath? Session { get; private set; }
+    /// <summary>The session the call named, or <see langword="null"/> before its work has read that.</summary>
+    public SessionPath? Session
+    {
+        get => Volatile.Read(ref field);
+        private set => Volatile.Write(ref field, value);
+    }
 
     /// <summary>Whether its caller has been told that it is still running.</summary>
     public bool IsLate
@@ -118,26 +114,26 @@ internal sealed class CallInHand
     /// <summary>The result of a call that turned late, or <see langword="null"/> when it was released before it came.</summary>
     public Task<CallAnswer?> Ready => _ready.Task;
 
-    /// <summary>Whether a call that has just come is this one sent again after <c>still_running</c>.</summary>
-    /// <remarks>Called under the store's lock, so it does not take this call's.</remarks>
-    public bool IsRepeatedBy(CallInHand call)
+    /// <summary>Whether a call of the same tool that came at a moment can be this one sent again after <c>still_running</c>, as far as the order of the calls goes.</summary>
+    /// <remarks>Called under the connection's lock, so it does not take this call's.</remarks>
+    /// <param name="tool">The other call's tool.</param>
+    /// <param name="came">When that call came.</param>
+    /// <param name="lastCall">When the connection's newest call came that was made for itself.</param>
+    public bool CanBeRepeated(string tool, long came, long lastCall)
     {
-        ArgumentNullException.ThrowIfNull(call);
-
         var told = Volatile.Read(ref _told);
 
-        return ReferenceEquals(call.Connection, Connection)
-            && string.Equals(call.Tool, Tool, StringComparison.Ordinal)
-            && told < call.Came
-            && !IsHandedOver
-            && (!_ready.Task.IsCompleted || Connection.LastCall < told)
-            && _asks is not null
-            && call._asks is not null
-            && JsonNode.DeepEquals(_asks, call._asks);
+        return string.Equals(tool, Tool, StringComparison.Ordinal)
+            && told < came
+            && (!_ready.Task.IsCompleted || lastCall < told);
     }
 
+    /// <summary>Whether it asks for the same as another call (<see cref="WhatItAsks"/>). Not when either cannot be read.</summary>
+    public bool Asks(JsonObject? asks) =>
+        _asks is not null && asks is not null && JsonNode.DeepEquals(_asks, asks);
+
     /// <summary>A copy of a call's arguments without <c>why</c>, or <see langword="null"/> for a call that cannot be read.</summary>
-    private static JsonObject? WhatItAsks(JsonRpcRequest request)
+    public static JsonObject? WhatItAsks(JsonRpcRequest request)
     {
         if (request.Params is not JsonObject parameters || WireJson.Fault(parameters) is not null)
         {
@@ -157,8 +153,9 @@ internal sealed class CallInHand
         return asks;
     }
 
-    /// <summary>Records the session path the call names, as it was written.</summary>
-    public void Names(string? session) => Volatile.Write(ref _named, session);
+    /// <summary>Records which session the call is about. A call that waited in the relay can have turned late before its work comes to this.</summary>
+    /// <param name="session">The session's path, as the call wrote it.</param>
+    public void Names(string? session) => Session = SessionManager.Located(session);
 
     /// <summary>Records what the call waits for before it can begin, such as a download, for the <c>still_running</c> answers.</summary>
     /// <param name="sentence">One or two sentences, or <see langword="null"/> once it waits for nothing.</param>
@@ -240,19 +237,22 @@ internal sealed class CallInHand
 
     /// <summary>Hands another call's result to this request, when it is still open.</summary>
     /// <remarks>
-    /// The send cannot be cancelled: a message that was begun is written to its end, and the result would be kept although it
-    /// went out. The transport also drops a message for a closed pipe without an error, so the connection is asked afterwards.
+    /// Written is not received: the relay may have answered the request itself, and the transport drops a message for a closed
+    /// pipe without an error. So the relay is asked what became of it. The send cannot be cancelled, because a message that was
+    /// begun is written to its end.
     /// </remarks>
-    /// <returns>Whether it was handed over.</returns>
-    public async Task<bool> HandOverAsync(CallAnswer answer)
+    /// <param name="answer">The result.</param>
+    /// <param name="received">What to do once the client has it.</param>
+    public async Task HandOverAsync(CallAnswer answer, Action received)
     {
         ArgumentNullException.ThrowIfNull(answer);
+        ArgumentNullException.ThrowIfNull(received);
 
         lock (_gate)
         {
             if (_answered || _cancelled || !Connection.IsOpen)
             {
-                return false;
+                return;
             }
 
             _answered = true;
@@ -260,21 +260,25 @@ internal sealed class CallInHand
 
         try
         {
-            await SendAsync(answer).ConfigureAwait(false);
+            await Connection.AnnounceAsync(_id, theClientHasIt).ConfigureAwait(false);
+            await _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception broken) when (broken is IOException or ObjectDisposedException or InvalidOperationException)
         {
-            return false;
+            // The pipe broke, so nobody says that the client has it.
         }
 
-        return Connection.IsOpen;
+        void theClientHasIt()
+        {
+            answer.GoesOut?.Invoke(Connection);
+            received();
+        }
     }
 
     public Task SendAsync(CallAnswer answer)
     {
         ArgumentNullException.ThrowIfNull(answer);
 
-        answer.GoesOut?.Invoke(Connection);
         return _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None);
     }
 
@@ -282,8 +286,6 @@ internal sealed class CallInHand
     /// <returns>Whether it is late, so that its caller is owed <c>still_running</c>.</returns>
     public bool TurnsLate()
     {
-        var session = SessionManager.Located(Volatile.Read(ref _named));
-
         lock (_gate)
         {
             if (_answered || _cancelled || _done || !MayTurnLate || !Connection.IsOpen || Work.IsCancellationRequested)
@@ -292,14 +294,13 @@ internal sealed class CallInHand
             }
 
             _late = true;
-            Session = session;
 
             // Before the value is given: from then on a call that comes is compared with this one.
             Volatile.Write(ref _told, Connection.NextMoment());
             Value = _calls.Register(this);
 
             // Before still_running goes out, so that an update sees a call in flight without a gap.
-            Connection.TurnedLate();
+            Connection.TurnedLate(this);
             return true;
         }
     }

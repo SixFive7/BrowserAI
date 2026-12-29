@@ -224,12 +224,6 @@ internal static partial class RelayLog
     public static partial void ToolListRecordSlow(ILogger logger, double seconds);
 
     [LoggerMessage(
-        EventId = 36,
-        Level = LogLevel.Information,
-        Message = "Relay: the result that wait {Id} was for came after the relay had answered that wait, so it goes to the next wait for it.")]
-    public static partial void LateResultKept(ILogger logger, RequestId id);
-
-    [LoggerMessage(
         EventId = 38,
         Level = LogLevel.Warning,
         Message = "Relay: a request from the client was refused, because its id is neither a string nor a whole number of 64 bits.")]

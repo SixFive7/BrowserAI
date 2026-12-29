@@ -102,8 +102,8 @@ The five that can cost a user the most:
 ### The result of a slow call can be lost when the app stops waiting
 
 - **You notice:** the agent asks for the result of a slow call and is told that there is none.
-- **When:** the app gives the call up in the moment in which the result is being delivered. A result can be fetched once.
-- **Why it stays:** MCP has no receipt, so BrowserAI cannot know that an answer arrived.
+- **When:** the app gives the call up in the moment in which the result is being delivered, and does not cancel it. A result can be fetched once.
+- **Why it stays:** MCP has no receipt. The relay tells the background what it wrote to the app (`RelayProtocol.ResultReceived`), and cannot know that the app still read it.
 - **What softens it:** the work itself is done, and the session's log, which `browserai_catch_up` reads, says how the call ended.
 
 ### Setting BrowserAI up in Codex can drop a comment from the person's settings

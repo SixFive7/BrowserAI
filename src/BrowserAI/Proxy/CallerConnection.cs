@@ -23,6 +23,9 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
     private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
     private readonly ConcurrentDictionary<RequestId, TimeSpan> _waited = new();
+    private readonly ConcurrentDictionary<RequestId, CallArrival> _arrivals = new();
+    private readonly ConcurrentDictionary<RequestId, Action> _announced = new();
+    private readonly List<CallInHand> _unfetched = [];
     private readonly CallTurns _turns = new();
     private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private McpServer? _server;
@@ -55,17 +58,84 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <remarks>A count and not a clock: two calls sent side by side can have the same time.</remarks>
     public long NextMoment() => Interlocked.Increment(ref _moments);
 
-    /// <summary>When the newest call came that was made for itself: not a wait for a result, and not a repeat that joined a running call.</summary>
-    public long LastCall => Volatile.Read(ref _lastCall);
-
+    /// <summary>Records a call that was made for itself: not a wait for a result, and not a repeat that joined another call.</summary>
     public void MadeACall(long came)
     {
         lock (_gate)
         {
-            if (came > _lastCall)
+            _lastCall = Math.Max(_lastCall, came);
+        }
+    }
+
+    /// <summary>When a request came and which call it repeats, as its arrival settled it. Read once.</summary>
+    public CallArrival TakeArrival(JsonRpcRequest call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        // One that no pump saw, or the second of two requests with one id, is settled now.
+        return _arrivals.TryRemove(call.Id, out var arrival) ? arrival : Settle(call, BrowserProxy.ToolNameOf(call));
+    }
+
+    /// <summary>Settles when a call came, and whether it is one that answered <c>still_running</c> sent again.</summary>
+    /// <remarks>
+    /// A repeat has the same tool and the same arguments apart from <c>why</c>, and comes after the first one's
+    /// <c>still_running</c> went out. Two equal calls sent side by side both run, because two clicks can both be meant. Once
+    /// the first call is done, a repeat only joins it when its caller made no other call in between, because that call can
+    /// have changed what the same call would do now.
+    /// </remarks>
+    private CallArrival Settle(JsonRpcRequest call, string tool)
+    {
+        var came = NextMoment();
+
+        if (string.Equals(tool, Sessions.SessionToolSurface.WaitForResult, StringComparison.Ordinal))
+        {
+            return new CallArrival(came, Repeats: null);
+        }
+
+        lock (_gate)
+        {
+            var asks = _unfetched.Exists(first => first.CanBeRepeated(tool, came, _lastCall)) ? CallInHand.WhatItAsks(call) : null;
+            var first = _unfetched.Where(first => first.CanBeRepeated(tool, came, _lastCall) && first.Asks(asks)).MaxBy(static first => first.Came);
+
+            if (first is null)
             {
-                Volatile.Write(ref _lastCall, came);
+                _lastCall = Math.Max(_lastCall, came);
             }
+
+            return new CallArrival(came, first);
+        }
+    }
+
+    /// <summary>
+    /// Tells the relay that the next answer to a request carries a result that is kept until the client has it. Set once,
+    /// by the link this connection came on; <see langword="null"/> when nobody stands between this process and the client.
+    /// </summary>
+    public Func<RequestId, Task>? Announces { get; set; }
+
+    /// <summary>Announces that the next answer to a request carries a result that is kept until the client has it.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="received">What to do once the client has it. It is done before anything the client sends after that is handled.</param>
+    public async Task AnnounceAsync(RequestId request, Action received)
+    {
+        ArgumentNullException.ThrowIfNull(received);
+
+        if (Announces is not { } announce)
+        {
+            // Without a relay, what is written is received.
+            received();
+            return;
+        }
+
+        _announced[request] = received;
+        await announce(request).ConfigureAwait(false);
+    }
+
+    /// <summary>The relay said whether its client got an answer that was announced. The pump calls this in the order of the wire.</summary>
+    public void ResultReceived(RequestId request, bool received)
+    {
+        if (_announced.TryRemove(request, out var then) && received)
+        {
+            then();
         }
     }
 
@@ -112,6 +182,9 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
         _turns.End();
 
+        // Nobody will say what became of these, so their results stay where they are.
+        _announced.Clear();
+
         foreach (var call in _calls.Keys)
         {
             call.TheClientWent();
@@ -143,7 +216,24 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     public void Ended(CallInHand call) => _ = _calls.TryRemove(call, out _);
 
     /// <summary>A call's request is about to be answered with <c>still_running</c>.</summary>
-    public void TurnedLate() => Interlocked.Increment(ref _late);
+    public void TurnedLate(CallInHand call)
+    {
+        lock (_gate)
+        {
+            _unfetched.Add(call);
+        }
+
+        _ = Interlocked.Increment(ref _late);
+    }
+
+    /// <summary>A call's result was fetched or forgotten, so no call that comes repeats it any more.</summary>
+    public void Forgets(CallInHand call)
+    {
+        lock (_gate)
+        {
+            _ = _unfetched.Remove(call);
+        }
+    }
 
     /// <summary>The work of a call that had answered <c>still_running</c> is done.</summary>
     public void LateCallEnded()
@@ -157,16 +247,18 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <summary>How long the relay had held a request before it passed it on. Read once; zero for one it passed on at once.</summary>
     public TimeSpan TakeWaited(RequestId request) => _waited.TryRemove(request, out var waited) ? waited : TimeSpan.Zero;
 
-    /// <summary>Gives a call that goes on to a session's browser its turn there. The pump calls this in the order of the wire.</summary>
+    /// <summary>Settles what depends on the order of the calls: which call this one repeats, and its turn at its session's browser. The pump calls this in the order of the wire.</summary>
     /// <remarks>
-    /// Not BrowserAI's own tools: closing a session has to get past a call that waits for the session's browser to be
-    /// installed.
+    /// The SDK handles the calls of a connection side by side, so nothing behind the pump knows which came first. BrowserAI's
+    /// own tools get no turn: closing a session has to get past a call that waits for the session's browser to be installed.
     /// </remarks>
     public void Arrived(JsonRpcRequest call)
     {
         ArgumentNullException.ThrowIfNull(call);
 
         var tool = BrowserProxy.ToolNameOf(call);
+
+        _arrivals[call.Id] = Settle(call, tool);
 
         if (Sessions.SessionToolSurface.IsAuthored(tool) && !string.Equals(tool, Sessions.SessionToolSurface.PageTool, StringComparison.Ordinal))
         {
@@ -228,3 +320,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
             cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>What the arrival of a <c>tools/call</c> settled.</summary>
+/// <param name="Came">When it came, in the order of its connection (<see cref="CallerConnection.NextMoment"/>).</param>
+/// <param name="Repeats">The call it repeats and whose result it gets, or <see langword="null"/> when it is a call of its own.</param>
+internal readonly record struct CallArrival(long Came, CallInHand? Repeats);

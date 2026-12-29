@@ -11,6 +11,7 @@ using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
 
@@ -371,6 +372,156 @@ internal sealed partial class SlowCallTests
         var second = await relay.RequestAsync("tools/call", Wait(value));
         await Assert.That(second.IsToolError).IsTrue();
         await Assert.That(second.ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+    }
+
+    /// <summary>
+    /// The relay answers a wait or a repeat itself when the background's answer is not there in time, and drops that
+    /// answer when it comes. So a result that was written to the pipe has not been fetched yet: it stays under its
+    /// value until the relay says that its client has it, for another conversation as well.
+    /// </summary>
+    /// <param name="repeated">Whether the call was sent again, and not waited for under its value.</param>
+    /// <param name="gone">Whether the relay's connection closes without a word, and it does not say that its client has no result.</param>
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task AResultThatDidNotReachTheClientStaysUnderItsValue(bool repeated, bool gone)
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+        using var other = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "not-received");
+        var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(value);
+
+        relay.ReceivesResults = false;
+        await relay.SendAsync(repeated ? Repeat("dropped", directory) : WaitCall("dropped", value));
+
+        await Assert.That((await relay.AnswerToAsync("dropped")).Answer.Text).IsEqualTo(FrameOf("dropped", repeated ? OfTheCallBefore(RawAnswer) : RawAnswer));
+
+        if (gone)
+        {
+            relay.Dispose();
+            await WaitUntilAsync(() => rig.Background.Roster.Count is 1, "the relay that left is still on the roster");
+        }
+        else
+        {
+            await relay.SendAsync(BackgroundPipeClient.ResultReceived("\"dropped\"", received: false));
+            _ = await FramesBeforeABarrierAsync(relay);
+        }
+
+        await Assert.That((await FetchAsync(other, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+        await rig.KeepsAsync(0, "the result is kept after a client had it");
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A result that did not reach its client is kept no longer than any other: an hour from when it was ready, and
+    /// not after its session was deleted.
+    /// </summary>
+    /// <param name="destroyed">Whether its session is deleted, and not the hour over.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AResultThatDidNotReachTheClientGoesWithItsHourAndItsSession(bool destroyed)
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "not-received");
+        var value = await rig.GoSlowAsync(relay, "slow-1", directory, Navigate);
+
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(value);
+        rig.Clock.Advance(SessionTimes.ResultKeptFor / 2);
+
+        relay.ReceivesResults = false;
+        _ = await FetchAsync(relay, "dropped", value);
+        await relay.SendAsync(BackgroundPipeClient.ResultReceived("\"dropped\"", received: false));
+        _ = await FramesBeforeABarrierAsync(relay);
+        await Assert.That(rig.Slow.Count).IsEqualTo(1);
+
+        if (destroyed)
+        {
+            await Assert.That((await relay.RequestAsync("tools/call", Destroy(directory))).IsToolError).IsFalse();
+        }
+        else
+        {
+            rig.Clock.Advance(SessionTimes.ResultKeptFor / 2);
+        }
+
+        await Assert.That(rig.Slow.Count).IsEqualTo(0);
+        await Assert.That((await relay.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+    }
+
+    /// <summary>
+    /// An app may send a navigation and a new snapshot in one turn while it has not fetched the snapshot from
+    /// before. Whether a call repeats a slow one goes by the order in which the calls came, and not by which of them
+    /// is handled first.
+    /// </summary>
+    /// <param name="otherFirst">Whether the other call came before the one that may be a repeat.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task WhetherACallIsARepeatGoesByTheOrderInWhichTheCallsCame(bool otherFirst)
+    {
+        var clock = new ManualClock();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: await RigSessionEnvironment.CreateAsync(clock: clock));
+
+        var ran = new List<string>();
+
+        _ = await TurnedLateAsync(rig, clock, AskOf(9001, Snapshot, rig.Session!), call => call.AnswerAsync(CallAnswer.Text("the page before", isError: false)));
+
+        var other = AskOf(9002, Navigate, rig.Session!);
+        var again = AskOf(9003, Snapshot, rig.Session!);
+
+        JsonRpcRequest[] calls = otherFirst ? [other, again] : [again, other];
+
+        foreach (var call in calls)
+        {
+            rig.Proxy.Connection.Arrived(call);
+        }
+
+        // The one that came last is handled first.
+        foreach (var call in calls.Reverse())
+        {
+            await rig.Host.SlowCalls.ServeAsync(rig.Proxy.Connection, rig.Server, call, answerAsync, CancellationToken.None);
+        }
+
+        await Assert.That(string.Join(' ', ran)).IsEqualTo(otherFirst ? $"{Snapshot} {Navigate}" : Navigate);
+
+        Task answerAsync(CallInHand call, CancellationToken cancellationToken)
+        {
+            ran.Add(call.Tool);
+            return call.AnswerAsync(CallAnswer.Text("the page now", isError: false));
+        }
+    }
+
+    /// <summary>
+    /// A call that waited in the relay for the background can have so little of its 45 seconds left that they are over
+    /// before its work has read which session it is about. Its result goes with that session all the same.
+    /// </summary>
+    [Test]
+    public async Task ACallThatWasLateBeforeItsSessionWasReadIsForgottenWithThatSession()
+    {
+        var clock = new ManualClock();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: await RigSessionEnvironment.CreateAsync(clock: clock));
+
+        var late = await TurnedLateAsync(rig, clock, AskOf(9001, Snapshot, rig.Session!), call =>
+        {
+            call.Names(rig.Session);
+            return call.AnswerAsync(CallAnswer.Text("done", isError: false));
+        });
+
+        await Assert.That(rig.Host.SlowCalls.IsReady(late.Value!)).IsTrue();
+
+        var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(rig.Session!));
+
+        await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
+        await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0).Because("the result of a call about a deleted session is kept");
     }
 
     /// <summary>The same holds for a wait whose client went.</summary>
@@ -1007,6 +1158,54 @@ internal sealed partial class SlowCallTests
         await relay.SendAsync(WaitCall(id, value));
         return await relay.AnswerToAsync(id);
     }
+
+    /// <summary>
+    /// Hands over a call whose work begins only once its caller has read <c>still_running</c>, and returns it when
+    /// its result is there.
+    /// </summary>
+    private static async Task<CallInHand> TurnedLateAsync(McpTestHarness rig, ManualClock clock, JsonRpcRequest request, Func<CallInHand, Task> work)
+    {
+        var begins = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handed = new TaskCompletionSource<CallInHand>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        rig.Proxy.Connection.Arrived(request);
+
+        // The bound is armed before the work begins, so the clock may move once the work has the call.
+        var served = rig.Host.SlowCalls.ServeAsync(
+            rig.Proxy.Connection,
+            rig.Server,
+            request,
+            async (call, _) =>
+            {
+                handed.SetResult(call);
+                await begins.Task;
+                await work(call);
+            },
+            CancellationToken.None);
+
+        var late = await handed.Task.WaitAsync(TestDefaults.InProcessHang);
+
+        clock.Advance(RelayConstants.AnswerWithin);
+        await served.WaitAsync(TestDefaults.InProcessHang);
+        begins.SetResult();
+        _ = await late.Ready.WaitAsync(TestDefaults.InProcessHang);
+
+        return late;
+    }
+
+    /// <summary>A call as the background's pump hands it over, with an id that the rig's client does not come to.</summary>
+    private static JsonRpcRequest AskOf(long id, string tool, string directory) => new()
+    {
+        Id = new RequestId(id),
+        Method = RequestMethods.ToolsCall,
+        Params = JsonNode.Parse(Call("not used", directory, tool))!["params"]!.DeepClone(),
+    };
+
+    private static JsonObject Destroy(string directory) => new()
+    {
+        ["name"] = SessionToolSurface.Destroy,
+        ["arguments"] = new JsonObject { ["directory"] = directory, ["why"] = "the suite deleting a session" },
+    };
 
     private static async Task<bool> FilesContainAsync(string directory, string text)
     {

@@ -25,8 +25,12 @@ namespace BrowserAI.Proxy;
 /// There is one store for the whole background, so a result can be fetched on another connection than the call came on.
 /// </para>
 /// <para>
+/// A result stays under its value until its caller has it, and not only until it was written: the relay may have answered
+/// that caller itself by then.
+/// </para>
+/// <para>
 /// A caller that sends its call again instead of asking for the result gets the first call's result, so that a click is
-/// not made twice (<see cref="TheFirstOf"/>).
+/// not made twice (<see cref="CallArrival"/>).
 /// </para>
 /// </remarks>
 internal sealed class SlowCalls : IAsyncDisposable
@@ -109,11 +113,9 @@ internal sealed class SlowCalls : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(work);
 
-        // The SDK handles the calls of a connection side by side, so nothing here knows which came first. For what
-        // goes on to a browser, the call's turn does.
         var arrived = Time.GetTimestamp();
-        var call = new CallInHand(this, connection, caller, request, arrived, connection.TakeWaited(request.Id), connection.TakeTurn(request.Id));
-        var first = TheFirstOf(call);
+        var (came, first) = connection.TakeArrival(request);
+        var call = new CallInHand(this, connection, caller, request, arrived, came, connection.TakeWaited(request.Id), connection.TakeTurn(request.Id));
 
         if (first is not null)
         {
@@ -121,10 +123,6 @@ internal sealed class SlowCalls : IAsyncDisposable
 
             // It waits for a result and sends nothing.
             call.PassesItsTurn();
-        }
-        else if (call.MayTurnLate)
-        {
-            connection.MadeACall(call.Came);
         }
 
         lock (_gate)
@@ -165,8 +163,7 @@ internal sealed class SlowCalls : IAsyncDisposable
 
     /// <summary>Answers a request for the result under a value: with the result, or with <c>still_running</c> when it has waited as long as it may.</summary>
     /// <remarks>
-    /// The result only counts as fetched when it was written to a request that was still open. When several requests wait for
-    /// it, each of them gets it.
+    /// The result only counts as fetched once a client has it. When several requests wait for it, each of them gets it.
     /// </remarks>
     /// <param name="wait">The request that asks.</param>
     /// <param name="value">The value it gave.</param>
@@ -194,26 +191,6 @@ internal sealed class SlowCalls : IAsyncDisposable
         if (!await AnswerWithTheResultOfAsync(wait, call, value, cancellationToken).ConfigureAwait(false))
         {
             await wait.AnswerAsync(CallAnswer.Text(SessionErrors.NoResultUnderThatCall(), isError: true)).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>The call that a new one repeats, or <see langword="null"/> when the new one is a call of its own.</summary>
-    /// <remarks>
-    /// A repeat has the same tool and the same arguments apart from <c>why</c>, comes on the same connection, and comes after
-    /// the first one's <c>still_running</c> went out. Two equal calls sent side by side both run, because two clicks can both
-    /// be meant. Once the first call is done, a repeat only joins it when its caller made no other call in between, because
-    /// that call can have changed what the same call would do now.
-    /// </remarks>
-    private CallInHand? TheFirstOf(CallInHand call)
-    {
-        if (!call.MayTurnLate)
-        {
-            return null;
-        }
-
-        lock (_gate)
-        {
-            return _late.Values.Where(first => first.IsRepeatedBy(call)).MaxBy(static first => first.Came);
         }
     }
 
@@ -257,18 +234,7 @@ internal sealed class SlowCalls : IAsyncDisposable
             return false;
         }
 
-        // Before it goes out: once its caller has read this, it may send the same call again to run it anew,
-        // and that one must not join.
-        call.IsHandedOver = true;
-
-        if (await asking.HandOverAsync(asking.JoinsAnother ? answer with { ForARepeat = true } : answer).ConfigureAwait(false))
-        {
-            _ = Release(call);
-        }
-        else
-        {
-            call.IsHandedOver = false;
-        }
+        await asking.HandOverAsync(asking.JoinsAnother ? answer with { ForARepeat = true } : answer, () => _ = Release(call)).ConfigureAwait(false);
 
         return true;
     }
@@ -342,6 +308,8 @@ internal sealed class SlowCalls : IAsyncDisposable
         {
             return false;
         }
+
+        call.Connection.Forgets(call);
 
         lock (_gate)
         {

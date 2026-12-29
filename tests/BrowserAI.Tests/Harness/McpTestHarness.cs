@@ -117,6 +117,13 @@ internal sealed class McpTestHarness : IAsyncDisposable
         _proxy ?? throw new InvalidOperationException("This rig speaks straight to the double; there is no proxy in it.");
 
     /// <summary>
+    /// The server the client is answered through, for a test that hands over a call itself. It throws in a
+    /// rig without a BrowserAI.
+    /// </summary>
+    public McpServer Server =>
+        _server ?? throw new InvalidOperationException("This rig speaks straight to the double; there is no server in it.");
+
+    /// <summary>
     /// The whole chain: a test client, BrowserAI, and a fake child for each session.
     /// </summary>
     /// <param name="configure">

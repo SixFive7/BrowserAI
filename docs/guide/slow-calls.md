@@ -41,7 +41,7 @@ You do not have to do anything. If an agent stops at `still_running`, tell it to
 
 ## How long a result is kept
 
-A result can be fetched once, and for an hour after it is ready. Requests that wait for it at the same moment all get it, and after that it is gone. Whoever has the value can fetch it, so an agent gives that to nobody else. BrowserAI keeps it in memory and nowhere else, so it is also gone when the session is destroyed and when BrowserAI closes, for example for an update.
+A result can be fetched once, and for an hour after it is ready. It stays until the AI app has it: when an answer to the app came too late, the next request gets the result. Requests that wait for it at the same moment all get it, and after that it is gone. Whoever has the value can fetch it, so an agent gives that to nobody else. BrowserAI keeps it in memory and nowhere else, so it is also gone when the session is destroyed and when BrowserAI closes, for example for an update.
 
 ## Other waits
 

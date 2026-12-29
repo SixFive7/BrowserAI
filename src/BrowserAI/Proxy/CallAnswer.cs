@@ -44,8 +44,11 @@ internal sealed record CallAnswer
     /// <summary>Whether it goes to a repeat that joined the call.</summary>
     public bool ForARepeat { get; init; }
 
-    /// <summary>Called just before the answer goes out, with the connection it goes to, which is not the call's own when the result is fetched on another.</summary>
-    /// <remarks>Not after: the caller's next call can arrive before the send has returned.</remarks>
+    /// <summary>Called when the caller is about to read the answer, with the connection it goes to, which is not the call's own when the result is fetched on another.</summary>
+    /// <remarks>
+    /// Just before the answer goes out and not after: the caller's next call can arrive before the send has returned. For a
+    /// result that is fetched, once its reader has it (<see cref="CallInHand.HandOverAsync"/>).
+    /// </remarks>
     public Action<CallerConnection>? GoesOut { get; init; }
 
     /// <summary>What a call that failed inside BrowserAI answers: the same as the SDK would send.</summary>
@@ -117,9 +120,6 @@ internal sealed record CallAnswer
 internal static class StillRunningText
 {
     public const string Status = "still_running";
-
-    /// <summary>What the text begins with, by which the relay tells it from a result.</summary>
-    public const string Opening = $"{{\"status\":\"{Status}\"";
 
     // A model reads this JSON as text, so quotes and non-ASCII letters are not escaped.
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

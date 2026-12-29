@@ -14,8 +14,11 @@ internal sealed partial class RelayEngine
 {
     private readonly Dictionary<RequestId, Forwarded> _forwarded = [];
 
-    /// <summary>The calls the relay answered in the background's place, each with the value its result is fetched under when it was a wait for one.</summary>
-    private readonly Dictionary<RequestId, string?> _answeredByRelay = [];
+    /// <summary>The calls the relay answered in the background's place, whose own answers are dropped when they come.</summary>
+    private readonly HashSet<RequestId> _answeredByRelay = [];
+
+    /// <summary>The calls whose next answer carries a result that the background keeps until it hears what became of it.</summary>
+    private readonly HashSet<RequestId> _keptResults = [];
     private readonly HashSet<RequestId> _probes = [];
 
     private LinkPhase _phase = LinkPhase.NotLooking;
@@ -268,25 +271,44 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (_answeredByRelay.Remove(id, out var waitedFor))
+        var isKept = _keptResults.Remove(id);
+
+        if (_answeredByRelay.Remove(id))
         {
-            if (waitedFor is not null && IsAResult(frame))
+            RelayLog.LateAnswerDropped(_logger, id);
+
+            if (isKept)
             {
-                await HandOnAsync(waitedFor, id, frame).ConfigureAwait(false);
-                return;
+                SayWhetherItWasReceived(id, received: false);
             }
 
-            RelayLog.LateAnswerDropped(_logger, id);
             return;
         }
 
-        if (_forwarded.Remove(id))
+        // A call that the client cancelled is not awaited: MCP has the client drop what still comes for it.
+        var isAwaited = _forwarded.Remove(id);
+
+        if (isAwaited)
         {
             UpdateProbing();
         }
 
         await AnswerClientAsync(id, frame).ConfigureAwait(false);
+
+        if (isKept)
+        {
+            SayWhetherItWasReceived(id, received: isAwaited && !_clientGone);
+        }
     }
+
+    /// <summary>
+    /// Tells the background what became of a result that it keeps. In the same step as the answer, so that it goes out
+    /// before anything the client sends after it has read that answer.
+    /// </summary>
+    private void SayWhetherItWasReceived(RequestId id, bool received) =>
+        _link?.Send(RelayWire.Notification(
+            RelayProtocol.ResultReceived,
+            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["received"] = received }));
 
     private async Task OnHelloAnsweredAsync(RelayFrame frame)
     {
@@ -391,10 +413,10 @@ internal sealed partial class RelayEngine
         {
             _link?.Send(RelayWire.Notification(
                 RelayProtocol.Waited,
-                new JsonObject { ["requestId"] = Value(id), ["milliseconds"] = (long)(Now - arrivedAt).TotalMilliseconds }));
+                new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["milliseconds"] = (long)(Now - arrivedAt).TotalMilliseconds }));
         }
 
-        _forwarded[id] = new Forwarded(id, tool, arrivedAt, ValueWaitedFor(frame, tool));
+        _forwarded[id] = new Forwarded(id, tool, arrivedAt);
         _link?.Send(frame.Bytes);
         UpdateProbing();
         ArmAnswerTimer();
@@ -423,6 +445,14 @@ internal sealed partial class RelayEngine
         {
             case RelayProtocol.CalledOff:
                 await OnCalledOffAsync().ConfigureAwait(false);
+                break;
+
+            case RelayProtocol.KeptResult:
+                if (RelayFrame.IdMember(frame.Params, "requestId"u8) is { } call)
+                {
+                    _ = _keptResults.Add(call);
+                }
+
                 break;
 
             case RelayProtocol.End:
@@ -491,6 +521,7 @@ internal sealed partial class RelayEngine
         _doubted = false;
         _probes.Clear();
         _answeredByRelay.Clear();
+        _keptResults.Clear();
         ForgetTheCancelled();
         UpdateProbing();
 
@@ -611,8 +642,7 @@ internal sealed partial class RelayEngine
     /// <param name="Id">Its id.</param>
     /// <param name="Tool">The tool it named.</param>
     /// <param name="ArrivedAt">When it reached the relay, from which its bound counts.</param>
-    /// <param name="WaitsFor">For a wait: the value it wants the result of.</param>
-    private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt, string? WaitsFor);
+    private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt);
 
     /// <summary>One connection to the background: a task that reads its frames into the loop, and a task that writes what the loop queues.</summary>
     /// <remarks>

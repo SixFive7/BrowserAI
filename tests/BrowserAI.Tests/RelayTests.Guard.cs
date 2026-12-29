@@ -247,9 +247,8 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A wait for a result that the relay answers itself is cancelled in the background, so that a
-    /// background that comes back does not count the result as handed over. No other call is
-    /// cancelled, and the sentence says to call the wait again.
+    /// A wait for a result that the relay answers itself is cancelled in the background, because nobody waits
+    /// for that answer any more. No other call is cancelled, and the sentence says to call the wait again.
     /// </summary>
     [Test]
     public async Task OnlyAWaitForAResultIsCancelledInTheBackgroundWhenTheRelayAnswersIt()
@@ -322,16 +321,30 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A result can be fetched once, and the background lets go of it when it has written it. One that comes
-    /// after the relay has answered the wait itself goes to the client's next wait for it, whether that one
-    /// is open by then or still has to come.
+    /// The background keeps a result until the relay says that its client has it. So what comes for a wait that the
+    /// relay has answered itself is dropped, whatever it says, and the client's next wait is the background's to
+    /// answer: that one may stand for another call, or the result may be gone with its session by then.
     /// </summary>
+    /// <param name="late">What comes for the first wait.</param>
+    /// <param name="open">Whether the next wait is open by then, or still has to come.</param>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task AResultThatComesForAWaitTheRelayAnsweredGoesToTheNextWaitForIt(bool open)
+    [Arguments("result", true)]
+    [Arguments("result", false)]
+    [Arguments("refusal", true)]
+    [Arguments("refusal", false)]
+    [Arguments("still running", false)]
+    [Arguments("none", false)]
+    public async Task WhatComesForAWaitTheRelayAnsweredIsDroppedAndTheNextWaitIsTheBackgroundsToAnswer(string late, bool open)
     {
         const string Result = """{"content":[{"type":"text","text":"the page"}],"isError":false}""";
+
+        var said = late switch
+        {
+            "result" => Result,
+            "refusal" => BrowserProxy.TextResult("'browserai_wait_for_result' was NOT run: it takes no 'typo'.", isError: true).ToJsonString(),
+            "still running" => BrowserProxy.TextResult(StillRunningText.Of("abc", "browser_navigate", RelayConstants.AnswerWithin, @"C:\s"), isError: false).ToJsonString(),
+            _ => BrowserProxy.TextResult(SessionErrors.NoResultUnderThatCall(), isError: true).ToJsonString(),
+        };
 
         await using var rig = RelayRig.Start();
         var (background, _) = await rig.ConnectedAsync();
@@ -348,61 +361,75 @@ internal sealed partial class RelayTests
             await Assert.That(await rig.BarrierAsync()).IsEmpty();
         }
 
-        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" + Result + "}");
+        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" + said + "}");
         _ = await SaidButProbesAsync(background, "r1");
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
         if (!open)
         {
-            await Assert.That(await rig.BarrierAsync()).IsEmpty();
             await rig.SendAsync(WaitFrame("2", "abc"));
+            await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(WaitFrame("2", "abc"));
         }
 
+        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":" + Result + "}");
         await Assert.That((await rig.NextAsync()).Text).IsEqualTo("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":" + Result + "}");
-
-        if (open)
-        {
-            // What the background says to the open one is dropped, because that one has its answer.
-            await background.SendAsync(Frames.Result("2", BrowserProxy.TextResult(SessionErrors.NoResultUnderThatCall(), isError: true)).Replace("\"2\"", "2", StringComparison.Ordinal));
-            _ = await SaidButProbesAsync(background, "r2");
-        }
-
-        await Assert.That(await rig.BarrierAsync()).IsEmpty();
-
-        // Once, and only under that value.
-        foreach (var (id, value) in new[] { ("3", "abc"), ("4", "another") })
-        {
-            await rig.SendAsync(WaitFrame(id, value));
-            await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo(id);
-        }
     }
 
     /// <summary>
-    /// A background that answers a wait late with the word that there is no result yet, or none at all, has given
-    /// nothing to hand on: the next wait goes to it.
+    /// The background announces an answer that carries a result it keeps, and the relay says whether its client got
+    /// it: not when the relay had answered the call itself, and not when the client had cancelled it. The word goes
+    /// out before anything the client sends after it has read the answer. The client hears of none of it.
     /// </summary>
-    /// <param name="yet">Whether the word is that there is none yet.</param>
+    /// <param name="tool">A wait for the result, or a tool that was called again.</param>
+    /// <param name="id">The call's id, as JSON.</param>
+    /// <param name="before">What happens before the answer comes.</param>
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task ALateWordThatThereIsNoResultIsNotHandedOn(bool yet)
+    [Arguments(Wait, "7", "nothing")]
+    [Arguments(Wait, "7", "the relay answers")]
+    [Arguments(Wait, "7", "the client cancels")]
+    [Arguments("browser_navigate", "\"seven\"", "nothing")]
+    [Arguments("browser_navigate", "\"seven\"", "the relay answers")]
+    [Arguments("browser_navigate", "\"seven\"", "the client cancels")]
+    public async Task TheRelaySaysWhetherItsClientGotAResultThatTheBackgroundKeeps(string tool, string id, string before)
     {
-        var word = yet ? StillRunningText.Of("abc", "browser_navigate", RelayConstants.AnswerWithin, @"C:\s") : SessionErrors.NoResultUnderThatCall();
+        const string Result = """{"content":[{"type":"text","text":"the page"}],"isError":false}""";
 
         await using var rig = RelayRig.Start();
         var (background, _) = await rig.ConnectedAsync();
         _ = await rig.ListAsync();
 
-        await rig.SendAsync(WaitFrame("\"one\"", "abc"));
-        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("one");
-        await rig.StepAsync(RelayConstants.AnswerWithin);
-        _ = await OnlyAnswerAsync(rig, "one");
+        await rig.SendAsync(RelayRig.CallFrame(id, tool));
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CallFrame(id, tool));
 
-        await background.SendAsync(Frames.Result("one", BrowserProxy.TextResult(word, isError: false)));
+        if (before is "the relay answers")
+        {
+            await rig.StepAsync(RelayConstants.AnswerWithin);
+            Match((await rig.BarrierAsync()).Single().ToolText, nameof(RelayErrors.Unanswered), RelayErrors.Unanswered(tool, RelayConstants.AnswerWithin));
+        }
+        else if (before is "the client cancels")
+        {
+            await rig.SendAsync(RelayRig.CancelFrame(id));
+        }
+
+        _ = await rig.BarrierAsync();
         _ = await SaidButProbesAsync(background, "r1");
 
-        await rig.SendAsync(WaitFrame("\"two\"", "abc"));
-        await Assert.That((await NextAboutCallsAsync(background)).IdText).IsEqualTo("two");
-        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"browserai/kept-result\",\"params\":{\"requestId\":" + id + "}}");
+        await background.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + Result + "}");
+
+        if (before is "nothing")
+        {
+            await Assert.That((await rig.NextAsync()).Text).IsEqualTo("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + Result + "}");
+            await rig.SendAsync(RelayRig.CallFrame("8"));
+        }
+
+        var said = await SaidButProbesAsync(background, "r2");
+
+        await Assert.That(said.Count).IsGreaterThan(0).Because("the background never heard what became of the result");
+        await Assert.That(said[0].Method).IsEqualTo(RelayProtocol.ResultReceived);
+        await Assert.That(said[0].Params!.ToJsonString()).IsEqualTo("{\"requestId\":" + id + ",\"received\":" + (before is "nothing" ? "true" : "false") + "}");
+        await Assert.That(said.Count(static frame => frame.Method is RelayProtocol.ResultReceived)).IsEqualTo(1);
+        await Assert.That((await rig.BarrierAsync()).Where(static frame => frame.Method is not null)).IsEmpty();
     }
 
     /// <summary>

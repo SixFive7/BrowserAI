@@ -316,7 +316,7 @@ internal sealed partial class RelayEngine
             await AnswerClientAsync(id, RelayFrame.Read(RelayWire.Result(id, new JsonObject { ["_meta"] = Naming(id) }))).ConfigureAwait(false);
             await WriteToClientAsync(RelayWire.Notification(
                 NotificationMethods.CancelledNotification,
-                new JsonObject { ["requestId"] = Value(id), ["reason"] = "BrowserAI is updating and this server is ending." })).ConfigureAwait(false);
+                new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["reason"] = "BrowserAI is updating and this server is ending." })).ConfigureAwait(false);
         }
     }
 
@@ -362,10 +362,7 @@ internal sealed partial class RelayEngine
         }
     }
 
-    private static JsonObject Naming(RequestId subscription) => new() { [MetaKeys.SubscriptionId] = Value(subscription) };
-
-    private static JsonValue Value(RequestId id) =>
-        id.Id is long number ? JsonValue.Create(number) : JsonValue.Create(id.ToString());
+    private static JsonObject Naming(RequestId subscription) => new() { [MetaKeys.SubscriptionId] = RelayWire.IdOf(subscription) };
 
     /// <summary>One request at the later revision that has not been answered.</summary>
     /// <param name="isToolList">Whether it is <c>tools/list</c>, whose answer says how long it may be kept.</param>

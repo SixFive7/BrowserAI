@@ -49,7 +49,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
     /// <param name="connection">The conversation this link carries.</param>
     /// <param name="left">
     /// Told that the client has gone, whatever of its calls still runs. The pump calls it before
-    /// <see cref="Closed"/> completes, and a send that finds the pipe closed calls it too.
+    /// <see cref="Closed"/> completes.
     /// </param>
     /// <param name="loggerFactory">Where the transport logs.</param>
     public RelayLink(PipeServerTransport inner, string name, Action<RelayLink, RelayNotice> notice, CallerConnection connection, Action left, ILoggerFactory loggerFactory)
@@ -64,6 +64,7 @@ internal sealed class RelayLink : TransportBase, IRelayLink
         _notice = notice;
         _connection = connection;
         _connection.CallsChanged = () => _notice(this, RelayNotice.CallsChanged);
+        _connection.Announces = request => TellAsync(RelayProtocol.KeptResult, new JsonObject { ["requestId"] = RelayWire.IdOf(request) }, CancellationToken.None);
         _left = left;
         SetConnected();
         Closed = Task.Run(PumpAsync, CancellationToken.None);
@@ -87,14 +88,6 @@ internal sealed class RelayLink : TransportBase, IRelayLink
         }
 
         await _inner.SendMessageAsync(message, cancellationToken).ConfigureAwait(false);
-
-        // The transport drops a frame for a closed pipe without an error, and a result that can be fetched
-        // once must not count as handed over then. The pump reports the client's going a moment later;
-        // whoever sent this asks the connection at once.
-        if (!_inner.IsConnected)
-        {
-            _left();
-        }
     }
 
     /// <summary>Asks the relay something of BrowserAI's own and waits for its answer, a response or an error.</summary>
@@ -211,6 +204,14 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                     && WireJson.Value<long>(WireJson.Member(waited.Params, "milliseconds")) is > 0 and var milliseconds)
                 {
                     _connection.WaitedInTheRelay(held, TimeSpan.FromMilliseconds(Math.Min(milliseconds, int.MaxValue)));
+                }
+
+                return true;
+
+            case JsonRpcNotification { Method: RelayProtocol.ResultReceived } answered:
+                if (RequestIdIn(answered.Params) is { } announced)
+                {
+                    _connection.ResultReceived(announced, WireJson.Value<bool>(WireJson.Member(answered.Params, "received")) is true);
                 }
 
                 return true;
