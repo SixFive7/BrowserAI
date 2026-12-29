@@ -9,7 +9,7 @@ This page says how to run the tests, how to read what a run says, and how to wri
 
 There is one test project, `tests/BrowserAI.Tests`, with TUnit. It tests the code from inside, and it also drives the published `BrowserAI.exe` with real browsers, real AI apps and a real installer. That is why the whole suite needs a developer's PC, and there is no hosted build that runs it.
 
-Why so much of it uses the real thing: Playwright's server can look healthy when it is not. With a wrong path to the browser it starts, lists its tools and answers a call with a success that has `isError: true` inside. Only a real page that really opens shows that it works.
+Why so much of it uses the real thing: the browser server can look healthy when it is not. With a wrong path to the browser it starts, lists its tools and answers a call with a success that has `isError: true` inside. Only a real page that really opens shows that it works.
 
 ## How to run the suite
 
@@ -178,7 +178,7 @@ The classes below are in `tests/BrowserAI.Tests/Harness`. Look there before you 
 
 ### The fake browser server
 
-`FakePlaywrightChild` stands in for Playwright's server. It speaks the protocol over a pipe in memory, so a test with it needs no Node and no browser. Its tool list has two short tools of its own. A test that needs the real list hands in `upstream-snapshots/tools-list.json`.
+`FakePlaywrightChild` stands in for the browser server. It speaks the protocol over a pipe in memory, so a test with it needs no Node and no browser. Its tool list has two short tools of its own. A test that needs the real list hands in `upstream-snapshots/tools-list.json`.
 
 `McpTestHarness.ThroughTheProxyAsync` puts the client of the test, BrowserAI and that fake in one row:
 
@@ -195,7 +195,7 @@ await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
 - The client is `RawPipeClient`. It keeps the bytes as they came, because the promise of BrowserAI is that Playwright's answers arrive unchanged, and a library would hide a change.
 - The test helpers of the MCP library are not used. They join one client to one server, and BrowserAI stands between two such links. They are written for xUnit and come in no package, so we would have to keep a copy up to date by hand.
 - `rig.Child` tells what reached the fake: `ToolCallsReceived`, `MethodsReceived` and `FramesReceived`.
-- Always dispose the harness with `await using`. It ends the parts in the one order that does not hang.
+- Always write `await using`: disposing it ends the parts in the one order that does not hang.
 
 A fake proves what BrowserAI does with an answer. It never proves what Playwright answers. That takes a test with the real server.
 

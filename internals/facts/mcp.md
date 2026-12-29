@@ -147,7 +147,7 @@ Cancelling ends `RunAsync`, but the connection closes only when both writers are
 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `McpTestHarness.DisposeAsync`
-- **Check again:** hold one call open in a filter and dispose the harness. It returns when the call does.
+- **Check again:** hold one call open in a filter and dispose the `McpTestHarness`. It returns when the call does.
 
 ## Not known
 

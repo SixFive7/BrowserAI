@@ -30,7 +30,7 @@ Why something was chosen is in [the decisions](decisions/README.md). What Browse
 - **It is a proxy.** Playwright's own MCP server drives the browser. BrowserAI starts one for each session, passes calls to it and hands its answers back byte for byte.
 - **A session is its folder.** No central store has to agree with it. Whoever holds the session's lock file open owns the session, and Windows closes that file however its owner dies.
 - **The AI app's process is thin.** An app may start and stop it at any moment. All that must live on is in the background, which no app starts or stops.
-- **A failure is told.** Playwright's server can report success and carry an error inside the answer. BrowserAI reads that, records the call as failed and passes the error on. A refusal of its own says what to do next.
+- **A failure is told.** the browser server can report success and carry an error inside the answer. BrowserAI reads that, records the call as failed and passes the error on. A refusal of its own says what to do next.
 - **No worker thread waits.** Every wait is asynchronous, and the build refuses the calls that are not. What Windows or SQLite offers only as a call that waits runs on a thread of its own.
 
 ## The processes
@@ -87,11 +87,11 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | **`src/BrowserAI`** | The program |
 | `src/BrowserAI/Relay` | The relay: `RelayEngine`, how it finds the background, what it answers by itself |
 | `src/BrowserAI/Background` | The background's side of the pipe, and what it tells the page and the updates about sessions and relays |
-| `src/BrowserAI/Proxy` | A tool call inside the background: `BrowserProxy`, slow calls, the connection to Playwright's server |
-| `src/BrowserAI/Protocol` | The transports: a session's server, the pipe, standard input and output, and the raw bytes of an answer |
+| `src/BrowserAI/Proxy` | A tool call inside the background: `BrowserProxy`, slow calls, the connection to the browser server |
+| `src/BrowserAI/Protocol` | The transports: the browser server, the pipe, standard input and output, and the raw bytes of an answer |
 | `src/BrowserAI/Sessions` | Sessions, BrowserAI's own tools, the verdict on each tool, every refusal |
 | `src/BrowserAI/Storage` | The session's two files, and SQLite |
-| `src/BrowserAI/Runtime` | The payload, the browsers and their download, the configuration of Playwright's server |
+| `src/BrowserAI/Runtime` | The payload, the browsers and their download, the configuration of the browser server |
 | `src/BrowserAI/Clients` | Reads the name of a conversation from the AI app's own files |
 | `src/BrowserAI/Interop` | Calls into Windows that only the program needs |
 | **`src/BrowserAI.Core`** | What the program and the page share |
@@ -101,7 +101,7 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | `src/BrowserAI.Core/Updates` | Checking, holding and installing an update, and the notifications |
 | `src/BrowserAI.Core/Interop`, `Logging`, `Runtime`, `Sessions`, `Proxy` | Job objects, processes and pipes; the log; the file-system thread and the one recursive delete; a session's file names and mutex; the names of the known AI apps |
 | **`src/BrowserAI.App`** | A library linked into the program: a person's start, and the page in `Page` |
-| **`tests/BrowserAI.Tests`** | The suite. `Harness` holds its stand-ins for an app, a Playwright server and an installer |
+| **`tests/BrowserAI.Tests`** | The suite. `Harness` holds its stand-ins for an app, a browser server and an installer |
 | **`tests/BrowserAI.TestProbe`** | A small program that some tests start as another process |
 | `build` | The scripts for the payload, the test runs and a release |
 | `payload` | Node, `@playwright/mcp` and RegisterAI as they ship. Built, and not in Git |
@@ -155,7 +155,7 @@ sequenceDiagram
     participant A as AI app
     participant R as relay
     participant B as background
-    participant P as Playwright's server
+    participant P as the browser server
     A->>R: tools/call
     Note over R: holds it while there is no background
     R->>B: the same call over the pipe
@@ -180,7 +180,7 @@ sequenceDiagram
 
 `BrowserProxy.AnswerToolsCallAsync` checks a call in this order, and the first check that fails is the answer: the JSON can be read; the tool exists; its arguments are known; the session is named, open and driven by this conversation; the tool is allowed, and its arguments are allowed with this session's settings; the browser was not closed; the browser is installed (a running download is waited for); its server lives; the browser runs on this session's profile; `why` is given.
 
-BrowserAI's own tools leave that path early, for `SessionManager.InvokeAsync`. `browserai_page_tool` keeps to it, because it ends in a call to Playwright's server: it runs a tool that the open page itself offers.
+BrowserAI's own tools leave that path early, for `SessionManager.InvokeAsync`. `browserai_page_tool` keeps to it, because it ends in a call to the browser server: it runs a tool that the open page itself offers.
 
 Then the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so `CallTurns` notes the order in which a session's calls arrived, and each is sent on after the one before it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
@@ -210,7 +210,7 @@ Apps give a tool call up after a time of their own, and an agent that is told "t
 | Closed, let go | The folder on disk | Its conversation went away, or the background ended |
 | Destroyed | Nothing | `browserai_destroy` |
 
-**Opening** (`SessionManager.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for Playwright's server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`FirefoxRestore`, `DeviceTabs`).
+**Opening** (`SessionManager.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for the browser server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`FirefoxRestore`, `DeviceTabs`).
 
 Six calls are held back once, with a question to the agent, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one for a folder inside or around another session (`SessionErrors.SessionBesideOthersHeldBack`), a resume of a session that somebody else made (`SessionErrors.SessionFromElsewhereHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for [the tool list](#the-tool-list) (`SessionErrors.ToolListPredatesThisServer`). The relay holds the last one back, `HeldBackCall` the others.
 
@@ -251,7 +251,7 @@ Playwright's `browsers.json` in the payload says which build of each browser bel
 - `MaintenanceLock` is the claim on the whole folder: shared by each session with a live server, exclusive for `browserai_reinstall_browser`.
 - `RevisionPrune` removes older builds after a start of the background. It keeps what a running browser uses and what the installed BrowserAI needs.
 
-`ChildLaunch` starts Playwright's server: `node.exe` by full path, the configuration file, the browser's sandbox on, and an environment that is built up from a list (`ChildEnvironment`) and not inherited.
+`ChildLaunch` starts the browser server: `node.exe` by full path, the configuration file, the browser's sandbox on, and an environment that is built up from a list (`ChildEnvironment`) and not inherited.
 
 ## The page
 
@@ -332,12 +332,12 @@ BrowserAI uses the C# MCP library for the handshake, the message types and the r
 
 | What we do ourselves | Because the library | Held by |
 |---|---|---|
-| `DirectStdioClientTransport` starts Playwright's server | starts it through `cmd.exe`, outside our job object | `SdkStdioClientTransportTests` |
+| `DirectStdioClientTransport` starts the browser server | starts it through `cmd.exe`, outside our job object | `SdkStdioClientTransportTests` |
 | `BrowserProxy` answers `tools/call` in a message filter | drops unknown members of an answer and throws on an unknown kind of content | `LosslessPassthroughTests` |
-| `DirectStdioServerTransport` and `PipeServerTransport` write the messages | escapes characters that Playwright's server does not, so the bytes would differ | `DirectStdioServerTransportTests` |
+| `DirectStdioServerTransport` and `PipeServerTransport` write the messages | escapes characters that the browser server does not, so the bytes would differ | `DirectStdioServerTransportTests` |
 | `ChildLink` keeps the raw bytes of each answer | hands over a parsed answer only | `LosslessPassthroughTests` |
 | `JsonLinesTransport` passes notifications on in the order they came | handles them at the same time | `LosslessPassthroughTests` |
-| A call that failed in Playwright's server is answered from that server's own error | puts words of its own before the message | `SdkErrorShapeTests`, in `LosslessPassthroughTests.cs` |
+| A call that failed in the browser server is answered from that server's own error | puts words of its own before the message | `SdkErrorShapeTests`, in `LosslessPassthroughTests.cs` |
 
 The program is compiled ahead of time. Reflection that the compiler cannot follow is a build error, so JSON goes through `JsonNode`, a reader or a writer, or a source-generated type.
 
@@ -358,7 +358,7 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 | Closing, idle time, takeover | [`LiveSession.cs`](../src/BrowserAI/Sessions/LiveSession.cs), [`BrowserIdleTimer.cs`](../src/BrowserAI/Sessions/BrowserIdleTimer.cs) | `SessionCloseTests`, `BrowserIdleTimerTests`, `SessionHostTests` |
 | The lock, or what a session records | [`SessionLock.cs`](../src/BrowserAI/Sessions/SessionLock.cs), [`SessionStore.cs`](../src/BrowserAI/Storage/SessionStore.cs) | `SessionLockTests`, `SqliteStorageTests`, `SessionRecordTests` |
 | The settings Playwright and the browser start with | [`BrowserConfiguration.cs`](../src/BrowserAI/Runtime/BrowserConfiguration.cs), [`ChildLaunch.cs`](../src/BrowserAI/Runtime/ChildLaunch.cs) | `ConfigRoundTripTests`, `RunOptionTests` |
-| The environment of Playwright's server | [`ChildEnvironment.cs`](../src/BrowserAI/Protocol/ChildEnvironment.cs) | `ChildEnvironmentTests` |
+| The environment of the browser server | [`ChildEnvironment.cs`](../src/BrowserAI/Protocol/ChildEnvironment.cs) | `ChildEnvironmentTests` |
 | Downloading, reinstalling or pruning a browser | [`BrowserProvisioner.cs`](../src/BrowserAI/Runtime/BrowserProvisioner.cs), [`RevisionPrune.cs`](../src/BrowserAI/Runtime/RevisionPrune.cs) | `ProvisioningTests`, `ReinstallBrowserTests`, `RevisionPruneTests` |
 | How a process is started or ended | [`JobLauncher.cs`](../src/BrowserAI.Core/Interop/JobLauncher.cs), [`JobObject.cs`](../src/BrowserAI.Core/Interop/JobObject.cs) | `JobObjectTests`, `JobContainmentTests`, `BrowserContainmentTests` |
 | Whose a pipe, a lock or a task is | [`ObjectOwner.cs`](../src/BrowserAI.Core/Interop/ObjectOwner.cs) | `ObjectOwnerTests`, `MachineMutexTests` |

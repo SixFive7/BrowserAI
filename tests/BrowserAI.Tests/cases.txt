@@ -76,7 +76,7 @@ HigherPackTests 8
 HomeBrowserTests 2
 HomeTests 7
 HostEnvironmentTests 6
-HouseRuleTests 51
+HouseRuleTests 68
 IdleCountdownTests 8
 InheritedEnvironmentTests 5
 InstallFolderLookTests 6

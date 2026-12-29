@@ -92,6 +92,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | No stock phrases, and no characters that people do not type. | `HouseRuleTests.NoMaintainedProseCarriesATell`, `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | Every source file opens with the two licence lines. | `HouseRuleTests.EverySourceFileCarriesTheTwoLineSpdxHeader` |
 | Every link leads somewhere, and every type and member that a document names exists. | `DocumentationLinkTests`, `DocumentedSymbolTests` |
+| One thing has one name on every page. [The list of words](internals/README.md#words-and-their-names-in-the-code) says which. | `HouseRuleTests.EveryPageCallsAThingByItsOneName` |
 | Nothing is stated on an assumption. What is not checked yet is marked `[ASSUMED]`, and that marker has to be gone before the change is done: check the claim, name its source, or take it out. | `HouseRuleTests.NoClaimInTheTreeIsMarkedAssumed` |
 | The section of a released version in the changelog does not change. | `AppendOnlyRecordTests` |
 

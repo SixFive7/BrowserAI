@@ -15,7 +15,7 @@ This page takes a developer from a fresh clone to a running program, a run of th
 | A folder for the clone **outside your user profile**, such as `C:\Source` | Some tests take the clone as an example of a folder that is not in the profile, and fail in one below `C:\Users\<you>` |
 | The .NET 11 SDK, 11.0.100 or newer | `global.json` takes the newest one that is installed |
 | Visual Studio's C++ tools, the workload *Desktop development with C++* | The program is compiled to native code, and its last step is Microsoft's linker. Without it the publish fails with an error that looks like a fault in a library |
-| Node.js with npm | To put Playwright's server together. The Node that ships is another copy, which the build downloads |
+| Node.js with npm | To put the browser server together. The Node that ships is another copy, which the build downloads |
 | PowerShell 7 (`pwsh`) and Git Bash | The build scripts, and the two halves of a test run |
 | `vpk`, the tool of [Velopack](https://github.com/velopack/velopack) | Packs the installer, also the one the tests install |
 | The git tags | The version of a build comes from the nearest tag. A clone without tags does not build |

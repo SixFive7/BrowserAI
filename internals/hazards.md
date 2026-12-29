@@ -370,7 +370,7 @@ The five that can cost a user the most:
 | `coverlet` reports no coverage at all | It does not work with the Microsoft Testing Platform, which TUnit uses. If you want coverage, use `Microsoft.Testing.Extensions.CodeCoverage`, which TUnit already brings in. |
 | JetBrains Rider shows no tests | Turn on *Testing Platform support* in its settings for unit testing, and build the tests once. Visual Studio and `dotnet test` need nothing. |
 | The payload holds a package that is not used, `playwright`, of 5 MB | Taking it out would make the payload differ from its lock file, and `build/Build-Payload.ps1` refuses that. It stays. |
-| The official MCP conformance tests do not run against BrowserAI | They need a server that speaks HTTP. A bridge would add faults of its own. `RawStdioClient` and `RawPipeClient` in the test harness check the wire instead. |
+| The official MCP conformance tests do not run against BrowserAI | They need a server that speaks HTTP. A bridge would add faults of its own. `RawStdioClient` and `RawPipeClient` in the tests check the wire instead. |
 | The command line of the MCP Inspector cannot start `npx` or another `.cmd` file on Windows | Give it `node` and the full path of the `cli.js` you want to start. |
 | Firefox's crash reporter and background tasks log "access denied" | They ask to leave BrowserAI's job and may not. That is meant: whatever may leave the job outlives BrowserAI. Do not allow it. |
 | The first start of Firefox, and one each month, takes a third of a second longer | Playwright checks the files of Firefox then, and remembers it for 30 days. |

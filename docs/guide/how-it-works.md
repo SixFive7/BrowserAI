@@ -16,8 +16,8 @@ flowchart TB
         a2["Codex<br>conversation"]
     end
     subgraph pc ["BrowserAI"]
-        r1["a small connection<br>BrowserAI.exe --mcp"]
-        r2["a small connection<br>BrowserAI.exe --mcp"]
+        r1["a connection<br>BrowserAI.exe --mcp"]
+        r2["a connection<br>BrowserAI.exe --mcp"]
         bg["the background<br>one for you, from sign-in to sign-out"]
     end
     subgraph s1 ["Session 1"]
