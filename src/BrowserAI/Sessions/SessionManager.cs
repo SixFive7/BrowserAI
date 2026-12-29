@@ -443,7 +443,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     ? SessionErrors.SessionBesideOthersHeldBack(location.FullPath, holds, others, longerIdle)
                     : holds.IsEmpty
                         ? SessionErrors.LongerIdleHeldBack(asked)
-                        : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle));
+                        : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle, others.More));
             }
 
             // After everything that can refuse the call or hold it back, and before anything is

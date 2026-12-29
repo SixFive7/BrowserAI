@@ -142,6 +142,40 @@ internal sealed class NestedSessionTests
     }
 
     /// <summary>
+    /// In a folder with very many files the look stops before it has come to every folder. The answer says so, also when
+    /// it found no session until then, because a destroy of the new session is refused for one that is there.
+    /// </summary>
+    [Test]
+    public async Task ALookThatStoppedEarlyIsToldWhenItFoundNoSession()
+    {
+        const string LookStopped =
+            "BrowserAI looked for sessions inside the folder among its first 10,000 files and folders and in its own list of sessions, and found none. "
+            + "There can be one that it did not see, and browserai_destroy refuses this one for as long as another lies in it.\n";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var folder = Path.Combine(sessions.Root, "very-many-files");
+        var hidden = await PlantAsync(Path.Combine(folder, "work", "deeper"));
+
+        await Parallel.ForAsync(0, NestedSessions.LookedAtMost + 1, async (number, token) =>
+            await File.WriteAllBytesAsync(Path.Combine(folder, $"file-{number}"), [], token));
+
+        var heldBack = TextOf(await CallAsync(rig, SessionToolSurface.Init, Init(folder)));
+
+        await Assert.That(heldBack).Contains(" already holds ").Because("the control: no session was found");
+        await Assert.That(heldBack).DoesNotContain(hidden.FullPath);
+        await Assert.That(heldBack).Contains(LookStopped);
+
+        // The same of a folder that lies in a session itself, where the call is held back for that.
+        await Assert.That(SessionErrors.SessionBesideOthersHeldBack(
+            folder,
+            new FolderContents(Files: 1, Folders: 0, More: true),
+            new NestedSessions([], sessions.Root, More: true),
+            longerIdle: null)).Contains(LookStopped);
+    }
+
+    /// <summary>
     /// A page chooses the name of a file it lets the browser download. One that is called like the record of a
     /// session would otherwise keep the session from ever being destroyed. The same goes for a file with that name in
     /// which nothing is recorded, and for one that another program made.

@@ -998,7 +998,8 @@ internal static class SessionErrors
     /// <param name="longerIdle">
     /// The call's settings when its idle time is longer than the default, or <c>null</c>.
     /// </param>
-    public static string FolderWithFilesHeldBack(string directory, FolderContents holds, SessionRunSettings? longerIdle)
+    /// <param name="lookStopped">Whether the look for sessions in it ended before all of it was seen.</param>
+    public static string FolderWithFilesHeldBack(string directory, FolderContents holds, SessionRunSettings? longerIdle, bool lookStopped = false)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(holds);
@@ -1009,10 +1010,18 @@ internal static class SessionErrors
 
         return $"{SettingsHoldBack.HeldBackOnce} '{directory}' already holds {holds.Describe()}, and BrowserAI holds that back so that it is a choice and not an accident.\n"
             + $"A session is its whole folder, so {SessionToolSurface.Destroy} deletes what is in it now as well.\n"
+            + (lookStopped ? TheLookForSessionsStopped : string.Empty)
             + updates
             + "A new folder keeps the two apart.\n"
             + SettingsHoldBack.SendItAgain;
     }
+
+    /// <summary>
+    /// What an init is told of a folder with so much in it that the look for sessions ended before all of it was seen.
+    /// </summary>
+    private static string TheLookForSessionsStopped =>
+        $"BrowserAI looked for sessions inside the folder among its first {NestedSessions.LookedAtMost.ToString("N0", CultureInfo.InvariantCulture)} files and folders and in its own list of sessions, and found none. "
+        + $"There can be one that it did not see, and {SessionToolSurface.Destroy} refuses this one for as long as another lies in it.\n";
 
     /// <summary>
     /// An init in a folder that lies in a session or holds one, held back once with their paths,
@@ -1061,6 +1070,11 @@ internal static class SessionErrors
                 _ = text.Append("This folder already holds ").Append(holds.Describe()).Append(", which ")
                     .Append(SessionToolSurface.Destroy).Append(" of this session deletes as well.\n");
             }
+        }
+
+        if (others is { More: true, Inside.Count: 0 })
+        {
+            _ = text.Append(TheLookForSessionsStopped);
         }
 
         if (longerIdle is not null)
