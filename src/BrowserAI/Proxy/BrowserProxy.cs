@@ -672,8 +672,9 @@ internal sealed class BrowserProxy : IAsyncDisposable
 
         // A browser that is not installed yet would hold the child for the whole download and then answer
         // with upstream's npx advice. The look starts the download; the call meets every other refusal first
-        // and waits after them.
-        var (waitsFor, noBrowser) = await _sessions.LookForTheBrowserAsync(tool, live).ConfigureAwait(false);
+        // and waits after them. A video can need a program that is downloaded after the browser.
+        var alsoNeeds = ProvisionedBrowsers.NeededBy(live.Config.Browser, tool, WireJson.Text(WireJson.Member(arguments, "filename")));
+        var (waitsFor, noBrowser) = await _sessions.LookForTheBrowserAsync(tool, alsoNeeds, live).ConfigureAwait(false);
 
         if (noBrowser is not null)
         {
@@ -775,7 +776,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
             // `still_running` meanwhile, with how far the download is.
             if (waitsForItsBrowser)
             {
-                if (await _sessions.WaitForTheBrowserAsync(tool, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
+                if (await _sessions.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } whyNot)
                 {
                     outcome = SessionStore.Failed;
                     payload = Encoding.UTF8.GetBytes(whyNot);

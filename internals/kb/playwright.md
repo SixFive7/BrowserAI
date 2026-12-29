@@ -286,10 +286,10 @@ A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension
 | `page-*.yml`, a snapshot in a file | What stands in the fields of the page |
 | `request-*` and `response-*` | One request or answer |
 
-A video is `.mp4` in Chromium and `.webm` in Firefox, and only the second needs `ffmpeg`.
+A video without a file name is `.mp4` in Chromium and `.webm` in Firefox. Chromium writes an `.mp4` itself; every `.webm` needs `ffmpeg`, also the one of a Chromium that was given such a name.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `SessionInventory`, `CatchUpTests.EveryFileThatHoldsLoginDataInClearTextIsNamed`
+- **Relied on by:** `SessionInventory`, `ProvisionedBrowsers.NeededBy`, `CatchUpTests.EveryFileThatHoldsLoginDataInClearTextIsNamed`
 - **Check again:** type a word into a password field, let a local server set a cookie, make one of each file and search them for both. A new prefix in `artifactPrefixes` needs a place in `SessionInventory`.
 
 ### The transcript is `saveSession`, and it leaves failures out
@@ -413,15 +413,15 @@ Upstream downloads into `%TEMP%\playwright-download-*` and makes the browser's o
 
 ### Two installs into one folder wait for each other
 
-Upstream takes the lock `<browsers folder>\__dirlock` before it writes anything. A second install waits, writes nothing for up to 470 seconds, and then fails, so BrowserAI's limit on an install without progress is longer than that. BrowserAI's own lock is per family, because this one already keeps two families from unpacking the shared parts at once. A lock that a killed install left is taken over after 10 seconds.
+Upstream takes the lock `<browsers folder>\__dirlock` before it writes anything. A second install waits, writes nothing for up to 470 seconds, and then fails: on a slow connection that is less than a download of Chromium takes. A lock that has not been renewed for 10 seconds, as a killed install leaves it, is taken over, and the install it was taken from then ends with an error about it. So BrowserAI starts one installer at a time for a browsers folder, and the limit on an install without progress is longer than the 470 seconds.
 
 - **Holds for:** `@playwright/mcp` 0.0.88, Node 26.15.1
-- **Relied on by:** `BrowserProvisioner.MutexNameFor`, `SessionTimes.ProvisioningStallCap`, `PayloadTests.UpstreamStillSerialisesEveryInstallOnOneLockOverTheWholeBrowsersRoot`
+- **Relied on by:** `BrowserProvisioner.InstallerTurn`, `SessionTimes.ProvisioningStallCap`, `PayloadTests.UpstreamStillSerialisesEveryInstallOnOneLockOverTheWholeBrowsersRoot`
 - **Check again:** the retry numbers beside `__dirlock` in the bundle. To time it, start a second install while the first runs on a slow connection.
 
 ### A browser counts as installed when its marker file is there
 
-`INSTALLATION_COMPLETE` in the browser's folder is written last. Every later install looks no further, also when the program beside it is damaged. A damaged `chrome.exe` fails to start with `spawn EFTYPE` or `spawn UNKNOWN`, and only deleting the folder brings a new one. That is what `browserai_reinstall_browser` does.
+`INSTALLATION_COMPLETE` in the browser's folder is written last. Every later install looks no further, also when the program beside it is damaged. A damaged `chrome.exe` fails to start with `spawn EFTYPE` or `spawn UNKNOWN`, and only deleting the folder brings a new one. That is what `browserai_reinstall_browser` does. A folder without the marker stays until the new archive is there, and is deleted just before that is unpacked.
 
 - **Holds for:** `@playwright/mcp` 0.0.88 for the marker, `playwright-core` 1.64.0-alpha-1790635538000 for the two errors
 - **Relied on by:** `BrowsersManifest.InstallationCompleteMarker`, `ProvisioningRemediation.Replacement`, `ReinstallBrowserTests`
@@ -455,9 +455,11 @@ An install removes every browser folder that no file in `.links` accounts for, u
 
 An install tries five times and takes the next address each time. For Chromium there is one, `cdn.playwright.dev`; for Firefox, `ffmpeg` and `winldd` there are three. `PLAYWRIGHT_DOWNLOAD_HOST` and the three variants for one browser would send the download elsewhere, and only the length of the file is checked, never a checksum. So BrowserAI refuses all four. `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS` work and are passed on.
 
-- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses and names
-- **Relied on by:** `ChildEnvironment.Refused`, `ChildEnvironment.InheritedWhenSet`, `ProvisioningTests.TheInstallerInheritsNoDownloadHostAndNoStallTimeoutOverride`
-- **Check again:** `cftUrl`, `PLAYWRIGHT_CDN_MIRRORS` and `_downloadURLs` in the bundle.
+The download knows no other proxy than one in the environment, `HTTPS_PROXY` and else `ALL_PROXY`, and Node trusts only its own certificates. So BrowserAI asks Windows for its proxy and sets `HTTPS_PROXY` to that, and sets `NODE_USE_SYSTEM_CA=1`, with which Node trusts those of Windows as well. A proxy that wants a sign-in answers 407, and the error of the installer then has `server returned code 407`.
+
+- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses, the names and the proxy; Node 26.15.1 for the certificates. No real proxy was tried.
+- **Relied on by:** `ChildEnvironment.Refused`, `ChildEnvironment.InheritedWhenSet`, `InstallerNetwork`, `ProvisioningTests.TheInstallerInheritsNoDownloadHostAndNoStallTimeoutOverride`
+- **Check again:** `cftUrl`, `PLAYWRIGHT_CDN_MIRRORS`, `_downloadURLs` and `getProxyForUrl` in the bundle. For the certificates, count `tls.getCACertificates('default')` in the payload's Node with the variable and without it.
 
 ### A silent connection is given up after 30 seconds
 

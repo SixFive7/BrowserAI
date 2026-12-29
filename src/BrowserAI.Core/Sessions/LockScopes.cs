@@ -27,6 +27,10 @@ namespace BrowserAI.Sessions;
 ///     <description><c>Global\BrowserAI-Provision-{sha256[..32]}</c>, held while it is fetched or replaced</description>
 ///   </item>
 ///   <item>
+///     <term>One browsers root, for the installer at work in it</term>
+///     <description>The same name over another key, held while an installer runs. Always taken after the one of the browser</description>
+///   </item>
+///   <item>
 ///     <term>One install and data root, for a registration pass</term>
 ///     <description><c>Global\BrowserAI-Registration-{install[..32]}-{data[..32]}</c>, held for one pass over the clients' entries and for an update hook's steps</description>
 ///   </item>

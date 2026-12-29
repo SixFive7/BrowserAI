@@ -45,6 +45,24 @@ internal static class ProvisionedBrowsers
     public static string? NeededToStart(string family) =>
         string.Equals(family, Firefox, StringComparison.OrdinalIgnoreCase) ? LibraryCheck : null;
 
+    /// <summary>The upstream tool that starts recording a video.</summary>
+    public const string RecordingTool = "browser_start_video";
+
+    /// <summary>The shared component one call needs beside a browser that can be started, or <see langword="null"/> for none.</summary>
+    /// <remarks>
+    /// In <c>@playwright/mcp</c> 0.0.88 the file name's extension picks a video's format, and without a name it is <c>.mp4</c> in Chromium
+    /// and <c>.webm</c> in every other browser. Chromium writes an <c>.mp4</c> itself; every other video needs <c>ffmpeg</c>.
+    /// </remarks>
+    /// <param name="family">The session's browser.</param>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="filename">Its <c>filename</c>, or <see langword="null"/>.</param>
+    public static string? NeededBy(string family, string tool, string? filename) =>
+        string.Equals(tool, RecordingTool, StringComparison.Ordinal)
+        && (!string.Equals(family, Chromium, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(filename) && !filename.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)))
+            ? Recorder
+            : null;
+
     /// <summary>The one name handed to <c>install-browser</c> to rebuild every entry in <see cref="SharedComponents"/>.</summary>
     /// <remarks>
     /// One is enough: <c>install-browser ffmpeg</c> also downloads <c>winldd</c>, and skips whichever of the two is complete. Check

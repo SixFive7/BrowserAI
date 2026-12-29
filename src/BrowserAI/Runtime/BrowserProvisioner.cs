@@ -25,8 +25,9 @@ internal enum ProvisioningState
     /// (<see cref="BrowserProvisioner.WaitUntilUsableAsync"/>).
     /// </summary>
     /// <remarks>
-    /// It may be waiting for another process, removing what a broken install left, downloading, unpacking
-    /// or removing old revisions. The sentence beside the state says which, as far as this process knows.
+    /// It may be waiting for another process or for the install of another browser, removing what a broken
+    /// install left, downloading, unpacking or removing old revisions. The sentence beside the state says
+    /// which, as far as this process knows.
     /// </remarks>
     Provisioning,
 
@@ -45,7 +46,10 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
     /// <remarks>Numbers and not a sentence, because <c>SessionErrors.WaitsForTheDownload</c> writes its own.</remarks>
     public ProvisioningProgress? Progress { get; init; }
 
-    /// <summary>While a download runs beside a complete browser: the shared component that browser cannot start without.</summary>
+    /// <summary>
+    /// When the browser itself is complete and this is not told as installed: the shared component that is
+    /// missing, which the browser cannot start without, or which the caller asked for as well.
+    /// </summary>
     public string? OnlyMissing { get; init; }
 
     /// <summary>
@@ -53,6 +57,9 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
     /// download, and <see cref="Progress"/> counts from the moment it began to wait.
     /// </summary>
     public bool ByAnotherProcess { get; init; }
+
+    /// <summary>Whether the install waits for the install of another browser to end, and has started no download yet.</summary>
+    public bool WaitsForItsTurn { get; init; }
 
     /// <summary>
     /// On a <see cref="ProvisioningState.Failed"/> answer: how long BrowserAI still waits before a browser
@@ -68,8 +75,10 @@ internal sealed record ProvisioningStatus(string Browser, ProvisioningState Stat
 /// once, when upstream removes the archive it has unpacked.
 /// </remarks>
 /// <param name="Written">
-/// What this attempt has added under the browsers root. Counted from its first look, because the root
-/// may already hold the other family, which would show a download as more than complete.
+/// What this attempt has added to the two folders that are this family's own, the one it downloads into
+/// and the browser's. The rest of the browsers root is left out, because another family can grow or be
+/// removed there at the same time. Counted from the first look, because an install that broke off may have
+/// left something in them.
 /// </param>
 /// <param name="DownloadBytes">What this family's download costs in total, or 0 when nobody has measured it.</param>
 /// <param name="Elapsed">How long this attempt has been running.</param>
@@ -90,10 +99,11 @@ internal sealed record ProvisioningTimers
     /// download that has died is ended by upstream's own timeout long before this.
     /// </para>
     /// <para>
-    /// It must stay above 470 seconds: an install that is queued behind another one waits that long for
-    /// upstream's lock on the browsers root, and writes nothing while it waits. The download is counted
-    /// too, because it goes into <see cref="BrowserProvisioner.DownloadDirectoryName"/> inside the root
-    /// (internals/kb/playwright.md).
+    /// It must stay above 470 seconds. Upstream has a lock of its own on the browsers root, and an installer
+    /// that meets it waits that long without writing anything and then fails. BrowserAI never starts two
+    /// installers over one root, but a BrowserAI of before that rule can still have one running there. The
+    /// download is counted too, because it goes into
+    /// <see cref="BrowserProvisioner.DownloadDirectoryName"/> inside the root (internals/kb/playwright.md).
     /// </para>
     /// </remarks>
     public TimeSpan StallCap { get; init; } = SessionTimes.ProvisioningStallCap;
@@ -154,6 +164,12 @@ internal sealed record ProvisioningTimers
 /// (<see cref="MachineMutex.HoldAsync"/>), because Windows lets only the thread that took a mutex
 /// release it.
 /// </para>
+/// <para>
+/// A second mutex, <see cref="InstallerTurn"/>, lets one installer at a time work in a browsers root,
+/// whichever browser it installs. Without it the second one would wait for upstream's own lock, which
+/// fails after 470 seconds, long before a slow download has ended, and which can be taken from an
+/// installer that is still at work.
+/// </para>
 /// </remarks>
 internal sealed partial class BrowserProvisioner : IDisposable
 {
@@ -182,6 +198,13 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
         return MutexPrefix + Convert.ToHexString(digest)[..LockScopes.PerDirectoryHashLength];
     }
+
+    /// <summary>What <see cref="MutexNameFor"/> is asked for in place of a browser, to name the mutex that every installer over one browsers root takes.</summary>
+    /// <remarks>
+    /// Always taken after the family's own mutex and never before it, so two installs cannot wait for each
+    /// other.
+    /// </remarks>
+    public const string InstallerTurn = "installer-turn";
 
     /// <summary>How many bytes each family's first download moves into an empty browsers root.</summary>
     public static IReadOnlyDictionary<string, long> FirstRunDownloadBytes { get; } =
@@ -216,6 +239,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </remarks>
     public const string DownloadDirectoryName = ".downloads";
 
+    /// <summary>The folder inside the browsers root that one family's installer downloads into.</summary>
+    public static string DownloadDirectoryOf(string browsersDirectory, string browser) =>
+        Path.Combine(browsersDirectory, DownloadDirectoryName, Path.GetFileName(browser));
+
     /// <summary>How large one family's first download is, for a sentence. A family nobody has measured is named as such.</summary>
     public static string DownloadSizeFor(string browser)
     {
@@ -231,6 +258,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
     private readonly ILogger _logger;
     private readonly ProvisioningTimers _timers;
     private readonly CancellationTokenSource _stopping = new();
+
+    /// <summary>Held while a call looks for a family's attempt and starts one, so that calls at the same moment share one.</summary>
+    private readonly Lock _joining = new();
     private BrowsersManifest? _manifest;
     private int _disposed;
 
@@ -285,12 +315,12 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </summary>
     public Func<string, Task> PruneRevisions { get; init; }
 
-    /// <summary>What the browsers root weighs, the one number behind both the stall cap and the progress.</summary>
+    /// <summary>What the browsers root weighs, the number the stall cap reads.</summary>
     /// <remarks>
     /// It gets the last number and answers with it when the root cannot be weighed, so that a failure does
     /// not count as progress. A test replaces it together with <see cref="ProvisioningTimers.Clock"/>.
     /// </remarks>
-    public Func<string, long, long> WeighBrowsersRoot { get; init; } = ObservedBytes;
+    public Func<string, long, long> WeighBrowsersRoot { get; init; } = static (root, previous) => ObservedBytes([root], previous);
 
     /// <summary>The browsers root this provisioner installs into. Always absolute.</summary>
     public string BrowsersDirectory { get; }
@@ -313,8 +343,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <param name="browser">The family.</param>
     /// <param name="manifest">The payload's manifest.</param>
     /// <param name="attempt">The family's attempt in this process, or <see langword="null"/>.</param>
+    /// <param name="alsoNeeds">A shared component without which this is not told as installed either, or <see langword="null"/>.</param>
     /// <returns>Where it stands.</returns>
-    private ProvisioningStatus StatusOf(string browser, BrowsersManifest manifest, Attempt? attempt)
+    private ProvisioningStatus StatusOf(string browser, BrowsersManifest manifest, Attempt? attempt, string? alsoNeeds = null)
     {
         var revision = manifest.For(browser);
         var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
@@ -323,7 +354,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         // between the two reads is not told as a failure.
         var running = attempt is { Task.IsCompleted: false };
 
-        if (IsUsable(browser, manifest))
+        if (IsUsable(browser, manifest) && (alsoNeeds is null || !MissingHelpers(manifest).Contains(alsoNeeds)))
         {
             return new ProvisioningStatus(
                 browser,
@@ -332,9 +363,11 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 InstalledAt(revision, directory) + AboutTheRecorder(manifest, running, attempt));
         }
 
+        var missing = OnlyMissingBeside(browser, directory, manifest, alsoNeeds);
+
         if (running)
         {
-            return Provisioning(browser, directory, revision, attempt!);
+            return Provisioning(browser, directory, revision, attempt!, missing);
         }
 
         if (attempt is not null && Result(attempt) is { Succeeded: false } result)
@@ -342,6 +375,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             return new ProvisioningStatus(browser, ProvisioningState.Failed, directory, result.Detail)
             {
                 NextAttemptIn = LeftOfThePause(attempt),
+                OnlyMissing = missing,
             };
         }
 
@@ -349,9 +383,12 @@ internal sealed partial class BrowserProvisioner : IDisposable
             browser,
             ProvisioningState.Failed,
             directory,
-            IsComplete(directory) && ProvisionedBrowsers.NeededToStart(browser) is { } helper
-                ? $"{revision.Description} is at '{directory}', but {helper}, which it needs to start, is missing beside it, and no download is running."
-                : $"{revision.Description} is not installed at '{directory}' and no download is running.");
+            missing is { } helper
+                ? $"{revision.Description} is at '{directory}', but {helper}, {WhatItIsFor(helper)}, is missing beside it, and no download is running."
+                : $"{revision.Description} is not installed at '{directory}' and no download is running.")
+        {
+            OnlyMissing = missing,
+        };
     }
 
     private static string InstalledAt(BrowserRevision revision, string directory) =>
@@ -432,15 +469,17 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// answer counts as told, and one from <see cref="PeekAsync"/> does not; see
     /// <see cref="MayStartAgain"/>.
     /// </remarks>
-    public async Task<ProvisioningStatus> EnsureAsync(string browser)
+    /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="alsoNeeds">A shared component without which this is not told as installed either, or <see langword="null"/>.</param>
+    public async Task<ProvisioningStatus> EnsureAsync(string browser, string? alsoNeeds = null)
     {
-        var (status, _, _) = await JoinAsync(browser).ConfigureAwait(false);
+        var (status, _, _) = await JoinAsync(browser, alsoNeeds).ConfigureAwait(false);
 
         return status;
     }
 
     /// <summary>What <see cref="EnsureAsync"/> does, with the attempt that was joined or started, or none when nothing is left to install.</summary>
-    private async Task<(ProvisioningStatus Status, Attempt? Attempt, BrowsersManifest Manifest)> JoinAsync(string browser)
+    private async Task<(ProvisioningStatus Status, Attempt? Attempt, BrowsersManifest Manifest)> JoinAsync(string browser, string? alsoNeeds = null)
     {
         ArgumentNullException.ThrowIfNull(browser);
 
@@ -455,15 +494,22 @@ internal sealed partial class BrowserProvisioner : IDisposable
             return (new ProvisioningStatus(browser, ProvisioningState.Installed, directory, InstalledAt(revision, directory)), null, manifest);
         }
 
-        var attempt = _attempts.AddOrUpdate(
-            browser,
-            static (key, state) => state.Provisioner.Start(key, state.Manifest),
-            static (key, existing, state) => state.Provisioner.MayStartAgain(key, existing, state.Manifest)
-                ? state.Provisioner.Start(key, state.Manifest)
-                : existing,
-            (Provisioner: this, Manifest: manifest));
+        Attempt attempt;
 
-        var status = StatusOf(browser, manifest, attempt);
+        // A lock and not AddOrUpdate, whose factories may run several times for one key: each run would start
+        // an install, and all but one would go on without anybody to see how they end.
+        lock (_joining)
+        {
+            if (!_attempts.TryGetValue(browser, out var existing) || MayStartAgain(browser, existing, manifest))
+            {
+                existing = Start(browser, manifest);
+                _attempts[browser] = existing;
+            }
+
+            attempt = existing;
+        }
+
+        var status = StatusOf(browser, manifest, attempt, alsoNeeds);
 
         if (status.State is ProvisioningState.Failed)
         {
@@ -479,18 +525,19 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </summary>
     /// <remarks>
     /// It waits for one attempt and not for the browser, so an install that fails is told and not started
-    /// again under the same call. It does not wait for the recorder or for the removal of old revisions,
-    /// which come after the browser.
+    /// again under the same call. It does not wait for the removal of old revisions, which comes after the
+    /// browser, nor for the recorder unless the call records a video with it.
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
+    /// <param name="alsoNeeds">The shared component the call needs as well, or <see langword="null"/>.</param>
     /// <param name="standing">Told where the install stands, once before the wait and at every look.</param>
     /// <param name="cancellationToken">Ends the wait and not the install.</param>
     /// <returns>Installed, or failed with what the install said.</returns>
-    public async Task<ProvisioningStatus> WaitUntilUsableAsync(string browser, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
+    public async Task<ProvisioningStatus> WaitUntilUsableAsync(string browser, string? alsoNeeds, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(standing);
 
-        var (status, attempt, manifest) = await JoinAsync(browser).ConfigureAwait(false);
+        var (status, attempt, manifest) = await JoinAsync(browser, alsoNeeds).ConfigureAwait(false);
 
         if (attempt is null || status.State is not ProvisioningState.Provisioning)
         {
@@ -506,7 +553,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
             _ = await Task.WhenAny(attempt.Task, ticker.WaitForNextPollAsync(cancellationToken)).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
-            status = StatusOf(browser, manifest, attempt);
+            status = StatusOf(browser, manifest, attempt, alsoNeeds);
         }
 
         if (status.State is ProvisioningState.Failed)
@@ -520,16 +567,32 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <summary>Waits until a family's install has ended, helpers and all, for a caller that asked for the install itself.</summary>
     public async Task<ProvisioningStatus> WaitAsync(string browser, CancellationToken cancellationToken = default)
     {
-        var status = await EnsureAsync(browser).ConfigureAwait(false);
+        var (status, attempt, manifest) = await JoinAsync(browser).ConfigureAwait(false);
 
-        // Whatever the state says: a browser is told as installed while its helpers are still on their way.
-        if (!_attempts.TryGetValue(browser, out var attempt) || attempt.Task.IsCompleted)
+        return await StandingAfterAsync(attempt?.Task, status, () => StatusOf(browser, manifest, attempt), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What a caller hears that waits for an install to end: where the browser stands once it has.</summary>
+    /// <param name="install">The install, or <see langword="null"/> when nothing was left to do.</param>
+    /// <param name="before">Where the browser stood when the install was joined. The answer only when there is no install.</param>
+    /// <param name="now">Where the browser stands now.</param>
+    /// <param name="cancellationToken">Ends the wait and not the install.</param>
+    /// <returns>Where it stands.</returns>
+    internal static async Task<ProvisioningStatus> StandingAfterAsync(
+        Task? install,
+        ProvisioningStatus before,
+        Func<ProvisioningStatus> now,
+        CancellationToken cancellationToken)
+    {
+        if (install is null)
         {
-            return status;
+            return before;
         }
 
-        _ = await attempt.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return await PeekAsync(browser).ConfigureAwait(false);
+        // Looked at again after the end, also for an install that has ended already: it can have ended after
+        // that first look, which then still says that it runs.
+        await install.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return now();
     }
 
     /// <summary>Deletes a family's browser and installs it again.</summary>
@@ -557,7 +620,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         var revision = (await ManifestAsync().ConfigureAwait(false)).For(browser);
         var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
 
-        var (removed, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory, begins).ConfigureAwait(false);
+        var (removed, untouched, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory, begins).ConfigureAwait(false);
 
         if (!removed)
         {
@@ -591,7 +654,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
                     browser,
                     ProvisioningState.Failed,
                     directory,
-                    $"'{directory}' was not fully removed, so nothing was re-downloaded on top of it."));
+                    $"'{directory}' was not fully removed, so nothing was re-downloaded on top of it."))
+            {
+                Untouched = untouched,
+            };
         }
 
         var status = await WaitAsync(browser, cancellationToken).ConfigureAwait(false);
@@ -628,13 +694,16 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </para>
     /// </remarks>
     /// <param name="begins">Called when no install is in the way and the delete begins.</param>
-    /// <param name="cancellationToken">The caller's token.</param>
+    /// <param name="cancellationToken">
+    /// The caller's token. It is listened to until the delete begins and not after it: the caller holds the
+    /// claim that keeps sessions away until this returns, and a session needs these components.
+    /// </param>
     /// <returns>What was removed, what would not go, and where the components stand.</returns>
     public async Task<ReinstallOutcome> ReinstallSharedAsync(Action? begins = null, CancellationToken cancellationToken = default)
     {
         var directories = await SharedComponentDirectoriesAsync().ConfigureAwait(false);
 
-        return await ReinstallSharedHeldAsync(directories, begins).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await ReinstallSharedHeldAsync(directories, begins, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -659,8 +728,11 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <param name="browser">The family.</param>
     /// <param name="directory">Its revision directory.</param>
     /// <param name="begins">Called once the mutex is held.</param>
-    /// <returns>Whether the delete happened, what was there, and what would not go.</returns>
-    private async Task<(bool Removed, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory, Action? begins)
+    /// <returns>
+    /// Whether an install was out of the way, whether the browser is still as it was, what was there, and
+    /// what would not go.
+    /// </returns>
+    private async Task<(bool Removed, bool Untouched, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory, Action? begins)
     {
         using var mutex = MachineMutex.Create(MutexNameFor(BrowsersDirectory, browser));
 
@@ -670,7 +742,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         {
             if (!held.Held)
             {
-                return (false, 0, []);
+                return (false, true, 0, []);
             }
 
             begins?.Invoke();
@@ -680,12 +752,12 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
             ProvisioningLog.Reinstalling(_logger, browser, directory);
 
-            await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+            var untouched = !await FileSystemThread.RunAsync(() => TreeDelete.RemoveMarkedHere(directory, BrowsersManifest.InstallationCompleteMarker, failures)).ConfigureAwait(false);
 
             // Or the finished attempt would make EnsureAsync believe that the browser is still there.
             _ = _attempts.TryRemove(browser, out _);
 
-            return (true, removedBytes, failures);
+            return (true, untouched, removedBytes, failures);
         }
         finally
         {
@@ -694,7 +766,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
     }
 
     /// <summary>The whole of <see cref="ReinstallSharedAsync"/>, which takes the three mutexes and holds them.</summary>
-    private async Task<ReinstallOutcome> ReinstallSharedHeldAsync(IReadOnlyList<string> directories, Action? begins)
+    private async Task<ReinstallOutcome> ReinstallSharedHeldAsync(IReadOnlyList<string> directories, Action? begins, CancellationToken cancellationToken)
     {
         // Two lists, because the one that was opened and not taken has to be disposed and must not be
         // released.
@@ -726,6 +798,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 acquired.Add(held);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             begins?.Invoke();
 
             return await RebuildSharedAsync(directories).ConfigureAwait(false);
@@ -751,11 +824,18 @@ internal sealed partial class BrowserProvisioner : IDisposable
         var sizes = await FileSystemThread.RunAsync(() => directories.Select(SizeOfHere).ToList()).ConfigureAwait(false);
         var removedBytes = sizes.Contains(-1) ? -1 : sizes.Sum();
         var failures = new List<string>();
+        var touched = false;
 
         foreach (var directory in directories)
         {
             ProvisioningLog.Reinstalling(_logger, ProvisionedBrowsers.Shared, directory);
-            await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+
+            if (!await FileSystemThread.RunAsync(() => TreeDelete.RemoveMarkedHere(directory, BrowsersManifest.InstallationCompleteMarker, failures)).ConfigureAwait(false))
+            {
+                break;
+            }
+
+            touched = true;
         }
 
         if (failures.Count is not 0)
@@ -773,13 +853,14 @@ internal sealed partial class BrowserProvisioner : IDisposable
                     "The shared components were not fully removed, so nothing was re-downloaded on top of them."))
             {
                 Directories = directories,
+                Untouched = !touched,
             };
         }
 
         var manifest = await ManifestAsync().ConfigureAwait(false);
         var revision = manifest.For(ProvisionedBrowsers.SharedInstallTarget);
         var target = Path.Combine(BrowsersDirectory, revision.DirectoryName);
-        var result = await RunInstallerAsync(ProvisionedBrowsers.SharedInstallTarget, manifest, target, AttemptClock.Start(_timers.Clock), new AttemptPhase()).ConfigureAwait(false);
+        var result = await RunInstallerAsync(ProvisionedBrowsers.SharedInstallTarget, manifest, target, new AttemptPhase()).ConfigureAwait(false);
 
         // Every component's own marker, and not the exit code alone: an install that left one out would
         // otherwise be told as a success.
@@ -857,12 +938,16 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <summary>Weighs the browsers root through <see cref="WeighBrowsersRoot"/>, on the file-system thread.</summary>
     private Task<long> WeighAsync(long previous) => FileSystemThread.RunAsync(() => WeighBrowsersRoot(BrowsersDirectory, previous));
 
-    /// <summary>Every byte under the browsers root, or the last number when it cannot be read.</summary>
+    /// <summary>Weighs the two folders only this family's install writes into, for <see cref="ProvisioningProgress.Written"/>.</summary>
+    private Task<long> WeighOwnAsync(string browser, string directory, long previous) =>
+        FileSystemThread.RunAsync(() => ObservedBytes([DownloadDirectoryOf(BrowsersDirectory, browser), directory], previous));
+
+    /// <summary>Every byte under the given folders, or the last number when they cannot be read.</summary>
     /// <remarks>
     /// The installer writes and deletes there while this counts, so files that vanish have to be tolerated.
     /// The last number, so that a failure does not count as progress.
     /// </remarks>
-    private static long ObservedBytes(string root, long previous)
+    private static long ObservedBytes(IReadOnlyList<string> folders, long previous)
     {
         try
         {
@@ -873,9 +958,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 AttributesToSkip = FileAttributes.ReparsePoint,
             };
 
-            return new DirectoryInfo(root).Exists
-                ? FileSystemThread.Here.FilesWithSizes(root, "*", options).Sum(file => file.Length)
-                : 0;
+            return folders
+                .Where(static folder => new DirectoryInfo(folder).Exists)
+                .Sum(folder => FileSystemThread.Here.FilesWithSizes(folder, "*", options).Sum(file => file.Length));
         }
 #pragma warning disable CA1031 // A failed measurement must not fail the install it measures.
         catch (Exception)
@@ -886,15 +971,17 @@ internal sealed partial class BrowserProvisioner : IDisposable
     }
 
     /// <summary>The status of an install that has not ended, with the sentence that says what it is doing and what a browser call does meanwhile.</summary>
-    private static ProvisioningStatus Provisioning(string browser, string directory, BrowserRevision revision, Attempt attempt) =>
-        Provisioning(browser, directory, revision, attempt, DownloadBytesFor(browser));
-
+    /// <param name="browser">The family.</param>
+    /// <param name="directory">Where the browser is, or will be.</param>
+    /// <param name="revision">Its revision.</param>
+    /// <param name="attempt">The install.</param>
+    /// <param name="missing">The one shared component that is still missing beside a complete browser, or <see langword="null"/>.</param>
     private static ProvisioningStatus Provisioning(
         string browser,
         string directory,
         BrowserRevision revision,
         Attempt attempt,
-        long downloadBytes) =>
+        string? missing) =>
         new(
             browser,
             ProvisioningState.Provisioning,
@@ -904,25 +991,47 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 // It does not say "is being downloaded": this process cannot see whether the other one downloads,
                 // unpacks or removes old revisions. See AttemptPhase.
                 ? $"Another BrowserAI process holds the provisioning lock for {browser}; this one is watching for its completion marker into '{directory}', not starting a second copy, and has been since {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}"
-                : $"{Coming(browser, revision, directory)}; started {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}")
+                : attempt.Phase.IsWaitingForItsTurn
+                    ? $"{missing ?? revision.Description} waits for the install of another browser to end, because BrowserAI installs one at a time, and is downloaded after it; asked for at {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}"
+                    : $"{Coming(revision, directory, missing)}; started {attempt.Started.ToString("O", CultureInfo.InvariantCulture)}. {ABrowserToolWaits}")
         {
-            Progress = attempt.Phase.Reading(downloadBytes),
-            OnlyMissing = OnlyMissingBeside(browser, directory),
+            Progress = attempt.Phase.Reading(DownloadBytesFor(browser)),
+            OnlyMissing = missing,
             ByAnotherProcess = attempt.Phase.IsWaitingForAnotherProcess,
+            WaitsForItsTurn = attempt.Phase.IsWaitingForItsTurn,
         };
 
     /// <summary>What a session's first browser call does while its browser is on its way.</summary>
     private const string ABrowserToolWaits = "Use the browser tools as usual: one that is called now waits until the browser is there and then runs.";
 
-    /// <summary>The shared component that a complete browser still needs to start, or <see langword="null"/> when it needs none or is not there itself.</summary>
-    private static string? OnlyMissingBeside(string browser, string directory) =>
-        IsComplete(directory) ? ProvisionedBrowsers.NeededToStart(browser) : null;
+    /// <summary>
+    /// The shared component that is still missing beside a complete browser: the one it needs to start, or
+    /// else the one asked for as well. <see langword="null"/> when neither is, or the browser is not there
+    /// itself.
+    /// </summary>
+    private string? OnlyMissingBeside(string browser, string directory, BrowsersManifest manifest, string? alsoNeeds)
+    {
+        if (!IsComplete(directory))
+        {
+            return null;
+        }
 
-    /// <summary>What is on its way: the browser, or the helper a complete one still needs to start.</summary>
-    private static string Coming(string browser, BrowserRevision revision, string directory) =>
-        OnlyMissingBeside(browser, directory) is { } helper
-            ? $"{revision.Description} is at '{directory}', and {helper}, which it needs to start, is being downloaded beside it"
+        var missing = MissingHelpers(manifest);
+
+        return ProvisionedBrowsers.NeededToStart(browser) is { } toStart && missing.Contains(toStart) ? toStart
+            : alsoNeeds is not null && missing.Contains(alsoNeeds) ? alsoNeeds
+            : null;
+    }
+
+    /// <summary>What is on its way: the browser, or the one component a complete one still misses.</summary>
+    private static string Coming(BrowserRevision revision, string directory, string? missing) =>
+        missing is not null
+            ? $"{revision.Description} is at '{directory}', and {missing}, {WhatItIsFor(missing)}, is being downloaded beside it"
             : $"{revision.Description} is being downloaded into '{directory}'";
+
+    /// <summary>What a shared component is there for, as the middle of a sentence about it.</summary>
+    private static string WhatItIsFor(string helper) =>
+        helper is ProvisionedBrowsers.Recorder ? "which this recording needs" : "which it needs to start";
 
     /// <summary>How many bytes one family's first download moves, or <c>0</c> when nobody has measured it, which gives a progress without a percentage.</summary>
     public static long DownloadBytesFor(string browser)
@@ -978,7 +1087,6 @@ internal sealed partial class BrowserProvisioner : IDisposable
     {
         var revision = manifest.For(browser);
         var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
-        var deadline = AttemptClock.Start(_timers.Clock);
 
         try
         {
@@ -997,7 +1105,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
                 try
                 {
-                    var (finished, taken) = await WaitForAnotherProcessAsync(browser, manifest, directory, mutex, deadline, phase).ConfigureAwait(false);
+                    var (finished, taken) = await WaitForAnotherProcessAsync(browser, manifest, directory, mutex, phase).ConfigureAwait(false);
 
                     if (finished is not null)
                     {
@@ -1026,8 +1134,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 // Looked at again, because another process may have finished in the meantime. The installer skips what
                 // carries its marker, so for a missing helper it fetches only that.
                 var result = IsWhole(browser, manifest)
-                    ? new ProvisioningResult(true, $"{revision.Description} was already installed at '{directory}'.")
-                    : await RunInstallerAsync(browser, manifest, directory, deadline, phase).ConfigureAwait(false);
+                    ? AlreadyInstalled(revision, directory)
+                    : await RunInstallerAsync(browser, manifest, directory, phase).ConfigureAwait(false);
 
                 if (result.Succeeded)
                 {
@@ -1072,7 +1180,6 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <param name="manifest">The payload's manifest, for the helpers a complete install brings as well.</param>
     /// <param name="directory">The folder that a complete install marks.</param>
     /// <param name="mutex">The mutex, which this install does not hold.</param>
-    /// <param name="deadline">The clock of this attempt.</param>
     /// <param name="phase">Where the progress goes.</param>
     /// <returns>A finished result, or none and the hold this install now has.</returns>
     private async Task<(ProvisioningResult? Finished, MutexHold? Held)> WaitForAnotherProcessAsync(
@@ -1080,14 +1187,15 @@ internal sealed partial class BrowserProvisioner : IDisposable
         BrowsersManifest manifest,
         string directory,
         MachineMutex mutex,
-        AttemptClock deadline,
         AttemptPhase phase)
     {
+        var deadline = AttemptClock.Start(_timers.Clock);
         var watched = new WatchedTime(deadline, _timers.LongestLook);
         var bytes = await WeighAsync(0).ConfigureAwait(false);
+        var own = await WeighOwnAsync(browser, directory, 0).ConfigureAwait(false);
         var lastChange = watched.Read();
 
-        phase.Observed(bytes, deadline.Elapsed, extracting: false);
+        phase.Observed(own, deadline.Elapsed, extracting: false);
 
         using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
 
@@ -1119,7 +1227,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 lastChange = now;
             }
 
-            phase.Observed(bytes, deadline.Elapsed, Directory.Exists(directory));
+            own = await WeighOwnAsync(browser, directory, own).ConfigureAwait(false);
+            phase.Observed(own, deadline.Elapsed, Directory.Exists(directory));
 
             if (now - lastChange > _timers.StallCap)
             {
@@ -1145,11 +1254,133 @@ internal sealed partial class BrowserProvisioner : IDisposable
         }
     }
 
-    private async Task<ProvisioningResult> RunInstallerAsync(string browser, BrowsersManifest manifest, string directory, AttemptClock deadline, AttemptPhase phase)
+    private static ProvisioningResult AlreadyInstalled(BrowserRevision revision, string directory) =>
+        new(true, $"{revision.Description} was already installed at '{directory}'.");
+
+    /// <summary>Runs the installer once no other one works in this browsers root.</summary>
+    /// <param name="browser">The family, whose own mutex the caller holds.</param>
+    /// <param name="manifest">The payload's manifest.</param>
+    /// <param name="directory">The browser's folder.</param>
+    /// <param name="phase">Where the wait and the progress go.</param>
+    /// <returns>How it ended.</returns>
+    private async Task<ProvisioningResult> RunInstallerAsync(string browser, BrowsersManifest manifest, string directory, AttemptPhase phase)
+    {
+        using var turn = MachineMutex.Create(MutexNameFor(BrowsersDirectory, InstallerTurn));
+
+        // Whether the last holder died is of no importance here: this mutex guards no folder, and the installer
+        // of a BrowserAI that died has gone with its job.
+        var held = await turn.HoldAsync(LockScopes.NeverWaits).ConfigureAwait(false);
+        var waited = !held.Held;
+
+        if (waited)
+        {
+            ProvisioningLog.WaitsForItsTurn(_logger, browser, BrowsersDirectory);
+            phase.EnterQueue();
+
+            try
+            {
+                var (refused, taken) = await WaitForTheTurnAsync(browser, turn).ConfigureAwait(false);
+
+                if (refused is not null)
+                {
+                    return refused;
+                }
+
+                held = taken!;
+            }
+            finally
+            {
+                phase.LeaveQueue();
+            }
+        }
+
+        try
+        {
+            // The other install brought the helpers, and they may have been all that was missing here.
+            return waited && IsWhole(browser, manifest)
+                ? AlreadyInstalled(manifest.For(browser), directory)
+                : await RunInstallerAloneAsync(browser, manifest, directory, phase).ConfigureAwait(false);
+        }
+        finally
+        {
+            await held.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Waits until no other installer works in this browsers root.</summary>
+    /// <remarks>
+    /// The other install has caps of its own that end it. This wait ends only when the root has stood still
+    /// for longer than those allow, which means that nobody watches that install any more.
+    /// </remarks>
+    /// <param name="browser">The family that waits.</param>
+    /// <param name="turn">The mutex, which this install does not hold.</param>
+    /// <returns>Why the wait ended without a turn, or none and the hold this install now has.</returns>
+    private async Task<(ProvisioningResult? Refused, MutexHold? Held)> WaitForTheTurnAsync(string browser, MachineMutex turn)
+    {
+        var patience = _timers.StallCap + _timers.LongestLook;
+        var watched = new WatchedTime(AttemptClock.Start(_timers.Clock), _timers.LongestLook);
+        var bytes = await WeighAsync(0).ConfigureAwait(false);
+        var lastChange = watched.Read();
+
+        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+
+        while (true)
+        {
+            var held = await turn.HoldAsync(LockScopes.NeverWaits).ConfigureAwait(false);
+
+            if (held.Held)
+            {
+                return (null, held);
+            }
+
+            var sample = await WeighAsync(bytes).ConfigureAwait(false);
+            var now = watched.Read();
+
+            if (sample != bytes)
+            {
+                bytes = sample;
+                lastChange = now;
+            }
+
+            if (now - lastChange > patience)
+            {
+                ProvisioningLog.TurnNeverCame(_logger, browser, BrowsersDirectory, (int)patience.TotalMinutes);
+
+                return (
+                    new ProvisioningResult(
+                        false,
+                        $"{browser} was not downloaded: it waited for the install of another browser to end, and that one has written nothing at all under '{BrowsersDirectory}' for {Minutes(patience)} minutes. It belongs to another BrowserAI process, so it was not stopped from here."),
+                    null);
+            }
+
+            if (_stopping.IsCancellationRequested)
+            {
+                return (
+                    new ProvisioningResult(false, $"BrowserAI is shutting down; {browser} still waited for the install of another browser, and nothing of it was downloaded."),
+                    null);
+            }
+
+            await ticker.WaitForNextPollAsync(_stopping.Token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<ProvisioningResult> RunInstallerAloneAsync(string browser, BrowsersManifest manifest, string directory, AttemptPhase phase)
     {
         var revision = manifest.For(browser);
+        var deadline = AttemptClock.Start(_timers.Clock);
 
         _ = await FileSystemThread.CreateDirectoryAsync(BrowsersDirectory).ConfigureAwait(false);
+
+        foreach (var folder in MissingHelpers(manifest)
+            .Select(helper => Path.Combine(BrowsersDirectory, manifest.For(helper).DirectoryName))
+            .Prepend(directory)
+            .Where(static folder => !IsComplete(folder)))
+        {
+            if (await ASessionIsInAsync(folder).ConfigureAwait(false) is { } inTheWay)
+            {
+                return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inTheWay}");
+            }
+        }
 
         if (IsComplete(directory))
         {
@@ -1159,12 +1390,15 @@ internal sealed partial class BrowserProvisioner : IDisposable
         }
         else
         {
+            await RemoveLeftoversAsync(browser, directory).ConfigureAwait(false);
             ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
         }
 
+        var isLeftover = !IsComplete(directory) && Directory.Exists(directory);
+
         using var run = await StartInstaller(browser, BrowsersDirectory).ConfigureAwait(false);
 
-        var failure = await WatchAsync(run, browser, directory, deadline, phase).ConfigureAwait(false);
+        var failure = await WatchAsync(run, browser, directory, isLeftover, deadline, phase).ConfigureAwait(false);
 
         if (failure is not null)
         {
@@ -1179,13 +1413,17 @@ internal sealed partial class BrowserProvisioner : IDisposable
                     : $"{failure} {Kept(revision, directory, MissingHelpers(manifest))}");
         }
 
+        // The process can be gone before the last of its output has been read, and its last lines are the ones
+        // that name the error.
+        await run.OutputEndedAsync().ConfigureAwait(false);
+
         var exitCode = run.ExitCode;
 
         // The markers as well as the exit code: an installer can exit with 0 without them, and a browser
         // without its marker fails to start with "spawn EFTYPE".
         if (exitCode is not 0 || !IsComplete(directory) || MissingHelpers(manifest).Count is not 0)
         {
-            var said = Said(run.Output);
+            var said = Said(run.Output) + (run.Network.Explain(run.Output) is { } way ? $"\n{way}" : string.Empty);
             var exited = $"The installer for {revision.Description} exited with code {exitCode.ToString(CultureInfo.InvariantCulture)}";
 
             ProvisioningLog.InstallerRefused(_logger, browser, exitCode, said);
@@ -1206,6 +1444,36 @@ internal sealed partial class BrowserProvisioner : IDisposable
         ProvisioningLog.Installed(_logger, browser, revision.Revision, (int)deadline.Elapsed.TotalSeconds, directory);
 
         return new ProvisioningResult(true, $"{revision.Description} was downloaded into '{directory}' in {deadline.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
+    }
+
+    /// <summary>Why nothing may be installed into a browser's folder that has a session in it, or <see langword="null"/> when it has none.</summary>
+    /// <remarks>
+    /// An install empties the folder. Older versions of BrowserAI let a session be made there, and nothing but
+    /// the person may delete that one.
+    /// </remarks>
+    /// <param name="directory">The browser's folder.</param>
+    public static async Task<string?> ASessionIsInAsync(string directory) =>
+        await FileSystemThread.RunAsync(() => SessionLayout.HoldsASessionHere(directory)).ConfigureAwait(false)
+            ? $"there is a BrowserAI session in '{directory}', or that folder could not be looked through, and an install empties it. The session's folder has to be moved to another place first, such as the project it belongs to."
+            : null;
+
+    /// <summary>Removes the folder an earlier install that broke off left for a browser, before the next one downloads.</summary>
+    /// <remarks>
+    /// The folder's appearance is what tells that unpacking has begun, so one that is there already would
+    /// run out the time for unpacking during the download. Upstream removes it too, but only when it has
+    /// downloaded. What will not go stays and is logged, and <see cref="WatchAsync"/> is told of it.
+    /// </remarks>
+    private async Task RemoveLeftoversAsync(string browser, string directory)
+    {
+        var failures = new List<string>();
+
+        await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+
+        if (failures.Count is not 0)
+        {
+            var kept = string.Join(Environment.NewLine, failures);
+            ProvisioningLog.LeftoversStay(_logger, browser, directory, kept);
+        }
     }
 
     /// <summary>Removes what an install that did not finish left in a browser's folder, but leaves a complete browser as it is.</summary>
@@ -1232,22 +1500,26 @@ internal sealed partial class BrowserProvisioner : IDisposable
         + (missing.Count is 0 ? string.Empty : $" Still missing beside it: {string.Join(", ", missing)}.");
 
     /// <summary>Watches one run of the installer against the two caps.</summary>
-    /// <remarks>The caps and the progress read the same number, so that a caller is never told of progress in an install that is stopped for having none.</remarks>
+    /// <remarks>What the progress counts is part of what the caps weigh, so a caller is never told of progress in an install that is stopped for having none.</remarks>
     /// <param name="run">The installer.</param>
     /// <param name="browser">The family.</param>
     /// <param name="directory">The browser's folder, whose appearance starts the second cap.</param>
+    /// <param name="isLeftover">Whether that folder was there before the installer started and is an earlier install's. The next one counts.</param>
     /// <param name="deadline">The clock of this attempt.</param>
     /// <param name="phase">Where the progress goes.</param>
     /// <returns>Why the installer has to be stopped, or <see langword="null"/> when it exited by itself.</returns>
-    private async Task<string?> WatchAsync(IInstallerRun run, string browser, string directory, AttemptClock deadline, AttemptPhase phase)
+    private async Task<string?> WatchAsync(IInstallerRun run, string browser, string directory, bool isLeftover, AttemptClock deadline, AttemptPhase phase)
     {
         // Both caps read this and not the clock, so that the hours a computer slept do not count.
         var watched = new WatchedTime(deadline, _timers.LongestLook);
         var extraction = default(TimeSpan?);
         var bytes = await WeighAsync(0).ConfigureAwait(false);
+        var own = await WeighOwnAsync(browser, directory, 0).ConfigureAwait(false);
         var lastChange = watched.Read();
 
-        phase.Observed(bytes, deadline.Elapsed, extracting: false);
+        // What was counted while this attempt waited for another one is not this download's.
+        phase.CountFromHere();
+        phase.Observed(own, deadline.Elapsed, extracting: false);
 
         using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
 
@@ -1258,8 +1530,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 return $"BrowserAI is shutting down; the download of {browser} was stopped.";
             }
 
-            // Upstream makes this folder only when it starts to unpack.
-            if (extraction is null && Directory.Exists(directory))
+            // Upstream makes this folder only when it starts to unpack, and removes an older one just before.
+            isLeftover = isLeftover && Directory.Exists(directory);
+
+            if (extraction is null && !isLeftover && Directory.Exists(directory))
             {
                 extraction = watched.Read();
                 ProvisioningLog.Extracting(_logger, browser, (int)deadline.Elapsed.TotalSeconds);
@@ -1275,7 +1549,8 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 lastChange = now;
             }
 
-            phase.Observed(bytes, deadline.Elapsed, extraction is not null);
+            own = await WeighOwnAsync(browser, directory, own).ConfigureAwait(false);
+            phase.Observed(own, deadline.Elapsed, extraction is not null);
 
             if (now - lastChange > _timers.StallCap)
             {
@@ -1460,11 +1735,12 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <summary>What an attempt is doing, written by the install and read by whoever answers a caller.</summary>
     /// <remarks>
     /// It tells an install of this process apart from a wait for another process, of which this one cannot
-    /// know what it is doing.
+    /// know what it is doing, and from a wait for the install of another browser.
     /// </remarks>
     private sealed class AttemptPhase
     {
         private int _waitingForAnotherProcess;
+        private int _waitingForItsTurn;
 
         private long _written;
         private long _elapsedTicks;
@@ -1473,6 +1749,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
         /// <summary>Whether this attempt waits for another process and does not install.</summary>
         public bool IsWaitingForAnotherProcess => Volatile.Read(ref _waitingForAnotherProcess) is not 0;
+
+        /// <summary>Whether this attempt waits for the install of another browser and has not started its own.</summary>
+        public bool IsWaitingForItsTurn => Volatile.Read(ref _waitingForItsTurn) is not 0;
 
         /// <summary>The last look, or <see langword="null"/> before the first one.</summary>
         /// <remarks>Three reads without a lock. They may come from two looks, a second apart, which is of no harm in a progress sentence.</remarks>
@@ -1489,12 +1768,16 @@ internal sealed partial class BrowserProvisioner : IDisposable
                     Volatile.Read(ref _extracting) is not 0);
         }
 
-        /// <summary>Records one look at the browsers root.</summary>
+        /// <summary>Makes the next look the one that the progress counts from.</summary>
+        public void CountFromHere() => Volatile.Write(ref _baseline, -1);
+
+        /// <summary>Records one look at the family's own folders.</summary>
         public void Observed(long bytes, TimeSpan elapsed, bool extracting)
         {
             if (Volatile.Read(ref _baseline) < 0)
             {
-                // The first look is what this attempt counts from, because the root may already hold another browser.
+                // The first look is what this attempt counts from, because an install that broke off may have left
+                // something in the browser's folder.
                 Volatile.Write(ref _baseline, bytes);
             }
 
@@ -1510,6 +1793,12 @@ internal sealed partial class BrowserProvisioner : IDisposable
 
         /// <summary>Records that this attempt no longer waits for another process.</summary>
         public void LeaveWait() => Volatile.Write(ref _waitingForAnotherProcess, 0);
+
+        /// <summary>Records that another browser is being installed first.</summary>
+        public void EnterQueue() => Volatile.Write(ref _waitingForItsTurn, 1);
+
+        /// <summary>Records that this attempt no longer waits for another browser's install.</summary>
+        public void LeaveQueue() => Volatile.Write(ref _waitingForItsTurn, 0);
 
         /// <summary>How the attempt ended, or <see langword="null"/> before it has.</summary>
         public ProvisioningResult? Outcome => Volatile.Read(ref _outcome);
@@ -1551,6 +1840,15 @@ internal interface IInstallerRun : IDisposable
     /// <summary>Everything it has written so far, for a failure message to quote.</summary>
     string Output { get; }
 
+    /// <summary>How it was told to reach the internet.</summary>
+    InstallerNetwork Network { get; }
+
+    /// <summary>
+    /// Completes once all it wrote is in <see cref="Output"/>. Asked after it has exited, and it never
+    /// waits long: a process the installer started can keep the pipes open.
+    /// </summary>
+    Task OutputEndedAsync();
+
     /// <summary>Stops it and everything it started.</summary>
     void Stop();
 }
@@ -1566,24 +1864,31 @@ internal sealed class NodeInstallerRun : IInstallerRun
     private readonly JobObject _job;
     private readonly LaunchedProcess _process;
     private readonly StringBuilder _output = new();
+    private readonly Task _read;
     private int _disposed;
 
-    private NodeInstallerRun(JobObject job, LaunchedProcess process)
+    private NodeInstallerRun(JobObject job, LaunchedProcess process, InstallerNetwork network)
     {
         _job = job;
         _process = process;
+        Network = network;
 
-        Pump(_process.StandardOutput);
-        Pump(_process.StandardError);
+        _read = Task.WhenAll(PumpAsync(_process.StandardOutput), PumpAsync(_process.StandardError));
     }
 
     /// <summary>Empties the download folder and starts the installer.</summary>
     /// <param name="payload">Where <c>node.exe</c> and <c>cli.js</c> lie.</param>
     /// <param name="browser">The family to install.</param>
     /// <param name="browsersDirectory">The absolute browsers root.</param>
-    /// <param name="logger">Told when Windows refuses the low priority.</param>
+    /// <param name="logger">Told when Windows refuses the low priority, and which way out the installer has.</param>
+    /// <param name="windowsProxyFor">Windows' proxy for an address, by default what Windows is set to.</param>
     /// <returns>The running installer.</returns>
-    public static async Task<IInstallerRun> StartAsync(PayloadLayout payload, string browser, string browsersDirectory, ILogger logger)
+    public static async Task<IInstallerRun> StartAsync(
+        PayloadLayout payload,
+        string browser,
+        string browsersDirectory,
+        ILogger logger,
+        Func<Uri, Uri?>? windowsProxyFor = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(browsersDirectory);
@@ -1594,6 +1899,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
             return DownloadDirectory(browsersDirectory, browser);
         }).ConfigureAwait(false);
 
+        var network = await InstallerNetwork.ReadAsync(ChildEnvironment.Build(), logger, windowsProxyFor).ConfigureAwait(false);
         var job = JobObject.CreateKillOnCloseAtLowPriority(logger);
 
         try
@@ -1626,9 +1932,10 @@ internal sealed class NodeInstallerRun : IInstallerRun
                     // after it.
                     new KeyValuePair<string, string>("TEMP", downloads),
                     new KeyValuePair<string, string>("TMP", downloads),
+                    .. network.Variables,
                 ])).ConfigureAwait(false);
 
-            return new NodeInstallerRun(job, process);
+            return new NodeInstallerRun(job, process, network);
         }
         catch
         {
@@ -1639,16 +1946,13 @@ internal sealed class NodeInstallerRun : IInstallerRun
 
     /// <summary>Empties and makes the folder this install downloads into.</summary>
     /// <remarks>
-    /// Emptied, because an installer that was stopped leaves its archive there, and the next progress would
-    /// count it. One folder per family, because the two families may install at the same time, and this runs
-    /// before upstream's own lock. What cannot be deleted is ignored.
+    /// Emptied, because an installer that was stopped leaves its archive there, which would stay on the disk
+    /// for nothing. One folder per family, so that the progress of one counts nothing of the other. What
+    /// cannot be deleted is ignored.
     /// </remarks>
     private static string DownloadDirectory(string browsersDirectory, string browser)
     {
-        var downloads = Path.Combine(
-            browsersDirectory,
-            BrowserProvisioner.DownloadDirectoryName,
-            Path.GetFileName(browser));
+        var downloads = BrowserProvisioner.DownloadDirectoryOf(browsersDirectory, browser);
 
         TreeDelete.RemoveHere(downloads, []);
         _ = FileSystemThread.Here.CreateDirectory(downloads);
@@ -1688,6 +1992,22 @@ internal sealed class NodeInstallerRun : IInstallerRun
     }
 
     /// <inheritdoc />
+    public InstallerNetwork Network { get; }
+
+    /// <inheritdoc />
+    public async Task OutputEndedAsync()
+    {
+        try
+        {
+            await _read.WaitAsync(SessionTimes.ChildStandardErrorDrain).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is TimeoutException or IOException)
+        {
+            // What was read so far is what there is to say.
+        }
+    }
+
+    /// <inheritdoc />
     public void Stop() => _job.Dispose();
 
     /// <inheritdoc />
@@ -1704,8 +2024,8 @@ internal sealed class NodeInstallerRun : IInstallerRun
         _job.Dispose();
     }
 
-    private void Pump(Stream stream) =>
-        _ = Task.Run(async () =>
+    private Task PumpAsync(Stream stream) =>
+        Task.Run(async () =>
         {
             using var reader = new StreamReader(stream, Encoding.UTF8);
 
@@ -1744,6 +2064,12 @@ internal sealed record ReinstallOutcome(
 {
     /// <summary>Every folder this call removed and made again: one for a family, two for <see cref="ProvisionedBrowsers.Shared"/>.</summary>
     public IReadOnlyList<string> Directories { get; init; } = [Directory];
+
+    /// <summary>
+    /// Whether nothing was deleted because the file that marks the install complete would not go, which is
+    /// always the first to go. <see cref="Failures"/> names it.
+    /// </summary>
+    public bool Untouched { get; init; }
 
     /// <summary>Those folders as a sentence names them, between the caller's own quotes.</summary>
     public string Named => string.Join("' and '", Directories);
@@ -1847,4 +2173,46 @@ internal static partial class ProvisioningLog
         Level = LogLevel.Information,
         Message = "{Browser} revision {Revision} is complete in {Root}, and {Helpers} beside it is missing; running the installer for what is missing.")]
     public static partial void FetchingHelpers(ILogger logger, string browser, string revision, string helpers, string root);
+
+    /// <summary>Another installer works in this browsers root, so this one has not started yet.</summary>
+    [LoggerMessage(
+        EventId = 74,
+        Level = LogLevel.Information,
+        Message = "{Browser} waits for the install of another browser into {Root} to end, because one is installed at a time.")]
+    public static partial void WaitsForItsTurn(ILogger logger, string browser, string root);
+
+    /// <summary>The other installer stood still for longer than its own caps allow, and this attempt stopped waiting for it.</summary>
+    [LoggerMessage(
+        EventId = 75,
+        Level = LogLevel.Error,
+        Message = "{Browser} was not installed: the install of another browser into {Root} had to end first, and nothing has been written there for {Minutes} minutes.")]
+    public static partial void TurnNeverCame(ILogger logger, string browser, string root, int minutes);
+
+    /// <summary>Windows' proxy goes to the installer, which does not look for it itself.</summary>
+    [LoggerMessage(
+        EventId = 76,
+        Level = LogLevel.Information,
+        Message = "The browser installer goes out through {Proxy}, the proxy Windows is set to.")]
+    public static partial void ThroughWindowsProxy(ILogger logger, string proxy);
+
+    /// <summary>Windows' proxy is of a kind the installer cannot use, so the installer goes out without one.</summary>
+    [LoggerMessage(
+        EventId = 77,
+        Level = LogLevel.Warning,
+        Message = "Windows is set to the proxy {Proxy}, which the browser installer cannot use; it goes out without a proxy.")]
+    public static partial void WindowsProxyIsOfNoUse(ILogger logger, string proxy);
+
+    /// <summary>Windows did not say which proxy it is set to, so the installer goes out without one.</summary>
+    [LoggerMessage(
+        EventId = 78,
+        Level = LogLevel.Warning,
+        Message = "Windows did not say which proxy it is set to; the browser installer goes out without one.")]
+    public static partial void WindowsProxyIsUnknown(ILogger logger, Exception failure);
+
+    /// <summary>What an install that broke off left would not all go, so the installer starts beside it and removes it itself.</summary>
+    [LoggerMessage(
+        EventId = 79,
+        Level = LogLevel.Warning,
+        Message = "What an earlier install of {Browser} left in {Directory} could not all be removed before the download:\n{Kept}")]
+    public static partial void LeftoversStay(ILogger logger, string browser, string directory, string kept);
 }

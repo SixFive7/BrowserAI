@@ -462,7 +462,10 @@ internal sealed class SessionManager : IAsyncDisposable
     /// Every upstream tool needs it, <c>browser_get_config</c> too: it looks for the browser's
     /// program before it answers (<c>@playwright/mcp</c> 0.0.79).
     /// </remarks>
-    public async Task<(string? WaitsFor, string? Refusal)> LookForTheBrowserAsync(string tool, LiveSession session)
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="alsoNeeds">The shared component this call needs as well, or <c>null</c>. See <see cref="ProvisionedBrowsers.NeededBy"/>.</param>
+    /// <param name="session">The session it named.</param>
+    public async Task<(string? WaitsFor, string? Refusal)> LookForTheBrowserAsync(string tool, string? alsoNeeds, LiveSession session)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(session);
@@ -473,7 +476,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         try
         {
-            status = _environment.ProvisioningProbe?.Invoke(browser) ?? await _environment.Provisioner.EnsureAsync(browser).ConfigureAwait(false);
+            status = _environment.ProvisioningProbe?.Invoke(browser) ?? await _environment.Provisioner.EnsureAsync(browser, alsoNeeds).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // // The browser may well be there, and a launch that fails names its own cause.
         catch (Exception failure)
@@ -488,10 +491,16 @@ internal sealed class SessionManager : IAsyncDisposable
             return (status.State is ProvisioningState.Provisioning ? SessionErrors.WaitsForTheDownload(tool, status) : null, null);
         }
 
-        SessionToolLog.CallRefusedWithoutItsBrowser(_logger, tool, browser);
+        SessionToolLog.CallRefusedWithoutItsBrowser(_logger, tool, status.OnlyMissing ?? browser);
 
-        return (null, SessionErrors.BrowserNotInstalled(tool, session.Location.FullPath, status.Detail, status.NextAttemptIn));
+        return (null, NotInstalled(tool, session.Location.FullPath, status));
     }
+
+    /// <summary>The refusal of a call whose browser, or whose recorder beside a browser that is there, could not be installed.</summary>
+    private static string NotInstalled(string tool, string path, ProvisioningStatus status) =>
+        status.OnlyMissing is ProvisionedBrowsers.Recorder
+            ? SessionErrors.RecorderNotInstalled(tool, status.Browser, status.Detail, status.NextAttemptIn)
+            : SessionErrors.BrowserNotInstalled(tool, path, status.Detail, status.NextAttemptIn);
 
     /// <summary>
     /// Waits, for a call that is about to be forwarded, until its session's browser is there.
@@ -501,6 +510,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// download running.
     /// </remarks>
     /// <param name="tool">The tool that waits.</param>
+    /// <param name="alsoNeeds">The shared component this call needs as well, or <c>null</c>.</param>
     /// <param name="session">The session it named.</param>
     /// <param name="caller">The connection it came on.</param>
     /// <param name="waits">
@@ -508,7 +518,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </param>
     /// <param name="cancellationToken">The call's own token.</param>
     /// <returns>Why the call cannot run after all, or <c>null</c> when it goes on.</returns>
-    public async Task<string?> WaitForTheBrowserAsync(string tool, LiveSession session, CallerConnection caller, Action<string?> waits, CancellationToken cancellationToken)
+    public async Task<string?> WaitForTheBrowserAsync(string tool, string? alsoNeeds, LiveSession session, CallerConnection caller, Action<string?> waits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(session);
@@ -519,7 +529,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         SessionToolLog.WaitsForItsBrowser(session.Logger, tool, path, browser);
 
-        var status = await WaitForTheDownloadAsync(tool, browser, session.Over, waits, cancellationToken).ConfigureAwait(false);
+        var status = await WaitForTheDownloadAsync(tool, browser, alsoNeeds, session.Over, waits, cancellationToken).ConfigureAwait(false);
 
         if (session.Closed is { } closure)
         {
@@ -534,7 +544,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (status is { State: ProvisioningState.Failed })
         {
-            return SessionErrors.BrowserNotInstalled(tool, path, status.Detail, status.NextAttemptIn);
+            return NotInstalled(tool, path, status);
         }
 
         // Asked again, because the wait can be long.
@@ -553,17 +563,18 @@ internal sealed class SessionManager : IAsyncDisposable
     /// </summary>
     /// <param name="tool">The tool that waits, for the sentence its caller reads.</param>
     /// <param name="browser">The family.</param>
+    /// <param name="alsoNeeds">The shared component the call needs as well, or <c>null</c>.</param>
     /// <param name="over">Ends the wait and not the download.</param>
     /// <param name="waits">
     /// Told what the call waits for, and <c>null</c> once it waits no more.
     /// </param>
     /// <param name="cancellationToken">Ends the wait too, and is thrown.</param>
     /// <returns>Where the install ended, or <c>null</c> when <c>over</c> was first.</returns>
-    private async Task<ProvisioningStatus?> WaitForTheDownloadAsync(string tool, string browser, Task over, Action<string?> waits, CancellationToken cancellationToken)
+    private async Task<ProvisioningStatus?> WaitForTheDownloadAsync(string tool, string browser, string? alsoNeeds, Task over, Action<string?> waits, CancellationToken cancellationToken)
     {
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        var download = TheDownloadsEndAsync(browser, status => waits(SessionErrors.WaitsForTheDownload(tool, status)), ended.Token);
+        var download = TheDownloadsEndAsync(browser, alsoNeeds, status => waits(SessionErrors.WaitsForTheDownload(tool, status)), ended.Token);
 
         if (await Task.WhenAny(download, over).ConfigureAwait(false) == over)
         {
@@ -584,11 +595,11 @@ internal sealed class SessionManager : IAsyncDisposable
         }
     }
 
-    private async Task<ProvisioningStatus> TheDownloadsEndAsync(string browser, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
+    private async Task<ProvisioningStatus> TheDownloadsEndAsync(string browser, string? alsoNeeds, Action<ProvisioningStatus> standing, CancellationToken cancellationToken)
     {
         if (_environment.ProvisioningProbe is not { } probe)
         {
-            return await _environment.Provisioner.WaitUntilUsableAsync(browser, standing, cancellationToken).ConfigureAwait(false);
+            return await _environment.Provisioner.WaitUntilUsableAsync(browser, alsoNeeds, standing, cancellationToken).ConfigureAwait(false);
         }
 
         while (true)
@@ -3531,6 +3542,11 @@ internal sealed class SessionManager : IAsyncDisposable
         // every open session holds the same file shared.
         foreach (var directory in directories)
         {
+            if (await ASessionIsInTheWayAsync(directory).ConfigureAwait(false) is { } refusal)
+            {
+                return refusal;
+            }
+
             try
             {
                 running.AddRange(BrowserProcesses.RunningFrom(directory));
@@ -3561,6 +3577,12 @@ internal sealed class SessionManager : IAsyncDisposable
         return outcome.Deleted ? AnswerFor(ProvisionedBrowsers.Shared, outcome) : null;
     }
 
+    /// <summary>The refusal of a reinstall that would delete a session together with a browser, or <c>null</c>.</summary>
+    private static async Task<ToolOutcome?> ASessionIsInTheWayAsync(string directory) =>
+        await BrowserProvisioner.ASessionIsInAsync(directory).ConfigureAwait(false) is { } inTheWay
+            ? new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {inTheWay}", IsError: true)
+            : null;
+
     private async Task<ToolOutcome?> ReinstallFamilyAsync(CallInHand call, string browser, CancellationToken cancellationToken)
     {
         var directory = await _environment.Provisioner.DirectoryForAsync(browser).ConfigureAwait(false);
@@ -3569,6 +3591,11 @@ internal sealed class SessionManager : IAsyncDisposable
         // is every process that runs an executable out of the tree, found by its full path and
         // never by its name.
         IReadOnlyList<RunningImage> running;
+
+        if (await ASessionIsInTheWayAsync(directory).ConfigureAwait(false) is { } refusal)
+        {
+            return refusal;
+        }
 
         try
         {
@@ -3602,14 +3629,22 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>The answer of both reinstall paths.</summary>
     /// <param name="target">What the caller named.</param>
     /// <param name="outcome">
-    /// What happened. Every sentence here says that something was deleted, so an outcome that
-    /// deleted nothing does not come here.
+    /// What happened. A reinstall that met a running install does not come here: it is waited for.
     /// </param>
     private static ToolOutcome AnswerFor(string target, ReinstallOutcome outcome)
     {
         var removed = outcome.RemovedBytes < 0
             ? "an amount that could not be measured"
             : Megabytes(outcome.RemovedBytes);
+
+        if (outcome.Untouched)
+        {
+            return new ToolOutcome(
+                $"'{outcome.Named}' was left as it was, and nothing was downloaded: the file that marks an install as complete is deleted first, and it would not go:\n"
+                + Listing(outcome.Failures)
+                + $"\nSomething still has that file open. Once it has exited, call {SessionToolSurface.ReinstallBrowser} again.",
+                IsError: true);
+        }
 
         if (outcome.Failures.Count is not 0)
         {

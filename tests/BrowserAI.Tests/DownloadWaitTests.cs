@@ -29,6 +29,8 @@ internal sealed class DownloadWaitTests
 
     private const string Configuration = "browser_get_config";
 
+    private const string Record = ProvisionedBrowsers.RecordingTool;
+
     private const string Phone = "Pixel 7";
 
     private const string InstallerSaid = "the suite's mirror hung up";
@@ -162,6 +164,76 @@ internal sealed class DownloadWaitTests
         await Assert.That(two.Text).IsEqualTo(FrameOf("two", RawAnswer));
         await Assert.That(answerOne.Text).IsEqualTo(FrameOf("one", RawAnswer));
         await Assert.That((await other.AnswerToAsync("three")).Answer.Text).IsEqualTo(FrameOf("three", RawAnswer));
+        await Assert.That(rig.Installs.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A recording that is written by <c>ffmpeg</c> waits for it, because the browser alone would answer that it is
+    /// missing. Nothing else waits: a navigation runs, and so does a recording that Chromium writes itself.
+    /// </summary>
+    [Test]
+    public async Task ARecordingWaitsForItsRecorderAndNothingElseDoes()
+    {
+        await using var rig = await DownloadRig.StartAsync(static (directory, lands) => FakeInstaller.BringingTheHelpersLater(directory, lands));
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "records");
+
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+
+        await relay.SendAsync(Request("webm", Recording(directory, "clip.webm")));
+        await RowSaysAsync(directory, Record, SessionStore.InFlight);
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
+        var (answer, _) = await relay.AnswerToAsync("webm");
+
+        await Assert.That((string)JsonNode.Parse(answer.ToolText)!["waitingFor"]!)
+            .IsEqualTo("This call waits for what it records with: BrowserAI is downloading ffmpeg, a small program that writes the video, and browser_start_video goes on by itself once that is there.");
+        await Assert.That(rig.Received(Record)).IsEqualTo(0).Because("the browser server was asked before the recorder was there");
+
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+        await Assert.That((await relay.RequestAsync("tools/call", Recording(directory, "clip.mp4"))).ToolText).IsEqualTo("done");
+        await Assert.That(rig.Received(Record)).IsEqualTo(1);
+
+        rig.TheBrowserLands();
+
+        await Assert.That((await FetchAsync(relay, "fetch", ValueIn(answer))).ToolText).IsEqualTo("done");
+        await Assert.That(rig.Received(Record)).IsEqualTo(2);
+        await Assert.That(rig.Installs.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A recording whose recorder cannot be downloaded is refused with what the install said, and does not say that the
+    /// browser is missing. The other tools go on.
+    /// </summary>
+    [Test]
+    public async Task ARecordingWhoseRecorderCannotBeDownloadedIsToldSo()
+    {
+        await using var rig = await DownloadRig.StartAsync(static (directory, lands) => FakeInstaller.BringingTheHelpersLater(directory, lands, InstallerSaid));
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "cannot-record");
+
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+
+        await relay.SendAsync(Request("webm", Recording(directory, "clip.webm")));
+        await RowSaysAsync(directory, Record, SessionStore.InFlight);
+        rig.TheBrowserLands();
+
+        foreach (var refused in new[]
+        {
+            (await relay.AnswerToAsync("webm")).Answer,
+            await relay.RequestAsync("tools/call", Recording(directory, "clip.webm")),
+        })
+        {
+            await Assert.That(refused.IsToolError).IsTrue();
+            await Assert.That(refused.ToolText).StartsWith(SessionErrors.RecorderNotInstalled(Record, ProvisionedBrowsers.Chromium, "|").Split('|')[0]);
+            await Assert.That(refused.ToolText).Contains(InstallerSaid);
+            await Assert.That(refused.ToolText).Contains("BrowserAI waits before it downloads again");
+        }
+
+        await Assert.That(rig.Received(Record)).IsEqualTo(0);
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
         await Assert.That(rig.Installs.Count).IsEqualTo(1);
     }
 
@@ -602,6 +674,14 @@ internal sealed class DownloadWaitTests
         return call;
     }
 
+    private static JsonObject Recording(string directory, string filename)
+    {
+        var call = OnSession(Record, directory);
+
+        call["arguments"]!["filename"] = filename;
+        return call;
+    }
+
     private static JsonObject Init(string directory) =>
         Tool(SessionToolSurface.Init, Settings(directory, "purpose", "a session made before its browser is there"));
 
@@ -657,6 +737,7 @@ internal sealed class DownloadWaitTests
                 {
                     child.Tools[Navigate] = new FakeToolBehaviour { RawResult = RawAnswer };
                     child.Tools[Configuration] = new FakeToolBehaviour { RawResult = RawAnswer };
+                    child.Tools[Record] = new FakeToolBehaviour { RawResult = RawAnswer };
                     child.Tools[Snapshot] = new FakeToolBehaviour { RawResult = RawAnswer, HoldUntil = rig._snapshot.Task };
                     child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
                     child.Tools["browser_run_code_unsafe"] = new FakeToolBehaviour { RawResult = $$"""{"isError":true,"content":[{"type":"text","text":"{{TheSettingsPageSaid}}"}]}""" };

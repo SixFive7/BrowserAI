@@ -300,13 +300,6 @@ The five that can cost a user the most:
 - **Why it stays:** a test can see that a text changed and not that the note no longer fits it.
 - **What softens it:** the snapshot shows every changed description, and `ModelSurfaceTests.EveryLoadBearingUpstreamPhraseSurvivesOurRewrite` holds the phrases that matter. Read the notes at every review.
 
-### A browser download can fail because its lock folder disappears
-
-- **You notice:** a test run, or a first start, whose browser download ends with an error about `__dirlock`.
-- **When:** something deletes the folder while Playwright's installer holds it. It was seen once, and what deleted it is not known.
-- **Why it stays:** without a second time there is nothing to repair.
-- **What softens it:** the log has the whole error of the installer, and BrowserAI tries again five minutes later. The test suite deletes only the scratch folders of runs that have ended, and writes down which.
-
 ### The tests cannot always see a browser that takes the focus
 
 - **You notice:** the row `foreground lock` in the summary of a test run says that this run did not answer it.

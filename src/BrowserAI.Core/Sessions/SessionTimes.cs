@@ -64,7 +64,7 @@ internal static class SessionTimes
     /// <summary>How long a session's child gets to answer <c>initialize</c> before it is called hung. <c>ChildConnection.ChildInitializationHang</c> says why.</summary>
     public static TimeSpan ChildInitializationHang { get; } = TimeSpan.FromMinutes(10);
 
-    /// <summary>How long the stderr reader of a child is given to drain after the child exits.</summary>
+    /// <summary>How long the readers of a child's output are given to drain after the child exits: a session's child, and a browser's installer.</summary>
     public static TimeSpan ChildStandardErrorDrain { get; } = TimeSpan.FromSeconds(2);
 
     /// <summary>How long a child gets to exit after its stdin closes before its job is closed.</summary>
@@ -173,6 +173,13 @@ internal static class SessionTimes
 
     /// <summary>The most time that counts for provisioning's caps between two looks. A longer gap is a computer that slept, and the installer with it.</summary>
     public static TimeSpan ProvisioningLongestLook { get; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How long the start of a browser's installer waits for Windows to say which proxy it uses. With a
+    /// proxy script Windows fetches and runs that first, and on a network without an answer it may look
+    /// for one for a long time.
+    /// </summary>
+    public static TimeSpan WindowsProxyAnswer { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Playwright's own per-socket stall timeout on a browser download, which BrowserAI never sets.</summary>
     public static TimeSpan UpstreamDownloadStallTimeout { get; } = TimeSpan.FromSeconds(30);

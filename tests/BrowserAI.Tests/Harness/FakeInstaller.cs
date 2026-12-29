@@ -51,6 +51,23 @@ internal sealed class FakeInstaller : IInstallerRun
     /// <inheritdoc />
     public string Output { get; private set; } = string.Empty;
 
+    /// <inheritdoc />
+    public InstallerNetwork Network { get; set; } = InstallerNetwork.Direct;
+
+    /// <summary>What this run writes only once it has exited, as a pipe that is still being read delivers it.</summary>
+    private string? LastWords { get; set; }
+
+    /// <inheritdoc />
+    public Task OutputEndedAsync()
+    {
+        if (LastWords is { } late)
+        {
+            Output += late;
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>Whether <see cref="Stop"/> was called, which is what a cap does.</summary>
     public bool WasStopped { get; private set; }
 
@@ -100,10 +117,15 @@ internal sealed class FakeInstaller : IInstallerRun
 
     /// <summary>
     /// An installer that fails as it does with a dead mirror. <paramref name="said"/> is what it
-    /// wrote before it ended.
+    /// wrote before it ended, and <paramref name="lastWords"/> what is read only after that.
     /// </summary>
-    public static FakeInstaller Failing(string directory, string said) =>
-        Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 1, said);
+    public static FakeInstaller Failing(string directory, string said, string? lastWords = null)
+    {
+        var installer = Scripted(directory, TimeSpan.Zero, createDirectory: true, writeMarker: false, exitCode: 1, said);
+
+        installer.LastWords = lastWords;
+        return installer;
+    }
 
     /// <summary>
     /// An installer that completes the browser and then fails on the helpers it fetches after it.
@@ -114,6 +136,46 @@ internal sealed class FakeInstaller : IInstallerRun
     /// </remarks>
     public static FakeInstaller FailingAfterTheBrowser(string directory, string said) =>
         Scripted([directory], TimeSpan.Zero, createDirectory: true, writeMarker: true, exitCode: 1, said, writeHelpers: false);
+
+    /// <summary>
+    /// An installer that completes the browser at once and goes on to the helpers when the test completes
+    /// <paramref name="release"/>, as upstream fetches them after the browser.
+    /// </summary>
+    /// <param name="directory">The browser folder.</param>
+    /// <param name="release">When the helpers are there, or fail.</param>
+    /// <param name="failure">What it says when it fails on them, or <see langword="null"/> when it brings them.</param>
+    public static FakeInstaller BringingTheHelpersLater(string directory, Task release, string? failure = null)
+    {
+        var installer = new FakeInstaller();
+
+        _ = Interlocked.Increment(ref _starts);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await PlantPartialTreeAsync(directory);
+                await InstallationMarker.WriteAsync(directory);
+
+                await release.WaitAsync(installer._stopped.Token).ConfigureAwait(false);
+
+                if (failure is null)
+                {
+                    await InstallationMarker.WriteHelpersAsync(Path.GetDirectoryName(directory)!);
+                }
+
+                installer.Output = failure ?? "Downloading a browser\nDone";
+                installer.ExitCode = failure is null ? 0 : 1;
+                installer.HasExited = true;
+            }
+            catch (OperationCanceledException)
+            {
+                // Disposed with the rig before the test released it.
+            }
+        });
+
+        return installer;
+    }
 
     /// <summary>
     /// An installer that never finishes and never creates the folder: a stalled download.

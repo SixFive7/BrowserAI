@@ -171,6 +171,73 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
+    /// A reinstall that cannot take away the file that marks an install as complete deletes nothing else
+    /// of it either.
+    /// </summary>
+    /// <remarks>
+    /// Whatever keeps that file open lets go of it later. With the programs deleted and the file still
+    /// there, every check after that would call the browser installed, and it could never start.
+    /// </remarks>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallThatCannotTakeTheMarkerAwayLeavesTheInstallAsItWas(string target)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = target == ProvisionedBrowsers.Shared ? (await SharedDirectoriesInAsync(sessions))[0] : sessions.ChromiumDirectory;
+        var marker = Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker);
+        var program = Path.Combine(directory, "the-program.exe");
+
+        await File.WriteAllTextAsync(program, "not really a program");
+
+        await using (var _ = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
+            var text = TextOf(answer);
+
+            await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+            await Assert.That(text).Contains("was left as it was, and nothing was downloaded");
+            await Assert.That(text).Contains(marker);
+        }
+
+        await Assert.That(File.Exists(marker)).IsTrue();
+        await Assert.That(File.Exists(program)).IsTrue();
+    }
+
+    /// <summary>
+    /// A session that an older version let somebody make in a browser's folder is not deleted with that
+    /// browser, whether the browser is there, was never finished, or is one of the shared programs.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallDeletesNoFolderWithASessionInIt(string target)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await InstalledAsync(clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = target == ProvisionedBrowsers.Shared ? (await SharedDirectoriesInAsync(sessions))[^1] : sessions.ChromiumDirectory;
+        var session = Path.Combine(directory, "mine", SessionLayout.LockFileName);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(session)!);
+        await File.WriteAllTextAsync(session, "somebody's session");
+
+        var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
+        var text = TextOf(answer);
+
+        await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+        await Assert.That(text).Contains($"nothing was changed: there is a BrowserAI session in '{directory}'");
+        await Assert.That(File.Exists(session)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>
     /// A reinstall deletes nothing while another process is installing into the tree.
     /// </summary>
     /// <remarks>

@@ -50,7 +50,7 @@ internal sealed class InstalledRevisions
 
         var current = Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName);
 
-        if (!Directory.Exists(current))
+        if (IsMissing(current))
         {
             return new InstalledRevisions(installRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), null);
         }
@@ -72,6 +72,28 @@ internal sealed class InstalledRevisions
                 installRoot,
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 $"the BrowserAI installed in '{installRoot}' has no browsers.json this build can read at '{payload.BrowsersManifest}' ({failure.Message}), so which browsers it needs is unknown and none of them can be shown to be unneeded");
+        }
+    }
+
+    /// <summary>Whether there is no such folder.</summary>
+    /// <remarks>
+    /// <c>Directory.Exists</c> also says no when Windows refuses to answer. A refusal counts as a folder here, and its
+    /// manifest is then read or said to be unreadable.
+    /// </remarks>
+    private static bool IsMissing(string folder)
+    {
+        try
+        {
+            _ = File.GetAttributes(folder);
+            return false;
+        }
+        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

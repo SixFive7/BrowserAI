@@ -64,6 +64,31 @@ puts each headline on the release page, with a link to its details.
   When the first page was still opening, BrowserAI could take a helper program for the browser itself, and
   closed the session when that ended.
 
+- 🐛 **A browser can be downloaded behind a company's proxy, or with a company's own certificate.**
+  The download now uses the proxy and the certificates that are set in Windows, also a proxy that a script
+  chooses. It knew neither, so on such a PC no browser arrived at all. When the proxy asks for a name and a
+  password, the answer says what to set.
+
+- 🐛 **Chromium and Firefox can both be missing without the second download failing.**
+  On a slow connection the second one waited behind the first until it gave up, and it could end the
+  first as well. Now they are downloaded one after the other. A call that waits says so, and shows how far
+  its own browser is.
+
+- 🐛 **A download that was broken off does not spoil the next one.**
+  What it had left in the browser's folder counted as unpacking that had begun, and a slow download was then
+  stopped after an hour.
+
+- 🐛 **When a download fails, the answer has the whole reason.**
+  The last words of the installer could be missing, and those say what went wrong.
+
+- 🐛 **A recording waits for the program that writes the video.**
+  In Firefox, and for a `.webm` in Chromium, `browser_start_video` failed while that small program was
+  still being downloaded. Now the call waits for it, or says why it cannot be downloaded.
+
+- 🐛 **A reinstall that cannot delete a browser leaves it as it was.**
+  When another program held one file, the rest of the browser was gone and it still counted as installed,
+  so nothing downloaded it again.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

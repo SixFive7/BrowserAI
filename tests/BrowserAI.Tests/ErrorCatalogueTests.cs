@@ -959,6 +959,51 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// The refusal of a recording whose recorder could not be installed says that the browser is there. What each browser
+    /// can record without it is part of it.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task TheRecorderRowIsEmittedByARecordingWhoseRecorderIsMissing(string browser)
+    {
+        const string Said = "The installer for ffmpeg exited with code 1.";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            opensDefaultSession: false,
+            provisioningProbe: family => new ProvisioningStatus(family, ProvisioningState.Failed, string.Empty, Said) { OnlyMissing = ProvisionedBrowsers.Recorder });
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "cannot-record");
+        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "meets a recorder whose install failed",
+            ["browser"] = browser,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var answer = await CallAsync(rig, ProvisionedBrowsers.RecordingTool, new JsonObject
+        {
+            ["filename"] = "clip.webm",
+            ["session"] = directory,
+            ["why"] = "the suite meeting a recorder whose install failed",
+        });
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+        Match(
+            TextOf(answer),
+            nameof(SessionErrors.RecorderNotInstalled),
+            SessionErrors.RecorderNotInstalled(ProvisionedBrowsers.RecordingTool, browser, Said));
+        await Assert.That(TextOf(answer).Contains(".mp4", StringComparison.Ordinal)).IsEqualTo(browser is ProvisionedBrowsers.Chromium);
+    }
+
+    /// <summary>
     /// The four refusals of a session that is to act as a phone or a tablet: a name Playwright does not have, a device
     /// beside a viewport, a resume when the browser that has to keep the session's tabs cannot be installed, and a resume
     /// whose browser does not keep them.

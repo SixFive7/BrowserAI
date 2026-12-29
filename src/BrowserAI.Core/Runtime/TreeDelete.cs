@@ -48,6 +48,45 @@ internal static class TreeDelete
     internal static void RemoveHere(string directory, List<string> failures) =>
         Walk(directory, failures, OnTheFileSystemThread.Instance);
 
+    /// <summary>
+    /// Deletes a directory that a file in it marks as complete: that file first, and nothing else when it
+    /// will not go.
+    /// </summary>
+    /// <remarks>
+    /// A walk that leaves the marker and takes the rest leaves a directory that every later check calls
+    /// complete. Inside an item already running on the file-system thread, as <see cref="RemoveHere"/>.
+    /// </remarks>
+    /// <param name="directory">The directory to remove.</param>
+    /// <param name="marker">The name of the file that marks it. One that is not there is no failure.</param>
+    /// <param name="failures">As for <see cref="RemoveAsync"/>. The marker alone when that would not go.</param>
+    /// <returns><see langword="false"/> when the marker would not go, and the directory is as it was.</returns>
+    /// <exception cref="InvalidOperationException">The caller is not on the file-system thread.</exception>
+    internal static bool RemoveMarkedHere(string directory, string marker, List<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(marker);
+        ArgumentNullException.ThrowIfNull(failures);
+
+        var calls = OnTheFileSystemThread.Instance;
+        var file = Path.Combine(directory, marker);
+
+        // A link goes in one step, and a marker under it lies in a directory that is not this tree's.
+        if (!IsReparsePoint(directory) && File.Exists(file))
+        {
+            var before = failures.Count;
+
+            RemoveOneFile(file, failures, calls);
+
+            if (failures.Count != before)
+            {
+                return false;
+            }
+        }
+
+        Walk(directory, failures, calls);
+        return true;
+    }
+
     /// <summary>The walk itself, on the calling thread, through the calls it is handed. A test hands it calls that need no file-system thread.</summary>
     internal static void Walk(string directory, List<string> failures, ITreeCalls calls)
     {
@@ -64,19 +103,7 @@ internal static class TreeDelete
 
         foreach (var file in SafeEnumerate(() => calls.Files(directory)))
         {
-            try
-            {
-                calls.DeleteFile(file);
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            {
-                var second = RetryWithoutTheReadOnlyAttribute(file, failure, calls);
-
-                if (second is not null)
-                {
-                    failures.Add($"  {file}: {second.Message}");
-                }
-            }
+            RemoveOneFile(file, failures, calls);
         }
 
         foreach (var child in SafeEnumerate(() => calls.Directories(directory)))
@@ -168,6 +195,24 @@ internal static class TreeDelete
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             return failure;
+        }
+    }
+
+    /// <summary>Deletes one file, recording it if it will not go.</summary>
+    private static void RemoveOneFile(string file, List<string> failures, ITreeCalls calls)
+    {
+        try
+        {
+            calls.DeleteFile(file);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            var second = RetryWithoutTheReadOnlyAttribute(file, failure, calls);
+
+            if (second is not null)
+            {
+                failures.Add($"  {file}: {second.Message}");
+            }
         }
     }
 

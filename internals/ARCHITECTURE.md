@@ -247,7 +247,7 @@ A job object ends a session's browser with its background, so a stray browser sh
 
 Playwright's `browsers.json` in the payload says which build of each browser belongs to it, and nothing else in the code names one. `BrowserProvisioner` downloads a missing browser into `browsers` in the data root, with Playwright's own installer. The archive goes to `browsers\.downloads` first. A browser counts as installed when Playwright's completion marker is in its folder, and what a failed download leaves without one is removed.
 
-- One download at a time for each browser, across processes, by mutex.
+- One installer at a time works in a browsers folder, across processes, by mutex. It goes out through the proxy and with the certificates that are set in Windows (`InstallerNetwork`).
 - `MaintenanceLock` is the claim on the whole folder: shared by each session with a live server, exclusive for `browserai_reinstall_browser`.
 - `RevisionPrune` removes older builds after a start of the background. It keeps what a running browser uses and what the installed BrowserAI needs.
 

@@ -299,7 +299,15 @@ internal static class RevisionPrune
         var before = SizeOf(candidate);
         var failures = new List<string>();
 
-        TreeDelete.RemoveHere(candidate, failures);
+        if (!TreeDelete.RemoveMarkedHere(candidate, BrowsersManifest.InstallationCompleteMarker, failures))
+        {
+            PruneLog.RevisionWouldNotGo(logger, name, failures.Count);
+
+            return new Outcome(
+                0,
+                $"'{candidate}' is superseded and was left as it was: the file that marks it complete goes first, and it would not go.{Environment.NewLine}"
+                + string.Join(Environment.NewLine, failures));
+        }
 
         var reclaimed = Math.Max(0, before - SizeOf(candidate));
 

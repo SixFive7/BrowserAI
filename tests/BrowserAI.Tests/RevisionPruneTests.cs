@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
@@ -603,6 +604,110 @@ internal sealed class RevisionPruneTests
         await Assert.That(Directory.Exists(older)).IsFalse();
         await Assert.That(report.Removed).Contains(older);
         await Assert.That(report.Retained).IsEmpty();
+    }
+
+    /// <summary>
+    /// An installed BrowserAI whose folder Windows does not let this process look at is still an installed one:
+    /// its browser stays.
+    /// </summary>
+    [Test]
+    public async Task AnInstalledFolderThatCannotBeLookedAtIsNotAMissingOne()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("prune-current-denied");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+        var chromium = manifest.For(ProvisionedBrowsers.Chromium);
+
+        var installRoot = await PlantInstalledAsync(scratch.Path, new Dictionary<string, int>(StringComparer.Ordinal) { [ProvisionedBrowsers.Chromium] = 12 });
+        var installed = await PlantAsync(root, Behind(chromium, 12), bytes: 1024);
+        var current = Path.Combine(installRoot, "current");
+
+        // Both, because whoever may list a folder may read the attributes of what is in it. The one on the root goes
+        // first, or the other would look as if its folder had been deleted.
+        using (DirectoryDenial.Apply(current, FileSystemRights.ReadAttributes, InheritanceFlags.None, PropagationFlags.None))
+        using (DirectoryDenial.Apply(installRoot, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            await Assert.That(Directory.Exists(current)).IsFalse();
+
+            var report = await RevisionPrune.RunAsync(root, manifest, await InstalledRevisions.ReadAsync(installRoot), log.CreateLogger<RevisionPruneTests>());
+
+            await Assert.That(report.Removed).IsEmpty();
+            await Assert.That(report.Retained).IsNotEmpty();
+        }
+
+        await Assert.That(Directory.Exists(installed)).IsTrue();
+        await Assert.That(Directory.Exists(current)).IsTrue();
+    }
+
+    /// <summary>A session in the folder of an old browser keeps the folder, whichever of its files is there.</summary>
+    [Test]
+    [Arguments("browserai.lock")]
+    [Arguments("browserai.data")]
+    [Arguments("browserai.json")]
+    public async Task ARevisionWithASessionInItIsNeverPruned(string file)
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("prune-session");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+        var itself = await PlantAsync(root, SupersededChromium, bytes: 1024);
+        var beneath = await PlantAsync(root, SupersededFirefox, bytes: 1024);
+        var without = await PlantAsync(root, "chromium-999", bytes: 1024);
+
+        _ = Directory.CreateDirectory(Path.Combine(beneath, "shopping"));
+        await File.WriteAllTextAsync(Path.Combine(itself, file), "a session");
+        await File.WriteAllTextAsync(Path.Combine(beneath, "shopping", file), "a session");
+
+        var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>());
+
+        await Assert.That(report.Removed).IsEquivalentTo([without]);
+        await Assert.That(File.Exists(Path.Combine(itself, file))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(beneath, "shopping", file))).IsTrue();
+
+        var retained = string.Join(Environment.NewLine, report.Retained);
+
+        await Assert.That(retained).Contains(itself);
+        await Assert.That(retained).Contains(beneath);
+    }
+
+    /// <summary>
+    /// A superseded revision whose marker will not go is left whole, because another BrowserAI could
+    /// still take it for complete. The next pass removes it.
+    /// </summary>
+    [Test]
+    public async Task ARevisionWhoseMarkerWillNotGoIsLeftWhole()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("prune-held-marker");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+        var superseded = await PlantAsync(root, SupersededChromium, bytes: 1024);
+        var program = Path.Combine(superseded, "chrome-win64", "payload.bin");
+
+        await using (var _ = new FileStream(
+            Path.Combine(superseded, BrowsersManifest.InstallationCompleteMarker), FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            var held = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>());
+
+            await Assert.That(held.Removed).IsEmpty();
+            await Assert.That(string.Join(Environment.NewLine, held.Retained)).Contains(superseded);
+            await Assert.That(File.Exists(program)).IsTrue();
+        }
+
+        var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>());
+
+        await Assert.That(report.Removed).IsEquivalentTo([superseded]);
+        await Assert.That(Directory.Exists(superseded)).IsFalse();
     }
 
     /// <summary>

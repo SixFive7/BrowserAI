@@ -429,18 +429,29 @@ internal static class SessionErrors
     {
         ArgumentNullException.ThrowIfNull(status);
 
-        var installer = status.ByAnotherProcess ? "another BrowserAI process is installing" : "BrowserAI is downloading";
-        var coming = status.OnlyMissing is { } helper ? $"{helper}, a small program {status.Browser} needs to start" : status.Browser;
+        var installer = status switch
+        {
+            { ByAnotherProcess: true } => "another BrowserAI process is installing",
+            { WaitsForItsTurn: true } => "another browser is being installed first, after which BrowserAI downloads",
+            _ => "BrowserAI is downloading",
+        };
+        var coming = status.OnlyMissing switch
+        {
+            null => status.Browser,
+            ProvisionedBrowsers.Recorder => $"{ProvisionedBrowsers.Recorder}, a small program that writes the video",
+            var helper => $"{helper}, a small program {status.Browser} needs to start",
+        };
         var progress = status switch
         {
             // A few hundred kilobytes, set against the size of a whole browser, say nothing.
             { OnlyMissing: not null } => string.Empty,
             { ByAnotherProcess: true, Progress: { } sample } => $" It has written {BrowserProvisioner.Megabytes(sample.Written)} in the {Elapsed(sample.Elapsed)} since BrowserAI began to wait for it.",
             { ByAnotherProcess: true } => string.Empty,
+            { WaitsForItsTurn: true } => $" The download is {BrowserProvisioner.DownloadSizeFor(status.Browser)}.",
             _ => $" {Progress(status.Progress, BrowserProvisioner.DownloadSizeFor(status.Browser))}",
         };
 
-        return $"This call waits for the session's browser: {installer} {coming}, and {tool} goes on by itself once that is there.{progress}";
+        return $"This call waits for {(status.OnlyMissing is ProvisionedBrowsers.Recorder ? "what it records with" : "the session's browser")}: {installer} {coming}, and {tool} goes on by itself once that is there.{progress}";
     }
 
     /// <summary>
@@ -682,6 +693,15 @@ internal static class SessionErrors
     /// </param>
     public static string BrowserNotInstalled(string tool, string path, string why, TimeSpan? wait = null) =>
         $"'{tool}' was not run: the browser for '{path}' is not installed. {Sentence(why)} {NextDownload(wait)}";
+
+    /// <summary>A live session's recording was not started, because the program that writes the video could not be installed.</summary>
+    /// <param name="tool">The tool that was not run.</param>
+    /// <param name="browser">The session's browser, which is installed.</param>
+    /// <param name="why">What the install said.</param>
+    /// <param name="wait">As for <see cref="BrowserNotInstalled"/>.</param>
+    public static string RecorderNotInstalled(string tool, string browser, string why, TimeSpan? wait = null) =>
+        $"'{tool}' was not run: {ProvisionedBrowsers.Recorder}, the program that writes the video, is not installed. The browser is, and every other tool works. {Sentence(why)} {NextDownload(wait)}"
+        + (browser is ProvisionedBrowsers.Chromium ? " A 'filename' that ends in '.mp4' needs no such program." : string.Empty);
 
     /// <summary>Which call starts the download again after an install that failed.</summary>
     /// <remarks>

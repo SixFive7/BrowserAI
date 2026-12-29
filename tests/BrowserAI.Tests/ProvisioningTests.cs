@@ -485,6 +485,252 @@ internal sealed partial class ProvisioningTests
         await Assert.That(Volatile.Read(ref minutes)).IsGreaterThanOrEqualTo(42);
     }
 
+    /// <summary>
+    /// A folder that the installer would empty first, and that has a session of an older version in it, stops
+    /// the download, for a browser and for a program both browsers use.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Recorder)]
+    public async Task NothingIsInstalledIntoAFolderWithASessionInIt(string component)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-over-a-session");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, (await BrowsersManifest.ReadAsync(RepositoryPayload.Layout)).For(component).DirectoryName);
+        var session = Path.Combine(directory, "mine", SessionLayout.LockFileName);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(session)!);
+        await File.WriteAllTextAsync(session, "somebody's session");
+
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) })
+        {
+            StartInstaller = (_, _) =>
+            {
+                installs++;
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), TimeSpan.Zero));
+            },
+        };
+
+        var status = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(status.Detail).Contains($"was not downloaded: there is a BrowserAI session in '{directory}'");
+        await Assert.That(installs).IsEqualTo(0);
+        await Assert.That(File.Exists(session)).IsTrue();
+    }
+
+    /// <summary>
+    /// The folder that a broken install left does not start the time for unpacking, whether it goes
+    /// before the next download or only after it.
+    /// </summary>
+    /// <remarks>
+    /// The appearance of the browser's folder is what tells that unpacking has begun. With an old one
+    /// already there, a download that takes longer than unpacking may take would be stopped. Upstream
+    /// removes an old folder itself, but only when the download is there, and that is played here for a
+    /// folder with a file that is held open.
+    /// </remarks>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WhatABrokenInstallLeftDoesNotStartTheTimeForUnpacking(bool aFileOfItIsHeldOpen)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-leftover");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var residue = Path.Combine(directory, "half-extracted.bin");
+
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(residue, "what an install that broke off left behind");
+
+        var clock = new ManualClock();
+        var downloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looks = 0;
+        FakeInstaller? started = null;
+
+        await using var holder = aFileOfItIsHeldOpen
+            ? new FileStream(residue, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous)
+            : null;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), ExtractionCap = TimeSpan.FromMinutes(10), Clock = clock })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, release.Task)),
+            WeighBrowsersRoot = (weighed, previous) =>
+            {
+                var look = Interlocked.Increment(ref looks);
+
+                if (look is 30 && holder is not null)
+                {
+                    holder.Dispose();
+                    TreeDelete.RemoveHere(directory, []);
+                }
+
+                if (look < 35)
+                {
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                }
+                else
+                {
+                    _ = downloaded.TrySetResult();
+                }
+
+                return previous + 1;
+            },
+        };
+
+        var provisioning = provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        // A cap that fires ends the provisioning before the 35th look.
+        if (await Task.WhenAny(provisioning, downloaded.Task) == downloaded.Task)
+        {
+            release.SetResult();
+
+            while (!started!.HasExited)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var status = await provisioning;
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        await Assert.That(started!.WasStopped).IsFalse();
+        await Assert.That(File.Exists(residue)).IsFalse();
+    }
+
+    /// <summary>
+    /// A reinstall of the shared components that is cancelled when the delete has begun ends with its
+    /// install and not before it, because what keeps sessions away is let go when it ends.
+    /// </summary>
+    [Test]
+    public async Task ACancelledReinstallOfTheSharedComponentsEndsWithItsInstall()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-shared-cancelled");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directories = BrowserAiPaths.SharedComponentDirectoriesIn(root);
+        var downloading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        using var cancelled = new CancellationTokenSource();
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = downloading.TrySetResult();
+                return Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingWhenReleased(directories[0], release.Task));
+            },
+        };
+
+        // Cancelled in the moment the delete begins.
+        var reinstall = provisioner.ReinstallSharedAsync(cancelled.Cancel, cancelled.Token);
+
+        await Assert.That(await Task.WhenAny(reinstall, downloading.Task) == downloading.Task).IsTrue()
+            .Because("the reinstall ended while it was still deleting");
+        await Assert.That(reinstall.IsCompleted).IsFalse();
+
+        release.SetResult();
+
+        var outcome = await reinstall;
+
+        await Assert.That(outcome.Deleted).IsTrue();
+        await Assert.That(outcome.Status.State).IsEqualTo(ProvisioningState.Installed).Because(outcome.Status.Detail);
+    }
+
+    /// <summary>A reinstall of the shared components that is cancelled before the delete deletes nothing.</summary>
+    [Test]
+    public async Task AReinstallOfTheSharedComponentsCancelledBeforeTheDeleteDeletesNothing()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-shared-cancelled-before");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var began = false;
+
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        using var cancelled = new CancellationTokenSource();
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) => throw new InvalidOperationException("Nothing was to be downloaded."),
+        };
+
+        await cancelled.CancelAsync();
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => provisioner.ReinstallSharedAsync(() => began = true, cancelled.Token));
+
+        // Nobody is still at work behind the answer.
+        using var mutex = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Shared));
+        await using var hold = await mutex.HoldAsync(TestDefaults.ProcessHang);
+
+        await Assert.That(hold.Held).IsTrue();
+        await Assert.That(began).IsFalse();
+
+        foreach (var directory in BrowserAiPaths.SharedComponentDirectoriesIn(root))
+        {
+            await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        }
+    }
+
+    /// <summary>
+    /// Which calls need the program that writes a video, by the browser and the file name: Chromium writes
+    /// an <c>.mp4</c> itself, and that is what it records when no name is given.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium, null, false)]
+    [Arguments(ProvisionedBrowsers.Chromium, "", false)]
+    [Arguments(ProvisionedBrowsers.Chromium, "clip.mp4", false)]
+    [Arguments(ProvisionedBrowsers.Chromium, "CLIP.MP4", false)]
+    [Arguments(ProvisionedBrowsers.Chromium, "clip.webm", true)]
+    [Arguments(ProvisionedBrowsers.Chromium, "clip", true)]
+    [Arguments(ProvisionedBrowsers.Firefox, null, true)]
+    [Arguments(ProvisionedBrowsers.Firefox, "clip.webm", true)]
+    public async Task AVideoNeedsItsRecorderUnlessChromiumWritesItItself(string browser, string? filename, bool needsIt)
+    {
+        await Assert.That(ProvisionedBrowsers.NeededBy(browser, ProvisionedBrowsers.RecordingTool, filename)).IsEqualTo(needsIt ? ProvisionedBrowsers.Recorder : null);
+        await Assert.That(ProvisionedBrowsers.NeededBy(browser, "browser_navigate", filename)).IsNull();
+
+        // The verdicts are held to upstream's own names, so a tool that is renamed there is met here.
+        await Assert.That(RepositoryVerdicts.Committed.Find(ProvisionedBrowsers.RecordingTool)).IsNotNull();
+    }
+
+    /// <summary>
+    /// Whoever waits for an install hears where the browser stands after it, also when the install ended
+    /// just after it was looked at.
+    /// </summary>
+    [Test]
+    public async Task WhoeverWaitsForAnInstallHearsWhereTheBrowserStandsAfterIt()
+    {
+        var before = new ProvisioningStatus(ProvisionedBrowsers.Chromium, ProvisioningState.Provisioning, "there", "It is on its way.");
+        var after = before with { State = ProvisioningState.Installed, Detail = "It is installed." };
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = BrowserProvisioner.StandingAfterAsync(running.Task, before, () => after, CancellationToken.None);
+
+        await Assert.That(waiting.IsCompleted).IsFalse();
+
+        running.SetResult();
+
+        await Assert.That(await waiting).IsEqualTo(after);
+        await Assert.That(await BrowserProvisioner.StandingAfterAsync(Task.CompletedTask, before, () => after, CancellationToken.None)).IsEqualTo(after);
+
+        // Nothing was left to install, so nothing has changed since.
+        await Assert.That(await BrowserProvisioner.StandingAfterAsync(install: null, before, () => after, CancellationToken.None)).IsEqualTo(before);
+    }
+
     /// <summary>An install goes on after the computer slept for two hours in the middle of it.</summary>
     /// <remarks>
     /// The clock the caps are measured with goes on while the computer sleeps and the installer does
@@ -1035,6 +1281,232 @@ internal sealed partial class ProvisioningTests
         await Assert.That(starts).IsEqualTo(1);
     }
 
+    /// <summary>Two browsers that are asked for at the same moment are installed one after the other.</summary>
+    /// <remarks>
+    /// Upstream has a lock of its own, and an installer that meets it gives up after 470 seconds, long
+    /// before a slow download of the other browser has ended. Two provisioners, because the two calls may
+    /// come from two BrowserAI processes.
+    /// </remarks>
+    [Test]
+    public async Task OneBrowserIsInstalledAtATimeIntoOneBrowsersRoot()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-one-at-a-time");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var chromium = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var firefox = Path.Combine(root, $"firefox-{BrowserAiPaths.FirefoxRevision}");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firefoxStarts = 0;
+
+        using var first = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                started.SetResult();
+                return Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingWhenReleased(chromium, release.Task));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        using var second = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref firefoxStarts);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(firefox, TimeSpan.Zero));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        var chromiumLands = first.WaitAsync(ProvisionedBrowsers.Chromium);
+        await started.Task.WaitAsync(TestDefaults.InProcessHang);
+
+        var firefoxLands = second.WaitAsync(ProvisionedBrowsers.Firefox);
+
+        // It waits and says so. An installer that starts, or an install that ends, ends this loop as well.
+        _ = await Eventually(
+            async () => (await second.PeekAsync(ProvisionedBrowsers.Firefox)).Detail,
+            detail => detail.Contains("waits for the install of another browser", StringComparison.Ordinal)
+                || Volatile.Read(ref firefoxStarts) is not 0
+                || firefoxLands.IsCompleted);
+
+        await Assert.That(Volatile.Read(ref firefoxStarts)).IsEqualTo(0);
+
+        var waiting = await second.PeekAsync(ProvisionedBrowsers.Firefox);
+
+        await Assert.That(waiting.State).IsEqualTo(ProvisioningState.Provisioning);
+        await Assert.That(waiting.WaitsForItsTurn).IsTrue();
+        await Assert.That(waiting.Detail).Contains(OneThatIsCalledNowWaits);
+
+        // A call that waits hears that it is another browser that is being installed.
+        await Assert.That(SessionErrors.WaitsForTheDownload("browser_navigate", waiting)).IsEqualTo(
+            "This call waits for the session's browser: another browser is being installed first, after which BrowserAI downloads firefox, and browser_navigate goes on by itself once that is there. "
+            + $"The download is {BrowserProvisioner.DownloadSizeFor(ProvisionedBrowsers.Firefox)}.");
+
+        release.SetResult();
+
+        await Assert.That((await chromiumLands).State).IsEqualTo(ProvisioningState.Installed);
+        await Assert.That((await firefoxLands).State).IsEqualTo(ProvisioningState.Installed);
+        await Assert.That(Volatile.Read(ref firefoxStarts)).IsEqualTo(1);
+    }
+
+    /// <summary>A browser whose turn never comes is told as a failure, once nothing has moved for longer than the other install's own caps allow.</summary>
+    [Test]
+    public async Task ABrowserWhoseTurnNeverComesIsToldWhy()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-no-turn");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var starts = 0;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers
+            {
+                StallCap = TimeSpan.FromMilliseconds(200),
+                LongestLook = TimeSpan.FromMilliseconds(100),
+                Poll = TimeSpan.FromMilliseconds(20),
+            })
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref starts);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Hanging());
+            },
+        };
+
+        await using var claim = await ProvisioningClaim.TakeAsync(root, BrowserProvisioner.InstallerTurn);
+        await Assert.That(claim.Held).IsTrue();
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(status.Detail).Contains("it waited for the install of another browser to end");
+        await Assert.That(Volatile.Read(ref starts)).IsEqualTo(0);
+    }
+
+    /// <summary>The progress of one browser counts nothing of another one that grows in the same browsers root.</summary>
+    [Test]
+    public async Task TheProgressOfOneBrowserCountsNothingOfAnother()
+    {
+        const int Own = 4_096;
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-own-progress");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeInstaller? started = null;
+
+        var other = Path.Combine(root, BrowserProvisioner.DownloadDirectoryName, ProvisionedBrowsers.Firefox);
+        _ = Directory.CreateDirectory(other);
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (browser, _) => Task.FromResult<IInstallerRun>(
+                started = FakeInstaller.WritingThenWaiting(Path.Combine(root, BrowserProvisioner.DownloadDirectoryName, browser, "chrome-win64.zip"), Own, held.Task)),
+        };
+
+        _ = await provisioner.EnsureAsync(ProvisionedBrowsers.Chromium);
+
+        async Task<long> writtenAsync() => (await provisioner.PeekAsync(ProvisionedBrowsers.Chromium)).Progress?.Written ?? -1;
+
+        // The first look can come before or after this installer's bytes, so either count is a start.
+        _ = await Eventually(async () => $"{await writtenAsync()}", _ => started is { StepsWritten: 1 });
+        _ = await Eventually(async () => $"{await writtenAsync()}", static written => written is not "-1");
+
+        await File.WriteAllBytesAsync(Path.Combine(other, "firefox-win64.zip"), new byte[1_000_000]);
+
+        // Several looks later, which the clock of the progress shows.
+        var seen = (await provisioner.PeekAsync(ProvisionedBrowsers.Chromium)).Progress!.Elapsed;
+
+        _ = await Eventually(
+            async () => (await provisioner.PeekAsync(ProvisionedBrowsers.Chromium)).Progress!.Elapsed > seen + TimeSpan.FromMilliseconds(200) ? "later" : "now",
+            static when => when is "later");
+
+        await Assert.That(await writtenAsync()).IsLessThanOrEqualTo(Own);
+
+        held.SetResult();
+    }
+
+    /// <summary>Calls for one browser at the same moment share one install.</summary>
+    /// <remarks>
+    /// The install fails, so that a second one that was started beside it shows: it would find nothing
+    /// installed and start the installer again at once, without the pause after a failure. Many rounds,
+    /// because the calls have to meet inside a few instructions.
+    /// </remarks>
+    [Test]
+    public async Task CallsAtTheSameMomentShareOneInstall()
+    {
+        const int Rounds = 40;
+        const int Callers = 16;
+
+        using var logs = new CapturingLoggerProvider();
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(logs));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-same-moment");
+
+        var starts = 0;
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var root = Path.Combine(scratch.Path, $"browsers-{round.ToString(CultureInfo.InvariantCulture)}");
+            var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+
+            using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+            {
+                StartInstaller = (_, _) =>
+                {
+                    _ = Interlocked.Increment(ref starts);
+                    return Task.FromResult<IInstallerRun>(FakeInstaller.Failing(directory, "Error: a dead mirror"));
+                },
+            };
+
+            // The manifest is read here, so that the calls below have nothing to wait for before they meet.
+            _ = await provisioner.PeekAsync(SessionManager.DefaultBrowser);
+
+            var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var calls = Enumerable.Range(0, Callers).Select(async _ =>
+            {
+                await go.Task;
+                return await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+            }).ToList();
+
+            go.SetResult();
+
+            _ = await Task.WhenAll(calls);
+        }
+
+        await Assert.That(logs.Records.Count(static record => record.EventId.Id is 66)).IsEqualTo(0).Because("an install beside another one of the same process takes that one for another process");
+        await Assert.That(Volatile.Read(ref starts)).IsEqualTo(Rounds);
+    }
+
+    /// <summary>What an installer writes last is in the failure, also when it is read after the process has gone.</summary>
+    [Test]
+    public async Task TheLastWordsOfAnInstallerAreInTheFailure()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-last-words");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(
+                FakeInstaller.Failing(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), "Downloading a browser\n", lastWords: "Error: ENOSPC: no space left on device")),
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(status.Detail).Contains("ENOSPC").Because(status.Detail);
+    }
+
     /// <summary>
     /// A process that holds the provisioning mutex and lets it go without a complete browser is not
     /// waited for: the waiter installs the browser itself.
@@ -1179,6 +1651,13 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(oneRoot).IsNotEqualTo(anotherRoot);
         await Assert.That(oneRoot).IsNotEqualTo(anotherBrowser);
+
+        // The mutex every installer over a root takes is held inside a browser's own one, so they are two.
+        foreach (var browser in ProvisionedBrowsers.Families.Append(ProvisionedBrowsers.Shared))
+        {
+            await Assert.That(BrowserProvisioner.MutexNameFor(@"C:\a\browsers", browser))
+                .IsNotEqualTo(BrowserProvisioner.MutexNameFor(@"C:\a\browsers", BrowserProvisioner.InstallerTurn));
+        }
 
         // Global\ and never Local\: with a name per logon session, a Remote Desktop session and the
         // console could install into one folder at once.
