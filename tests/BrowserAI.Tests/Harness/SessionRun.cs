@@ -9,66 +9,43 @@ using BrowserAI.Sessions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// One scripted conversation with the published binary, exercising all six
-/// authored session tools, captured once and asserted on by many tests.
+/// One scripted conversation with the published binary that calls every tool BrowserAI adds.
+/// It runs once, and many tests assert on what it captured.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>One capture and not one process per assertion.</b> Every fact below
-/// then comes from the same run, which is both cheaper and stronger: the tool
-/// list, the refusals, the config round trip and the profile on disk are known to
-/// be true <i>of the same session</i> and not of a dozen sessions that might
-/// have differed. It is the shape <see cref="SliceRun"/> already uses.
-/// </para>
-/// <para>
-/// <b>Two BrowserAI processes, and the second one is not optional.</b> A session
-/// directory cannot be moved while it is open -- the child's working directory is
-/// the session directory and Windows refuses to rename a directory some process
-/// is sitting in -- so the move-versus-copy case needs a session that was created,
-/// closed, and then met again by a different process. That is exactly the case
-/// the feature exists for.
-/// </para>
+/// It uses two BrowserAI processes. A session's folder cannot be moved while it is open,
+/// because Windows does not rename a folder that is a process's working directory, so the
+/// moved session is closed by the first process and met again by the second.
 /// </remarks>
 internal sealed record SessionRun
 {
     private static readonly Lazy<Task<SessionRun>> Shared = new(CaptureAsync);
 
-    /// <summary>The scratch tree every session in this run lives under.</summary>
+    /// <summary>The scratch tree of every session in this run.</summary>
     public required string Root { get; init; }
 
-    /// <summary>Answers from the first process, keyed by a short label.</summary>
+    /// <summary>The answers, by a short label.</summary>
     public required IReadOnlyDictionary<string, JsonObject> Answers { get; init; }
 
-    /// <summary>Whether the browser really wrote into the session's own profile directory.</summary>
+    /// <summary>Whether the browser wrote into the session's own profile folder.</summary>
     public required bool ProfileWasUsed { get; init; }
 
-    /// <summary>
-    /// Everything the first BrowserAI's background wrote to the shared log.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Corrected 2026-12-28 with the maintainer's 256 a (previously what that background wrote to
-    /// its stderr).</b> A session writes no stderr any more: its warnings go to the shared log,
-    /// and with its <c>debug</c> on every line of it does. Everything about the session's own
-    /// calls is in <c>browserai.data</c>.
-    /// </remarks>
+    /// <summary>What the first BrowserAI's background wrote to the shared process log.</summary>
     public required string SessionLog { get; init; }
 
-    /// <summary>Everything the second BrowserAI's background, which resumed the moved session, wrote to the shared log.</summary>
+    /// <summary>The same for the second background, which resumed the moved session.</summary>
     public required string SecondSessionLog { get; init; }
 
     /// <summary>Whether the destroyed session's <c>browserai.lock</c> is gone.</summary>
     public required bool DestroyedLockFileIsGone { get; init; }
 
-    /// <summary>Whether the file that was held open through the destroy survived.</summary>
+    /// <summary>Whether a file that was held open through the destroy survived.</summary>
     public required bool HeldFileSurvivedTheDestroy { get; init; }
 
-    /// <summary>The one capture, run at most once per test process.</summary>
-    /// <returns>The captured run.</returns>
+    /// <summary>The one capture, made at most once per test process.</summary>
     public static Task<SessionRun> SharedAsync() => Shared.Value;
 
-    /// <summary>The text of an authored tool's answer.</summary>
-    /// <param name="label">The label the answer was recorded under.</param>
-    /// <returns>The joined text content.</returns>
+    /// <summary>The text of a tool's answer.</summary>
     public string Text(string label) =>
         string.Join(
             "\n",
@@ -76,9 +53,7 @@ internal sealed record SessionRun
                 .Where(block => (string?)block!["type"] == "text")
                 .Select(block => (string?)block!["text"] ?? string.Empty));
 
-    /// <summary>Whether an authored tool's answer was a refusal.</summary>
-    /// <param name="label">The label the answer was recorded under.</param>
-    /// <returns>Its <c>isError</c>.</returns>
+    /// <summary>Whether a tool's answer was a refusal.</summary>
     public bool IsError(string label) => (bool?)Answers[label]["isError"] is true;
 
     private static async Task<SessionRun> CaptureAsync()
@@ -132,8 +107,7 @@ internal sealed record SessionRun
                 ["idleMinutes"] = 10,
             }).ConfigureAwait(false);
 
-            // No browser is launched by this one, which is what makes the round
-            // trip cheap: it returns the merged config the child resolved.
+            // This starts no browser. It returns the config the child resolved.
             answers["getConfig"] = await CallAsync(client, "browser_get_config", new JsonObject
             {
                 ["session"] = alpha,
@@ -147,14 +121,8 @@ internal sealed record SessionRun
                 ["why"] = "the suite exercising this call",
             }).ConfigureAwait(false);
 
-            // ⚠️ The EIGHTH authored tool, called at the one moment it is
-            // guaranteed to refuse for the reason that needs no page-side rig:
-            // the page above registers no WebMCP tools, so the current tab
-            // offers none and the only correct answer is a refusal saying so.
-            // The tool's real behaviour is `PageToolTests`, against pages that
-            // really register some; what this closes is the gap the count arm in
-            // `SessionToolTests` exists for -- an authored tool with nothing
-            // driving it in the shared capture.
+            // The page offers no WebMCP tools, so the only right answer is a refusal that says so.
+            // PageToolTests covers pages that do.
             answers["pageToolOnAPlainPage"] = await CallAsync(client, SessionToolSurface.PageTool, new JsonObject
             {
                 ["session"] = alpha,
@@ -163,23 +131,14 @@ internal sealed record SessionRun
                 ["why"] = "the suite exercising this call",
             }).ConfigureAwait(false);
 
-            // Read while the browser is up: this is the difference between "the
-            // key is in the config" and "the browser used it".
+            // Read while the browser is up: it shows that the browser uses the folder, and not only
+            // that the config names it.
             var profileUsed = Directory.Exists(Path.Combine(alpha, SessionLayout.ProfileFolderName))
                 && Directory.EnumerateFileSystemEntries(Path.Combine(alpha, SessionLayout.ProfileFolderName)).Any();
 
-            // ⚠️ The sixth authored tool, called at the one moment it is
-            // guaranteed to REFUSE: the navigation above left a real Chromium
-            // running out of the real browsers root, and this process is driving
-            // the session that owns it.
-            //
-            // The guard is not decoration. If no browser were live the tool would
-            // do exactly what it says -- delete 430 MiB and download it again --
-            // in the middle of a suite whose other tests are driving browsers out
-            // of that directory. Checked with the product's own image-path
-            // enumeration and not assumed, so a capture that somehow lost its
-            // browser records the fact instead of destroying the machine's
-            // install.
+            // A browser of this session is running, so the tool has to refuse. Without one it would
+            // delete and download the machine's browser in the middle of the suite, so that is
+            // checked first.
             var browsersLive = BrowserProcesses.RunningFrom(BrowserAiPaths.BrowsersDirectory).Count;
 
             answers["reinstallWhileLive"] = browsersLive is 0
@@ -204,30 +163,8 @@ internal sealed record SessionRun
                 ["purpose"] = "a purpose set after the fact",
             }).ConfigureAwait(false);
 
-            // ⚠️ The seventh authored tool, called on a session this process is
-            // driving -- which is the arm that proves it ANSWERS for a session
-            // that is in use, and nothing more than that.
-            //
-            // ***Corrected 2026-08-24, same day (previously "which is the arm
-            // that proves it takes no lock, because anything that did would be
-            // refused by the holder above").*** Both halves were false, and this
-            // is the fifth site of that sweep: the four in internals/ARCHITECTURE.md,
-            // README.md, SessionManager.InUse and SessionToolSurface.CatchUp were
-            // corrected in the same commit and this one was missed.
-            //
-            //   * `catch_up` DOES take a lock -- `InUse` reaches
-            //     `SessionLock.ProbeLivenessUnderTheGate`, which acquires the
-            //     per-directory gate for one CreateFile/CloseHandle.
-            //   * And the gate would not refuse a second writer anyway; it waits
-            //     120 seconds for one. That is the exact reasoning
-            //     `SessionToolSurface.CatchUp` corrected in the same commit that
-            //     left this comment standing.
-            //
-            // The call still passes, and it passes for a reason this comment used
-            // to hide: `InUse`'s first branch short-circuits for a session THIS
-            // process drives, so it never reaches the gate at all. Proving the
-            // no-refusal property needs a holder in another process, which this
-            // capture rig does not have.
+            // Answered for a session in use. This process drives it itself, so the call does not
+            // reach the lock; another process's session is not covered here.
             answers["catchUp"] = await CallAsync(client, SessionToolSurface.CatchUp, new JsonObject
             {
                 ["why"] = "the suite reading back what this session did",
@@ -277,10 +214,7 @@ internal sealed record SessionRun
                 answers["resume-" + label] = await CallAsync(client, SessionToolSurface.Resume, resumeArguments).ConfigureAwait(false);
             }
 
-            // ⚠️ Was `init-badMode` until 2026-08-20, when session modes were
-            // deleted and there was no longer a bad mode to give. What replaced
-            // it is the same shape one layer down: an argument of the wrong TYPE
-            // on the one boolean that took a mode's place.
+            // The wrong type for a boolean argument.
             answers["init-badHeaded"] = await CallAsync(client, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = Path.Combine(root, "bad-headed"),
@@ -304,11 +238,7 @@ internal sealed record SessionRun
                 ["idleMinutes"] = 10,
             }).ConfigureAwait(false);
 
-            // ⚠️ Was `resumeWithMode` until 2026-08-20. `mode` is not an
-            // argument anywhere any more, so there is nothing for resume to
-            // refuse about it; `browser` still is, for the reason that always
-            // separated the two -- a profile on disk belongs to the browser that
-            // made it, and headedness belongs to nothing.
+            // A profile belongs to the browser that made it, so a resume cannot change it.
             answers["resumeWithBrowser"] = await CallAsync(client, SessionToolSurface.Resume, new JsonObject
             {
                 ["why"] = "the suite exercising this call",
@@ -320,18 +250,15 @@ internal sealed record SessionRun
                 ["browser"] = "firefox",
             }).ConfigureAwait(false);
 
-            // Documents, which has no browserai.data. Nothing is touched before the
-            // refusal, which is the whole reason the check is a read.
+            // A folder that is no session. The refusal comes before anything is touched.
             answers["destroyDocuments"] = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
             {
                 ["why"] = "the suite exercising this call",
                 ["directory"] = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify),
             }).ConfigureAwait(false);
 
-            // ⚠️ `tracing` is `transcript` since 2026-10-04, and `consoleLevel`,
-            // gone from every schema since 2026-08-20, is out of this call too:
-            // an argument a schema does not have is refused since the same day,
-            // and this init has to succeed for the destroy below to mean anything.
+            // This has to succeed for the destroy below to mean anything, and BrowserAI refuses an
+            // argument that is not in the schema.
             answers["initBeta"] = await CallAsync(client, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = beta,
@@ -353,19 +280,14 @@ internal sealed record SessionRun
                 ["idleMinutes"] = 10,
             }).ConfigureAwait(false);
 
-            // ⚠️ THE NINTH AUTHORED TOOL, added 2026-10-08 with F1 a: browserai_close,
-            // on a session whose browser never started, so no browser is started in
-            // order to close it and the session is closed all the same. Gamma is only
-            // moved after this process has gone, so closing it here changes nothing the
-            // second process asks of it but the close its record now carries.
+            // Its browser never started. The session is moved only after this process has gone.
             answers["closeGamma"] = await CallAsync(client, SessionToolSurface.Close, new JsonObject
             {
                 ["session"] = gamma,
                 ["why"] = "the suite closing a session before it is moved",
             }).ConfigureAwait(false);
 
-            // The tenth, added 2026-12-28 with 250 and 269: no call of this capture is slow,
-            // so what it is asked for is a value nobody was given.
+            // No call here is slow, so it is asked for a value nobody was given.
             answers["waitForNothing"] = await CallAsync(client, SessionToolSurface.WaitForResult, new JsonObject
             {
                 ["call"] = "0123456789abcdef0123456789abcdef",
@@ -374,8 +296,7 @@ internal sealed record SessionRun
             bool lockGone;
             bool heldSurvived;
 
-            // FileShare.None, so the destroy below meets a file it cannot remove
-            // and has to report it, not fail.
+            // FileShare.None, so the destroy meets a file it cannot remove and has to report it.
             await using (var _ = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
             {
                 answers["destroyBeta"] = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
@@ -388,22 +309,12 @@ internal sealed record SessionRun
                 heldSurvived = File.Exists(held);
             }
 
-            // Closed, not killed: BrowserAI's own graceful path, and what
-            // releases the session directory so the move below can happen.
-            //
-            // ⚠️ AND THEN THE BACKGROUND, SINCE 2026-10-09 (previously the close
-            // above was all, because the process it ended held the sessions). The
-            // close ends the relay, and the background keeps what it judged worth
-            // keeping; disposing the client closes the job the harness started that
-            // background in, which ends it and its children and releases every
-            // directory, the way a restart of the machine would.
+            // The close ends the relay only. Disposing the client closes the job, which ends the
+            // background and its children, and that releases the folders for the move below.
             _ = await client.CloseAndWaitForExitAsync(TestDefaults.ProcessHang).ConfigureAwait(false);
             await client.DisposeAsync().ConfigureAwait(false);
 
-            // ⚠️ THE SHARED LOG, AND AFTER THE CLOSE. *Corrected 2026-12-28 with the maintainer's
-            // 256 a (previously the background's stderr, drained):* a session's lines go to
-            // the file and nowhere else, and every record in it is one unbuffered write, so
-            // a background that has ended has written all of them.
+            // After the background has ended, because every record is on disk then.
             var sessionLog = await ProcessLogRecords.SinceItsCreationAsync(background, backgroundCreated).ConfigureAwait(false);
 
             return new FirstProcess
@@ -418,19 +329,9 @@ internal sealed record SessionRun
     }
 
     /// <summary>
-    /// Renames a directory once the exited process's children have let go of
-    /// it.
+    /// Renames a folder once the children of the exited process have let go of it. When that
+    /// never happens it says how long it waited.
     /// </summary>
-    /// <remarks>
-    /// Bounded and loud: if the pin never clears, the failure names the cause
-    /// and how long it waited, instead of reporting a bare access-denied that
-    /// reads like a permissions problem. It never retries anything but the pin --
-    /// a genuinely wrong path throws <see cref="DirectoryNotFoundException"/>
-    /// and is not caught here.
-    /// </remarks>
-    /// <param name="from">The directory to rename.</param>
-    /// <param name="to">Its new name.</param>
-    /// <returns>The wait.</returns>
     private static async Task MoveWhenReleasedAsync(string from, string to)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -457,9 +358,7 @@ internal sealed record SessionRun
         }
     }
 
-    /// <summary>Which process holds a client's sessions, read while it lives so its records can be found by its whole identity.</summary>
-    /// <param name="client">The client.</param>
-    /// <returns>The background's pid and creation time.</returns>
+    /// <summary>The process that holds a client's sessions, read while it lives.</summary>
     private static (int ProcessId, long CreatedFileTime) BackgroundOf(RawStdioClient client)
     {
         var background = client.BackgroundProcessId
@@ -475,18 +374,8 @@ internal sealed record SessionRun
         var moved = Path.Combine(root, "gamma-moved");
         var copy = Path.Combine(root, "gamma-copy");
 
-        // The ordinary case of somebody renaming a folder between sessions.
-        //
-        // ⚠️ Retried, and the reason is a Windows fact and not a defect in
-        // the product. BrowserAI has exited and its job object has therefore
-        // terminated the node child -- but a terminated process is *signalled*
-        // before the kernel has torn its handles down, and a directory that is
-        // any live process's current directory cannot be renamed, nor can any
-        // of its ancestors. `CloseAndWaitForExitAsync` returning is proof that
-        // BrowserAI is gone, not proof that its children's working directories
-        // have been released. Observed once as `UnauthorizedAccessException` on
-        // this line, 2026-08-16, taking twelve published-binary tests with it,
-        // because they all share this one capture.
+        // Tried again, because Windows reports a terminated process as ended before it has let
+        // go of its working directory.
         await MoveWhenReleasedAsync(gamma, moved).ConfigureAwait(false);
 
         await using var client = await RawStdioClient.StartAsync(
@@ -510,22 +399,12 @@ internal sealed record SessionRun
             ["idleMinutes"] = 10,
         }).ConfigureAwait(false);
 
-        // ⚠️ Copied AFTER the resume above, and the order is the test and
-        // not an accident. The recorded path discriminates a copy from a move
-        // only while it is ACCURATE: copying `gamma-moved` before its record was
-        // repaired would produce a copy whose record names `gamma`, a path that
-        // no longer exists -- which is the move signature exactly, and BrowserAI
-        // repairs it silently. Measured 2026-08-16; the first version of this
-        // capture copied first and the copy was accepted as a move.
+        // Copied after the resume. The record tells a copy from a move only while the path in it
+        // is right: a copy made earlier would name a folder that is gone, and pass for a move.
         await CopyTreeAsync(moved, copy);
 
-        // ⚠️ ONE CALL, no flag. `acknowledgeCopy` was deleted on 2026-08-18 with
-        // the refusal it unlocked: under schema 2 the record is an append-only
-        // list of timestamped statements, so resuming a copy does not overwrite
-        // the evidence that it IS one, and the answer hands the model the
-        // directory's whole history instead of demanding a confirmation for it.
-        // The step that used to be `resumeCopyAcknowledged` is gone and not
-        // renamed, because there is no second call to make.
+        // One call is enough: a copy is resumed without a question, and its answer gives the
+        // folder's whole history.
         answers["resumeCopy"] = await CallAsync(client, SessionToolSurface.Resume, new JsonObject
         {
             ["why"] = "the suite exercising this call",
@@ -536,10 +415,8 @@ internal sealed record SessionRun
             ["idleMinutes"] = 10,
         }).ConfigureAwait(false);
 
-        // A real session directory that this process is not driving: alpha was
-        // created and closed by the first process, so its record is on disk and
-        // nothing here holds it. That is the other half of the split step 13
-        // made -- "not a session" and "not open here" want different recoveries.
+        // A real session that this process does not drive, which needs another answer than a
+        // folder that is no session.
         answers["strandedSession"] = await CallAsync(client, "browser_snapshot", new JsonObject
         {
             ["session"] = Path.Combine(root, "alpha"),
@@ -602,10 +479,7 @@ internal sealed record SessionRun
         }
     }
 
-    /// <summary>
-    /// Reads a file another process has open for append, which is what a session
-    /// log is while its session runs.
-    /// </summary>
+    /// <summary>Reads a file that another process has open for writing.</summary>
     private static async Task<string> ReadSharingAsync(string path)
     {
         try

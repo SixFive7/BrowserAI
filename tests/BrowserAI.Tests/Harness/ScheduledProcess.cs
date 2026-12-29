@@ -9,28 +9,11 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// What says that a process is one the Task Scheduler started: the pid of the service
-/// that runs the scheduler, and whether a process sits in a job.
+/// What shows that the Task Scheduler started a process: its parent is the process that
+/// hosts the scheduler's service, and it sits in a job. The host is a shared
+/// <c>svchost.exe</c>, so it is asked of the service control manager by the service's name;
+/// an image path does not say which service it runs. No elevation is needed.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The service is found through the service control manager, by its service name,
-/// and never through the process table.</b> The scheduler runs inside a shared
-/// <c>svchost.exe</c>, so an image path says nothing about which service a host carries,
-/// and a match on an image name is the shape this repository refuses in every form.
-/// <c>QueryServiceStatusEx</c> answers the pid of the process hosting the service to an
-/// ordinary token: <c>SC_MANAGER_CONNECT</c> and <c>SERVICE_QUERY_STATUS</c> are granted
-/// to every signed-in user (<c>sc.exe queryex Schedule</c> answered the same pid without
-/// elevation on this machine, 2026-10-09).
-/// </para>
-/// <para>
-/// <b>Measured 2026-10-04 with the real programs and 2026-10-08 with stand-ins</b>, in
-/// <c>internals/kb/windows/processes.md</c>: a process the scheduler starts has the
-/// <c>svchost.exe</c> hosting <c>Schedule</c> as its parent and sits in a job the
-/// scheduler shares across the session. The real-scheduler arms of
-/// <c>RealInstallerTests</c> read both off the installed background.
-/// </para>
-/// </remarks>
 internal static partial class ScheduledProcess
 {
     /// <summary>The Task Scheduler's service name.</summary>
@@ -42,8 +25,6 @@ internal static partial class ScheduledProcess
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
     /// <summary>The pid of the process that hosts the Task Scheduler's service.</summary>
-    /// <returns>The pid.</returns>
-    /// <exception cref="Win32Exception">The service control manager refused a step, named in the message.</exception>
     public static int ServiceProcessId()
     {
         var manager = OpenSCManagerW(null, null, ScManagerConnect);
@@ -79,10 +60,7 @@ internal static partial class ScheduledProcess
         }
     }
 
-    /// <summary>Whether a live process belongs to any job at all.</summary>
-    /// <param name="processId">The pid. It must not exit during the call.</param>
-    /// <returns>Whether it is in a job.</returns>
-    /// <exception cref="Win32Exception">The process could not be opened, or the question could not be asked.</exception>
+    /// <summary>Whether a live process is in any job.</summary>
     public static bool IsInAnyJob(int processId)
     {
         using var process = OpenProcess(ProcessQueryLimitedInformation, inheritHandle: false, (uint)processId);
@@ -92,7 +70,7 @@ internal static partial class ScheduledProcess
             : JobObject.IsInAnyJob(process);
     }
 
-    /// <summary><c>SERVICE_STATUS_PROCESS</c>: nine 32-bit fields, the eighth of which is the pid.</summary>
+    /// <summary><c>SERVICE_STATUS_PROCESS</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct ServiceStatusProcess
     {

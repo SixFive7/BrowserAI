@@ -8,45 +8,22 @@ using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>One response, both as bytes and as a parsed envelope.</summary>
-/// <param name="Frame">The response frame exactly as it arrived, terminator removed.</param>
-/// <param name="Envelope">The same frame parsed, for the assertions that are about meaning.</param>
+/// <summary>One response, as the bytes that arrived and as a parsed envelope.</summary>
 internal readonly record struct RawResponse(byte[] Frame, JsonObject Envelope)
 {
-    /// <summary>The response's <c>result</c>, or null when it carried an error.</summary>
+    /// <summary>The response's <c>result</c>, or <see langword="null"/> for an error.</summary>
     public JsonObject? Result => Envelope["result"]?.AsObject();
 
-    /// <summary>The response's <c>error</c>, or null when it succeeded.</summary>
+    /// <summary>The response's <c>error</c>, or <see langword="null"/> for a success.</summary>
     public JsonObject? Error => Envelope["error"]?.AsObject();
 }
 
 /// <summary>
-/// A hand-written JSON-RPC client over a pipe hop: the caller-side oracle for
-/// the in-process layer.
+/// A hand-written JSON-RPC client over a <see cref="PipeDuplex"/>. It uses no protocol type
+/// of the product or the SDK, so BrowserAI's transports are not tested with themselves. It
+/// needs no process, and it keeps every frame's raw bytes, because
+/// <see cref="LosslessPassthroughTests"/> compares bytes.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Why this exists beside <see cref="RawStdioClient"/> and not instead
-/// of it.</b> Both are hand-written and neither touches a product or SDK
-/// protocol type, which is the property that makes either an oracle at all --
-/// with both of BrowserAI's transports replaced, a test driven through an
-/// <c>McpClient</c> is testing the code under test using the code under test.
-/// They differ in the two things this layer needs and that one cannot give:
-/// this one speaks over a <b>stream pair</b> instead of starting a process, so
-/// no test here needs Node or a published binary; and it keeps every response's
-/// <b>raw bytes</b>, because <see cref="LosslessPassthroughTests"/> asserts
-/// byte-identity on the exact span of <c>result</c> -- found by
-/// <c>Utf8JsonReader</c> token offset, never by re-serialising and comparing --
-/// and a client that hands back only a parsed object has already thrown the
-/// evidence away.
-/// </para>
-/// <para>
-/// It correlates by <c>id</c> and skips anything else on the stream. That is
-/// not defensive coding: the naive "the next frame is the answer" version works
-/// on a quiet machine and fails the first time a notification or a log message
-/// arrives between the request and its reply.
-/// </para>
-/// </remarks>
 internal sealed class RawPipeClient : IAsyncDisposable
 {
     private readonly FrameChannel _channel;
@@ -54,8 +31,6 @@ internal sealed class RawPipeClient : IAsyncDisposable
     private int _nextId;
     private int _disposed;
 
-    /// <summary>Speaks over the client end of a hop.</summary>
-    /// <param name="link">The hop whose client end this occupies.</param>
     public RawPipeClient(PipeDuplex link)
     {
         ArgumentNullException.ThrowIfNull(link);
@@ -64,34 +39,12 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// A fresh deadline for <b>one</b> frame, which is what
-    /// <see cref="TestDefaults.InProcessHang"/> is.
+    /// A deadline for one frame. One deadline for the client's whole life would end a long
+    /// conversation that is healthy.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Corrected 2026-08-17 (previously one <see cref="CancellationTokenSource"/>
-    /// armed in the constructor and handed to every read and write for the life
-    /// of the client).</b> That made it a whole-conversation budget wearing a
-    /// per-exchange name: a test doing forty prompt round trips over
-    /// thirty-one seconds died on the fortieth, and died as a bare
-    /// <c>OperationCanceledException: The operation was canceled.</c> from
-    /// somewhere inside <c>System.IO.Pipelines</c> -- no method, no id, no
-    /// elapsed time. Two real-browser tests hit it under full parallelism
-    /// because most of their thirty seconds is spent legitimately waiting for a
-    /// browser and not for this pipe.
-    /// <para>
-    /// Per frame is also the stronger hang detector, not the weaker one: a peer
-    /// that has genuinely stopped sends nothing at all, so the silence still
-    /// fails -- now with the operation named. <see cref="RawStdioClient"/> was
-    /// corrected the same way on 2026-08-18; the last whole-conversation budget
-    /// in the suite went with it.
-    /// </para>
-    /// </remarks>
-    /// <returns>A source the caller must dispose.</returns>
     private static CancellationTokenSource OneFrame() => new(TestDefaults.InProcessHang);
 
-    /// <summary>Reads one frame, or says which operation went unanswered.</summary>
-    /// <param name="what">What the caller was waiting for, for the failure message.</param>
-    /// <returns>The frame, or <see langword="null"/> if the peer closed its end.</returns>
+    /// <summary>Reads one frame, or <see langword="null"/> when the peer closed its end.</summary>
     private async Task<byte[]?> ReadOneAsync(string what)
     {
         using var deadline = OneFrame();
@@ -109,9 +62,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
         }
     }
 
-    /// <summary>Writes one frame, or says which operation could not be sent.</summary>
-    /// <param name="frame">The frame's text.</param>
-    /// <param name="what">What was being sent, for the failure message.</param>
+    /// <summary>Writes one frame.</summary>
     private async Task WriteOneAsync(string frame, string what)
     {
         using var deadline = OneFrame();
@@ -139,14 +90,10 @@ internal sealed class RawPipeClient : IAsyncDisposable
         }
     }
 
-    /// <summary>Performs the <c>initialize</c> handshake.</summary>
-    /// <param name="protocolVersion">The revision to offer.</param>
-    /// <param name="clientName">
-    /// What to call itself in <c>clientInfo.name</c>, for the arms that are about
-    /// what the server says to a particular client. Defaults to this client's own
-    /// name, which is deliberately not any real client's.
-    /// </param>
-    /// <returns>The <c>initialize</c> result.</returns>
+    /// <summary>
+    /// Performs the <c>initialize</c> handshake. <paramref name="clientName"/> is for a test
+    /// about what the server says to one particular client.
+    /// </summary>
     public async Task<JsonObject> InitializeAsync(string protocolVersion, string? clientName = null)
     {
         var result = await RoundTripAsync("initialize", new JsonObject
@@ -160,11 +107,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
         return result;
     }
 
-    /// <summary>Sends a request and returns its <c>result</c>.</summary>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or null for none.</param>
-    /// <returns>The response's <c>result</c>.</returns>
-    /// <exception cref="InvalidOperationException">The peer answered with an error.</exception>
+    /// <summary>Sends a request and returns its <c>result</c>. An error is thrown.</summary>
     public async Task<JsonObject> RoundTripAsync(string method, JsonNode? parameters = null)
     {
         var response = await SendAsync(method, parameters);
@@ -179,18 +122,10 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends a request and returns the whole response, so a test can assert on
-    /// a JSON-RPC error without it being thrown.
+    /// Sends a request and returns the whole response, an error included. A tool call that answers
+    /// <c>still_running</c>, as any call can on a busy PC, is followed to its own result; a test
+    /// about that answer uses <see cref="BeginAsync"/> and <see cref="AwaitAsync"/>.
     /// </summary>
-    /// <remarks>
-    /// A tool call that answers <c>still_running</c> is followed to its own result, as
-    /// <see cref="RawStdioClient.EnvelopeAsync"/> does, because on a busy PC a call can take
-    /// longer than the time it is answered in. A test about that answer itself uses
-    /// <see cref="BeginAsync"/> and <see cref="AwaitAsync"/>, which follow nothing.
-    /// </remarks>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or null for none.</param>
-    /// <returns>The response, as bytes and as an envelope.</returns>
     public async Task<RawResponse> SendAsync(string method, JsonNode? parameters = null)
     {
         var response = await AwaitAsync(await BeginAsync(method, parameters), method);
@@ -216,18 +151,9 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends a request and returns its id <b>without</b> waiting for the
-    /// answer.
+    /// Sends a request and returns its id without waiting for the answer. A test of cancellation
+    /// needs it, because a cancelled call is never answered.
     /// </summary>
-    /// <remarks>
-    /// The two-phase shape exists for cancellation: a test has to get a call
-    /// in flight, cancel it, and then assert on what the far end saw -- and a
-    /// cancelled call is one nothing is ever going to answer, so a version that
-    /// waits first can only be written as a timeout.
-    /// </remarks>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or null for none.</param>
-    /// <returns>The id the request went out with.</returns>
     public async Task<int> BeginAsync(string method, JsonNode? parameters = null)
     {
         var id = Interlocked.Increment(ref _nextId);
@@ -249,28 +175,10 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Puts every request on the wire before reading any answer, and returns the
-    /// answers <b>in the order they arrived</b>.
+    /// Writes every request before it reads any answer, so that all of them are outstanding at
+    /// the server together, and returns the answers in the order they arrived. Overlapping
+    /// <see cref="SendAsync"/> calls cannot do this: each throws the other's answer away.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is the only way to get more than one request outstanding at the
-    /// server from a single client.</b> <see cref="AwaitAsync"/> discards frames
-    /// whose id it is not waiting for, so two overlapping
-    /// <see cref="SendAsync"/> calls would each throw the other's answer away;
-    /// the demultiplexing has to happen in one place, which is here.
-    /// </para>
-    /// <para>
-    /// What it establishes is exactly one thing, stated plainly because a
-    /// concurrency test that over-claims is worse than none: every request in the
-    /// list was written before the first answer was read, so all of them were
-    /// outstanding at the server together. Whether the server then fans them out
-    /// is the server's business, and the <b>arrival order</b> this returns is
-    /// what lets a caller say so and not assume it.
-    /// </para>
-    /// </remarks>
-    /// <param name="requests">The requests, in the order they go out.</param>
-    /// <returns>The answers, in arrival order, each with the id it answers.</returns>
     public async Task<IReadOnlyList<(int Id, JsonObject Envelope)>> RoundTripManyAsync(
         IReadOnlyList<(string Method, JsonNode? Parameters)> requests)
     {
@@ -287,17 +195,9 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Waits for the answers to several requests <see cref="BeginAsync"/> sent, and returns
-    /// them <b>in the order they arrived</b>.
+    /// Waits for the answers to several requests, in the order they arrive.
+    /// <see cref="AwaitAsync"/> throws away an answer to another request that comes first.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-13 with the maintainer's 161</b>, for a test whose requests go out at
-    /// different moments and whose answers may come back in either order: awaiting one with
-    /// <see cref="AwaitAsync"/> discards the other's answer when it arrives first, and the
-    /// second wait then has nothing left to read until its hang detector fires.
-    /// </remarks>
-    /// <param name="ids">The ids those calls returned.</param>
-    /// <returns>The answers, in arrival order, each with the id it answers.</returns>
     public async Task<IReadOnlyList<(int Id, JsonObject Envelope)>> AwaitManyAsync(IReadOnlyCollection<int> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -322,9 +222,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
                 || (int?)received is not { } id
                 || !outstanding.Remove(id))
             {
-                // A notification, or an answer to something else. Skipped and
-                // not treated as a failure: the relay puts progress frames on
-                // this pipe too.
+                // A notification, or the answer to something else.
                 continue;
             }
 
@@ -335,9 +233,6 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>Waits for the answer to a request <see cref="BeginAsync"/> sent.</summary>
-    /// <param name="id">The id that call returned.</param>
-    /// <param name="method">The method, used only in failure messages.</param>
-    /// <returns>The response, as bytes and as an envelope.</returns>
     public async Task<RawResponse> AwaitAsync(int id, string method = "<unnamed>")
     {
         while (true)
@@ -374,18 +269,10 @@ internal sealed class RawPipeClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Keeps reading frames until a condition holds, recording each one.
+    /// Reads frames until a condition holds. A notification that comes after the last answer
+    /// stays in the pipe until something reads it, so a test that looks at
+    /// <see cref="FramesReceived"/> has to call this first.
     /// </summary>
-    /// <remarks>
-    /// A client only sees what it reads. Notifications that arrive after the
-    /// response to the request that provoked them sit in the pipe until
-    /// something drains it, so a test asserting on
-    /// <see cref="FramesReceived"/> without this is asserting on whatever the
-    /// last round trip happened to consume -- which is a race, and it passes on
-    /// a quiet machine.
-    /// </remarks>
-    /// <param name="condition">Evaluated after every frame.</param>
-    /// <returns>A task that completes once the condition holds.</returns>
     public async Task ReadUntilAsync(Func<bool> condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -397,18 +284,10 @@ internal sealed class RawPipeClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Writes a literal frame, which is how a test sends something no encoder
-    /// would produce.
-    /// </summary>
-    /// <param name="frame">The exact bytes of the frame, terminator excluded.</param>
-    /// <returns>A task that completes once the frame is on the wire.</returns>
+    /// <summary>Writes a literal frame, for something no encoder would produce.</summary>
     public Task SendRawAsync(string frame) => WriteOneAsync(frame, "a literal frame");
 
     /// <summary>Sends a notification, which has no reply.</summary>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or null for none.</param>
-    /// <returns>A task that completes once the frame is on the wire.</returns>
     public async Task NotifyAsync(string method, JsonNode? parameters = null)
     {
         var notification = new JsonObject

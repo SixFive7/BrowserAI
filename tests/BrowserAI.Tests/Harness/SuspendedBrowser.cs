@@ -8,25 +8,12 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Every process of an arm's own job that runs one browser executable BrowserAI
-/// provisioned, held suspended until this is disposed: a browser that does not run, for
-/// an arm that needs a call to meet one.
+/// Holds the browser of a test's own job suspended until it is disposed, for a test that needs
+/// a call to meet a browser that does not answer.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-14 with the maintainer's 171</b>, for the Firefox front-door arm's
-/// screenshot, which upstream answers with its own action timeout when the browser does
-/// not answer in 5,000 ms. The investigation of that day provoked the timeout this way,
-/// 2 of 2, with the same text a gate's red read later
-/// (<see href="../../../internals/kb/playwright/tools-and-artifacts.md#a-firefox-screenshot-has-upstreams-five-seconds-and-a-loaded-machine-can-spend-most-of-them----measured-2026-10-14">kb</see>).
-/// A fault injected into one browser of the arm's own, which loads nothing.
-/// </para>
-/// <para>
-/// <b>Chosen by the job and the full image path, never by a name</b>: a process is held
-/// only when it is in the job the arm's client owns and runs exactly the executable the
-/// arm names, and its membership is read again once its handle is open, so a number
-/// Windows gave to another process meanwhile is let go unheld.
-/// </para>
+/// A process is chosen by the job and its full image path. Whether it is in the job is read
+/// again once its handle is open, so that a reused pid is not suspended.
 /// </remarks>
 internal sealed partial class SuspendedBrowser : IDisposable
 {
@@ -39,10 +26,7 @@ internal sealed partial class SuspendedBrowser : IDisposable
     /// <summary>How many processes are held.</summary>
     public int Count => _held.Count;
 
-    /// <summary>Holds every process of the job that runs <paramref name="executable"/>.</summary>
-    /// <param name="jobProcessIds">Reads the processes of the arm's job, now.</param>
-    /// <param name="executable">The browser's full image path, under the browsers root BrowserAI provisioned.</param>
-    /// <returns>The hold, which lets every process go when it is disposed.</returns>
+    /// <summary>Suspends every process of the job that runs the executable.</summary>
     public static SuspendedBrowser Of(Func<IReadOnlyList<int>> jobProcessIds, string executable)
     {
         ArgumentNullException.ThrowIfNull(jobProcessIds);
@@ -61,7 +45,7 @@ internal sealed partial class SuspendedBrowser : IDisposable
         {
             var handle = OpenProcess(ProcessSuspendResume, inheritHandle: false, (uint)processId);
 
-            // Still in the job once the handle is held, so the number was not reused.
+            // Still in the job while its handle is open, so the pid was not reused.
             if (handle.IsInvalid || !jobProcessIds().Contains(processId))
             {
                 handle.Dispose();
@@ -75,7 +59,7 @@ internal sealed partial class SuspendedBrowser : IDisposable
         return new SuspendedBrowser(held);
     }
 
-    /// <summary>Lets every held process run again, once.</summary>
+    /// <summary>Lets every held process run again.</summary>
     public void Dispose()
     {
         foreach (var handle in _held)
@@ -87,7 +71,7 @@ internal sealed partial class SuspendedBrowser : IDisposable
         _held.Clear();
     }
 
-    // System32 only, on every P/Invoke in this repository (CA5392).
+    // Every P/Invoke in this repository loads from System32 only (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]
     private static partial int NtSuspendProcess(SafeProcessHandle processHandle);

@@ -11,55 +11,27 @@ using BrowserAI.Interop;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The background a published relay of the suite talks to, started by the harness in
-/// the relay's own job, on a pipe of its own.
+/// The background a published relay of the suite talks to. A build that is not installed
+/// starts none itself, so the harness starts one in the relay's own job, and closing the job
+/// ends both with every browser. Each relay gets a pipe of its own: the tests share one data
+/// root, and one background for all would end with the first test that finished.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>D11 a, the maintainer's words of 2026-10-08, verbatim: <i>"d11 a"</i></b>: a
-/// build that is not installed starts no background, and the harness starts one with
-/// <c>--background</c>, outside every client's tree. Here the "client" is the suite, so
-/// the background shares the relay's kill-on-close job: closing the job ends both and
-/// every browser the background started, which is the containment every published arm
-/// has always had.
-/// </para>
-/// <para>
-/// <b>A pipe of its own for every relay</b>, through the suite's
-/// <see cref="BackgroundPipe.PipeArgument"/> seam, because the suite's arms run in
-/// parallel over one data root and one background per data root would be one
-/// background for every arm at once, ended by whichever arm finished first.
-/// </para>
-/// </remarks>
 internal static class PublishedBackground
 {
-    /// <summary>
-    /// How long the harness waits for a background it started to open its pipe and write
-    /// its record: a hang detector over a start measured at a few hundred milliseconds.
-    /// </summary>
+    /// <summary>How long a started background may take to open its pipe and write its record: a hang detector.</summary>
     public static TimeSpan StartBound => TestDefaults.ProcessHang;
 
     /// <summary>A pipe no other background of this run uses.</summary>
-    /// <returns>The full pipe name.</returns>
     public static string NewPipeName() =>
         $"{BackgroundPipe.NamePrefix}suite-{Environment.ProcessId}-{Guid.NewGuid():N}";
 
-    /// <summary>Whether a start of this command with these arguments is a published relay.</summary>
-    /// <param name="command">The command.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>Whether the harness starts a background beside it.</returns>
+    /// <summary>Whether this command is a published relay that needs a background started beside it.</summary>
     public static bool IsAPublishedRelay(string command, IReadOnlyList<string> arguments) =>
         string.Equals(Path.GetFullPath(command), Path.GetFullPath(PublishedSlice.Executable), StringComparison.OrdinalIgnoreCase)
         && arguments.Contains(Program.McpArgument, StringComparer.Ordinal)
         && !arguments.Contains(BackgroundPipe.PipeArgument, StringComparer.Ordinal);
 
-    /// <summary>Starts a background in a job and waits for its pipe.</summary>
-    /// <param name="job">The job it runs in, the relay's.</param>
-    /// <param name="workingDirectory">Its working directory.</param>
-    /// <param name="environment">Its environment, the relay's.</param>
-    /// <param name="pipe">The pipe it serves.</param>
-    /// <param name="relayArguments">The relay's arguments, whose data root, if any, the background takes too.</param>
-    /// <returns>The background.</returns>
-    /// <exception cref="InvalidOperationException">It ended, or opened no pipe within <see cref="StartBound"/>.</exception>
+    /// <summary>Starts a background in the relay's job and waits until it is ready.</summary>
     public static async Task<LaunchedProcess> StartAsync(
         JobObject job,
         string workingDirectory,
@@ -69,57 +41,17 @@ internal static class PublishedBackground
         (await StartAsync(job, workingDirectory, environment, pipe, relayArguments, standardError: null)).Process;
 
     /// <summary>
-    /// Starts a background in a job, drains both its streams, keeps what it writes to
-    /// stderr when asked to, and waits for its pipe and its record.
+    /// The same, and keeps what the background writes to stderr in
+    /// <paramref name="standardError"/>, each line with the moment it was read when
+    /// <paramref name="stampEachLine"/> is set. The returned pump ends when every holder of the
+    /// write end has gone.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Both streams are read, always, since 2026-10-09.</b> The background writes
-    /// every record to stderr as well as to its log, through a console logger whose
-    /// queue blocks the caller once it is full, and an anonymous pipe nobody reads
-    /// takes about 4 KiB: a background the harness started and never read would stop
-    /// on its own logging after enough records, which a hundred sessions reach.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The pipe AND the record, since 2026-10-14, the maintainer's 171</b>, in his
-    /// words verbatim: <i>"171 your recommendations"</i>. <i>Previously the pipe alone.</i>
-    /// The background takes its pipe before it writes its record, and a client can open
-    /// the pipe from that moment. A relay asked a call before its first look has
-    /// connected holds it and reads that record to say why it has no background, and a
-    /// build that is not installed with no record is answered at once that no background
-    /// runs for it. In the Git Bash half of the gate at <c>24202002</c> the kill arm's
-    /// first call met exactly that, 0.7 s after this wait had seen the pipe, while the
-    /// background had logged its start and not yet its record (the hazard index). A
-    /// person starts a background before a client, so nothing outside the suite meets
-    /// the gap this way; the wait reads the record through the product's own reader and
-    /// requires it to name this process, by pid and creation time, with no end.
-    /// <b>Planted red 2026-10-14</b> in a filtered run against a build never committed, in
-    /// which the background held its record back 5 s after taking its pipe and the relay
-    /// held its first look back 2 s: with the wait for the pipe alone, the kill arm's
-    /// <c>browserai_init</c> was refused in the gate's own words, no background running for
-    /// this build, its relay answering the call 64 ms after the background's start; with this wait the
-    /// same build passed the arm, the record written 5.0 s after the background's start and
-    /// the relay started 51 ms after that.
-    /// </para>
+    /// Both streams are always read: the console logger blocks once its queue is full, and an
+    /// unread pipe holds only a few KiB, so a background nobody reads stops on its own logging.
+    /// It waits for the pipe and for the record, because the background takes its pipe first. A
+    /// relay that connects in between finds no record and says that no background runs.
     /// </remarks>
-    /// <param name="job">The job it runs in.</param>
-    /// <param name="workingDirectory">Its working directory.</param>
-    /// <param name="environment">Its environment.</param>
-    /// <param name="pipe">The pipe it serves.</param>
-    /// <param name="relayArguments">The relay's arguments, whose data root, if any, the background takes too.</param>
-    /// <param name="standardError">Where its stderr goes, line by line, or <see langword="null"/> to drop it.</param>
-    /// <param name="stampEachLine">
-    /// Whether each line kept in <paramref name="standardError"/> opens with the moment it
-    /// was read, since the console the background writes to carries no time of its own.
-    /// <i>Added 2026-10-14 with the maintainer's 171</i>, for the stop of
-    /// <c>BackgroundProcessTests</c>, whose kept rig says when each line of a slow close came.
-    /// </param>
-    /// <returns>
-    /// The background, and the read of its stderr, which ends when every holder of the
-    /// write end has gone. <i>Returned beside it since 2026-10-11, when the start became
-    /// awaited (previously an out parameter, which an asynchronous method cannot have).</i>
-    /// </returns>
-    /// <exception cref="InvalidOperationException">It ended, or opened no pipe within <see cref="StartBound"/>.</exception>
     public static async Task<(LaunchedProcess Process, Task StandardErrorPump)> StartAsync(
         JobObject job,
         string workingDirectory,
@@ -136,17 +68,8 @@ internal static class PublishedBackground
             arguments.AddRange([Program.DataRootArgument, root]);
         }
 
-        // ⚠️ AND SCRATCH HOMES FOR EVERY AI APP, since 2026-12-21. A build that is not installed
-        // hands the folders it is given to RegisterAI (HarnessHomes), so the page's reads of each
-        // app's user scope in a background the suite started read every app in these folders and
-        // never in the person's own; its start's pass sets nothing up, because a build that is not
-        // installed is never registered. Before this, a page read there ran the published RegisterAI
-        // on whatever homes the background's environment named, and on the person's own where it
-        // named none. Corrected 2026-12-25 (previously "The page's read of a project walks up from the
-        // working directory and passes over the user profile and every folder whose .claude or
-        // .codex is a home RegisterAI's runs read (HomesInUse), so from a folder under the
-        // profile it reads no project in the person's own .codex."), when the page's read of a
-        // project went with the setup in one project.
+        // Scratch homes for every AI app: a build that is not installed passes these folders to
+        // RegisterAI, and without them the page would read the person's own apps.
         arguments.AddRange((await HomesAsync()).Homes.Arguments);
 
         var background = await JobLauncher.Start(job, PublishedSlice.Executable, arguments, workingDirectory, environment);
@@ -179,41 +102,21 @@ internal static class PublishedBackground
         return (background, standardErrorPump);
     }
 
-    /// <summary>
-    /// The scratch folders every background the suite starts is handed for the AI apps' settings,
-    /// made once per run by the first background of it.
-    /// </summary>
-    /// <returns>The set.</returns>
+    /// <summary>The scratch folders for the AI apps' settings, made once per run.</summary>
     public static Task<ScratchHomes> HomesAsync() => Homes.Value;
 
-    /// <summary>The set, made by the first background of the run.</summary>
     private static readonly Lazy<Task<ScratchHomes>> Homes = new(MakeHomesAsync);
 
-    /// <summary>Makes the set.</summary>
-    /// <returns>The set.</returns>
     private static async Task<ScratchHomes> MakeHomesAsync() =>
         await ScratchHomes.CreateAsync(Path.Combine(await ScratchRoot.PathAsync(), "harness-homes"));
 
-    /// <summary>Whether a background's record names this process as a background that runs.</summary>
-    /// <remarks>
-    /// Read through <see cref="BackgroundRecord.ReadAsync"/>, the reader a relay asks, which
-    /// answers <see langword="null"/> while the record is absent, unreadable or being moved
-    /// into place.
-    /// </remarks>
-    /// <param name="record">The record's path.</param>
-    /// <param name="processId">The background's pid.</param>
-    /// <param name="created">Its creation time.</param>
-    /// <returns>Whether the record names it, with no end.</returns>
+    /// <summary>Whether the record names this process as a background that has not ended.</summary>
     private static async Task<bool> NamesAsync(string record, int processId, long created) =>
         await BackgroundRecord.ReadAsync(record) is { Ended: null } state
             && state.ProcessId == processId
             && state.CreatedFileTime == created;
 
-    /// <summary>Reads a stream line by line to its end, keeping the lines when asked to.</summary>
-    /// <param name="stream">One of the background's streams.</param>
-    /// <param name="into">Where the lines go, or <see langword="null"/>.</param>
-    /// <param name="stamp">Whether each kept line opens with the moment it was read, in UTC.</param>
-    /// <returns>A task that ends at the stream's end, or when it is closed under the read.</returns>
+    /// <summary>Reads a stream line by line to its end, and keeps the lines when asked to.</summary>
     private static async Task PumpAsync(Stream stream, StringBuilder? into, bool stamp)
     {
         try
@@ -235,21 +138,11 @@ internal static class PublishedBackground
         }
         catch (Exception failure) when (failure is IOException or ObjectDisposedException)
         {
-            // The pipe closing under a read in flight is how this ends when the
-            // launched process is disposed first.
+            // The launched process was disposed first, which closes the pipe under the read.
         }
     }
 
-    /// <summary>The record a background on a pipe keeps, under the data root the relay's arguments name.</summary>
-    /// <remarks>
-    /// <i>Changed 2026-10-08 by step 5 of the one-binary build (previously the relay's
-    /// argument, else the environment's <c>BROWSERAI_ROOT</c>)</i>: no running BrowserAI
-    /// reads the variable, so neither does this.
-    /// </remarks>
-    /// <param name="environment">The environment the background was started with, which names no data root.</param>
-    /// <param name="relayArguments">The relay's arguments.</param>
-    /// <param name="pipe">The pipe.</param>
-    /// <returns>The record's path.</returns>
+    /// <summary>The record a background on this pipe keeps, under the data root the relay's arguments name.</summary>
     public static string RecordFor(IReadOnlyDictionary<string, string> environment, IReadOnlyList<string> relayArguments, string pipe)
     {
         ArgumentNullException.ThrowIfNull(environment);

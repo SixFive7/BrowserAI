@@ -6,22 +6,10 @@ using BrowserAI.Sessions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The desktop the in-process rig's sessions read the person's input from: the window
-/// in front, its owner, and the two tick counts, as an arm sets them, and the check's
-/// timer, which fires when the arm says so.
+/// The desktop the in-process rig's sessions read a person's input from: the window in
+/// front, its owner and the tick counts, as the test sets them, and a check that runs when
+/// the test says so. The product reads the real desktop, whose input is the developer's own.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Added 2026-10-08 with F4.</b> The product reads the real desktop, whose window in
-/// front and last input are the developer's own, so the rig hands every session
-/// environment this one instead (<see cref="SessionEnvironment.InputWatch"/>), and no
-/// arm ever touches the keyboard or the mouse.
-/// </para>
-/// <para>
-/// <b>A session's window is matched by the double's own browser pid</b>
-/// (<see cref="FakePlaywrightChild.BrowserProcessId"/>), a number no real process has.
-/// </para>
-/// </remarks>
 internal sealed class RigDesktop : IInputProbe
 {
     private readonly Lock _gate = new();
@@ -31,10 +19,9 @@ internal sealed class RigDesktop : IInputProbe
     private uint _lastInput;
     private uint _now = 1_000_000;
 
-    /// <summary>The check every session in the rig shares, over this desktop.</summary>
+    /// <summary>The check every session in the rig shares.</summary>
     public VisibleInputWatch Watch { get; }
 
-    /// <summary>Creates the desktop with nothing in front and no input yet.</summary>
     public RigDesktop() =>
         Watch = new VisibleInputWatch(
             this,
@@ -49,7 +36,7 @@ internal sealed class RigDesktop : IInputProbe
             },
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
-    /// <summary>Whether the check's timer is running: a visible session is in it.</summary>
+    /// <summary>Whether the check's timer runs, which it does while a visible session is in it.</summary>
     public bool CheckIsRunning
     {
         get
@@ -61,8 +48,7 @@ internal sealed class RigDesktop : IInputProbe
         }
     }
 
-    /// <summary>Puts a window owned by a process in front.</summary>
-    /// <param name="owner">The pid that owns it, or zero for no window at all.</param>
+    /// <summary>Puts a window of this process in front, or no window for zero.</summary>
     public void InFront(int owner)
     {
         lock (_gate)
@@ -71,7 +57,7 @@ internal sealed class RigDesktop : IInputProbe
         }
     }
 
-    /// <summary>A person typed or clicked, now: the last input is the newest tick.</summary>
+    /// <summary>A person types or clicks now.</summary>
     public void PersonTypes()
     {
         lock (_gate)
@@ -82,7 +68,7 @@ internal sealed class RigDesktop : IInputProbe
         }
     }
 
-    /// <summary>Time passes on the desktop's own tick count, with no input.</summary>
+    /// <summary>Time passes with no input.</summary>
     public void TimePasses()
     {
         lock (_gate)
@@ -91,7 +77,7 @@ internal sealed class RigDesktop : IInputProbe
         }
     }
 
-    /// <summary>Runs one check, the way the timer's next firing does.</summary>
+    /// <summary>Runs one check, as the timer does.</summary>
     public void Check()
     {
         Action[] timers;

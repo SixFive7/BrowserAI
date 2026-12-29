@@ -11,19 +11,13 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// One <c>BrowserAI.TestProbe transport-child</c> running behind a real
-/// <see cref="DirectStdioClientTransport"/>, with the report it wrote about
-/// itself.
+/// One <c>BrowserAI.TestProbe transport-child</c> behind a real
+/// <see cref="DirectStdioClientTransport"/>, with the report it wrote about itself.
 /// </summary>
 internal sealed class ProbeChild : IAsyncDisposable
 {
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
-    /// <summary>
-    /// How long anything in this harness waits before calling a child dead.
-    /// Generous on purpose: a machine under load starting a process is slow,
-    /// and a flaky timeout reports as a transport bug.
-    /// </summary>
     private static readonly TimeSpan Patience = TestDefaults.ProcessHang;
 
     private readonly ScratchDirectory _scratch;
@@ -37,23 +31,21 @@ internal sealed class ProbeChild : IAsyncDisposable
         Report = report;
     }
 
-    /// <summary>The live transport, typed so its pid and exit code are reachable.</summary>
     public ChildProcessSession Session { get; }
 
     /// <summary>What the child said about itself once it was running.</summary>
     public JsonObject Report { get; }
 
-    /// <summary>The child's process id, as the child itself reported it.</summary>
     public int ReportedProcessId => (int)Report["pid"]!;
 
-    /// <summary>The environment block the child was actually handed.</summary>
+    /// <summary>The environment block the child was handed.</summary>
     public IReadOnlyDictionary<string, string> Environment =>
         Report["environment"]!.AsObject().ToDictionary(
             entry => entry.Key,
             entry => entry.Value!.GetValue<string>(),
             StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Every frame the child received, exactly as its bytes arrived.</summary>
+    /// <summary>Every frame the child received, byte for byte.</summary>
     public async Task<byte[]> ReceivedFrameBytesAsync()
     {
         await using var stream = new FileStream(_framePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
@@ -62,15 +54,7 @@ internal sealed class ProbeChild : IAsyncDisposable
         return buffer.ToArray();
     }
 
-    /// <summary>Starts a probe child behind the transport under test.</summary>
-    /// <param name="label">Names the scratch directory, so a leftover says which test left it.</param>
-    /// <param name="standardErrorLineCount">How many lines the child writes to stderr before doing anything else.</param>
-    /// <param name="standardErrorLines">Where those lines are delivered.</param>
-    /// <param name="additionalEnvironment">Variables this child needs beyond the allowlist.</param>
-    /// <param name="treeEndTimeout">How long its teardown waits for its tree to be gone, or <see langword="null"/> for the product's own.</param>
-    /// <param name="loggerFactory">Where the transport logs.</param>
-    /// <param name="shutdownTimeout">How long the child gets to exit on its own, or <see langword="null"/> for five seconds.</param>
-    /// <returns>The running child.</returns>
+    /// <summary>Starts a probe child behind the transport.</summary>
     public static async Task<ProbeChild> StartAsync(
         string label,
         int standardErrorLineCount = 0,
@@ -124,13 +108,8 @@ internal sealed class ProbeChild : IAsyncDisposable
         }
     }
 
-    /// <summary>Sends one message down to the child.</summary>
-    /// <param name="message">The message to send.</param>
-    /// <returns>A task that completes once the frame is on the wire.</returns>
     public Task SendAsync(JsonRpcMessage message) => Session.SendMessageAsync(message);
 
-    /// <summary>Waits for the child to echo a message back.</summary>
-    /// <returns>The echoed message.</returns>
     public async Task<JsonRpcMessage> ReceiveAsync()
     {
         using var deadline = new CancellationTokenSource(Patience);
@@ -147,9 +126,6 @@ internal sealed class ProbeChild : IAsyncDisposable
 
     private static async Task<JsonObject> WaitForReportAsync(string reportPath)
     {
-        // The child writes this once, early, and the test cannot proceed until
-        // it exists. Polled, not signalled: a named event would be a
-        // second mechanism to get wrong, and the whole wait is milliseconds.
         var deadline = Stopwatch.StartNew();
 
         while (deadline.Elapsed < Patience)
@@ -167,12 +143,11 @@ internal sealed class ProbeChild : IAsyncDisposable
                 }
                 catch (JsonException)
                 {
-                    // Caught mid-write. Retried, not failed, because a
-                    // torn read here would report as "the child never started".
+                    // Read in the middle of the write. Read again.
                 }
                 catch (IOException)
                 {
-                    // Same: the child still has the handle open.
+                    // The child still has the file open. Read again.
                 }
             }
 

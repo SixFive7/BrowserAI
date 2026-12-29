@@ -8,75 +8,20 @@ using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>
-/// One live process seen from outside: its pid, the image it is running, and the
-/// command line it was started with.
-/// </summary>
-/// <param name="ProcessId">The pid.</param>
-/// <param name="CreatedFileTime">Its creation time, which together with the pid is its identity.</param>
-/// <param name="ImagePath">Its full image path, or <see langword="null"/> if it could not be read.</param>
-/// <param name="CommandLine">Its command line, or <see langword="null"/> if it could not be read.</param>
-/// <param name="ParentProcessId">
-/// The pid that started it, or <see langword="null"/> if it could not be read. Added
-/// 2026-10-10, so a session's own server is the node a browser was started by.
-/// </param>
+/// <summary>One live process seen from outside. What could not be read is <see langword="null"/>.</summary>
 internal sealed record ObservedProcess(int ProcessId, long CreatedFileTime, string? ImagePath, string? CommandLine, int? ParentProcessId = null);
 
 /// <summary>
-/// Everything one run of the vertical slice produced, captured once and asserted
-/// on by several tests.
+/// Everything one run of the published binary with a real browser produced. It is captured
+/// once and many tests assert on it, so that every fact is about the same launch.
 /// </summary>
 /// <remarks>
-/// <b>One browser launch, not five.</b> Every fact below comes from the same
-/// process tree, which is both cheaper and stronger than five independent runs:
-/// the negotiated version, the tool list, the navigation result, the resolved
-/// browser binary and the sandbox flag are then known to be true <i>of the same
-/// launch</i>, and not of five launches that might have differed.
+/// Do not assert on <paramref name="StandardError"/> that a record was written. The run kills
+/// BrowserAI, and the console logger loses what it still holds at that moment. Use
+/// <paramref name="ProcessLog"/>, which is written unbuffered. <paramref name="Processes"/> is
+/// the job while the browser is up, and <paramref name="Survivors"/> what still ran after the
+/// kill.
 /// </remarks>
-/// <param name="InitializeResult">The <c>initialize</c> result the raw client received.</param>
-/// <param name="ToolNames">The names <c>tools/list</c> returned, in order.</param>
-/// <param name="ToolList">The whole <c>tools</c> array, for the assertions about injected schema members.</param>
-/// <param name="NavigateEnvelope">The whole <c>tools/call</c> response envelope.</param>
-/// <param name="NavigateText">Every text content block of that result, joined.</param>
-/// <param name="ScreenshotEnvelope">
-/// The whole <c>tools/call</c> envelope for a <c>browser_take_screenshot</c>
-/// that named no file -- which is upstream's own condition for answering with an
-/// inline image, and the case BrowserAI's routing used to swallow by always
-/// supplying a name. It supplies none now, so the guard is upstream's again.
-/// </param>
-/// <param name="ScreenshotFile">
-/// The absolute path that screenshot is at, resolved from UPSTREAM's own
-/// pointer and not reconstructed. ⚠️ <i>Corrected 2026-08-26 (previously
-/// "the absolute path BrowserAI routed that screenshot to, read out of its own
-/// note").</i> Nothing routes and there is no note.
-/// </param>
-/// <param name="ScreenshotBytes">
-/// What is on disk at that path, captured <b>before</b> the scratch tree is
-/// removed, so a test can compare the answer against the file and not
-/// against itself.
-/// </param>
-/// <param name="Processes">Every member of the job at the moment the browser was up.</param>
-/// <param name="BrowserAiProcessId">The published binary's own pid.</param>
-/// <param name="Survivors">Processes still alive after the published binary was terminated from outside.</param>
-/// <param name="StandardError">
-/// Everything the background wrote to stderr -- <b>as much of it as survived the kill</b>.
-/// ⚠️ Do not assert that a record was written on this: stderr goes through
-/// <c>AddConsole</c>, whose background processor loses whatever it still holds
-/// when the process is terminated, and this run terminates it on purpose. Use
-/// <paramref name="ProcessLog"/>, which is durable per record by construction.
-/// </param>
-/// <param name="ProcessLog">
-/// Every record <b>this run's BrowserAI</b> wrote to the shared process log,
-/// which <c>RollingFileWriter</c> writes unbuffered -- so a record that was
-/// logged is on disk whatever happens to the process afterwards.
-/// </param>
-/// <param name="SessionDirectory">The session this run's browser belongs to.</param>
-/// <param name="InitText">
-/// Every text block of the <c>browserai_init</c> answer that opened the session.
-/// <i>Corrected 2026-12-28 (previously "which names the revision its child negotiated.
-/// Added 2026-10-08, when that child became the only one whose negotiation a run can
-/// show.")</i>: the answer names no revision since that day.
-/// </param>
 internal sealed record SliceRun(
     JsonObject InitializeResult,
     IReadOnlyList<string> ToolNames,
@@ -96,24 +41,19 @@ internal sealed record SliceRun(
 {
     private static readonly Lazy<Task<SliceRun>> Shared = new(CaptureAsync);
 
-    /// <summary>The URL every browser assertion in this suite navigates to.</summary>
-    /// <remarks>
-    /// A <c>data:</c> URL, never <c>about:blank</c>: <c>about:blank</c> succeeds
-    /// too trivially and its snapshot is empty, so a proxy that returned an
-    /// empty result would pass.
-    /// </remarks>
+    /// <summary>
+    /// The page every browser assertion opens. Not <c>about:blank</c>: its snapshot is empty, so
+    /// a proxy that returned nothing would pass.
+    /// </summary>
     public const string TargetUrl = "data:text/html,<h1>ok</h1>";
 
-    /// <summary>The revision the raw client offers on the normal path.</summary>
+    /// <summary>The protocol revision the raw client offers.</summary>
     public const string OfferedProtocolVersion = "2025-11-25";
 
-    /// <summary>The one shared capture, run at most once per test process.</summary>
-    /// <returns>The captured run.</returns>
+    /// <summary>The one capture, made at most once per test process.</summary>
     public static Task<SliceRun> SharedAsync() => Shared.Value;
 
-    /// <summary>The processes in the run whose image is the Chromium BrowserAI provisioned.</summary>
-    /// <param name="browsersDirectory">The browsers root that Chromium must have come from.</param>
-    /// <returns>Every Chromium process, browser and children alike.</returns>
+    /// <summary>Every process that runs the Chromium under a browsers root, the browser and its children.</summary>
     public IReadOnlyList<ObservedProcess> ChromiumProcesses(string browsersDirectory) =>
     [
         .. Processes.Where(process => process.ImagePath is { } path
@@ -121,19 +61,10 @@ internal sealed record SliceRun(
     ];
 
     /// <summary>
-    /// The Playwright servers of this run's sessions: every payload <c>node.exe</c> that
-    /// started a browser of the run, and no other node.
+    /// The Playwright servers of this run's sessions: each payload <c>node.exe</c> that started a
+    /// browser. The stray sweep and an installer also start a node in the same job, and neither
+    /// of those starts a browser.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10</b>, closing the hazard row a reading of the arm opened on
-    /// 2026-10-09: the sandbox arm read every payload node in the job, so a node the
-    /// stray sweep's registry reap starts, alive at the moment the job was read, would
-    /// have failed the flag check it has no part in. A session's server is the one node
-    /// that starts a browser, which a reap's node and an installer's never do.
-    /// </remarks>
-    /// <param name="processes">The run's processes.</param>
-    /// <param name="browsersDirectory">The browsers root the browsers come from.</param>
-    /// <returns>The servers.</returns>
     public static IReadOnlyList<ObservedProcess> SessionServersIn(IReadOnlyList<ObservedProcess> processes, string browsersDirectory)
     {
         ArgumentNullException.ThrowIfNull(processes);
@@ -156,16 +87,9 @@ internal sealed record SliceRun(
     }
 
     /// <summary>
-    /// The browser process itself, as opposed to its renderers and utilities.
+    /// The browser process itself, and not its renderers and utilities. They all run the same
+    /// image; only the browser has <c>--remote-debugging-pipe</c> without a <c>--type=</c>.
     /// </summary>
-    /// <remarks>
-    /// Identified by <c>--remote-debugging-pipe</c> without a <c>--type=</c>
-    /// switch, which is what Playwright starts and what every child of it
-    /// inherits a <c>--type</c> from. Never by image name: every one of these
-    /// processes runs the same image.
-    /// </remarks>
-    /// <param name="browsersDirectory">The browsers root that Chromium must have come from.</param>
-    /// <returns>The browser process.</returns>
     public ObservedProcess BrowserProcess(string browsersDirectory) =>
         ChromiumProcesses(browsersDirectory).SingleOrDefault(process =>
             process.CommandLine is { } line
@@ -181,20 +105,16 @@ internal sealed record SliceRun(
 
         using var scratch = await ScratchDirectory.CreateAsync("slice");
 
-        // The job this client owns is also the containment net: an assertion
-        // that throws anywhere below closes it, and KILL_ON_JOB_CLOSE takes the
-        // browser with it.
+        // The client's job also contains what is started here: when anything below throws, the
+        // job closes and ends the browser.
         await using var client = await RawStdioClient.StartAsync(
             PublishedSlice.Executable,
             PublishedSlice.Mcp,
             scratch.Path,
             PublishedSlice.InheritedEnvironment());
 
-        // ⚠️ THE BACKGROUND IS THE PROCESS THAT HOLDS THE SESSION -- S a, 2026-10-08.
-        // Corrected 2026-10-08 (previously the client's own server, the process the
-        // client started). The relay the client starts holds no session, so the
-        // process this run's log and its containment are about is the background
-        // the harness started beside it, in the same job.
+        // The background holds the session, so this run's log and its containment are about that
+        // process. The relay that the client starts holds none.
         var relay = client.ProcessId;
         var browserAi = client.BackgroundProcessId
             ?? throw new InvalidOperationException("The slice's published relay was started with no background beside it.");
@@ -206,10 +126,6 @@ internal sealed record SliceRun(
         var toolList = tools["tools"]!.AsArray();
         var names = toolList.Select(tool => (string)tool!["name"]!).ToList();
 
-        // ⚠️ A session, because step 13 made `session` mandatory. Before it, a
-        // call naming none went to the run's own child -- which is a session
-        // nobody chose the mode of, and therefore a way round every enforcement
-        // decision. The browser this slice contains is now this session's.
         var session = Path.Combine(scratch.Path, "slice-session");
 
         var init = await client.EnvelopeAsync("tools/call", new JsonObject
@@ -244,15 +160,8 @@ internal sealed record SliceRun(
                 .Where(block => (string?)block!["type"] == "text")
                 .Select(block => (string?)block!["text"] ?? string.Empty));
 
-        // ⚠️ NO `filename` argument, deliberately. That is upstream's own
-        // condition for putting the image in the answer as well as on disk --
-        // `if (!params.filename) await response.registerImageResult(...)` -- and
-        // it is the case BrowserAI's routing swallowed for the life of the
-        // feature, because the routing always supplied one. The answer is
-        // captured whole so the test can assert on the block and not on a
-        // summary of it.
-        //
-        // Asked for again while upstream's five seconds for it run out, since 2026-12-26.
+        // No filename, on purpose: Playwright puts the image into the answer only when none is
+        // given. Asked again while Playwright's five seconds for a screenshot run out.
         var screenshot = (await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_take_screenshot",
@@ -261,9 +170,7 @@ internal sealed record SliceRun(
 
         var screenshotFile = ArtifactPathIn(screenshot, Path.Combine(session, SessionLayout.OutputFolderName));
 
-        // Read here and not in the test: `scratch` is removed when this
-        // method returns, so a test that opened the path afterwards would be
-        // asserting against a file that had been deleted.
+        // Read here, because the scratch folder is gone when this method returns.
         var screenshotBytes = screenshotFile.Length is not 0 && File.Exists(screenshotFile)
             ? await File.ReadAllBytesAsync(screenshotFile).ConfigureAwait(false)
             : [];
@@ -271,33 +178,20 @@ internal sealed record SliceRun(
         // Read while the browser is up. Everything after this line is teardown.
         var processes = Observe(client.JobProcessIds());
 
-        // The event the containment contract is about: BrowserAI is killed from
-        // outside and runs no code afterwards, so only the kernel closing its
-        // last job handle can clean up.
+        // BrowserAI is killed from outside and runs no code after that, so only Windows closing
+        // its last job handle can clean up.
         ProcessIdentity.Terminate(browserAi, browserAiCreated);
 
-        // The relay is left alone: it outlives its background by design, holding the
-        // client's next call for one to appear (R), and the job's close ends it.
+        // The relay outlives its background by design and waits for another one, so it is no
+        // survivor. The job's close ends it.
         var survivors = await WaitForNoneAliveAsync(
             [.. processes.Where(process => process.ProcessId != browserAi && process.ProcessId != relay)],
             TestDefaults.ProcessHang).ConfigureAwait(false);
 
-        // ⚠️ DRAINED, never `StandardErrorSoFar`, and this is read AFTER the
-        // waits above and not before them. Everything that could hold the
-        // write end of that pipe -- BrowserAI, and the node and browser processes
-        // that inherited it -- is gone by this line, so end-of-file is guaranteed
-        // and waiting for it is an event and not a duration.
-        //
-        // Taking the snapshot instead is what put CI red on 2026-08-18: the
-        // pump is a pool work item, the runner had four cores and 431 tests on
-        // them, and the capture stopped mid-run. The assertion that failed named
-        // the product for the harness's own starvation.
-        //
-        // ⚠️ THE BACKGROUND'S, since 2026-12-26 (previously `DrainedStandardErrorAsync`,
-        // the relay's, from 2026-10-09 on). The process this run is about is the
-        // background, and the relay is alive at this line, so its pipe never ends: the
-        // read waited out the hang detector, 5 minutes, in every process that captured a
-        // slice.
+        // Read to the end of the pipe, after the wait above: every process that could hold the
+        // background's write end is gone, so the end comes. A snapshot of what the pump has read
+        // so far is cut short on a busy machine. The relay's own pipe would never end here,
+        // because the relay still runs.
         var standardError = await client.DrainedBackgroundStandardErrorAsync().ConfigureAwait(false);
 
         return new SliceRun(
@@ -319,30 +213,10 @@ internal sealed record SliceRun(
     }
 
     /// <summary>
-    /// The absolute path a <c>tools/call</c> answer points at, resolved against
-    /// the session's output directory.
+    /// The absolute path of the file a tool's answer names, or an empty string when it names
+    /// none. It is read from the answer and not composed: Playwright puts its own time stamp in
+    /// the name, and what the tests check is that the path in the answer is where the file is.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Reads UPSTREAM's pointer since 2026-08-26 (previously BrowserAI's
-    /// own note, matched on the line prefix <c>"  file: "</c>).</b> There is no
-    /// note: nothing between the two servers appends to an answer, so the only
-    /// thing naming the file is upstream's own <c>- [Title](./name.png)</c> --
-    /// relative to the child's working directory, which is
-    /// <c>&lt;session&gt;\output</c>.
-    /// </para>
-    /// <para>
-    /// <b>Read from the answer and not rebuilt from the layout.</b> The
-    /// generated name carries upstream's own timestamp, so a test that composed
-    /// the path would be asserting its own arithmetic; and the claim under test
-    /// is that the path the ANSWER names is the path the file is at, which
-    /// cannot be checked by producing both ends. That claim is the same one it
-    /// was -- what changed is whose sentence carries it.
-    /// </para>
-    /// </remarks>
-    /// <param name="envelope">The whole response envelope.</param>
-    /// <param name="outputRoot">The session's <c>output\</c>, which is what the pointer is relative to.</param>
-    /// <returns>The absolute path, or an empty string when nothing in the answer names a file.</returns>
     public static string ArtifactPathIn(JsonObject envelope, string outputRoot)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -354,18 +228,8 @@ internal sealed record SliceRun(
                 .Where(block => (string?)block!["type"] == "text")
                 .Select(block => (string?)block!["text"] ?? string.Empty));
 
-        // `- [Screenshot of viewport](C:\...\output\page-<iso>.png)`. The target
-        // is taken between the first `](` and the matching `)`, on any line that
-        // starts a Markdown link, and only when it names a file and not a
-        // heading anchor -- upstream writes no other link shape into a tool
-        // answer.
-        //
-        // It read `./page-<iso>.png` until 2026-09-17, when `filePaths:
-        // "absolute"` was adopted. Nothing here needed changing: `Path.Combine`
-        // returns its second argument unchanged when that argument is rooted, so
-        // the same two lines resolve both spellings. The SPELLING is asserted
-        // where it is a claim -- `FileAccessRootTests` and
-        // `VerticalSliceTests` -- instead of here, where it is a parse.
+        // The answer has `- [Title](path)`. The path is absolute or relative to the output folder,
+        // and Path.Combine handles both. A target without an extension is no file.
         foreach (var line in text.Split('\n'))
         {
             var opened = line.IndexOf("](", StringComparison.Ordinal);
@@ -409,9 +273,7 @@ internal sealed record SliceRun(
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                // Exited between the job reporting it and this call. Its pid is
-                // then meaningless and recording it would make the survivor
-                // check act on a number that may be reused.
+                // It ended after the job reported it, and its pid may be reused.
                 continue;
             }
 
@@ -423,7 +285,7 @@ internal sealed record SliceRun(
             }
             catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
-                // Exited since, or unreadable: no parent is claimed for it.
+                // Ended since, or not readable.
                 parent = null;
             }
 
@@ -460,13 +322,10 @@ internal sealed record SliceRun(
     }
 }
 
-/// <summary>
-/// The repository's assembled payload, for the arms that drive a child directly
-/// and not through the proxy.
-/// </summary>
+/// <summary>The repository's assembled payload, for tests that start a child without the proxy.</summary>
 internal static class RepositoryPayload
 {
-    /// <summary>The assembled payload tree at the repository root.</summary>
+    /// <summary>The <c>payload</c> folder at the repository root.</summary>
     public static PayloadLayout Layout { get; } =
         new(Path.Combine(RepositoryLayout.Root.FullName, "payload"));
 
@@ -476,13 +335,10 @@ internal static class RepositoryPayload
         && File.Exists(Layout.NodeExecutable)
         && File.Exists(Layout.PlaywrightMcpCli);
 
-    /// <summary>Whether the payload directory is absent as a whole, as on a clean clone.</summary>
+    /// <summary>Whether there is no payload folder at all, as on a clean clone.</summary>
     public static bool IsAbsentAsAWhole => !Directory.Exists(Layout.Root);
 
-    /// <summary>
-    /// The RegisterAI the payload carries, where <c>build/Get-RegisterAi.ps1</c> puts
-    /// it and where an install finds it beside its own image.
-    /// </summary>
+    /// <summary>The RegisterAI in the payload, at the place where an install has it too.</summary>
     public static string RegisterAi { get; } =
         Path.Combine(Layout.Root, Registration.RegisterAiTool.FolderName, Registration.RegisterAiTool.FileName);
 }

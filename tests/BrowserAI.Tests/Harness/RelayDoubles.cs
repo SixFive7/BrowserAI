@@ -7,23 +7,19 @@ using BrowserAI.Relay;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>One frame as it arrived: its bytes, and the object they parse to.</summary>
-/// <param name="bytes">The frame, without its newline.</param>
+/// <summary>One frame, without its newline, and the object it parses to.</summary>
 internal sealed class WireFrame(byte[] bytes)
 {
     /// <summary>The frame exactly as it arrived.</summary>
     public byte[] Bytes { get; } = bytes;
 
-    /// <summary>The frame parsed.</summary>
     public JsonObject Json { get; } = JsonNode.Parse(bytes)?.AsObject() ?? throw new InvalidOperationException("The frame is JSON null.");
 
-    /// <summary>The frame's text, for messages and for comparing with what was sent.</summary>
     public string Text => FrameChannel.TextOf(Bytes);
 
-    /// <summary>Its method, when it has one.</summary>
     public string? Method => Json["method"] is JsonValue method && method.TryGetValue<string>(out var text) ? text : null;
 
-    /// <summary>Its id when the id is a string; its JSON text when it is a number.</summary>
+    /// <summary>Its id when that is a string, and the id's JSON text when it is a number.</summary>
     public string? IdText => Json["id"] switch
     {
         JsonValue id when id.TryGetValue<string>(out var text) => text,
@@ -31,16 +27,12 @@ internal sealed class WireFrame(byte[] bytes)
         _ => null,
     };
 
-    /// <summary>Its <c>params</c>.</summary>
     public JsonObject? Params => Json["params"] as JsonObject;
 
-    /// <summary>Its <c>result</c>.</summary>
     public JsonObject? Result => Json["result"] as JsonObject;
 
-    /// <summary>Its <c>error</c>.</summary>
     public JsonObject? Error => Json["error"] as JsonObject;
 
-    /// <summary>Whether it is a tool result with <c>isError</c> set.</summary>
     public bool IsToolError => Result?["isError"] is JsonValue flag && flag.TryGetValue<bool>(out var set) && set;
 
     /// <summary>The text of a tool result's blocks, joined.</summary>
@@ -52,13 +44,10 @@ internal sealed class WireFrame(byte[] bytes)
     public override string ToString() => Text;
 }
 
-/// <summary>
-/// The finder the engine looks through: it hands over a background the arm offered,
-/// and answers <see cref="IBackgroundFinder.ExplainAsync"/> with whatever the arm set.
-/// </summary>
+/// <summary>The finder the engine looks through. It hands over a background the test offered and explains an absence as the test set it.</summary>
 internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
 {
-    /// <summary>The task name every arm's absences carry.</summary>
+    /// <summary>The task name every absence carries.</summary>
     public const string TaskName = "BrowserAI sign-in relay-tests";
 
     private readonly Lock _gate = new();
@@ -93,7 +82,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         }
     }
 
-    /// <summary>Whether a look throws, as a finder whose pipe call failed in a way nobody foresaw does.</summary>
+    /// <summary>Whether a look throws, as an unforeseen failure of the pipe call does.</summary>
     public bool FailsToLook
     {
         get
@@ -113,7 +102,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         }
     }
 
-    /// <summary>Whether <see cref="ExplainAsync"/> throws, as a finder that could not read the Task Scheduler does.</summary>
+    /// <summary>Whether <see cref="ExplainAsync"/> throws, as when the Task Scheduler cannot be read.</summary>
     public bool FailsToExplain
     {
         get
@@ -133,7 +122,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         }
     }
 
-    /// <summary>Completes when an explanation is waiting at the gate <see cref="HoldExplanations"/> closed.</summary>
+    /// <summary>Completes when an explanation waits because of <see cref="HoldExplanations"/>.</summary>
     public Task ExplanationWaiting
     {
         get
@@ -157,7 +146,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         }
     }
 
-    /// <summary>The last background pid the engine gave each time it asked why there is no background.</summary>
+    /// <summary>The last background pid the engine gave each time it asked for an explanation.</summary>
     public IReadOnlyList<int?> Explained
     {
         get
@@ -170,9 +159,8 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     }
 
     /// <summary>
-    /// Makes every explanation from here on wait, with the answer it read on entry,
-    /// until <see cref="ReleaseExplanations"/>: a finder that is slow to answer, and
-    /// whose answer is out of date by the time it gives it.
+    /// Makes every explanation wait until <see cref="ReleaseExplanations"/> with the answer it
+    /// read on entry: a slow finder whose answer is out of date when it comes.
     /// </summary>
     public void HoldExplanations()
     {
@@ -183,7 +171,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         }
     }
 
-    /// <summary>Lets every waiting explanation answer, and stops holding new ones.</summary>
+    /// <summary>Lets every waiting explanation answer, and holds no new ones.</summary>
     public void ReleaseExplanations()
     {
         TaskCompletionSource? release;
@@ -198,7 +186,6 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     }
 
     /// <summary>Offers a background, which the engine's next look connects to.</summary>
-    /// <returns>The background's end.</returns>
     public FakeBackground Offer()
     {
         var hop = new PipeDuplex("background hop (relay and background)");
@@ -253,7 +240,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
             }
         }
 
-        // Awaited by the engine, as a finder whose look takes a while is.
+        // Awaited by the engine, as a slow finder is.
         if (release is not null)
         {
             try
@@ -284,18 +271,16 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     }
 }
 
-/// <summary>The background's end of one connection, driven by the arm.</summary>
-/// <param name="hop">The connection.</param>
+/// <summary>The background's end of one connection, driven by the test.</summary>
 internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
 {
-    /// <summary>The pid a background answers the greeting with unless an arm says otherwise.</summary>
+    /// <summary>The pid a background answers the greeting with by default.</summary>
     public const int Pid = 777;
 
-    /// <summary>The frames the relay wrote, and the background's own writes.</summary>
+    /// <summary>What the relay wrote, and where the background writes.</summary>
     public FrameChannel Channel { get; } = new(hop.ServerReads, hop.ServerWrites);
 
     /// <summary>Reads the next frame the relay wrote.</summary>
-    /// <returns>The frame.</returns>
     public async Task<WireFrame> NextAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -306,8 +291,7 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
             : new WireFrame(frame);
     }
 
-    /// <summary>Whether the relay has closed the pipe with nothing more written.</summary>
-    /// <returns><see langword="true"/> when the next read is the end of the pipe.</returns>
+    /// <summary>Whether the next read is the end of the pipe.</summary>
     public async Task<bool> ClosedAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -315,8 +299,6 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
     }
 
     /// <summary>Writes one frame as the background.</summary>
-    /// <param name="json">The frame.</param>
-    /// <returns>The write.</returns>
     public async Task SendAsync(string json)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -324,11 +306,9 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
     }
 
     /// <summary>
-    /// Answers the relay's greeting and its replayed <c>initialize</c>, and reads its
-    /// <c>notifications/initialized</c>.
+    /// Reads the relay's greeting and does the whole handshake: answers it and the replayed
+    /// <c>initialize</c>, and reads <c>notifications/initialized</c>. Returns the greeting.
     /// </summary>
-    /// <param name="pid">The pid to answer with.</param>
-    /// <returns>The greeting.</returns>
     public async Task<WireFrame> GreetAsync(int pid = Pid)
     {
         var hello = await NextAsync();
@@ -336,13 +316,7 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
         return hello;
     }
 
-    /// <summary>
-    /// Answers a greeting already read, then the replayed <c>initialize</c>, and reads
-    /// <c>notifications/initialized</c>.
-    /// </summary>
-    /// <param name="hello">The greeting.</param>
-    /// <param name="pid">The pid to answer with.</param>
-    /// <returns>The task.</returns>
+    /// <summary>The same for a greeting that has already been read.</summary>
     public async Task AnswerGreetingAsync(WireFrame hello, int pid = Pid)
     {
         ArgumentNullException.ThrowIfNull(hello);
@@ -372,16 +346,10 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
 }
 
 /// <summary>
-/// The record of the tool list a relay's client was last answered, in memory: what
-/// the engine reads and writes through <see cref="IToolListRecord"/>, shared between
-/// rigs that stand for one client's relays one after another.
+/// The record of the tool list a relay's client was last answered, in memory. Two rigs that
+/// stand for one client's relays, one after the other, can share it. The product's file is
+/// <see cref="ToolListRecordFile"/>, which <c>ToolListRecordTests</c> covers.
 /// </summary>
-/// <remarks>
-/// <b>Nothing here is a file.</b> The file the product keeps is
-/// <see cref="ToolListRecordFile"/>'s, and <c>ToolListRecordTests</c> holds it; this
-/// double holds one value, counts what the engine asked of it, and fails when an arm
-/// says so.
-/// </remarks>
 internal sealed class FakeToolListRecord : IToolListRecord
 {
     private readonly Lock _gate = new();
@@ -391,7 +359,6 @@ internal sealed class FakeToolListRecord : IToolListRecord
     private bool _failsToRead;
     private bool _failsToWrite;
 
-    /// <summary>What the record holds, as the last write left it or as an arm set it.</summary>
     public ListedToolList? Listed
     {
         get
@@ -411,7 +378,6 @@ internal sealed class FakeToolListRecord : IToolListRecord
         }
     }
 
-    /// <summary>How many times the engine read the record.</summary>
     public int Reads
     {
         get
@@ -435,7 +401,7 @@ internal sealed class FakeToolListRecord : IToolListRecord
         }
     }
 
-    /// <summary>Whether a read fails, as one that met a fault no file system names does.</summary>
+    /// <summary>Whether a read fails, in a way no file system names.</summary>
     public bool FailsToRead
     {
         get
@@ -455,7 +421,7 @@ internal sealed class FakeToolListRecord : IToolListRecord
         }
     }
 
-    /// <summary>Whether a write fails, as one into a full volume does.</summary>
+    /// <summary>Whether a write fails, as on a full disk.</summary>
     public bool FailsToWrite
     {
         get
@@ -507,8 +473,8 @@ internal sealed class FakeToolListRecord : IToolListRecord
 }
 
 /// <summary>
-/// The relay's end of a background hop, as the one duplex stream a named pipe is,
-/// whose disposal ends a read in progress as closing a pipe handle does.
+/// The relay's end of a background hop as one stream, as a named pipe is. Disposing it ends a
+/// read in progress, as closing a pipe handle does.
 /// </summary>
 internal sealed class DuplexStream : Stream
 {
@@ -544,9 +510,6 @@ internal sealed class DuplexStream : Stream
         set => throw new NotSupportedException();
     }
 
-    /// <summary>The relay's end of a hop.</summary>
-    /// <param name="hop">The hop.</param>
-    /// <returns>The stream.</returns>
     public static DuplexStream Over(PipeDuplex hop) => new(hop.ClientReads, hop.ClientWrites);
 
     /// <inheritdoc />
@@ -565,7 +528,7 @@ internal sealed class DuplexStream : Stream
         }
         catch (OperationCanceledException) when (_closed.IsCancellationRequested)
         {
-            // Closed under the read: the end of the stream, as a closed handle is.
+            // Closed under the read: the end of the stream, as with a closed handle.
             return 0;
         }
     }
@@ -616,10 +579,9 @@ internal sealed class DuplexStream : Stream
 }
 
 /// <summary>
-/// A stream whose writes wait at a gate the arm closes and opens, so that an arm can
-/// hold the relay's loop inside one write and queue frames behind it.
+/// A stream whose writes wait at a gate, so that a test can hold the relay's loop inside one
+/// write and queue frames behind it.
 /// </summary>
-/// <param name="inner">Where writes go once the gate is open.</param>
 internal sealed class GatedStream(Stream inner) : Stream
 {
     private readonly Lock _gate = new();
@@ -646,7 +608,7 @@ internal sealed class GatedStream(Stream inner) : Stream
         set => throw new NotSupportedException();
     }
 
-    /// <summary>Completes when a write is waiting at the closed gate.</summary>
+    /// <summary>Completes when a write waits at the closed gate.</summary>
     public Task Waiting
     {
         get
@@ -658,7 +620,7 @@ internal sealed class GatedStream(Stream inner) : Stream
         }
     }
 
-    /// <summary>Closes the gate: the next write waits until <see cref="Open"/>.</summary>
+    /// <summary>Closes the gate: a write waits until <see cref="Open"/>.</summary>
     public void Hold()
     {
         lock (_gate)
@@ -668,7 +630,7 @@ internal sealed class GatedStream(Stream inner) : Stream
         }
     }
 
-    /// <summary>Breaks the stream: every write from here on fails, as one into a pipe whose reader has gone does.</summary>
+    /// <summary>Makes every write fail, as one into a pipe whose reader has gone does.</summary>
     public void Break()
     {
         lock (_gate)
@@ -677,7 +639,6 @@ internal sealed class GatedStream(Stream inner) : Stream
         }
     }
 
-    /// <summary>Opens the gate.</summary>
     public void Open()
     {
         TaskCompletionSource? closed;
@@ -741,31 +702,20 @@ internal sealed class GatedStream(Stream inner) : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
 }
 
-/// <summary>The frames a background answers the relay with, built as JSON and not typed by hand.</summary>
+/// <summary>The frames a background answers the relay with.</summary>
 internal static class Frames
 {
-    /// <summary>A result.</summary>
-    /// <param name="id">The request's id, a string.</param>
-    /// <param name="result">The result.</param>
-    /// <returns>The frame.</returns>
     public static string Result(string id, JsonNode result) =>
         new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }.ToJsonString();
 
     /// <summary>An empty result, as a probe is answered.</summary>
-    /// <param name="id">The request's id, a string.</param>
-    /// <returns>The frame.</returns>
     public static string Empty(string id) => Result(id, new JsonObject());
 
     /// <summary>A background's acceptance of the relay's greeting.</summary>
-    /// <param name="id">The greeting's id.</param>
-    /// <param name="pid">The pid the background gives.</param>
-    /// <returns>The frame.</returns>
     public static string HelloAnswer(string id, int pid) =>
         Result(id, new JsonObject { ["build"] = RelayRig.Facts.Build, ["pid"] = pid });
 
     /// <summary>A background's answer to the client's replayed <c>initialize</c>.</summary>
-    /// <param name="id">The replay's id.</param>
-    /// <returns>The frame.</returns>
     public static string ReplayAnswer(string id) => Result(id, new JsonObject
     {
         ["protocolVersion"] = TestDefaults.CallerProtocolVersion,
@@ -774,10 +724,6 @@ internal static class Frames
     });
 
     /// <summary>A background's refusal of the relay's greeting.</summary>
-    /// <param name="id">The greeting's id.</param>
-    /// <param name="sentence">The refusal's sentence.</param>
-    /// <param name="refusal">Its kind.</param>
-    /// <returns>The frame.</returns>
     public static string Refusal(string id, string sentence, string refusal) => new JsonObject
     {
         ["jsonrpc"] = "2.0",
@@ -790,26 +736,17 @@ internal static class Frames
         },
     }.ToJsonString();
 
-    /// <summary>The background's question to the relay.</summary>
-    /// <param name="id">The question's id.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>The background's question to the relay whether it may end.</summary>
     public static string ReadyToEnd(string id) =>
         new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "browserai/ready-to-end" }.ToJsonString();
 }
 
-/// <summary>Assertions on JSON the suite compares by meaning.</summary>
+/// <summary>JSON compared by meaning.</summary>
 internal static class Json
 {
-    /// <summary>Whether two nodes are the same JSON.</summary>
-    /// <param name="left">One.</param>
-    /// <param name="right">The other.</param>
-    /// <returns><see langword="true"/> when they are.</returns>
     public static bool Same(JsonNode? left, JsonNode? right) => JsonNode.DeepEquals(left, right);
 
     /// <summary>A string member, or <see langword="null"/>.</summary>
-    /// <param name="node">The object.</param>
-    /// <param name="name">The member.</param>
-    /// <returns>Its value when it is a string.</returns>
     public static string? Text(JsonNode? node, string name) =>
         node is JsonObject owner && owner[name] is JsonValue value && value.GetValueKind() is JsonValueKind.String
             ? value.GetValue<string>()

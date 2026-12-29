@@ -4,33 +4,16 @@
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The two shells the gate drivers run under, each by its absolute path.
+/// The two shells the gate drivers run under, by absolute path. <see cref="JobObjectScope"/>
+/// hands the path straight to <c>CreateProcessW</c>, which does not look on the search path
+/// for it. <see langword="null"/> when a shell is not installed.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Absolute, because <see cref="JobObjectScope"/> resolves nothing.</b> It starts a
-/// child through <c>JobLauncher.Start</c>, which hands <c>CreateProcessW</c> the
-/// application name it is given, so a bare <c>pwsh</c> is refused there and never looked
-/// for on the search path.
-/// </para>
-/// <para>
-/// <b>Git Bash is found beside the git on the search path</b>, at the layout Git for
-/// Windows installs: <c>cmd\git.exe</c> or <c>mingw64\bin\git.exe</c> under the install
-/// root, and <c>bin\bash.exe</c> under the same root. A git with no bash beside it, which
-/// MinGit is, answers <see langword="null"/> and the caller says so.
-/// </para>
-/// </remarks>
 internal static class Shells
 {
-    /// <summary>The PowerShell the drivers run under, or <see langword="null"/>.</summary>
     public static string? PowerShell { get; } = OnSearchPath("pwsh.exe");
 
-    /// <summary>The Git Bash the drivers run under, or <see langword="null"/>.</summary>
     public static string? GitBash { get; } = BashBeside(OnSearchPath("git.exe"));
 
-    /// <summary>The first file of that name in a directory of the search path.</summary>
-    /// <param name="file">The file name, extension included.</param>
-    /// <returns>Its full path, or <see langword="null"/>.</returns>
     private static string? OnSearchPath(string file) =>
         (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -38,13 +21,14 @@ internal static class Shells
             .Select(directory => Path.Combine(directory, file))
             .FirstOrDefault(File.Exists);
 
-    /// <summary>Git for Windows' own bash, found from the git it installed.</summary>
-    /// <param name="git">The git on the search path, or <see langword="null"/>.</param>
-    /// <returns>The bash, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// The bash of Git for Windows, found from its git. MinGit has none, and then this is
+    /// <see langword="null"/>.
+    /// </summary>
     private static string? BashBeside(string? git)
     {
-        // Three levels: the directory git is in, its parent and the one above, which
-        // reaches the install root from either of the two places git is installed.
+        // Git is at cmd\git.exe or mingw64\bin\git.exe under the install root, and bash at
+        // bin\bash.exe, so three levels up covers both.
         var directory = git is null ? null : Path.GetDirectoryName(git);
 
         for (var level = 0; level < 3 && directory is not null; level++, directory = Path.GetDirectoryName(directory))

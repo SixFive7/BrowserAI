@@ -8,32 +8,14 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// One relay engine in this process, between a hand-written client and any number
-/// of hand-written backgrounds, on a clock only the test moves.
+/// One relay engine in this process, between a hand-written client and any number of
+/// hand-written backgrounds, on a clock that only the test moves. No process, named pipe or
+/// file is involved. The handshake is the product's own.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Nothing here is a process, a named pipe or a file.</b> The client is a
-/// <see cref="FrameChannel"/> on one <see cref="PipeDuplex"/>; each background is a
-/// <see cref="FrameChannel"/> on another, handed to the engine by
-/// <see cref="FakeBackgroundFinder"/> when the engine next looks. The handshake is the
-/// product's own <see cref="SdkHandshake"/>, so the answers to <c>initialize</c> and
-/// <c>ping</c> are the SDK's as production gives them.
-/// </para>
-/// <para>
-/// <b>Two ways to know the engine has acted, and an arm uses the right one.</b> After
-/// moving the clock, <see cref="StepAsync"/> waits for the engine to settle: every
-/// event the move caused is handled and every finder call is back. After writing a
-/// frame, an arm waits for an answer to it, or for <see cref="BarrierAsync"/>, a
-/// <c>ping</c> whose answer can only come after everything the client sent before it.
-/// Neither is a wait on the wall clock.
-/// </para>
-/// <para>
-/// ⚠️ <b>And the clock moves only while the engine is settled</b>, added 2026-10-14 by
-/// addition: <see cref="StepAsync"/> waits for the engine before it moves the clock and
-/// after each timer it fires, so no reading the engine takes of the clock meets a move.
-/// An arm that moves <see cref="Clock"/> itself has none of that.
-/// </para>
+/// After moving the clock with <see cref="StepAsync"/> the engine has handled everything the
+/// move caused. After writing a frame, wait for its answer or for <see cref="BarrierAsync"/>.
+/// A test that moves <see cref="Clock"/> itself can meet the engine in the middle of a step.
 /// </remarks>
 internal sealed class RelayRig : IAsyncDisposable
 {
@@ -68,9 +50,8 @@ internal sealed class RelayRig : IAsyncDisposable
 
         Running = Engine.RunAsync(_stop.Token);
 
-        // The client's end of stdout closes when the relay is over, as it does when the
-        // process exits, so an arm waiting for a frame that is never coming fails at
-        // once with the relay's own outcome.
+        // The client's output closes with the relay, as on a process's exit, so a test that
+        // waits for a frame that never comes fails at once.
         _ = Running.ContinueWith(
             static (_, state) => ((Stream)state!).Dispose(),
             _clientHop.ServerWrites,
@@ -79,7 +60,7 @@ internal sealed class RelayRig : IAsyncDisposable
             TaskScheduler.Default);
     }
 
-    /// <summary>The facts every rig's relay is built with, an installed build's.</summary>
+    /// <summary>What every rig's relay knows of itself: an installed build.</summary>
     public static RelayFacts Facts { get; } = new(
         Build: "9.9.9-relay-tests",
         RelayPid: 4242,
@@ -88,38 +69,35 @@ internal sealed class RelayRig : IAsyncDisposable
         DataRoot: @"C:\Data\BrowserAI-relay-tests",
         LogPath: @"C:\Data\BrowserAI-relay-tests\logs");
 
-    /// <summary>The executable of a build that is not installed, as a developer's checkout has it.</summary>
+    /// <summary>The executable of a build that is not installed.</summary>
     public const string CheckoutExecutable = @"C:\Source\BrowserAI\src\BrowserAI\bin\Debug\BrowserAI.exe";
 
-    /// <summary>The same facts for a build that is not installed, which names the command that starts its background.</summary>
+    /// <summary>The same for a build that is not installed, which names the command that starts its background.</summary>
     public static RelayFacts NotInstalledFacts { get; } = Facts with
     {
         DeveloperStart = $"\"{CheckoutExecutable}\" --background --data-root \"{Facts.DataRoot}\"",
     };
 
-    /// <summary>What the default classifier answers for any client: a terminal Claude Code.</summary>
+    /// <summary>What the default classifier answers for any client: Claude Code in a terminal.</summary>
     public static RelayReconnect Classification => RelayReconnect.McpReconnect;
 
     /// <summary>The clock every countdown in the engine runs on.</summary>
     public ManualClock Clock { get; } = new();
 
-    /// <summary>The finder the engine looks through.</summary>
     public FakeBackgroundFinder Finder { get; } = new();
 
     /// <summary>
-    /// The record of the tool list the rig's client was last answered: an empty one of the
-    /// rig's own unless the arm handed one in, so a relay of the rig's finds no record and
-    /// refuses a call before a list as Q261 b does (127 c, 2026-10-12).
+    /// The record of the tool list the client was last answered. It is empty unless the test
+    /// passes one in, so the relay refuses a call that comes before a list.
     /// </summary>
     public FakeToolListRecord Record { get; }
 
-    /// <summary>The engine under test.</summary>
     public RelayEngine Engine { get; }
 
     /// <summary>The client's end: it writes the relay's input and reads its output.</summary>
     public FrameChannel Client { get; }
 
-    /// <summary>The relay's output, held at a gate the arm controls, when the rig was started with one.</summary>
+    /// <summary>The gate in the relay's output, when the rig was started with one.</summary>
     public GatedStream? Gate { get; }
 
     /// <summary>The engine's run.</summary>
@@ -140,8 +118,7 @@ internal sealed class RelayRig : IAsyncDisposable
         }
     }
 
-    /// <summary>The tool list every rig's relay answers with: two tools, one of ours and one forwarded.</summary>
-    /// <returns>A fresh copy.</returns>
+    /// <summary>The tool list every rig's relay answers with: one tool of ours and one forwarded.</summary>
     public static JsonObject ToolList() => new()
     {
         ["tools"] = new JsonArray(
@@ -172,44 +149,28 @@ internal sealed class RelayRig : IAsyncDisposable
             }),
     };
 
-    /// <summary>The instant <paramref name="since"/> after the clock's start, as the relay writes instants.</summary>
-    /// <param name="since">How long after the start.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>The moment this long after the clock's start, as the relay writes moments.</summary>
     public static string At(TimeSpan since) => RelayWire.Instant(DateTimeOffset.UnixEpoch + since);
 
     /// <summary>A client's <c>initialize</c>.</summary>
-    /// <param name="clientName">Its <c>clientInfo.name</c>.</param>
-    /// <param name="clientVersion">Its <c>clientInfo.version</c>.</param>
-    /// <returns>The frame.</returns>
     public static string InitializeFrame(string clientName, string clientVersion) =>
         "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"" + TestDefaults.CallerProtocolVersion
         + "\",\"capabilities\":{},\"clientInfo\":{\"name\":\"" + clientName + "\",\"version\":\"" + clientVersion + "\"}}}";
 
-    /// <summary>A client's <c>tools/call</c>.</summary>
-    /// <param name="id">Its id, as JSON: a number, or a string in quotes.</param>
-    /// <param name="tool">The tool it names.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>A client's <c>tools/call</c>. The id is JSON: a number, or a string in quotes.</summary>
     public static string CallFrame(string id, string tool = "browser_navigate") =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
         + "\",\"arguments\":{\"url\":\"https://example.invalid/\",\"session\":\"C:\\\\s\",\"why\":\"the relay suite\"}}}";
 
-    /// <summary>A client's cancellation of one request.</summary>
-    /// <param name="id">The request's id, as JSON.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>A client's cancellation of one request, whose id is JSON.</summary>
     public static string CancelFrame(string id) =>
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":" + id + ",\"reason\":\"the suite\"}}";
 
-    /// <summary>Starts a rig.</summary>
-    /// <param name="readClient">The classifier, when an arm needs its own; otherwise one that records and answers <see cref="Classification"/>.</param>
-    /// <param name="gated">Whether the relay's output passes through <see cref="Gate"/>.</param>
-    /// <param name="facts">What the relay knows of itself, or <see langword="null"/> for <see cref="Facts"/>.</param>
-    /// <param name="toolList">The tool list the relay answers with, or <see langword="null"/> for <see cref="ToolList"/>.</param>
-    /// <param name="record">
-    /// The record of the tool list the client was last answered, when an arm stands two
-    /// rigs for one client's relays one after another; otherwise an empty one of the rig's own.
-    /// </param>
-    /// <param name="giveWay">What stands for the lowering of the relay's priorities, or <see langword="null"/> for one that succeeds and touches nothing.</param>
-    /// <returns>The rig, running.</returns>
+    /// <summary>
+    /// Starts a rig. Every argument left out gets the rig's own; <paramref name="gated"/> sends
+    /// the relay's output through <see cref="Gate"/>, and <paramref name="giveWay"/> stands for
+    /// the lowering of the relay's priorities.
+    /// </summary>
     public static RelayRig Start(
         Func<string?, ClientReading>? readClient = null,
         bool gated = false,
@@ -219,8 +180,6 @@ internal sealed class RelayRig : IAsyncDisposable
         Func<int>? giveWay = null) => new(readClient, gated, facts, toolList, record, giveWay);
 
     /// <summary>Writes one frame as the client.</summary>
-    /// <param name="json">The frame.</param>
-    /// <returns>The write.</returns>
     public async Task SendAsync(string json)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -228,7 +187,6 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>Reads the next frame the relay wrote to the client.</summary>
-    /// <returns>The frame.</returns>
     public async Task<WireFrame> NextAsync()
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -240,8 +198,7 @@ internal sealed class RelayRig : IAsyncDisposable
         }
         catch (OperationCanceledException waited) when (hang.IsCancellationRequested)
         {
-            // ⚠️ Since 2026-10-13: a read the hang detector ends says what the engine held, so
-            // the next one explains itself; the gate at e092de31 met one that said nothing.
+            // Says what the engine held, because the timeout alone explains nothing.
             throw new TimeoutException($"The relay wrote no frame within the hang detector. The engine held: {EngineState()}", waited);
         }
 
@@ -251,12 +208,9 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>
-    /// The client's handshake: <c>initialize</c>, its answer, and
+    /// The client's handshake: <c>initialize</c>, whose answer is returned, and
     /// <c>notifications/initialized</c>.
     /// </summary>
-    /// <param name="clientName">The client's name.</param>
-    /// <param name="clientVersion">The client's version.</param>
-    /// <returns>The answer to <c>initialize</c>.</returns>
     public async Task<WireFrame> InitializeAsync(string clientName = "BrowserAI.RelayTests", string clientVersion = "1.0")
     {
         await SendAsync(InitializeFrame(clientName, clientVersion));
@@ -266,7 +220,6 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>Asks for the tool list as the client.</summary>
-    /// <returns>The answer.</returns>
     public async Task<WireFrame> ListAsync()
     {
         await SendAsync($$"""{"jsonrpc":"2.0","id":"list-{{++_lists}}","method":"tools/list"}""");
@@ -274,10 +227,9 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends a <c>ping</c> and reads up to its answer, which the relay can only write
-    /// after it has handled everything the client sent before it.
+    /// Sends a <c>ping</c> and returns every frame that came before its answer. The relay writes
+    /// that answer only after it has handled everything the client sent before.
     /// </summary>
-    /// <returns>Every frame that arrived before the answer.</returns>
     public async Task<List<WireFrame>> BarrierAsync()
     {
         var id = $"barrier-{++_barriers}";
@@ -298,23 +250,12 @@ internal sealed class RelayRig : IAsyncDisposable
         }
     }
 
-    /// <summary>Moves the clock and waits for the engine to have handled everything the move caused.</summary>
+    /// <summary>Moves the clock and waits until the engine has handled everything the move caused.</summary>
     /// <remarks>
-    /// ⚠️ <b>The clock moves only while the engine is settled, one due timer at a time</b>,
-    /// since 2026-10-14 (previously the whole step was taken at once, <c>Clock.Advance(by)</c>,
-    /// and then the engine was waited for). The engine arms a timer for a moment by reading
-    /// the clock for the delay, and the timer adds the delay to a reading of its own, both on
-    /// the engine's thread, while the old step moved the clock on the arm's, so a step taken
-    /// between the two readings put the timer past its moment by however far the step went.
-    /// It is the one kind of order a reading of the code found that leaves a held call
-    /// unanswered at its deadline, as
-    /// <c>RelayTests.AnEndAnotherVersionWroteIsHeldAndNamedByThatVersionAtTheDeadline</c>
-    /// was in the gate at <c>e092de31</c>, and
-    /// <c>RelayTests.AHeldCallIsAnsweredAtItsDeadlineWhenAStepMeetsTheRelayArmingItsHoldTimer</c>
-    /// takes a step at that moment.
+    /// It fires one due timer at a time and moves the clock only while the engine is settled. The
+    /// engine reads the clock for a delay and the timer reads it again to add that delay, so a
+    /// move between the two sets the timer past its moment and a held call misses its deadline.
     /// </remarks>
-    /// <param name="by">How far.</param>
-    /// <returns>A task that completes once the engine has settled.</returns>
     public async Task StepAsync(TimeSpan by)
     {
         var target = Clock.GetTimestamp() + by.Ticks;
@@ -327,18 +268,12 @@ internal sealed class RelayRig : IAsyncDisposable
         }
     }
 
-    /// <summary>Waits for the engine to settle.</summary>
-    /// <returns>A task that completes once it has.</returns>
     public async Task SettledAsync() => await Engine.SettledAsync().WaitAsync(TestDefaults.InProcessHang);
 
-    /// <summary>Waits until at least this many events wait in the engine's queue.</summary>
-    /// <remarks>
-    /// <b>Only for an arm that holds the engine at <see cref="Gate"/></b>, to know that
-    /// frames it wrote are queued behind the write it holds. It polls a count; nothing
-    /// is asserted on how long that takes.
-    /// </remarks>
-    /// <param name="count">How many.</param>
-    /// <returns>A task that completes once they are queued.</returns>
+    /// <summary>
+    /// Waits until at least this many events wait in the engine's queue, for a test that holds
+    /// the engine at <see cref="Gate"/>.
+    /// </summary>
     public async Task QueuedAsync(int count)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -350,23 +285,15 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>Waits for the engine's run to end.</summary>
-    /// <returns>How it ended.</returns>
     public async Task<RelayEnd> EndedAsync() => await Running.WaitAsync(TestDefaults.InProcessHang);
 
     /// <summary>Ends the client's input, as a client that exits does.</summary>
     public void EndTheClientsInput() => Client.CloseOutput();
 
     /// <summary>Fires the token the engine was started with.</summary>
-    /// <returns>The cancellation.</returns>
     public async Task CancelAsync() => await _stop.CancelAsync();
 
-    /// <summary>
-    /// Offers a background and greets it: the engine finds it at its first look after
-    /// <c>initialize</c>, which this sends.
-    /// </summary>
-    /// <param name="clientName">The client's name.</param>
-    /// <param name="pid">The pid the background answers with.</param>
-    /// <returns>The background, greeted, and the greeting it received.</returns>
+    /// <summary>Offers a background, sends the client's <c>initialize</c> and does the greeting, which it returns.</summary>
     public async Task<(FakeBackground Background, WireFrame Hello)> ConnectedAsync(string clientName = "BrowserAI.RelayTests", int pid = FakeBackground.Pid)
     {
         var background = Finder.Offer();
@@ -378,8 +305,7 @@ internal sealed class RelayRig : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        // A gate an arm left shut would hold the loop inside a write, where the stop
-        // below never reaches it, and the wait for it would bury the arm's own failure.
+        // A gate left shut holds the loop inside a write, where the stop below cannot reach it.
         Gate?.Open();
         await _stop.CancelAsync();
 
@@ -399,17 +325,9 @@ internal sealed class RelayRig : IAsyncDisposable
     }
 
     /// <summary>
-    /// What the engine holds, read through reflection for a failure message: its phase, every
-    /// held call's deadline and whether that deadline was asked about, when each call it passed on
-    /// had arrived and whether it doubts the background, whether a question to the
-    /// finder is out and another is owed, its pending work, its epoch, and each timer's due time
-    /// against the clock's.
+    /// What the engine holds, for a failure message: its phase, held and forwarded calls, and
+    /// timers. Read through reflection, so a field that was renamed shows as absent.
     /// </summary>
-    /// <remarks>
-    /// <b>Read in the harness and never in the product</b>: the fields are the engine's own, and a
-    /// name that moves reads as absent here, which costs a failure message its detail and no arm.
-    /// </remarks>
-    /// <returns>The state, on one line per part.</returns>
     internal string EngineState()
     {
         const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

@@ -6,20 +6,11 @@ using BrowserAI.Registration;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A user PATH that lives in this object and nowhere else, for the arms that run the
-/// hook body in this process.
+/// A user PATH that lives in this object only, for tests that run an installer hook in this
+/// process. Without it the hook would write the person's own PATH.
 /// </summary>
-/// <remarks>
-/// <b>The in-process arms never write the person's own PATH</b> -- Q294 b's PATH step
-/// takes its store as a required argument for exactly that reason, as the hook takes
-/// its data root. The arms that run a real <c>Setup.exe</c> cannot be given a store
-/// and do write the real <c>HKCU\Environment</c>, adding their own scratch root's
-/// entry and taking it off again, which the gate's clearance reading and the arms
-/// themselves hold byte-identical.
-/// </remarks>
 internal sealed class ScratchUserPath : IUserPathStore
 {
-    /// <summary>The value, or <see langword="null"/> when there is none.</summary>
     public UserPathValue? Value { get; set; }
 
     /// <summary>How many times a change was announced.</summary>

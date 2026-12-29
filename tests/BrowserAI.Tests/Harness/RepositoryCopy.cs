@@ -6,26 +6,12 @@ using BrowserAI.Hosting;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The repository files a static initialiser of the harness reads, compiled into the
-/// suite by its project file.
+/// The repository files that the harness's static initialisers read, compiled into the suite:
+/// an initialiser cannot await, and the repository reads files asynchronously only.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-11 with the maintainer's decision 63</b>, in his words verbatim:
-/// <i>"convert disk writes as well. Some users have slow spinning rust."</i> A static
-/// initialiser cannot await, and each of these files is a build input the build already
-/// reads: <c>upstream-snapshots/browsers.json</c> is regenerated and diffed by
-/// <c>build/UpstreamSnapshots.targets</c> on every build, <c>tool-verdicts.json</c> is
-/// compiled into the product, and <c>build/New-Release.ps1</c> is the release layout the
-/// installer arms are built against. So the suite carries the copy its build saw, as
-/// the product carries its own, and a read of one is a copy of memory.
-/// <i>Previously each was read from the working tree at first use.</i>
-/// </para>
-/// <para>
-/// <b>A run with <c>--no-build</c> reads the copy of its last build</b>, which is the
-/// one limit this adds; every gate in this repository builds first. A test whose
-/// subject is one of these files reads the working tree's own, in its body.
-/// </para>
+/// A run with <c>--no-build</c> sees the copy of its last build. A test about one of these
+/// files reads the working tree's own.
 /// </remarks>
 internal static class RepositoryCopy
 {
@@ -35,25 +21,16 @@ internal static class RepositoryCopy
     /// <summary>The release script, whose variables are the release layout.</summary>
     public const string ReleaseScript = "build/New-Release.ps1";
 
-    /// <summary>The committed tool verdicts.</summary>
     public const string ToolVerdicts = "tool-verdicts.json";
 
-    /// <summary>Where the product's project files are, and the prefix their copies are compiled in under.</summary>
+    /// <summary>Where the product's project files are, and the prefix of their copies.</summary>
     public const string ProductProjectPrefix = "src/";
 
     /// <summary>
-    /// Every product project file the suite carries: its path from the repository's root, with
-    /// forward slashes, and the name its copy is compiled in under.
+    /// Every product project file: its path from the repository's root with forward slashes, and
+    /// the name of its copy. The names are read from the assembly, because the suite's project
+    /// includes them with a glob and MSBuild writes their folders with backslashes.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-13 with the maintainer's 147 b, in his words verbatim: <i>"147 b"</i></b>:
-    /// <see cref="PublishedSlice.CompiledInFiles"/> reads the files each project compiles into the
-    /// binary out of these copies. The project file compiles them in with a glob, so a project
-    /// added under <c>src</c> is carried with the rest, and the names are read back from the
-    /// assembly and not typed here; MSBuild spells the folder part of a glob's name with a
-    /// backslash, which the path turns into a slash.
-    /// </remarks>
-    /// <returns>The projects, ordered by path.</returns>
     public static IReadOnlyList<(string Path, string Resource)> ProductProjects() =>
     [
         .. typeof(RepositoryCopy).Assembly.GetManifestResourceNames()
@@ -64,17 +41,12 @@ internal static class RepositoryCopy
     ];
 
     /// <summary>The bytes of one of the files, as the build compiled them in.</summary>
-    /// <param name="relativePath">The file, one of this type's constants.</param>
-    /// <returns>The bytes.</returns>
-    /// <exception cref="InvalidOperationException">The suite was built without it.</exception>
     public static byte[] Bytes(string relativePath) =>
         EmbeddedResource.BytesOf(typeof(RepositoryCopy).Assembly, relativePath)
         ?? throw new InvalidOperationException(
             $"The suite was built without its copy of '{relativePath}', which BrowserAI.Tests.csproj compiles in.");
 
-    /// <summary>The text of one of the files, as <c>File.ReadAllText</c> reads it.</summary>
-    /// <param name="relativePath">The file, one of this type's constants.</param>
-    /// <returns>The text, a UTF-8 byte-order mark left out.</returns>
+    /// <summary>The text of one of the files, without a byte-order mark.</summary>
     public static string Text(string relativePath)
     {
         var bytes = Bytes(relativePath);

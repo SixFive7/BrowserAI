@@ -8,17 +8,10 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Which process hosts a Windows service, asked of the service control manager by
-/// the service's own name.
+/// Which process hosts a Windows service, asked of the service control manager by the
+/// service's name. The Task Scheduler's <c>svchost.exe</c> cannot be opened by an ordinary
+/// user, so its image cannot be read to recognise it.
 /// </summary>
-/// <remarks>
-/// <b>Why it is asked this way.</b> The task scheduler's service runs in a
-/// <c>svchost.exe</c> this user cannot open -- <c>OpenProcess</c> answered error 5
-/// for it, measured 2026-09-25 -- so a process's parent cannot be recognised by
-/// reading the parent's image. The service control manager says which pid hosts a
-/// service, by <c>QueryServiceStatusEx</c>, and a user may ask it that much. Read
-/// only: the manager and the service are opened for connect and status query.
-/// </remarks>
 internal static partial class ServiceHost
 {
     private const uint ManagerConnect = 0x0001;
@@ -31,10 +24,7 @@ internal static partial class ServiceHost
     /// <summary>Where <c>dwProcessId</c> sits in it: the eighth field.</summary>
     private const int ProcessIdOffset = 28;
 
-    /// <summary>The pid of the process hosting a service, or zero when it is not running.</summary>
-    /// <param name="service">The service's name, <c>Schedule</c> for the task scheduler.</param>
-    /// <returns>The pid.</returns>
-    /// <exception cref="Win32Exception">The manager or the service could not be asked.</exception>
+    /// <summary>The pid of the process that hosts a service, or zero when it is not running.</summary>
     public static int ProcessIdOf(string service)
     {
         var manager = OpenSCManagerW(null, null, ManagerConnect);

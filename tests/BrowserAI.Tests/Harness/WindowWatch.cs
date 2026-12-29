@@ -9,10 +9,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>What a WinEvent reported about a window, or what the closing sweep found.</summary>
+/// <summary>What Windows reported about a window, or what the sweep at the end found.</summary>
 internal enum WindowEventKind
 {
-    /// <summary><c>EVENT_OBJECT_CREATE</c>, for a window already visible when it was created.</summary>
+    /// <summary><c>EVENT_OBJECT_CREATE</c>, for a window that was visible at once.</summary>
     Created,
 
     /// <summary><c>EVENT_OBJECT_SHOW</c>.</summary>
@@ -21,69 +21,60 @@ internal enum WindowEventKind
     /// <summary><c>EVENT_SYSTEM_FOREGROUND</c>.</summary>
     Foreground,
 
-    /// <summary>Visible when the session ended, found by the closing sweep.</summary>
+    /// <summary>Still visible at the end of the session.</summary>
     StillOpen,
 }
 
-/// <summary>Why a window counts as the suite's, or why it does not.</summary>
+/// <summary>Whose a window is.</summary>
 internal enum WindowOwnership
 {
-    /// <summary>Somebody else's window.</summary>
+    /// <summary>Somebody else's.</summary>
     NotOurs,
 
-    /// <summary>Visible before the session started, so nothing in this run showed it.</summary>
+    /// <summary>Visible before the session started.</summary>
     Baseline,
 
     /// <summary>The test host's own.</summary>
     Host,
 
-    /// <summary>A process descending from the test host by a live parent chain.</summary>
+    /// <summary>Of a process that descends from the test host.</summary>
     Descendant,
 
-    /// <summary>An image under a root only the suite runs from.</summary>
+    /// <summary>Of an image under a folder only the suite runs from.</summary>
     UnderSuiteRoot,
 }
 
-/// <summary>What <see cref="WindowWatch"/> concluded about a whole run.</summary>
+/// <summary>What the watch concluded about a run.</summary>
 internal enum WindowWatchVerdict
 {
-    /// <summary>The watch never ran, so the run cannot say what it showed.</summary>
+    /// <summary>The watch did not run, so the run cannot say what it showed.</summary>
     Unwatched,
 
-    /// <summary>Watched, and nothing of the suite's was shown or brought forward.</summary>
+    /// <summary>The suite showed nothing and took no foreground.</summary>
     Clean,
 
-    /// <summary>Watched, and the suite put a window on the screen or took the foreground.</summary>
+    /// <summary>The suite showed a window or took the foreground.</summary>
     Shown,
 }
 
-/// <summary>Whether a run's window reading lets it pass.</summary>
+/// <summary>Whether a run may pass.</summary>
 internal enum WindowWatchDecision
 {
-    /// <summary>Nothing to refuse.</summary>
+    /// <summary>It may.</summary>
     Proceed,
 
-    /// <summary>The session hook fails the run after the block is written.</summary>
+    /// <summary>The session hook fails the run after the coverage block.</summary>
     Refuse,
 }
 
-/// <summary>A process, by the pair that makes it one.</summary>
-/// <param name="ProcessId">The pid.</param>
-/// <param name="CreatedFileTime">Its creation time as a FILETIME.</param>
+/// <summary>A process by pid and creation time, because Windows reuses pids.</summary>
 internal readonly record struct ProcessMark(int ProcessId, long CreatedFileTime);
 
-/// <summary>One visible root window, read the moment it was reported.</summary>
-/// <param name="Kind">What was reported.</param>
-/// <param name="Window">The handle.</param>
-/// <param name="ProcessId">The owning pid.</param>
-/// <param name="CreatedFileTime">Its creation time, or <see langword="null"/> when the process could not be opened.</param>
-/// <param name="ThreadId">The owning thread, which is the identity left when the creation time is not.</param>
-/// <param name="ClassName">The window class.</param>
-/// <param name="Title">The kernel-side name, read without sending a message.</param>
-/// <param name="Rectangle">Where it was, as <c>x,y wxh</c>.</param>
-/// <param name="ImagePath">The owning image, or <see langword="null"/> when it could not be read.</param>
-/// <param name="At">When it was read, UTC.</param>
-/// <param name="Ancestry">The live parent chain above the owner, nearest first.</param>
+/// <summary>
+/// One visible root window, read when it was reported. <c>CreatedFileTime</c> is
+/// <see langword="null"/> when its process could not be opened, and then the thread identifies
+/// it. <c>Ancestry</c> is the chain of living parents, nearest first.
+/// </summary>
 internal sealed record WindowSighting(
     WindowEventKind Kind,
     long Window,
@@ -97,25 +88,14 @@ internal sealed record WindowSighting(
     DateTime At,
     IReadOnlyList<ProcessMark> Ancestry);
 
-/// <summary>What a sighting is judged against.</summary>
-/// <param name="Host">The test host.</param>
-/// <param name="SuiteRoots">The roots only the suite runs images from.</param>
-/// <param name="SharedBrowsersRoot">The machine's own browsers root, which is never the suite's by path.</param>
-/// <param name="Baseline">The windows that were visible when the session started, with their owners.</param>
+/// <summary>What a window is judged against. The baseline is what was visible at the start.</summary>
 internal sealed record WindowWatchContext(
     ProcessMark Host,
     IReadOnlyList<string> SuiteRoots,
     string SharedBrowsersRoot,
     IReadOnlySet<(long Window, int ProcessId)> Baseline);
 
-/// <summary>Everything the watch saw, frozen at one moment.</summary>
-/// <param name="Watched">Whether both hooks were installed.</param>
-/// <param name="Failure">Why not, when they were not.</param>
-/// <param name="Desktop">The desktop the hook thread was on.</param>
-/// <param name="Events">Every event delivered, before any filter.</param>
-/// <param name="VisibleRoots">Every visible root window the filter kept.</param>
-/// <param name="Baseline">How many windows were visible when the session started.</param>
-/// <param name="Offences">The suite's own, each with why it is the suite's.</param>
+/// <summary>What the watch has seen so far. <c>Events</c> counts every event before any filter.</summary>
 internal sealed record WindowWatchReading(
     bool Watched,
     string? Failure,
@@ -126,85 +106,48 @@ internal sealed record WindowWatchReading(
     IReadOnlyList<(WindowSighting Sighting, WindowOwnership Ownership)> Offences);
 
 /// <summary>
-/// Watches the test host's desktop for the whole session and fails a run whose own
-/// processes put a window on the screen or took the foreground.
+/// Watches the desktop for the whole session and fails a run whose own processes show a window
+/// or take the foreground, because the tests run while somebody uses this PC.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>The maintainer's directive, 2026-09-24, verbatim: <i>"make sure this focus
-/// stealing is not something that ends up in the testbed."</i></b> It followed a
-/// focus grab on his screen during a measurement, and the audit that came after
-/// found the suite had been doing it itself since 2026-09-15:
-/// <c>RealInstallerTests.TheInstalledMainExecutableOpensOneDialogAndNoConsoleWindow</c>
-/// put the configuration app's <c>#32770</c> task dialog on the interactive desktop
-/// in every full run that had the release installer, and asked for the foreground.
-/// Every green gate in those nine days passed through it and said nothing, because
-/// nothing in a run looked. <c>internals/kb/windows/detection.md</c>'s 2026-08-17 reading of
-/// <i>zero visible windows</i> was true of the suite it measured and false of the
-/// one that followed.
+/// It runs in the session hooks, which no test filter can leave out. One thread installs two
+/// WinEvent hooks and pumps messages. <c>WINEVENT_SKIPOWNPROCESS</c> is left out, because a
+/// window of the test host counts too. Create, show and foreground are kept apart, because a
+/// watch that remembers only the handle misses a window that is created first and shown
+/// later.
 /// </para>
 /// <para>
-/// <b>In the host, raised from the session hooks, and so it cannot be filtered
-/// away.</b> <c>[Before(TestSession)]</c> takes a baseline of the visible top-level
-/// windows and starts one background thread, which installs two out-of-context
-/// WinEvent hooks -- <c>EVENT_OBJECT_CREATE</c> through <c>EVENT_OBJECT_SHOW</c>,
-/// and <c>EVENT_SYSTEM_FOREGROUND</c> -- and pumps <c>GetMessage</c>.
-/// <c>WINEVENT_SKIPOWNPROCESS</c> is deliberately absent: a window the host shows
-/// itself is the suite's too. <c>[After(TestSession)]</c> stops the thread, sweeps
-/// for windows still open, adds the <see cref="Title"/> row to the coverage block
-/// and then throws, so the host exits 10.
+/// A window is the suite's when it belongs to the test host, to a process that descends from
+/// it, or to an image under a folder only the suite runs from. The machine's browsers folder
+/// is none of those, because the user's own sessions run Chromium from it.
 /// </para>
 /// <para>
-/// <b>What it keeps.</b> Visible root windows only (<c>OBJID_WINDOW</c>,
-/// <c>CHILDID_SELF</c>, <c>GetAncestor(GA_ROOT)</c> equal to the window), each with
-/// its pid and creation time -- the thread id when the process cannot be opened --
-/// its class, title, rectangle, image and time. <b>Create, show and foreground are
-/// kept as separate events about one handle</b>, which is the lesson of the first
-/// watcher this repository wrote: it keyed on the handle alone and reported 308
-/// creates and 0 shows for a run that showed windows.
-/// </para>
-/// <para>
-/// <b>Whose a window is, in three cases and no fourth</b>: the host's own; a process
-/// descending from the host by a live parent chain, each parent created before its
-/// child; or an image under a root only the suite runs from -- the repository,
-/// <see cref="ScratchRoot.PathAsync"/> and <see cref="ScratchRoot.ProfileScratchAsync"/>.
-/// <b>The machine's own browsers root is never one of them</b>, because the
-/// maintainer's own sessions run Chromium from it; a suite-started browser still
-/// counts through its parent chain. The rule is <see cref="Classify"/>, a pure
-/// function, driven both ways by synthetic events on every run.
-/// </para>
-/// <para>
-/// <b>What it cannot see, stated and not implied.</b> Only the desktop its thread is
-/// on, which is the property that makes <see cref="PrivateDesktop"/> work and the
-/// reason a child started on one is invisible to it. A window drawn by a process
-/// that is none of the three -- a Windows Terminal window hosting a console the
-/// suite forgot to hide, or a toast the shell draws -- is not attributable here;
-/// the <c>CreateNoWindow</c> scan and the tests-only toast ban are what cover those.
+/// It sees only the desktop it runs on, so a child on a <see cref="PrivateDesktop"/> is
+/// invisible to it. A console window that Windows Terminal draws, or a toast that the shell
+/// draws, belongs to neither, and other tests cover those.
 /// </para>
 /// </remarks>
 internal static partial class WindowWatch
 {
-    /// <summary>The label this row carries in the coverage block.</summary>
+    /// <summary>The row's label in the coverage block.</summary>
     public const string Title = "windows";
 
-    /// <summary>The state word for a watched run that showed nothing.</summary>
+    /// <summary>The word for a run that showed nothing.</summary>
     public const string CleanState = "CLEAN  ";
 
-    /// <summary>The state word for a run that showed something of its own.</summary>
+    /// <summary>The word for a run that showed something of its own.</summary>
     public const string ShownState = "SHOWN  ";
 
-    /// <summary>The state word for a run the watch never covered.</summary>
+    /// <summary>The word for a run that was not watched.</summary>
     public const string UnwatchedState = "UNWATCH";
 
-    /// <summary>
-    /// A sentence the refusal carries and nothing else in a run prints, so a
-    /// child's console can be read for it.
-    /// </summary>
+    /// <summary>A sentence only the refusal has, so that a test can look for it in a child's console.</summary>
     public const string RefusalMarker = "No suite run may put a window on the screen or take the foreground.";
 
     /// <summary>
-    /// Set by one launcher only, the positive control in <c>WindowWatchTests</c>: the
-    /// class the planted arm shows, in a child started on a private desktop.
+    /// The variable that makes a child test host show a window of this class, set only by
+    /// <c>WindowWatchTests</c> for a child on a private desktop.
     /// </summary>
     public const string PlantVariable = "BROWSERAI_SUITE_WINDOW_PLANT";
 
@@ -219,21 +162,17 @@ internal static partial class WindowWatch
     private const uint ProcessQueryLimitedInformation = 0x1000;
     private const int UoiName = 2;
 
-    /// <summary>How far up a parent chain is walked before it is given up on.</summary>
+    /// <summary>How many parents are followed at most.</summary>
     private const int AncestryLimit = 32;
 
     private static readonly Lock Gate = new();
     private static readonly List<(WindowSighting Sighting, WindowOwnership Ownership)> OffenceList = [];
     private static readonly HashSet<string> SeenClasses = [with(StringComparer.Ordinal)];
 
-    /// <summary>
-    /// Completed by the hook thread once its hooks are in or have failed, and awaited
-    /// by the start. <i>A task since 2026-10-11 (previously an event the start waited
-    /// on, static and never disposed for the same reason this is never replaced).</i>
-    /// </summary>
+    /// <summary>Completed by the hook thread once its hooks are in or have failed.</summary>
     private static readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Completed by the hook thread once its message loop has ended, and awaited by the stop.</summary>
+    /// <summary>Completed by the hook thread once its message loop has ended.</summary>
     private static readonly TaskCompletionSource Ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static Thread? _thread;
@@ -246,7 +185,7 @@ internal static partial class WindowWatch
     private static int _events;
     private static int _visibleRoots;
 
-    /// <summary>This run's reading, as it stands now.</summary>
+    /// <summary>What the watch has seen until now.</summary>
     public static WindowWatchReading Reading
     {
         get
@@ -268,15 +207,10 @@ internal static partial class WindowWatch
     /// <summary>This run's row in the coverage block.</summary>
     public static string CoverageRow => RowFor(Reading);
 
-    /// <summary>What this run's reading costs it.</summary>
+    /// <summary>Whether this run may pass.</summary>
     public static WindowWatchDecision Decision => Decide(Judge(Reading), SuiteEnvironment.IsReleaseRun);
 
-    /// <summary>
-    /// Whether this process saw a visible root window of this class, whoever it
-    /// belonged to.
-    /// </summary>
-    /// <param name="className">The class.</param>
-    /// <returns><see langword="true"/> when one was reported.</returns>
+    /// <summary>Whether a visible root window of this class was seen, whoever owned it.</summary>
     public static bool SawClass(string className)
     {
         lock (Gate)
@@ -285,11 +219,7 @@ internal static partial class WindowWatch
         }
     }
 
-    /// <summary>
-    /// Takes the baseline and starts the hook thread. Called once, from the
-    /// session hook.
-    /// </summary>
-    /// <returns>The start, once the hook thread has reported.</returns>
+    /// <summary>Records what is visible now and starts the hook thread. Called once, from the session hook.</summary>
     public static async Task StartAsync()
     {
         lock (Gate)
@@ -327,8 +257,7 @@ internal static partial class WindowWatch
 
         thread.Start();
 
-        // A hang detector: the thread installs two hooks and signals, whether they
-        // went in or not, so a wait that runs out means it never got that far.
+        // The thread reports in any case, so running out of time means that it never got that far.
         try
         {
             await Ready.Task.WaitAsync(TestDefaults.ProcessHang);
@@ -343,10 +272,9 @@ internal static partial class WindowWatch
     }
 
     /// <summary>
-    /// Stops the hook thread and sweeps for any window of the suite's still open.
-    /// Called once, from the session hook, before the block is written.
+    /// Stops the hook thread and looks for windows of the suite that are still open. Called once,
+    /// from the session hook, before the coverage block is written.
     /// </summary>
-    /// <returns>The stop, once the sweep is done.</returns>
     public static async Task StopAsync()
     {
         Thread? thread;
@@ -368,8 +296,7 @@ internal static partial class WindowWatch
 
         if (thread is not null)
         {
-            // WM_QUIT is retrieved after the events already queued ahead of it are
-            // delivered, so the reading below includes them.
+            // WM_QUIT comes after the events that are already in the queue, so those still count.
             if (watched)
             {
                 _ = PostThreadMessageW(threadId, WmQuit, nint.Zero, nint.Zero);
@@ -381,8 +308,7 @@ internal static partial class WindowWatch
             }
             catch (TimeoutException)
             {
-                // A loop that did not end within the hang detector: the sweep below
-                // still runs, and the reading says what it has.
+                // The loop did not end. The sweep below runs all the same.
             }
         }
 
@@ -391,9 +317,7 @@ internal static partial class WindowWatch
             return;
         }
 
-        // ⚠️ THE CLOSING SWEEP. A window of the suite's that is still open at the
-        // end was shown by this run whether or not its event arrived, so it is
-        // counted either way -- once, when its show was not already recorded.
+        // A window that is still open was shown by this run, also when its event was missed.
         foreach (var window in TopLevelWindows.All())
         {
             if (!TopLevelWindows.IsVisible(window) || GetAncestor(window, GetAncestorRoot) != window)
@@ -420,13 +344,7 @@ internal static partial class WindowWatch
         }
     }
 
-    /// <summary>
-    /// Whose a window is, as a pure function of what was read about it and what
-    /// it is judged against.
-    /// </summary>
-    /// <param name="sighting">The window.</param>
-    /// <param name="context">The host, the suite's roots, the shared browsers root and the baseline.</param>
-    /// <returns>Why it is the suite's, or that it is not.</returns>
+    /// <summary>Whose a window is. A pure function, so that both answers can be tested on every run.</summary>
     public static WindowOwnership Classify(WindowSighting sighting, WindowWatchContext context)
     {
         ArgumentNullException.ThrowIfNull(sighting);
@@ -457,19 +375,9 @@ internal static partial class WindowWatch
     }
 
     /// <summary>
-    /// Whether a live parent chain reaches the host, every parent created no later
-    /// than its child.
+    /// Whether a chain of parents reaches the host. A "parent" that was created after its child
+    /// only has the reused pid of the real one, so the chain ends there.
     /// </summary>
-    /// <remarks>
-    /// <b>The order is what makes a chain an identity.</b> A parent pid names
-    /// whoever holds that number now, and Windows reuses numbers: a "parent"
-    /// created after its child is a stranger that inherited the pid of one that
-    /// has gone, and the chain stops there.
-    /// </remarks>
-    /// <param name="self">The window's owner.</param>
-    /// <param name="ancestry">Its chain, nearest first.</param>
-    /// <param name="host">The test host.</param>
-    /// <returns>Whether it descends from the host.</returns>
     public static bool DescendsFrom(ProcessMark self, IReadOnlyList<ProcessMark> ancestry, ProcessMark host)
     {
         ArgumentNullException.ThrowIfNull(ancestry);
@@ -494,10 +402,7 @@ internal static partial class WindowWatch
         return false;
     }
 
-    /// <summary>Whether a path lies under a root, whole segments only.</summary>
-    /// <param name="path">An absolute path.</param>
-    /// <param name="root">An absolute directory.</param>
-    /// <returns>Whether the path is inside it.</returns>
+    /// <summary>Whether a path lies under a folder, compared by whole names.</summary>
     public static bool IsUnder(string path, string root)
     {
         if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(root))
@@ -510,15 +415,11 @@ internal static partial class WindowWatch
         return path.Replace('/', '\\').StartsWith(normalisedRoot, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Whether an ownership is one this run has to answer for.</summary>
-    /// <param name="ownership">The classification.</param>
-    /// <returns><see langword="true"/> for the three ways a window is the suite's.</returns>
+    /// <summary>Whether the window is the suite's.</summary>
     public static bool IsOffence(WindowOwnership ownership) =>
         ownership is WindowOwnership.Host or WindowOwnership.Descendant or WindowOwnership.UnderSuiteRoot;
 
     /// <summary>What a reading says about the run.</summary>
-    /// <param name="reading">The reading.</param>
-    /// <returns>The verdict.</returns>
     public static WindowWatchVerdict Judge(WindowWatchReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -529,30 +430,16 @@ internal static partial class WindowWatch
     }
 
     /// <summary>
-    /// What a verdict costs: a shown window fails every run, and so does a run
-    /// nobody watched.
+    /// Whether a verdict lets a run pass. A run that was not watched fails as well, because it
+    /// cannot say that it left the screen alone. <paramref name="isReleaseRun"/> changes nothing.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Every mode since 2026-09-24 -- Q290, the maintainer's answer
-    /// verbatim: <i>"Q290 a"</i>.</b> <i>Previously <c>isReleaseRun ? Refuse :
-    /// Proceed</c> for an unwatched run: an ordinary run proceeded and said why in
-    /// its row.</i> A run that could not watch cannot say it left the screen alone,
-    /// and a row that said so in words was a row nobody had to act on. The
-    /// parameter stays because the table is still asked with it and the answer is
-    /// the same either way; <c>WindowWatchTests</c> holds all six cells.
-    /// </remarks>
-    /// <param name="verdict">The verdict.</param>
-    /// <param name="isReleaseRun">Whether this run asked to be a release, which no longer changes the answer.</param>
-    /// <returns>The decision.</returns>
     public static WindowWatchDecision Decide(WindowWatchVerdict verdict, bool isReleaseRun) => verdict switch
     {
         WindowWatchVerdict.Clean => WindowWatchDecision.Proceed,
         _ => WindowWatchDecision.Refuse,
     };
 
-    /// <summary>The seven-character state the block prints.</summary>
-    /// <param name="verdict">The verdict.</param>
-    /// <returns>The word.</returns>
+    /// <summary>The word for a verdict, seven characters wide.</summary>
     public static string StateWord(WindowWatchVerdict verdict) => verdict switch
     {
         WindowWatchVerdict.Clean => CleanState,
@@ -560,9 +447,7 @@ internal static partial class WindowWatch
         _ => UnwatchedState,
     };
 
-    /// <summary>The row, and under a shown verdict one line per window.</summary>
-    /// <param name="reading">The reading.</param>
-    /// <returns>The text.</returns>
+    /// <summary>The row, with one line for each window the suite showed.</summary>
     public static string RowFor(WindowWatchReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -600,10 +485,7 @@ internal static partial class WindowWatch
         return row.ToString();
     }
 
-    /// <summary>The sentence the session hook fails a run with.</summary>
-    /// <param name="reading">The reading.</param>
-    /// <param name="isReleaseRun">Whether this run asked to be a release.</param>
-    /// <returns>The refusal, or <see langword="null"/> when there is nothing to refuse.</returns>
+    /// <summary>The sentence a run fails with, or <see langword="null"/>.</summary>
     public static string? Refusal(WindowWatchReading reading, bool isReleaseRun)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -632,10 +514,7 @@ internal static partial class WindowWatch
             + $"The coverage block's {Title} row names each one with its pid and time; start the child on a PrivateDesktop, or stop it showing.";
     }
 
-    /// <summary>One window, the way the row prints it.</summary>
-    /// <param name="sighting">The window.</param>
-    /// <param name="ownership">Why it is the suite's.</param>
-    /// <returns>The line.</returns>
+    /// <summary>One window as the row prints it.</summary>
     public static string Describe(WindowSighting sighting, WindowOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(sighting);
@@ -666,20 +545,17 @@ internal static partial class WindowWatch
             + $"{sighting.At.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)}Z, {why}";
     }
 
-    /// <summary>The three roots only the suite runs images from.</summary>
-    /// <returns>The roots.</returns>
+    /// <summary>The folders only the suite runs from.</summary>
     private static List<string> SuiteRoots() =>
     [
         RepositoryLayout.Root.FullName,
 
-        // As composed and never swept: see ScratchRoot.PathAsComposed for why a
-        // session hook must not run the reclaim.
+        // The paths without the sweep, which a session hook of a child test host may not run.
         ScratchRoot.PathAsComposed,
         ScratchRoot.ProfileScratchAsComposed,
     ];
 
-    /// <summary>Every visible top-level window on this desktop, with its owner.</summary>
-    /// <returns>The baseline.</returns>
+    /// <summary>Every top-level window that is visible now.</summary>
     private static HashSet<(long Window, int ProcessId)> TakeTheBaseline() =>
     [
         .. TopLevelWindows.All()
@@ -687,7 +563,7 @@ internal static partial class WindowWatch
             .Select(window => ((long)window, TopLevelWindows.ProcessIdOf(window))),
     ];
 
-    /// <summary>The hook thread: two hooks, then a message loop until WM_QUIT.</summary>
+    /// <summary>The hook thread: two hooks and a message loop until WM_QUIT.</summary>
     private static unsafe void Pump()
     {
         var threadId = GetCurrentThreadId();
@@ -744,7 +620,6 @@ internal static partial class WindowWatch
         }
     }
 
-    /// <summary>The WinEvent callback, which must never throw across the native boundary.</summary>
     [UnmanagedCallersOnly]
     private static void OnEvent(nint hook, uint eventType, nint window, int objectId, int childId, uint eventThread, uint eventTime)
     {
@@ -785,17 +660,14 @@ internal static partial class WindowWatch
                 }
             }
         }
-#pragma warning disable CA1031 // An exception out of an UnmanagedCallersOnly method ends the process; one event lost is recorded in the count and nothing else.
+#pragma warning disable CA1031 // An exception that leaves this method ends the process, so one event is lost instead.
         catch (Exception)
 #pragma warning restore CA1031
         {
         }
     }
 
-    /// <summary>Reads one window and its owner.</summary>
-    /// <param name="kind">What was reported.</param>
-    /// <param name="window">The window.</param>
-    /// <returns>The sighting.</returns>
+    /// <summary>Reads a window and its owner.</summary>
     private static WindowSighting Read(WindowEventKind kind, nint window)
     {
         var threadId = GetWindowThreadProcessId(window, out var processId);
@@ -825,14 +697,10 @@ internal static partial class WindowWatch
             created is null ? [] : AncestryOf(owner));
     }
 
-    /// <summary>The live parent chain above a process, nearest first.</summary>
-    /// <remarks>
-    /// <b>Internal since 2026-10-03</b>, when <see cref="SafeModeWatch"/> began asking
-    /// the same question of a Firefox content process: one walk, so the two watches
-    /// cannot come to disagree about what descends from the host.
-    /// </remarks>
-    /// <param name="processId">The process.</param>
-    /// <returns>Each parent that could still be opened, until one could not.</returns>
+    /// <summary>
+    /// The living parents of a process, nearest first. <see cref="SafeModeWatch"/> uses it too, so
+    /// that the two agree on what descends from the test host.
+    /// </summary>
     internal static List<ProcessMark> AncestryOf(int processId)
     {
         var chain = new List<ProcessMark>();
@@ -854,8 +722,7 @@ internal static partial class WindowWatch
             }
             catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
             {
-                // A parent that is gone, or one this user may not open, ends the
-                // chain -- and a chain that ends before the host is not a descent.
+                // A parent that is gone or cannot be opened ends the chain.
                 break;
             }
         }
@@ -863,7 +730,7 @@ internal static partial class WindowWatch
         return chain;
     }
 
-    /// <summary>A window's kernel-side name, read without sending it a message.</summary>
+    /// <summary>A window's title, read without sending it a message, which could hang.</summary>
     private static unsafe string TitleOf(nint window)
     {
         var buffer = new char[256];
@@ -876,7 +743,6 @@ internal static partial class WindowWatch
         }
     }
 
-    /// <summary>Where a window is, as <c>x,y wxh</c>.</summary>
     private static string RectangleOf(nint window) =>
         GetWindowRect(window, out var rectangle)
             ? string.Create(
@@ -884,7 +750,6 @@ internal static partial class WindowWatch
                 $"{rectangle.Left},{rectangle.Top} {rectangle.Right - rectangle.Left}x{rectangle.Bottom - rectangle.Top}")
             : "<unread>";
 
-    /// <summary>A process's image path, or <see langword="null"/> when it cannot be opened.</summary>
     private static unsafe string? ImageOf(int processId)
     {
         using var process = OpenProcess(ProcessQueryLimitedInformation, inheritHandle: false, (uint)processId);
@@ -903,7 +768,6 @@ internal static partial class WindowWatch
         }
     }
 
-    /// <summary>A desktop's name.</summary>
     private static unsafe string DesktopName(nint desktop)
     {
         var buffer = new char[256];
@@ -938,7 +802,7 @@ internal static partial class WindowWatch
         public int Bottom;
     }
 
-    // System32 only, on every P/Invoke in this repository (CA5392).
+    // Every P/Invoke in this repository loads from System32 only (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("user32.dll", SetLastError = true)]
     private static unsafe partial nint SetWinEventHook(

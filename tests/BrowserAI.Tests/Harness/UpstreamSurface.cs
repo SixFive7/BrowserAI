@@ -6,32 +6,17 @@ using System.Text.Json;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The tool names a child exposes for a given capability set, computed from the
-/// committed <c>tools-list.json</c> snapshot and not typed anywhere.
+/// The tools a child exposes for a set of capabilities, computed from the committed
+/// <c>tools-list.json</c>, so that no test has a list of names of its own.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The snapshot is regenerated from the resolved payload on every build and
-/// diffed, so an upstream change is a snapshot diff first and a surface
-/// assertion second. Computing the expected list from it means a test never
-/// carries a list of tool names, which would be a hand-written copy of upstream's
-/// surface -- exactly what the scope boundary forbids.
-/// </para>
-/// <para>
-/// <b>The <c>core*</c> family is unconditional.</b> Upstream ors
-/// <c>capability.startsWith("core")</c> with whatever <c>capabilities</c> says,
-/// so nothing can go below the default 24 and naming a <c>core*</c> capability
-/// does nothing. <see cref="ForAsync"/> reproduces that, and
-/// <c>UpstreamSnapshotTests.TheCapabilityFilterReproducesTheRecordedSurfaces</c>
-/// is what keeps the reproduction honest: it recomputes the snapshot's own
-/// <c>defaultSurface</c> from this helper and compares.
-/// </para>
+/// Playwright always enables the <c>core*</c> capabilities, whatever the config says.
+/// <c>UpstreamSnapshotTests.TheCapabilityFilterReproducesTheRecordedSurfaces</c> checks this
+/// computation against the snapshot's own default list.
 /// </remarks>
 internal static class UpstreamSurface
 {
-    /// <summary>The tools a child exposes with these capabilities configured, in upstream's order.</summary>
-    /// <param name="capabilities">The capabilities BrowserAI writes into the config.</param>
-    /// <returns>The tool names, in the order the child returns them.</returns>
+    /// <summary>The tools a child exposes with these capabilities, in upstream's order.</summary>
     public static async Task<IReadOnlyList<string>> ForAsync(IEnumerable<string> capabilities)
     {
         using var snapshot = await SnapshotAsync();
@@ -61,15 +46,9 @@ internal static class UpstreamSurface
     }
 
     /// <summary>
-    /// Which tools declare each parameter name, read off the committed snapshot.
+    /// Which tools have a parameter of each name. A test uses it to see that a name the product
+    /// keeps by hand still exists upstream.
     /// </summary>
-    /// <remarks>
-    /// <b>The positive control for any list of parameter names the product keeps
-    /// by hand.</b> A name-keyed policy that matched nothing would read as a
-    /// policy and be one in name only; this is what makes an upstream rename a
-    /// snapshot diff first and a red build second.
-    /// </remarks>
-    /// <returns>Parameter name to the tools that declare it, in the snapshot's own order.</returns>
     public static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> ToolsCarryingParameterAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -103,18 +82,9 @@ internal static class UpstreamSurface
     }
 
     /// <summary>
-    /// Every capability upstream declares that actually carries at least one
-    /// tool.
+    /// The capabilities that have at least one tool. Upstream also declares some without any, such
+    /// as <c>core-install</c>.
     /// </summary>
-    /// <remarks>
-    /// <b>Derived from <c>toolsByCapability</c> and not from
-    /// <c>declaredCapabilities</c>, and the two differ.</b> Upstream declares
-    /// <c>core-install</c>, which carries no tool at all -- the snapshot records
-    /// it under <c>capabilitiesCarryingNoTool</c> -- so a check that every
-    /// declared capability is granted would fail on a capability there is
-    /// nothing to grant.
-    /// </remarks>
-    /// <returns>The capability names, in the snapshot's own order.</returns>
     public static async Task<IReadOnlyList<string>> CapabilitiesCarryingToolsAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -127,11 +97,7 @@ internal static class UpstreamSurface
         ];
     }
 
-    /// <summary>
-    /// The capabilities upstream enables whatever the config says, which is why
-    /// naming one in <c>capabilities</c> would do nothing.
-    /// </summary>
-    /// <returns>The capability names.</returns>
+    /// <summary>The capabilities upstream enables whatever the config says.</summary>
     public static async Task<IReadOnlyList<string>> UnconditionalCapabilitiesAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -142,17 +108,7 @@ internal static class UpstreamSurface
         ];
     }
 
-    /// <summary>
-    /// How many tools the snapshot carries in total -- every tool upstream can
-    /// expose under any capability set.
-    /// </summary>
-    /// <remarks>
-    /// <b>Derived so that no document and no test carries the literal.</b> It is
-    /// stated in <c>internals/DECISIONS.md</c> and asserted in two tests, and a number
-    /// typed into three places is a number that will disagree with itself the
-    /// first time upstream adds a tool.
-    /// </remarks>
-    /// <returns>The count.</returns>
+    /// <summary>How many tools the snapshot has in all.</summary>
     public static async Task<int> SnapshotToolCountAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -160,24 +116,17 @@ internal static class UpstreamSurface
         return snapshot.RootElement.GetProperty("tools").GetArrayLength();
     }
 
-    /// <summary>
-    /// The capability object the real child advertises on <c>initialize</c>,
-    /// exactly as the snapshot recorded it.
-    /// </summary>
-    /// <returns>The minified JSON.</returns>
+    /// <summary>The capabilities the real child answers <c>initialize</c> with, as compact JSON.</summary>
     public static async Task<string> ServerCapabilitiesAsync()
     {
         using var snapshot = await SnapshotAsync();
 
-        // Minified through the node API and not by stripping characters out
-        // of the raw text: the snapshot is pretty-printed, and the double it is
-        // compared against is a compact literal.
+        // Parsed and written again, because the snapshot is indented and the double's text is not.
         return System.Text.Json.Nodes.JsonNode.Parse(
             snapshot.RootElement.GetProperty("serverCapabilities").GetRawText())!.ToJsonString();
     }
 
-    /// <summary>The snapshot's own record of the default, no-capabilities surface.</summary>
-    /// <returns>The 24 names upstream exposes with nothing configured.</returns>
+    /// <summary>The tools a child exposes with nothing configured, as the snapshot recorded them.</summary>
     public static async Task<IReadOnlyList<string>> DefaultSurfaceAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -189,31 +138,10 @@ internal static class UpstreamSurface
     }
 
     /// <summary>
-    /// The snapshot's whole tool array as a <c>tools/list</c> result, for a
-    /// double that has to answer with the real surface and not with two
-    /// invented tools.
+    /// The snapshot's tools as a <c>tools/list</c> result for a fake child. It has to be compact:
+    /// each line on the pipe is one message, so indented JSON would arrive as hundreds of broken
+    /// ones.
     /// </summary>
-    /// <remarks>
-    /// <b>Still not a hand-written schema.</b> The bytes are upstream's own, read
-    /// out of a file the build regenerates from the resolved payload and diffs on
-    /// every run -- so a test that asserts on a description is asserting on what
-    /// upstream actually shipped, and an upstream reword reaches it as a diff
-    /// first.
-    /// </remarks>
-    /// <returns>The literal JSON a fake child can answer <c>tools/list</c> with.</returns>
-    /// <remarks>
-    /// ⚠️ <b>Minified, and that is a framing requirement and not a
-    /// preference.</b> The snapshot on disk is pretty-printed, so
-    /// <c>GetRawText()</c> hands back a string full of newlines -- and the
-    /// double's transport is <b>newline-delimited</b>, so answering with it
-    /// splits one result into three hundred unparseable frames, the caller waits
-    /// out its five-minute hang detector, and the failure names the pipe and
-    /// not the payload. Measured 2026-08-18, on the first test that answered
-    /// <c>tools/list</c> with this over the wire instead of passing it to
-    /// <c>SessionToolSurface.Rewrite</c> in process. Minified through the node
-    /// API for the same reason <see cref="ServerCapabilitiesAsync"/> is: stripping
-    /// whitespace by hand would corrupt any string that contains a newline.
-    /// </remarks>
     public static async Task<string> SnapshotToolsListResultAsync()
     {
         using var snapshot = await SnapshotAsync();
@@ -224,8 +152,7 @@ internal static class UpstreamSurface
         }.ToJsonString();
     }
 
-    /// <summary>Upstream's own description for every tool it can expose.</summary>
-    /// <returns>Name to description, in the snapshot's order.</returns>
+    /// <summary>Upstream's description of every tool, in the snapshot's order.</summary>
     public static async Task<IReadOnlyList<(string Name, string Description)>> SnapshotDescriptionsAsync()
     {
         using var snapshot = await SnapshotAsync();

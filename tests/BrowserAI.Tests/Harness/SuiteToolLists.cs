@@ -10,83 +10,47 @@ using BrowserAI.Relay;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The tool-list records this test host's relays write under the data root the suite shares
-/// with the installed BrowserAI: the record of the test host they are keyed by, which the
-/// clearance reads, and their removal at the session's end.
+/// The tool-list records that this test host's relays leave under the shared data root, and
+/// their removal at the end of the session.
 /// </summary>
 /// <remarks>
-/// <para>
-/// ⚠️ <b>The maintainer's 160 c, 2026-10-13, in his words verbatim: <i>"160 c"</i>.</b> Since
-/// 127 c a relay keeps the tool list its client was last answered under the data root's
-/// <c>tool-lists</c>, in a file named for the client's pid and creation time, and a relay the
-/// suite starts is the test host's child, so every record it writes under
-/// <c>%LOCALAPPDATA%\BrowserAI</c> is keyed by the test host. The question 160 opened on a gate
-/// that had left 29 of them there, keyed by its test host after it had gone, and nothing had
-/// noticed, because the clearance snapshot did not look in that folder. Since 160 c the
-/// session's end removes every record keyed by its own test host
-/// (<see cref="RemoveThisTestHostsRecordsAsync"/>), and the snapshot's eleventh reading names
-/// every record keyed by a test host a session's start recorded
-/// (<see cref="RecordThisTestHostAsync"/>), so one left behind is a difference that stops the
-/// gate.
-/// </para>
-/// <para>
-/// <b>The recorded test hosts, and not the whole folder</b>, which is the build's choice, for
-/// his review. From the release that carries 127 c the installed BrowserAI keeps the
-/// maintainer's own records in that folder, keyed by his clients, and every relay removes the
-/// records of clients that have gone, the suite's relays among them; a reading of the whole
-/// folder would then stop a gate on a change that was not the suite's, the shape Q292 a closed
-/// for the two clients' configuration files.
-/// </para>
-/// <para>
-/// <b>An identity, never a name</b>, as in <see cref="SpawnRecord"/>: a test host is its pid
-/// and its creation time, which is what each of its records' names begins with, and a pid
-/// Windows has handed on names a different test host.
-/// </para>
+/// A relay keeps the tool list its client got, in a file named for the client's pid and
+/// creation time. For a relay that the suite starts, that client is the test host. The
+/// installed BrowserAI keeps the user's own records in the same folder, so each session
+/// records its test host, and the gate's snapshot script looks only for records of those.
 /// </remarks>
 internal static class SuiteToolLists
 {
     /// <summary>
-    /// The variable the arm that holds the session's end sets for the child test host it
-    /// starts: the file in which the child names the record it planted and, at its session's
-    /// end, each record it removed.
+    /// The variable that makes a child test host plant a record, and that names the file where it
+    /// writes which one it planted and which ones it removed at its end.
     /// </summary>
-    /// <remarks>
-    /// Set by that one launcher and nothing else, as <see cref="SuiteFilter.ProbeVariable"/>
-    /// is, so an ordinary run plants nothing.
-    /// </remarks>
     public const string PlantVariable = "BROWSERAI_TOOL_LIST_PLANT";
 
-    /// <summary>What a line the session's end appends to the plant's file begins with, before the name of a file it removed.</summary>
+    /// <summary>What stands before each removed file's name in that file.</summary>
     public const string RemovedPrefix = "removed ";
 
-    /// <summary>This test host, as the client every relay it starts keys its record by.</summary>
+    /// <summary>This test host, as its relays see their client.</summary>
     public static ProcessStamp ThisTestHost { get; } = new(Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
 
-    /// <summary>Where a session's start records its test host: one file per test host, named for it.</summary>
-    /// <remarks>
-    /// <b>Under the checkout's own <c>.work</c>, beside the snapshots</b>, because the snapshot
-    /// script of the same checkout reads it, and outside the scratch root, whose reclaim would
-    /// take it.
-    /// </remarks>
+    /// <summary>
+    /// Where each session records its test host, one file each. It is in this checkout's
+    /// <c>.work</c>, where the snapshot script reads it, and outside the scratch root, which the
+    /// sweep deletes.
+    /// </summary>
     public static string TestHostsDirectory { get; } = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", "test-hosts");
 
-    /// <summary>The folder of tool-list records under the data root every BrowserAI resolves when nothing names another.</summary>
+    /// <summary>The folder of the records under the default data root.</summary>
     public static string SharedFolder { get; } = Path.Combine(LocalAppDataPaths.Default, ToolListRecordFile.DirectoryName);
 
-    /// <summary>What the names of a test host's records begin with, and the name of its file under <see cref="TestHostsDirectory"/>.</summary>
-    /// <param name="host">The test host.</param>
-    /// <returns>Its pid and its creation time, joined as a record's name joins them.</returns>
+    /// <summary>What the names of a test host's records begin with. Its own file is named the same.</summary>
     public static string KeyOf(ProcessStamp host) =>
         string.Create(CultureInfo.InvariantCulture, $"{host.ProcessId}-{host.CreatedFileTime}");
 
-    /// <summary>The client a record's file name names, or <see langword="null"/> when the name is not a record's.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <returns>The client.</returns>
+    /// <summary>The client a record's file name names, or <see langword="null"/>.</summary>
     public static ProcessStamp? ClientOf(string path) => ToolListRecordFile.ClientOf(Path.GetFileName(path));
 
-    /// <summary>Whether a process is known to have gone; one whose state cannot be read counts as running.</summary>
-    /// <param name="process">The process.</param>
-    /// <returns><see langword="true"/> only when it has gone.</returns>
+    /// <summary>Whether a process is known to have gone. One that cannot be read counts as running.</summary>
     public static bool HasGone(ProcessStamp process)
     {
         try
@@ -99,11 +63,7 @@ internal static class SuiteToolLists
         }
     }
 
-    /// <summary>Writes a record keyed by a client under a data root, as a relay leaves one, and returns its path.</summary>
-    /// <param name="dataRoot">The data root.</param>
-    /// <param name="client">The client the record is keyed by.</param>
-    /// <param name="commandLine">The relay command line the record's name carries the digest of.</param>
-    /// <returns>The record's path.</returns>
+    /// <summary>Writes a record for a client, as a relay leaves one, and returns its path.</summary>
     public static async Task<string> PlantAsync(string dataRoot, ProcessStamp client, string commandLine)
     {
         var record = ToolListRecordFile.PathFor(dataRoot, client, commandLine);
@@ -117,23 +77,10 @@ internal static class SuiteToolLists
     }
 
     /// <summary>
-    /// Records this test host for the clearance's eleventh reading, and plants a record keyed
-    /// by itself when the arm that holds the session's end asked it to.
+    /// Records this test host, from a session hook, so before any test starts a relay. It removes
+    /// the files of test hosts that have gone and left no records. When a test asked for it, it
+    /// also plants a record.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Called from a session hook, so no filter can deselect it</b>, before the first test
-    /// starts a relay. A file that cannot be written fails the session: a run whose test host
-    /// is not recorded is one whose records the reading cannot name.
-    /// </para>
-    /// <para>
-    /// <b>The file of a test host that has gone goes first, once no record is keyed by it</b>,
-    /// so the folder holds the live test hosts and those a run left records of. A gone test
-    /// host's file outlives its session until the next one starts, so the snapshot taken after
-    /// a run still names a record written after that run's end.
-    /// </para>
-    /// </remarks>
-    /// <returns>The recording.</returns>
     public static async Task RecordThisTestHostAsync()
     {
         _ = Directory.CreateDirectory(TestHostsDirectory);
@@ -153,7 +100,7 @@ internal static class SuiteToolLists
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
                 {
-                    // Left for the next session's start: a file of a host with no records names nothing.
+                    // It names nothing any more, so the next session can remove it.
                 }
             }
         }
@@ -166,22 +113,16 @@ internal static class SuiteToolLists
         {
             var record = await PlantAsync(LocalAppDataPaths.Default, ThisTestHost, "the suite's planted record " + Guid.NewGuid().ToString("N"));
 
-            // Its own line: the session's end appends a line for each record it removes.
+            // On a line of its own: the session's end adds a line for each record it removes.
             await File.WriteAllTextAsync(plant, record + Environment.NewLine);
         }
     }
 
     /// <summary>
-    /// Removes every tool-list record keyed by this test host under the shared data root, and
-    /// names each file it removed in the plant's file when the arm that holds it asked for one.
+    /// Removes this test host's records from the shared data root and returns the names of those
+    /// it could not remove. It writes down what it removed, because any relay also removes the
+    /// records of clients that have gone, and a test could not tell the two apart.
     /// </summary>
-    /// <remarks>
-    /// <b>The names are the child's own account, and the arm reads them for that reason</b>:
-    /// any relay that writes a record removes the records of clients that have gone, so a
-    /// record the session's end left could still be gone by the time the arm looks, removed by a
-    /// relay of another arm. Only this call writes the lines.
-    /// </remarks>
-    /// <returns>The names of the files it could not remove.</returns>
     public static async Task<IReadOnlyList<string>> RemoveThisTestHostsRecordsAsync()
     {
         var (removed, left) = RemoveTheRecordsOf(LocalAppDataPaths.Default, ThisTestHost);
@@ -195,17 +136,9 @@ internal static class SuiteToolLists
     }
 
     /// <summary>
-    /// Removes every file of a data root's tool-list folder whose name names a client: its
-    /// records, and a file a write of one left beside it.
+    /// Removes one client's records under a data root, with any half-written file beside them. It
+    /// never throws: what it could not remove is in the answer.
     /// </summary>
-    /// <remarks>
-    /// <b>Never throws</b>: a file it cannot remove is named in what it returns, and the
-    /// clearance's eleventh reading names it after the run. A file whose name names any other
-    /// client, or no client, is left where it is.
-    /// </remarks>
-    /// <param name="dataRoot">The data root.</param>
-    /// <param name="client">The client whose records go.</param>
-    /// <returns>The names of the files it removed, and of those it could not.</returns>
     public static (IReadOnlyList<string> Removed, IReadOnlyList<string> Left) RemoveTheRecordsOf(string dataRoot, ProcessStamp client)
     {
         var folder = Path.Combine(dataRoot, ToolListRecordFile.DirectoryName);
@@ -228,9 +161,7 @@ internal static class SuiteToolLists
         return (removed, left);
     }
 
-    /// <summary>The names of the files a folder holds, or none when it cannot be listed.</summary>
-    /// <param name="folder">The folder.</param>
-    /// <returns>The names.</returns>
+    /// <summary>The names of a folder's files, or none when it cannot be listed.</summary>
     private static List<string> NamesIn(string folder)
     {
         try
@@ -243,9 +174,7 @@ internal static class SuiteToolLists
         }
     }
 
-    /// <summary>The test host a file under <see cref="TestHostsDirectory"/> is named for, or <see langword="null"/>.</summary>
-    /// <param name="key">The file's name.</param>
-    /// <returns>The test host.</returns>
+    /// <summary>The test host a file is named for, or <see langword="null"/>.</summary>
     private static ProcessStamp? HostOf(string key)
     {
         var parts = key.Split('-');

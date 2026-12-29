@@ -9,29 +9,10 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The child leg of the harness: what <see cref="Protocol.DirectStdioClientTransport"/>
-/// is, minus the process.
+/// The product's client leg without the process: its framing and serialisation
+/// (<c>JsonLinesTransport</c>) over in-memory pipes. It proves nothing about
+/// <see cref="ChildProcessSession"/>: not its job, its exit code or its stderr drain.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>It reuses <c>JsonLinesTransport</c> instead of reimplementing framing,
-/// and the split is exactly where the process boundary is.</b> The product's
-/// client leg is a launcher, a job object, three pipes and a stderr pump
-/// (<see cref="ChildProcessSession"/>) wrapped around framing and serialisation
-/// shared with the server leg (<c>JsonLinesTransport</c>). This layer exists to
-/// exercise the second half in milliseconds; the first half is what steps 5, 6
-/// and 7 already prove against real processes, and re-proving it here would
-/// need the processes back.
-/// </para>
-/// <para>
-/// Stated plainly, because a harness that quietly covers less than it looks
-/// like it does is the failure this project is about: <b>nothing below is
-/// evidence about <see cref="ChildProcessSession"/></b> -- not its job
-/// ownership, not its exit-code caching, not its stderr drain.
-/// </para>
-/// </remarks>
-/// <param name="link">The hop whose client end BrowserAI occupies.</param>
-/// <param name="loggerFactory">Where the transport logs.</param>
 internal sealed class PipeClientTransport(PipeDuplex link, ILoggerFactory? loggerFactory = null) : IClientTransport
 {
     /// <inheritdoc />
@@ -46,16 +27,13 @@ internal sealed class PipeClientTransport(PipeDuplex link, ILoggerFactory? logge
     }
 }
 
-/// <summary>The live half of <see cref="PipeClientTransport"/>: one hop, no process.</summary>
+/// <summary>The live half of <see cref="PipeClientTransport"/>.</summary>
 internal sealed class PipeChildSession : JsonLinesTransport
 {
     private static readonly ReadOnlyMemory<byte> Terminator = "\n"u8.ToArray();
 
     private readonly Stream _toChild;
 
-    /// <summary>Connects to the child end of a hop.</summary>
-    /// <param name="link">The hop to speak over.</param>
-    /// <param name="loggerFactory">Where the session logs.</param>
     public PipeChildSession(PipeDuplex link, ILoggerFactory? loggerFactory)
         : base("fake child (pipes)", JsonLinesRole.ChildFacing, loggerFactory)
     {
@@ -75,16 +53,12 @@ internal sealed class PipeChildSession : JsonLinesTransport
 
     /// <inheritdoc />
     /// <remarks>
-    /// <b><see langword="true"/>, for the same reason the real child's leg
-    /// answers it.</b> The double on the other end of this pipe reads to
-    /// end-of-file and closes its own write end when it sees one, so closing
-    /// this end really does end the read loop.
+    /// <see langword="true"/>, because the double on the other end closes its own write end at
+    /// end of file, so the read loop ends.
     /// </remarks>
     protected override async ValueTask<bool> ShutdownPeerAsync()
     {
-        // Closing this end is the graceful path here for the same reason
-        // closing stdin is against a real child: it is the only signal the peer
-        // gets that the conversation is over.
+        // Closing this end is the only signal the peer gets that the conversation is over.
         await _toChild.DisposeAsync();
 
         return true;

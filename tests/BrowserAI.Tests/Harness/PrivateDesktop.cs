@@ -8,40 +8,20 @@ using BrowserAI.Interop;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A desktop of the suite's own, in this process's window station, that nobody
-/// is looking at -- so a child that shows a window shows it there and not on the
-/// screen of the person using the machine.
+/// A desktop of the suite's own that nobody is looking at, so that a child's window does not
+/// show on the screen of the person using the machine or take the focus.
 /// </summary>
 /// <remarks>
-/// <para>
-/// ⚠️ <b>The only thing that keeps a Windows-subsystem child's window off the
-/// screen.</b> <c>CREATE_NO_WINDOW</c> governs a console and nothing else, and
-/// <c>SW_SHOWNOACTIVATE</c> governs only a GUI child's first
-/// <c>ShowWindow(SW_SHOWDEFAULT)</c>. A task dialog is neither: the configuration
-/// app's <c>#32770</c> showed on the interactive desktop in every full run from
-/// 2026-09-15 to 2026-09-24, and asked for the foreground. The maintainer's rule,
-/// verbatim: <i>"make sure this focus stealing is not something that ends up in the
-/// testbed."</i>
-/// </para>
-/// <para>
-/// <b>What it costs, stated here because it is the reason the product never does
-/// this.</b> Window enumeration, message-window search and WinEvent hooks are all
-/// scoped to one desktop, so a process on this desktop is invisible to every one of
-/// them run from the default desktop: the stray sweeper would find nothing, and the
-/// suite's own window watch finds nothing. That is exactly the property wanted for
-/// a test's dialog, and exactly the property that rules it out for a browser.
-/// </para>
-/// <para>
-/// <b>Closed on dispose.</b> A desktop is destroyed when its last handle closes and
-/// no thread is attached to it, so a child still running on it keeps it alive until
-/// the child's job takes the child away; nothing here switches to it, so the screen
-/// never shows it.
-/// </para>
+/// Nothing else keeps a Windows-subsystem child's dialog off the screen:
+/// <c>CREATE_NO_WINDOW</c> only covers a console, and <c>SW_SHOWNOACTIVATE</c> only a child's
+/// first <c>ShowWindow(SW_SHOWDEFAULT)</c>. The product may not use this for a browser:
+/// window enumeration, message-window search and WinEvent hooks see one desktop only, so the
+/// stray sweep would not find it. The desktop lives until its last handle is closed and no
+/// thread is attached to it.
 /// </remarks>
 internal sealed partial class PrivateDesktop : IDisposable
 {
-    // The rights the suite uses and nothing else. DESKTOP_SWITCHDESKTOP is
-    // deliberately absent: nothing here may ever put this desktop on the screen.
+    // DESKTOP_SWITCHDESKTOP is left out: nothing here may put this desktop on the screen.
     private const uint DesktopReadObjects = 0x0001;
     private const uint DesktopCreateWindow = 0x0002;
     private const uint DesktopCreateMenu = 0x0004;
@@ -62,18 +42,12 @@ internal sealed partial class PrivateDesktop : IDisposable
         StartupName = startupName;
     }
 
-    /// <summary>The desktop's own name.</summary>
     public string Name { get; }
 
-    /// <summary>
-    /// <c>station\desktop</c>, which is what <c>STARTUPINFO.lpDesktop</c> takes.
-    /// </summary>
+    /// <summary><c>station\desktop</c>, which is what <c>STARTUPINFO.lpDesktop</c> takes.</summary>
     public string StartupName { get; }
 
-    /// <summary>Creates a desktop nobody is looking at.</summary>
-    /// <param name="purpose">A word for the name, so a leaked one says whose it was.</param>
-    /// <returns>The desktop. Dispose it.</returns>
-    /// <exception cref="Win32Exception">Windows refused the desktop.</exception>
+    /// <summary>Creates a desktop. <paramref name="purpose"/> goes into its name, so a leaked one says whose it was.</summary>
     public static PrivateDesktop Create(string purpose)
     {
         var name = $"BrowserAI-suite-{purpose}-{Guid.NewGuid():N}";
@@ -92,16 +66,7 @@ internal sealed partial class PrivateDesktop : IDisposable
             : new PrivateDesktop(handle, name, $"{StationName()}\\{name}");
     }
 
-    /// <summary>
-    /// Starts a process on this desktop, inside a job, through the product's own
-    /// launcher.
-    /// </summary>
-    /// <param name="job">The job it is created in.</param>
-    /// <param name="command">The executable's absolute path.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <param name="workingDirectory">Its working directory.</param>
-    /// <param name="environment">Its whole environment block.</param>
-    /// <returns>The running child.</returns>
+    /// <summary>Starts a process on this desktop, in a job, through the product's own launcher.</summary>
     public async Task<LaunchedProcess> LaunchAsync(
         JobObject job,
         string command,
@@ -111,16 +76,12 @@ internal sealed partial class PrivateDesktop : IDisposable
     {
         var launched = await JobLauncher.Start(job, command, arguments, workingDirectory, environment, StartupName);
 
-        // Written where the NEXT run can read it, as every other launch in the
-        // suite does: the job contains the child while this run is alive, and the
-        // record names it if this run is killed with the job.
+        // If this run is killed together with the job, the next run finds the child by this record.
         await SpawnRecord.AddAsync(launched.Id);
 
         return launched;
     }
 
-    /// <summary>Every top-level window on this desktop.</summary>
-    /// <returns>Their handles.</returns>
     public unsafe IReadOnlyList<nint> TopLevelWindows()
     {
         var collected = new List<nint>();
@@ -138,24 +99,10 @@ internal sealed partial class PrivateDesktop : IDisposable
     }
 
     /// <summary>
-    /// Asks a window on this desktop to close, from a thread attached to it.
+    /// Asks a window on this desktop to close, and answers whether the message was posted.
+    /// Window messages only pass between threads of one desktop, so a new thread joins this
+    /// desktop first; <c>SetThreadDesktop</c> refuses a thread that has a window or a hook.
     /// </summary>
-    /// <remarks>
-    /// <b>From a thread of this desktop and not from the caller's.</b>
-    /// Microsoft's own page on desktops says <i>"Window messages can be sent only
-    /// between processes that are on the same desktop"</i> (learn.microsoft.com,
-    /// windows/win32/winstation/desktops, read 2026-09-24), so the post is made by
-    /// a fresh thread that has joined this desktop first -- a thread with no
-    /// window and no hook, which is what <c>SetThreadDesktop</c> requires. It is
-    /// posted and not sent, for <see cref="Harness.TopLevelWindows.Close"/>'s
-    /// reason.
-    /// </remarks>
-    /// <param name="window">The window.</param>
-    /// <returns>Whether the thread joined the desktop and the message was posted.</returns>
-    /// <remarks>
-    /// <b>Awaited since 2026-10-11</b>, the maintainer's decision 54: the thread hands its
-    /// answer back through a task. <i>Previously the caller joined the thread.</i>
-    /// </remarks>
     public Task<bool> CloseAsync(nint window)
     {
         var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,8 +141,6 @@ internal sealed partial class PrivateDesktop : IDisposable
         }
     }
 
-    /// <summary>This process's window station, by name.</summary>
-    /// <returns>Its name, <c>WinSta0</c> on an interactive session.</returns>
     private static unsafe string StationName()
     {
         var buffer = new char[256];

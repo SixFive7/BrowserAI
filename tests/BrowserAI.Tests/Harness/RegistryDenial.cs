@@ -8,15 +8,11 @@ using Microsoft.Win32;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Denies the current user the reading of one key under <c>HKCU</c>, so that a reading which
-/// fails can be had without a seam in what reads it: <see cref="DirectoryDenial"/> for a key.
+/// Denies the current user the reading of one key under <c>HKCU</c>, for a test of a read
+/// that fails: <see cref="DirectoryDenial"/> for a key. Dispose it before the key is removed,
+/// because a key that cannot be read cannot be removed with its tree. The owner may always
+/// change the access list, so the denial can be taken back.
 /// </summary>
-/// <remarks>
-/// <b>Every denial must be taken back off before the key is removed</b>, which is why this
-/// hands back a disposable: a key that cannot be read cannot be removed with its tree either.
-/// The owner of a key may always change its access list, so the denial can never lock the
-/// suite out of taking it back.
-/// </remarks>
 internal sealed class RegistryDenial : IDisposable
 {
     private const RegistryRights Denied = RegistryRights.QueryValues | RegistryRights.EnumerateSubKeys;
@@ -31,9 +27,7 @@ internal sealed class RegistryDenial : IDisposable
         _rule = rule;
     }
 
-    /// <summary>Creates a key under <c>HKCU</c> if it is not there, and denies the reading of it.</summary>
-    /// <param name="path">The key, below <c>HKCU</c>.</param>
-    /// <returns>The denial, to dispose.</returns>
+    /// <summary>Creates the key when it is not there, and denies the reading of it.</summary>
     public static RegistryDenial Apply(string path)
     {
         using (Registry.CurrentUser.CreateSubKey(path, writable: true))

@@ -6,35 +6,21 @@ using System.Xml.Linq;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The suite's file copies and XML reads, each awaited over a stream opened for
-/// asynchronous I/O.
+/// File copies and XML reads with asynchronous I/O. <c>File.Copy</c> and
+/// <c>XDocument.Load(string)</c> block a thread, and <c>build/BannedSymbols.txt</c> bans them.
 /// </summary>
-/// <remarks>
-/// <b>Added 2026-10-11 with the maintainer's decisions 54 and 63</b>, in his words verbatim:
-/// <i>"Never block a worker anywhere."</i> and <i>"convert disk writes as well. Some users
-/// have slow spinning rust."</i> <c>File.Copy</c> and <c>XDocument.Load(string)</c> are banned
-/// repository-wide since that day (<c>build/BannedSymbols.txt</c>), and these replace them
-/// in the suite.
-/// </remarks>
 internal static class TestFiles
 {
-    /// <summary>How much of a file one read of a copy takes.</summary>
+    /// <summary>The buffer of a copy.</summary>
     private const int CopyBufferBytes = 1024 * 1024;
 
-    /// <summary>How much of a file one read of a document takes: the framework's own default.</summary>
+    /// <summary>The buffer of a read, the framework's own default.</summary>
     private const int ReadBufferBytes = 4096;
 
-    /// <summary>Copies a file the way <c>File.Copy</c> does, with the bytes read and written asynchronously.</summary>
-    /// <remarks>
-    /// The copy keeps the source's last-write time and attributes, as <c>CopyFileW</c> does.
-    /// An alternate data stream is not copied, and nothing of the suite's reads one. The
-    /// source is opened sharing everything, so a copy never fails where <c>File.Copy</c>
-    /// would have succeeded.
-    /// </remarks>
-    /// <param name="source">The file to copy.</param>
-    /// <param name="destination">Where the copy goes.</param>
-    /// <param name="overwrite">Whether a file already there is replaced; otherwise its presence is an <see cref="IOException"/>.</param>
-    /// <returns>The copy.</returns>
+    /// <summary>
+    /// Copies a file as <c>File.Copy</c> does, with its last-write time and attributes. An
+    /// alternate data stream is not copied.
+    /// </summary>
     public static async Task CopyAsync(string source, string destination, bool overwrite = false)
     {
         await using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, CopyBufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan))
@@ -47,15 +33,11 @@ internal static class TestFiles
         File.SetAttributes(destination, File.GetAttributes(source));
     }
 
-    /// <summary>Reads each file's text, keyed by its full path, for a query that reads them.</summary>
-    /// <param name="files">The files.</param>
-    /// <returns>Each text by its file's full path, compared without case.</returns>
+    /// <summary>Reads files, keyed by full path without regard to case.</summary>
     public static Task<IReadOnlyDictionary<string, string>> ReadAllTextAsync(IEnumerable<FileInfo> files) =>
         ReadAllTextAsync(files.Select(static file => file.FullName));
 
-    /// <summary>Reads each file's text, keyed by its path as given, for a query that reads them.</summary>
-    /// <param name="paths">The files.</param>
-    /// <returns>Each text by its path, compared without case.</returns>
+    /// <summary>Reads files, keyed by the path as given, without regard to case.</summary>
     public static async Task<IReadOnlyDictionary<string, string>> ReadAllTextAsync(IEnumerable<string> paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -70,9 +52,7 @@ internal static class TestFiles
         return texts;
     }
 
-    /// <summary>Loads each file's XML document, keyed by its full path, for a query that reads them.</summary>
-    /// <param name="files">The files.</param>
-    /// <returns>Each document by its file's full path, compared without case.</returns>
+    /// <summary>Loads XML files, keyed by full path without regard to case.</summary>
     public static async Task<IReadOnlyDictionary<string, XDocument>> LoadXmlAsync(IEnumerable<FileInfo> files)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -87,9 +67,7 @@ internal static class TestFiles
         return documents;
     }
 
-    /// <summary>Loads an XML document the way <c>XDocument.Load(string)</c> does, read asynchronously.</summary>
-    /// <param name="path">The document.</param>
-    /// <returns>The document.</returns>
+    /// <summary>Loads an XML document.</summary>
     public static async Task<XDocument> LoadXmlAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, ReadBufferBytes, FileOptions.Asynchronous);

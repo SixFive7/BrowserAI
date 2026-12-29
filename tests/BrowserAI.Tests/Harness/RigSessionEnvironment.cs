@@ -12,38 +12,16 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The <see cref="SessionEnvironment"/> the in-process rig hands
-/// <c>BrowserProxy</c>, and the session children it stands up.
+/// The <see cref="SessionEnvironment"/> the in-process rig gives <c>BrowserProxy</c>. Each
+/// session gets a real <c>ChildConnection</c> over an in-memory hop to a double of its own,
+/// so calls to many sessions at once can be driven in milliseconds. Everything above
+/// <see cref="SessionEnvironment.ConnectChild"/> is the product's: the lock, the record, the
+/// index, the config and the routing. It proves nothing about <c>ChildProcessSession</c>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Each session gets a real <c>ChildConnection</c> over a real hop to its own
-/// double</b>, substituted through <see cref="SessionEnvironment.ConnectChild"/>.
-/// Everything above that seam is the product: the lock, the record, the session
-/// log, the index entry, the generated config, the routing and -- the reason this
-/// exists -- routing a call to the child of the session it named. What is absent is
-/// <c>ChildProcessSession</c>: the launcher, the job, the stderr pump and the
-/// cached exit code, which steps 5, 6 and 7 prove against real processes and
-/// which no assertion in this layer is evidence about.
-/// </para>
-/// <para>
-/// <b>Why the seam exists.</b> The lookup that decides which child a call
-/// reaches has to be driven across sessions of different modes <i>at the same
-/// time</i>, at a level of contention that would actually expose a race -- a call
-/// routed to a neighbour's child drives the wrong browser and looks like a
-/// success. *Corrected 2026-08-18 (previously "The lookup that decides whether a
-/// call may touch cookies").* The <c>(tool, mode)</c> permission policy was
-/// removed; the lookup it shared with routing did not go anywhere.
-/// Against real children that is three node processes per assertion and a suite
-/// measured in minutes; here it is milliseconds, so the concurrency is exercised
-/// on every run and not once.
-/// </para>
-/// <para>
-/// The paths point into the suite's own scratch root and not at
-/// <c>%LocalAppData%\BrowserAI</c>, because the session index is machine-wide
-/// state and a rig that reached it would put throwaway directories into a
-/// developer's own <c>browserai_list</c> and leave them there.
-/// </para>
+/// All paths are in the suite's scratch root: the session index belongs to the whole
+/// machine, and a rig that used the real one would fill the developer's own
+/// <c>browserai_list</c> with test folders.
 /// </remarks>
 internal sealed class RigSessionEnvironment : IAsyncDisposable
 {
@@ -53,7 +31,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     private readonly List<SessionLogging> _logs = [];
     private readonly List<ChildProcessOptions> _launches = [];
 
-    /// <summary>Each connection the rig handed the product, and the double behind it.</summary>
+    /// <summary>The double behind each connection.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChildConnection, FakePlaywrightChild> _doubles = [];
     private readonly Lock _gate = new();
     private readonly ILoggerFactory _provisioningLog;
@@ -62,7 +40,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     private string? _refuseTheNextChild;
     private int _disposed;
 
-    /// <summary>The browser directory <see cref="SeedAsync"/> marks complete, or <see langword="null"/> for none.</summary>
+    /// <summary>The browser folder <see cref="SeedAsync"/> marks complete, or <see langword="null"/> for none.</summary>
     private readonly string? _seededChromium;
 
     private RigSessionEnvironment(
@@ -84,85 +62,38 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         Root = root;
         Clock = clock;
 
-        // ⚠️ THE LIST THE BINARY ANSWERS WITH, handed in -- 2026-10-08, when the
-        // product began compiling it in and stopped asking a child of its own.
-        // Real children answer the real list, so a rig of them uses the product's
-        // own; a rig of doubles uses whatever the arm gives, the double's two
-        // tools by default, and every double it starts answers the same list, so
-        // each session's check on its child's list passes unless an arm makes a
-        // double answer something else.
+        // Real children answer the list compiled into the binary, so a rig of them uses that one.
+        // Doubles answer whatever the test gives. Both have to be the same list, because BrowserAI
+        // checks each child's list against its own when a session opens.
         var upstream = realSessionChildren
             ? UpstreamToolList.Compiled
             : UpstreamToolList.Parse(System.Text.Encoding.UTF8.GetBytes(toolsList ?? FakePlaywrightChild.DefaultToolsList), "the rig's tool list");
 
         ToolsList = System.Text.Encoding.UTF8.GetString(upstream.ResultBytes);
 
-        // ⚠️ THE ONE RIG THAT STARTS A REAL BROWSER STARTS IT WITHOUT A WINDOW,
-        // and that is decided HERE and not at the call site so it cannot be
-        // forgotten by whoever adds the second one.
-        //
-        // Measured 2026-08-17, a full 410-test run watched by SetWinEventHook
-        // and a 40 ms EnumWindows poll (internals/kb/windows/detection.md): the suite put
-        // exactly TWO windows on the developer's screen, both full-size
-        // `Chrome_WidgetWin_1` at 10,10,1905x2092, and both TOOK THE FOREGROUND
-        // out of the window the developer was typing in. Both came from this
-        // rig, in the single arm that passes `realSessionChildren: true`, because
-        // McpTestHarness opened its default session in `persistent` -- which is
-        // Headed:true. Nothing else in the suite showed a window at all: 308
-        // other top-level windows were created by Chromium, Firefox, the probes
-        // and conhost, and every one of them stayed hidden.
-        //
-        // The reason the double-backed rig was headed WENT AWAY on 2026-08-20
-        // and the setting did not have to survive it. `persistent` used to be
-        // the mode whose policy permitted every tool, so a double-backed rig
-        // took it to keep any BrowserAI refusal from standing between the double
-        // and the caller. There are no modes now and every session gets every
-        // capability, so a window buys the rig exactly nothing -- and it costs a
-        // developer their foreground the moment a real child is behind it.
-        //
-        // So NO rig opens a window, and the difference between the two kinds of
-        // rig is the child and not the browser.
-        // `FakeChildHarnessTests.NoRigThatStartsARealBrowserOpensItWithAWindow`
-        // asserts it.
+        // Without a window, for every rig: a real Chromium with a window takes the focus from
+        // whoever works at this machine. FakeChildHarnessTests asserts it.
         DefaultSessionHeaded = false;
 
-        // Created here because the product does not create it: Program.cs makes
-        // this run's own directory before the proxy exists, and a session's
-        // GENERATED CONFIG is written into it. Left out, every init fails with a
-        // DirectoryNotFoundException naming a config file -- which is what
-        // happened, and it reported as "this BrowserAI is not driving that
-        // session" three layers away.
+        // The product makes this run's directory in Program.cs, before the proxy exists. A
+        // session's config is written into it, and without it every init fails.
         var instances = Path.Combine(root, "app-root", "instances");
         _ = Directory.CreateDirectory(instances);
 
-        // ⚠️ The one arm that points at the developer's REAL browsers root, and
-        // it is the arm whose subject is a real browser. Everything else about
-        // the app root -- the index, the logs, the instance directory -- stays
-        // in the scratch tree, because the index is machine-wide state and a rig
-        // that wrote into the real one would leave its throwaway directories in
-        // a developer's own `browserai_list`. Only the browsers root is shared,
-        // and nothing in this rig writes to it.
+        // Only a rig with real children uses the developer's real browsers root. The rest of its
+        // app root is scratch, and nothing here writes to the browsers root.
         IAppPaths paths = realSessionChildren
             ? new RigPaths(Path.Combine(root, "app-root"), BrowserAiPaths.BrowsersDirectory)
             : new LocalAppDataPaths(Path.Combine(root, "app-root"));
 
-        // ⚠️ The browsers root is inside the scratch tree and the installer is a
-        // double, and BOTH halves are load-bearing. Left at the real root, every
-        // rig test would take a dependency on a developer's machine having a
-        // browser; left with the real installer, the first rig test to meet an
-        // empty scratch root would start a 203.8 MB download that nobody asked
-        // for and that no assertion is about.
+        // The browsers root is in the scratch tree, so that no test depends on a browser on this
+        // machine, and the installer is a double, so that an empty root starts no download.
         _provisioningLog = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
 
         Provisioner = new BrowserProvisioner(RepositoryPayload.Layout, paths.BrowsersDirectory, _provisioningLog, timers)
         {
-            // A test that does not name an installer gets one that refuses to
-            // run at all, and a tree that is already complete below. That pairing
-            // is the assertion: a rig which is not ABOUT provisioning must not be
-            // able to start one by accident, and this is what turns that from a
-            // hope into a failure with a name on it. A rig's installer is handed over as
-            // a completed task since 2026-12-21, when the product's own start became
-            // asynchronous.
+            // A test that names no installer gets one that throws, and a tree that is already
+            // complete, so a rig that is not about provisioning cannot start it unseen.
             StartInstaller = installer is { } fake
                 ? (browser, browsersRoot) => Task.FromResult(fake(browser, browsersRoot))
                 : (browser, browsersRoot) =>
@@ -170,12 +101,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                         $"A rig with no installer of its own tried to provision '{browser}' into '{browsersRoot}'. Its browsers root is pre-seeded as complete, so reaching this line means something asked for a download that no assertion in this test is about."),
         };
 
-        // The state a developer's machine is in, and the state every step
-        // before this one assumed: the browser is there. Written by SeedAsync,
-        // once the rig is made, since 2026-10-11 (the write is asynchronous and a
-        // constructor cannot await). Skipped for the real-browser arm, whose root
-        // is the developer's own and is already complete: writing into it would
-        // be this rig touching a tree it does not own.
+        // The browser is there, as on a developer's machine. SeedAsync writes the marker. Not for
+        // real children: their browsers root is the developer's own.
         _seededChromium = installer is null && !realSessionChildren
             ? Path.Combine(paths.BrowsersDirectory, ChromiumDirectoryName)
             : null;
@@ -185,22 +112,20 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             Paths = paths,
             Payload = RepositoryPayload.Layout,
 
-            // The committed file, which is what the build compiles in.
+            // What the build compiles in.
             Verdicts = verdicts ?? RepositoryVerdicts.Committed,
             UpstreamTools = upstream,
             Provisioner = Provisioner,
             InstanceDirectory = instances,
             OpenSessionLog = OpenSessionLog,
 
-            // F4, 2026-10-08: the rig's own desktop, never the developer's. See RigDesktop.
+            // The rig's own desktop and not the developer's.
             InputWatch = Desktop.Watch,
 
-            // 10 b, 2026-10-10: what each open tells the background about the install,
-            // when an arm asks to hear it.
+            // What each open tells about the install.
             InstallHealth = installHealth,
 
-            // The texts polish, 2026-10-10: what a live session's browser call is told
-            // about its family's install, when an arm hands that in.
+            // What a live session's browser call is told about its browser's install.
             ProvisioningProbe = provisioningProbe,
         };
 
@@ -226,21 +151,15 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
         if (realSessionChildren)
         {
-            // ⚠️ The product's own default, spelled again here for one reason:
-            // the connection has to be RECORDED. A real session's node pid and
-            // the membership of its job object are the only per-session facts
-            // about browser processes this suite can ask for -- an image-path
-            // scan of the machine cannot tell one session's Chromium from
-            // another's, and this suite runs browsers in parallel. Everything
-            // below the ConnectAsync call is the product's.
+            // The product's own default, repeated here to record the connection: its pid and its
+            // job's members are the only way to know which browser belongs to which session, and
+            // the suite runs browsers in parallel.
             Environment = Environment with
             {
                 ConnectChild = async (options, loggerFactory, idPrefix, relay, cancellationToken) =>
                 {
-                    // ⚠️ THE ONE CHANGE TO THE LAUNCH, and only when an arm asks for
-                    // a slow close: the probe is started in node's place, in the same
-                    // job, with the same directory and environment, and starts node
-                    // itself. See CloseRelayProbe.
+                    // For a slow close the probe runs in node's place and starts node itself, in the
+                    // same job, directory and environment.
                     var launched = holdBrowserCloseUntil is { } release
                         ? new ChildProcessOptions
                         {
@@ -253,9 +172,6 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                             StandardErrorLines = options.StandardErrorLines,
                         }
                         : options;
-
-                    // ⚠️ The other change, Chromium's own log for the real screenshot arm (the
-                    // maintainer's 94 b), was taken out on 2026-10-13 by his 132 b.
 
                     var child = await ChildConnection.ConnectAsync(
                         new DirectStdioClientTransport(launched, loggerFactory),
@@ -295,13 +211,11 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
                 var child = new FakePlaywrightChild(hop)
                 {
-                    // The same directory the real child is started in, so a
-                    // relative `filename` this double is handed resolves where
-                    // upstream would resolve it.
+                    // Where the real child is started, so a relative filename means the same to this
+                    // double.
                     WorkingDirectory = options.WorkingDirectory,
 
-                    // The list the binary answers with, as a correctly installed
-                    // child answers it; an arm can program another after this.
+                    // What a correctly installed child answers. A test can set another list below.
                     ToolsListResult = ToolsList,
                 };
 
@@ -327,108 +241,57 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
                 return connection;
             },
 
-            // ⚠️ THE DOUBLE ANSWERS, because a double has no job for the
-            // kernel to count -- and since 2026-10-03 whether a browser is up
-            // decides whether an idle close, a resume, a caller's close or a
-            // shutdown does anything at all. See FakePlaywrightChild.BrowserIsOpen.
+            // A double has no job to count browser processes in, so it says itself whether its
+            // browser is up.
             BrowserIsOpen = connection => _doubles.TryGetValue(connection, out var child) && child.BrowserIsOpen,
 
-            // 8 b, 2026-10-04: a double has no browser process to wait on, so the
-            // session's watch is the double's own, ended by CloseTheWindow with
-            // the exit code an arm is about.
+            // A double has no browser process to wait for, so it keeps the watch itself, and
+            // CloseTheWindow ends it.
             WatchTheBrowser = (connection, _, ended) => _doubles.TryGetValue(connection, out var child) ? child.WatchTheBrowser(ended) : null,
         };
     }
 
 
-    /// <summary>What the proxy is handed.</summary>
+    /// <summary>What the proxy is given.</summary>
     public SessionEnvironment Environment { get; private init; }
 
-    /// <summary>
-    /// The desktop this rig's sessions read the person's input from, which an arm sets
-    /// and checks by hand. Added 2026-10-08 with F4.
-    /// </summary>
+    /// <summary>The desktop this rig's sessions read a person's input from.</summary>
     public RigDesktop Desktop { get; } = new();
 
-    /// <summary>
-    /// The list this rig's BrowserAI answers <c>tools/list</c> with before the
-    /// rewrite, as the bytes a session's child is checked against.
-    /// </summary>
+    /// <summary>What this rig's BrowserAI answers <c>tools/list</c> with, before the rewrite.</summary>
     public string ToolsList { get; }
 
-    /// <summary>The scratch tree every session this rig opens lives under.</summary>
+    /// <summary>The scratch tree that holds every session of this rig.</summary>
     public string Root { get; }
 
-    /// <summary>
-    /// The clock this rig's sessions read, when the test brought one.
-    /// </summary>
-    /// <remarks>
-    /// Exposed so a test advances the same instance the product is scheduled
-    /// against and not one it happens to hold a reference to.
-    /// </remarks>
+    /// <summary>The clock this rig's sessions read, when the test brought one.</summary>
     public ManualClock? Clock { get; }
 
-    /// <summary>
-    /// Whether <see cref="McpTestHarness"/> opens this rig's own session with a
-    /// window. <b>It does not, for any rig.</b>
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Corrected 2026-08-20 (previously <c>DefaultSessionMode</c>, a
-    /// string: "a rig whose children are doubles gets <c>persistent</c>; a rig
-    /// whose children are real gets <c>headless</c>").</b> The double-backed
-    /// rig was headed only because <c>persistent</c> was the mode whose policy
-    /// permitted every tool, and a refusal of ours standing between the double
-    /// and the caller would have replaced the child's bytes with our sentence.
-    /// Session modes are gone and every session now gets every capability, so
-    /// the window bought nothing and is not opened. Asserted by
-    /// <c>FakeChildHarnessTests.NoRigThatStartsARealBrowserOpensItWithAWindow</c>.
-    /// </remarks>
+    /// <summary>Whether <see cref="McpTestHarness"/> opens this rig's own session with a window. It does not, for any rig.</summary>
     public bool DefaultSessionHeaded { get; }
 
     /// <summary>The provisioner this rig's sessions ask about their browser.</summary>
     public BrowserProvisioner Provisioner { get; }
 
-    /// <summary>
-    /// The directory a chromium install lands in, spelled from the committed
-    /// snapshot and not as a literal, so a revision bump moves it.
-    /// </summary>
+    /// <summary>The folder a Chromium install lands in, named with the committed snapshot's revision.</summary>
     public static string ChromiumDirectoryName { get; } = $"chromium-{BrowserAiPaths.ChromiumRevision}";
 
-    /// <summary>Where this rig's chromium tree is, or would be.</summary>
+    /// <summary>Where this rig's Chromium is, or would be.</summary>
     public string ChromiumDirectory => Path.Combine(Environment.Paths.BrowsersDirectory, ChromiumDirectoryName);
 
-    /// <summary>
-    /// Whether a session can be opened in this environment at all.
-    /// </summary>
-    /// <remarks>
-    /// False for <see cref="FailingAsync"/>, whose whole purpose is that it cannot --
-    /// so the rig does not open its default session there and turn one test's
-    /// deliberate failure into every test's setup failure.
-    /// </remarks>
+    /// <summary>Whether a session can be opened here at all. Not in <see cref="FailingAsync"/>'s.</summary>
     public bool CanOpenSessions { get; private init; } = true;
 
     /// <summary>
-    /// Whether the rig opens its own session up front.
+    /// Whether the rig opens its own session up front. Off for a test of a browser that no
+    /// session claims, which cannot happen while any session is open.
     /// </summary>
-    /// <remarks>
-    /// <b>Separate from <see cref="CanOpenSessions"/>, because they are different
-    /// facts.</b> That one says a session <i>cannot</i> be opened here; this one
-    /// says one should not be. The test that needs it is
-    /// <see cref="BrowserAI.Sessions.SessionErrors.StrayCannotBeAttributed"/> -- a
-    /// browser running out of our tree that <b>no session claims</b> -- which is
-    /// unreachable while any session is open, including the rig's own.
-    /// </remarks>
     public bool OpensDefaultSession { get; private init; } = true;
 
     /// <summary>
-    /// Every <b>real</b> session child this rig stood up, in the order they were
-    /// opened.
+    /// Every real session child, in the order they were opened. The product's
+    /// <c>SessionManager</c> owns them, so a test only reads a pid or a job's members.
     /// </summary>
-    /// <remarks>
-    /// Empty unless the rig was created with real session children. Each one is
-    /// owned by the product's <c>SessionManager</c>, not by this rig: reading its
-    /// pid and its job membership is all a test may do with it.
-    /// </remarks>
     public IReadOnlyList<ChildConnection> RealSessionChildren
     {
         get
@@ -440,13 +303,10 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// What every double waits for before it starts, so an <c>init</c> takes as long as an arm
-    /// wants it to, or <see langword="null"/>.
-    /// </summary>
+    /// <summary>What every double waits for before it starts, so that an <c>init</c> takes as long as a test wants.</summary>
     public Task? HoldEveryChildUntil { get; set; }
 
-    /// <summary>Every double this rig stood up, one per session.</summary>
+    /// <summary>Every double this rig made, one for each session.</summary>
     public IReadOnlyList<FakePlaywrightChild> SessionChildren
     {
         get
@@ -459,14 +319,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     }
 
     /// <summary>
-    /// What each session's child <i>would</i> have been started with.
+    /// What each session's child was, or would have been, started with. The product built these,
+    /// so an assertion on them is one on the product although no process starts.
     /// </summary>
-    /// <remarks>
-    /// The options are the product's, built by <c>SessionManager</c> and handed
-    /// to this seam, so an assertion about the working directory or the
-    /// environment is an assertion about the product even though no process ever
-    /// starts.
-    /// </remarks>
     public IReadOnlyList<ChildProcessOptions> Launches
     {
         get
@@ -478,74 +333,22 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         }
     }
 
-    /// <summary>Builds an environment for one rig.</summary>
-    /// <param name="configure">Programs each session's double before it is started.</param>
-    /// <returns>The environment, which the rig owns and disposes.</returns>
-    /// <param name="installer">
-    /// How the provisioner starts an install. The default lays a complete tree
-    /// down instantly, so every test that is not <i>about</i> provisioning behaves
-    /// as though the browser were already there -- which is the state a developer's
-    /// machine is in and the state every earlier step's tests assumed.
-    /// </param>
-    /// <param name="timers">The caps, shrunk when a test is about one of them.</param>
-    /// <param name="opensDefaultSession">
-    /// Whether the rig opens a session of its own. False for the one test whose
-    /// subject is what happens when <b>no</b> session is open.
-    /// </param>
-    /// <param name="browserIdlePeriod">
-    /// How long a session's browser may sit unused before it is closed. Left
-    /// unset, the product's shipped ten minutes applies and no test in this
-    /// suite ever reaches it; the tests whose subject <i>is</i> the timer pass
-    /// milliseconds.
-    /// </param>
-    /// <param name="clock">
-    /// A clock the test advances by hand, for the arms whose subject is
-    /// <i>when</i> the idle timer fires. Left unset, the product's real clock
-    /// applies. See <see cref="ManualClock"/> for why the alternative -- letting
-    /// real time pass and hoping the machine cooperates -- is not one.
-    /// </param>
-    /// <param name="realSessionChildren">
-    /// Whether each session gets a real <c>node.exe</c> out of the payload, in a
-    /// real job, against the developer's real browsers root -- and not an
-    /// in-process double. True for the one arm that has to observe an actual
-    /// browser going away.
-    /// </param>
-    /// <param name="verdicts">
-    /// The tool verdicts this proxy serves under. Defaults to the committed
-    /// <c>tool-verdicts.json</c>, which is what the product ships; an arm that
-    /// needs a denial or a gap the product does not have hands in a doctored
-    /// copy instead of changing what is shipped.
-    /// </param>
-    /// <param name="holdBrowserCloseUntil">
-    /// For a rig with real session children only: a file whose existence lets each
-    /// child's <c>browser_close</c> reach it. Until the file exists the request waits
-    /// in <see cref="CloseRelayProbePath"/>, which runs the real child behind it, so
-    /// a close is still running when an arm wants it to be.
-    /// </param>
-    /// <param name="toolsList">
-    /// For a rig of doubles: the list the BrowserAI over this rig answers
-    /// <c>tools/list</c> with before the rewrite, which every double answers too
-    /// unless <paramref name="configure"/> programs another. Defaults to the
-    /// double's own two tools. A rig of real children answers the compiled list
-    /// and ignores this.
-    /// </param>
-    /// <param name="installHealth">
-    /// What each session's open tells about the install, as the background hears it
-    /// (10 b, 2026-10-10); or <see langword="null"/> for nobody.
-    /// </param>
-    /// <param name="provisioningProbe">
-    /// What a live session's browser call is told about its family's install, or
-    /// <see langword="null"/> for the rig's own provisioner.
-    /// </param>
-    /// <param name="heldRecordPatience">
-    /// How long a destroy goes on trying to delete a record that something has open, for the
-    /// arms that hold one open; or <see langword="null"/> for the product's own
-    /// (2026-12-28).
-    /// </param>
-    /// <param name="hostRegion">
-    /// The locale and the time zone of the machine the rig stands for, asked at each open, or
-    /// <see langword="null"/> for this machine's.
-    /// </param>
+    /// <summary>Builds an environment for one rig, which owns and disposes it.</summary>
+    /// <param name="configure">Programs each session's double before it starts.</param>
+    /// <param name="installer">How the provisioner starts an install. Left out, the browser is already there.</param>
+    /// <param name="timers">The provisioner's limits, for a test about one of them.</param>
+    /// <param name="opensDefaultSession">Whether the rig opens a session of its own.</param>
+    /// <param name="browserIdlePeriod">How long a browser may sit unused, or <see langword="null"/> for the product's own.</param>
+    /// <param name="clock">A clock the test moves, or <see langword="null"/> for the real one.</param>
+    /// <param name="realSessionChildren">Whether each session gets a real <c>node.exe</c> and the developer's real browser.</param>
+    /// <param name="verdicts">The tool verdicts, or <see langword="null"/> for the committed ones.</param>
+    /// <param name="holdBrowserCloseUntil">With real children: the file that has to exist before a child's <c>browser_close</c> reaches it.</param>
+    /// <param name="toolsList">With doubles: the tool list, or <see langword="null"/> for the double's own two tools.</param>
+    /// <param name="installHealth">What hears about the install at each open, or <see langword="null"/>.</param>
+    /// <param name="provisioningProbe">What a live session's browser call is told about the install, or <see langword="null"/> for the rig's provisioner.</param>
+    /// <param name="heldRecordPatience">How long a destroy keeps trying to delete a record that is open, or <see langword="null"/> for the product's own.</param>
+    /// <param name="hostRegion">The machine's locale and time zone, or <see langword="null"/> for this machine's.</param>
+    /// <returns>The environment.</returns>
     public static async Task<RigSessionEnvironment> CreateAsync(
         Action<FakePlaywrightChild>? configure = null,
         Func<string, string, IInstallerRun>? installer = null,
@@ -566,9 +369,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             OpensDefaultSession = opensDefaultSession,
         });
 
-    /// <summary>Writes the rig's seeded browser marker, disposing the rig if the write fails.</summary>
-    /// <param name="rig">The rig, just made.</param>
-    /// <returns>The rig.</returns>
+    /// <summary>Seeds a new rig, and disposes it when that fails.</summary>
     private static async Task<RigSessionEnvironment> SeededAsync(RigSessionEnvironment rig)
     {
         try
@@ -583,12 +384,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Marks the rig's browser complete the way upstream does, the directory and then
-    /// the marker last, so a product check that looked at the wrong one would still fail;
-    /// and the two helpers beside it, since 2026-12-28, when the product began to look for them.
-    /// </summary>
-    /// <returns>The write.</returns>
+    /// <summary>Marks the rig's browser and its helpers complete the way Playwright does, the marker last.</summary>
     private async Task SeedAsync()
     {
         if (_seededChromium is { } chromium)
@@ -598,23 +394,13 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// The suite's probe, which stands between BrowserAI and a real child when an arm
-    /// holds the child's <c>browser_close</c> back.
-    /// </summary>
+    /// <summary>The suite's probe, which stands before a real child to hold back its <c>browser_close</c>.</summary>
     public static string CloseRelayProbePath { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
     /// <summary>
-    /// An environment whose session children refuse to start, the way a missing
-    /// payload or a broken <c>node</c> does.
+    /// An environment whose session children refuse to start with this reason, as with a missing
+    /// payload or a broken <c>node</c>. The refusal and the released lock are the product's.
     /// </summary>
-    /// <remarks>
-    /// The failure is injected at the one seam and nothing else changes, so the
-    /// refusal, the released lock and the record left on disk are all the
-    /// product's own behaviour and not a double's.
-    /// </remarks>
-    /// <param name="reason">What the failure says, so the refusal can be matched to it.</param>
-    /// <returns>The environment.</returns>
     public static async Task<RigSessionEnvironment> FailingAsync(string reason) =>
         await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), reason));
 
@@ -652,22 +438,15 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             log.Dispose();
         }
 
-        // Last: disposing it signals any watcher still polling, which is what
-        // stops a deliberately-hanging installer double outliving its test.
+        // Last: this ends a watcher that still polls, and with it an installer double that hangs.
         Provisioner.Dispose();
         _provisioningLog.Dispose();
     }
 
     /// <summary>
-    /// Whether a reinstall could take this rig's browsers now, asked with the open a reinstall
-    /// makes.
+    /// Whether a reinstall could take this rig's browsers now. It holds them itself while it
+    /// asks, so ask it while no call is running.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, when a session began to give the browsers up as its browser is
-    /// closed. It holds them itself for the instant of the question, so an arm asks it while no
-    /// call is running.
-    /// </remarks>
-    /// <returns>Whether no session holds them.</returns>
     public async Task<bool> BrowsersAreFreeAsync()
     {
         using var taken = (await MaintenanceLock.TryTakeExclusiveAsync(Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium)).Lock;
@@ -675,8 +454,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         return taken is not null;
     }
 
-    /// <summary>Anything this rig's session hops left live, which must be nothing.</summary>
-    /// <returns>One line per defect.</returns>
+    /// <summary>What this rig's session hops left open, one line each. It has to be empty.</summary>
     public IReadOnlyList<string> WhatIsStillLive() =>
     [
         .. _hops.Select(hop => hop.WhatIsStillLive()).OfType<string>(),
@@ -684,55 +462,22 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     ];
 
     /// <summary>
-    /// Also send every session's records to the rig's own capturing provider.
+    /// Sends every session's records to the rig's own provider too. They do not go through the
+    /// process's logger, so a rig that captures that one does not see them.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Needed from 2026-08-24, when a session's records stopped going to
-    /// the machine-wide log.</b> Until then a session's factory carried a second
-    /// provider over the process log's writer, so a rig that captured the
-    /// <i>process</i> factory saw session records for free. It no longer does,
-    /// and two tests went red for it -- a child that died mid-call and a rebuilt
-    /// result -- both asserting that a record was <b>written at all</b>, which is
-    /// still true and was still being asserted in the right place.
-    /// </para>
-    /// <para>
-    /// <b>It is not a way around the scoping rule and cannot become one.</b> This
-    /// captures in memory; what the rule is about is which <i>file</i> a record
-    /// lands in, and that is asserted directly against the two files by
-    /// <c>ProcessLogTests.ASessionsWarningsAreInTheSharedLogAndItsOtherLinesOnlyWithDebugOn</c>.
-    /// </para>
-    /// </remarks>
-    /// <param name="records">The rig's capturing provider.</param>
     public void CaptureSessionRecordsInto(CapturingLoggerProvider records) => _sessionRecords = records;
 
     /// <summary>
-    /// Makes the <b>next</b> child this rig is asked for refuse to start, the
-    /// way a missing payload or a broken <c>node</c> does.
+    /// Makes only the next child refuse to start, for a relaunch in a session that is already
+    /// open. <see cref="FailingAsync"/> refuses them all.
     /// </summary>
-    /// <remarks>
-    /// <b>The next one, not every one.</b> <see cref="FailingAsync"/> refuses them
-    /// all, which cannot reach a session that is already open -- and the failure
-    /// worth provoking is a <i>relaunch</i> that will not start, which needs a
-    /// live session first and a refusal second.
-    /// </remarks>
-    /// <param name="reason">What the failure says, so a refusal can be matched to it.</param>
     public void RefuseTheNextChild(string reason) => Interlocked.Exchange(ref _refuseTheNextChild, reason);
 
     private SessionLogging OpenSessionLog(string sessionDirectory, LogLevel minimumLevel)
     {
-        // ⚠️ NO FILE (2026-08-26, previously a real `SessionLogFile` in the
-        // session's own directory). `browserai.log` is gone: the product's own
-        // session stack is stderr at the level the call asked for, and the rig
-        // adds the suite's two providers on top of it. What used to be asserted
-        // by reading that file is asserted from `browserai.data` now, which is
-        // where every refusal and every call the session made actually lands.
-        //
-        // ⚠️ INFORMATION AT THE LEAST, whatever the session asked for, since the
-        // maintainer's 256 a. The product writes nothing below a warning of a
-        // session whose `debug` is off, and what goes where is
-        // ProcessLogTests' and SessionToolTests' question. An arm here asserts
-        // that the product said something at all.
+        // Information at least, because the product writes nothing below a warning for a session
+        // whose debug is off, and tests here assert that it said something at all. What goes
+        // where is ProcessLogTests' and SessionToolTests' subject.
 #pragma warning disable CA2000 // Ownership moves into the SessionLogging below, which this rig disposes; the rule's dataflow does not follow the transfer.
         var logging = new SessionLogging(LoggerFactory.Create(builder =>
         {

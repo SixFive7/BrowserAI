@@ -11,44 +11,29 @@ using BrowserAI.Hosting;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>What a run is, judged from what it read of the cut.</summary>
+/// <summary>What a run is, judged from what it read of the release cut.</summary>
 internal enum CutVerdict
 {
-    /// <summary>The commit, the tag or a file of the cut could not be read, so nothing is judged.</summary>
+    /// <summary>The commit, the tag or a file of the cut could not be read.</summary>
     NotEstablished,
 
-    /// <summary>At least one thing a cut has to be is not so, which every ordinary run is.</summary>
+    /// <summary>Something a cut has to be is not so, as in every ordinary run.</summary>
     NotACut,
 
-    /// <summary>The stamped, sealed and tagged commit, with every binary built and packed from it.</summary>
+    /// <summary>The stamped and tagged commit, with every binary built and packed from it.</summary>
     Cut,
 }
 
 /// <summary>
-/// The cut a run gates: what the run reads of it, what keeps it from being one, and the row
-/// of the coverage block that names it.
+/// The release cut a run tests: what the run reads of it, what keeps it from being one, and
+/// the row of the coverage block that names the tag, version and commit.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 146, in his words of 2026-10-13 verbatim: <i>"146 your
-/// recommendation"</i></b>: the arm that fails a release run away from the cut
-/// (<c>ReleaseCutTests</c>), and this row later. The arm says nothing in a green run, so six
-/// green logs of a release gate did not say which tag, version and commit they had gated.
-/// Moved here from <c>ReleaseCutTests</c> with the row, 2026-12-25, and judged as before.
-/// </para>
-/// <para>
-/// <b>One reading, rendered twice</b>, the way <see cref="PublishedSlice.Measure"/> is by the
-/// <c>publish freshness</c> row and its guard: <see cref="ReadingAsync"/> is taken once in a
-/// process, <see cref="Problems"/> is what the arm fails a release run with, and
-/// <see cref="Judge"/> spells the row <see cref="CutState"/> exactly when there are none.
-/// Nothing in a session moves the commit, the tag or a published file, and reading both
-/// binaries and the package again for every block an arm renders would cost seconds each.
-/// </para>
-/// <para>
-/// <b>The working tree is part of it since 2026-12-26</b>, because a commit names what was
-/// tested only while nothing beside it was. It is read as the run finds it: a change that was
-/// built in and taken out again before the run is in the binaries and not in this reading.
-/// </para>
+/// It is read once in a process, because the binaries and the package take seconds to read.
+/// <c>ReleaseCutTests</c> fails a release run on <see cref="Problems"/>, and the row says
+/// <see cref="CutState"/> exactly when there are none. The working tree is part of it,
+/// because a commit names what was tested only when nothing uncommitted lay beside it. A
+/// change that was built in and then taken out again is not seen.
 /// </remarks>
 internal static partial class ReleaseCut
 {
@@ -61,7 +46,7 @@ internal static partial class ReleaseCut
     /// <summary>What the row says of every other run.</summary>
     public const string NotACutState = "NOT A CUT";
 
-    /// <summary>What the row says when it could not be read.</summary>
+    /// <summary>What the row says when the cut could not be read.</summary>
     public const string NotEstablishedState = "NOT ESTABLISHED";
 
     private static readonly Lazy<Task<CutReading>> Live = new(MeasureAsync);
@@ -69,10 +54,9 @@ internal static partial class ReleaseCut
     /// <summary>How many uncommitted paths a problem names.</summary>
     private const int PathsNamed = 5;
 
-    /// <summary>The one executable, as an entry inside a full package.</summary>
+    /// <summary>The executable, as an entry inside a full package.</summary>
     private const string PackedExecutable = "lib/app/BrowserAI.exe";
 
-    /// <summary>The changelog at the repository's root.</summary>
     internal static string ChangelogPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md");
 
     /// <summary>The daily drift check, whose stamp is the day the dependencies were read.</summary>
@@ -81,17 +65,13 @@ internal static partial class ReleaseCut
     /// <summary>The release publish's executable, which the full package is packed from.</summary>
     private static string ReleaseExecutable { get; } = Path.Combine(ReleaseLayout.ReleasePublish, "BrowserAI.exe");
 
-    /// <summary>What this run read of the cut, taken once.</summary>
-    /// <returns>The reading. Never throws.</returns>
+    /// <summary>What this run read of the cut. It does not throw.</summary>
     public static Task<CutReading> ReadingAsync() => Live.Value;
 
-    /// <summary>This run's row.</summary>
-    /// <returns>The row, without its line end.</returns>
+    /// <summary>This run's row, without its line end.</summary>
     public static async Task<string> CoverageRowAsync() => RowFor(await ReadingAsync());
 
-    /// <summary>What a reading is.</summary>
-    /// <param name="reading">The reading.</param>
-    /// <returns>The verdict: the cut exactly when <see cref="Problems"/> finds nothing.</returns>
+    /// <summary>What a reading is: the cut exactly when <see cref="Problems"/> finds nothing.</summary>
     public static CutVerdict Judge(CutReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -101,9 +81,6 @@ internal static partial class ReleaseCut
             : Problems(reading).Count is 0 ? CutVerdict.Cut : CutVerdict.NotACut;
     }
 
-    /// <summary>The word for a verdict.</summary>
-    /// <param name="verdict">The verdict.</param>
-    /// <returns>The word.</returns>
     public static string StateWord(CutVerdict verdict) => verdict switch
     {
         CutVerdict.Cut => CutState,
@@ -111,9 +88,7 @@ internal static partial class ReleaseCut
         _ => NotEstablishedState,
     };
 
-    /// <summary>One reading as the block's row: the tag, the version the test host was built as and the commit, in every state that has them.</summary>
-    /// <param name="reading">The reading.</param>
-    /// <returns>The row.</returns>
+    /// <summary>One reading as the block's row, with the tag, the commit and the version the test host was built as.</summary>
     public static string RowFor(CutReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -141,9 +116,7 @@ internal static partial class ReleaseCut
             : row + where + string.Create(CultureInfo.InvariantCulture, $"; {problems} of the things a cut has to be {(problems is 1 ? "is" : "are")} not so, which fails a release run and no other");
     }
 
-    /// <summary>What keeps a reading from being the cut a release run gates, one sentence each.</summary>
-    /// <param name="reading">What the run read.</param>
-    /// <returns>The problems, in the order the running order would meet them; none for the cut.</returns>
+    /// <summary>What keeps a reading from being the cut, one sentence each, in the order of the release steps.</summary>
     internal static List<string> Problems(CutReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -209,18 +182,11 @@ internal static partial class ReleaseCut
         return problems;
     }
 
-    /// <summary>Whether a binary carries a changelog as one run of its bytes.</summary>
-    /// <param name="binary">The binary's bytes.</param>
-    /// <param name="changelog">The changelog's bytes.</param>
-    /// <returns>Whether it does.</returns>
+    /// <summary>Whether a binary carries the changelog byte for byte.</summary>
     internal static bool Carries(byte[] binary, byte[] changelog) =>
         changelog.Length > 0 && binary.AsSpan().IndexOf(changelog) >= 0;
 
-    /// <summary>One published binary's problems, said once each.</summary>
-    /// <param name="problems">Where to add them.</param>
-    /// <param name="binary">What was read of it.</param>
-    /// <param name="version">The cut's version.</param>
-    /// <param name="command">What makes it again.</param>
+    /// <summary>Adds one published binary's problems. <paramref name="command"/> is what makes it again.</summary>
     private static void AddBinary(List<string> problems, BinaryReading binary, string version, string command)
     {
         if (binary.Version is not { } built)
@@ -237,8 +203,10 @@ internal static partial class ReleaseCut
         }
     }
 
-    /// <summary>What this run can read of the cut it gates.</summary>
-    /// <returns>The reading. Never throws: the block it is printed in is written when the session ends, where a throw is a red run that names no test.</returns>
+    /// <summary>
+    /// Reads the cut. It does not throw: the block is written when the session ends, and a throw
+    /// there is a failed run that names no test.
+    /// </summary>
     private static async Task<CutReading> MeasureAsync()
     {
         try
@@ -254,8 +222,6 @@ internal static partial class ReleaseCut
     }
 
     /// <summary>The same, once git has named the commit.</summary>
-    /// <param name="commit">The commit at HEAD.</param>
-    /// <returns>The reading.</returns>
     private static async Task<CutReading> MeasureAtAsync(string commit)
     {
         var changelog = await File.ReadAllBytesAsync(ChangelogPath);
@@ -282,11 +248,7 @@ internal static partial class ReleaseCut
             mismatch);
     }
 
-    /// <summary>What one published binary is: the version it was built as, and whether it carries the changelog.</summary>
-    /// <param name="what">What the run calls it.</param>
-    /// <param name="path">Where it is.</param>
-    /// <param name="changelog">This tree's changelog, as bytes.</param>
-    /// <returns>The reading; a binary that is not there carries no version.</returns>
+    /// <summary>The version one binary was built as, and whether it carries the changelog. A missing binary has no version.</summary>
     private static async Task<BinaryReading> BinaryAsync(string what, string path, byte[] changelog)
     {
         if (!File.Exists(path))
@@ -299,53 +261,46 @@ internal static partial class ReleaseCut
         return new BinaryReading(what, path, built, Carries(await File.ReadAllBytesAsync(path), changelog));
     }
 
-    /// <summary>Whether a binary's version is the cut's, build metadata after <c>+</c> left out.</summary>
-    /// <param name="built">The version it reports.</param>
-    /// <param name="version">The cut's version.</param>
-    /// <returns>Whether they are one version.</returns>
+    /// <summary>Whether a binary's version is the cut's, without the build metadata after <c>+</c>.</summary>
     private static bool IsVersion(string built, string version) =>
         string.Equals(built.Split('+')[0], version, StringComparison.Ordinal);
 
-    /// <summary>The newest dated section's version and date, the first such heading in the file.</summary>
-    /// <param name="changelog">The whole changelog.</param>
-    /// <returns>Both, or two nulls when the file holds no dated section.</returns>
+    /// <summary>The newest dated section's version and date, or two nulls when there is none.</summary>
     internal static (string? Version, string? Date) NewestDated(string changelog) =>
         DatedHeading().Match(changelog) is { Success: true } heading
             ? (heading.Groups["version"].Value, heading.Groups["date"].Value)
             : (null, null);
 
-    /// <summary>How many entries <c>## [Unreleased]</c> holds, counted the way the stamp script counts them.</summary>
-    /// <param name="changelog">The whole changelog.</param>
-    /// <returns>The count; none when the heading is missing.</returns>
+    /// <summary>How many entries <c>## [Unreleased]</c> holds, counted as the stamp script counts them.</summary>
     private static int UnreleasedEntries(string changelog) =>
         UnreleasedSection().Match(changelog) is { Success: true } section ? EntryLine().Count(section.Groups["body"].Value) : 0;
 
-    /// <summary>A dated section heading, <c>## [2.0.0] - 2026-10-13</c>, as <c>ChangelogTests</c> reads one.</summary>
+    /// <summary>The heading of a dated section, as <c>ChangelogTests</c> reads one.</summary>
     [GeneratedRegex(@"(?m)^\#\#[ \t]+\[(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.\-]*)?)\][ \t]+-[ \t]+(?<date>\d{4}-\d{2}-\d{2})[ \t]*\r?$")]
     private static partial Regex DatedHeading();
 
-    /// <summary>The unreleased section, from its heading to the next section's, as the stamp script matches it.</summary>
+    /// <summary>The unreleased section, from its heading to the next one, as the stamp script matches it.</summary>
     [GeneratedRegex(@"(?ms)^\#\#[ \t]+\[Unreleased\][ \t]*\r?$(?<body>.*?)(?=^\#\#[ \t]|\z)")]
     private static partial Regex UnreleasedSection();
 
-    /// <summary>A changelog list item at the start of a line, as the stamp script counts one.</summary>
+    /// <summary>A changelog list item, as the stamp script counts one.</summary>
     [GeneratedRegex(@"(?m)^[ \t]*[-*][ \t]+\S")]
     private static partial Regex EntryLine();
 }
 
-/// <summary>What a release run reads of the cut it gates.</summary>
+/// <summary>What a run reads of the release cut.</summary>
 /// <param name="Commit">The commit at HEAD, or empty when nothing could be read.</param>
 /// <param name="TagAtHead">The tag exactly at HEAD, or <see langword="null"/>.</param>
 /// <param name="Uncommitted">What the working tree holds that the commit does not, or <see langword="null"/> when git did not say.</param>
-/// <param name="NewestVersion">The newest dated section's version, or <see langword="null"/> when there is none.</param>
-/// <param name="NewestDate">The date that section's heading gives.</param>
-/// <param name="DriftCheckedOn">The day <c>drift-check.json</c> was last taken, its <c>lastChecked</c>.</param>
+/// <param name="NewestVersion">The newest dated changelog section's version, or <see langword="null"/>.</param>
+/// <param name="NewestDate">The date in that section's heading.</param>
+/// <param name="DriftCheckedOn">The <c>lastChecked</c> of <c>drift-check.json</c>.</param>
 /// <param name="UnreleasedEntries">How many entries <c>## [Unreleased]</c> holds.</param>
 /// <param name="TestHostVersion">The version this test host was built as.</param>
-/// <param name="Slice">The published slice the slice arms drive.</param>
-/// <param name="ReleasePublish">The release publish the full package and the suite's installer are packed from.</param>
-/// <param name="ShippingPackageMismatch">Why the full package that ships does not carry the release publish, or <see langword="null"/> when it does.</param>
-/// <param name="Unread">Why none of it could be read, or <see langword="null"/> when it was.</param>
+/// <param name="Slice">The published binary the tests drive.</param>
+/// <param name="ReleasePublish">The publish the full package and the suite's installer are packed from.</param>
+/// <param name="ShippingPackageMismatch">Why the full package does not carry the release publish, or <see langword="null"/>.</param>
+/// <param name="Unread">Why nothing could be read, or <see langword="null"/>.</param>
 internal sealed record CutReading(
     string Commit,
     string? TagAtHead,
@@ -360,9 +315,7 @@ internal sealed record CutReading(
     string? ShippingPackageMismatch,
     string? Unread = null)
 {
-    /// <summary>A reading that could not be taken.</summary>
-    /// <param name="why">Why, as the middle of a sentence.</param>
-    /// <returns>The reading.</returns>
+    /// <summary>A reading that could not be taken. <paramref name="why"/> is the middle of a sentence.</summary>
     public static CutReading NotRead(string why) =>
         new(string.Empty, null, null, null, null, null, 0, BuildVersion.Current, new BinaryReading("slice", string.Empty, null, false), new BinaryReading("release publish", string.Empty, null, false), null, why);
 }
@@ -371,5 +324,5 @@ internal sealed record CutReading(
 /// <param name="What">What the run calls it.</param>
 /// <param name="Path">Where it is.</param>
 /// <param name="Version">The version it was built as, or <see langword="null"/> when it is not there.</param>
-/// <param name="CarriesTheChangelog">Whether it carries this tree's <c>CHANGELOG.md</c> byte for byte.</param>
+/// <param name="CarriesTheChangelog">Whether it carries <c>CHANGELOG.md</c> byte for byte.</param>
 internal sealed record BinaryReading(string What, string Path, string? Version, bool CarriesTheChangelog);

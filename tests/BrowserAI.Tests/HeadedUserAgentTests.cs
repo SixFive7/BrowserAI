@@ -11,39 +11,23 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A hidden Chromium sends the user agent a headed one of the same build sends,
-/// read off the browser itself.
+/// A hidden Chromium sends the same user agent as a visible one of the same build. Without
+/// this it would name <c>HeadlessChrome</c>, which sites can refuse. Every test but the ones
+/// against a real Chromium uses a stand-in or no browser.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>6 b, decided 2026-10-04 by the maintainer, in his words verbatim: <i>"6
-/// b"</i></b>. Measured the same day at Chrome for Testing 155.0.8059.12: hidden it
-/// sent <c>HeadlessChrome/155.0.0.0</c>, headed <c>Chrome/155.0.0.0</c>, and
-/// <c>Sec-CH-UA</c> was the same in both.
-/// </para>
-/// <para>
-/// <b>The real-browser arm is the one planted red</b>: against the tree before
-/// <see cref="HeadedUserAgent"/>, the server read <c>HeadlessChrome</c>. The others
-/// hold the derivation, the kept answer and the generated switch without a browser.
-/// </para>
-/// </remarks>
 internal sealed class HeadedUserAgentTests
 {
-    /// <summary>What Chrome for Testing 155 sent hidden, measured 2026-10-04: an input, never an expectation of the arm below.</summary>
+    /// <summary>What Chrome for Testing 155 sends when it is hidden. An input for the tests, not an expectation.</summary>
     private const string Hidden = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36";
 
-    /// <summary>
-    /// The headed user agent is the hidden one with its product token replaced,
-    /// and anything that is not a hidden Chromium's user agent gives none.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Anything that is not a hidden Chromium's user agent gives none.</summary>
     [Test]
     public async Task TheHeadedUserAgentIsTheHiddenOneWithItsOneProductTokenReplaced()
     {
         await Assert.That(HeadedUserAgent.Headed(Hidden))
             .IsEqualTo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36");
 
-        // Already headed, a Firefox string, two tokens, a quote, and nothing.
+        // Already headed, a Firefox one, two product names, a quote, and nothing.
         await Assert.That(HeadedUserAgent.Headed(HeadedUserAgent.Headed(Hidden))).IsNull();
         await Assert.That(HeadedUserAgent.Headed("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:156.0) Gecko/20100101 Firefox/156.0")).IsNull();
         await Assert.That(HeadedUserAgent.Headed(Hidden + " HeadlessChrome/1.0")).IsNull();
@@ -52,8 +36,6 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(HeadedUserAgent.Headed(string.Empty)).IsNull();
     }
 
-    /// <summary>The body of the page the browser dumped is what it wrote there.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheAnswerIsTheBodyOfThePageTheBrowserDumped()
     {
@@ -64,22 +46,14 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(HeadedUserAgent.BodyOf(string.Empty)).IsNull();
     }
 
-    /// <summary>
-    /// A hidden Chromium's config carries the switch, after BrowserAI's own six; a
-    /// headed one, a Firefox one and a hidden one with nothing to send carry none.
-    /// <i>Corrected 2026-10-13 (previously "after BrowserAI's own five"), the maintainer's
-    /// 129 a.</i>
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The switch stands after BrowserAI's own arguments. A visible Chromium and a Firefox get none.</summary>
     [Test]
     public async Task OnlyAHiddenChromiumConfigCarriesTheSwitch()
     {
         var session = SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), $"ua-config-{Guid.NewGuid():N}"));
         var headed = HeadedUserAgent.Headed(Hidden)!;
 
-        // Joined, so the order is part of what is compared: the switch comes after
-        // BrowserAI's own six (five until 2026-10-13, 129 a), and the session's language
-        // after both since 2026-12-26.
+        // Joined, so that the order is compared too.
         static string? argumentsOf(GeneratedConfig config) =>
             JsonNode.Parse(config.Json)!["browser"]!["launchOptions"]!["args"] is JsonArray arguments
                 ? string.Join(" | ", arguments.Select(argument => (string?)argument))
@@ -102,15 +76,9 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// A kept answer is used for the build it was asked of and for no other: one
-    /// whose executable has changed since is asked again.
+    /// The executable here is a file that is no program, so an ask that should not happen shows
+    /// up as a failed start and a <see langword="null"/>.
     /// </summary>
-    /// <remarks>
-    /// <b>No browser starts here.</b> The executable is a file of the arm's own that
-    /// is no program at all, so an ask that should not happen is visible as a failed
-    /// start and a <see langword="null"/>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AKeptAnswerIsUsedForTheBuildItWasAskedOfAndNoOther()
     {
@@ -129,24 +97,16 @@ internal sealed class HeadedUserAgentTests
 
         await Assert.That(await HeadedUserAgent.ForAsync(executable, revision, NullLogger.Instance, CancellationToken.None)).IsEqualTo(headed);
 
-        // A different build: the kept answer no longer matches, and the ask that
-        // follows meets a file that is no program.
+        // Another build: the kept answer does not fit, and the ask meets a file that is no program.
         await File.AppendAllTextAsync(executable, " any more");
 
         await Assert.That(await HeadedUserAgent.ForAsync(executable, revision, NullLogger.Instance, CancellationToken.None)).IsNull();
     }
 
     /// <summary>
-    /// An ask that ran out of time is not held against the browser: the next hidden launch
-    /// asks again, and gets the answer.
+    /// The background can run for weeks. If one slow ask counted as the browser's answer, every
+    /// hidden session until its end would name <c>HeadlessChrome</c>.
     /// </summary>
-    /// <remarks>
-    /// <b>The defect</b>: the first slow moment cost every hidden session its user agent until
-    /// the background ended, which can be weeks, because a build an ask had failed for was not
-    /// asked again. Watched red against that. The browser is a stand-in
-    /// (<c>UserAgentStandIn</c>) that answers once the arm gives it something to say.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAskThatRanOutOfTimeIsAskedAgainByTheNextLaunch()
     {
@@ -162,18 +122,10 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// An ask that could not start, and one that ended without a user agent, are not held
-    /// against the browser either: the next hidden launch asks again, and gets the answer.
+    /// The same for an ask that could not start, for example because a virus scanner held the new
+    /// file, and for one that ended without an answer. The file that does not start has the
+    /// stand-in's length and time, so that both asks are of the same build.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The repair of 2026-12-26 covered an ask that ran out of time and
-    /// nothing else, so a virus scanner that held the new <c>chrome.exe</c> for the one second it
-    /// was asked in still gave every later hidden session the name HeadlessChrome. The program
-    /// that does not start has the stand-in's own length and time, so both asks are of the same
-    /// build, which the arm checks.
-    /// </remarks>
-    /// <param name="starts">Whether the first ask starts and ends without an answer, or does not start.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -215,10 +167,9 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// A browser that hangs on the ask every time is given up on after the third in a row, so
-    /// it does not cost every hidden launch the bound for as long as the background runs.
+    /// Three failed asks in a row are the last, so that a browser that always hangs does not slow
+    /// every hidden launch.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABrowserThatHangsOnEveryAskIsGivenUpOn()
     {
@@ -239,15 +190,10 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// Launches that come while the browser is being asked wait for that ask and take what it
-    /// gave: they do not ask one after the other.
+    /// Launches that come during an ask wait for it and take its result. One after the other,
+    /// several asks of <see cref="HeadedUserAgent.AskBound"/> could outlast the time an AI app
+    /// gives a call.
     /// </summary>
-    /// <remarks>
-    /// An ask may take <see cref="HeadedUserAgent.AskBound"/>, two minutes, and Codex gives a
-    /// call five, so three sessions opened at once on a browser that never answers would have
-    /// the last one given up. Watched red against launches that each asked.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task LaunchesThatWaitForAnAskTakeItsOutcome()
     {
@@ -257,8 +203,7 @@ internal sealed class HeadedUserAgentTests
         var logger = loggers.CreateLogger("ua-together");
         var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
 
-        // Each has read the count of asks before the call that starts it returns, so all three
-        // are there before the first ask can end.
+        // Each launch joins before the first ask can end.
         var launches = Enumerable.Range(0, 3)
             .Select(_ => HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TimeSpan.FromMilliseconds(500)))
             .ToArray();
@@ -272,16 +217,7 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(log.Records.Count(record => record.Message.Contains("this launch waited for it", StringComparison.Ordinal))).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// Against a <b>real</b> Chromium: a hidden session's requests and its pages
-    /// carry the headed user agent of the provisioned build, and the default client
-    /// hints still name that build.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red against the tree before <see cref="HeadedUserAgent"/></b>: the
-    /// server read <c>HeadlessChrome/155.0.0.0</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>What a page and its server see, with a real Chromium. The client hints name the same build.</summary>
     [Test]
     public async Task AgainstARealChromiumAHiddenSessionSendsTheHeadedUserAgent()
     {
@@ -334,11 +270,9 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// What a hidden launch sends when its browser cannot be asked is Playwright's own user agent
-    /// for a Chromium on a desktop computer, with the version cut as Chromium cuts it, and it
-    /// names the Chromium this build provisions.
+    /// The user agent for when the browser cannot be asked: Playwright's for a desktop Chromium,
+    /// with the version shortened as Chromium does it.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheExpectedUserAgentIsPlaywrightsForADesktopWithItsVersionCut()
     {
@@ -347,7 +281,8 @@ internal sealed class HeadedUserAgentTests
         await Assert.That(HeadedUserAgent.Expected())
             .IsEqualTo($"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36");
 
-        // Cut already, a hidden one, a Firefox string, and a version that is none.
+        // Already shortened, a hidden one, a Firefox one, a version that is no number, and one
+        // without the rest.
         await Assert.That(HeadedUserAgent.Reduced(HeadedUserAgent.Expected()!)).IsEqualTo(HeadedUserAgent.Expected());
         await Assert.That(HeadedUserAgent.Reduced(Hidden)).IsNull();
         await Assert.That(HeadedUserAgent.Reduced("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:156.0) Gecko/20100101 Firefox/156.0")).IsNull();
@@ -356,24 +291,10 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// A hidden session opened while its Chromium is still being downloaded, and one whose
-    /// Chromium cannot be asked, starts it with the user agent a visible one is expected to send,
-    /// and never with the browser's own, which names HeadlessChrome.
+    /// The browser server reads its config once, when the session opens. On a new PC, and after an
+    /// update with another Chromium, that is before the browser is there, so what is written then
+    /// has to be right.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> The browser server reads its configuration once, when the session
-    /// opens, so what is written then is what the first browser runs with, however long the
-    /// download takes. The first session on every new PC is opened that way, and so is the first
-    /// after an update that brings another Chromium.
-    /// </para>
-    /// <para>
-    /// Without <c>HeadedUserAgent.Expected()</c> in <c>SessionManager.HiddenUserAgentAsync</c> the
-    /// launch carries no <c>--user-agent</c> at all.
-    /// </para>
-    /// </remarks>
-    /// <param name="installed">Whether the browser counts as installed; its program is no file in the rig, so it cannot be asked.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -411,14 +332,9 @@ internal sealed class HeadedUserAgentTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium: what a hidden launch sends when the browser cannot be asked
-    /// is what the browser says when it can.
+    /// Only this test sees that a new Chromium words its user agent in another way than what
+    /// BrowserAI expects. When it fails, <see cref="HeadedUserAgent.Expected"/> needs a new look.
     /// </summary>
-    /// <remarks>
-    /// <b>The one arm that can tell</b> that a Chromium words its user agent in another way than
-    /// Playwright's list and its cut version do. Red then, and the fall-back needs another look.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealChromiumTheExpectedUserAgentIsTheOneItSends()
     {

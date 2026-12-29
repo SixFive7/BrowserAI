@@ -10,31 +10,11 @@ using ModelContextProtocol.Server;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The session host in process: one <see cref="SessionHost"/> over a rig's session
-/// doubles, and any number of client connections to it.
+/// The session host in this process: one <see cref="SessionHost"/> over a rig's session
+/// doubles, and any number of client connections. Each connection has its own pipes, server
+/// and proxy, as in the host's own accept loop, and ends as when a relay dies: its pipe
+/// closes.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Q366 b, the maintainer's words of 2026-10-03, verbatim:</b> <i>"If the server
-/// crashes and the coordinator loses the pipe, keep the browser around with the
-/// already running activity timeout timer active."</i> The session host serves one
-/// MCP conversation per pipe connection over one set of sessions; this rig gives each
-/// connection its own pair of in-process pipes, its own server and its own proxy,
-/// exactly as the host's own accept loop does, so what a test sees across two
-/// connections is the product's and not the rig's.
-/// </para>
-/// <para>
-/// <b>A connection ends the way a front that dies ends it</b>: its end of the pipe
-/// closes, the server's read sees the end of input, and the proxy is disposed, which
-/// detaches what it drove. Nothing in the host is told anything else.
-/// </para>
-/// <para>
-/// ⚠️ <i>Corrected 2026-10-08 (previously "over a fake tool-list child and a rig's
-/// session doubles", with that double started first): the host answers
-/// <c>tools/list</c> from the list compiled into the binary, here the rig's own
-/// list, and starts no child for it.</i>
-/// </para>
-/// </remarks>
 internal sealed class SessionHostRig : IAsyncDisposable
 {
     private readonly List<HostConnection> _connections = [];
@@ -54,18 +34,14 @@ internal sealed class SessionHostRig : IAsyncDisposable
         Logs = logs;
     }
 
-    /// <summary>The host under test.</summary>
     public SessionHost Host { get; }
 
-    /// <summary>The environment its sessions are opened in.</summary>
     public RigSessionEnvironment Sessions { get; }
 
     /// <summary>Everything the product logged.</summary>
     public CapturingLoggerProvider Logs { get; }
 
-    /// <summary>Starts a host over a rig's sessions.</summary>
-    /// <param name="sessions">The rig's sessions, which the caller owns and disposes after this.</param>
-    /// <returns>The rig, with no connection yet.</returns>
+    /// <summary>Starts a host over a rig's sessions, which the caller owns and disposes after this.</summary>
     public static Task<SessionHostRig> StartAsync(RigSessionEnvironment sessions)
     {
         ArgumentNullException.ThrowIfNull(sessions);
@@ -83,23 +59,20 @@ internal sealed class SessionHostRig : IAsyncDisposable
         return Task.FromResult(new SessionHostRig(SessionHost.Create(loggerFactory, sessions.Environment), sessions, loggerFactory, logs));
     }
 
-    /// <summary>A new client connection, handshaken and, unless asked not to, listed.</summary>
-    /// <param name="clientName">What the client calls itself.</param>
-    /// <param name="listTools">Whether it asks for the tool list after the handshake, as a first connect does.</param>
-    /// <param name="folder">The folder the client runs in, as its relay's greeting gives it, or <see langword="null"/>.</param>
-    /// <returns>The connection.</returns>
+    /// <summary>
+    /// A new client connection after its handshake. With <paramref name="listTools"/> it asks for
+    /// the tool list, and <paramref name="folder"/> is where the client runs.
+    /// </summary>
     public async Task<HostConnection> ConnectAsync(string? clientName = null, bool listTools = true, string? folder = null)
     {
         var number = Interlocked.Increment(ref _clients);
         var hop = new PipeDuplex($"caller hop {number} (test client ↔ session host)");
 
-        // Ownership of all three moves into the HostConnection below, whose EndAsync
-        // disposes them, and the rig ends every connection it made.
+        // All three go into the HostConnection below, whose EndAsync disposes them.
 #pragma warning disable CA2000
         var transport = new DirectStdioServerTransport(StdioChannel.Over(hop.ServerReads, hop.ServerWrites), _loggerFactory);
 
-        // A pid of its own per connection, so a refusal naming the client that
-        // drives a session can be told apart from one naming another.
+        // A pid of its own, so that a refusal that names the client shows which one it means.
         var connection = new CallerConnection(clientProcessId: 70000 + number) { Folder = folder };
         var proxy = Host.Accept(connection);
         var server = McpServer.Create(transport, proxy.ServerOptions(), _loggerFactory);
@@ -116,8 +89,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
 
         _ = await client.InitializeAsync(TestDefaults.CallerProtocolVersion, clientName ?? $"rig-client-{number}");
 
-        // A client that re-dials lists nothing, measured of Claude Code (Q261); an arm
-        // about that path says so here.
+        // Claude Code lists nothing after it connects again. A test about that says so.
         if (listTools)
         {
             _ = await client.RoundTripAsync("tools/list", new JsonObject());
@@ -154,12 +126,6 @@ internal sealed class SessionHostRig : IAsyncDisposable
 }
 
 /// <summary>One client connection to a <see cref="SessionHostRig"/>.</summary>
-/// <param name="hop">The connection's pipes.</param>
-/// <param name="transport">The server's end.</param>
-/// <param name="proxy">The proxy answering it.</param>
-/// <param name="server">The MCP server over the transport.</param>
-/// <param name="serving">The server's run.</param>
-/// <param name="client">The test's own client.</param>
 internal sealed class HostConnection(
     PipeDuplex hop,
     DirectStdioServerTransport transport,
@@ -173,13 +139,10 @@ internal sealed class HostConnection(
     /// <summary>The test's client on this connection.</summary>
     public RawPipeClient Client { get; } = client;
 
-    /// <summary>The proxy answering this connection.</summary>
+    /// <summary>The proxy that answers it.</summary>
     public BrowserProxy Proxy { get; } = proxy;
 
     /// <summary>Calls one tool and returns its result.</summary>
-    /// <param name="tool">The tool.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>The result object.</returns>
     public Task<JsonObject> CallAsync(string tool, JsonObject arguments) =>
         Client.RoundTripAsync("tools/call", new JsonObject
         {
@@ -187,11 +150,7 @@ internal sealed class HostConnection(
             ["arguments"] = arguments,
         });
 
-    /// <summary>
-    /// Ends the connection the way a front that dies ends it: its pipe closes, the
-    /// server reads the end, and the proxy is disposed.
-    /// </summary>
-    /// <returns>The end, once the proxy has detached what it drove.</returns>
+    /// <summary>Ends the connection as when a relay dies, and waits until the proxy has let go of its sessions.</summary>
     public async Task EndAsync()
     {
         if (Interlocked.Exchange(ref _ended, 1) is not 0)
@@ -205,7 +164,7 @@ internal sealed class HostConnection(
         {
             await serving.WaitAsync(TestDefaults.InProcessHang);
         }
-#pragma warning disable CA1031 // A server ending because its input closed is the path under test, however it ends.
+#pragma warning disable CA1031 // The server ends because its input closed; how is not the subject.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -218,8 +177,6 @@ internal sealed class HostConnection(
     }
 
     /// <summary>The text of a tool result.</summary>
-    /// <param name="result">The result.</param>
-    /// <returns>Its text blocks, joined.</returns>
     public static string TextOf(JsonObject result) =>
         string.Concat((result["content"]?.AsArray() ?? [])
             .Select(block => (string?)block?["text"] ?? string.Empty));

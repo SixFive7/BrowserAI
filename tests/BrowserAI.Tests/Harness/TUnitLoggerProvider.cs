@@ -7,24 +7,10 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Routes every <see cref="ILogger"/> record into the running test's own
-/// output.
+/// Writes every <see cref="ILogger"/> record into the running test's output. A test of objects
+/// in this process has no log file or stderr, so this is where a failure shows what the
+/// product did.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>A failing test in this layer is otherwise mute.</b> Nothing here is a
-/// process, so there is no stderr to read afterwards and no log file on disk;
-/// the product's account of what it did exists only in an
-/// <see cref="ILoggerFactory"/> the test constructed. Attaching it to the test
-/// context means a red run carries the proxy's own narration -- the negotiated
-/// revision, the dropped frame, the transport that was already disconnected --
-/// instead of an assertion message on its own.
-/// </para>
-/// <para>
-/// Writes are per-test and not process-wide, so this stays correct with the
-/// whole layer running in parallel.
-/// </para>
-/// </remarks>
 internal sealed class TUnitLoggerProvider : ILoggerProvider
 {
     /// <inheritdoc />
@@ -35,13 +21,7 @@ internal sealed class TUnitLoggerProvider : ILoggerProvider
 
     private sealed class TUnitLogger(string category) : ILogger
     {
-        /// <summary>
-        /// Serialises writes across every logger in the process. A
-        /// <see cref="TextWriter"/> is not safe to lock on -- it has weak
-        /// identity, so a lock taken on it can be taken by unrelated code
-        /// through the same object -- and the writer is TUnit's and not
-        /// ours.
-        /// </summary>
+        /// <summary>One lock for all loggers. The writer is TUnit's, and other code could lock on it too.</summary>
         private static readonly Lock OutputLock = new();
 
         public IDisposable? BeginScope<TState>(TState state)
@@ -62,10 +42,8 @@ internal sealed class TUnitLoggerProvider : ILoggerProvider
 
             if (writer is null)
             {
-                // Logging outside a test -- a class-level hook, or a background
-                // task that outlived the test that started it. Dropping the
-                // record is right; throwing from a logger would turn a
-                // diagnostic into the failure.
+                // Logged outside a test, by a hook or by a task that outlived its test. The record is
+                // dropped, because a logger that throws would fail something else.
                 return;
             }
 

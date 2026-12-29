@@ -6,16 +6,12 @@ using BrowserAI.Registration;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Scratch folders for the settings of every AI app the payload's RegisterAI knows, and a scratch
-/// profile for the files such an app keeps elsewhere, made below one directory: what every
-/// RegisterAI, every app and every BrowserAI the suite starts is handed.
+/// Scratch folders for the settings of every AI app RegisterAI knows, with a scratch profile
+/// for apps that keep files elsewhere. Every RegisterAI, app and BrowserAI the suite starts
+/// gets them. It is always the whole set, so that no test forgets an app and writes into the
+/// person's own; <c>HouseRuleTests</c> holds that. Claude Code's folder is seeded as
+/// onboarded.
 /// </summary>
-/// <remarks>
-/// <b>Always the whole set</b> (<see cref="HarnessVariables.AllAsync"/>), and made here alone, so an
-/// arm cannot hand over one app's folder and forget another's.
-/// <see cref="HouseRuleTests.EveryScratchClientConfigurationIsSeededAsOnboardedBeforeTheClientRuns"/>
-/// holds that. Claude Code's is seeded as an onboarded configuration (<see cref="OnboardedClientConfig"/>).
-/// </remarks>
 internal sealed class ScratchHomes
 {
     private ScratchHomes(HarnessHomes homes) => Homes = homes;
@@ -23,7 +19,7 @@ internal sealed class ScratchHomes
     /// <summary>The folders, as the product takes them.</summary>
     public HarnessHomes Homes { get; }
 
-    /// <summary>The folders as the environment of a RegisterAI or an app.</summary>
+    /// <summary>The folders, as the environment of a RegisterAI or an app.</summary>
     public IReadOnlyDictionary<string, string> Environment => Homes.Folders;
 
     /// <summary>Claude Code's configuration folder.</summary>
@@ -32,15 +28,11 @@ internal sealed class ScratchHomes
     /// <summary>The file Claude Code keeps its user-scoped entries in.</summary>
     public string ClaudeFile => Path.Combine(ClaudeConfig, OnboardedClientConfig.FileName);
 
-    /// <summary>Codex's home.</summary>
     public string CodexHome => Homes.Folders[HarnessVariables.CodexHome];
 
-    /// <summary>DeepSeek Harness's home.</summary>
     public string DeepSeekHome => Homes.Folders[HarnessVariables.DeepSeekHome];
 
-    /// <summary>Makes the folders.</summary>
-    /// <param name="directory">The scratch directory they are made below.</param>
-    /// <returns>The set.</returns>
+    /// <summary>Makes the folders below a scratch directory.</summary>
     public static async Task<ScratchHomes> CreateAsync(string directory)
     {
         var folders = HarnessVariables.FoldersIn(Path.GetFullPath(directory), await HarnessVariables.AllAsync());
@@ -57,13 +49,9 @@ internal sealed class ScratchHomes
     }
 
     /// <summary>A RegisterAI that is started with these folders.</summary>
-    /// <param name="executable">The RegisterAI.</param>
-    /// <returns>The tool.</returns>
     public RegisterAiTool Tool(string executable) => new(executable, Environment);
 
-    /// <summary>Puts every folder into an environment block that is handed to a child.</summary>
-    /// <param name="block">The block.</param>
-    /// <returns>The same block.</returns>
+    /// <summary>Puts every folder into a child's environment block and returns the block.</summary>
     public Dictionary<string, string> In(Dictionary<string, string> block)
     {
         ArgumentNullException.ThrowIfNull(block);

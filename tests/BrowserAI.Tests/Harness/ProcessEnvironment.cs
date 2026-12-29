@@ -9,23 +9,10 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// Reads another process's environment block out of its memory.
+/// Reads another process's environment block out of its memory. Windows has no call for it,
+/// so this walks the x64 layout as a debugger does: the PEB, its <c>ProcessParameters</c>,
+/// and in those the environment's pointer and size.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Added 2026-11-17 for the maintainer's 197 b</b>, whose arm reads what a started Firefox
-/// really carries, whoever set it: BrowserAI, Playwright or nobody. Windows offers no call that
-/// returns another process's environment, so this walks the documented layout the way a
-/// debugger does: <c>NtQueryInformationProcess</c> for the process's PEB, its
-/// <c>ProcessParameters</c> pointer at offset 0x20, and in those parameters the
-/// <c>Environment</c> pointer at 0x80 and <c>EnvironmentSize</c> at 0x3F0, the x64 offsets,
-/// which is the only build this suite runs as. The same reading, written in PowerShell, took the
-/// measurement of that day, in the evidence batch <c>2026-11-17-adopted-playwright</c>.
-/// </para>
-/// <para>
-/// It reads, and nothing else: the handle asks for query and read access only.
-/// </para>
-/// </remarks>
 internal static partial class ProcessEnvironment
 {
     private const uint ProcessQueryInformation = 0x0400;
@@ -35,10 +22,7 @@ internal static partial class ProcessEnvironment
     private const int EnvironmentOffset = 0x80;
     private const int EnvironmentSizeOffset = 0x3F0;
 
-    /// <summary>Every <c>NAME=value</c> entry of one process's environment, in its order.</summary>
-    /// <param name="processId">The process to read.</param>
-    /// <returns>The entries.</returns>
-    /// <exception cref="Win32Exception">The process could not be opened or read.</exception>
+    /// <summary>Every <c>NAME=value</c> entry of the process's environment, in its order.</summary>
     public static IReadOnlyList<string> Of(int processId)
     {
         using var handle = OpenProcess(ProcessQueryInformation | ProcessVmRead, bInheritHandle: false, (uint)processId);
@@ -48,8 +32,7 @@ internal static partial class ProcessEnvironment
             throw new Win32Exception(Marshal.GetLastPInvokeError(), $"OpenProcess failed for pid {processId}.");
         }
 
-        // PROCESS_BASIC_INFORMATION is six pointer-sized fields, and the PEB's address is
-        // the second.
+        // PROCESS_BASIC_INFORMATION is six pointer-sized fields; the second is the PEB's address.
         var information = new nint[6];
         var status = NtQueryInformationProcess(handle, ProcessBasicInformationClass, information, information.Length * nint.Size, out _);
 

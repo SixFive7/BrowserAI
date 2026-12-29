@@ -11,51 +11,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The folders a start is handed decide whose settings its RegisterAI reads and changes: a test pack
-/// handed a set hands exactly that to RegisterAI, a test pack handed none starts no RegisterAI at
-/// all, and the shipping pack ignores them; and every set this suite hands over covers every AI app
-/// the payload's RegisterAI knows.
+/// The folders a start gets decide whose app settings its RegisterAI reads and changes. A test
+/// pack starts RegisterAI only with a whole set of them, and the shipping pack ignores them.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Why the folders are arguments, since 2026-12-21.</b> The install hook reads
-/// <c>BROWSERAI_HARNESS_HOMES</c> once, in <see cref="InstallerSettings"/>, and writes each folder
-/// into the task's action as <c>--harness-home</c>, because a process the Task Scheduler starts
-/// never sees its starter's environment. Only the test pack and builds that are not installed
-/// honour them. The build's choice, for his review. <i>Previously <c>ClientHomesTests</c>, over a
-/// variable and an argument each for Claude Code and for Codex, until 2026-12-26.</i>
-/// </para>
-/// <para>
-/// <b>What is observed is what the process RegisterAI would be is handed.</b> Where an install
-/// keeps RegisterAI, each arm puts a copy of <c>cmd.exe</c>, which an arm runs to echo the
-/// variables and nothing else of the environment, so no app is read or changed by any arm,
-/// and the suite's own environment is never printed. A file no process can be started from is
-/// not used: Windows answers the start of one with a dialog on the screen and waits for a
-/// person to close it, seen on 2026-12-21 in a run of this class. One
-/// arm runs the payload's real RegisterAI, naming programs that do not exist, so that
-/// RegisterAI says which files it would read and starts no app. Each arm was watched red
-/// against the tree with the behaviour it holds taken out; its remarks say how.
-/// </para>
+/// The folders travel as arguments in the task's action, because a process that the Task
+/// Scheduler starts does not get its starter's environment. Most tests put a copy of
+/// <c>cmd.exe</c> where RegisterAI would be and let it echo its variables, so no app is
+/// touched. A file that is no program would not do: Windows shows a dialog for it and waits.
 /// </remarks>
 internal sealed class HarnessHomesTests
 {
     private static readonly string TestPack = ReleaseLayout.TestPackId;
 
-    /// <summary>The settings folder of an app nobody knows, whose variable the product takes like any other.</summary>
+    /// <summary>The settings variable of an app nobody knows.</summary>
     private const string Invented = "SOME_NEW_APP_HOME";
 
-    /// <summary>
-    /// A test pack handed no folder, or a set with one entry that cannot be used, starts no
-    /// RegisterAI: not for a read of the page and not at its start.
-    /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessHomes.ToolFor"/> that handed a test pack with no folder the
-    /// RegisterAI beside its image: what it made was a RegisterAI that starts. Red also against a
-    /// <see cref="HarnessHomes.Of"/> that left an entry it could not use out of the set, which
-    /// handed RegisterAI every folder but that one, and against a <see cref="HarnessHomes.ToolFor"/>
-    /// that took a set without the profile's own variables.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATestPackHandedNoWholeSetOfFoldersStartsNoRegisterAiForAPageReadOrAtItsStart()
     {
@@ -67,8 +38,7 @@ internal sealed class HarnessHomesTests
 
         await PutAnEchoWhereRegisterAiIsAsync(image);
 
-        // The control: the RegisterAI an install keeps is started where it is, which the copy
-        // there shows by what it echoes.
+        // The control: what lies at RegisterAI's place can be started.
         var tried = await RegisterAiTool.Beside(image).RunAsync(["/d", "/c", "echo", "started"], TestDefaults.ProcessHang);
 
         await Assert.That(tried.Failure).IsNull();
@@ -97,7 +67,7 @@ internal sealed class HarnessHomesTests
             await Assert.That(state.Clients).IsEmpty().Because($"handed {handed}");
             await Assert.That(state.Unanswered).Contains("RegisterAI is not started").Because($"handed {handed}");
 
-            // The pass a start runs.
+            // What a start runs.
             var outcome = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, TestPack, "9.9.9", NullLogger.Instance);
 
             await Assert.That(outcome.NotFollowed).Contains("RegisterAI is not started").Because($"handed {handed}");
@@ -105,8 +75,7 @@ internal sealed class HarnessHomesTests
             await Assert.That(File.Exists(RegistrationRecord.PathFor(data.Path))).IsFalse();
         }
 
-        // A set that leaves one of the profile's own variables out, which every app has, is
-        // refused by that name, for the test pack and for a build that is not installed.
+        // A set without one of the profile's variables, which every app reads, is refused by name.
         foreach (var variable in HarnessHomes.ProfileVariables)
         {
             var without = HarnessHomes.Of(whole.Entries.Where(entry => !entry.StartsWith(variable + "=", StringComparison.Ordinal)));
@@ -119,21 +88,12 @@ internal sealed class HarnessHomesTests
             }
         }
 
-        // A build that is not installed is not a test pack: handed none, it runs the RegisterAI
-        // beside it, and handed a set that cannot be used, none.
+        // A build that is not installed runs the RegisterAI beside it when it gets no folders, and
+        // none when it gets a set that cannot be used.
         await Assert.That(HarnessHomes.ToolFor(image, packId: null, HarnessHomes.None) is RegisterAiTool).IsTrue();
         await Assert.That(HarnessHomes.ToolFor(image, packId: null, HarnessHomes.Of(["=x"])) is RefusingRegisterAi).IsTrue();
     }
 
-    /// <summary>
-    /// A test pack handed a set hands RegisterAI exactly that, each folder under its own variable,
-    /// an app's nobody knows included, and RegisterAI reads every app's entry in its folder.
-    /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessHomes.ToolFor"/> that handed a test pack the RegisterAI
-    /// beside its image with no folders: the echo named the test host's own.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATestPackHandedTheFoldersHandsExactlyThoseToRegisterAi()
     {
@@ -155,8 +115,8 @@ internal sealed class HarnessHomesTests
         await Assert.That(tool.Executable).IsEqualTo(RegisterAiTool.Beside(image).Executable);
         await Assert.That(await EchoedAsync(tool, handed.Folders.Keys)).IsEqualTo(string.Join(' ', handed.Folders.Values.Select(folder => $"[{folder}]")));
 
-        // RegisterAI itself, the payload's, reads every app's entry in its folder. Naming
-        // programs that are not there keeps it from starting any of them.
+        // The real RegisterAI reads every app's settings in its folder. It is given programs that do
+        // not exist, so it starts no app.
         var before = Directory.EnumerateFileSystemEntries(folders.Path, "*", SearchOption.AllDirectories).Count();
         var real = HarnessHomes.ToolFor(Path.Combine(RepositoryLayout.Root.FullName, RegistrationTarget.AppFileName), TestPack, homes.Homes);
         var variables = HarnessVariables.FromDescribe(await DescribedAsync(homes));
@@ -167,15 +127,9 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// The folders reach the task's action quoted and trimmed, a start reads them back from its
-    /// arguments, and a start handed none reads them from what its install's hooks saved.
+    /// The folders are quoted in the task's action and read back from the arguments. A start that
+    /// gets none takes them from what its install saved.
     /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessHomes.ForStartAsync"/> that took only what it was handed:
-    /// the start handed none read no folders back from its install's task. Red also against a
-    /// <see cref="SignInTask.HarnessHomesIn"/> that read the first folder of the action alone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFoldersTravelInTheTasksActionAndAStartReadsThemBack()
     {
@@ -203,7 +157,7 @@ internal sealed class HarnessHomesTests
         await Assert.That(HarnessHomes.In(args)).IsEqualTo(handed);
         await Assert.That(await HarnessHomes.ForStartAsync(HarnessHomes.In(args), install.Path, TestPack)).IsEqualTo(handed);
 
-        // Handed none, the start reads what the install's hooks saved.
+        // Without folders, a start reads what the install's hooks saved.
         var image = await InstalledLayout.CreateAsync(install.Path);
 
         await File.WriteAllTextAsync(
@@ -213,10 +167,10 @@ internal sealed class HarnessHomesTests
         await Assert.That(await HarnessHomes.ForStartAsync(HarnessHomes.None, install.Path, TestPack)).IsEqualTo(handed);
         await Assert.That(await HarnessHomes.ForStartAsync(HarnessHomes.None, installRoot: null, TestPack)).IsEqualTo(HarnessHomes.None);
 
-        // Handed a set that cannot be used, a start does not fall back on the saved one.
+        // With a set that cannot be used, it does not take the saved one instead.
         await Assert.That((await HarnessHomes.ForStartAsync(HarnessHomes.Of([$@"{Invented}=scratch\relative"]), install.Path, TestPack)).Problem).IsNotNull();
 
-        // The installer's one variable, and a hook run without it.
+        // The installer's one variable, and a hook that runs without it.
         var installers = await InstallerSettings.ReadAsync(install.Path, TestPack, name => name == HarnessHomes.InstallerVariable ? handed.InstallerValue : null);
         var saved = await InstallerSettings.ReadAsync(install.Path, TestPack, _ => null);
 
@@ -224,15 +178,6 @@ internal sealed class HarnessHomesTests
         await Assert.That(saved.HomesNamed).IsEqualTo(handed);
     }
 
-    /// <summary>
-    /// The shipping pack ignores the folders, whether its start was handed them, its install's
-    /// task names them or the installer's environment does, and its RegisterAI is handed none.
-    /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessHomes.For"/> and a <see cref="HarnessHomes.ForStartAsync"/>
-    /// that judged no pack: the shipping pack kept the folders it was handed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheShippingPackIgnoresTheFolders()
     {
@@ -247,7 +192,7 @@ internal sealed class HarnessHomesTests
         await Assert.That(HarnessHomes.For(Shipping, handed)).IsEqualTo(HarnessHomes.None);
         await Assert.That(await HarnessHomes.ForStartAsync(handed, install.Path, Shipping)).IsEqualTo(HarnessHomes.None);
 
-        // Its task saved with them, and the installer's environment naming them.
+        // Saved in its task, and in the installer's environment.
         await File.WriteAllTextAsync(
             Path.Combine(install.Path, SignInTask.SavedDefinitionFileName),
             SignInTask.DefinitionFor(image, "S-1-5-21-0-0-0-1001", install.Path, SignInTask.ArgumentsFor(null, null, handed)));
@@ -264,7 +209,7 @@ internal sealed class HarnessHomesTests
         // The control: the same read under the test pack names them.
         await Assert.That((await InstallerSettings.ReadAsync(install.Path, TestPack, installers)).HomesNamed).IsEqualTo(handed);
 
-        // What RegisterAI is handed: the test pack every folder, the shipping pack none.
+        // The test pack hands RegisterAI every folder, and the shipping pack none.
         await PutAnEchoWhereRegisterAiIsAsync(image);
 
         await Assert.That(await EchoedAsync(HarnessHomes.ToolFor(image, TestPack, handed), handed.Folders.Keys)).Contains(folders.Path);
@@ -272,15 +217,9 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// The set of variables is worked out from RegisterAI's own <c>describe</c>, and an app that
-    /// yields none of its own stops the suite by name.
+    /// The variables come from RegisterAI's own <c>describe</c>. <c>%USERPROFILE%</c> is no app's
+    /// own variable, because RegisterAI does not read it, so setting it would move nothing.
     /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessVariables.FromDescribe"/> that skipped an app whose
-    /// <c>config</c> opens with no variable, and against one that took <c>%USERPROFILE%</c> for a
-    /// variable of the app's own: RegisterAI does not read that one, so moving it moves nothing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAppRegisterAiKnowsWithNoVariableOfItsOwnStopsTheSuiteByName()
     {
@@ -311,15 +250,7 @@ internal sealed class HarnessHomesTests
         await Assert.That(() => HarnessVariables.FromDescribe("""{"schemaVersion":1}""")).Throws<InvalidOperationException>();
     }
 
-    /// <summary>
-    /// A variable that does not move an app's settings is found out before the set is handed over:
-    /// RegisterAI has to name every app's file below its own folder.
-    /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HarnessVariables.HoldAsync"/> that asked whether RegisterAI
-    /// answered and not where the files are.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>RegisterAI has to name every app's file below the folder that was set for that app.</summary>
     [Test]
     public async Task AVariableThatDoesNotMoveAnAppsSettingsIsFoundOut()
     {
@@ -334,7 +265,7 @@ internal sealed class HarnessHomesTests
         // The control: the set as it is.
         await HarnessVariables.HoldAsync(tool, variables, homes.Environment);
 
-        // One app is said to be moved by another folder than the one RegisterAI reads it in.
+        // One app whose folder is not where RegisterAI reads it.
         foreach (var id in variables.Keys)
         {
             var elsewhere = homes.Environment.ToDictionary(StringComparer.OrdinalIgnoreCase);
@@ -355,16 +286,10 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// Every variable of the payload's RegisterAI is one of the three this test host names empty
-    /// folders for from its first moment, so an arm that hands a process no folder reaches those.
+    /// The test host names empty folders for these variables, so that a process that gets none
+    /// reaches those. When this fails, RegisterAI knows a new app: add its variable to
+    /// <see cref="HarnessVariables.KnownToday"/> and to <c>build/Get-RegisterAi.ps1</c>.
     /// </summary>
-    /// <remarks>
-    /// A red here is a RegisterAI that knows one app more: every set the suite hands over covers it
-    /// already, and <see cref="HarnessVariables.KnownToday"/>, the setup of
-    /// <c>build/Get-RegisterAi.ps1</c> and this list take its variable. Red against a
-    /// <see cref="HarnessVariables.KnownToday"/> without DeepSeek Harness's.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheTestHostNamesAnEmptyFolderForEveryAppTheRegisterAiInThePayloadKnows()
     {
@@ -378,7 +303,7 @@ internal sealed class HarnessHomesTests
             await Assert.That(Environment.GetEnvironmentVariable(variable)).IsEqualTo(Path.Combine(HomeCanaries.Root, variable));
         }
 
-        // And its programs are the ones no arm starts without the whole set.
+        // Its programs are the ones no test starts without a whole set.
         using var folders = await ScratchDirectory.CreateAsync("homes-known");
         using var described = JsonDocument.Parse(await DescribedAsync(await ScratchHomes.CreateAsync(folders.Path)));
 
@@ -387,22 +312,10 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// Every set the suite hands over moves the person's whole profile beside the apps' settings,
-    /// and an app, or a program that is handed one to start, does not start without all of it.
+    /// An app also writes outside its settings folder, and it finds those places through the
+    /// profile's variables. So a set moves the whole profile, and an app does not start without
+    /// all of it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Why, 2026-12-26.</b> An app started that day to print its help, with its settings folder
-    /// left out, wrote into the person's own. The settings folder is what <c>describe</c> names; what
-    /// an app writes beside it, it finds through the profile's variables, which are the same for all.
-    /// </para>
-    /// <para>
-    /// Red against a <see cref="HarnessVariables.FoldersIn"/> that made the apps' folders alone, and
-    /// against a <see cref="ClientRun"/> and a <see cref="RawStdioClient"/> that started what they
-    /// were given: the stand-in for the app ran.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoAppIsStartedWithAFolderOfThePersonsLeftWhereItIs()
     {
@@ -419,7 +332,7 @@ internal sealed class HarnessHomesTests
             await Assert.That(Directory.Exists(homes.Environment[variable])).IsTrue();
         }
 
-        // A stand-in under an app's name, so that a start that is not refused starts no app.
+        // A copy of cmd.exe under an app's name, so that no app starts when the refusal is missing.
         var app = Path.Combine(scratch.Path, HarnessVariables.ProgramsKnownToday[1]);
         var starter = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         string[] nothing = ["/d", "/c", "exit"];
@@ -445,8 +358,7 @@ internal sealed class HarnessHomesTests
                 .WithMessageContaining($"{variable} would name", StringComparison.Ordinal);
         }
 
-        // The controls: with the whole set the app's stand-in runs, and a program that is no app and
-        // is handed none is not held to it.
+        // The controls: with the whole set it runs, and a program that is no app needs none.
         using var whole = await ClientRun.StartAsync(app, scratch.Path, homes.Environment, nothing);
         using var other = await ClientRun.StartAsync(starter, scratch.Path, new Dictionary<string, string>(), nothing);
 
@@ -455,15 +367,9 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// A run in which a process reached one of the empty folders is refused, and one in which none
-    /// did is not.
+    /// A file in one of the empty folders fails the run. The refusal itself is raised in the
+    /// session hook, which no filter can leave out.
     /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="HomeCanaries.FilesIn"/> that read the top directory alone. The
-    /// refusal itself is raised in the session hook that writes the coverage block, which no filter
-    /// can deselect.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARunThatReachedAnAppsSettingsWithoutTheArmsOwnFoldersIsRefused()
     {
@@ -482,16 +388,9 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// Every RegisterAI the product starts is made by <see cref="HarnessHomes.ToolFor"/>, so no
-    /// path of the background, the page, the report or a hook reaches RegisterAI without the
-    /// judgement above.
+    /// Only <see cref="HarnessHomes.ToolFor"/> makes a RegisterAI in the product, so nothing gets
+    /// round the check of its folders.
     /// </summary>
-    /// <remarks>
-    /// The positive control is the one place that makes it, which the scan has to find. Red
-    /// against a tree with a call of <c>RegisterAiTool.Beside</c> added to the page read's file:
-    /// the scan named <c>AppState.cs</c> beside <c>HarnessHomes.cs</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryRegisterAiTheProductStartsIsMadeByTheOneJudgementOfItsFolders()
     {
@@ -513,35 +412,18 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// Every RegisterAI a test makes is handed the folders by the harness that makes the whole set,
-    /// except the seven that name a stand-in or a file that is not there; and the build script that
-    /// asks a RegisterAI for its version names every folder before it starts it.
+    /// A real RegisterAI without scratch folders writes the user's own app settings. The files
+    /// that make one without them name a stand-in or a file that does not exist. The build script
+    /// has to set every variable before it starts one.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Why it matters more since RegisterAI 1.0.0, 2026-12-25.</b> Until then RegisterAI's own
-    /// hand wrote no file of Claude Code's: <c>claude</c> did, in the folder
-    /// <c>CLAUDE_CONFIG_DIR</c> names. From 1.0.0 on <c>register</c> and <c>unregister</c> write
-    /// the approval rule into that folder's <c>settings.json</c> themselves, and since 2026-12-26
-    /// the settings of every app it knows, DeepSeek Harness's by its own hand, so a start of the
-    /// real one without a scratch folder reaches the person's own settings.
-    /// </para>
-    /// <para>
-    /// Red against the tree it was written in: the scan named <c>RegistrationTests.cs</c>, whose
-    /// real-client arm made its RegisterAI with no folders and relied on this process's
-    /// environment, and the script, which started <c>--version</c> with its caller's. Red on
-    /// 2026-12-26 against the script without DeepSeek Harness's variable, and against the script
-    /// without the profile's.
-    /// <b>What it cannot see</b>: a RegisterAI made some other way. <c>RegisterAiTool.Beside</c>
-    /// names no folders, and no test starts the real one through it. An installer's hooks start
-    /// one, and every arm that runs an installer names the folders in that installer's environment.
-    /// </para>
+    /// It does not see a RegisterAI that is made in another way. An installer's hooks start one,
+    /// and every test that runs an installer names the folders in its environment.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryRegisterAiTheSuiteAndTheBuildStartIsHandedEveryFolder()
     {
-        // The controls: an argument with a comma inside it is one argument.
+        // The controls: a comma inside an argument does not make it two.
         await Assert.That(Made("new RegisterAiTool(Path.Combine(root, \"RegisterAI.exe\"))")).IsEqualTo((1, 0));
         await Assert.That(Made("new RegisterAiTool(Path.Combine(root, \"RegisterAI.exe\"), homes)")).IsEqualTo((0, 1));
 
@@ -571,13 +453,10 @@ internal sealed class HarnessHomesTests
         without.Sort(StringComparer.Ordinal);
         with.Sort(StringComparer.Ordinal);
 
-        // A probe that stands in for RegisterAI, twice, a file that is not there, twice, and a
-        // program of Windows' own that runs for as long as an arm needs a run under way, three
-        // times since 2026-12-28 (previously once).
+        // Stand-ins, files that do not exist, and a program of Windows that runs for a while.
         await Assert.That(string.Join(", ", without)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1, RegistrationPassLockTests.AfterAHook.cs 3");
 
-        // The set itself, asked of describe and tried; every other set is ScratchHomes', whose
-        // tool is made target-typed.
+        // The set itself. ScratchHomes makes every other one, with a target-typed new.
         await Assert.That(string.Join(", ", with)).IsEqualTo("HarnessVariables.cs 2");
 
         var script = await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-RegisterAi.ps1")));
@@ -594,9 +473,7 @@ internal sealed class HarnessHomesTests
         }
     }
 
-    /// <summary>How often a text makes a RegisterAI with the executable alone, and how often with a block beside it.</summary>
-    /// <param name="code">The code.</param>
-    /// <returns>The two counts.</returns>
+    /// <summary>How often a text makes a RegisterAI with one argument, and how often with more.</summary>
     private static (int Without, int With) Made(string code)
     {
         const string Maker = "new RegisterAiTool(";
@@ -620,9 +497,7 @@ internal sealed class HarnessHomesTests
         return (without, with);
     }
 
-    /// <summary>What the payload's RegisterAI says of itself.</summary>
-    /// <param name="homes">The folders it is started with.</param>
-    /// <returns>The document.</returns>
+    /// <summary>What the payload's RegisterAI says about itself.</summary>
     private static async Task<string> DescribedAsync(ScratchHomes homes)
     {
         var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], McpRegistrar.ToolBudget);
@@ -632,9 +507,7 @@ internal sealed class HarnessHomesTests
         return run.Output;
     }
 
-    /// <summary>Puts a copy of <c>cmd.exe</c> where an install keeps RegisterAI.</summary>
-    /// <param name="image">The installed image, beside which RegisterAI is.</param>
-    /// <returns>The copy.</returns>
+    /// <summary>Puts a copy of <c>cmd.exe</c> where an install has RegisterAI.</summary>
     private static async Task PutAnEchoWhereRegisterAiIsAsync(string image)
     {
         var beside = RegisterAiTool.Beside(image).Executable;
@@ -644,12 +517,9 @@ internal sealed class HarnessHomesTests
     }
 
     /// <summary>
-    /// The variables the process at RegisterAI's place is handed, each in brackets, and
-    /// nothing else of its environment. A variable it is not handed echoes as its own name.
+    /// What the process at RegisterAI's place got for these variables, each in brackets. One it
+    /// did not get comes back as its own name.
     /// </summary>
-    /// <param name="tool">The RegisterAI, whose file is the echo.</param>
-    /// <param name="variables">The variables to echo.</param>
-    /// <returns>What it echoed, trimmed.</returns>
     private static async Task<string> EchoedAsync(IRegisterAi tool, IEnumerable<string> variables)
     {
         var run = await tool.RunAsync(["/d", "/c", "echo", .. variables.Select(variable => $"[%{variable}%]")], TestDefaults.ProcessHang);

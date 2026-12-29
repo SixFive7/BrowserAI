@@ -7,21 +7,15 @@ using BrowserAI.Registration;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A task scheduler that remembers what it was asked and registers nothing.
+/// A task scheduler that remembers what it was asked and registers nothing. A test of an
+/// installer hook gives it to the hook, so that no task lands in the developer's scheduler.
 /// </summary>
-/// <remarks>
-/// <b>What every in-process hook arm hands the hook</b>, the way it hands it a
-/// <see cref="ScratchUserPath"/>: the hook's own overload takes the scheduler as a
-/// required argument so that an arm cannot register a task in the developer's
-/// scheduler by forgetting one. The arms about the real scheduler use
-/// <see cref="ScheduledTasks"/> with a name under the test pack's id.
-/// </remarks>
 internal sealed class ScratchLogonTasks : ILogonTasks
 {
-    /// <summary>A pack id no install on any machine has, for arms that need one.</summary>
+    /// <summary>A pack id that no install on any machine has.</summary>
     public const string AppId = "BrowserAI.app.scratch";
 
-    /// <summary>What each registered name was given, in the order asked.</summary>
+    /// <summary>The definition each name was registered with.</summary>
     public ConcurrentDictionary<string, string> Registered { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every call, in order, as <c>verb name [argument]</c>.</summary>

@@ -7,64 +7,31 @@ using BrowserAI.Interop;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A copy of <c>BrowserAI.TestProbe.exe</c> at an image path the test chooses,
-/// so that the sweep's <b>own</b> detection rule can be pointed at it.
+/// A copy of <c>BrowserAI.TestProbe.exe</c> at an image path of the test's own, because the
+/// stray sweep matches on the full image path and nothing else. Unlike
+/// <see cref="PlantedProcess"/>'s <c>cmd.exe</c>, the probe can publish a
+/// <c>Chrome_MessageWindow</c>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The sweep matches on full image path and nothing else</b>, so a test that
-/// wants a candidate has to produce a process whose image path is a string the
-/// test declares. <see cref="PlantedProcess"/> already plants <c>cmd.exe</c> for
-/// that, and <c>cmd.exe</c> cannot publish a <c>Chrome_MessageWindow</c> -- which
-/// is the other half of every question here. This plants the probe instead,
-/// which can do both.
-/// </para>
-/// <para>
-/// <b>The whole output directory is copied, and that is forced.</b> The probe is
-/// a framework-dependent apphost: a lone <c>.exe</c> in a strange directory
-/// cannot find its <c>.dll</c>, its <c>runtimeconfig.json</c> or its dependency
-/// closure and dies immediately, silently, before anything looks -- the exact
-/// failure <see cref="PlantedProcess"/> records having met twice. Four megabytes
-/// and about thirty files, into the run's own scratch tree.
-/// </para>
-/// <para>
-/// <b>One plant is shared by every test that needs one, and those tests are
-/// serialised.</b> A per-test copy would give perfect isolation and cost a copy
-/// per test; serialising them costs nothing, because a sweep test is the only
-/// thing that ever runs this image and two of them never run at once.
-/// </para>
+/// The whole output directory is copied: the probe is a framework-dependent apphost, and a
+/// lone <c>.exe</c> dies at once without its <c>.dll</c> and <c>runtimeconfig.json</c>. One
+/// copy is shared, so the tests that use it may not run at the same time.
 /// </remarks>
 internal static class PlantedProbe
 {
     private static readonly Lazy<Task<string>> Planted = new(PlantAsync, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>
-    /// The planted executable, copied on first use and reused afterwards.
+    /// The planted executable, copied on first use. Nothing else on the machine runs this path,
+    /// so a test may name it as a provisioned browser and end what it finds there.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Nothing else on the machine runs this path</b>, which is what makes it
-    /// safe to declare it as "a browser BrowserAI provisioned" in a test that
-    /// then terminates what it finds.
-    /// </para>
-    /// <para>
-    /// <b>Awaited since 2026-10-11</b>, because the copy is made with asynchronous I/O
-    /// (decision 63). <i>Previously the property <c>ExecutablePath</c>.</i>
-    /// </para>
-    /// </remarks>
-    /// <returns>The path.</returns>
     public static Task<string> ExecutablePathAsync() => Planted.Value;
 
     /// <summary>
-    /// Starts a planted probe that publishes one message-only window and stays
-    /// alive.
+    /// Starts a planted probe that publishes one message-only window and stays alive. It
+    /// returns the probe's own report. With <paramref name="suppress"/> the window does not
+    /// answer <c>WM_GETTEXT</c>.
     /// </summary>
-    /// <param name="scope">The job that owns it, so a failed assertion cannot leak it.</param>
-    /// <param name="workingDirectory">Where the probe runs and writes its report.</param>
-    /// <param name="className">The window class to register.</param>
-    /// <param name="title">The window title, which is what attribution reads.</param>
-    /// <param name="suppress">Whether its WndProc should lie about <c>WM_GETTEXT</c>.</param>
-    /// <returns>The probe's own report: its pid, its window handle and the same-process reads.</returns>
     public static async Task<JsonNode> PublishWindowAsync(
         JobObjectScope scope,
         string workingDirectory,
@@ -73,17 +40,7 @@ internal static class PlantedProbe
         bool suppress = false) =>
         await PublishWindowAsync(scope, await ExecutablePathAsync(), workingDirectory, className, title, suppress);
 
-    /// <summary>
-    /// Starts a probe from an explicit image path that publishes one message-only
-    /// window and stays alive.
-    /// </summary>
-    /// <param name="scope">The job that owns it.</param>
-    /// <param name="executablePath">Which probe copy to run.</param>
-    /// <param name="workingDirectory">Where the probe runs and writes its report.</param>
-    /// <param name="className">The window class to register.</param>
-    /// <param name="title">The window title.</param>
-    /// <param name="suppress">Whether its WndProc should lie about <c>WM_GETTEXT</c>.</param>
-    /// <returns>The probe's own report.</returns>
+    /// <summary>The same, from an image path of the caller's.</summary>
     public static async Task<JsonNode> PublishWindowAsync(
         JobObjectScope scope,
         string executablePath,
@@ -114,19 +71,10 @@ internal static class PlantedProbe
     }
 
     /// <summary>
-    /// Waits until the product's own detection can see a pid running one of the
-    /// declared images.
+    /// Waits until the product's own scan sees the process. <c>CreateProcessW</c> returns before
+    /// a scan can see it, and without this wait a test that a sweep left something alone could
+    /// pass because the sweep never saw it.
     /// </summary>
-    /// <remarks>
-    /// <b>Not optional.</b> <c>CreateProcessW</c> returns as soon as the process
-    /// object exists, and a scan taken in that instant can legitimately miss it --
-    /// which would have a test asserting that a sweep left something alone while
-    /// the sweep never saw it at all.
-    /// </remarks>
-    /// <param name="images">The image paths the scan is asked about.</param>
-    /// <param name="processId">The pid that must appear.</param>
-    /// <returns>A task that completes when it does.</returns>
-    /// <exception cref="InvalidOperationException">It never appeared.</exception>
     public static async Task WaitUntilDetectableAsync(IReadOnlyCollection<string> images, int processId)
     {
         var deadline = DateTime.UtcNow + TestDefaults.ProcessHang;
@@ -169,14 +117,9 @@ internal static class PlantedProbe
     }
 
     /// <summary>
-    /// The probe project's own build output, composed from the test host's.
+    /// The probe project's own build output. The test host's directory holds the probe too, with
+    /// tens of megabytes it never loads.
     /// </summary>
-    /// <remarks>
-    /// The test host's own directory carries the probe <i>and</i> the whole test
-    /// framework, so copying that would be tens of megabytes of things the probe
-    /// never loads. The two projects build into the same configuration and target
-    /// framework, so the probe's directory is the host's with one name changed.
-    /// </remarks>
     private static string ProbeOutputDirectory()
     {
         var host = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));

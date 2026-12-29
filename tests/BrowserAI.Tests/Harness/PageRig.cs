@@ -12,36 +12,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>A page, its stand-ins and its clock, with the listener it hands out.</summary>
-/// <remarks>
-/// <b>Made with <see cref="CreateAsync"/> and disposed with <see cref="DisposeAsync"/>
-/// since 2026-10-11</b>, the maintainer's decisions 54 and 63: its scratch directory is
-/// made with an asynchronous write, and the page's disposal is awaited. <i>Previously a
-/// constructor and a <c>Dispose</c> that blocked on the page's disposal.</i>
-/// </remarks>
+/// <summary>The page over scripted stand-ins and a manual clock, with its real listener.</summary>
 internal sealed class PageRig : IAsyncDisposable
 {
     private readonly ScratchDirectory _scratch;
 
-    /// <summary>Makes the rig over a scratch directory of its own.</summary>
-    /// <param name="logs">Where the page logs, or <see langword="null"/>.</param>
-    /// <param name="wake">What the page's wake does, or <see langword="null"/>.</param>
-    /// <param name="registration">The registration the page reads, or <see langword="null"/> for a fake.</param>
-    /// <param name="occasion">Why the page is open.</param>
-    /// <param name="holds">What holds an update, or <see langword="null"/> for nothing.</param>
-    /// <param name="changelog">The changelog section, or <see langword="null"/>.</param>
-    /// <param name="install">The broken-install notice, or <see langword="null"/>.</param>
-    /// <param name="installed">Whether the facts name an install root.</param>
-    /// <param name="facts">A change to the facts, or <see langword="null"/>.</param>
-    /// <param name="memory">
-    /// Where the listener keeps its port and its last tab across a restart (69 b), or
-    /// <see langword="null"/> for what the process remembers.
-    /// </param>
-    /// <param name="releases">Every release the changelog holds, or <see langword="null"/> for none (56 a).</param>
-    /// <param name="traces">Makes what opens a trace in the viewer, or <see langword="null"/> for a viewer that is not there, so that the page only names its traces.</param>
-    /// <param name="zone">Reads the time zone, or <see langword="null"/> for this machine's own.</param>
-    /// <param name="opensTrace">Opens a trace, or <see langword="null"/> for what <paramref name="traces"/> made.</param>
-    /// <returns>The rig.</returns>
     public static async Task<PageRig> CreateAsync(
         CapturingLoggerProvider? logs = null,
         Action? wake = null,
@@ -60,8 +35,7 @@ internal sealed class PageRig : IAsyncDisposable
     {
         var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, wake, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace);
 
-        // The background's own start reads the after-update notice's record before any tab
-        // (57 a), so the rig's does too.
+        // The background prepares the page before it hands out any tab, so the rig does too.
         await rig.Page.PrepareAsync();
         return rig;
     }
@@ -112,8 +86,8 @@ internal sealed class PageRig : IAsyncDisposable
             PageTabs.ProductLinger,
             logs?.CreateLogger("page") ?? NullLogger.Instance)
         {
-            // The product's page always has the update core behind it (Program.Background),
-            // so an arm that sets no holds gets one where nothing waits.
+            // The product's page always has the update core behind it, so a test that sets no
+            // holds gets one where nothing waits.
             Holds = holds ?? new NothingHolds(),
             Folders = Folders,
             Usage = Usage,
@@ -127,25 +101,20 @@ internal sealed class PageRig : IAsyncDisposable
         };
     }
 
-    /// <summary>A trace viewer that is not there, for an arm that is not about it.</summary>
+    /// <summary>A trace viewer that is not there, for a test that is not about it.</summary>
     private static TraceViewers NoViewer(PageRig rig) => new(Path.Combine(rig.Folder, "no-viewer"), rig.Clock, NullLogger.Instance);
 
     public PageFacts Facts { get; }
 
-    /// <summary>
-    /// The rig's scratch folder, which holds every folder its facts name: the install root,
-    /// the data root and its logs.
-    /// </summary>
+    /// <summary>The scratch folder that holds the install root, the data root and the logs.</summary>
     public string Folder => _scratch.Path;
 
     public ManualClock Clock { get; } = new();
 
     public FakeSessions Sessions { get; } = new();
 
-    /// <summary>The session folders and their sizes, as the arm sets them.</summary>
     public FakeFolders Folders { get; } = new();
 
-    /// <summary>What BrowserAI's processes use, as the arm sets it.</summary>
     public FakeUsage Usage { get; } = new();
 
     public RecordingHost Host { get; } = new();
@@ -161,15 +130,11 @@ internal sealed class PageRig : IAsyncDisposable
     public async Task<string> HandOutAsync(PageKind kind = PageKind.Status) =>
         await Page.HandOutAsync(kind) ?? throw new InvalidOperationException("The page handed out nothing.");
 
-    /// <summary>Opens an address the way a browser does: the page, after the address that carries the token is traded for a cookie.</summary>
-    /// <remarks>
-    /// <b>Since 2026-10-12, 74 a</b>, a page opened by an address carrying the token is
-    /// answered with the token in a cookie and the address without it; this follows that one
-    /// answer with the cookie it set, as a browser does, and returns the page.
-    /// <see cref="RawHttp"/> is what an arm sends when it is about that answer itself.
-    /// </remarks>
-    /// <param name="address">The address.</param>
-    /// <returns>The page's answer.</returns>
+    /// <summary>
+    /// Opens an address the way a browser does. An address that carries the token is answered
+    /// with a cookie and the address without the token, and this follows that answer. A test
+    /// about that first answer uses <see cref="RawHttp"/>.
+    /// </summary>
     public static Task<RawHttpAnswer> GetAsync(string address) => RawHttp.OpenPageAsync(address);
 
     public Task<RawHttpAnswer> ActAsync(string body) =>
@@ -199,12 +164,12 @@ internal sealed class PageRig : IAsyncDisposable
 }
 
 /// <summary>
-/// What holds an update where an arm names nothing: no update waits, and an
-/// install-now is refused the way the update core refuses one with nothing waiting.
+/// No update waits, and an install-now is refused the way the update core refuses one
+/// with nothing waiting.
 /// </summary>
 internal sealed class NothingHolds : IUpdateHolds
 {
-    /// <summary>Where the updates come from and when BrowserAI last checked, as the arm sets them.</summary>
+    /// <summary>Where the updates come from and when BrowserAI last checked.</summary>
     public UpdateWatch Watching { get; set; } = new(UpdateChecks.Checking, UpdateSourceKind.GitHubReleases, null, null, DateTimeOffset.UnixEpoch);
 
     /// <summary>What a read of <see cref="Watch"/> throws, or <see langword="null"/> for <see cref="Watching"/>.</summary>
@@ -220,12 +185,11 @@ internal sealed class NothingHolds : IUpdateHolds
     public UpdateWatch Watch() => WatchFailure is { } failure ? throw failure : Watching;
 }
 
-/// <summary>The running servers, scripted.</summary>
-/// <remarks>
-/// <b>The peek is the snapshot with every conversation's name taken out</b>, as the
-/// background's own leaves the names unread, so an arm that renames a conversation and
-/// changes nothing else sends the watch nothing new.
-/// </remarks>
+/// <summary>
+/// The running servers, scripted. A peek leaves every conversation's name out, as the
+/// background's own does, so a test that only renames a conversation sends the watch
+/// nothing new.
+/// </summary>
 internal sealed class FakeSessions : IPageSessions
 {
     public SessionsSnapshot Snapshot { get; set; } = SessionsSnapshot.Empty;
@@ -233,10 +197,9 @@ internal sealed class FakeSessions : IPageSessions
     /// <summary>How many named reads were asked for.</summary>
     public int Reads => Volatile.Read(ref _reads);
 
-    /// <summary>How many peeks were asked for.</summary>
     public int Peeks => Volatile.Read(ref _peeks);
 
-    /// <summary>A named read nobody has let finish yet: while it is set, every named read waits on it. A peek never does.</summary>
+    /// <summary>While it is set, every named read waits on it. A peek never does.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
     /// <summary>What a named read throws, or <see langword="null"/> for <see cref="Snapshot"/>.</summary>
@@ -264,19 +227,15 @@ internal sealed class FakeSessions : IPageSessions
     }
 }
 
-/// <summary>The session folders, scripted, and how many measurements were asked for.</summary>
+/// <summary>The session folders, scripted.</summary>
 internal sealed class FakeFolders : IPageFolders
 {
-    /// <summary>The folders a measurement finds.</summary>
     public IReadOnlyList<SessionFolder> Folders { get; set; } = [];
 
     /// <summary>When a measurement says it was taken.</summary>
     public DateTimeOffset At { get; set; } = DateTimeOffset.UnixEpoch;
 
-    /// <summary>
-    /// A measurement nobody has let finish yet: while it is set, every measurement waits
-    /// on it.
-    /// </summary>
+    /// <summary>While it is set, every measurement waits on it.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
     /// <summary>How many measurements were asked for.</summary>
@@ -297,20 +256,14 @@ internal sealed class FakeFolders : IPageFolders
     }
 }
 
-/// <summary>What BrowserAI's processes use, scripted, and how many readings were asked for.</summary>
-/// <remarks>
-/// <b>Added 2026-10-12 for 59 b</b>: a reading answers <see cref="Reading"/> as the arm last set
-/// it, or throws <see cref="Failure"/> where one is set.
-/// </remarks>
+/// <summary>What BrowserAI's processes use, scripted.</summary>
 internal sealed class FakeUsage : IPageUsage
 {
-    /// <summary>What a reading answers.</summary>
     public UsageReading Reading { get; set; } = new(new ProcessCounters(0, 0, 0), [], [], 4);
 
     /// <summary>What a reading throws, or <see langword="null"/> for <see cref="Reading"/>.</summary>
     public Exception? Failure { get; set; }
 
-    /// <summary>How many readings were asked for.</summary>
     public int Reads => Volatile.Read(ref _reads);
 
     private int _reads;
@@ -330,7 +283,7 @@ internal sealed class RecordingHost : IPageHost
     public void OpenFolder(string directory) => Opened.Enqueue(directory);
 }
 
-/// <summary>Every client's registration, scripted, and every action recorded.</summary>
+/// <summary>Every client's registration, scripted, with every action recorded.</summary>
 internal sealed class FakeRegistration : IPageRegistration
 {
     /// <summary>What a read answers; <see langword="null"/> makes the read throw.</summary>
@@ -343,7 +296,7 @@ internal sealed class FakeRegistration : IPageRegistration
     /// <summary>Every action, as its verb and the client's key.</summary>
     public ConcurrentQueue<(string Verb, string Client)> Actions { get; } = new();
 
-    /// <summary>A set-up nobody has let go on yet: while it is set, every set-up waits on it.</summary>
+    /// <summary>While it is set, every set-up waits on it.</summary>
     public TaskCompletionSource? Held { get; set; }
 
     /// <summary>What every action concludes for the app it was asked for.</summary>
@@ -351,12 +304,12 @@ internal sealed class FakeRegistration : IPageRegistration
         who => new RegistrationReport(RegistrationStatus.Registered, $"Registered with {who.DisplayName}.", null, null);
 
     /// <summary>
-    /// A read nobody has let end yet: a read that begins while it is set waits on it, and then
-    /// answers what <see cref="State"/> was when it began, as a run of RegisterAI does.
+    /// While it is set, a read waits on it and then answers what <see cref="State"/> was when
+    /// the read began, as a run of RegisterAI does.
     /// </summary>
     public TaskCompletionSource? ReadHeld { get; set; }
 
-    /// <summary>How many reads have begun to wait on <see cref="ReadHeld"/>, each with its answer already taken.</summary>
+    /// <summary>How many reads have begun to wait on <see cref="ReadHeld"/>.</summary>
     public int ReadsHeld => Volatile.Read(ref _readsHeld);
 
     private int _readsHeld;
@@ -376,10 +329,10 @@ internal sealed class FakeRegistration : IPageRegistration
         return state ?? throw new InvalidOperationException("The registration could not be read.");
     }
 
-    /// <summary>BrowserAI's settings as a read answers them, and as every change leaves them.</summary>
+    /// <summary>BrowserAI's settings, as a read answers them and as a change leaves them.</summary>
     public RegistrationSettingsReading Settings { get; set; } = new(RegistrationSettings.Defaults, null);
 
-    /// <summary>What a change of the settings concludes, handed the settings after it; by default every app in step.</summary>
+    /// <summary>What a change of the settings concludes. By default every app is in step.</summary>
     public Func<RegistrationSettings, FollowOutcome> Follow { get; set; } =
         _ => new FollowOutcome(RegistrationIntent.Settings, DateTimeOffset.UnixEpoch, null, [], Wrote: false);
 
@@ -390,7 +343,6 @@ internal sealed class FakeRegistration : IPageRegistration
     public FollowOutcome? LastFollow { get; set; }
 
     /// <summary>Raises <see cref="Followed"/>, as a start's pass does when it ends.</summary>
-    /// <param name="outcome">What the pass concluded.</param>
     public void RaiseFollowed(FollowOutcome outcome)
     {
         LastFollow = outcome;
@@ -419,7 +371,7 @@ internal sealed class FakeRegistration : IPageRegistration
         return Task.FromResult(outcome);
     }
 
-    /// <summary>Settings that could not be read are the defaults again, and every app follows them; ones that can be read stay.</summary>
+    /// <summary>Puts unreadable settings back to the defaults. Settings that can be read stay.</summary>
     public Task<SettingsReset> ResetSettingsAsync(CancellationToken cancellationToken)
     {
         if (Settings.Settings is not null)
@@ -436,7 +388,7 @@ internal sealed class FakeRegistration : IPageRegistration
         return Task.FromResult(new SettingsReset { KeptAs = "settings-unreadable.json", Followed = outcome });
     }
 
-    /// <summary>What a whole action answers, where one report for the app is not the case an arm is about.</summary>
+    /// <summary>What a whole action answers, where a test needs more than one report for the app.</summary>
     public Func<AiApp, RegistrationPass>? Pass { get; set; }
 
     public async Task<RegistrationPass> RegisterAsync(AiApp who, CancellationToken cancellationToken)

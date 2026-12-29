@@ -11,31 +11,15 @@ using System.Threading.Channels;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The model behind a real Claude Code, played by the arm: a loopback endpoint that hands
-/// each of the client's turns to the arm and answers it with the tool call or the sentence
-/// the arm gives it.
+/// The model behind a real Claude Code, played by the test: a loopback endpoint that holds
+/// each turn of the client until the test answers it with a tool call or a sentence. So a
+/// test can kill the client in the middle of its work without any timing. Only a request that
+/// offers BrowserAI's tools is a turn; any other is answered with one word, so that it cannot
+/// take a turn's place.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>A turn is held until the arm answers it</b>, which is what the rig's
-/// <c>apistub.js</c> cannot do: that one reads its whole script before the client starts,
-/// so an arm cannot act while a turn is open. An arm whose subject is a client that is
-/// killed in the middle of its work kills it while it holds the turn, and no length of
-/// time decides whether the client was still working.
-/// </para>
-/// <para>
-/// <b>Only a request that offers BrowserAI's tools is a turn.</b> Whatever else the client
-/// asks its model is answered with one word, so a side request of a later client cannot
-/// take the place of a turn and shift every answer after it by one.
-/// </para>
-/// <para>
-/// <b>Added 2026-12-26</b> for the arm that takes an installed BrowserAI through the real
-/// clients one after the other.
-/// </para>
-/// </remarks>
 internal sealed class ScriptedModel : IDisposable
 {
-    /// <summary>What the name of each of BrowserAI's tools begins with in Claude Code.</summary>
+    /// <summary>What Claude Code puts before the name of each of BrowserAI's tools.</summary>
     public const string ToolPrefix = "mcp__browserai__";
 
     private readonly HttpListener _listener;
@@ -49,11 +33,10 @@ internal sealed class ScriptedModel : IDisposable
         Address = address;
     }
 
-    /// <summary>The address the client is given as its API's.</summary>
+    /// <summary>The address the client gets as its API's.</summary>
     public string Address { get; }
 
     /// <summary>Binds a loopback port and starts answering.</summary>
-    /// <returns>The running model.</returns>
     public static ScriptedModel Start()
     {
         for (var port = 54_400; port < 54_500; port++)
@@ -81,11 +64,10 @@ internal sealed class ScriptedModel : IDisposable
         throw new InvalidOperationException("no loopback port between 54400 and 54499 could be bound");
     }
 
-    /// <summary>The client's next turn, or a failure that quotes the client when it ends without one.</summary>
-    /// <param name="client">The client whose turn it is.</param>
-    /// <returns>The turn, held until it is answered.</returns>
-    /// <exception cref="InvalidOperationException">The client ended without asking for another turn.</exception>
-    /// <exception cref="TimeoutException">It did neither within the suite's hang detector for a real client.</exception>
+    /// <summary>
+    /// The client's next turn, held until it is answered. It throws, with what the client said,
+    /// when the client ends or asks for nothing.
+    /// </summary>
     public async Task<Turn> NextTurnAsync(ClientRun client)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -130,8 +112,8 @@ internal sealed class ScriptedModel : IDisposable
                 return;
             }
 
-            // Its own task: a turn stays open until the arm answers it, and the client may
-            // ask something else in the meantime.
+            // Not awaited: a turn stays open until the test answers it, and the client may ask
+            // something else meanwhile.
             _ = AnswerAsync(context);
         }
     }
@@ -169,8 +151,7 @@ internal sealed class ScriptedModel : IDisposable
         }
         catch (Exception failure) when (failure is HttpListenerException or ObjectDisposedException or IOException or OperationCanceledException or JsonException)
         {
-            // The client or the arm went away with the request open. A client that is
-            // killed in the middle of a turn is what one arm does on purpose.
+            // The client or the test went away with the request open, which one test does on purpose.
         }
     }
 
@@ -185,19 +166,13 @@ internal sealed class ScriptedModel : IDisposable
     }
 
     /// <summary>One turn of the client, open until it is answered.</summary>
-    /// <param name="model">The model it came to.</param>
-    /// <param name="response">Where its answer goes.</param>
-    /// <param name="request">What the client sent.</param>
     internal sealed class Turn(ScriptedModel model, HttpListenerResponse response, JsonObject request)
     {
         /// <summary>The names of the tools the client offered.</summary>
         public IReadOnlyList<string> Tools =>
             [.. (request["tools"]?.AsArray() ?? []).Select(tool => (string?)tool?["name"] ?? string.Empty)];
 
-        /// <summary>
-        /// The text of the last tool result in the conversation, which is what the model was
-        /// told its last call did; empty before the first call.
-        /// </summary>
+        /// <summary>The text of the last tool result in the conversation, or empty before the first call.</summary>
         public string LastToolResult
         {
             get
@@ -215,28 +190,19 @@ internal sealed class ScriptedModel : IDisposable
             }
         }
 
-        /// <summary>Answers the turn with a call of one of BrowserAI's tools.</summary>
-        /// <param name="tool">The tool, by the name BrowserAI gives it.</param>
-        /// <param name="arguments">Its arguments.</param>
-        /// <returns>A task that ends once the answer has gone out.</returns>
+        /// <summary>Answers the turn with a call of a tool, by the name BrowserAI gives it.</summary>
         public Task CallAsync(string tool, JsonObject arguments) => AnswerAsync(
             new JsonObject { ["type"] = "tool_use", ["id"] = $"toolu_{Guid.NewGuid():N}", ["name"] = ToolPrefix + tool, ["input"] = new JsonObject() },
             new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = arguments.ToJsonString() },
             "tool_use");
 
         /// <summary>Answers the turn with a sentence, which ends a headless run.</summary>
-        /// <param name="text">The sentence.</param>
-        /// <returns>A task that ends once the answer has gone out.</returns>
         public Task SayAsync(string text) => AnswerAsync(
             new JsonObject { ["type"] = "text", ["text"] = string.Empty },
             new JsonObject { ["type"] = "text_delta", ["text"] = text },
             "end_turn");
 
-        /// <summary>Writes one answer as the event stream the client reads.</summary>
-        /// <param name="block">The one content block, empty.</param>
-        /// <param name="delta">What fills it.</param>
-        /// <param name="reason">Why the answer ends.</param>
-        /// <returns>A task that ends once the answer has gone out.</returns>
+        /// <summary>Writes one answer as the event stream the client reads. The block is empty and the delta fills it.</summary>
         private async Task AnswerAsync(JsonObject block, JsonObject delta, string reason)
         {
             JsonObject[] events =

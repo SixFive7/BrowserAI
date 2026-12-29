@@ -6,33 +6,18 @@ using System.Text.Json;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The suite's probe copied into a directory an arm chooses, with everything it needs to
-/// start there, so a process of the probe's can have its image under a root the product
-/// verifies.
+/// The suite's probe copied into a directory of the test's choice, so that a process of it
+/// has its image under a root the product verifies.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-10</b>, for a person's start that ends a hung background only once its
-/// image is verified to lie under the install root. <c>PlantedProcess</c> plants
-/// <c>cmd.exe</c> instead, because a lone copy of the probe's <c>.exe</c> is a
-/// framework-dependent apphost that cannot find its <c>.dll</c> and dies at once; this
-/// copies the whole of what the probe's own <c>.deps.json</c> names, which is what the
-/// host loads it from.
-/// </para>
-/// <para>
-/// <b>Read from the manifest and never from a list written here</b>, so a reference the
-/// probe gains is copied without anybody remembering to add it: every runtime asset, and
-/// the native assets for this machine's own runtime identifiers.
-/// </para>
+/// A lone <c>.exe</c> dies at once, because it is a framework-dependent apphost, so this
+/// copies every file the probe's own <c>.deps.json</c> names. A list written here would miss
+/// a reference the probe gains later.
 /// </remarks>
 internal static class ProbeImage
 {
-    /// <summary>The probe's name, beside the test host.</summary>
     public const string Name = "BrowserAI.TestProbe";
 
-    /// <summary>Copies the probe into a directory and returns its executable there.</summary>
-    /// <param name="directory">Where to copy it. Created if absent.</param>
-    /// <returns>The copy's executable.</returns>
     public static async Task<string> CopyIntoAsync(string directory)
     {
         var source = AppContext.BaseDirectory;

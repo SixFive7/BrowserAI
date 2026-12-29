@@ -6,33 +6,17 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// <c>EnumWindows</c> and the class name of every window it returns -- the
-/// oracle that keeps the product's class-qualified message-window walk from
-/// being "simplified" into a loop that silently finds nothing.
+/// The top-level windows, from <c>EnumWindows</c>. A message-only window is never among them,
+/// because its parent is <c>HWND_MESSAGE</c>. So Chromium's <c>Chrome_MessageWindow</c> cannot
+/// be found this way, and a test uses this to show it: a product that searched here would
+/// always find nothing.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The two sets do not overlap, and that is the whole point.</b>
-/// <c>EnumWindows</c> walks top-level windows; a message-only window has
-/// <c>HWND_MESSAGE</c> as its parent and is not one. So the obvious-looking
-/// rewrite -- enumerate all the windows and filter by class -- finds <b>zero</b>
-/// <c>Chrome_MessageWindow</c>s, on a machine that has dozens of them. It would
-/// not throw, it would not warn, and every sweep would report a clean machine
-/// forever.
-/// </para>
-/// <para>
-/// This lives in the harness and not in the product because the product has
-/// no reason to enumerate top-level windows at all, and an API kept only to be
-/// asserted against belongs beside the assertion.
-/// </para>
-/// </remarks>
 internal static partial class TopLevelWindows
 {
     private static readonly Lock Gate = new();
     private static List<nint>? _collecting;
 
-    /// <summary>Every top-level window on this window station and desktop.</summary>
-    /// <returns>Their handles.</returns>
+    /// <summary>Every top-level window of this desktop.</summary>
     public static unsafe IReadOnlyList<nint> All()
     {
         lock (Gate)
@@ -52,22 +36,14 @@ internal static partial class TopLevelWindows
         }
     }
 
-    /// <summary>Which process owns a window.</summary>
-    /// <remarks>
-    /// Here so that "no dialog appeared" can be asserted about <b>a browser's</b>
-    /// windows and not about the desktop's. A live machine opens and closes
-    /// top-level windows constantly, so a bare before-and-after count is a flaky
-    /// assertion dressed as a strict one; the owning process is what makes it
-    /// specific.
-    /// </remarks>
-    /// <param name="window">The window handle.</param>
-    /// <returns>The owning pid, or zero if it could not be read.</returns>
+    /// <summary>
+    /// The pid that owns a window, or zero. Windows open and close all the time, so a test about a
+    /// browser's windows has to filter on this.
+    /// </summary>
     public static int ProcessIdOf(nint window) =>
         GetWindowThreadProcessId(window, out var processId) is 0 ? 0 : (int)processId;
 
-    /// <summary>A window's class name.</summary>
-    /// <param name="window">The window handle.</param>
-    /// <returns>The class name, or an empty string if it could not be read.</returns>
+    /// <summary>A window's class name, or an empty string when it cannot be read.</summary>
     public static unsafe string ClassNameOf(nint window)
     {
         var buffer = new char[512];
@@ -80,40 +56,26 @@ internal static partial class TopLevelWindows
         }
     }
 
-    /// <summary>Whether a window is visible.</summary>
-    /// <param name="window">The window.</param>
-    /// <returns>Whether Windows would draw it.</returns>
-    /// <remarks>
-    /// <b>Every GUI process on this machine owns invisible top-level windows</b>
-    /// -- the input-method ones, <c>IME</c> and <c>MSCTFIME UI</c> -- so an
-    /// assertion about "the windows a process has" that did not filter on this
-    /// would be an assertion about the input stack.
-    /// </remarks>
+    /// <summary>
+    /// Whether a window is visible. Every process with windows also owns invisible ones, for
+    /// example of the input method.
+    /// </summary>
     public static bool IsVisible(nint window) => IsWindowVisible(window);
 
-    /// <summary>Asks a window to close, without waiting for it.</summary>
-    /// <param name="window">The window.</param>
-    /// <returns>Whether the message was posted.</returns>
-    /// <remarks>
-    /// <b>Posted and not sent.</b> A send would run the dialog's own message
-    /// handling on the calling thread's behalf and block until it finished,
-    /// which from a test host is a deadlock waiting to happen; a post returns
-    /// immediately and the process exits on its own.
-    /// </remarks>
+    /// <summary>
+    /// Asks a window to close. The message is posted and not sent, because a send would wait for
+    /// the window's own code.
+    /// </summary>
     public static bool Close(nint window) => PostMessageW(window, WmClose, nint.Zero, nint.Zero);
 
     /// <summary>
-    /// Tells one window that the person is signing out, as Windows tells every window at a
-    /// sign-out, without waiting for it.
+    /// Tells a window that the user signs out, as Windows does. Only for a window of a process
+    /// that the test started.
     /// </summary>
-    /// <param name="window">The window of a process the arm started, and no other.</param>
-    /// <returns>Whether the message was posted.</returns>
     public static bool SayTheSessionIsEnding(nint window) => PostMessageW(window, WmEndSession, 1, nint.Zero);
 
-    /// <summary><c>WM_CLOSE</c>.</summary>
     private const uint WmClose = 0x0010;
 
-    /// <summary><c>WM_ENDSESSION</c>.</summary>
     private const uint WmEndSession = 0x0016;
 
     [UnmanagedCallersOnly]

@@ -8,32 +8,13 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// What a live process was actually started with: its image path and its
-/// command line, read from outside by pid.
+/// What a live process was started with, read from outside by pid: its image path and its
+/// command line. Playwright parses the config key <c>chromiumSandbox</c> and then drops it,
+/// so only the browser's own command line says whether the sandbox is on.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>This exists because a config key is not evidence.</b> Upstream's
-/// <c>chromiumSandbox</c> parses, validates and is then discarded, so a test
-/// asserting on the config BrowserAI generated asserts on nothing. The only
-/// thing that says whether the sandbox is on is the browser's own command line,
-/// and the only place that exists is the running process.
-/// </para>
-/// <para>
-/// <b>It reads by pid and reports a path; it never matches a name.</b> The image
-/// path is what lets a caller say "this pid is the Chromium <i>we</i>
-/// provisioned" by comparing against a path BrowserAI owns -- the sanctioned
-/// alternative to an image-name match, and the reason the never-by-image-name
-/// rule costs nothing here.
-/// </para>
-/// <para>
-/// <c>ProcessCommandLineInformation</c> and not a PEB walk:
-/// <c>NtQueryInformationProcess</c> has answered class 60 with a
-/// <c>UNICODE_STRING</c> since Windows 8.1, it needs only
-/// <c>PROCESS_QUERY_LIMITED_INFORMATION</c>, and it involves no
-/// <c>ReadProcessMemory</c> and no 32/64-bit pointer arithmetic. WMI would also
-/// work and costs milliseconds per call against microseconds here.
-/// </para>
+/// Class 60 of <c>NtQueryInformationProcess</c> needs only
+/// <c>PROCESS_QUERY_LIMITED_INFORMATION</c> and reads no memory of the process.
 /// </remarks>
 internal static partial class ProcessCommandLine
 {
@@ -42,9 +23,7 @@ internal static partial class ProcessCommandLine
     private const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
     private const int StatusBufferTooSmall = unchecked((int)0xC0000023);
 
-    /// <summary>The full image path of a live process, or <see langword="null"/> if it cannot be read.</summary>
-    /// <param name="processId">The pid to ask about.</param>
-    /// <returns>The image path, or <see langword="null"/> when the process is gone or inaccessible.</returns>
+    /// <summary>The full image path of a live process, or <see langword="null"/> when it is gone or cannot be read.</summary>
     public static string? ImagePathOf(int processId)
     {
         using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
@@ -62,10 +41,7 @@ internal static partial class ProcessCommandLine
             : null;
     }
 
-    /// <summary>The command line a live process was started with.</summary>
-    /// <param name="processId">The pid to ask about.</param>
-    /// <returns>The command line, or <see langword="null"/> when the process is gone or inaccessible.</returns>
-    /// <exception cref="Win32Exception">The query failed for a reason other than a short buffer.</exception>
+    /// <summary>The command line of a live process, or <see langword="null"/> when it is gone or cannot be read.</summary>
     public static string? Of(int processId)
     {
         using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
@@ -75,10 +51,8 @@ internal static partial class ProcessCommandLine
             return null;
         }
 
-        // The documented two-call shape. The first call reports the size it
-        // needs, which for a Chromium browser process is well over 4 KB of
-        // switches, so a fixed guess would truncate exactly the arguments this
-        // class exists to read.
+        // The first call answers the size. Chromium's switches run to well over 4 KB, so a
+        // fixed buffer would cut them off.
         var length = 0;
         var status = NtQueryInformationProcess(handle, ProcessCommandLineInformation, nint.Zero, 0, ref length);
 
@@ -99,8 +73,7 @@ internal static partial class ProcessCommandLine
                     $"NtQueryInformationProcess(ProcessCommandLineInformation) failed for pid {processId} with 0x{status:X8}.");
             }
 
-            // UNICODE_STRING: USHORT Length, USHORT MaximumLength, four bytes of
-            // padding on x64, then PWSTR Buffer. Length is in BYTES.
+            // UNICODE_STRING on x64: Length in bytes, MaximumLength, four bytes of padding, Buffer.
             var bytes = (ushort)Marshal.ReadInt16(buffer);
             var text = Marshal.ReadIntPtr(buffer, 8);
 

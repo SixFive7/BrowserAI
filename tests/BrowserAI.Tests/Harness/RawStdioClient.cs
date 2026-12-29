@@ -12,50 +12,18 @@ using BrowserAI.Sessions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A hand-written JSON-RPC client over raw stdio: newline-delimited frames onto
-/// a child's stdin, correlation by <c>id</c>, and no protocol type from the
-/// product or the SDK anywhere between an assertion and the bytes.
+/// A hand-written JSON-RPC client over a child's stdio. It uses no protocol type of the
+/// product or the SDK: BrowserAI replaces both of the SDK's stdio transports, so a test
+/// through an <c>McpClient</c> would pass when the same mistake is made on both ends.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>This is mandatory and not a nicety, and the reason is structural.</b>
-/// BrowserAI replaces <i>both</i> of the SDK's stdio transports. With both ends
-/// replaced, a test that drives BrowserAI through an <c>McpClient</c> is testing
-/// the code under test using the code under test: a symmetric bug -- the same
-/// escaping assumption made on the way out and on the way in, the same framing
-/// mistake made twice -- passes green, and every layer above it inherits the
-/// blind spot. The oracle has to share no code with the product.
-/// </para>
-/// <para>
-/// <b>What "shares no code" means here, precisely.</b> No <c>ModelContextProtocol</c>
-/// type and no <c>BrowserAI.Protocol</c> type is on the path: the frames are
-/// built with <see cref="JsonNode"/> and read with <see cref="JsonDocument"/>,
-/// which is the framework. <see cref="JobLauncher"/> <i>is</i> product code and
-/// is used deliberately, because it is process creation and not protocol: a
-/// test that leaks a browser is a defect, <c>Process.Start</c> cannot put a
-/// child in a job at creation, and the alternative is a safety net with a
-/// measured hole in it.
-/// </para>
-/// <para>
-/// The five properties this exists to carry, each answering a failure that has
-/// happened somewhere: newline-delimited frames written straight onto the
-/// child's stdin; correlation by <c>id</c> with notifications skipped, because
-/// the naive "the next line is the answer" version works locally and hangs under
-/// load; stderr drained and attached to <b>every</b> failure message, because a
-/// failure whose child stderr is missing has to be reproduced by hand before it
-/// can be read; <c>UTF8Encoding(encoderShouldEmitUTF8Identifier: false)</c> on
-/// all three streams, since a harness that emits a BOM fails the product for the
-/// harness's defect; and an explicit working directory, since an unset one
-/// passes <see langword="null"/> to <c>CreateProcess</c> and the child silently
-/// inherits the test host's.
-/// </para>
+/// <see cref="JobLauncher"/> is the product's and is used on purpose: it creates the child
+/// inside a job, which <c>Process.Start</c> cannot, so a failed test leaves no browser
+/// behind. Answers are matched by <c>id</c>, and the peer's stderr is part of every failure.
 /// </remarks>
 internal sealed class RawStdioClient : IAsyncDisposable
 {
-    /// <summary>
-    /// UTF-8 with no byte-order mark, on all three streams. Declared once here
-    /// and not at each stream, so the three cannot drift apart.
-    /// </summary>
+    /// <summary>UTF-8 without a byte-order mark, for all three streams: a mark would fail the product for the harness's mistake.</summary>
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly JobObject _job;
@@ -95,89 +63,42 @@ internal sealed class RawStdioClient : IAsyncDisposable
         _toChild = new StreamWriter(process.StandardInput, Utf8NoBom) { NewLine = "\n", AutoFlush = false };
         _fromChild = new StreamReader(process.StandardOutput, Utf8NoBom);
 
-        // Started before anything is sent, so a child that writes a fatal line
-        // and dies has still been heard.
+        // Started before anything is sent, so a child that writes one line and dies is heard.
         _standardErrorPump = Task.Run(PumpStandardErrorAsync, CancellationToken.None);
     }
 
-    /// <summary>The pid of the process this client started.</summary>
     public int ProcessId => _process.Id;
 
     /// <summary>
-    /// The background the harness started beside a published relay, in the same job,
-    /// or <see langword="null"/> for any other start.
+    /// The background the harness started beside a published relay, or <see langword="null"/>
+    /// for any other start. The relay holds no session; this process does.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-08 with the one resident background (S a)</b>: a published
-    /// relay holds no session, so an arm that reads what a session's process did reads
-    /// it here, and an arm that ends "the server" to see what dies with it ends this.
-    /// </remarks>
     public int? BackgroundProcessId => _background?.Id;
 
-    /// <summary>
-    /// The pipe of the background the harness started beside a published relay, or
-    /// <see langword="null"/> for any other start.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-09</b> for the arms that stop that background the way the
-    /// uninstall hook does, through its pipe and never by its pid.
-    /// </remarks>
+    /// <summary>That background's pipe, or <see langword="null"/>.</summary>
     public string? BackgroundPipe { get; }
 
-    /// <summary>The record of the background the harness started, or <see langword="null"/>.</summary>
+    /// <summary>That background's record, or <see langword="null"/>.</summary>
     public string? BackgroundRecordPath { get; }
 
-    /// <summary>What this client calls itself in its handshake unless told otherwise.</summary>
+    /// <summary>What this client calls itself in its handshake.</summary>
     public const string DefaultClientName = "BrowserAI.RawStdioClient";
 
     /// <summary>The peer's exit code once it has exited, or <see langword="null"/>.</summary>
     public int? ExitCode => _process.HasExited ? _process.TryReadExitCode() : null;
 
-    /// <summary>
-    /// Waits for the peer to exit on its own, with its stdin left open -- for the
-    /// arms where something other than end-of-file ends it.
-    /// </summary>
-    /// <param name="timeout">A hang detector, never a budget.</param>
-    /// <returns><see langword="true"/> if it exited within the timeout.</returns>
+    /// <summary>Waits for the peer to exit by itself, with its stdin left open.</summary>
     public Task<bool> WaitForExitAsync(TimeSpan timeout) => _process.WaitForExitAsync(timeout);
 
-    /// <summary>
-    /// Every process the kernel currently reports in this client's job: the
-    /// child, and everything it started, however deep.
-    /// </summary>
-    /// <remarks>
-    /// The job is the suite's, created here, so this is also the containment net
-    /// that makes a failed assertion unable to leave a browser running.
-    /// </remarks>
+    /// <summary>Every process in this client's job: the peer and everything it started.</summary>
     public IReadOnlyList<int> JobProcessIds() => _job.ProcessIds();
 
     /// <summary>
-    /// Why this client refuses to start the published binary with these arguments,
-    /// or <see langword="null"/> when it starts it.
+    /// Why this client does not start the published binary with these arguments, or
+    /// <see langword="null"/>. A start that names no mode that serves stdio is a person's start:
+    /// it opens BrowserAI's page on the screen of whoever uses this machine, and the test then
+    /// waits for an answer that never comes.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>A start of the one executable with no mode argument is a person's
-    /// start</b>, and a person's start opens BrowserAI's page with the shell, in
-    /// whatever browser the person at this machine uses. On 2026-10-08 at 15:47:57Z
-    /// exactly that happened: the gate on <c>f68ae4cf</c> ran
-    /// <c>ProtocolSplitTests</c>' new-opening arm, whose call site still passed the
-    /// empty argument list the two-file build's server took, and the start became a
-    /// coordinator over the default data root and put the page on his screen. The
-    /// arm then waited its whole 30-minute exchange bound for an answer a person's
-    /// start never writes.
-    /// </para>
-    /// <para>
-    /// <b>So this client, which only ever speaks MCP over stdio, refuses every start
-    /// of the published binary that names no mode serving stdio</b>
-    /// (<see cref="Program.ServesStdio"/>), before anything is started. The rule is
-    /// keyed to the published path alone: every other executable this client starts
-    /// is a probe or a stand-in and has no person's start.
-    /// </para>
-    /// </remarks>
-    /// <param name="command">The executable's path.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>The sentence, or <see langword="null"/>.</returns>
     public static string? RefusalFor(string command, IReadOnlyList<string> arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
@@ -194,21 +115,15 @@ internal sealed class RawStdioClient : IAsyncDisposable
             + "Pass PublishedSlice.Mcp.";
     }
 
-    /// <summary>Starts a process and prepares to speak JSON-RPC to it.</summary>
-    /// <param name="command">The executable's absolute path.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <param name="workingDirectory">Its working directory. Explicit, never inherited.</param>
-    /// <param name="environment">Its complete environment block.</param>
-    /// <param name="perExchange">
-    /// The hang detector for <b>one</b> exchange. Defaults to
-    /// <see cref="TestDefaults.BrowserHang"/>.
-    /// </param>
-    /// <returns>The client. Dispose it to close the job and stop everything in it.</returns>
+    /// <summary>
+    /// Starts a process to speak JSON-RPC to. Dispose the client to end the process and
+    /// everything it started. <paramref name="perExchange"/> is the hang detector for one
+    /// exchange, <see cref="TestDefaults.BrowserHang"/> by default.
+    /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The command is the published <c>BrowserAI.exe</c> and the arguments name no
-    /// mode that serves stdio (<see cref="RefusalFor"/>), or it is an AI app whose environment
-    /// leaves a folder of the person's where it is
-    /// (<see cref="HarnessVariables.RefuseUnlessEverythingIsMoved"/>). Nothing is started.
+    /// The start is refused by <see cref="RefusalFor"/>, or by
+    /// <see cref="HarnessVariables.RefuseUnlessEverythingIsMoved"/> because the environment of an
+    /// AI app still names a folder of the person's. Nothing is started.
     /// </exception>
     public static async Task<RawStdioClient> StartAsync(
         string command,
@@ -235,9 +150,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
             string? pipe = null;
             var relayArguments = arguments;
 
-            // A published relay holds no session and starts nothing: the background
-            // does, and the harness starts one for it, in the same job, on a pipe of
-            // its own (D11 a).
+            // A published relay starts no background here, so the harness starts one in the same
+            // job, on a pipe of its own.
             if (PublishedBackground.IsAPublishedRelay(command, arguments))
             {
                 pipe = PublishedBackground.NewPipeName();
@@ -261,38 +175,11 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
     /// <summary>Performs the <c>initialize</c> handshake and returns its result.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>IT ASKS FOR THE TOOL LIST, BECAUSE EVERY REAL CLIENT DOES, and since
-    /// Q261 that is the difference between an ordinary connection and one whose
-    /// list came from a server that has gone.</b> BrowserAI refuses the first
-    /// <c>tools/call</c> that precedes any <c>tools/list</c>, once -- so without
-    /// this every arm that drives a published server would meet that refusal on
-    /// its own first call and be testing Q261 instead of itself. Measured:
-    /// <b>22</b> arms went red on the first gate run after the refusal landed, all
-    /// of them here and none of them in the in-process layer, which had already
-    /// been given the same line.
-    /// </para>
-    /// <para>
-    /// <b>The answer is deliberately not required to succeed.</b> The question the
-    /// flag asks is whether the client ASKED, and some arms here point a client at
-    /// a peer that is about to die or that answers nothing useful -- so the list
-    /// goes out through <see cref="EnvelopeAsync"/> and whatever comes back is
-    /// discarded. A handshake that failed because a peer would not list would be a
-    /// rig defect wearing a product's name.
-    /// </para>
+    /// It asks for the tool list too, as a real client does: BrowserAI refuses the first
+    /// <c>tools/call</c> of a client that never asked for it. The answer is thrown away, because
+    /// some tests speak to a peer that gives none. With <paramref name="listsTools"/> off it acts
+    /// as a client whose list is older than the server.
     /// </remarks>
-    /// <param name="protocolVersion">The revision to offer.</param>
-    /// <param name="listsTools">
-    /// Whether to ask for the tool list, which is what a real client does.
-    /// <see langword="false"/> reproduces a connection whose list predates the
-    /// server, for the arms that are about exactly that.
-    /// </param>
-    /// <param name="clientInfo">
-    /// What to call itself, for the arms about what a server records of its
-    /// client. Defaults to this client's own name and version, which are
-    /// deliberately not any real client's, and no title.
-    /// </param>
-    /// <returns>The <c>result</c> object of the <c>initialize</c> response.</returns>
     public async Task<JsonObject> InitializeAsync(string protocolVersion, bool listsTools = true, JsonObject? clientInfo = null)
     {
         var response = await RoundTripAsync("initialize", new JsonObject
@@ -312,11 +199,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
         return response;
     }
 
-    /// <summary>Sends a request and returns its <c>result</c>.</summary>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or <see langword="null"/> for none.</param>
-    /// <returns>The response's <c>result</c> object.</returns>
-    /// <exception cref="InvalidOperationException">The peer answered with an error or closed its stdout.</exception>
+    /// <summary>Sends a request and returns its <c>result</c>. An error is thrown.</summary>
     public async Task<JsonObject> RoundTripAsync(string method, JsonNode? parameters = null)
     {
         var envelope = await EnvelopeAsync(method, parameters).ConfigureAwait(false);
@@ -331,20 +214,11 @@ internal sealed class RawStdioClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Sends a request and returns the whole response envelope, so a test can
-    /// assert on a JSON-RPC <c>error</c> without it being thrown.
+    /// Sends a request and returns the whole response, an error included. A tool call that
+    /// answers <c>still_running</c> is followed to its own result, as that answer asks: a browser
+    /// on a busy machine can take longer than a call may, and a test asks about the result.
+    /// <c>SlowCallTests</c> covers the bound itself.
     /// </summary>
-    /// <remarks>
-    /// <b>A tool call that answers <c>still_running</c> is followed to its own result</b>, the way
-    /// that answer asks a client to, since 2026-12-28: a real browser on a busy machine can take
-    /// longer than the 45 seconds a call is answered in, and an arm asks about the result. The
-    /// first full run after that bound arrived was red on it, at a refusal that had to look at
-    /// every session of a machine whose memory was nearly full. What the bound itself does is
-    /// <c>SlowCallTests</c>' subject, which does not use this client.
-    /// </remarks>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <param name="parameters">Its parameters, or <see langword="null"/> for none.</param>
-    /// <returns>The response envelope.</returns>
     public async Task<JsonObject> EnvelopeAsync(string method, JsonNode? parameters = null)
     {
         var id = Interlocked.Increment(ref _nextId);
@@ -361,27 +235,9 @@ internal sealed class RawStdioClient : IAsyncDisposable
             request["params"] = parameters;
         }
 
-        // ⚠️ ONE DEADLINE PER EXCHANGE, armed here and not in the
-        // constructor.
-        //
-        // Corrected 2026-08-18 (previously a single CancellationTokenSource armed
-        // in the constructor with a three-minute whole-conversation budget, and
-        // documented as deliberate). It was the same defect RawPipeClient was
-        // corrected for a day earlier: a budget covering everything since Start()
-        // cannot distinguish "this peer has stopped answering" from "this
-        // conversation has a lot of exchanges in it", and it fires on the latter
-        // while naming the former. Worse, it was numerically equal to -- and
-        // therefore always won against -- Playwright's own three-minute launch
-        // timeout, so upstream's diagnosis was replaced by ours in exactly the
-        // case upstream had something to say. Measured 2026-08-17: a Firefox
-        // launch reported at 3m00s with the peer still running and its stderr
-        // empty.
-        //
-        // Per exchange is the STRONGER hang detector, not the weaker one. A peer
-        // that has genuinely stopped sends nothing, so the deadline still fires;
-        // a peer that has DIED closes its stdout, and the read below returns null
-        // immediately with the exit code and the stderr attached, which is the
-        // event-driven half and needs no clock at all.
+        // One deadline per exchange. One for the whole conversation would end a long one that is
+        // healthy, and could hide Playwright's own launch timeout and what it says. A peer that
+        // has died closes its stdout, which the read sees at once.
         using var deadline = new CancellationTokenSource(_perExchange);
 
         try
@@ -413,11 +269,8 @@ internal sealed class RawStdioClient : IAsyncDisposable
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            // ⚠️ Rethrown with the peer's stderr attached, because the raw
-            // cancellation carries nothing at all -- no method, no elapsed time
-            // and, worst, none of the child's stderr, which is the one place a
-            // browser that failed to come up says so. Every other failure on this
-            // path already went through FailureAsync; this one was the hole.
+            // A bare cancellation says nothing. The peer's stderr is where a browser that did not
+            // come up says so.
             throw new TimeoutException(
                 await DiagnosticsAsync(
                     $"'{method}' (id {id.ToString(CultureInfo.InvariantCulture)}) went unanswered for {_perExchange.TotalMinutes:F0} minutes, {_sinceStart.Elapsed.TotalSeconds:F1} s after the peer was started. "
@@ -452,9 +305,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                 throw await FailureAsync($"The peer sent a frame that is not a JSON object: {ex.Message}. Frame: {Trim(line)}").ConfigureAwait(false);
             }
 
-            // Correlation, not "the next line". A notification, a log message or
-            // an answer to an earlier request all arrive on this stream, and a
-            // client that assumes otherwise passes on a quiet machine.
+            // A notification or a late answer to an earlier request arrives here too.
             if (envelope["id"] is not { } received || (int?)received != id)
             {
                 continue;
@@ -465,8 +316,6 @@ internal sealed class RawStdioClient : IAsyncDisposable
     }
 
     /// <summary>Sends a notification, which has no reply.</summary>
-    /// <param name="method">The JSON-RPC method.</param>
-    /// <returns>A task that completes once the frame is on the wire.</returns>
     public async Task NotifyAsync(string method)
     {
         using var deadline = new CancellationTokenSource(_perExchange);
@@ -474,17 +323,11 @@ internal sealed class RawStdioClient : IAsyncDisposable
         await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method }, deadline.Token).ConfigureAwait(false);
     }
 
-    /// <summary>Everything the peer has written to stderr so far.</summary>
-    /// <remarks>
-    /// ⚠️ <b>"So far" is literal, and an assertion must not use this.</b> The
-    /// pump is a thread-pool work item; at <c>SuiteParallelism.Unbounded</c> on a
-    /// small machine it can be descheduled for seconds, so this returns a
-    /// snapshot of a stream that is still arriving. Use
-    /// <see cref="DrainedStandardErrorAsync"/> for anything that will be asserted
-    /// on. This one is for a failure message written while the peer is still
-    /// alive, where waiting for end-of-file would wait for ever.
-    /// </remarks>
-    /// <returns>The captured stderr.</returns>
+    /// <summary>
+    /// What has been read of the peer's stderr so far, for a failure message while it is still
+    /// alive. More can be on its way, so an assertion uses
+    /// <see cref="DrainedStandardErrorAsync"/>.
+    /// </summary>
     public string StandardErrorSoFar()
     {
         lock (_standardError)
@@ -494,33 +337,10 @@ internal sealed class RawStdioClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Everything the peer wrote to stderr, once the pipe has reached
-    /// end-of-file.
+    /// Everything the peer wrote to stderr. The pipe ends when the peer and every process that
+    /// inherited it have exited, so stop those first. When the wait runs out, the text says that
+    /// it is incomplete.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Added 2026-08-18, and it is a CI-only failure that no local run
-    /// could produce.</b> <c>SliceRun</c> asserted on
-    /// <see cref="StandardErrorSoFar"/> and
-    /// <c>ProtocolSplitTests.TheChildNegotiatesItsCeilingAndTheProductRecordsWhichVersionThatWas</c>
-    /// went red on the runner with the record it wanted missing -- along with
-    /// <i>every</i> record after a certain point, session-lock acquisitions
-    /// included, which is what proves it was a truncated read and not an
-    /// absent log line. The product had written it; the pump had not been
-    /// scheduled to read it. On a developer's machine the pool has cores to spare
-    /// and the snapshot is always complete, so the assertion looked sound for as
-    /// long as it only ever ran there.
-    /// </para>
-    /// <para>
-    /// <b>Bounded, and it says so when the bound is reached.</b> End-of-file
-    /// arrives when the last holder of the write end exits -- the peer, and any
-    /// grandchild that inherited it -- so a caller must have stopped those first.
-    /// If it has not, the capture is returned anyway with a line saying it is
-    /// incomplete, because a silently short capture is exactly the defect this
-    /// method exists to remove and reproducing it inside the fix would be absurd.
-    /// </para>
-    /// </remarks>
-    /// <returns>The captured stderr, complete unless the returned text says otherwise.</returns>
     public async Task<string> DrainedStandardErrorAsync()
     {
         var complete = true;
@@ -544,17 +364,10 @@ internal sealed class RawStdioClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Everything the background the harness started beside a published relay wrote
-    /// to stderr, once that pipe has reached end-of-file.
+    /// Everything the background beside a published relay wrote to stderr, where a session's
+    /// records are. Dispose this client first, which ends the background; otherwise the text says
+    /// that it is incomplete.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-09</b>: a session's records are the background's since S a,
-    /// and the relay's stderr carries none of them. <b>End-of-file needs the background
-    /// gone</b>, so a caller disposes this client first, which closes the job; until
-    /// then the capture is returned with a line saying it is incomplete, as
-    /// <see cref="DrainedStandardErrorAsync"/> does.
-    /// </remarks>
-    /// <returns>The captured stderr, complete unless the returned text says otherwise.</returns>
     public async Task<string> DrainedBackgroundStandardErrorAsync()
     {
         var complete = true;
@@ -582,11 +395,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                 + $"<INCOMPLETE CAPTURE: the background's stderr had not reached end-of-file after {TestDefaults.InProcessHang.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}s.>";
     }
 
-    /// <summary>
-    /// Closes the peer's stdin and waits for it to exit on its own.
-    /// </summary>
-    /// <param name="timeout">How long to wait.</param>
-    /// <returns><see langword="true"/> if it exited within the timeout.</returns>
+    /// <summary>Closes the peer's stdin and answers whether it exited in time.</summary>
     public async Task<bool> CloseAndWaitForExitAsync(TimeSpan timeout)
     {
         _toChild.Close();
@@ -601,17 +410,12 @@ internal sealed class RawStdioClient : IAsyncDisposable
             return;
         }
 
-        // The job first. Closing its last handle is what stops the peer and
-        // everything it started, without a tree walk and without a name match,
-        // and it happens even if an assertion threw halfway through a test.
+        // The job first: closing its last handle ends the peer and everything it started.
         _job.Dispose();
 
         try
         {
-            // The job closed above kills the peer, which closes the pipe, which
-            // ends the pump -- so this normally returns at once. The bound is a
-            // hang detector on a teardown path and nothing asserts on it. The
-            // background's pump likewise, since the same job ends it.
+            // The job's close ends both pumps, so this returns at once.
             await _standardErrorPump.WaitAsync(TestDefaults.InProcessHang).ConfigureAwait(false);
             await _backgroundStandardErrorPump.WaitAsync(TestDefaults.InProcessHang).ConfigureAwait(false);
         }
@@ -621,16 +425,14 @@ internal sealed class RawStdioClient : IAsyncDisposable
         {
         }
 
-        // After the pump, which reads through its own reader over the same
-        // stream: disposing these first would close the pipe under it.
+        // After the pumps, because disposing these closes the pipe under a read.
         _toChild.Dispose();
         _fromChild.Dispose();
         _process.Dispose();
         _background?.Dispose();
 
-        // The background's record, which the job's close left saying it crashed: the
-        // suite's backgrounds share the data root with whatever else uses it, and a
-        // record per arm would pile up there.
+        // The job's close leaves a record that says the background crashed. The suite shares the
+        // data root, so one for every test would pile up there.
         if (BackgroundRecordPath is not null)
         {
             try
@@ -639,7 +441,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                // Left for the next run: a stale record names a pid that is gone.
+                // It stays, and names a process that is gone.
             }
         }
     }
@@ -652,36 +454,15 @@ internal sealed class RawStdioClient : IAsyncDisposable
         await _toChild.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Builds the exception for any failure, with the peer's stderr attached.
-    /// </summary>
+    /// <summary>The exception for a failure, with the peer's stderr.</summary>
     private async Task<InvalidOperationException> FailureAsync(string message) =>
         new(await DiagnosticsAsync(message).ConfigureAwait(false));
 
-    /// <summary>
-    /// A failure message with the peer's exit code and stderr attached.
-    /// </summary>
-    /// <remarks>
-    /// <b>Separated from <see cref="FailureAsync"/> so a timeout can carry the
-    /// same evidence under a different exception type.</b> A deadline expiring is
-    /// a <see cref="TimeoutException"/> and not an
-    /// <see cref="InvalidOperationException"/>, and before this split it carried
-    /// no evidence at all because it never reached this code.
-    /// </remarks>
-    /// <param name="message">What went wrong.</param>
-    /// <returns>The message, with the peer's own account of itself.</returns>
+    /// <summary>A failure message with the peer's exit code and stderr.</summary>
     private async Task<string> DiagnosticsAsync(string message)
     {
-        // ⚠️ The event, not a settle. The interesting stderr is written as the
-        // peer dies, which is the same instant a read returns null -- so the
-        // thing to wait for is "the pump has seen EOF", which is precisely "every
-        // line the peer wrote has been captured".
-        //
-        // Corrected 2026-08-18 (previously `await Task.Delay(250)`). A quarter of
-        // a second is a guess at how long a pipe takes to drain, and on a starved
-        // machine it is the wrong guess in the direction that loses evidence.
-        // Conditional on the peer having exited because a peer that is still
-        // alive is holding stderr open, and there is then nothing to wait for.
+        // The peer writes the interesting lines as it dies, so wait for the end of the pipe. A
+        // peer that still lives keeps it open, and there is nothing to wait for.
         if (_process.HasExited)
         {
             try
@@ -690,8 +471,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
             }
             catch (TimeoutException)
             {
-                // Reported below as whatever was captured so far. A diagnostic
-                // that cannot itself complete must not replace the failure.
+                // The message then carries what was read so far.
             }
         }
 

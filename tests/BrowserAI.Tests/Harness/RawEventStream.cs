@@ -10,14 +10,10 @@ using System.Text.Json;
 
 namespace BrowserAI.Tests.Harness;
 
-/// <summary>One event read off a stream.</summary>
-/// <param name="Name">The event's name.</param>
-/// <param name="Data">The event's data, as sent.</param>
+/// <summary>One event read off a stream: its name and its data as sent.</summary>
 internal sealed record RawEvent(string Name, string Data)
 {
     /// <summary>One string member of the data's JSON object.</summary>
-    /// <param name="member">The member's name.</param>
-    /// <returns>Its value.</returns>
     public string Member(string member)
     {
         using var document = JsonDocument.Parse(Data);
@@ -26,20 +22,10 @@ internal sealed record RawEvent(string Name, string Data)
 }
 
 /// <summary>
-/// A tab's event stream as a socket sees it: the request a page's <c>WebSocket</c> makes, and
-/// the events read off it one message at a time.
+/// A tab's event stream as a socket sees it. The request is written and its answer read by
+/// hand, so that a test can read a refusal; .NET's WebSocket takes over after that.
+/// Disposing it is what a closing tab looks like to the listener.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Closing it is a tab closing</b>: the socket goes, and the listener sees the
-/// stream end, which is the whole of how the coordinator learns a tab has left.
-/// </para>
-/// <para>
-/// <b>The request is written by hand and its answer read by hand</b>, so an arm can be refused
-/// and read the refusal; .NET's own WebSocket takes over at the first byte after the answer's
-/// head. Every read is bounded by <see cref="TestDefaults.InProcessHang"/>, a hang detector.
-/// </para>
-/// </remarks>
 internal sealed class RawEventStream : IDisposable
 {
     private readonly Socket _socket;
@@ -49,13 +35,13 @@ internal sealed class RawEventStream : IDisposable
 
     private RawEventStream(Socket socket) => _socket = socket;
 
-    /// <summary>The status line's code: 101 for a stream that is open.</summary>
+    /// <summary>The answer's status code: 101 for an open stream.</summary>
     public int Status { get; private set; }
 
-    /// <summary>What BrowserAI closed the stream with, or <see langword="null"/> while it is open and where the connection just went.</summary>
+    /// <summary>What BrowserAI closed the stream with, or <see langword="null"/> while it is open or when the connection just went.</summary>
     public WebSocketCloseStatus? Farewell => _webSocket?.CloseStatus;
 
-    /// <summary>The headers a browser's WebSocket sends beside its <c>Host</c> and its <c>Origin</c>, for an arm that writes the request itself.</summary>
+    /// <summary>The headers a browser's WebSocket sends beside <c>Host</c> and <c>Origin</c>.</summary>
     public static IReadOnlyList<string> UpgradeHeaders { get; } =
     [
         "Upgrade: websocket",
@@ -64,25 +50,14 @@ internal sealed class RawEventStream : IDisposable
         "Sec-WebSocket-Key: " + Convert.ToBase64String(Encoding.ASCII.GetBytes("BrowserAI's test")),
     ];
 
-    /// <summary>Opens a tab's stream.</summary>
-    /// <param name="port">The listener's port.</param>
-    /// <param name="token">The listener's token.</param>
-    /// <param name="tab">The tab's number.</param>
-    /// <param name="page">Which page: <c>status</c>, <c>sessions</c> or another page's name.</param>
-    /// <param name="extra">More of the query, such as <c>id=...</c> for a session's page, or <see langword="null"/>.</param>
-    /// <returns>The open stream, its head read.</returns>
+    /// <summary>
+    /// Opens a tab's stream. <paramref name="extra"/> is more of the query, such as
+    /// <c>id=...</c> for a session's page.
+    /// </summary>
     public static Task<RawEventStream> OpenAsync(int port, string token, int tab, string page = "status", string? extra = null) =>
         OpenAsync(port, token, tab, page, extra, throughTheCookie: false);
 
-    /// <summary>
-    /// Opens a tab's event stream at the address with no token, the way a page opened through
-    /// the cookie does (74 a, 2026-10-12).
-    /// </summary>
-    /// <param name="port">The listener's port.</param>
-    /// <param name="token">The token the cookie carries.</param>
-    /// <param name="tab">The tab number.</param>
-    /// <param name="page">Which page the stream is for.</param>
-    /// <returns>The stream, its status read.</returns>
+    /// <summary>Opens a tab's stream at the address without the token, as a page opened through the cookie does.</summary>
     public static Task<RawEventStream> OpenThroughTheCookieAsync(int port, string token, int tab, string page = "status") =>
         OpenAsync(port, token, tab, page, extra: null, throughTheCookie: true);
 
@@ -131,7 +106,7 @@ internal sealed class RawEventStream : IDisposable
 
             var opened = stream;
 
-            // Handed to the caller; nothing here disposes it now.
+            // The caller disposes it from here.
             stream = null;
 
             return opened;
@@ -142,8 +117,7 @@ internal sealed class RawEventStream : IDisposable
         }
     }
 
-    /// <summary>The next event, or <see langword="null"/> when the stream ended first.</summary>
-    /// <returns>The event.</returns>
+    /// <summary>The next event, or <see langword="null"/> when the stream ended or nothing came in time.</summary>
     public async Task<RawEvent?> NextAsync()
     {
         if (_ended || _webSocket is not { } socket)
@@ -178,14 +152,13 @@ internal sealed class RawEventStream : IDisposable
         }
         catch (WebSocketException)
         {
-            // The connection went with no word.
+            // The connection went without a close.
             _ended = true;
             return null;
         }
         catch (OperationCanceledException)
         {
-            // A hang detector that ran out leaves the stream not ended, so the arm fails on
-            // its own assertion with its own message and not on a cancellation.
+            // Not marked as ended, so the test fails on its own assertion and not on a cancellation.
             return null;
         }
 
@@ -194,9 +167,7 @@ internal sealed class RawEventStream : IDisposable
         return new RawEvent(document.RootElement.GetProperty("event").GetString()!, document.RootElement.GetProperty("data").GetRawText());
     }
 
-    /// <summary>Reads events until one of the name arrives, or the stream ends.</summary>
-    /// <param name="name">The event's name.</param>
-    /// <returns>The event, or <see langword="null"/> when the stream ended first.</returns>
+    /// <summary>Reads until an event of this name arrives, or <see langword="null"/> when the stream ends first.</summary>
     public async Task<RawEvent?> NextNamedAsync(string name)
     {
         while (await NextAsync() is { } @event)
@@ -210,8 +181,7 @@ internal sealed class RawEventStream : IDisposable
         return null;
     }
 
-    /// <summary>Reads until the stream ends.</summary>
-    /// <returns>Whether it ended inside the hang detector.</returns>
+    /// <summary>Reads until the stream ends, and answers whether it did in time.</summary>
     public async Task<bool> EndAsync()
     {
         while (await NextAsync() is not null)
@@ -221,15 +191,14 @@ internal sealed class RawEventStream : IDisposable
         return _ended;
     }
 
-    /// <summary>Closes the stream, the way a tab closing does.</summary>
+    /// <summary>Closes the connection, as a closing tab does.</summary>
     public void Dispose()
     {
         _webSocket?.Dispose();
         _socket.Dispose();
     }
 
-    /// <summary>Reads the answer's head and not one byte more, since what follows it is the WebSocket's.</summary>
-    /// <returns>The head, or an empty string when the connection ended first.</returns>
+    /// <summary>Reads the answer's head and not one byte more, because the bytes after it are the WebSocket's.</summary>
     private async Task<string> ReadHeadAsync(CancellationToken cancellationToken)
     {
         var head = new StringBuilder();

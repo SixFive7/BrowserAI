@@ -7,29 +7,18 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// How long the payload's own Playwright waits for a page's tool before it gives up on it,
-/// read out of the assembled payload.
+/// How long the payload's Playwright waits for a page's own tool, read from its code.
+/// BrowserAI's own limit has to be shorter, and nothing BrowserAI passes sets this one.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-11-17 for the maintainer's 201</b>, in his words verbatim: <i>"201 can we
-/// set the playwright limit to 600 sec. so ours comes earlier? If not, go with b."</i>
-/// <c>playwright-core</c> 1.66.0-alpha-2026-11-09 calls a page's tool through
-/// <c>frame.webmcp.callTool(name, params2 ?? {})</c>, with no options, so the call takes the
-/// frame's default timeout, which with nothing set on the page or its context is
-/// <c>DEFAULT_PLAYWRIGHT_TIMEOUT</c>. Nothing BrowserAI passes sets it, so BrowserAI's own
-/// budget has to be the shorter one, and this is what reads the other side of that order.
-/// </para>
-/// <para>
-/// <b>Both halves are read, and either missing is a failure and not a guess.</b> A Playwright
-/// that passed a timeout of its own to the call, or renamed the constant, would make this
-/// reading wrong in silence; so the call's spelling is required as well as the number.
-/// </para>
+/// Playwright calls the tool without options (<c>playwright-core</c>
+/// 1.66.0-alpha-2026-11-09), so its default timeout applies. The spelling of the call is
+/// checked together with the number, because a call with a timeout of its own would make the
+/// number wrong.
 /// </remarks>
 internal static partial class UpstreamPageTool
 {
-    /// <summary>The payload's own limit on a page tool's call.</summary>
-    /// <returns>The limit.</returns>
+    /// <summary>The limit in the payload's Playwright.</summary>
     public static async Task<TimeSpan> TimeoutAsync()
     {
         var bundle = await File.ReadAllTextAsync(Path.Combine(
@@ -43,10 +32,7 @@ internal static partial class UpstreamPageTool
         return TimeoutIn(bundle);
     }
 
-    /// <summary>The limit one bundle's text sets on a page tool's call.</summary>
-    /// <param name="bundle">The text of <c>coreBundle.js</c>.</param>
-    /// <returns>The limit.</returns>
-    /// <exception cref="InvalidOperationException">The call or the constant is not spelled as read.</exception>
+    /// <summary>The limit in the text of a <c>coreBundle.js</c>. It throws when the call or the number is not where it was.</summary>
     public static TimeSpan TimeoutIn(string bundle)
     {
         if (!CallWithNoOptions().IsMatch(bundle))

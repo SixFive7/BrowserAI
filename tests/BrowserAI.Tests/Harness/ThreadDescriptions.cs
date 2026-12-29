@@ -8,37 +8,19 @@ using Microsoft.Win32.SafeHandles;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// The names a process has given its threads, read from Windows.
+/// The names a process gave its threads. Chromium names each of its threads, so a test can see
+/// whether its stack profiler runs (<c>StackSamplingProfiler</c>). The main thread,
+/// <c>CrBrowserMain</c>, shows that the right process was read.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Added 2026-10-13 for the maintainer's 129 a</b>, whose arm asks whether a
-/// session's browser started Chromium's own stack sampling profiler. Chromium names
-/// each thread it starts with <c>SetThreadDescription</c>, and the profiler's is
-/// <c>StackSamplingProfiler</c>; the browser's main thread is <c>CrBrowserMain</c>,
-/// which is how an arm proves the reading saw the right process.
-/// </para>
-/// <para>
-/// <b>Read for one process, named by its pid</b>, which the caller holds open so the
-/// number cannot pass to another process during the read. A toolhelp snapshot of
-/// threads lists every thread of the machine with the pid that owns it, and this keeps
-/// the ones of that pid; no process is selected by its image name. A thread that ends
-/// between the snapshot and its open is left out, as is one that has no description.
-/// </para>
-/// <para>
-/// Test-only, so it lives in the harness: the product never asks what a browser's
-/// threads are called.
-/// </para>
-/// </remarks>
 internal static partial class ThreadDescriptions
 {
     private const uint SnapThread = 0x00000004;
     private const uint ThreadQueryLimitedInformation = 0x0800;
 
-    /// <summary>The description of every thread of the process that has one.</summary>
-    /// <param name="processId">A process the caller holds open.</param>
-    /// <returns>The descriptions, one per thread, in the order the snapshot lists them.</returns>
-    /// <exception cref="Win32Exception">The snapshot could not be taken.</exception>
+    /// <summary>
+    /// The names of the threads that have one. The caller holds the process open, so that its pid
+    /// cannot pass to another process meanwhile.
+    /// </summary>
     public static IReadOnlyList<string> Of(int processId)
     {
         using var snapshot = CreateToolhelp32Snapshot(SnapThread, 0);
@@ -86,7 +68,7 @@ internal static partial class ThreadDescriptions
         return names;
     }
 
-    /// <summary>One row of a toolhelp snapshot of threads, as <c>THREADENTRY32</c> lays it out.</summary>
+    /// <summary><c>THREADENTRY32</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct ThreadEntry32
     {
