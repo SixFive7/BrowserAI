@@ -56,6 +56,10 @@ internal static partial class BrowserProcesses
     /// about in another way, and one that stays unknown is in the list, as
     /// <see cref="RunningImage.UnknownProgram"/>.
     /// </remarks>
+    /// <exception cref="Win32Exception">
+    /// Windows would not list the processes, or would not say which folder this is. Whether it is in use is
+    /// not known then.
+    /// </exception>
     public static IReadOnlyList<RunningImage> RunningFrom(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -64,14 +68,17 @@ internal static partial class BrowserProcesses
     }
 
     /// <summary>The same for the processes with these pids, of which some can have ended since they were listed.</summary>
-    internal static IReadOnlyList<RunningImage> RunningAmong(IReadOnlyList<int> processIds, string root)
+    /// <param name="processIds">The pids.</param>
+    /// <param name="root">The folder.</param>
+    /// <param name="deviceNameOf">What the kernel calls a folder, for a test of one it will not name; by default <see cref="VolumeIdentity.DeviceNameOf"/>.</param>
+    internal static IReadOnlyList<RunningImage> RunningAmong(IReadOnlyList<int> processIds, string root, Func<string, string?>? deviceNameOf = null)
     {
         // Every spelling, because a junction above the root would otherwise leave this list empty, and an
         // empty list is what lets a browser folder be deleted. The separator at the end keeps
         // `...\browsers` from matching `...\browsers-backup`.
         var spelling = ImageSpellings.OfDirectory(root);
         var prefixes = spelling.Matched.Select(WithSeparator).ToArray();
-        var folder = FolderToTheKernel.Of(spelling.Each[0].Reported);
+        var folder = FolderToTheKernel.Of(spelling.Each[0].Reported, deviceNameOf ?? VolumeIdentity.DeviceNameOf);
 
         var found = new List<RunningImage>();
 
@@ -102,14 +109,22 @@ internal static partial class BrowserProcesses
             }
         }
 
-        return found;
+        // Without the folder's name for the kernel, a process that could not be read was passed over, and there is
+        // always one. So an empty list says nothing of a folder that is there.
+        return found.Count is 0 && folder is null && IsThereOnThisPc(root)
+            ? throw new Win32Exception($"Windows would not say which folder '{root}' is, and a program that BrowserAI may not look at can be running from it.")
+            : found;
     }
+
+    /// <summary>Whether a folder is there, on a drive of this PC. A network drive is not asked, because it can take long to answer.</summary>
+    private static bool IsThereOnThisPc(string folder) =>
+        VolumeIdentity.Through(folder).Kind is not VolumeKind.Network && Directory.Exists(folder);
 
     /// <summary>
     /// What to say of a process that could not be read, or <see langword="null"/> when it runs nothing in
     /// the folder.
     /// </summary>
-    /// <param name="folder">The folder, or <see langword="null"/> when there is no such folder.</param>
+    /// <param name="folder">The folder, or <see langword="null"/> when there is no such folder or it has no name.</param>
     /// <param name="program">What <see cref="KernelPathOf"/> answered.</param>
     internal static string? UnreadProgramIn(FolderToTheKernel? folder, string? program) =>
         folder is null ? null
@@ -161,11 +176,11 @@ internal static partial class BrowserProcesses
     internal sealed record FolderToTheKernel(string Folder, string Device)
     {
         /// <summary>
-        /// The folder's two names, or <see langword="null"/> when it is not there, or on a network, where no
-        /// folder of BrowserAI's may be.
+        /// The folder's two names, or <see langword="null"/> when it is not there, when Windows would not name
+        /// it, or when it is on a network, where no folder of BrowserAI's may be.
         /// </summary>
-        public static FolderToTheKernel? Of(string? reported) =>
-            reported is not null && VolumeIdentity.DeviceNameOf(reported) is { } device
+        public static FolderToTheKernel? Of(string? reported, Func<string, string?> deviceNameOf) =>
+            reported is not null && deviceNameOf(reported) is { } device
                 ? new FolderToTheKernel(WithSeparator(reported), WithSeparator(device))
                 : null;
 

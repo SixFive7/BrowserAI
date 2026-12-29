@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
 
@@ -127,6 +128,26 @@ internal sealed class BrowserProcessesTests
                 run.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// A folder that is there and that Windows will not name could have a program running from it that this account may not
+    /// look at. An empty answer would let it be deleted.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatWindowsWillNotNameIsNotCalledUnused()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("running-unnamed");
+
+        int[] elsewhere = [Environment.ProcessId];
+        var gone = Path.Combine(scratch.Path, "gone");
+
+        await Assert.That(BrowserProcesses.RunningAmong(elsewhere, scratch.Path)).IsEmpty();
+
+        var unknown = await Assert.That(() => BrowserProcesses.RunningAmong(elsewhere, scratch.Path, static _ => null)).Throws<Win32Exception>();
+
+        await Assert.That(unknown!.Message).Contains($"Windows would not say which folder '{scratch.Path}' is");
+        await Assert.That(BrowserProcesses.RunningAmong(elsewhere, gone, static _ => null)).IsEmpty();
     }
 
     [Test]
