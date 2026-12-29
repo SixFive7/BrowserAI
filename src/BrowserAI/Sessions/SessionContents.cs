@@ -10,8 +10,13 @@ internal sealed record SessionContents
 
     public int Files { get; init; }
 
-    /// <summary>Whether Windows would not list a folder in it, so that nothing here is about all of it.</summary>
+    /// <summary>Whether Windows would not list a folder in it, so that nothing here is about all of it and every number is a lower bound.</summary>
     public bool IsPartial { get; init; }
+
+    /// <summary>What the files in <c>output\</c> weigh together.</summary>
+    public long OutputBytes { get; init; }
+
+    public int OutputFiles { get; init; }
 
     /// <summary>
     /// When something under the folder was last written, or <c>null</c> when there is nothing. A

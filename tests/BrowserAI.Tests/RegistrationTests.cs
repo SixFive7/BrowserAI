@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
@@ -650,6 +651,45 @@ internal sealed class RegistrationTests
         await Assert.That(File.Exists(planted)).IsTrue();
     }
 
+    /// <summary>A folder in the data root can be closed to the user, and the size in the question is then a lower bound.</summary>
+    [Test]
+    public async Task TheQuestionSaysAtLeastOfADataRootThatWasNotMeasuredWhole()
+    {
+        using var data = await ScratchDirectory.CreateAsync("uninstall-closed-data");
+        using var log = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(data.Path);
+        var asked = new List<string>();
+
+        _ = await PlantADataRootAsync(paths);
+
+        var shut = Directory.CreateDirectory(Path.Combine(paths.RootAppDir, "shut")).FullName;
+
+        await File.WriteAllBytesAsync(Path.Combine(paths.RootAppDir, "seen.bin"), new byte[2 * 1024 * 1024]);
+        await File.WriteAllBytesAsync(Path.Combine(shut, "unseen.bin"), new byte[1024 * 1024]);
+
+        await choosingAsync();
+
+        using (DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            await choosingAsync();
+        }
+
+        await Assert.That(asked[0]).Contains("\n3.0 MB -- downloaded browsers, ");
+        await Assert.That(asked[1]).Contains("\nat least 2.0 MB -- downloaded browsers, ");
+
+        Task choosingAsync() => DataRootDisposal.ChooseAsync(
+            paths,
+            silent: false,
+            question =>
+            {
+                asked.Add(question);
+                return Task.FromResult(false);
+            },
+            log.CreateLogger("uninstall"),
+            static () => TimeSpan.FromSeconds(30));
+    }
+
     /// <summary>
     /// The deletion of thousands of files can outlast what is left of the hook's time. The data root is moved aside
     /// before the first of them goes, so none of it is left under its own name, and the next background deletes the
@@ -758,7 +798,7 @@ internal sealed class RegistrationTests
         _ = await PlantADataRootAsync(paths);
         _ = await MovedSession.LayDownAsync(Path.Combine(paths.BrowsersDirectory, "mine"));
 
-        await Assert.That(DataRootDisposal.Question(paths.RootAppDir, 1, TimeSpan.FromSeconds(30))).Contains("A session you made inside this folder is deleted with it, its logins included.");
+        await Assert.That(DataRootDisposal.Question(paths.RootAppDir, "1 KB", TimeSpan.FromSeconds(30))).Contains("A session you made inside this folder is deleted with it, its logins included.");
 
         _ = await DataRootDisposal.RemoveAsync(
             new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []),

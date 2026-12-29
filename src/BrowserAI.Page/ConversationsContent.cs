@@ -127,8 +127,7 @@ internal static class ConversationsContent
 
         return view.Folders?.ById(id) switch
         {
-            { Bytes: { } bytes } => PageWords.Size(bytes),
-            { } => "Could not be measured",
+            { } folder => StorageContent.SizeOf(folder),
             null when view.Measuring => "Measuring",
             _ => "Not measured yet",
         };

@@ -32,6 +32,9 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
     /// </summary>
     public string? CannotBeListed { get; init; }
 
+    /// <summary>Whether Windows did not list a folder in it, so that both numbers are lower bounds.</summary>
+    public bool Partly { get; init; }
+
     /// <summary>Whether it holds nothing but what BrowserAI itself left.</summary>
     public bool IsEmpty => Files is 0 && Folders is 0 && CannotBeListed is null;
 
@@ -57,7 +60,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         var files = $"{Files.ToString("N0", CultureInfo.InvariantCulture)} {(Files is 1 ? "file" : "files")}";
         var folders = $"{Folders.ToString("N0", CultureInfo.InvariantCulture)} {(Folders is 1 ? "folder" : "folders")}";
 
-        return (Files, Folders) switch
+        return SessionAnswers.AtLeast(Partly) + (Files, Folders) switch
         {
             (_, 0) => files,
             (0, _) => folders,
@@ -74,13 +77,19 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
 
         var files = 0;
         var folders = 0;
+        var partly = false;
         var waiting = new Stack<string>([root]);
 
         while (waiting.TryPop(out var directory))
         {
             // One more than may still be counted, so that "more" is seen and not guessed. The
             // session's own names lie only directly in the folder.
-            foreach (var entry in EntriesOf(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0)) ?? [])
+            var entries = EntriesOf(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0));
+
+            // The folder itself was looked at above, and is no folder in it.
+            partly |= entries is null && directory != root;
+
+            foreach (var entry in entries ?? [])
             {
                 if (directory == root && IsAnInitsOwn(entry))
                 {
@@ -107,7 +116,7 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
             }
         }
 
-        return new FolderContents(files, folders, More: false);
+        return new FolderContents(files, folders, More: false) { Partly = partly };
     }
 
     /// <summary>

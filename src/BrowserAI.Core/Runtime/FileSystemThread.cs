@@ -229,19 +229,6 @@ internal static class FileSystemThread
         }
 
         /// <summary>
-        /// The files under a directory that match a pattern, each with the size and times its directory
-        /// entry carries, so reading them asks the disk nothing more.
-        /// </summary>
-        public static IReadOnlyList<FileInfo> FilesWithSizes(string directory, string pattern, EnumerationOptions options)
-        {
-            Require();
-            RequireAnEnd(options);
-#pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
-            return [.. new DirectoryInfo(directory).EnumerateFiles(pattern, options)];
-#pragma warning restore RS0030
-        }
-
-        /// <summary>
         /// Every file in and under a directory, with what its directory entry carries, and whether that is all of
         /// them. A folder below it that Windows will not list is passed over, so that it does not cost the caller
         /// all the others. No reparse point is followed.

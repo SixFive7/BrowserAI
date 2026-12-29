@@ -232,7 +232,7 @@ internal static class CatchUpText
         {
             var rest = new StringBuilder();
 
-            WhatIsHereNowInto(rest, session.Location, session.Contents, session.Output, session.Now, session.Destroy, room);
+            WhatIsHereNowInto(rest, session.Location, session.Contents, session.Now, session.Destroy, room);
             _ = rest.Append(HowItGotHere(record, room));
 
             var head = new StringBuilder()
@@ -482,7 +482,7 @@ internal static class CatchUpText
     }
 
     /// <summary>What is in the folder, from a walk that was already made.</summary>
-    private static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, string output, DateTimeOffset now, DestroyStands destroy, PageRoom room)
+    private static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, DateTimeOffset now, DestroyStands destroy, PageRoom room)
     {
         _ = text.Append('\n').Append("WHAT IS HERE NOW -- the directory, walked just now. This is what is true; it does not know why any of it exists.\n");
 
@@ -504,10 +504,10 @@ internal static class CatchUpText
         }
 
         _ = text
-            .Append("  total: ").Append(Sizes.Describe(contents.Bytes)).Append(" in ")
-            .Append(contents.Files.ToString(CultureInfo.InvariantCulture)).Append(" file(s)")
-            .Append(contents.IsPartial ? ", without what is in the folders that Windows does not let BrowserAI list" : string.Empty).Append('\n')
-            .Append("  ").Append(output).Append('\n');
+            .Append("  total: ").Append(AtLeast(contents.IsPartial)).Append(Sizes.Describe(contents.Bytes)).Append(" in ")
+            .Append(AtLeast(contents.IsPartial)).Append(contents.Files.ToString(CultureInfo.InvariantCulture)).Append(" file(s)\n")
+            .Append(contents.IsPartial ? "  ⚠️ Windows does not let BrowserAI list every folder of it, so what follows is what could be read and not everything. There can be more, logins too.\n" : string.Empty)
+            .Append("  ").Append(OutputLine(contents.OutputBytes, contents.OutputFiles, contents.IsPartial)).Append('\n');
 
         if (contents.LastWritten is { } written)
         {
@@ -831,21 +831,6 @@ internal static class CatchUpText
         var all = more > 0 ? (IReadOnlyList<string>)[.. named, $"{more.ToString(CultureInfo.InvariantCulture)} {mores}"] : named;
 
         return all.Count is 1 ? all[0] : $"{string.Join(", ", all.Take(all.Count - 1))} and {all[^1]}";
-    }
-
-    /// <summary>
-    /// The line that says how much a session wrote to <c>output\</c> and who removes it.
-    /// </summary>
-    /// <remarks>
-    /// BrowserAI deletes no artifact by itself, not on a schedule, not at a size and not when a
-    /// session closes. A caller gets the number and decides.
-    /// </remarks>
-    public static async Task<string> OutputSizeAsync(SessionPath location)
-    {
-        var output = Path.Combine(location.FullPath, SessionLayout.OutputFolderName);
-        var (bytes, files) = await SessionLayout.SizeAndFilesAsync(output).ConfigureAwait(false);
-
-        return OutputLine(bytes, files);
     }
 
     /// <summary>

@@ -194,36 +194,4 @@ internal static class SessionLayout
             return true;
         }
     }
-
-    /// <summary>
-    /// What a directory tree adds up to, in bytes and in files, out of one walk. A hidden file counts, and what
-    /// lies behind a link does not. What cannot be read is skipped: the number is reported and never enforced.
-    /// </summary>
-    public static Task<(long Bytes, int Files)> SizeAndFilesAsync(string directory) =>
-        FileSystemThread.RunAsync(() => SizeAndFilesHere(directory));
-
-    /// <summary>The walk of <see cref="SizeAndFilesAsync"/>, on the file-system thread.</summary>
-    internal static (long Bytes, int Files) SizeAndFilesHere(string directory)
-    {
-        var bytes = 0L;
-        var files = 0;
-
-        try
-        {
-            foreach (var file in FileSystemThread.Here.FilesWithSizes(
-                directory, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-            {
-                bytes += file.Length;
-                files++;
-            }
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // A session that cannot be sized still answers the call it was asked, and a directory that is not
-            // there is zero of both.
-            return (0, 0);
-        }
-
-        return (bytes, files);
-    }
 }

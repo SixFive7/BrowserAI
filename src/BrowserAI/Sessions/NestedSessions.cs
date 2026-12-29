@@ -4,6 +4,7 @@
 using System.Globalization;
 using BrowserAI.Runtime;
 using BrowserAI.Storage;
+using static BrowserAI.Sessions.SessionAnswers;
 
 namespace BrowserAI.Sessions;
 
@@ -62,8 +63,8 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
     /// has no limit of its own: the delete that follows reads the same folders, so it costs less than
     /// that.
     /// </summary>
-    /// <returns>The sessions, and the size.</returns>
-    public static async Task<(IReadOnlyList<string> Inside, long Bytes)> InTheWayOfADestroyAsync(SessionPath location, SessionIndex index)
+    /// <returns>The sessions, and the size in words.</returns>
+    public static async Task<(IReadOnlyList<string> Inside, string Size)> InTheWayOfADestroyAsync(SessionPath location, SessionIndex index)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(index);
@@ -72,7 +73,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
 
         await SettleTheUnsureAsync(seen).ConfigureAwait(false);
 
-        return (await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), seen.Bytes);
+        return (await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), AtLeast(seen.Unlisted) + Megabytes(seen.Bytes));
     }
 
     /// <summary>

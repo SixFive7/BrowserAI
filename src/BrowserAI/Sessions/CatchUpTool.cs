@@ -322,7 +322,6 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
             IsHeld = held,
             LastClose = lastClose,
             Contents = await SessionInventory.OfAsync(location).ConfigureAwait(false),
-            Output = await OutputSizeAsync(location).ConfigureAwait(false),
         };
     }
 }

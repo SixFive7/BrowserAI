@@ -35,7 +35,4 @@ internal sealed record SessionAtOneMoment
 
     /// <summary>What is in its folder.</summary>
     public required SessionContents Contents { get; init; }
-
-    /// <summary>The line that says how much it wrote.</summary>
-    public required string Output { get; init; }
 }

@@ -65,7 +65,7 @@ internal sealed class FolderWeightTests
         }
     }
 
-    private static Task<long?> ReadableAsync(string directory) => FileSystemThread.RunAsync(() => FolderWeight.OfWhatCanBeReadHere(directory));
+    private static Task<long?> ReadableAsync(string directory) => FileSystemThread.RunAsync(() => FolderWeight.Here(directory)?.Bytes);
 
     private static Task<long?> AllAsync(string directory) => FileSystemThread.RunAsync(() => FolderWeight.OfAllHere(directory));
 }

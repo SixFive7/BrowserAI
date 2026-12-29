@@ -339,7 +339,10 @@ internal sealed class FolderHoldBackTests
 
             using (DirectoryDenial.Apply(inside, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
             {
-                await Assert.That(await FolderContents.OfAsync(SessionPath.For(directory))).IsEqualTo(new FolderContents(Files: 0, Folders: 1, More: false));
+                var seen = await FolderContents.OfAsync(SessionPath.For(directory));
+
+                await Assert.That((seen.Files, seen.Folders, seen.IsEmpty)).IsEqualTo((0, 1, false));
+                await Assert.That(seen.Describe()).IsEqualTo("at least 1 folder").Because("nobody knows what is in that one");
             }
         }
     }

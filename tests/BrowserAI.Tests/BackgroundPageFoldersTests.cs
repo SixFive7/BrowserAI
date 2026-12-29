@@ -171,6 +171,7 @@ internal sealed partial class BackgroundPageFoldersTests
             await Assert.That(BigOf(storage)).IsEqualTo("At least 7 MB, 0 KB, At least 7 MB");
             await Assert.That(BigOf(home)).Contains("At least 7 MB");
             await Assert.That(home).DoesNotContain("<svg class=\"bar\"").Because("the parts of a whole that is not known");
+            await Assert.That(SizesOf(view, partly)).IsEqualTo("At least 5 MB, At least 5 MB");
         }
 
         using (DirectoryDenial.Apply(partly, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
@@ -178,6 +179,7 @@ internal sealed partial class BackgroundPageFoldersTests
             var view = rig.Page.View(PageKind.Storage) with { Folders = await MeasureAsync(scratch.Path, partly, whole) };
 
             await Assert.That(RowsOf(StorageContent.Render(view))).IsEqualTo("whole 2 MB, partly Could not be measured");
+            await Assert.That(SizesOf(view, partly)).IsEqualTo("Could not be measured, Could not be measured");
         }
     }
 
@@ -188,6 +190,19 @@ internal sealed partial class BackgroundPageFoldersTests
     /// <summary>The storage page's rows, each with its folder's name and size.</summary>
     private static string RowsOf(string storage) =>
         string.Join(", ", Row().Matches(storage).Select(static row => row.Groups["name"].Value + " " + row.Groups["size"].Value));
+
+    /// <summary>What the conversations page says of the size of a session that is held: beside the map, and in the list of a narrow window.</summary>
+    private static string SizesOf(PageView view, string held)
+    {
+        var sessions = PageBoardTests.Snapshot(
+            [new HeldSession(held, "a session with a folder that Windows does not list", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301)],
+            [PageBoardTests.Connection(301, "claude-code")]);
+
+        return string.Join(", ", Size().Matches(ConversationsContent.Render(view with { Sessions = sessions })).Select(static size => size.Groups["size"].Value));
+    }
+
+    [GeneratedRegex("<dt>Size</dt><dd>(?<size>[^<]*)</dd>", RegexOptions.ExplicitCapture)]
+    private static partial Regex Size();
 
     /// <summary>The sums that a page writes large.</summary>
     private static string BigOf(string page) =>

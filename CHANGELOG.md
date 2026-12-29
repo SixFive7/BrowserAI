@@ -266,8 +266,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The storage page says so when BrowserAI could not measure your session folders.**
   It said *Measuring the session folders* for good, without a button to try again. And a single folder
-  that BrowserAI could not read counted as empty in the sums. They now say *At least* before the size, and
-  so does a session with a folder in it that is closed to you, on the page and in what an agent is told.
+  that BrowserAI could not read counted as empty in the sums. They now say *At least* before the size. So
+  does everything that tells the size of a folder with one in it that is closed to you: the page, what an
+  agent is told of a session, and the question whether an uninstall may delete BrowserAI's data.
   *Measure again* answers at once, also while BrowserAI is measuring already.
 
 - 🐛 **A session inside another session's folder counts once in the sizes on BrowserAI's page.**

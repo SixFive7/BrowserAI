@@ -158,7 +158,6 @@ internal sealed class DedicatedThreadTests
         [
             options => FileSystemThread.Here.Files(scratch.Path, "*", options),
             options => FileSystemThread.Here.FirstFile(scratch.Path, "*", options),
-            options => FileSystemThread.Here.FilesWithSizes(scratch.Path, "*", options),
         ];
 
         foreach (var walk in walks)

@@ -497,9 +497,12 @@ internal sealed class SessionListTests
         await Assert.That(fresh).DoesNotContain("Sizes were measured");
     }
 
-    /// <summary>A folder in a session can be closed to the user. The listing then says that the size is a lower bound.</summary>
+    /// <summary>
+    /// A folder in a session can be closed to the user. The listing and a catch-up then say that what they count is a
+    /// lower bound, and a catch-up does not conclude that nothing signed in.
+    /// </summary>
     [Test]
-    public async Task AListingSaysAtLeastOfASessionThatWasNotMeasuredWhole()
+    public async Task AListingAndACatchUpSayAtLeastOfASessionThatWasNotMeasuredWhole()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync();
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
@@ -516,13 +519,31 @@ internal sealed class SessionListTests
             ["idleMinutes"] = 10,
         });
 
-        var shut = Directory.CreateDirectory(Path.Combine(session, "shut")).FullName;
+        var output = Path.Combine(session, SessionLayout.OutputFolderName);
+        var shut = Directory.CreateDirectory(Path.Combine(output, "shut")).FullName;
+
+        await File.WriteAllBytesAsync(Path.Combine(output, "seen.bin"), new byte[3 * 1024 * 1024]);
+        await File.WriteAllBytesAsync(Path.Combine(shut, "unseen.bin"), new byte[1024 * 1024]);
 
         using var denial = DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None);
 
         var listed = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = session }));
 
-        await Assert.That(listed).Contains("size on disk: at least ");
+        await Assert.That(listed).Contains("size on disk: at least 3.");
+        await Assert.That(listed).Contains("output: at least 3.0 MiB in at least 1 file(s) -- ");
+
+        var caughtUp = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
+        {
+            ["why"] = "the suite reading what is told of a session that could not be read whole",
+            ["session"] = session,
+        }));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(caughtUp).Contains("  total: at least 3.");
+            await Assert.That(caughtUp).Contains("  output: at least 3.0 MiB in at least 1 file(s) -- ");
+            await Assert.That(caughtUp).Contains("no cookie store in the profile, which does not say that nothing signed in");
+        }
     }
 
     /// <summary>

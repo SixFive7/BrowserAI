@@ -23,7 +23,7 @@ internal enum DataRootChoice
 /// <param name="Choice">Keep or remove.</param>
 /// <param name="DataRoot">The directory the question was about.</param>
 /// <param name="Bytes">
-/// What it held when the question was asked, or <c>0</c> when there was nothing to ask about.
+/// What was read of it when the question was asked, or <c>0</c> when there was nothing to ask about.
 /// </param>
 /// <param name="Asked">Whether a person was asked.</param>
 /// <param name="Failures">Every file and folder a removal could not delete.</param>
@@ -142,9 +142,9 @@ internal static class DataRootDisposal
     /// The whole question. It names the directory and its size, so that the person sees what would have
     /// to be downloaded again, and how long it waits.
     /// </summary>
-    public static string Question(string dataRoot, long bytes, TimeSpan patience) =>
+    public static string Question(string dataRoot, string size, TimeSpan patience) =>
         $"BrowserAI's data is kept separately from the program and has not been removed:\n\n"
-        + $"{dataRoot}\n{Describe(bytes)} -- downloaded browsers, the index of your session directories, and the log.\n\n"
+        + $"{dataRoot}\n{size} -- downloaded browsers, the index of your session directories, and the log.\n\n"
         + "Delete it as well?\n\n"
         + "No keeps it, and installing BrowserAI again finds it exactly as it is. Yes deletes it. After a new install, each browser is downloaded again the first time a session needs it. A session you made inside this folder is deleted with it, its logins included. Sessions anywhere else stay as they are, except one inside BrowserAI's program folder, which goes with the program.\n\n"
         + string.Create(CultureInfo.InvariantCulture, $"Without an answer in {Math.Floor(patience.TotalSeconds):0} seconds it is kept.");
@@ -204,9 +204,15 @@ internal static class DataRootDisposal
             return new DataRootDisposalReport(DataRootChoice.Keep, dataRoot, 0, Asked: false, []);
         }
 
-        // A size that cannot be measured counts as zero, and is no reason to fail an uninstall.
-        var bytes = await FileSystemThread.RunAsync(() => FolderWeight.OfWhatCanBeReadHere(dataRoot) ?? 0).ConfigureAwait(false);
-        var size = Describe(bytes);
+        // A size that cannot be measured is no reason to fail an uninstall.
+        var weight = await FileSystemThread.RunAsync(() => FolderWeight.Here(dataRoot)).ConfigureAwait(false);
+        var bytes = weight?.Bytes ?? 0;
+        var size = weight switch
+        {
+            { AreAll: true } => Describe(bytes),
+            { Bytes: > 0 } => "at least " + Describe(bytes),
+            _ => "size unknown",
+        };
         var asked = false;
         var wait = patience();
 
@@ -223,7 +229,7 @@ internal static class DataRootDisposal
 
             try
             {
-                return await ask(Question(dataRoot, bytes, wait)).WaitAsync(wait, clock ?? TimeProvider.System).ConfigureAwait(false);
+                return await ask(Question(dataRoot, size, wait)).WaitAsync(wait, clock ?? TimeProvider.System).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {

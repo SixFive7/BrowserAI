@@ -532,7 +532,6 @@ internal sealed class DestroyBesideALookTests
             IsHeld = false,
             LastClose = null,
             Contents = await SessionInventory.OfAsync(going),
-            Output = await CatchUpText.OutputSizeAsync(going),
         });
 
         await Assert.That(text).Contains("the directory is gone");

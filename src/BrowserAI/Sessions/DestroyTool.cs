@@ -233,7 +233,7 @@ internal sealed class DestroyTool(
             SessionToolLog.NotDestroyedWithoutTheGate(_logger, location.FullPath, LockScopes.PerDirectoryGate);
 
             return new ToolOutcome(
-                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
+                $"Destroying the session at '{location.FullPath}' ({size}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
                 + $"\n\nBUT the session is NOT destroyed yet: another BrowserAI was at the directory for the {LockScopes.PerDirectoryGate.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited to delete the rest of it, so its record, '{SessionLayout.DataFileName}', is still there. Its browser is closed."
                 + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
                 IsError: true);
@@ -252,7 +252,7 @@ internal sealed class DestroyTool(
             SessionToolLog.NotYetDestroyed(_logger, location.FullPath, _environment.HeldRecordPatience, failures.Count);
 
             return new ToolOutcome(
-                $"Destroying the session at '{location.FullPath}' ({Megabytes(size)}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
+                $"Destroying the session at '{location.FullPath}' ({size}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
                 + $"\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
                 + Listing(failures)
                 + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it, or a file of that name in the list above, open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that.{(record.IsEmpty ? $" '{SessionLayout.LockFileName}' was left with it, because the next call needs that." : string.Empty)} Its browser is closed, and everything else that is not listed above is gone."
@@ -263,7 +263,7 @@ internal sealed class DestroyTool(
         SessionToolLog.Destroyed(_logger, location.FullPath, failures.Count);
 
         var summary =
-            $"Destroyed the session at '{location.FullPath}' ({Megabytes(size)}). {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}";
+            $"Destroyed the session at '{location.FullPath}' ({size}). {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}";
 
         // An error, because a call that did only part of what it is named for must not look like
         // one that did all of it. An error invites a retry, and a retry would find no session and
@@ -286,11 +286,11 @@ internal sealed class DestroyTool(
     /// destroyed goes last, so it nearly always still stands, and then another call finishes this one. It is gone when
     /// an earlier pass deleted it and only a file of SQLite's beside it would not go.
     /// </summary>
-    private ToolOutcome StoppedAtASession(SessionPath location, SessionRecord record, bool theRecordStands, string why, long size, IReadOnlyList<string> others)
+    private ToolOutcome StoppedAtASession(SessionPath location, SessionRecord record, bool theRecordStands, string why, string size, IReadOnlyList<string> others)
     {
         SessionToolLog.StoppedAtAnotherSession(_logger, location.FullPath, others.Count, theRecordStands);
 
-        var what = $"the session at '{location.FullPath}' ({Megabytes(size)})";
+        var what = $"the session at '{location.FullPath}' ({size})";
         var asked = $"{WhatItWasFor(record)}\nYou said it was being destroyed because: {why}\n\n";
 
         if (others.Contains(location.FullPath))

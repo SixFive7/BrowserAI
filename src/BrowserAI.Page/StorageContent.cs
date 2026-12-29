@@ -92,7 +92,7 @@ internal static class StorageContent
     private const string Unmeasured = "Could not be measured";
 
     /// <summary>What one folder weighs, in words, with everything in it.</summary>
-    private static string SizeOf(SessionFolder folder) =>
+    internal static string SizeOf(SessionFolder folder) =>
         folder.Bytes is not { } bytes ? Unmeasured : (folder.Partly ? "At least " : string.Empty) + PageWords.Size(bytes);
 
     /// <summary>

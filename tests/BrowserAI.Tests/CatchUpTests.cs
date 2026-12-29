@@ -286,7 +286,7 @@ internal sealed class CatchUpTests
         await Assert.That(partly).Contains($"'{SessionLayout.ProfileFolderName}' is the browser profile").Because("the control: a part of the profile was listed");
         await Assert.That(partly).DoesNotContain("nothing has signed in");
         await Assert.That(partly).Contains("It has no cookie store, which does not say that nothing signed in (Windows does not let BrowserAI list every folder of the session)");
-        await Assert.That(partly).Contains(" file(s), without what is in the folders that Windows does not let BrowserAI list\n");
+        await Assert.That(partly).Contains("Windows does not let BrowserAI list every folder of it, so what follows is what could be read and not everything.");
 
         // The control: with every folder listed the store is found.
         var whole = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, LookingAt(directory)));
@@ -1749,7 +1749,7 @@ internal sealed class CatchUpTests
         await Assert.That((contents.Files, contents.Bytes)).IsEqualTo((2, 30L));
         await Assert.That(contents.Profile).IsNull();
         await Assert.That(contents.CookieStore).IsNull();
-        await Assert.That(await SessionLayout.SizeAndFilesAsync(output).WaitAsync(TestDefaults.InProcessHang)).IsEqualTo((30L, 2));
+        await Assert.That((contents.OutputFiles, contents.OutputBytes, contents.IsPartial)).IsEqualTo((2, 30L, false));
 
         // The control: the cookie store in the profile itself is found.
         await File.WriteAllBytesAsync(Path.Combine(profile, "Cookies"), new byte[5]);

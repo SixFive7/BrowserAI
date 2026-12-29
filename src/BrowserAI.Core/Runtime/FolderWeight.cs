@@ -15,12 +15,6 @@ namespace BrowserAI.Runtime;
 internal static class FolderWeight
 {
     /// <summary>
-    /// Every file that can be read. For a folder that another process writes in meanwhile, or that a
-    /// person can have put anything in.
-    /// </summary>
-    public static long? OfWhatCanBeReadHere(string directory) => Weigh(directory, ignoreInaccessible: true);
-
-    /// <summary>
     /// Every file that can be read and that no session wrote. For whether an install gets on: a session that is used in
     /// one of BrowserAI's own folders would make an install that stands still look busy.
     /// </summary>
@@ -28,12 +22,12 @@ internal static class FolderWeight
     /// Of a session's folder only the files directly in it and the session's own folders are left out, because an installer
     /// can work in that same folder.
     /// </remarks>
-    public static long? WithoutSessionsHere(string directory) => Weigh(directory, ignoreInaccessible: true, static files =>
+    public static long? WithoutSessionsHere(string directory) => Weigh(directory, static files =>
     {
         var sessions = files.Where(static file => SessionLayout.IsAtASessionsRoot(file.Name)).Select(static file => file.DirectoryName!).Distinct().ToList();
 
         return sessions.Count is 0 ? files : files.Where(file => !sessions.Any(session => IsASessionsOwn(file.FullName, session)));
-    });
+    })?.Bytes;
 
     private static bool IsASessionsOwn(string file, string session) =>
         file.StartsWith($@"{session}\", StringComparison.OrdinalIgnoreCase)
@@ -41,25 +35,23 @@ internal static class FolderWeight
         && (parts.Length is 1 || SessionLayout.OwnFolderNames.Contains(parts[0], StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Every file, and <see langword="null"/> when a part of the folder cannot be read.</summary>
-    public static long? OfAllHere(string directory) => Weigh(directory, ignoreInaccessible: false);
+    public static long? OfAllHere(string directory) => Here(directory) is { AreAll: true } whole ? whole.Bytes : null;
 
-    private static long? Weigh(string directory, bool ignoreInaccessible, Func<IReadOnlyList<FileInfo>, IEnumerable<FileInfo>>? those = null)
+    /// <summary>Every file that can be read, and whether that is all of them, for a weight that a person is told.</summary>
+    public static (long Bytes, bool AreAll)? Here(string directory) => Weigh(directory, static files => files);
+
+    private static (long Bytes, bool AreAll)? Weigh(string directory, Func<IReadOnlyList<FileInfo>, IEnumerable<FileInfo>> those)
     {
         try
         {
             if (!Directory.Exists(directory))
             {
-                return 0;
+                return (0, true);
             }
 
-            var files = FileSystemThread.Here.FilesWithSizes(directory, "*", new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = ignoreInaccessible,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-            });
+            var (files, areAll) = FileSystemThread.Here.EveryFileWithSizes(directory);
 
-            return (those is null ? files : those(files)).Sum(static file => file.Length);
+            return (those(files).Sum(static file => file.Length), areAll);
         }
 #pragma warning disable CA1031 // A weight that cannot be taken must not fail the install, the delete or the refusal it is told with.
         catch (Exception)

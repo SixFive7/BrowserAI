@@ -391,6 +391,44 @@ internal sealed class SessionDestroyTests
     }
 
     /// <summary>
+    /// A folder in a session that is closed to the user can be neither measured nor emptied. The answer names it as
+    /// left, and says that the size is a lower bound.
+    /// </summary>
+    [Test]
+    public async Task ADestroySaysAtLeastOfASessionThatItCouldNotMeasureWhole()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "not-measured-whole"));
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = location.FullPath,
+            ["purpose"] = "a session with a folder that Windows does not list",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        var shut = Directory.CreateDirectory(Path.Combine(location.FullPath, "shut")).FullName;
+
+        await File.WriteAllBytesAsync(Path.Combine(shut, "unseen.bin"), new byte[1024]);
+
+        using var denial = DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None);
+
+        var answer = LinesOf(await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+        {
+            ["why"] = "the suite destroying a session that it could not measure whole",
+            ["directory"] = location.FullPath,
+        }));
+
+        await Assert.That(answer).Contains($"'{location.FullPath}' (at least ");
+        await Assert.That(answer).Contains(shut);
+    }
+
+    /// <summary>
     /// The session and its browser are closed before the folder is judged, so a refusal after that has to
     /// say it. The refusal here comes from a record that a later build wrote.
     /// </summary>

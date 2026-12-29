@@ -56,6 +56,8 @@ internal static partial class SessionInventory
             var profile = Path.Combine(session.FullPath, SessionLayout.ProfileFolderName);
             var temporary = Path.Combine(session.FullPath, SessionLayout.TemporaryFolderName);
             long bytes = 0;
+            long outputBytes = 0;
+            var outputFiles = 0;
             long profileBytes = 0;
             var profileFiles = 0;
             long temporaryBytes = 0;
@@ -75,6 +77,12 @@ internal static partial class SessionInventory
             foreach (var file in files)
             {
                 bytes += file.Length;
+
+                if (IsUnder(output, file))
+                {
+                    outputBytes += file.Length;
+                    outputFiles++;
+                }
 
                 var written = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero);
 
@@ -148,6 +156,8 @@ internal static partial class SessionInventory
                 Bytes = bytes,
                 Files = files.Count,
                 IsPartial = !areAll,
+                OutputBytes = outputBytes,
+                OutputFiles = outputFiles,
                 LastWritten = touched == DateTimeOffset.MinValue ? null : touched,
                 Kinds =
                 [

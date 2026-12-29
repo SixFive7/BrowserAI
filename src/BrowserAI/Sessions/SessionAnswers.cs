@@ -284,9 +284,18 @@ internal static class SessionAnswers
         + $"{total.ToString(CultureInfo.InvariantCulture)} above is the whole tally, so "
         + $"{(total - SurvivorsNamed).ToString(CultureInfo.InvariantCulture)} more are not named here.";
 
-    /// <summary>The line that says how much a session wrote, and that nothing takes it away by itself.</summary>
-    public static string OutputLine(long bytes, int files) =>
-        $"output: {Sizes.Describe(bytes)} in {files.ToString(CultureInfo.InvariantCulture)} file(s) -- "
+    /// <summary>What stands before a number that was counted in a folder of which a part could not be read, and nothing before any other.</summary>
+    internal static string AtLeast(bool partly) => partly ? "at least " : string.Empty;
+
+    /// <summary>
+    /// The line that says how much a session wrote to <c>output\</c>, and that nothing takes it away by itself: not on a
+    /// schedule, not at a size and not when the session closes. A caller gets the number and decides.
+    /// </summary>
+    /// <param name="bytes">What the files weigh together.</param>
+    /// <param name="files">How many they are.</param>
+    /// <param name="partly">Whether a part of the session's folder could not be read.</param>
+    public static string OutputLine(long bytes, int files, bool partly) =>
+        $"output: {AtLeast(partly)}{Sizes.Describe(bytes)} in {AtLeast(partly)}{files.ToString(CultureInfo.InvariantCulture)} file(s) -- "
         + $"BrowserAI never deletes any of it, on any schedule or at any size; {SessionToolSurface.Destroy} is what removes a session and everything under it.";
 
     /// <summary>
