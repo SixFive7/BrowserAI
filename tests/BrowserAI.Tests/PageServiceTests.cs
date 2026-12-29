@@ -284,6 +284,37 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
+    /// A folder that Windows does not open is said to the tab that asked for it, for one of BrowserAI's own and
+    /// for a session's.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatWindowsDoesNotOpenIsSaidToTheTabThatAskedForIt()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        var server = Server(301, "claude-code", null);
+
+        rig.Sessions.Snapshot = new SessionsSnapshot(Now, [server], []);
+        rig.Host.Opens = false;
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        foreach (var (body, folder) in new[]
+        {
+            ("""{"action":"open-folder","folder":"logs"}""", rig.Facts.LogDirectory),
+            ($$"""{"action":"open-session","session":"{{server.Sessions[0].Id}}"}""", server.Sessions[0].Directory),
+        })
+        {
+            var answer = await rig.ActAsync(body);
+
+            await Assert.That(answer.Status).IsEqualTo(200).Because(body);
+            await Assert.That(answer.Body).IsEqualTo($"Windows did not open the folder {folder}. Check whether it is still there.");
+        }
+
+        await Assert.That(rig.Host.Opened.Count).IsEqualTo(2);
+    }
+
+    /// <summary>
     /// Once a newer tab's stream arrives, the older one is told it was replaced and its stream ends,
     /// also when the older tab loads again. A reload of the newest keeps its place.
     /// </summary>

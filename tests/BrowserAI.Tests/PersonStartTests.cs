@@ -856,22 +856,22 @@ internal sealed class PersonStartTests
         await Assert.That(told.Count).IsEqualTo(0);
     }
 
-    /// <summary>A folder that Explorer does not open for the page is in the log, and so is a call that throws.</summary>
+    /// <summary>A folder that Explorer does not open for the page is in the log, and so is a call that throws. The page is told of both.</summary>
     [Test]
-    public async Task AFolderThatExplorerDoesNotOpenIsInTheLog()
+    public async Task AFolderThatExplorerDoesNotOpenIsInTheLogAndToldToThePage()
     {
         const string Folder = @"X:\gone\session";
 
         using var logs = new CapturingLoggerProvider();
         var logger = logs.CreateLogger("page");
 
-        await FolderWindow.OpenAsync(Folder, static _ => true, logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(await FolderWindow.OpenAsync(Folder, static _ => true, logger).WaitAsync(TestDefaults.InProcessHang)).IsTrue();
         await Assert.That(logs.Records.Count).IsEqualTo(0);
 
-        await FolderWindow.OpenAsync(Folder, static _ => false, logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(await FolderWindow.OpenAsync(Folder, static _ => false, logger).WaitAsync(TestDefaults.InProcessHang)).IsFalse();
         await Assert.That(Lines(logs, 7024)).IsEqualTo($"Explorer did not open {Folder}, which was chosen on the page.");
 
-        await FolderWindow.OpenAsync(Folder, static _ => throw new InvalidOperationException("no shell"), logger).WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(await FolderWindow.OpenAsync(Folder, static _ => throw new InvalidOperationException("no shell"), logger).WaitAsync(TestDefaults.InProcessHang)).IsFalse();
         await Assert.That(Lines(logs, 7021)).IsNotEmpty();
     }
 

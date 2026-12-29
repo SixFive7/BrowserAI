@@ -103,7 +103,7 @@ internal static class PageAssets
         .help { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
         .help:hover { background: var(--card); color: var(--text); }
         .help .icon { width: 15px; height: 15px; }
-        .banner { max-width: 1180px; margin: 12px auto 0; padding: 10px 14px; border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: 12px; }
+        .banner { max-width: 1180px; margin: 0 auto 12px; padding: 10px 14px; border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: 12px; }
 
         main { max-width: 1180px; margin: 0 auto; padding: 28px 32px 56px; }
         body[data-page="sessions"] main, body[data-page="sessions"] .top-in, body[data-page="sessions"] .foot { max-width: 1440px; }
@@ -585,7 +585,10 @@ internal static class PageAssets
           const body = document.body;
           const main = document.getElementById('main');
           const banner = document.getElementById('banner');
-          const say = (text) => { banner.textContent = text; banner.hidden = false; };
+          // What a press was answered with stays until the next press. A new state takes away every
+          // other word, and one can come a moment after the answer.
+          let told = false;
+          const say = (text, answer = false) => { banner.textContent = text; banner.hidden = false; told = answer; };
           const unanswered = body.dataset.unanswered;
           const subject = body.dataset.subject ? '&id=' + encodeURIComponent(body.dataset.subject) : '';
           const stream = new URL('events?tab=' + encodeURIComponent(body.dataset.tab) + '&page=' + encodeURIComponent(body.dataset.page) + subject, location.href);
@@ -827,7 +830,7 @@ internal static class PageAssets
             if (running && state.running) { running.textContent = state.running; }
             if (!moveEnds(state.html)) { drawAll(state.html); }
             drawn = state.html;
-            if (!finished) { banner.hidden = true; }
+            if (!finished && !told) { banner.hidden = true; }
           };
 
           const drawAll = (html) => {
@@ -995,10 +998,13 @@ internal static class PageAssets
             if (!button || finished) { return; }
             if (button.dataset.action === 'dismiss-notice') { fold(button); }
             const request = { ...button.dataset };
+            if (told) { told = false; banner.hidden = true; }
             button.disabled = true;
             try {
               const response = await fetch('action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
-              if (!response.ok) { say('BrowserAI did not take that request.'); }
+              if (!response.ok) { say('BrowserAI did not take that request.', true); }
+              // An answer with words says what did not work. One without has nothing to say.
+              if (response.status === 200) { say(await response.text(), true); }
             } catch {
               say(unanswered);
             } finally {

@@ -18,7 +18,8 @@ namespace BrowserAI.App.Page;
 /// <summary>What the page does on the person's screen. The suite replaces it, so that no test opens anything there.</summary>
 internal interface IPageHost
 {
-    void OpenFolder(string directory);
+    /// <summary>Opens a folder, and says whether it opened. It never faults.</summary>
+    Task<bool> OpenFolderAsync(string directory);
 }
 
 /// <summary>What the page reads of the background's sessions and the apps connected to it.</summary>
@@ -1100,11 +1101,18 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         PageServiceLog.Action(_logger, action ?? "(none)");
 
+        switch (action)
+        {
+            case "open-folder":
+                return await OpenOwnFolderAsync(context, FolderOf(String(request, "folder"))).ConfigureAwait(false);
+
+            case "open-session":
+                return await OpenFolderAsync(context, SessionFolderOf(String(request, "session"))).ConfigureAwait(false);
+        }
+
         var taken = action switch
         {
             "install-now" => StartInstallNow(String(request, "version")),
-            "open-folder" => await OpenFolderAsync(String(request, "folder")).ConfigureAwait(false),
-            "open-session" => OpenSession(String(request, "session")),
             "refresh-sessions" => Run(RefreshSessionsAsync()),
             "measure-sessions" => MeasureAsked(),
             "dismiss-notice" => Run(MarkNoticeSeenAsync()),
@@ -1667,23 +1675,38 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return true;
     }
 
-    private async Task<bool> OpenFolderAsync(string? folder)
+    /// <summary>Opens one of BrowserAI's own folders for a button on the page, and makes it first when it is not there.</summary>
+    private async Task<bool> OpenOwnFolderAsync(HttpContext context, string? directory)
     {
-        var directory = folder switch
+        if (directory is { Length: > 0 })
         {
-            "install" => _facts.InstallRoot,
-            "data" => _facts.DataRoot,
-            "logs" => _facts.LogDirectory,
-            _ => null,
-        };
+            await MakeSureOfAsync(directory).ConfigureAwait(false);
+        }
 
+        return await OpenFolderAsync(context, directory).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Opens a folder for a button on the page, and answers with a sentence when it did not open, because the
+    /// person who clicked sees nothing else. <see langword="null"/> is a name that the page never gave, and is
+    /// refused.
+    /// </summary>
+    private async Task<bool> OpenFolderAsync(HttpContext context, string? directory)
+    {
         if (directory is not { Length: > 0 })
         {
             return false;
         }
 
-        await MakeSureOfAsync(directory).ConfigureAwait(false);
-        _host.OpenFolder(directory);
+        if (await _host.OpenFolderAsync(directory).ConfigureAwait(false))
+        {
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        }
+        else
+        {
+            await WriteAsync(context, "text/plain; charset=utf-8", $"Windows did not open the folder {directory}. Check whether it is still there.").ConfigureAwait(false);
+        }
+
         return true;
     }
 
@@ -1699,23 +1722,16 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    /// <summary>Opens a session's folder in Explorer. A folder that is not open now is found through the last measurement.</summary>
-    private bool OpenSession(string? id)
+    /// <summary>
+    /// The folder of a session by the page's name for it, or <see langword="null"/>. A session that is not open
+    /// now is found through the last measurement.
+    /// </summary>
+    private string? SessionFolderOf(string? id)
     {
-        string? directory;
-
         lock (_gate)
         {
-            directory = id is null ? null : _snapshot.SessionById(id)?.Directory ?? _folders?.ById(id)?.Directory;
+            return id is null ? null : _snapshot.SessionById(id)?.Directory ?? _folders?.ById(id)?.Directory;
         }
-
-        if (directory is null)
-        {
-            return false;
-        }
-
-        _host.OpenFolder(directory);
-        return true;
     }
 
     /// <summary>
@@ -1751,16 +1767,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return new LinkAnswer.Open(directory);
         }
 
-        string? folder;
-
-        lock (_gate)
-        {
-            folder = ask.Session is null ? null : _snapshot.SessionById(ask.Session)?.Directory ?? _folders?.ById(ask.Session)?.Directory;
-        }
-
-        return folder is null
-            ? new LinkAnswer.Refused("This link names no session BrowserAI knows of now, so it opens nothing.")
-            : new LinkAnswer.Open(folder);
+        return SessionFolderOf(ask.Session) is { } folder
+            ? new LinkAnswer.Open(folder)
+            : new LinkAnswer.Refused("This link names no session BrowserAI knows of now, so it opens nothing.");
     }
 
     private string? FolderOf(string? folder) => folder switch

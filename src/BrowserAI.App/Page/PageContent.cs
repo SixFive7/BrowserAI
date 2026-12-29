@@ -69,8 +69,9 @@ internal static class PageContent
             <span class="top-gap"></span>
             <span class="running"><span class="dot" aria-hidden="true"></span><span id="running">{Text(RunningWords(facts, now))}</span></span>
             <a class="help" id="l-help" href="{GuideUrl}" target="_blank" rel="noopener noreferrer">{PageIcons.Of("question")}<span>How BrowserAI works</span></a>
-            </div></header>
+            </div>
             <p id="banner" class="banner" role="status" hidden></p>
+            </header>
             <main id="main" tabindex="-1">
             {Fragment(view, kind, tab, occasion, now)}
             </main>

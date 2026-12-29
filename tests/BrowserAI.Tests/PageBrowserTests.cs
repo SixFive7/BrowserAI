@@ -520,6 +520,70 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
+    /// The page says that Windows did not open a folder. The word stays while a new state is drawn, is in view
+    /// also further down the page, and goes with the next press.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Browser")]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserAFolderThatDoesNotOpenIsSaidUntilTheNextPress(string browser)
+    {
+        const string Press = "() => { document.getElementById('b-open-folder-logs').click(); return 'pressed'; }";
+        const string Banner =
+            "() => { const banner = document.getElementById('banner'); const box = banner.getBoundingClientRect();"
+            + " return 'view=' + (box.height > 0 && box.top >= 0 && box.bottom <= innerHeight) + ' banner=' + (banner.hidden ? 'hidden' : banner.textContent); }";
+        const string Said = "banner=Windows did not open the folder ";
+
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            rig.Host.Opens = false;
+
+            _ = await CallAsync(client, "browser_resize", new JsonObject
+            {
+                ["width"] = 1100,
+                ["height"] = 500,
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite giving BrowserAI's own page a window lower than the page",
+            });
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = await rig.HandOutAsync(),
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
+            });
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+
+            // The states a tab gets as it connects come before the press.
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+
+            _ = await evaluateAsync(Press);
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Said, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
+                .Because("the person clicked, and no folder opens");
+
+            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+
+            rig.Sessions.Snapshot = DashboardTests.Busy();
+            rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
+            await Assert.That(await evaluateAsync(Banner)).Contains(Said).Because("a new state can come a moment after the answer");
+
+            await Assert.That(await evaluateAsync("() => { window.scrollTo(0, document.documentElement.scrollHeight); return 'down=' + (window.scrollY > 200); }")).Contains("down=true");
+            await Assert.That(await evaluateAsync(Banner)).Contains("view=true " + Said).Because("the folder buttons stand further down than the top of the page");
+
+            rig.Host.Opens = true;
+            _ = await evaluateAsync(Press);
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("banner=hidden", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue();
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
+        });
+    }
+
+    /// <summary>
     /// Runs a test against a page of its own in a hidden browser of its own, and ends the browser's session
     /// after it.
     /// </summary>

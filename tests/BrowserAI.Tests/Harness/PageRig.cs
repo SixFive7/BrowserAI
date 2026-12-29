@@ -285,12 +285,19 @@ internal sealed class FakeUsage : IPageUsage
     }
 }
 
-/// <summary>A desktop that records what it was asked to open and opens nothing.</summary>
+/// <summary>A desktop that records what it was asked to open, opens nothing, and answers as a test says.</summary>
 internal sealed class RecordingHost : IPageHost
 {
     public ConcurrentQueue<string> Opened { get; } = new();
 
-    public void OpenFolder(string directory) => Opened.Enqueue(directory);
+    /// <summary>Whether every folder is said to have opened.</summary>
+    public bool Opens { get; set; } = true;
+
+    public Task<bool> OpenFolderAsync(string directory)
+    {
+        Opened.Enqueue(directory);
+        return Task.FromResult(Opens);
+    }
 }
 
 /// <summary>Every client's registration, scripted, with every action recorded.</summary>

@@ -13,5 +13,5 @@ namespace BrowserAI.App.Page;
 internal sealed class DesktopPageHost(ILogger logger) : IPageHost
 {
     /// <inheritdoc />
-    public void OpenFolder(string directory) => _ = FolderWindow.OpenAsync(directory, ShellInterop.OpenInExplorer, logger);
+    public Task<bool> OpenFolderAsync(string directory) => FolderWindow.OpenAsync(directory, ShellInterop.OpenInExplorer, logger);
 }
