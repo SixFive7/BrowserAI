@@ -46,9 +46,9 @@
           OMIT_DECLTYPE: no code here asks for the declared type of a column. It has
           to go when Microsoft.Data.Sqlite is ever used, which does ask.
 
-          No /Zi: the archive would point at a .pdb the linker does not get, link.exe
-          warns with LNK4099, and a warning fails the publish. /Z7 puts the debug
-          information in the object file and can be used.
+          No /Zi: the archive would point at a .pdb the linker does not get, and
+          link.exe warns about it with LNK4099. /Z7 puts the debug information in the
+          object file and can be used.
 
           /MT is what ILC compiles its own C code with.
         -->

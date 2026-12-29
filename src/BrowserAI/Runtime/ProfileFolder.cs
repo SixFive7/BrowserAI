@@ -48,7 +48,10 @@ internal static class ProfileFolder
         }
     }
 
-    /// <summary>Whether a Chromium runs on this folder now.</summary>
+    /// <summary>
+    /// Whether a Chromium runs on this folder now: its lock file is there. Windows deletes that file when the
+    /// browser ends, however it ends; only a power failure can leave one behind.
+    /// </summary>
     public static bool HoldsAChromium(string profileDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profileDirectory);

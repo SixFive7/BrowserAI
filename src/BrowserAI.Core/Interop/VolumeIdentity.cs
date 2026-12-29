@@ -19,9 +19,8 @@ namespace BrowserAI.Interop;
 /// </para>
 /// <para>
 /// One hole is left. <see cref="Of"/> judges the drive letter and not the folders below it, so a
-/// link or a mount point deeper in the path that points at a dead share still costs the full wait
-/// at every level. Closing it takes one extra open per level with
-/// <c>FILE_FLAG_OPEN_REPARSE_POINT</c>.
+/// link or a mount point deeper in the path that points at a dead share still costs the full wait.
+/// Closing it takes one extra open per level with <c>FILE_FLAG_OPEN_REPARSE_POINT</c>.
 /// </para>
 /// </remarks>
 internal static partial class VolumeIdentity

@@ -56,7 +56,7 @@ internal sealed record FirstRunPlan(FirstRunSource Source, FirstRunCacheEntry? E
 /// <remarks>
 /// <para>
 /// <see cref="FirstRunProvisioningTests"/> provisions a browser from an empty root, which downloads
-/// about 200 MB, and the suite can run dozens of times a day. Within an hour of a download the test
+/// all of it, and the suite can run dozens of times a day. Within an hour of a download the test
 /// copies that tree in. After that it downloads again and replaces the entry.
 /// </para>
 /// <para>

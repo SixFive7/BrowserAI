@@ -15,7 +15,7 @@ namespace BrowserAI.Tests.Harness;
 /// <remarks>
 /// A named mutex belongs to the thread that took it, and a test that awaits would release it
 /// from another thread, so <see cref="MutexHold"/> keeps it on a thread of its own. The
-/// caller has to assert <see cref="Held"/>: without the claim BrowserAI downloads 200 MB.
+/// caller has to assert <see cref="Held"/>: without the claim BrowserAI downloads a browser.
 /// </remarks>
 internal sealed class ProvisioningClaim : IAsyncDisposable
 {

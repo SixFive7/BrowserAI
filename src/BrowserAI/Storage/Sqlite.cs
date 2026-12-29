@@ -215,8 +215,8 @@ internal static partial class Sqlite
         throw new SqliteException(
             Misuse,
             "The linked SQLite does not report THREADSAFE=1 or THREADSAFE=2, so its mutexes may have been compiled out. "
-            + "BrowserAI reaches storage from an async message loop and three background timers, and a library without "
-            + "mutexes corrupts quietly instead of failing. It reports: "
+            + "BrowserAI uses SQLite on several threads at once, and a library without mutexes corrupts quietly "
+            + "instead of failing. It reports: "
             + (CompileOptions.Count is 0 ? "nothing at all." : string.Join(", ", CompileOptions)));
     }
 

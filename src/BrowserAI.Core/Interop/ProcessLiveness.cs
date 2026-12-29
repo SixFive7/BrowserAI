@@ -14,12 +14,13 @@ namespace BrowserAI.Interop;
 /// <remarks>
 /// <para>
 /// A pid alone is not enough, because Windows reuses pids, and a stranger would then read as the
-/// holder of a lock. No process is chosen by its name here; the parent's name is read for display
+/// recorded process. No process is chosen by its name here; the parent's name is read for display
 /// only.
 /// </para>
 /// <para>
-/// A wait that failed is thrown and never read as an answer: "alive" would make a dead holder's
-/// lock impossible to take over, and "gone" would take over a live one's.
+/// A wait that failed is thrown and never read as an answer. "Alive" would make a relay wait for a
+/// background that has gone, and "gone" would call one that runs a crash. Who holds a session is not
+/// asked here: that is whoever has its lock file open.
 /// </para>
 /// </remarks>
 internal static partial class ProcessLiveness
@@ -76,7 +77,7 @@ internal static partial class ProcessLiveness
                 WaitTimeout => true,
                 var result => throw new Win32Exception(
                     Marshal.GetLastPInvokeError(),
-                    $"Waiting on process {processId} returned 0x{result:X8}, so whether it is still holding this session is unknown."),
+                    $"Waiting on process {processId} returned 0x{result:X8}, so whether it still runs is unknown."),
             };
 
         GC.KeepAlive(handle);
@@ -140,8 +141,7 @@ internal static partial class ProcessLiveness
                 return null;
             }
 
-            // Without this check the name of a stranger that took the parent's pid could be recorded as the
-            // client.
+            // Without this check the name of a stranger that took the parent's pid could be recorded.
             if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out _))
             {
                 return null;

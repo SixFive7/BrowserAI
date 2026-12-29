@@ -17,8 +17,7 @@ namespace BrowserAI.Sessions;
 /// <para>
 /// The order of the steps matters. Everything that can refuse comes before the one call that opens
 /// something, because a file-system call on a share that has stopped answering takes 22 seconds,
-/// through a mapped drive letter too, and callers hold <see cref="LockScopes.PerDirectoryGate"/>
-/// meanwhile.
+/// through a mapped drive letter too, and it keeps the calling thread for as long.
 /// </para>
 /// <para>
 /// It is a door and not a guard: a <c>subst</c>, a junction or a drive that changes while a session

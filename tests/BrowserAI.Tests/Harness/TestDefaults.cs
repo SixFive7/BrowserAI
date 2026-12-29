@@ -8,7 +8,7 @@ namespace BrowserAI.Tests.Harness;
 /// <summary>The time limits and protocol revisions that the whole suite shares.</summary>
 /// <remarks>
 /// Every duration here only catches something that hangs, so a slow machine must never reach
-/// it. The suite runs all tests at once, and .NET's thread pool then adds about one thread a
+/// it. The suite runs many tests at once, and .NET's thread pool then adds about one thread a
 /// second, so an exchange of a few milliseconds can wait tens of seconds. A test that needs
 /// to know that something happened waits for an event and not for a clock: a handle, an exit,
 /// a file, or a <see cref="ManualClock"/> it drives.

@@ -45,7 +45,7 @@ internal sealed record SessionEnvironment
     /// <c>browserai_reinstall_browser</c>.
     /// </summary>
     /// <remarks>
-    /// Required and without a default, because a provisioner made on the spot could download 200 MB
+    /// Required and without a default, because a provisioner made on the spot could download a browser
     /// into whatever root is at hand, in a test too.
     /// </remarks>
     public required BrowserProvisioner Provisioner { get; init; }

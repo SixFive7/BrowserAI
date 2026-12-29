@@ -454,8 +454,8 @@ internal sealed record SessionContents
 /// <c>browserai_catch_up</c> names them.
 /// </summary>
 /// <remarks>
-/// Every kind that BrowserAI and <c>@playwright/mcp</c> 0.0.83 write. The browser profile is named
-/// whole and is no kind here. See <c>internals/kb/playwright.md</c>.
+/// Every kind that BrowserAI and Playwright's server write; <c>internals/kb/playwright.md</c> lists
+/// them with the version that was checked. The browser profile is named whole and is no kind here.
 /// </remarks>
 internal enum SensitiveKind
 {

@@ -7,7 +7,7 @@ namespace BrowserAI.Tests.Harness;
 
 /// <summary>
 /// A scripted <see cref="IInstallerRun"/>, so that the provisioning and its caps can be tested
-/// without a download of 200 MB for every test.
+/// without downloading a browser for every test.
 /// </summary>
 /// <remarks>
 /// <para>

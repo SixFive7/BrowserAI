@@ -9,8 +9,8 @@ namespace BrowserAI.Tests.Harness;
 
 /// <summary>
 /// What a live process was started with, read from outside by pid: its image path and its
-/// command line. Playwright parses the config key <c>chromiumSandbox</c> and then drops it,
-/// so only the browser's own command line says whether the sandbox is on.
+/// command line. A Playwright that drops a setting says nothing, so only the browser's own command
+/// line says whether the sandbox is on.
 /// </summary>
 /// <remarks>
 /// Class 60 of <c>NtQueryInformationProcess</c> needs only

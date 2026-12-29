@@ -233,7 +233,7 @@ internal sealed partial class ProvisioningTests
         // It says what it measured and not how long it waited.
         await Assert.That(status.Detail).Contains("wrote nothing at all under");
 
-        // Stopped and not only left alone: otherwise a download of 200 MB goes on with nobody to receive it.
+        // Stopped and not only left alone: otherwise the download goes on with nobody to receive it.
         await Assert.That(started!.WasStopped).IsTrue();
     }
 

@@ -41,7 +41,7 @@ internal sealed record PageLinkContext(string Scheme, string Token);
 /// A folder button is a <c>browserai:</c> link with the page's token. The browser hands it to Windows,
 /// which starts <see cref="LinkStart"/>; that asks the background whether the token is this page's,
 /// and opens the folder. A build that registered no scheme draws buttons: the background then opens
-/// the folder itself, and it appears behind the browser.
+/// the folder itself, and may not bring it to the front.
 /// </para>
 /// <para>
 /// A link names what to open by the page's own names, and never by a path.

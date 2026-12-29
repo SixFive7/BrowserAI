@@ -32,8 +32,8 @@ internal static class SessionTimes
     /// time among the stores a page writes.
     /// </summary>
     /// <remarks>
-    /// Playwright's <c>chromium-1247</c> lost a cookie when it was killed up to 29.2 s after the write,
-    /// and kept it from 31.1 s. The interval is a constant in Chromium's
+    /// Chromium 160.0.8195.19 lost a cookie when it was killed up to 29.7 s after the write, and kept it
+    /// from 30.6 s. The interval is a constant in Chromium's
     /// <c>net/extras/sqlite/sqlite_persistent_cookie_store.cc</c>. How to check it again is in
     /// <c>internals/kb/chromium.md</c>.
     /// </remarks>
@@ -120,7 +120,7 @@ internal static class SessionTimes
     /// What passes is a deletion beside the open, which holds a file for an instant
     /// (<c>internals/kb/windows.md</c>). What does not is a directory this process may not write into,
     /// whose refusal comes this much later. Counted from the first refusal, so there is always one
-    /// more try: SQLite waits about 1.5 s of its own on a <c>browserai.data</c> another program keeps
+    /// more try: SQLite waits about 1.4 s of its own on a <c>browserai.data</c> another program keeps
     /// to itself.
     /// </remarks>
     public static TimeSpan RecordReopenPatience { get; } = TimeSpan.FromMilliseconds(250);

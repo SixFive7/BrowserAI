@@ -256,7 +256,7 @@ internal static partial class DataRootLog
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
-        Message = "Uninstall: there is no data root at '{DataRoot}', so there is nothing to keep or remove.")]
+        Message = "Uninstall: the data root '{DataRoot}' holds no browser, no list of sessions and no files of a run, so nothing was asked and it stays.")]
     public static partial void NothingToDispose(ILogger logger, string dataRoot);
 
     /// <summary>The data root stays.</summary>

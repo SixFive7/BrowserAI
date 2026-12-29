@@ -8,8 +8,8 @@ namespace BrowserAI.Tests.Harness;
 /// <summary>
 /// Paths for a rig that needs a scratch app root and a real browser. The index, logs and
 /// instances are scratch, so that a test's folders do not show in the developer's own
-/// <c>browserai_list</c>. The browsers root is the real one, because a scratch one is a
-/// 200 MB download for every test. Nothing may write to it here.
+/// <c>browserai_list</c>. The browsers root is the real one, because a scratch one
+/// means a download for every test. Nothing may write to it here.
 /// </summary>
 internal sealed class RigPaths(string rootAppDir, string browsersDirectory) : IAppPaths
 {

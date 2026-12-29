@@ -8,10 +8,10 @@ namespace BrowserAI.Interop;
 
 /// <summary>The size of the person's main monitor, in physical pixels.</summary>
 /// <remarks>
-/// <c>GetSystemMetrics(SM_CXSCREEN)</c> does not serve here: it answers the scaled size to a process that is not
-/// aware of display scaling, and the background is not. <c>EnumDisplaySettingsW</c> answers every process the
-/// same. With no device named it answers for the display the calling thread runs on, which was the main
-/// monitor on a PC with three.
+/// <c>EnumDisplaySettingsW</c> answers in physical pixels to every process. <c>GetSystemMetrics(SM_CXSCREEN)</c>
+/// does so only for a process whose manifest says that it knows about scaling, as <c>app.manifest</c> does. With
+/// no device named the first answers for the display the calling thread runs on, which was the main monitor on
+/// a PC with three.
 /// </remarks>
 internal static partial class MainMonitor
 {

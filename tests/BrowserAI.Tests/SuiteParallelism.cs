@@ -7,14 +7,16 @@ using TUnit.Core.Interfaces;
 
 namespace BrowserAI.Tests;
 
-/// <summary>How many tests this suite runs at once.</summary>
+/// <summary>This suite's own limit on the tests that run at once, which is higher than TUnit's.</summary>
 /// <remarks>
 /// <para>
-/// All of them. Running every test at once finds races and interference that four or sixteen at a
-/// time hide, such as a rename refused because another handle was still closing.
+/// So TUnit's counts: twice the number of processors, unless <c>--maximum-parallel-tests</c> or
+/// <c>TUNIT_MAX_PARALLEL_TESTS</c> says otherwise (TUnit 1.96.0). A test that only waits holds one of
+/// those places too. Many tests at once find races and interference that four or sixteen at a time
+/// hide, such as a rename refused because another handle was still closing.
 /// </para>
 /// <para>
-/// Do not lower the limit because a run went red. A test that fails only when the machine is busy
+/// Do not lower either limit because a run went red. A test that fails only when the machine is busy
 /// has a bound that is really a claim about speed, or found a defect. The bounds come from
 /// <c>TestDefaults</c> and are large enough that a starved machine does not reach them. Tests that
 /// need the machine for themselves carry <c>[NotInParallel]</c>.
@@ -22,7 +24,7 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class SuiteParallelism : IParallelLimit
 {
-    /// <summary>More than the number of tests, so the scheduler never waits.</summary>
+    /// <summary>More than TUnit starts at once, so this limit makes no test wait.</summary>
     /// <remarks>
     /// A number and not <see cref="int.MaxValue"/>, because the limit becomes the initial count of a
     /// <see cref="SemaphoreSlim"/>.
@@ -30,8 +32,8 @@ internal sealed class SuiteParallelism : IParallelLimit
     public const int Unbounded = 1024;
 
     /// <summary>
-    /// For a machine that is too small to run everything at once. It is not the default: the suite was
-    /// steady at sixteen on a machine with 32 cores.
+    /// For a machine that is too small for TUnit's own limit. It is not in use: the suite was steady at
+    /// sixteen on a machine with 32 cores.
     /// </summary>
     public const int Demonstrated = 16;
 
