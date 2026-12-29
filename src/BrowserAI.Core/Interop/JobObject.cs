@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -267,25 +268,11 @@ internal sealed partial class JobObject : IDisposable
         }
     }
 
-    /// <summary>Whether a process is in this job.</summary>
-    public bool Contains(SafeProcessHandle process)
-    {
-        ArgumentNullException.ThrowIfNull(process);
-
-        if (!IsProcessInJob(process, Handle.DangerousGetHandle(), out var result))
-        {
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not ask whether a process belongs to the job.");
-        }
-
-        GC.KeepAlive(Handle);
-        return result;
-    }
-
     /// <summary>
-    /// Whether a process held open to be waited on is in this job, also while it is ending.
-    /// <see langword="false"/> when Windows would not say.
+    /// Whether an open process is in this job, also while it is ending. <see langword="false"/> when Windows
+    /// would not say, as when this job is closed.
     /// </summary>
-    internal bool Holds(SafeWaitHandle process)
+    internal bool Holds(SafeHandle process)
     {
         var holds = IsProcessInJob(process, Handle.DangerousGetHandle(), out var result) && result;
         GC.KeepAlive(Handle);
@@ -401,15 +388,7 @@ internal sealed partial class JobObject : IDisposable
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsProcessInJob(
-        SafeProcessHandle processHandle,
-        nint jobHandle,
-        [MarshalAs(UnmanagedType.Bool)] out bool result);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool IsProcessInJob(
-        SafeWaitHandle processHandle,
+        SafeHandle processHandle,
         nint jobHandle,
         [MarshalAs(UnmanagedType.Bool)] out bool result);
 }
@@ -434,7 +413,7 @@ internal static partial class JobPriorityLog
 }
 
 /// <summary>A job object handle that closes itself, which ends every process in the job.</summary>
-internal sealed partial class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
+internal sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     /// <summary>Creates an invalid handle for the marshaller to fill in.</summary>
     public SafeJobHandle()
@@ -444,9 +423,4 @@ internal sealed partial class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
 
     /// <inheritdoc />
     protected override bool ReleaseHandle() => CloseHandle(handle);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint hObject);
 }

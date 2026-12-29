@@ -382,7 +382,7 @@ internal static partial class NamedPipes
     {
         const uint Flags = FileFlagOverlapped | SecuritySqosPresent | SecurityIdentification;
 
-        var handle = CreateFileW(name, GenericRead | GenericWrite, 0, nint.Zero, OpenExisting, Flags, nint.Zero);
+        var handle = Kernel32.CreateFileW(name, GenericRead | GenericWrite, 0, nint.Zero, OpenExisting, Flags, nint.Zero);
 
         if (handle.IsInvalid)
         {
@@ -604,17 +604,6 @@ internal static partial class NamedPipes
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DisconnectNamedPipe(SafeFileHandle hNamedPipe);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial SafeFileHandle CreateFileW(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        nint lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        nint hTemplateFile);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]

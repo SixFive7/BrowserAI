@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -20,17 +21,13 @@ namespace BrowserAI.Interop;
 /// Not a <see cref="System.Diagnostics.Process"/>, which cannot start a process in a job. The open
 /// handle keeps Windows from giving the child's pid to another process.
 /// </remarks>
-internal sealed partial class LaunchedProcess(
+internal sealed class LaunchedProcess(
     SafeProcessHandle handle,
     int id,
     Stream standardInput,
     Stream standardOutput,
     Stream standardError) : IDisposable
 {
-    private const uint WaitObject0 = 0x00000000;
-    private const uint WaitTimeout = 0x00000102;
-    private const uint WaitFailed = 0xFFFFFFFF;
-
     private int _disposed;
 
     /// <summary>The child's process id.</summary>
@@ -152,29 +149,12 @@ internal sealed partial class LaunchedProcess(
     /// <summary>Whether the process has exited, asked with a zero timeout so that it never waits.</summary>
     private bool IsSignaledNow()
     {
-        var result = WaitForSingleObject(handle, 0);
-        GC.KeepAlive(handle);
-
-        return result switch
+        return WaitForSingleObject(handle, 0) switch
         {
             WaitObject0 => true,
             WaitTimeout => false,
             WaitFailed => throw new Win32Exception(Marshal.GetLastPInvokeError(), $"Waiting on process {Id} failed."),
-            _ => throw new Win32Exception($"Waiting on process {Id} returned an unexpected result 0x{result:X8}."),
+            var result => throw new Win32Exception($"Waiting on process {Id} returned an unexpected result 0x{result:X8}."),
         };
     }
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetExitCodeProcess(SafeProcessHandle hProcess, out uint lpExitCode);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool TerminateProcess(SafeProcessHandle hProcess, uint uExitCode);
 }

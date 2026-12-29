@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -29,14 +30,14 @@ namespace BrowserAI.Interop;
 /// </remarks>
 internal static partial class BrowserProcesses
 {
-    private const uint ProcessQueryLimitedInformation = 0x00001000;
-    private const uint ProcessTerminate = 0x00000001;
+    /// <summary>What a process is opened with that is waited on and never ended.</summary>
+    private const uint ToWaitOn = ProcessQueryLimitedInformation | Synchronize;
 
     /// <summary>
-    /// Needed to wait on a process handle. <see cref="ProcessQueryLimitedInformation"/> does not
-    /// include it.
+    /// What a process is opened with that may be ended. The right is asked for at the first open and not
+    /// after the decision, because a second open could reach another process with the same pid.
     /// </summary>
-    private const uint Synchronize = 0x00100000;
+    private const uint ToEnd = ProcessQueryLimitedInformation | ProcessTerminate;
 
     /// <summary><c>SystemProcessIdInformation</c>: the program of one process, by its pid.</summary>
     private const int SystemProcessIdInformation = 88;
@@ -91,7 +92,7 @@ internal static partial class BrowserProcesses
 
             // A process that has ended runs nothing, but the kernel names its program for as long as somebody
             // keeps a handle to it.
-            if (!handle.IsInvalid && GetExitCodeProcess(handle, out var code) && code is not HeldProcess.StillActive)
+            if (!handle.IsInvalid && GetExitCodeProcess(handle, out var code) && code is not StillActive)
             {
                 continue;
             }
@@ -199,7 +200,7 @@ internal static partial class BrowserProcesses
         // well.
         var spellings = ImageSpellings.Of(images);
         var wanted = spellings.Matched;
-        var candidates = new List<StrayCandidate>();
+        var candidates = new List<HeldProcess>();
         var enumerated = 0;
         var opened = 0;
 
@@ -209,26 +210,21 @@ internal static partial class BrowserProcesses
             {
                 enumerated++;
 
-                // The right to terminate is asked for here and not after the decision, because a second open could
-                // reach another process with the same pid.
-                var handle = OpenProcess(ProcessQueryLimitedInformation | ProcessTerminate, bInheritHandle: false, (uint)processId);
-
-                if (handle.IsInvalid)
+                if (Open(processId, ToEnd) is not { } process)
                 {
-                    handle.Dispose();
                     continue;
                 }
 
                 opened++;
-                var path = ImagePathOf(handle);
 
-                if (path is null || !wanted.Contains(path) || !GetProcessTimes(handle, out var created, out _, out _, out _))
+                if (wanted.Contains(process.ImagePath))
                 {
-                    handle.Dispose();
-                    continue;
+                    candidates.Add(process);
                 }
-
-                candidates.Add(new StrayCandidate(processId, created, path, handle));
+                else
+                {
+                    process.Dispose();
+                }
             }
         }
         catch
@@ -251,42 +247,14 @@ internal static partial class BrowserProcesses
     /// The updater of one install, or <see langword="null"/> when it does not run. The caller disposes
     /// it.
     /// </summary>
-    public static WatchedProcess? RunningUpdaterOf(string installRoot) => FirstRunning(Path.Combine(installRoot, UpdaterFileName));
+    public static HeldProcess? RunningUpdaterOf(string installRoot) => FirstRunning(Path.Combine(installRoot, UpdaterFileName));
 
     /// <summary>
     /// The first live process that runs exactly one executable, or <see langword="null"/>. The caller
     /// disposes it.
     /// </summary>
-    /// <remarks>Opened without the right to terminate, because this only looks.</remarks>
-    public static WatchedProcess? FirstRunning(string image)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(image);
-
-        var wanted = ImageSpellings.Of([image]).Matched;
-
-        foreach (var processId in ProcessIds())
-        {
-            var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
-
-            if (handle.IsInvalid)
-            {
-                handle.Dispose();
-                continue;
-            }
-
-            var path = ImagePathOf(handle);
-
-            if (path is null || !wanted.Contains(path) || !GetProcessTimes(handle, out var created, out _, out _, out _))
-            {
-                handle.Dispose();
-                continue;
-            }
-
-            return new WatchedProcess(processId, created, path, handle);
-        }
-
-        return null;
-    }
+    /// <remarks>Opened to be named and for nothing else, because this only looks.</remarks>
+    public static HeldProcess? FirstRunning(string image) => Running(image, ProcessQueryLimitedInformation).FirstOrDefault();
 
     /// <summary>
     /// Holds the process that has a pid now, or <see langword="null"/> when it cannot be opened. For the
@@ -297,48 +265,13 @@ internal static partial class BrowserProcesses
     /// creation time read here belongs to that process. The handle can wait and read the exit code, and
     /// cannot end anything.
     /// </remarks>
-    public static HeldProcess? HoldConnected(int processId)
-    {
-        var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
-
-        if (handle.IsInvalid || !GetProcessTimes(handle, out var created, out _, out _, out _))
-        {
-            handle.Dispose();
-            return null;
-        }
-
-        return new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle);
-    }
+    public static HeldProcess? HoldConnected(int processId) => Open(processId, ToWaitOn);
 
     /// <summary>
     /// Every live process that runs exactly one executable, each held open to be waited on and never to
     /// be ended. The caller disposes them; one that Windows does not let this process open is left out.
     /// </summary>
-    public static IReadOnlyList<HeldProcess> HoldRunning(string image)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(image);
-
-        var wanted = ImageSpellings.Of([image]).Matched;
-        var held = new List<HeldProcess>();
-
-        foreach (var processId in ProcessIds())
-        {
-            var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
-
-            if (handle.IsInvalid
-                || ImagePathOf(handle) is not { } path
-                || !wanted.Contains(path)
-                || !GetProcessTimes(handle, out var created, out _, out _, out _))
-            {
-                handle.Dispose();
-                continue;
-            }
-
-            held.Add(new HeldProcess(processId, created, path, handle));
-        }
-
-        return held;
-    }
+    public static IReadOnlyList<HeldProcess> HoldRunning(string image) => [.. Running(image, ToWaitOn)];
 
     /// <summary>
     /// Every process a job holds at this moment, each held open to be waited on and never to be ended.
@@ -356,17 +289,19 @@ internal static partial class BrowserProcesses
 
         foreach (var processId in job.ProcessIds())
         {
-            var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
-
-            if (handle.IsInvalid
-                || !job.Holds(handle)
-                || !GetProcessTimes(handle, out var created, out _, out _, out _))
+            if (Open(processId, ToWaitOn) is not { } process)
             {
-                handle.Dispose();
                 continue;
             }
 
-            held.Add(new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle));
+            if (job.Holds(process.SafeWaitHandle))
+            {
+                held.Add(process);
+            }
+            else
+            {
+                process.Dispose();
+            }
         }
 
         return held;
@@ -381,13 +316,13 @@ internal static partial class BrowserProcesses
     /// <param name="root">The folder its image must lie under.</param>
     /// <param name="refusal">Why it was not opened, when it was not.</param>
     /// <returns>The process, held with the right to end it, or <see langword="null"/>.</returns>
-    public static StrayCandidate? OpenToEnd(int processId, long createdFileTime, string root, out string? refusal)
+    public static HeldProcess? OpenToEnd(int processId, long createdFileTime, string root, out string? refusal)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
 
         var prefixes = ImageSpellings.OfDirectory(root).Matched.Select(WithSeparator).ToArray();
 
-        var handle = OpenProcess(ProcessQueryLimitedInformation | ProcessTerminate, bInheritHandle: false, (uint)processId);
+        var handle = OpenProcess(ToEnd, bInheritHandle: false, (uint)processId);
 
         if (handle.IsInvalid)
         {
@@ -420,7 +355,7 @@ internal static partial class BrowserProcesses
         }
 
         refusal = null;
-        return new StrayCandidate(processId, created, path, handle);
+        return new HeldProcess(processId, created, path, handle);
     }
 
     /// <summary>
@@ -429,17 +364,15 @@ internal static partial class BrowserProcesses
     /// </summary>
     public static HeldProcess? Hold(int processId, long createdFileTime)
     {
-        var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
+        var process = Open(processId, ToWaitOn);
 
-        if (handle.IsInvalid
-            || !GetProcessTimes(handle, out var created, out _, out _, out _)
-            || created != createdFileTime)
+        if (process?.CreatedFileTime == createdFileTime)
         {
-            handle.Dispose();
-            return null;
+            return process;
         }
 
-        return new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle);
+        process?.Dispose();
+        return null;
     }
 
     /// <summary>Whether a process is in a job and runs exactly one program.</summary>
@@ -491,7 +424,7 @@ internal static partial class BrowserProcesses
 
         foreach (var member in HoldMembersOf(job))
         {
-            if (wanted.Contains(member.ImagePath) && ProcessLiveness.ParentProcessIdOf(member.SafeWaitHandle.DangerousGetHandle()) == parent)
+            if (wanted.Contains(member.ImagePath) && ProcessLiveness.ParentProcessIdOf(member.SafeWaitHandle) == parent)
             {
                 found.Add(member);
             }
@@ -508,6 +441,48 @@ internal static partial class BrowserProcesses
 
         found.ForEach(static process => process.Dispose());
         return null;
+    }
+
+    /// <summary>Every live process that runs exactly one executable. The caller disposes each one it takes.</summary>
+    private static IEnumerable<HeldProcess> Running(string image, uint rights)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(image);
+
+        var wanted = ImageSpellings.Of([image]).Matched;
+
+        foreach (var processId in ProcessIds())
+        {
+            if (Open(processId, rights) is not { } process)
+            {
+                continue;
+            }
+
+            if (wanted.Contains(process.ImagePath))
+            {
+                yield return process;
+            }
+            else
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Opens a process, or answers <see langword="null"/> when Windows does not allow it or does not say when
+    /// it was created. A program it would not name is the empty text, which is no program's path.
+    /// </summary>
+    private static HeldProcess? Open(int processId, uint rights)
+    {
+        var handle = OpenProcess(rights, bInheritHandle: false, (uint)processId);
+
+        if (handle.IsInvalid || !GetProcessTimes(handle, out var created, out _, out _, out _))
+        {
+            handle.Dispose();
+            return null;
+        }
+
+        return new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle);
     }
 
     /// <summary>Every pid on the machine.</summary>
@@ -544,78 +519,11 @@ internal static partial class BrowserProcesses
         }
     }
 
-    private static unsafe string? ImagePathOf(SafeProcessHandle handle)
-    {
-        // Sized for long paths and not for MAX_PATH: the browsers folder can lie arbitrarily deep.
-        var buffer = new char[32768];
-        var length = (uint)buffer.Length;
-
-        fixed (char* start = buffer)
-        {
-            return QueryFullProcessImageNameW(handle, 0, start, ref length)
-                ? new string(buffer, 0, (int)length)
-                : null;
-        }
-    }
-
-    private static unsafe string? ImagePathOf(SafeWaitHandle handle)
-    {
-        var buffer = new char[32768];
-        var length = (uint)buffer.Length;
-
-        fixed (char* start = buffer)
-        {
-            return QueryFullProcessImageNameW(handle, 0, start, ref length)
-                ? new string(buffer, 0, (int)length)
-                : null;
-        }
-    }
-
-    /// <summary>
-    /// <c>OpenProcess</c> with a handle that a <see cref="WaitHandle"/> can own, so that the process
-    /// can be waited on without its raw handle value leaving a <c>SafeHandle</c>.
-    /// </summary>
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", EntryPoint = "OpenProcess", SetLastError = true)]
-    private static partial SafeWaitHandle OpenProcessToWaitOn(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        uint dwProcessId);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool QueryFullProcessImageNameW(
-        SafeWaitHandle hProcess,
-        uint dwFlags,
-        char* lpExeName,
-        ref uint lpdwSize);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", EntryPoint = "GetProcessTimes", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(
-        SafeWaitHandle hProcess,
-        out long lpCreationTime,
-        out long lpExitTime,
-        out long lpKernelTime,
-        out long lpUserTime);
-
     // System32 only, on every P/Invoke in this repository (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool K32EnumProcesses([Out] uint[] lpidProcess, uint cb, out uint lpcbNeeded);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool GetExitCodeProcess(SafeWaitHandle hProcess, out uint lpExitCode);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetExitCodeProcess(SafeProcessHandle hProcess, out uint lpExitCode);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]
@@ -624,32 +532,6 @@ internal static partial class BrowserProcesses
         void* systemInformation,
         uint systemInformationLength,
         uint* returnLength);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial SafeProcessHandle OpenProcess(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        uint dwProcessId);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool QueryFullProcessImageNameW(
-        SafeProcessHandle hProcess,
-        uint dwFlags,
-        char* lpExeName,
-        ref uint lpdwSize);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(
-        SafeProcessHandle hProcess,
-        out long lpCreationTime,
-        out long lpExitTime,
-        out long lpKernelTime,
-        out long lpUserTime);
 }
 
 /// <summary>One path BrowserAI composed, and what Windows calls it.</summary>
@@ -784,13 +666,17 @@ internal sealed record RunningImage(int ProcessId, long CreatedFileTime, string 
 /// One pass over the machine's process list, and the candidates it found. It owns their handles.
 /// </summary>
 internal sealed class StrayScan(
-    IReadOnlyList<StrayCandidate> candidates,
+    IReadOnlyList<HeldProcess> candidates,
     int enumerated,
     int opened,
     ImageSpellings spellings) : IDisposable
 {
-    /// <summary>Every process that runs one of BrowserAI's executables.</summary>
-    public IReadOnlyList<StrayCandidate> Candidates { get; } = candidates;
+    /// <summary>Every process that runs one of BrowserAI's executables, each opened with the right to end it.</summary>
+    /// <remarks>
+    /// A candidate is not yet a stray. The sweep ends it only when it can itself take the lock on the
+    /// <c>browserai.lock</c> of the session directory the process belongs to.
+    /// </remarks>
+    public IReadOnlyList<HeldProcess> Candidates { get; } = candidates;
 
     /// <summary>How many pids the machine reported.</summary>
     public int Enumerated { get; } = enumerated;
@@ -824,111 +710,20 @@ internal sealed class StrayScan(
 }
 
 /// <summary>
-/// One process that runs one of BrowserAI's executables, with a handle that pins its pid for as
-/// long as this object lives.
+/// One process that is held open: its pid, its creation time and its program, as they were read from the
+/// handle that keeps the pid from being reused for as long as this object lives.
 /// </summary>
 /// <remarks>
-/// A candidate is not yet a stray. The sweep ends it only when it can itself take the lock on the
-/// <c>browserai.lock</c> of the session directory the process belongs to.
+/// <para>
+/// What can be done with it is what <see cref="BrowserProcesses"/> opened it for, and Windows refuses the
+/// rest. One from <see cref="BrowserProcesses.ScanFor"/> or <see cref="BrowserProcesses.OpenToEnd"/> can be
+/// ended and not waited on. One from a method that holds can be waited on and never be ended.
+/// </para>
+/// <para>
+/// Wait on it through <see cref="HandleWaits.WhenSignaledAsync(WaitHandle, TimeSpan, CancellationToken)"/>,
+/// which blocks no thread.
+/// </para>
 /// </remarks>
-internal sealed partial class StrayCandidate : IDisposable
-{
-    private readonly SafeProcessHandle _handle;
-
-    internal StrayCandidate(int processId, long createdFileTime, string imagePath, SafeProcessHandle handle)
-    {
-        ProcessId = processId;
-        CreatedFileTime = createdFileTime;
-        ImagePath = imagePath;
-        _handle = handle;
-    }
-
-    /// <summary>Its pid.</summary>
-    public int ProcessId { get; }
-
-    /// <summary>Its creation time, read when it was found.</summary>
-    public long CreatedFileTime { get; }
-
-    /// <summary>The full path of its executable.</summary>
-    public string ImagePath { get; }
-
-    /// <summary>Whether the handle still names the process that was found, by its creation time.</summary>
-    public bool IsStillTheProcessThatWasFound() =>
-        GetProcessTimes(_handle, out var created, out _, out _, out _) && created == CreatedFileTime;
-
-    /// <summary>Ends the process, after one more check that it is still the one that was found.</summary>
-    /// <param name="refusal">Why nothing was ended, when nothing was.</param>
-    /// <returns>Whether the process was ended.</returns>
-    public bool TryTerminate(out string? refusal)
-    {
-        if (!IsStillTheProcessThatWasFound())
-        {
-            refusal = $"pid {ProcessId} is no longer the process that was found: its creation time has changed, so the pid now names something else. Nothing was ended";
-            return false;
-        }
-
-        if (!TerminateProcess(_handle, 1))
-        {
-            refusal = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
-            return false;
-        }
-
-        refusal = null;
-        return true;
-    }
-
-    /// <inheritdoc />
-    public void Dispose() => _handle.Dispose();
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(
-        SafeProcessHandle hProcess,
-        out long lpCreationTime,
-        out long lpExitTime,
-        out long lpKernelTime,
-        out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool TerminateProcess(SafeProcessHandle hProcess, uint uExitCode);
-}
-
-/// <summary>
-/// One live process found by its full image path, with a handle that keeps its pid from being
-/// reused.
-/// </summary>
-internal sealed class WatchedProcess : IDisposable
-{
-    private readonly SafeProcessHandle _handle;
-
-    internal WatchedProcess(int processId, long createdFileTime, string imagePath, SafeProcessHandle handle)
-    {
-        ProcessId = processId;
-        CreatedFileTime = createdFileTime;
-        ImagePath = imagePath;
-        _handle = handle;
-    }
-
-    /// <summary>Its pid.</summary>
-    public int ProcessId { get; }
-
-    /// <summary>Its creation time, which with the pid is its identity.</summary>
-    public long CreatedFileTime { get; }
-
-    /// <summary>The full path of its executable.</summary>
-    public string ImagePath { get; }
-
-    /// <inheritdoc />
-    public void Dispose() => _handle.Dispose();
-}
-
-/// <summary>
-/// One process held open to be waited on and never to be ended. Wait on it through
-/// <see cref="HandleWaits.WhenSignaledAsync(WaitHandle, TimeSpan, CancellationToken)"/>, which blocks no thread.
-/// </summary>
 internal sealed class HeldProcess : WaitHandle
 {
     internal HeldProcess(int processId, long createdFileTime, string imagePath, SafeWaitHandle handle)
@@ -945,8 +740,33 @@ internal sealed class HeldProcess : WaitHandle
     /// <summary>Its creation time, which with the pid is its identity.</summary>
     public long CreatedFileTime { get; }
 
-    /// <summary>The full path of its executable.</summary>
+    /// <summary>The full path of its executable, or nothing when Windows would not say.</summary>
     public string ImagePath { get; }
+
+    /// <summary>Whether the handle still names the process that was found, by its creation time.</summary>
+    public bool IsStillTheProcessThatWasFound() =>
+        GetProcessTimes(SafeWaitHandle, out var created, out _, out _, out _) && created == CreatedFileTime;
+
+    /// <summary>Ends the process, after one more check that it is still the one that was found.</summary>
+    /// <param name="refusal">Why nothing was ended, when nothing was.</param>
+    /// <returns>Whether the process was ended.</returns>
+    public bool TryTerminate(out string? refusal)
+    {
+        if (!IsStillTheProcessThatWasFound())
+        {
+            refusal = $"pid {ProcessId} is no longer the process that was found: its creation time has changed, so the pid now names something else. Nothing was ended";
+            return false;
+        }
+
+        if (!TerminateProcess(SafeWaitHandle, 1))
+        {
+            refusal = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+            return false;
+        }
+
+        refusal = null;
+        return true;
+    }
 
     /// <summary>
     /// Its exit code, or <see langword="null"/> when it cannot be read. Ask only once the handle is
@@ -956,7 +776,7 @@ internal sealed class HeldProcess : WaitHandle
     /// A browser whose window a person closes ends with 0; a crash or a kill leaves another code.
     /// </remarks>
     public int? ExitCodeOnceEnded() =>
-        BrowserProcesses.GetExitCodeProcess(SafeWaitHandle, out var code) ? unchecked((int)code) : null;
+        GetExitCodeProcess(SafeWaitHandle, out var code) ? unchecked((int)code) : null;
 
     /// <summary>
     /// Whether it has ended, asked without waiting, and its exit code when it has.
@@ -964,11 +784,11 @@ internal sealed class HeldProcess : WaitHandle
     /// </summary>
     /// <remarks>
     /// A process that ends with the very code <see cref="StillActive"/> reads as running, a limit of
-    /// <c>GetExitCodeProcess</c>.
+    /// <see cref="GetExitCodeProcess"/>.
     /// </remarks>
     public bool HasEnded(out int? exitCode)
     {
-        if (BrowserProcesses.GetExitCodeProcess(SafeWaitHandle, out var code) && code is not StillActive)
+        if (GetExitCodeProcess(SafeWaitHandle, out var code) && code is not StillActive)
         {
             exitCode = unchecked((int)code);
             return true;
@@ -977,7 +797,4 @@ internal sealed class HeldProcess : WaitHandle
         exitCode = null;
         return false;
     }
-
-    /// <summary><c>STILL_ACTIVE</c>, what <c>GetExitCodeProcess</c> answers while the process runs.</summary>
-    internal const uint StillActive = 259;
 }

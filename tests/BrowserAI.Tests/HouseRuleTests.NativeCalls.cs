@@ -19,6 +19,9 @@ internal sealed partial class HouseRuleTests
     /// <summary>The one file that declares SQLite's functions.</summary>
     private const string SqliteDeclarations = @"src\BrowserAI\Storage\Sqlite.cs";
 
+    /// <summary>The one file with the declarations that other files use, each through <c>using static</c> or by the class's name.</summary>
+    private const string SharedDeclarations = @"src\BrowserAI.Core\Interop\Kernel32.cs";
+
     /// <summary>
     /// The methods that hand the last error on to their caller: each returns right after its own native call,
     /// and <c>NameDoesNotExist</c> is the read itself.
@@ -104,9 +107,12 @@ internal sealed partial class HouseRuleTests
         var askedAbout = new HashSet<string>(StringComparer.Ordinal);
         var reads = 0;
 
-        foreach (var (name, text) in await ProductTextsAsync())
+        var texts = await ProductTextsAsync();
+        var shared = NativeDeclarationsIn(texts.Single(static file => file.Name is SharedDeclarations).Text);
+
+        foreach (var (name, text) in texts)
         {
-            foreach (var (line, after, fault) in ErrorReadsIn(text))
+            foreach (var (line, after, fault) in ErrorReadsIn(text, shared))
             {
                 reads++;
                 _ = askedAbout.Add(after);
@@ -154,6 +160,24 @@ internal sealed partial class HouseRuleTests
 
         // A declaration that does not keep the error has none to read.
         await Assert.That(FaultsIn(Right.Replace(", SetLastError = true", string.Empty, StringComparison.Ordinal)).Count).IsEqualTo(1);
+
+        // A shared declaration counts in a file that uses the shared ones, and in no other.
+        const string Elsewhere = """
+            using static BrowserAI.Interop.Kernel32;
+
+            public static void Close(nint handle)
+            {
+                if (!CloseHandle(handle))
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError());
+                }
+            }
+            """;
+
+        await Assert.That(shared.Any(static one => one.Name is "CloseHandle" && one.KeepsTheError)).IsTrue();
+        await Assert.That(ErrorReadsIn(Elsewhere, shared).Single().Fault).IsNull();
+        await Assert.That(ErrorReadsIn(Elsewhere, []).Single().Fault).IsNotNull();
+        await Assert.That(ErrorReadsIn(Elsewhere.Replace("using static BrowserAI.Interop.Kernel32;", string.Empty, StringComparison.Ordinal), shared).Single().Fault).IsNotNull();
     }
 
     /// <summary>
@@ -296,10 +320,12 @@ internal sealed partial class HouseRuleTests
     }
 
     private static List<string> FaultsIn(string text) =>
-        [.. ErrorReadsIn(text).Where(static read => read.Fault is not null).Select(static read => read.Fault!)];
+        [.. ErrorReadsIn(text, []).Where(static read => read.Fault is not null).Select(static read => read.Fault!)];
 
     /// <summary>Every read of the last error, with the call that ended last before it and what is wrong.</summary>
-    private static List<(int Line, string After, string? Fault)> ErrorReadsIn(string text)
+    /// <param name="text">The text of one file.</param>
+    /// <param name="shared">The declarations that a file can use without having them itself.</param>
+    private static List<(int Line, string After, string? Fault)> ErrorReadsIn(string text, IReadOnlyList<NativeDeclaration> shared)
     {
         var found = new List<(int Line, string After, string? Fault)>();
 
@@ -310,7 +336,14 @@ internal sealed partial class HouseRuleTests
 
         var code = CodeOf(text);
         var comments = Commentary.SpansOf(text, ".cs");
-        var keepsTheError = NativeDeclarationsIn(text)
+        var own = NativeDeclarationsIn(text);
+
+        // A declaration of the file's own hides the shared ones of that name, as it does for the compiler.
+        var reachable = text.Contains("Kernel32", StringComparison.Ordinal)
+            ? own.Concat(shared.Where(one => !own.Exists(mine => string.Equals(mine.Name, one.Name, StringComparison.Ordinal))))
+            : own;
+
+        var keepsTheError = reachable
             .GroupBy(static declaration => declaration.Name, StringComparer.Ordinal)
             .ToDictionary(static overloads => overloads.Key, static overloads => overloads.All(static one => one.KeepsTheError), StringComparer.Ordinal);
 

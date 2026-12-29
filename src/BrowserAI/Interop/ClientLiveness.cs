@@ -4,7 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -20,20 +20,9 @@ namespace BrowserAI.Interop;
 /// BrowserAI then serves with the end of stdin alone; that is better than not starting.
 /// </para>
 /// </remarks>
-internal sealed partial class ClientLivenessWatcher : IDisposable
+internal sealed class ClientLivenessWatcher : IDisposable
 {
-    private const uint ProcessQueryLimitedInformation = 0x00001000;
-
-    /// <summary>Needed to wait on a process handle. <see cref="ProcessQueryLimitedInformation"/> does not include it.</summary>
-    private const uint Synchronize = 0x00100000;
-
-    /// <summary>The process has exited.</summary>
-    private const uint WaitObject0 = 0x00000000;
-
-    /// <summary>The process is still running.</summary>
-    private const uint WaitTimeout = 0x00000102;
-
-    private readonly ManualResetEvent _signal;
+    private readonly HeldProcess _client;
     private readonly RegisteredWaitHandle _registration;
     private readonly Action _onExit;
     private readonly ILogger _logger;
@@ -41,18 +30,16 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
     private int _fired;
     private int _disposed;
 
-    private ClientLivenessWatcher(int processId, long createdFileTime, ManualResetEvent signal, Action onExit, ILogger logger)
+    private ClientLivenessWatcher(HeldProcess client, Action onExit, ILogger logger)
     {
-        ProcessId = processId;
-        CreatedFileTime = createdFileTime;
-        _signal = signal;
+        _client = client;
         _onExit = onExit;
         _logger = logger;
 
         // Registered last, after every field the callback reads is set: a client that is already dead fires it
         // on this very line.
         _registration = ThreadPool.RegisterWaitForSingleObject(
-            signal,
+            client,
             static (state, _) => ((ClientLivenessWatcher)state!).Fire(),
             this,
             Timeout.InfiniteTimeSpan,
@@ -60,10 +47,10 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
     }
 
     /// <summary>The client's pid.</summary>
-    public int ProcessId { get; }
+    public int ProcessId => _client.ProcessId;
 
     /// <summary>The client's creation time, read off the held handle. A pid without it identifies nothing.</summary>
-    public long CreatedFileTime { get; }
+    public long CreatedFileTime => _client.CreatedFileTime;
 
     /// <summary>Whether the client has been seen to exit.</summary>
     public bool HasFired => Volatile.Read(ref _fired) is not 0;
@@ -113,81 +100,76 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
         }
 
         var handle = OpenProcess(Synchronize | ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
-
-        if (handle == nint.Zero)
-        {
-            ClientLivenessLog.ClientCannotBeWatched(
-                logger,
-                processId,
-                new Win32Exception(Marshal.GetLastPInvokeError()).Message);
-
-            return null;
-        }
-
-        if (!GetProcessTimes(handle, out var created, out _, out _, out _))
-        {
-            // Read first, before CloseHandle can replace it with its own.
-            var reason = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
-
-            _ = CloseHandle(handle);
-            ClientLivenessLog.ClientCannotBeWatched(logger, processId, reason);
-
-            return null;
-        }
-
-        if (recordedCreation is { } recorded
-            ? created != recorded
-            : !ProcessLiveness.StartedNoLaterThanThisProcess(handle, out _))
-        {
-            _ = CloseHandle(handle);
-            ClientLivenessLog.ClientPidIsNotTheClient(logger, processId);
-            return null;
-        }
-
-        // A pid that opens can belong to a process that has exited: Windows keeps the process object while any
-        // handle names it, and the console host holds one for a launcher that ran in a console. A watch on it
-        // would tell the caller that there is a client to serve.
-        var alive = WaitForSingleObject(handle, 0);
-
-        if (alive is WaitObject0)
-        {
-            _ = CloseHandle(handle);
-            ClientLivenessLog.ClientHasAlreadyExited(logger, processId);
-            return null;
-        }
-
-        if (alive is not WaitTimeout)
-        {
-            // A failed wait says neither alive nor gone. The raw answer is logged too, because only WAIT_FAILED sets
-            // a last error; with WAIT_ABANDONED the message belongs to an earlier call.
-            var unknown = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
-
-            _ = CloseHandle(handle);
-            ClientLivenessLog.ClientWaitCannotBeInterpreted(logger, processId, alive, unknown);
-
-            return null;
-        }
-
-        ManualResetEvent? signal = null;
+        var watched = false;
 
         try
         {
-            // RegisterWaitForSingleObject needs a WaitHandle, so the event's own handle is swapped for the process's.
-            // Disposing the watcher closes it.
-            signal = new ManualResetEvent(initialState: false);
-            var placeholder = signal.SafeWaitHandle;
-            signal.SafeWaitHandle = new SafeWaitHandle(handle, ownsHandle: true);
-            placeholder.Dispose();
+            if (handle.IsInvalid)
+            {
+                ClientLivenessLog.ClientCannotBeWatched(
+                    logger,
+                    processId,
+                    new Win32Exception(Marshal.GetLastPInvokeError()).Message);
 
-            var watcher = new ClientLivenessWatcher(processId, created, signal, onExit, logger);
+                return null;
+            }
+
+            if (!GetProcessTimes(handle, out var created, out _, out _, out _))
+            {
+                ClientLivenessLog.ClientCannotBeWatched(
+                    logger,
+                    processId,
+                    new Win32Exception(Marshal.GetLastPInvokeError()).Message);
+
+                return null;
+            }
+
+            if (recordedCreation is { } recorded
+                ? created != recorded
+                : !ProcessLiveness.StartedNoLaterThanThisProcess(handle, out _))
+            {
+                ClientLivenessLog.ClientPidIsNotTheClient(logger, processId);
+                return null;
+            }
+
+            // A pid that opens can belong to a process that has exited: Windows keeps the process object while any
+            // handle names it, and the console host holds one for a launcher that ran in a console. A watch on it
+            // would tell the caller that there is a client to serve.
+            var alive = WaitForSingleObject(handle, 0);
+
+            if (alive is WaitObject0)
+            {
+                ClientLivenessLog.ClientHasAlreadyExited(logger, processId);
+                return null;
+            }
+
+            if (alive is not WaitTimeout)
+            {
+                // A failed wait says neither alive nor gone. The raw answer is logged too, because only WAIT_FAILED
+                // sets a last error; with WAIT_ABANDONED the message belongs to an earlier call.
+                var unknown = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+
+                ClientLivenessLog.ClientWaitCannotBeInterpreted(logger, processId, alive, unknown);
+                return null;
+            }
+
+            var watcher = new ClientLivenessWatcher(
+                new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle),
+                onExit,
+                logger);
+
             ClientLivenessLog.WatchingClient(logger, processId);
+            watched = true;
 
             return watcher;
         }
-        catch
+        finally
         {
-            signal?.Dispose();
-            throw;
+            // From here on the handle is the watcher's.
+            if (!watched)
+            {
+                handle.Dispose();
+            }
         }
     }
 
@@ -199,9 +181,9 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
             return;
         }
 
-        // Before the event is disposed, which closes the process handle under it.
+        // Before the handle it waits on is closed.
         _ = _registration.Unregister(null);
-        _signal.Dispose();
+        _client.Dispose();
     }
 
     private void Fire()
@@ -224,36 +206,6 @@ internal sealed partial class ClientLivenessWatcher : IDisposable
             ClientLivenessLog.TeardownFailed(_logger, ProcessId, failure);
         }
     }
-
-    // A raw nint and no SafeProcessHandle: the SafeWaitHandle above takes ownership, and two owners would
-    // close the handle twice.
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial nint OpenProcess(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        uint dwProcessId);
-
-    // Declared here and not in ProcessLiveness, because ProcessLivenessTests reads the source for a
-    // creation time check close to every OpenProcess.
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(
-        nint hProcess,
-        out long lpCreationTime,
-        out long lpExitTime,
-        out long lpKernelTime,
-        out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint hObject);
 }
 
 /// <summary>Log messages for the client watch.</summary>

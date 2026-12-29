@@ -3,6 +3,7 @@
 
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -102,17 +103,6 @@ internal static partial class FileUsers
 
         return handle.IsInvalid && error is ErrorSharingViolation;
     }
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial SafeFileHandle CreateFileW(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        nint lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        nint hTemplateFile);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]

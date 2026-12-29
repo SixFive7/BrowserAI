@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Runtime.InteropServices;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -233,11 +234,6 @@ internal static partial class ProcessPriority
     /// </summary>
     private static (uint PriorityClass, int Io) Read(nint process) =>
         (GetPriorityClass(process), NtQueryInformationProcess(process, ProcessIoPriority, out var io, sizeof(int), out _) < 0 ? -1 : io);
-
-    // The pseudo-handle, which nothing owns or closes.
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetCurrentProcess();
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]

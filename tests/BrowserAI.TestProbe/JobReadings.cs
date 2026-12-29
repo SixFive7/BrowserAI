@@ -37,6 +37,20 @@ internal static partial class JobReadings
             GetHandleInformation(job.Handle, out var flags)
                 ? (flags & HandleFlagInherit) is not 0
                 : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the job handle's inheritance flag.");
+
+        /// <summary>Whether a process is in this job. An error when Windows would not say, where the product takes that for no.</summary>
+        public bool Contains(SafeProcessHandle process)
+        {
+            ArgumentNullException.ThrowIfNull(process);
+
+            if (!IsProcessInJob(process, job.Handle.DangerousGetHandle(), out var result))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not ask whether a process belongs to the job.");
+            }
+
+            GC.KeepAlive(job);
+            return result;
+        }
     }
 
     /// <summary>Whether a process is in any job at all.</summary>

@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -347,9 +348,10 @@ internal static partial class JobLauncher
     /// <summary>Ends a child this launch created and closes both of its handles.</summary>
     private static void EndBeforeItRan(ProcessInformation information)
     {
-        _ = TerminateProcess(information.Process, 1);
+        using var process = new SafeProcessHandle(information.Process, ownsHandle: true);
+
+        _ = TerminateProcess(process, 1);
         _ = CloseHandle(information.Thread);
-        _ = CloseHandle(information.Process);
     }
 
     /// <summary>
@@ -773,11 +775,6 @@ internal static partial class JobLauncher
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint hObject);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AssignProcessToJobObject(SafeJobHandle hJob, nint hProcess);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -785,24 +782,8 @@ internal static partial class JobLauncher
     private static partial uint ResumeThread(nint hThread);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool TerminateProcess(nint hProcess, uint uExitCode);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint GetFileAttributesW(string lpFileName);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial SafeFileHandle CreateFileW(
-        string lpFileName,
-        uint dwDesiredAccess,
-        uint dwShareMode,
-        nint lpSecurityAttributes,
-        uint dwCreationDisposition,
-        uint dwFlagsAndAttributes,
-        nint hTemplateFile);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]

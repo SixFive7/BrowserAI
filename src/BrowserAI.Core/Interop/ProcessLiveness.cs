@@ -3,7 +3,7 @@
 
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -24,10 +24,6 @@ namespace BrowserAI.Interop;
 /// </remarks>
 internal static partial class ProcessLiveness
 {
-    private const uint ProcessQueryLimitedInformation = 0x00001000;
-    private const uint Synchronize = 0x00100000;
-    private const uint WaitObject0 = 0x00000000;
-    private const uint WaitTimeout = 0x00000102;
     private const int ProcessBasicInformationClass = 0;
 
     /// <summary>
@@ -40,7 +36,7 @@ internal static partial class ProcessLiveness
 
     /// <summary>This process's creation time, a Windows FILETIME, to be recorded beside its pid.</summary>
     public static long CreationTimeOfThisProcess() =>
-        GetProcessTimes(GetCurrentProcess(), out var creation, out _, out _, out _)
+        GetProcessTimes(ThisProcess, out var creation, out _, out _, out _)
             ? creation
             : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read this process's own creation time.");
 
@@ -60,9 +56,9 @@ internal static partial class ProcessLiveness
             return false;
         }
 
-        var alive = GetProcessTimes(handle.DangerousGetHandle(), out var creation, out _, out _, out _)
+        return GetProcessTimes(handle, out var creation, out _, out _, out _)
             && creation == createdFileTime
-            && WaitForSingleObject(handle.DangerousGetHandle(), 0) switch
+            && WaitForSingleObject(handle, 0) switch
             {
                 WaitObject0 => false,
                 WaitTimeout => true,
@@ -70,16 +66,13 @@ internal static partial class ProcessLiveness
                     Marshal.GetLastPInvokeError(),
                     $"Waiting on process {processId} returned 0x{result:X8}, so whether it still runs is unknown."),
             };
-
-        GC.KeepAlive(handle);
-        return alive;
     }
 
     /// <summary>
     /// Whether the process behind an open handle existed before this one did, which tells the real
     /// parent from a stranger that took its pid.
     /// </summary>
-    /// <param name="processHandle">An open handle with <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
+    /// <param name="process">An open handle with <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.</param>
     /// <param name="createdFileTime">Its creation time, when both times could be read.</param>
     /// <returns>
     /// <see langword="true"/> only when both times were read and its is not after this process's.
@@ -94,12 +87,12 @@ internal static partial class ProcessLiveness
     /// can change hands. A time that cannot be read answers <see langword="false"/>.
     /// </para>
     /// </remarks>
-    public static bool StartedNoLaterThanThisProcess(nint processHandle, out long createdFileTime)
+    public static bool StartedNoLaterThanThisProcess(SafeHandle process, out long createdFileTime)
     {
         createdFileTime = 0;
 
-        if (!GetProcessTimes(processHandle, out var created, out _, out _, out _)
-            || !GetProcessTimes(GetCurrentProcess(), out var ours, out _, out _, out _))
+        if (!GetProcessTimes(process, out var created, out _, out _, out _)
+            || !GetProcessTimes(ThisProcess, out var ours, out _, out _, out _))
         {
             return false;
         }
@@ -116,11 +109,11 @@ internal static partial class ProcessLiveness
     /// Open it and check the handle with <see cref="StartedNoLaterThanThisProcess"/> before acting on
     /// it.
     /// </remarks>
-    public static int ParentProcessId() => ParentProcessIdOf(GetCurrentProcess());
+    public static int ParentProcessId() => ParentProcessIdOf(ThisProcess);
 
     /// <summary>The pid of the process that started the one behind a handle, or <c>0</c> when it cannot be read.</summary>
     /// <remarks>The remarks of <see cref="ParentProcessId"/> hold here too.</remarks>
-    internal static int ParentProcessIdOf(nint process)
+    internal static int ParentProcessIdOf(SafeHandle process)
     {
         var status = NtQueryInformationProcess(
             process,
@@ -160,15 +153,7 @@ internal static partial class ProcessLiveness
                 return null;
             }
 
-            if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out _))
-            {
-                return null;
-            }
-
-            var line = CommandLineOf(handle);
-            GC.KeepAlive(handle);
-
-            return line;
+            return StartedNoLaterThanThisProcess(handle, out _) ? CommandLineOf(handle) : null;
         }
 #pragma warning disable CA1031 // Inside an installer's hook. An unreadable parent is "unknown", which every caller handles.
         catch (Exception)
@@ -209,16 +194,9 @@ internal static partial class ProcessLiveness
                 return null;
             }
 
-            if (!StartedNoLaterThanThisProcess(handle.DangerousGetHandle(), out var created))
-            {
-                return null;
-            }
-
-            var line = CommandLineOf(handle);
-            var grandparent = ParentOf(handle, created);
-            GC.KeepAlive(handle);
-
-            return new ParentReading(parent, created, line, grandparent);
+            return StartedNoLaterThanThisProcess(handle, out var created)
+                ? new ParentReading(parent, created, CommandLineOf(handle), ParentOf(handle, created))
+                : null;
         }
 #pragma warning disable CA1031 // An unreadable parent is "unknown", which every reader handles.
         catch (Exception)
@@ -232,43 +210,28 @@ internal static partial class ProcessLiveness
     /// The process that started the one behind a handle, or <see langword="null"/>. A process created
     /// after its child is not the parent but one that took its pid.
     /// </summary>
-    private static ProcessStamp? ParentOf(SafeProcessHandle child, long childCreated)
+    private static ProcessStamp? ParentOf(SafeHandle child, long childCreated)
     {
-        var status = NtQueryInformationProcess(
-            child.DangerousGetHandle(),
-            ProcessBasicInformationClass,
-            out var information,
-            Marshal.SizeOf<ProcessBasicInformation>(),
-            out _);
+        var pid = ParentProcessIdOf(child);
 
-        if (status < 0 || information.InheritedFromUniqueProcessId is 0)
+        if (pid is 0)
         {
             return null;
         }
-
-        var pid = (int)information.InheritedFromUniqueProcessId;
 
         using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)pid);
 
-        if (handle.IsInvalid)
-        {
-            return null;
-        }
-
         // Equal is allowed: two processes can share one FILETIME.
-        var stamp = GetProcessTimes(handle.DangerousGetHandle(), out var created, out _, out _, out _) && created <= childCreated
+        return !handle.IsInvalid && GetProcessTimes(handle, out var created, out _, out _, out _) && created <= childCreated
             ? new ProcessStamp(pid, created)
-            : (ProcessStamp?)null;
-
-        GC.KeepAlive(handle);
-        return stamp;
+            : null;
     }
 
-    private static unsafe string? CommandLineOf(SafeProcessHandle handle)
+    private static unsafe string? CommandLineOf(SafeHandle handle)
     {
         // Asked twice, first for the size. A buffer of a fixed size could cut a long command line short
         // without anybody noticing.
-        var status = NtQueryInformationProcess(handle.DangerousGetHandle(), ProcessCommandLineInformationClass, null, 0, out var needed);
+        var status = NtQueryInformationProcess(handle, ProcessCommandLineInformationClass, null, 0, out var needed);
 
         if (status != StatusInfoLengthMismatch || needed <= 0)
         {
@@ -279,7 +242,7 @@ internal static partial class ProcessLiveness
 
         fixed (byte* start = buffer)
         {
-            if (NtQueryInformationProcess(handle.DangerousGetHandle(), ProcessCommandLineInformationClass, start, needed, out _) < 0)
+            if (NtQueryInformationProcess(handle, ProcessCommandLineInformationClass, start, needed, out _) < 0)
             {
                 return null;
             }
@@ -308,34 +271,9 @@ internal static partial class ProcessLiveness
     // System32 only, on every P/Invoke in this repository (CA5392): without it the loader looks in the
     // application's folder first.
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial SafeProcessHandle OpenProcess(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        uint dwProcessId);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static partial IntPtr GetCurrentProcess();
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(
-        IntPtr hProcess,
-        out long lpCreationTime,
-        out long lpExitTime,
-        out long lpKernelTime,
-        out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]
     private static partial int NtQueryInformationProcess(
-        IntPtr processHandle,
+        SafeHandle processHandle,
         int processInformationClass,
         out ProcessBasicInformation processInformation,
         int processInformationLength,
@@ -344,7 +282,7 @@ internal static partial class ProcessLiveness
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("ntdll.dll")]
     private static unsafe partial int NtQueryInformationProcess(
-        IntPtr processHandle,
+        SafeHandle processHandle,
         int processInformationClass,
         byte* processInformation,
         int processInformationLength,

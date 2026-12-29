@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
+using static BrowserAI.Interop.Kernel32;
 
 namespace BrowserAI.Interop;
 
@@ -44,51 +43,19 @@ internal readonly record struct JobMemberUse(int ProcessId, long CreatedFileTime
 /// </remarks>
 internal static partial class ProcessUsage
 {
-    private const uint ProcessQueryLimitedInformation = 0x00001000;
-
-    /// <summary>
-    /// The longest image path a member is asked for, in characters: sized for long paths and not for
-    /// <c>MAX_PATH</c>.
-    /// </summary>
-    private const int ImagePathCapacity = 32768;
-
     /// <summary>
     /// Reads one process through a handle with at least <c>PROCESS_QUERY_LIMITED_INFORMATION</c>.
     /// <see langword="null"/> when Windows would not say.
     /// </summary>
-    public static ProcessUse? Read(SafeWaitHandle process)
+    public static ProcessUse? Read(SafeHandle process)
     {
         ArgumentNullException.ThrowIfNull(process);
 
-        if (!GetProcessTimes(process, out _, out _, out var kernel, out var user))
-        {
-            return null;
-        }
-
-        var counters = new ProcessMemoryCountersEx2 { Size = (uint)Unsafe.SizeOf<ProcessMemoryCountersEx2>() };
-
-        return K32GetProcessMemoryInfo(process, ref counters, counters.Size)
-            ? Use(kernel + user, counters)
-            : null;
+        return GetProcessTimes(process, out _, out _, out var kernel, out var user) ? UseOf(process, kernel + user) : null;
     }
 
     /// <summary>Reads the process this code runs in. <see langword="null"/> when Windows would not say.</summary>
-    public static ProcessUse? OfThisProcess()
-    {
-        // The pseudo-handle, which nothing owns or closes.
-        var self = GetCurrentProcess();
-
-        if (!GetProcessTimes(self, out _, out _, out var kernel, out var user))
-        {
-            return null;
-        }
-
-        var counters = new ProcessMemoryCountersEx2 { Size = (uint)Unsafe.SizeOf<ProcessMemoryCountersEx2>() };
-
-        return K32GetProcessMemoryInfo(self, ref counters, counters.Size)
-            ? Use(kernel + user, counters)
-            : null;
-    }
+    public static ProcessUse? OfThisProcess() => Read(ThisProcess);
 
     /// <summary>
     /// Reads one member of a job. The process is asked whether it is in the job first, because a member
@@ -101,7 +68,8 @@ internal static partial class ProcessUsage
     /// </param>
     /// <returns>
     /// The member, or <see langword="null"/> when it has gone, is no longer in the job, when Windows does
-    /// not say whether it is, or when its figures could not be read.
+    /// not say whether it is, or when its figures could not be read. One member that Windows will not judge
+    /// must not cost the reader all the others.
     /// </returns>
     public static JobMemberUse? ReadMember(JobObject job, int processId, Func<int, long, bool> wantsImage)
     {
@@ -110,46 +78,24 @@ internal static partial class ProcessUsage
 
         using var process = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
-        if (process.IsInvalid || !GetProcessTimes(process, out var created, out _, out var kernel, out var user))
+        if (process.IsInvalid
+            || !GetProcessTimes(process, out var created, out _, out var kernel, out var user)
+            || !job.Holds(process)
+            || UseOf(process, kernel + user) is not { } use)
         {
             return null;
         }
 
-        try
-        {
-            if (!job.Contains(process))
-            {
-                return null;
-            }
-        }
-        catch (Win32Exception)
-        {
-            // One member that Windows will not judge must not cost the reader all the others.
-            return null;
-        }
-
-        var counters = new ProcessMemoryCountersEx2 { Size = (uint)Unsafe.SizeOf<ProcessMemoryCountersEx2>() };
-
-        if (!K32GetProcessMemoryInfo(process, ref counters, counters.Size))
-        {
-            return null;
-        }
-
-        return new JobMemberUse(processId, created, Use(kernel + user, counters), wantsImage(processId, created) ? ImagePathOf(process) : null);
+        return new JobMemberUse(processId, created, use, wantsImage(processId, created) ? ImagePathOf(process) : null);
     }
 
-    private static ProcessUse Use(long cpuTicks, in ProcessMemoryCountersEx2 counters) =>
-        new(cpuTicks, (long)counters.WorkingSetSize, (long)counters.PrivateWorkingSetSize, (long)counters.SharedCommitUsage);
-
-    private static string? ImagePathOf(SafeProcessHandle process)
+    /// <summary>The memory a process uses, beside the processor time that was read already.</summary>
+    private static ProcessUse? UseOf(SafeHandle process, long cpuTicks)
     {
-        // UTF-16 code units as ushort, because a char is not blittable under the generated marshalling this
-        // project uses.
-        var buffer = new ushort[ImagePathCapacity];
-        var length = (uint)buffer.Length;
+        var counters = new ProcessMemoryCountersEx2 { Size = (uint)Unsafe.SizeOf<ProcessMemoryCountersEx2>() };
 
-        return QueryFullProcessImageNameW(process, 0, ref buffer[0], ref length)
-            ? new string(MemoryMarshal.Cast<ushort, char>(buffer.AsSpan(0, (int)length)))
+        return K32GetProcessMemoryInfo(process, ref counters, counters.Size)
+            ? new ProcessUse(cpuTicks, (long)counters.WorkingSetSize, (long)counters.PrivateWorkingSetSize, (long)counters.SharedCommitUsage)
             : null;
     }
 
@@ -178,44 +124,6 @@ internal static partial class ProcessUsage
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial SafeProcessHandle OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetCurrentProcess();
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(SafeProcessHandle hProcess, out long lpCreationTime, out long lpExitTime, out long lpKernelTime, out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "GetProcessTimes")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(SafeWaitHandle hProcess, out long lpCreationTime, out long lpExitTime, out long lpKernelTime, out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "GetProcessTimes")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetProcessTimes(nint hProcess, out long lpCreationTime, out long lpExitTime, out long lpKernelTime, out long lpUserTime);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool K32GetProcessMemoryInfo(SafeProcessHandle hProcess, ref ProcessMemoryCountersEx2 ppsmemCounters, uint cb);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "K32GetProcessMemoryInfo")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool K32GetProcessMemoryInfo(SafeWaitHandle hProcess, ref ProcessMemoryCountersEx2 ppsmemCounters, uint cb);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "K32GetProcessMemoryInfo")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool K32GetProcessMemoryInfo(nint hProcess, ref ProcessMemoryCountersEx2 ppsmemCounters, uint cb);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool QueryFullProcessImageNameW(SafeProcessHandle hProcess, uint dwFlags, ref ushort lpExeName, ref uint lpdwSize);
+    private static partial bool K32GetProcessMemoryInfo(SafeHandle hProcess, ref ProcessMemoryCountersEx2 ppsmemCounters, uint cb);
 }

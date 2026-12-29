@@ -12,6 +12,7 @@ using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Tests;
 
@@ -239,7 +240,11 @@ internal sealed partial class StraySweepTests
         // The right pid with the wrong creation time is what a reused pid looks like: the number
         // still opens, and it names another process.
         using var owner = Process.GetProcessById(pid);
-        using var stale = new StrayCandidate(pid, created + 1, await PlantedProbe.ExecutablePathAsync(), owner.SafeHandle);
+        using var stale = new HeldProcess(
+            pid,
+            created + 1,
+            await PlantedProbe.ExecutablePathAsync(),
+            new SafeWaitHandle(owner.SafeHandle.DangerousGetHandle(), ownsHandle: false));
 
         await Assert.That(stale.IsStillTheProcessThatWasFound()).IsFalse();
         await Assert.That(stale.TryTerminate(out var refusal)).IsFalse();

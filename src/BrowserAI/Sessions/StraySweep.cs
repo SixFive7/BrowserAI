@@ -250,7 +250,7 @@ internal sealed class StraySweep
 
         var terminated = new List<StrayTermination>();
         var spared = new List<StraySpared>();
-        var unattributable = new List<StrayCandidate>();
+        var unattributable = new List<HeldProcess>();
 
         foreach (var candidate in scan.Candidates)
         {
@@ -328,7 +328,7 @@ internal sealed class StraySweep
     /// <param name="spared">Where a refusal to act is recorded.</param>
     /// <returns>How many candidates this attributed.</returns>
     private async Task<int> AttributeByProfileLockAsync(
-        List<StrayCandidate> unattributable,
+        List<HeldProcess> unattributable,
         List<StrayTermination> terminated,
         List<StraySpared> spared)
     {
@@ -410,7 +410,7 @@ internal sealed class StraySweep
         return attributed;
     }
 
-    private async Task JudgeAsync(StrayCandidate candidate, string title, List<StrayTermination> terminated, List<StraySpared> spared)
+    private async Task JudgeAsync(HeldProcess candidate, string title, List<StrayTermination> terminated, List<StraySpared> spared)
     {
         // Another process published this text, and it is about to decide whether something is ended. A title that is
         // not spelled the way BrowserAI records a path is spared and not resolved.
@@ -452,7 +452,7 @@ internal sealed class StraySweep
     /// <param name="terminated">Where a termination is recorded.</param>
     /// <param name="spared">Where a refusal to act is recorded.</param>
     private async Task ActOnAsync(
-        StrayCandidate candidate,
+        HeldProcess candidate,
         SessionPath[] locations,
         string published,
         List<StrayTermination> terminated,
