@@ -196,13 +196,43 @@ internal sealed class UserPathTests
     }
 
     /// <summary>
-    /// A change of a value that is not the one named any more writes nothing. That holds as well where Windows gives no
-    /// transaction, and there the change itself still goes through.
+    /// Where Windows gives no transaction, another program could write between BrowserAI's look at the value and its own
+    /// change, and that would be lost. So the value stays as it is, and the report says why.
     /// </summary>
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task AValueThatIsNoLongerTheOneThatWasReadIsNotReplaced(bool transacted)
+    public async Task WithoutATransactionThePathIsLeftAsItIs()
+    {
+        const string Entry = @"C:\Users\someone\AppData\Local\BrowserAI.app\current";
+
+        await InAScratchKeyAsync(async subKey =>
+        {
+            var refused = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false, static (_, _) => null);
+
+            (UserPathValue Before, Func<IUserPathStore, string, UserPathReport> Change)[] cases =
+            [
+                (new UserPathValue(@"C:\Tools", RegistryValueKind.String), UserPath.Add),
+                (new UserPathValue(Entry, RegistryValueKind.ExpandString), UserPath.Remove),
+            ];
+
+            foreach (var (before, change) in cases)
+            {
+                await SetAsync(new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false), before);
+
+                var report = change(refused, Entry);
+
+                await Assert.That(report.Change).IsEqualTo(UserPathChange.Failed);
+                await Assert.That(report.Detail).Contains("could be lost, so nothing was written").Because(report.Detail);
+                await Assert.That(refused.Read()).IsEqualTo(before);
+            }
+
+            // What needs no change needs no transaction.
+            await Assert.That(UserPath.Add(refused, Entry).Change).IsEqualTo(UserPathChange.AlreadyThere);
+        });
+    }
+
+    /// <summary>A change of a value that is not the one named any more writes nothing.</summary>
+    [Test]
+    public async Task AValueThatIsNoLongerTheOneThatWasReadIsNotReplaced()
     {
         await InAScratchKeyAsync(async subKey =>
         {
@@ -210,7 +240,7 @@ internal sealed class UserPathTests
             var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false, (hive, key) =>
             {
                 opened++;
-                return transacted ? TransactedKey.Open(hive, key) : null;
+                return TransactedKey.Open(hive, key);
             });
 
             var first = new UserPathValue(@"C:\Tools", RegistryValueKind.String);
@@ -229,11 +259,8 @@ internal sealed class UserPathTests
             await Assert.That(store.TryReplace(second, null)).IsTrue();
             await Assert.That(store.Read()).IsNull();
 
-            // The control: the store did ask for one, and got one where that is what is tested.
-            using var change = transacted ? TransactedKey.Open(Registry.CurrentUser, subKey) : null;
-
+            // The control: each of them was made in a transaction.
             await Assert.That(opened).IsEqualTo(6);
-            await Assert.That(change is not null).IsEqualTo(transacted);
         });
     }
 

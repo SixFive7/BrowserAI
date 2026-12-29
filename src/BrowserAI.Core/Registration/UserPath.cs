@@ -29,6 +29,7 @@ internal interface IUserPathStore
     /// </summary>
     /// <param name="before">The value as it was read, or <see langword="null"/> for none.</param>
     /// <param name="after">The value to write, or <see langword="null"/> for none.</param>
+    /// <exception cref="IOException">The value cannot be replaced in one step at this moment, and nothing was written.</exception>
     bool TryReplace(UserPathValue? before, UserPathValue? after);
 
     /// <summary>Tells running programs that the environment changed.</summary>
@@ -70,21 +71,8 @@ internal sealed class RegistryUserPathStore(RegistryKey hive, string subKey, boo
     /// <inheritdoc/>
     public bool TryReplace(UserPathValue? before, UserPathValue? after)
     {
-        using var change = (open ?? TransactedKey.Open)(hive, subKey);
-
-        if (change is null)
-        {
-            // Without a transaction the moment between this look and the write stays open to others.
-            if (Read() != before)
-            {
-                return false;
-            }
-
-            using var key = hive.CreateSubKey(subKey, writable: true);
-
-            Put(key, after);
-            return true;
-        }
+        using var change = (open ?? TransactedKey.Open)(hive, subKey)
+            ?? throw new IOException("Windows gave no transaction for the registry. What another program writes at the same moment could be lost, so nothing was written.");
 
         try
         {
