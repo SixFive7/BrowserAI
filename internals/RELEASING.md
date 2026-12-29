@@ -86,6 +86,10 @@ in the clone with one release run from each shell,
 logs with the cut's evidence, delete the clone, and go on to step 2 in the real checkout. A
 red is a work item under 100 a, found before the real stamp. The cut that takes it says so
 here, by addition, and the rehearsal is not repeated at later cuts unless he asks for it.
+⚠️ *Added 2026-12-29 by addition*: **the scratch folder lies outside the Windows profile**, so
+in the checkout's own `.work\` and never in Downloads. A first rehearsal from a clone in
+Downloads was red in seven tests from each shell: they take a folder of the checkout for one
+outside the profile, where BrowserAI refuses to keep its data, and there it was inside it.
 
 1. **The drift check of the day, committed, and the clock.** [Item 3](#3-upstream-drift-adjudicated)'s
    check is taken on the day of the cut and committed before the stamp, so the tag rides a

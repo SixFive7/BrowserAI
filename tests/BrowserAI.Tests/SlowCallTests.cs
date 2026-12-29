@@ -178,7 +178,7 @@ internal sealed partial class SlowCallTests
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Count(static row => row.Tool == Navigate)).IsEqualTo(1);
 
         // It was fetched by that, so there is nothing under the value any more.
-        await Assert.That(rig.Slow.Count).IsEqualTo(0);
+        await rig.KeepsAsync(0, "the result is kept after a repeat had it");
         await Assert.That((await relay.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
 
         await relay.SendAsync(Repeat("anew", directory));
@@ -265,7 +265,7 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
         await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
-        await Assert.That(rig.Slow.Count).IsEqualTo(0).Because($"the result under '{value}' was handed over and is kept all the same");
+        await rig.KeepsAsync(0, $"the result under '{value}' was handed over and is kept all the same");
     }
 
     /// <summary>
@@ -304,6 +304,7 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
         await Assert.That(rig.Received(Navigate)).IsEqualTo(3);
+        await rig.KeepsAsync(1, "the newest one's result was handed over, and the first one's alone should be left");
         await Assert.That((await relay.RequestAsync("tools/call", Wait(two))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
         await rig.IsReadyAsync(one);
     }
@@ -391,7 +392,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(said).IsNotNull().Because(told.Text);
         await Assert.That(said!).Contains(directory);
         await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
-        await Assert.That(rig.Slow.Count).IsEqualTo(0);
+        await rig.KeepsAsync(0, "the destroyed session's result is kept");
     }
 
     /// <summary>A result is fetched once: the second time there is nothing under the value, and the answer says so.</summary>
@@ -410,7 +411,7 @@ internal sealed partial class SlowCallTests
 
         var first = await relay.RequestAsync("tools/call", Wait(value));
         await Assert.That(first.Result!.ToJsonString()).IsEqualTo(JsonNode.Parse(RawAnswer)!.ToJsonString());
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Count is 0, "the result is kept after it was handed over");
+        await rig.KeepsAsync(0, "the result is kept after it was handed over");
 
         var second = await relay.RequestAsync("tools/call", Wait(value));
         await Assert.That(second.IsToolError).IsTrue();
@@ -480,7 +481,7 @@ internal sealed partial class SlowCallTests
         await Assert.That((await one.AnswerToAsync("wait-one")).Answer.Text).IsEqualTo(FrameOf("wait-one", RawAnswer));
         await Assert.That((await other.AnswerToAsync("wait-other")).Answer.Text).IsEqualTo(FrameOf("wait-other", RawAnswer));
 
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Count is 0, "the result is kept after both had it");
+        await rig.KeepsAsync(0, "the result is kept after both had it");
         await Assert.That((await one.RequestAsync("tools/call", Wait(value))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
     }
 
@@ -552,7 +553,7 @@ internal sealed partial class SlowCallTests
         var (fetched, _) = await FetchAsync(relay, "fetch", kept);
 
         await Assert.That(fetched.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Count is 1, "one of two results was fetched, and not one is left");
+        await rig.KeepsAsync(1, "one of two results was fetched, and not one is left");
 
         // No call is made: the clock alone releases it.
         rig.Clock.AdvanceTicks(ManualClock.OneTick);
@@ -589,7 +590,7 @@ internal sealed partial class SlowCallTests
         });
 
         await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
-        await BackgroundServerRig.WaitUntilAsync(() => rig.Slow.Count is 1, "the destroyed session's results are kept");
+        await rig.KeepsAsync(1, "the destroyed session's results are kept");
 
         await Assert.That((await relay.RequestAsync("tools/call", Wait(ready))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
         await Assert.That((await relay.RequestAsync("tools/call", Wait(running))).ToolText).IsEqualTo(SessionErrors.NoResultUnderThatCall());
@@ -1143,6 +1144,13 @@ internal sealed partial class SlowCallTests
         /// <summary>Waits until a slow call's result is there to be fetched.</summary>
         public Task IsReadyAsync(string value) =>
             BackgroundServerRig.WaitUntilAsync(() => Slow.IsReady(value), "the work is done and its result is not there");
+
+        /// <summary>
+        /// Waits until so many values are left. A result is let go of once its answer has been
+        /// written, so its caller can read that answer an instant before the value is gone.
+        /// </summary>
+        public Task KeepsAsync(int values, string whatWentWrong) =>
+            BackgroundServerRig.WaitUntilAsync(() => Slow.Count == values, whatWentWrong);
 
         /// <summary>Waits until a tool's row in the session's record says how it ended.</summary>
         public static async Task SettledAsync(string directory, string tool, string outcome)
