@@ -67,7 +67,7 @@ There is no setting that lifts these.
 | The result of such a call is kept for | 1 hour after it is ready, and can be fetched once |
 | A tool that a web page offers may take | 20 seconds |
 | A browser that is closed gets for writing its data | Up to 1 minute |
-| A resume waits for a browser server that does not answer | Up to 5 minutes |
+| A session that is made or resumed waits for a browser server that does not answer | Up to 5 minutes |
 | A destroy waits for a program that has the session's record open | Up to 30 seconds |
 | A browser download that writes nothing is stopped after | 10 minutes |
 | After a download that failed, the next is not before | 5 minutes |
