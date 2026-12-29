@@ -222,9 +222,9 @@ The five that can cost a user the most:
 ### Another account on the PC can reach the port of BrowserAI's page
 
 - **You notice:** nothing.
-- **When:** more people have an account on one PC, or a program runs under another account. The page listens on `127.0.0.1`, which every account can reach. Two things are possible: using up its 64 connections, so that the page does not open; and catching the page's cookie with a server on another port, because a browser sends the cookies of `127.0.0.1` to every port.
-- **Why it stays:** accepted. Asking Windows which account is at the other end of a connection was considered and not taken.
-- **What softens it:** without the page's token there is no answer but "not found" (`PageGate`). Only the user's own account can get the token, and it is a new one at every start of BrowserAI. Whoever caught the cookie could read the page and press its buttons, and could not drive a browser.
+- **When:** more people have an account on one PC, or a program runs under another account. The page listens on `127.0.0.1`, which every account can reach. A program there can use up its 64 connections, so that the page does not open. And while BrowserAI does not run, it can take the page's port. Somebody who then reloads an old tab of the page gets that program's page, which can read BrowserAI's page and press its buttons once BrowserAI has the port again.
+- **Why it stays:** accepted. Asking Windows which account is at the other end of a connection was considered and not taken. The page keeps its port because a browser remembers *Always allow* for one address, port included.
+- **What softens it:** without the page's token there is no answer but "not found" (`PageGate`). Only the user's own account can get the token, and it is a new one at every start of BrowserAI. A browser does not send the page's cookie to a server on another port, because the cookie is for a path that nobody else knows. BrowserAI starts when the user signs in. None of this gives anyone a way to drive a browser.
 
 ### A browser dies at its start when Windows' room for windows is used up
 

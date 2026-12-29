@@ -25,17 +25,26 @@ internal sealed class PageListenerTests
     public async Task TheGateAdmitsOnlyTheTokenOurHostAndOurOriginAndRefusesEachRuleOnItsOwn()
     {
         var token = PageGate.NewToken();
-        var gate = new PageGate(54321, token);
-        var page = $"/{token}/";
+        var name = PageGate.NewName();
+        var gate = new PageGate(54321, token, name);
+        var page = $"/{token}/{name}/";
 
         await Assert.That(token.Length).IsEqualTo(PageGate.TokenCharacters);
         await Assert.That(PageGate.NewToken()).IsNotEqualTo(token);
+        await Assert.That(PageGate.NewName()).IsNotEqualTo(name);
+        await Assert.That(PageGate.IsName(name)).IsTrue();
+
+        foreach (var wrongName in new[] { null, string.Empty, name[1..], name + "0", name.ToUpperInvariant(), name[1..] + "/", name[1..] + "G" })
+        {
+            // A name of digits alone has no upper case of its own.
+            await Assert.That(PageGate.IsName(wrongName)).IsEqualTo(wrongName == name).Because(wrongName ?? "(none)");
+        }
 
         var read = new PageRequest("GET", page, ["127.0.0.1:54321"], [], [], [], null, false);
         var write = new PageRequest("POST", page + "action", ["127.0.0.1:54321"], ["http://127.0.0.1:54321"], ["same-origin"], ["application/json"], 2, false);
         var cookie = $"browserai-54321={token}";
-        var plain = read with { RawTarget = "/", Cookie = [cookie] };
-        var stream = plain with { RawTarget = "/events?tab=3", Origin = ["http://127.0.0.1:54321"], FetchSite = ["same-origin"], Upgrade = ["websocket"] };
+        var plain = read with { RawTarget = $"/{name}/", Cookie = [cookie] };
+        var stream = plain with { RawTarget = $"/{name}/events?tab=3", Origin = ["http://127.0.0.1:54321"], FetchSite = ["same-origin"], Upgrade = ["websocket"] };
 
         (string Shape, PageRequest Request, PageRefusal Expected)[] table =
         [
@@ -53,11 +62,15 @@ internal sealed class PageListenerTests
             ("a rebound name", read with { Host = ["attacker.example:54321"] }, PageRefusal.Host),
             ("another port", read with { Host = ["127.0.0.1:54322"] }, PageRefusal.Host),
             ("no token", read with { RawTarget = "/" }, PageRefusal.Token),
-            ("a wrong token of the right length", read with { RawTarget = $"/{new string('A', token.Length)}/" }, PageRefusal.Token),
+            ("the name with no token", read with { RawTarget = $"/{name}/" }, PageRefusal.Token),
+            ("a wrong token of the right length", read with { RawTarget = $"/{new string('A', token.Length)}/{name}/" }, PageRefusal.Token),
             ("the token with no closing slash", read with { RawTarget = $"/{token}" }, PageRefusal.Token),
-            ("the token behind a dot segment", read with { RawTarget = $"/x/../{token}/" }, PageRefusal.Token),
-            ("the token percent-encoded", read with { RawTarget = "/%" + Convert.ToHexString(Encoding.ASCII.GetBytes(token[..1])) + token[1..] + "/" }, PageRefusal.Token),
-            ("an absolute target", read with { RawTarget = $"http://127.0.0.1:54321/{token}/" }, PageRefusal.Token),
+            ("the token without the name", read with { RawTarget = $"/{token}/" }, PageRefusal.Token),
+            ("the token with a wrong name", read with { RawTarget = $"/{token}/{PageGate.NewName()}/" }, PageRefusal.Token),
+            ("the token and the name with no closing slash", read with { RawTarget = $"/{token}/{name}" }, PageRefusal.Token),
+            ("the token behind a dot segment", read with { RawTarget = $"/x/../{token}/{name}/" }, PageRefusal.Token),
+            ("the token percent-encoded", read with { RawTarget = "/%" + Convert.ToHexString(Encoding.ASCII.GetBytes(token[..1])) + token[1..] + $"/{name}/" }, PageRefusal.Token),
+            ("an absolute target", read with { RawTarget = $"http://127.0.0.1:54321/{token}/{name}/" }, PageRefusal.Token),
             ("a cross-site request", read with { FetchSite = ["cross-site"] }, PageRefusal.FetchSite),
             ("a same-site request", read with { FetchSite = ["same-site"] }, PageRefusal.FetchSite),
             ("two Sec-Fetch-Site values", read with { FetchSite = ["same-origin", "none"] }, PageRefusal.FetchSite),
@@ -77,19 +90,26 @@ internal sealed class PageListenerTests
 
             // A target with no token is admitted by this port's cookie alone.
             ("the plain page with the cookie", plain, PageRefusal.None),
-            ("a plain route with the cookie", plain with { RawTarget = "/sessions?tab=3" }, PageRefusal.None),
+            ("a plain route with the cookie", plain with { RawTarget = $"/{name}/sessions?tab=3" }, PageRefusal.None),
             ("the cookie among others", plain with { Cookie = [$"theme=dark; browserai-54321={token}; other=1"] }, PageRefusal.None),
-            ("a plain write with the cookie", write with { RawTarget = "/action", Cookie = [cookie] }, PageRefusal.None),
+            ("a plain write with the cookie", write with { RawTarget = $"/{name}/action", Cookie = [cookie] }, PageRefusal.None),
+
+            // The cookie opens nothing outside the path it is for.
+            ("the cookie at the root", plain with { RawTarget = "/" }, PageRefusal.Token),
+            ("the cookie at a route with no name", plain with { RawTarget = "/sessions?tab=3" }, PageRefusal.Token),
+            ("the cookie with a wrong name", plain with { RawTarget = $"/{PageGate.NewName()}/" }, PageRefusal.Token),
+            ("the cookie with the name and no closing slash", plain with { RawTarget = $"/{name}" }, PageRefusal.Token),
+            ("the cookie with the name behind a dot segment", plain with { RawTarget = $"/x/../{name}/" }, PageRefusal.Token),
             ("the plain page with no cookie", plain with { Cookie = [] }, PageRefusal.Token),
             ("another port's cookie", plain with { Cookie = [$"browserai-54322={token}"] }, PageRefusal.Token),
             ("the cookie with a wrong token of the right length", plain with { Cookie = [$"browserai-54321={new string('A', token.Length)}"] }, PageRefusal.Token),
             ("the cookie with the token and more", plain with { Cookie = [$"browserai-54321={token}A"] }, PageRefusal.Token),
             ("the cookie with half the token", plain with { Cookie = [$"browserai-54321={token[..20]}"] }, PageRefusal.Token),
-            ("the cookie on an absolute target", plain with { RawTarget = "http://127.0.0.1:54321/" }, PageRefusal.Token),
+            ("the cookie on an absolute target", plain with { RawTarget = $"http://127.0.0.1:54321/{name}/" }, PageRefusal.Token),
             ("the cookie from a rebound name", plain with { Host = ["attacker.example:54321"] }, PageRefusal.Host),
             ("the cookie from another site", plain with { FetchSite = ["cross-site"] }, PageRefusal.FetchSite),
             ("the cookie from another port's page", plain with { FetchSite = ["same-site"] }, PageRefusal.FetchSite),
-            ("a plain write with the cookie and no Origin", write with { RawTarget = "/action", Cookie = [cookie], Origin = [] }, PageRefusal.Origin),
+            ("a plain write with the cookie and no Origin", write with { RawTarget = $"/{name}/action", Cookie = [cookie], Origin = [] }, PageRefusal.Origin),
 
             // A browser lets any page open a WebSocket to us and read it, so Origin has to be our own.
             ("a tab's WebSocket", stream, PageRefusal.None),
@@ -119,15 +139,15 @@ internal sealed class PageListenerTests
         await Assert.That(gate.RouteOf(page)).IsEqualTo(string.Empty);
         await Assert.That(gate.RouteOf(page + "sessions?tab=3")).IsEqualTo("sessions");
 
-        // A target the cookie admitted names its route after its first slash. An address with the
-        // token is swapped for the plain address and the cookie.
-        await Assert.That(gate.RouteOf("/")).IsEqualTo(string.Empty);
-        await Assert.That(gate.RouteOf("/sessions?tab=3")).IsEqualTo("sessions");
+        // An address with the token is swapped for the cookie and the address without it, and the route
+        // is the same in both.
+        await Assert.That(gate.RouteOf($"/{name}/")).IsEqualTo(string.Empty);
+        await Assert.That(gate.RouteOf($"/{name}/sessions?tab=3")).IsEqualTo("sessions");
         await Assert.That(gate.SwapsTheAddress(page + "sessions?tab=3")).IsTrue();
-        await Assert.That(gate.SwapsTheAddress("/sessions?tab=3")).IsFalse();
-        await Assert.That(gate.PlainAddressOf(page + "sessions?tab=3")).IsEqualTo("/sessions?tab=3");
-        await Assert.That(gate.PlainAddressOf(page)).IsEqualTo("/");
-        await Assert.That(gate.SetCookie).IsEqualTo($"browserai-54321={token}; Path=/; HttpOnly; SameSite=Strict");
+        await Assert.That(gate.SwapsTheAddress($"/{name}/sessions?tab=3")).IsFalse();
+        await Assert.That(gate.PlainAddressOf(page + "sessions?tab=3")).IsEqualTo($"/{name}/sessions?tab=3");
+        await Assert.That(gate.PlainAddressOf(page)).IsEqualTo($"/{name}/");
+        await Assert.That(gate.SetCookie).IsEqualTo($"browserai-54321={token}; Path=/{name}/; HttpOnly; SameSite=Strict");
         await Assert.That(gate.IsToken(token)).IsTrue();
         await Assert.That(gate.IsToken(token + "A")).IsFalse();
         await Assert.That(gate.IsToken(new string('A', token.Length))).IsFalse();
@@ -135,7 +155,7 @@ internal sealed class PageListenerTests
         await Assert.That(PageGate.QueryOf(page + "events?tab=3&page=sessions")).IsEqualTo("tab=3&page=sessions");
         await Assert.That(PageGate.QueryValue("tab=3&page=sessions", "page")).IsEqualTo("sessions");
         await Assert.That(PageGate.QueryValue("tab=3", "page")).IsNull();
-        await Assert.That(gate.Root).IsEqualTo($"http://127.0.0.1:54321/{token}/");
+        await Assert.That(gate.Root).IsEqualTo($"http://127.0.0.1:54321/{token}/{name}/");
     }
 
     /// <remarks>
@@ -149,41 +169,44 @@ internal sealed class PageListenerTests
 
         var port = listener.Gate.Port;
         var token = listener.Gate.Token;
+        var name = listener.Gate.Name;
+        var root = $"/{token}/{name}/";
+        var plain = $"/{name}/";
         var host = $"Host: 127.0.0.1:{port}";
         var origin = $"Origin: http://127.0.0.1:{port}";
 
         // The address with the token is answered with the cookie and the plain address, so the token
         // does not stay in the address bar. No route runs for it.
-        var swapped = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{token}/?tab=4", host));
+        var swapped = await RawHttp.SendAsync(port, RawHttp.Get(port, root + "?tab=4", host));
 
         await Assert.That(swapped.Status).IsEqualTo(303).Because(swapped.Raw);
-        await Assert.That(swapped.Header("Location")).IsEqualTo("/?tab=4");
-        await Assert.That(swapped.Header("Set-Cookie")).IsEqualTo($"browserai-{port}={token}; Path=/; HttpOnly; SameSite=Strict");
+        await Assert.That(swapped.Header("Location")).IsEqualTo(plain + "?tab=4");
+        await Assert.That(swapped.Header("Set-Cookie")).IsEqualTo($"browserai-{port}={token}; Path=/{name}/; HttpOnly; SameSite=Strict");
         await Assert.That(swapped.Body).IsEmpty();
         await Assert.That(swapped.Header("Cache-Control")).IsEqualTo("no-store");
         await Assert.That(routes.Reached).IsEqualTo(0);
 
         // Admitted: the plain address, through the cookie.
         var cookie = $"Cookie: browserai-{port}={token}";
-        var page = await RawHttp.SendAsync(port, RawHttp.Get(port, "/?tab=4", host, cookie));
+        var page = await RawHttp.SendAsync(port, RawHttp.Get(port, plain + "?tab=4", host, cookie));
 
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
         await Assert.That(page.Body).IsEqualTo("the page");
 
-        foreach (var (name, value) in PageListener.SecurityHeaders)
+        foreach (var (header, value) in PageListener.SecurityHeaders)
         {
-            await Assert.That(page.Header(name)).IsEqualTo(value).Because(name);
+            await Assert.That(page.Header(header)).IsEqualTo(value).Because(header);
         }
 
         await Assert.That(page.Values("Server")).IsEmpty();
         await Assert.That(page.Values("Set-Cookie")).IsEmpty();
         await Assert.That(page.Values("Access-Control-Allow-Origin")).IsEmpty();
 
-        var written = await RawHttp.SendAsync(port, RawHttp.Post($"/{token}/action", "{}", host, origin, "Sec-Fetch-Site: same-origin", "Content-Type: application/json"));
+        var written = await RawHttp.SendAsync(port, RawHttp.Post(root + "action", "{}", host, origin, "Sec-Fetch-Site: same-origin", "Content-Type: application/json"));
 
         await Assert.That(written.Status).IsEqualTo(204).Because(written.Raw);
 
-        var writtenThroughTheCookie = await RawHttp.SendAsync(port, RawHttp.Post("/action", "{}", host, origin, cookie, "Sec-Fetch-Site: same-origin", "Content-Type: application/json"));
+        var writtenThroughTheCookie = await RawHttp.SendAsync(port, RawHttp.Post(plain + "action", "{}", host, origin, cookie, "Sec-Fetch-Site: same-origin", "Content-Type: application/json"));
 
         await Assert.That(writtenThroughTheCookie.Status).IsEqualTo(204).Because(writtenThroughTheCookie.Raw);
         await Assert.That(routes.Reached).IsEqualTo(3);
@@ -192,40 +215,43 @@ internal sealed class PageListenerTests
         string[] refused =
         [
             RawHttp.Get(port, "/", host),
-            RawHttp.Get(port, $"/{new string('A', token.Length)}/", host),
+            RawHttp.Get(port, plain, host),
+            RawHttp.Get(port, $"/{new string('A', token.Length)}/{name}/", host),
             RawHttp.Get(port, $"/{token}", host),
-            RawHttp.Get(port, $"/x/../{token}/", host),
-            RawHttp.Get(port, $"/{token}/", $"Host: localhost:{port}"),
-            RawHttp.Get(port, $"/{token}/", $"Host: attacker.example:{port}"),
-            $"GET /{token}/ HTTP/1.0\r\n\r\n",
-            RawHttp.Get(port, $"/{token}/", host, "Origin: https://attacker.example"),
-            RawHttp.Get(port, $"/{token}/", host, "Sec-Fetch-Site: cross-site"),
-            RawHttp.Post($"/{token}/action", "{}", host, "Origin: https://attacker.example", "Content-Type: application/json"),
-            RawHttp.Post($"/{token}/action", "{}", host, "Content-Type: application/json"),
-            RawHttp.Post($"/{token}/action", "a=1", host, origin, "Content-Type: application/x-www-form-urlencoded"),
+            RawHttp.Get(port, $"/{token}/", host),
+            RawHttp.Get(port, "/", host, cookie),
+            RawHttp.Get(port, "/x/.." + root, host),
+            RawHttp.Get(port, root, $"Host: localhost:{port}"),
+            RawHttp.Get(port, root, $"Host: attacker.example:{port}"),
+            $"GET {root} HTTP/1.0\r\n\r\n",
+            RawHttp.Get(port, root, host, "Origin: https://attacker.example"),
+            RawHttp.Get(port, root, host, "Sec-Fetch-Site: cross-site"),
+            RawHttp.Post(root + "action", "{}", host, "Origin: https://attacker.example", "Content-Type: application/json"),
+            RawHttp.Post(root + "action", "{}", host, "Content-Type: application/json"),
+            RawHttp.Post(root + "action", "a=1", host, origin, "Content-Type: application/x-www-form-urlencoded"),
 
             // Declared and not sent: with a body still arriving when Kestrel closes the connection,
             // Windows answers with a reset, and the reset can lose the 404 before it is read.
-            RawHttp.PostDeclaring($"/{token}/action", PageGate.MaximumBody + 1, host, origin, "Content-Type: application/json"),
-            $"POST /{token}/action HTTP/1.1\r\n{host}\r\n{origin}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{{}}\r\n0\r\n\r\n",
-            $"OPTIONS /{token}/action HTTP/1.1\r\n{host}\r\n{origin}\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n",
-            $"PUT /{token}/ HTTP/1.1\r\n{host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            $"GET http://127.0.0.1:{port}/{token}/ HTTP/1.1\r\n{host}\r\nConnection: close\r\n\r\n",
-            RawHttp.Get(port, $"/{token}/no-such-route", host),
+            RawHttp.PostDeclaring(root + "action", PageGate.MaximumBody + 1, host, origin, "Content-Type: application/json"),
+            $"POST {root}action HTTP/1.1\r\n{host}\r\n{origin}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{{}}\r\n0\r\n\r\n",
+            $"OPTIONS {root}action HTTP/1.1\r\n{host}\r\n{origin}\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n",
+            $"PUT {root} HTTP/1.1\r\n{host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            $"GET http://127.0.0.1:{port}{root} HTTP/1.1\r\n{host}\r\nConnection: close\r\n\r\n",
+            RawHttp.Get(port, root + "no-such-route", host),
 
             // The plain address with another port's cookie, a wrong one, and the right cookie from
             // another site, another port's page and a rebound name.
-            RawHttp.Get(port, "/?tab=4", host, $"Cookie: browserai-{port + 1}={token}"),
-            RawHttp.Get(port, "/?tab=4", host, $"Cookie: browserai-{port}={new string('A', token.Length)}"),
-            RawHttp.Get(port, "/?tab=4", host, cookie, "Sec-Fetch-Site: cross-site"),
-            RawHttp.Get(port, "/?tab=4", host, cookie, "Sec-Fetch-Site: same-site"),
-            RawHttp.Get(port, "/?tab=4", $"Host: attacker.example:{port}", cookie),
-            RawHttp.Post("/action", "{}", host, cookie, "Content-Type: application/json"),
-            RawHttp.Get(port, "/no-such-route", host, cookie),
+            RawHttp.Get(port, plain + "?tab=4", host, $"Cookie: browserai-{port + 1}={token}"),
+            RawHttp.Get(port, plain + "?tab=4", host, $"Cookie: browserai-{port}={new string('A', token.Length)}"),
+            RawHttp.Get(port, plain + "?tab=4", host, cookie, "Sec-Fetch-Site: cross-site"),
+            RawHttp.Get(port, plain + "?tab=4", host, cookie, "Sec-Fetch-Site: same-site"),
+            RawHttp.Get(port, plain + "?tab=4", $"Host: attacker.example:{port}", cookie),
+            RawHttp.Post(plain + "action", "{}", host, cookie, "Content-Type: application/json"),
+            RawHttp.Get(port, plain + "no-such-route", host, cookie),
 
             // A WebSocket that is not our own page's, with our cookie along.
-            RawHttp.Get(port, "/events?tab=4", [host, cookie, $"Origin: http://127.0.0.1:{port + 1}", .. RawEventStream.UpgradeHeaders]),
-            RawHttp.Get(port, "/events?tab=4", [host, cookie, .. RawEventStream.UpgradeHeaders]),
+            RawHttp.Get(port, plain + "events?tab=4", [host, cookie, $"Origin: http://127.0.0.1:{port + 1}", .. RawEventStream.UpgradeHeaders]),
+            RawHttp.Get(port, plain + "events?tab=4", [host, cookie, .. RawEventStream.UpgradeHeaders]),
         ];
 
         var wrong = new List<string>();
@@ -324,7 +350,7 @@ internal sealed class PageListenerTests
         wildcard.Listen();
 
         // Two requests: the token's address is answered with the cookie and the plain address.
-        var answer = await RawHttp.OpenPageAsync($"http://127.0.0.1:{port}/{listener.Gate.Token}/");
+        var answer = await RawHttp.OpenPageAsync(listener.Gate.Root);
 
         await Assert.That(answer.Status).IsEqualTo(200).Because(answer.Raw);
         await Assert.That(routes.Reached).IsEqualTo(1);

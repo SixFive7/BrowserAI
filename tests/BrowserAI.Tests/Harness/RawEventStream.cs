@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using BrowserAI.App.Page;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -51,17 +52,18 @@ internal sealed class RawEventStream : IDisposable
     ];
 
     /// <summary>
-    /// Opens a tab's stream. <paramref name="extra"/> is more of the query, such as
-    /// <c>id=...</c> for a session's page.
+    /// Opens a tab's stream. <paramref name="path"/> is what the handed-out address has before its
+    /// route, the token and the listener's name. <paramref name="extra"/> is more of the query, such
+    /// as <c>id=...</c> for a session's page.
     /// </summary>
-    public static Task<RawEventStream> OpenAsync(int port, string token, int tab, string page = "status", string? extra = null) =>
-        OpenAsync(port, token, tab, page, extra, throughTheCookie: false);
+    public static Task<RawEventStream> OpenAsync(int port, string path, int tab, string page = "status", string? extra = null) =>
+        OpenAsync(port, path, tab, page, extra, cookie: null);
 
     /// <summary>Opens a tab's stream at the address without the token, as a page opened through the cookie does.</summary>
-    public static Task<RawEventStream> OpenThroughTheCookieAsync(int port, string token, int tab, string page = "status") =>
-        OpenAsync(port, token, tab, page, extra: null, throughTheCookie: true);
+    public static Task<RawEventStream> OpenThroughTheCookieAsync(PageGate gate, int tab, string page = "status") =>
+        OpenAsync(gate.Port, gate.Name, tab, page, extra: null, $"{gate.CookieName}={gate.Token}");
 
-    private static async Task<RawEventStream> OpenAsync(int port, string token, int tab, string page, string? extra, bool throughTheCookie)
+    private static async Task<RawEventStream> OpenAsync(int port, string path, int tab, string page, string? extra, string? cookie)
     {
         RawEventStream? stream = null;
 
@@ -74,7 +76,6 @@ internal sealed class RawEventStream : IDisposable
             await stream._socket.ConnectAsync(IPAddress.Loopback, port, bound.Token);
 
             var more = extra is null ? string.Empty : "&" + extra;
-            var target = throughTheCookie ? "/events" : $"/{token}/events";
 
             List<string> headers =
             [
@@ -84,12 +85,12 @@ internal sealed class RawEventStream : IDisposable
                 .. UpgradeHeaders,
             ];
 
-            if (throughTheCookie)
+            if (cookie is not null)
             {
-                headers.Add($"Cookie: browserai-{port}={token}");
+                headers.Add("Cookie: " + cookie);
             }
 
-            var request = $"GET {target}?tab={tab}&page={page}{more} HTTP/1.1\r\n{string.Concat(headers.Select(header => header + "\r\n"))}\r\n";
+            var request = $"GET /{path}/events?tab={tab}&page={page}{more} HTTP/1.1\r\n{string.Concat(headers.Select(header => header + "\r\n"))}\r\n";
 
             _ = await stream._socket.SendAsync(Encoding.ASCII.GetBytes(request), SocketFlags.None, bound.Token);
 

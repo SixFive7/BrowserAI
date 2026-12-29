@@ -28,12 +28,10 @@ namespace BrowserAI.App.Page;
 /// page can reach its own trace folder and nothing of the page that posts BrowserAI's actions.
 /// </para>
 /// <para>
-/// The first address trades its token for a cookie, so the address bar shows no token. The path keeps a
-/// name made for the folder, which is no secret. The viewer registers a service worker, which a browser
-/// keeps as long as it likes; registered for a whole port it would answer whatever listens there next,
-/// and under this path it does not. The cookie is limited to the path too: a browser sends a cookie set
-/// for <c>/</c> to every port of 127.0.0.1, and some hundred of them would take the requests of
-/// BrowserAI's own page past <see cref="PageListener.MaximumHeaderBytes"/>.
+/// The first address trades its token for a cookie, as the page's own does, and the path keeps the
+/// listener's name (<see cref="PageGate.Name"/>), which is new for every folder. That matters twice here:
+/// the viewer registers a service worker, which a browser keeps as long as it likes. Registered for a
+/// whole port it would answer whatever listens there next, and under this name it does not.
 /// </para>
 /// <para>
 /// A listener ends <see cref="SessionTimes.TraceViewerLinger"/> after its last request, or with the
@@ -144,9 +142,6 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <summary>The folders beside a trace that hold what it refers to, by the names <c>playwright-core</c> gives them.</summary>
         private static readonly string[] Beside = ["resources", "screencast", "screenshots", "aria", "attachments", "src"];
 
-        /// <summary>The first part of this folder's addresses, with its slash. It is new each time, and no secret.</summary>
-        private readonly string _name = Guid.NewGuid().ToString("N") + "/";
-
         private readonly Dictionary<string, string> _viewer;
         private readonly TimeProvider _clock;
         private PageListener? _listener;
@@ -190,9 +185,6 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         /// <inheritdoc />
         public bool OpensFromAnotherPort => true;
 
-        /// <inheritdoc />
-        public string CookiePath => "/" + _name;
-
         /// <summary>Lists the viewer and the folder and starts the listener; <see langword="null"/> when either is not there.</summary>
         public static async Task<Folder?> OpenAsync(string viewer, string directory, TimeProvider clock, ILogger logger)
         {
@@ -232,7 +224,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
 
             var list = string.Create(CultureInfo.InvariantCulture, $"{AddressOfFile(Path.GetFileNameWithoutExtension(name) + ".json")}&opened={_openings}");
 
-            return _listener!.Gate.Root + _name + "index.html?localServer=&trace=" + Uri.EscapeDataString(list);
+            return _listener!.Gate.Root + "index.html?localServer=&trace=" + Uri.EscapeDataString(list);
         }
 
         /// <summary>Calls <paramref name="end"/> once <see cref="SessionTimes.TraceViewerLinger"/> has passed. That ends the folder, or looks again later.</summary>
@@ -248,19 +240,17 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         }
 
         /// <inheritdoc />
-        public bool IsPage(string route) => string.Equals(route, _name + "index.html", StringComparison.Ordinal);
+        public bool IsPage(string route) => string.Equals(route, "index.html", StringComparison.Ordinal);
 
         /// <inheritdoc />
         public async Task<bool> ServeAsync(HttpContext context, string route, string query)
         {
             Volatile.Write(ref _lastRequest, _clock.GetTimestamp());
 
-            if (!HttpMethods.IsGet(context.Request.Method) || !route.StartsWith(_name, StringComparison.Ordinal))
+            if (!HttpMethods.IsGet(context.Request.Method))
             {
                 return false;
             }
-
-            route = route[_name.Length..];
 
             if (route is not "file")
             {

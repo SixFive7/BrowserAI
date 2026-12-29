@@ -6,20 +6,24 @@ using BrowserAI.Runtime;
 
 namespace BrowserAI.App.Page;
 
-/// <summary>What the last background's listener had: its port, if one is known, and the last tab number it handed out, or zero.</summary>
-internal readonly record struct PageListenerRecall(int? Port, int Tab);
+/// <summary>
+/// What the last background's listener had: its port and the name its addresses began with, where they
+/// are known, and the last tab number it handed out, or zero.
+/// </summary>
+internal readonly record struct PageListenerRecall(int? Port, int Tab, string? Name = null);
 
-/// <summary>Where the page's listener keeps its port and its last tab number across restarts of the background.</summary>
+/// <summary>Where the page's listener keeps its port, its name and its last tab number across restarts of the background.</summary>
 /// <remarks>
 /// The port, because a browser remembers <i>Always allow</i> for opening BrowserAI per address with its
-/// port. The tab number, because a newer tab replaces an older one: numbered from one again, a new
-/// tab would be replaced by one that was open before the restart.
+/// port. The name (<see cref="PageGate.Name"/>), because an address in a tab or in the history has it. The
+/// tab number, because a newer tab replaces an older one: numbered from one again, a new tab would be
+/// replaced by one that was open before the restart.
 /// </remarks>
 internal interface IPageListenerMemory
 {
     Task<PageListenerRecall> ReadAsync();
 
-    Task WriteAsync(int port, int tab);
+    Task WriteAsync(int port, int tab, string name);
 }
 
 /// <summary>A memory that lasts as long as the process, for a page with no data root to write to.</summary>
@@ -38,11 +42,11 @@ internal sealed class PageListenerMemoryInProcess : IPageListenerMemory
     }
 
     /// <inheritdoc />
-    public Task WriteAsync(int port, int tab)
+    public Task WriteAsync(int port, int tab, string name)
     {
         lock (_gate)
         {
-            _recall = new PageListenerRecall(port, tab);
+            _recall = new PageListenerRecall(port, tab, name);
         }
 
         return Task.CompletedTask;
@@ -50,7 +54,7 @@ internal sealed class PageListenerMemoryInProcess : IPageListenerMemory
 }
 
 /// <summary>
-/// The memory as two lines in a file under the data root. The install root will not do, because an
+/// The memory as three lines in a file under the data root. The install root will not do, because an
 /// update replaces it and the address has to outlive that restart. A file that does not hold what it
 /// should counts as nothing remembered.
 /// </summary>
@@ -81,11 +85,18 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
         }
 
         int? port = null;
+        string? name = null;
         var tab = 0;
 
         foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var parts = line.Split(' ', 2);
+
+            if (parts is ["name", var kept] && PageGate.IsName(kept))
+            {
+                name = kept;
+                continue;
+            }
 
             if (parts.Length is not 2 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
             {
@@ -104,7 +115,7 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
             }
         }
 
-        return new PageListenerRecall(port, tab);
+        return new PageListenerRecall(port, tab, name);
     }
 
     /// <inheritdoc />
@@ -112,11 +123,11 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
     /// Written beside the file and moved over it, so that a reader never meets half of it. One background
     /// serves a data root at a time, so nobody else uses the temporary name.
     /// </remarks>
-    public async Task WriteAsync(int port, int tab)
+    public async Task WriteAsync(int port, int tab, string name)
     {
         var temporary = path + ".partial";
 
-        await File.WriteAllTextAsync(temporary, string.Create(CultureInfo.InvariantCulture, $"port {port}\ntab {tab}\n")).ConfigureAwait(false);
+        await File.WriteAllTextAsync(temporary, string.Create(CultureInfo.InvariantCulture, $"port {port}\ntab {tab}\nname {name}\n")).ConfigureAwait(false);
         await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
     }
 }

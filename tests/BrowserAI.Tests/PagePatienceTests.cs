@@ -463,7 +463,7 @@ internal sealed class PagePatienceTests
         var trace = rig.Sessions.Snapshot.Servers.SelectMany(static server => server.Sessions).SelectMany(static session => session.Traces).First();
 
         Task<RawHttpAnswer> followAsync() => RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
-            rig.Gate.Port, $"/{rig.Gate.Token}/trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+            rig.Gate.Port, $"{rig.RootPath}trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
 
         for (var time = 0; time < 2; time++)
         {
@@ -580,7 +580,7 @@ internal sealed class PagePatienceTests
 
         public Task<PageListenerRecall> ReadAsync() => Task.FromResult(new PageListenerRecall(null, 0));
 
-        public async Task WriteAsync(int port, int tab)
+        public async Task WriteAsync(int port, int tab, string name)
         {
             await Hold.Task;
             Written.Enqueue(tab);

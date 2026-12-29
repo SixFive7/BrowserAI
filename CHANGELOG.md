@@ -43,6 +43,12 @@ puts each headline on the release page, with a link to its details.
   with them. An agent that names such a folder is told to choose another one, and a session that is there
   already is never deleted.
 
+- 🔒 **BrowserAI's page has a longer address, and a link that you saved to it no longer opens.**
+  The new part is a random name that belongs to your PC. Your browser sends the page's cookie to
+  addresses with that name only, so no other server on this PC can catch it, not even one that
+  another Windows user runs. Open the page from the Start Menu once. The new address stays the same
+  after a restart of BrowserAI, as the old one did.
+
 ### Fixed
 
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**

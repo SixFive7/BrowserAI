@@ -20,7 +20,7 @@ internal enum PageRefusal
     /// <summary>Not exactly one <c>Host</c>, or not ours.</summary>
     Host,
 
-    /// <summary>Neither the path nor the cookie carries the token.</summary>
+    /// <summary>Neither the path nor the cookie carries the token, or the address is not below the listener's name.</summary>
     Token,
 
     /// <summary><c>Sec-Fetch-Site</c> says the request came from another site.</summary>
@@ -73,9 +73,11 @@ internal sealed record PageRequest(
 /// browser sends its requests as that person.
 /// </para>
 /// <para>
-/// All ports of <c>127.0.0.1</c> share one cookie jar, so a web server of another program there can be
-/// sent the cookie. Only a program that already runs as this user can do that, and it could ask the
-/// pipe for an address anyway. The cookie is <c>HttpOnly</c>, so no script reads it, and
+/// All ports of <c>127.0.0.1</c> share one cookie jar, and to a browser they are one site. A cookie for
+/// every path would go to any server on this PC that a page there asks for, also to one that another
+/// account runs. So the cookie is for one path only (<see cref="CookiePath"/>), which begins with a
+/// random name. Every address of the listener is below it, and nothing tells the name to anyone who
+/// has not shown the token first. The cookie is also <c>HttpOnly</c>, so no script reads it, and
 /// <c>SameSite=Strict</c>, so no page of another site sends it.
 /// </para>
 /// <para>
@@ -100,15 +102,24 @@ internal sealed class PageGate
     /// <summary>The length of a token in base64url, without padding.</summary>
     public const int TokenCharacters = 43;
 
+    /// <summary>Enough that nobody guesses a name: 128 bits.</summary>
+    public const int NameBytes = 16;
+
     private readonly byte[] _token;
 
-    public PageGate(int port, string token)
+    public PageGate(int port, string token, string name)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(port);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
+        if (!IsName(name))
+        {
+            throw new ArgumentException("A listener's name is what NewName makes.", nameof(name));
+        }
+
         Port = port;
         Token = token;
+        Name = name;
         _token = Encoding.ASCII.GetBytes(token);
         Host = string.Create(CultureInfo.InvariantCulture, $"127.0.0.1:{port}");
         Origin = "http://" + Host;
@@ -119,12 +130,19 @@ internal sealed class PageGate
     /// <summary>The secret in every address this gate admits.</summary>
     public string Token { get; }
 
+    /// <summary>
+    /// The first part of every address without the token. Unlike the token it stays the same for as long
+    /// as the listener keeps its port (<see cref="PageListenerRecall"/>), so that an address in a tab or
+    /// in the browser's history opens again after a restart.
+    /// </summary>
+    public string Name { get; }
+
     public string Host { get; }
 
     public string Origin { get; }
 
     /// <summary>The address of the page's root with the token, closing slash included.</summary>
-    public string Root => $"{Origin}/{Token}/";
+    public string Root => $"{Origin}/{Token}/{Name}/";
 
     /// <summary>The cookie's name. It carries the port, because all ports share one cookie jar.</summary>
     public string CookieName => string.Create(CultureInfo.InvariantCulture, $"browserai-{Port}");
@@ -132,8 +150,8 @@ internal sealed class PageGate
     /// <summary>What the listener sets when it moves the token from the address into the cookie.</summary>
     public string SetCookie => $"{CookieName}={Token}; Path={CookiePath}; HttpOnly; SameSite=Strict";
 
-    /// <summary>The path the browser sends the cookie for: every path, unless the listener serves under one.</summary>
-    public string CookiePath { get; init; } = "/";
+    /// <summary>The path the browser sends the cookie for, and that every address without the token begins with.</summary>
+    public string CookiePath => $"/{Name}/";
 
     /// <summary>
     /// Whether a tab may be opened here from another port of this PC. The trace viewer needs that,
@@ -162,6 +180,12 @@ internal sealed class PageGate
             .Replace('+', '-')
             .Replace('/', '_');
 
+    public static string NewName() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(NameBytes));
+
+    /// <summary>Whether a text is a name that <see cref="NewName"/> can have made.</summary>
+    public static bool IsName(string? candidate) =>
+        candidate is { Length: NameBytes * 2 } && candidate.All(char.IsAsciiHexDigitLower);
+
     /// <summary>Decides one request: <see cref="PageRefusal.None"/> when it is admitted, and otherwise why not.</summary>
     public PageRefusal Admit(PageRequest request)
     {
@@ -180,7 +204,13 @@ internal sealed class PageGate
             return PageRefusal.Host;
         }
 
-        if (!CarriesTheToken(request.RawTarget) && !(request.RawTarget.StartsWith('/', StringComparison.Ordinal) && CookieCarriesTheToken(request.Cookie)))
+        if (!CarriesTheToken(request.RawTarget) && !CookieCarriesTheToken(request.Cookie))
+        {
+            return PageRefusal.Token;
+        }
+
+        // Only now, so that how long a refusal takes tells nothing about the name.
+        if (!PlainAddressOf(request.RawTarget).StartsWith(CookiePath, StringComparison.Ordinal))
         {
             return PageRefusal.Token;
         }
@@ -231,12 +261,12 @@ internal sealed class PageGate
     private static bool OpensATab(PageRequest request) =>
         Single(request.FetchDest) is "document" || (Single(request.FetchDest) is "empty" && Single(request.FetchMode) is "navigate");
 
-    /// <summary>The route of an admitted target: what follows the token, or the first slash where the cookie admitted it, up to the query.</summary>
+    /// <summary>The route of an admitted target: what follows the listener's name, up to the query.</summary>
     public string RouteOf(string rawTarget)
     {
         ArgumentNullException.ThrowIfNull(rawTarget);
 
-        var rest = CarriesTheToken(rawTarget) ? rawTarget[(_token.Length + 2)..] : rawTarget[1..];
+        var rest = PlainAddressOf(rawTarget)[CookiePath.Length..];
         var query = rest.IndexOf('?', StringComparison.Ordinal);
 
         return query < 0 ? rest : rest[..query];
@@ -253,12 +283,12 @@ internal sealed class PageGate
         return CarriesTheToken(rawTarget);
     }
 
-    /// <summary>The address without the token that a first visit is sent on to, with the same route and query.</summary>
+    /// <summary>A target without its token, where a first visit is sent on to. A target with no token is that already.</summary>
     public string PlainAddressOf(string rawTarget)
     {
         ArgumentNullException.ThrowIfNull(rawTarget);
 
-        return "/" + rawTarget[(_token.Length + 2)..];
+        return CarriesTheToken(rawTarget) ? rawTarget[(_token.Length + 1)..] : rawTarget;
     }
 
     /// <summary>The query of an admitted target, without its question mark.</summary>

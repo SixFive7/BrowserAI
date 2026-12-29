@@ -288,6 +288,42 @@ internal sealed class PageBrowserTests
         });
     }
 
+    /// <summary>A browser that has the page open sends its cookie to no other server on this PC.</summary>
+    /// <remarks>
+    /// The other server is on another port of <c>127.0.0.1</c>, which is the same site to a browser and
+    /// has the same cookies. It is visited in the page's own tab, and asked again by a script of its own.
+    /// </remarks>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserNoOtherServerOfThisPcIsSentThePagesCookie(string browser)
+    {
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            using var other = LoopbackSite.Start();
+
+            foreach (var url in new[] { await rig.HandOutAsync(), other.Url("elsewhere") })
+            {
+                _ = await CallAsync(client, "browser_navigate", new JsonObject
+                {
+                    ["url"] = url,
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page, and then another server's on this PC",
+                });
+
+                // The page connected its stream through the cookie, so the browser has it.
+                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected == (url == other.Url("elsewhere") ? 0 : 1))).IsTrue();
+            }
+
+            await Assert.That(await evaluateAsync("async () => 'asked=' + (await fetch('/events', { credentials: 'include' })).status")).Contains("asked=200");
+
+            var asked = other.Requests.Where(static request => request.Name is "elsewhere" or "events").ToList();
+
+            await Assert.That(asked.Count).IsEqualTo(2);
+            await Assert.That(asked.Where(static request => request.Headers.ContainsKey("Cookie"))).IsEmpty();
+        });
+    }
+
     /// <summary>A browser does not open a WebSocket again by itself, so the page's script has to.</summary>
     /// <remarks>
     /// The listener that comes back is a stand-in. A real one has a token of its own, and an old tab is let
@@ -316,6 +352,7 @@ internal sealed class PageBrowserTests
             await Assert.That(await evaluateAsync(Banner)).Contains("banner=hidden");
 
             var port = rig.Gate.Port;
+            var eventsAt = rig.Gate.CookiePath + "events";
 
             // With nothing said to the tab first, as when the background was ended.
             await rig.Page.DisposeAsync();
@@ -341,7 +378,7 @@ internal sealed class PageBrowserTests
 
                 if (!context.WebSockets.IsWebSocketRequest)
                 {
-                    context.Response.StatusCode = context.Request.Path == "/events" ? StatusCodes.Status426UpgradeRequired : StatusCodes.Status404NotFound;
+                    context.Response.StatusCode = context.Request.Path == eventsAt ? StatusCodes.Status426UpgradeRequired : StatusCodes.Status404NotFound;
                     return;
                 }
 

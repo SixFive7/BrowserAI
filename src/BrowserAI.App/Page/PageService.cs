@@ -158,7 +158,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     internal required IPageFolders Folders { get; init; }
 
-    /// <summary>Where the listener's port and last tab number are kept across restarts: a file under the data root in the product.</summary>
+    /// <summary>Where the listener's port, name and last tab number are kept across restarts: a file under the data root in the product.</summary>
     internal IPageListenerMemory Memory { get; init; } = new PageListenerMemoryInProcess();
 
     internal required IPageUsage Usage { get; init; }
@@ -294,7 +294,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             while (true)
             {
-                (int Port, int Tab, Served Served)? handed = null;
+                (PageGate Gate, int Tab)? handed = null;
 
                 lock (_gate)
                 {
@@ -305,7 +305,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
                     if (_current is { Tabs.Closing: false } current)
                     {
-                        handed = (current.Listener.Gate.Port, current.Tabs.HandOut()!.Value, current);
+                        handed = (current.Listener.Gate, current.Tabs.HandOut()!.Value);
                         _occasionTab ??= (current, handed.Value.Tab);
                     }
                 }
@@ -316,11 +316,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                     // moved into place on the file-system thread, which can be busy for minutes with a large
                     // session folder. A start left unanswered for ProcessBounds.PersonStartHungBound ends the
                     // background with every browser.
-                    _ = await InPatienceAsync(WriteBehind(() => RememberAsync(given.Port, given.Tab))).ConfigureAwait(false);
+                    _ = await InPatienceAsync(WriteBehind(() => RememberAsync(given.Gate, given.Tab))).ConfigureAwait(false);
 
                     var route = PageNames.RouteOf(kind);
 
-                    return string.Create(CultureInfo.InvariantCulture, $"{given.Served.Listener.Gate.Root}{route}?tab={given.Tab}");
+                    return string.Create(CultureInfo.InvariantCulture, $"{given.Gate.Root}{route}?tab={given.Tab}");
                 }
 
                 var recall = await RecallAsync().ConfigureAwait(false);
@@ -1976,12 +1976,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    /// <summary>Remembers the listener's port and the last tab number for the next background. It never faults.</summary>
-    private async Task RememberAsync(int port, int tab)
+    /// <summary>Remembers the listener's port, its name and the last tab number for the next background. It never faults.</summary>
+    private async Task RememberAsync(PageGate gate, int tab)
     {
         try
         {
-            await Memory.WriteAsync(port, tab).ConfigureAwait(false);
+            await Memory.WriteAsync(gate.Port, tab, gate.Name).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // A memory that cannot be written costs the next background its port, never this hand-out.
         catch (Exception failure)
@@ -2100,7 +2100,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             try
             {
-                return new Served(tabs, await PageListener.StartAsync(routes, logger, recall.Port ?? 0).ConfigureAwait(false));
+                return new Served(tabs, await PageListener.StartAsync(routes, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
             }
             catch
             {

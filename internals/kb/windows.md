@@ -423,6 +423,18 @@ Kestrel answers a request for `attacker.example`, so a website could reach the p
 - **Relied on by:** `PageGate`, `PageListener`
 - **Check again:** `PageListenerTests.TheGateAdmitsOnlyTheTokenOurHostAndOurOriginAndRefusesEachRuleOnItsOwn` and `PageListenerTests.WhatKestrelRefusesItselfIsAnsweredEmptyAndReachesNoRoute`.
 
+### A browser sends the cookies of 127.0.0.1 to every port
+A cookie knows a host and a path and no port, and two ports of one host are the same site, so `SameSite=Strict` does not keep a cookie from another port either. Its path does: a cookie for `/x/` goes along only with addresses below `/x/`. So the page's cookie is for a path that begins with a random name.
+- **Holds for:** RFC 6265, chapter 8.5
+- **Relied on by:** `PageGate.CookiePath`
+- **Check again:** `PageBrowserTests.InARealBrowserNoOtherServerOfThisPcIsSentThePagesCookie`. With `PageGate.CookiePath` set to `/` it has to fail.
+
+### Any page may open a WebSocket to 127.0.0.1 and read what comes back
+The rule that keeps a page from reading another origin's answers does not hold for a WebSocket. The server has to look at `Origin` itself. A page on another port of this PC is the same site, so a cookie whose path it knows goes along.
+- **Holds for:** RFC 6455, chapter 10.2
+- **Relied on by:** `PageGate`, which admits a WebSocket from its own origin only
+- **Check again:** `PageServiceTests.ATabsStreamOpensForOurOwnPageAndForNobodyElse` holds what the gate does with one.
+
 ### Another program can take a port that a listener already has
 Unless the socket asks for exclusive use, a second program of the same user can bind the same address. The page takes its last port again after a restart, because a browser remembers "always allow" for one origin, port included.
 - **Holds for:** build 26300, .NET 11.0.1, Firefox 162.0.2

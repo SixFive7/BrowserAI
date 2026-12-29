@@ -211,8 +211,7 @@ internal sealed class TraceViewerTests
         // The same request with the address the link opened.
         await Assert.That((await SendAsync(address, root + "assets/viewer.js", "Sec-Fetch-Site: none")).Status).IsEqualTo(200);
 
-        // Its cookie is for its own path. A browser sends a cookie for every path to every port of this PC, and
-        // enough of them would fill the requests of BrowserAI's own page.
+        // Its cookie is for its own path, so that no other server on this PC is sent it.
         await Assert.That((await SendAsync(address, root + "index.html", "Sec-Fetch-Site: none")).Header("Set-Cookie")!)
             .IsEqualTo($"browserai-{address.Port}={address.Segments[1].TrimEnd('/')}; Path=/{address.Segments[2]}; HttpOnly; SameSite=Strict");
 
@@ -235,6 +234,7 @@ internal sealed class TraceViewerTests
             ("/" + address.Segments[2] + "file?path=trace-1.trace", [$"Cookie: browserai-{rig.Gate.Port}={rig.Gate.Token}"]),
             ("/" + address.Segments[1] + "file?path=trace-1.trace", []),
             ($"/{rig.Gate.Token}/{address.Segments[2]}index.html", []),
+            ("/" + address.Segments[1] + rig.Gate.Name + "/index.html", []),
             ("/" + address.Segments[2] + "index.html", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"]),
             (root + "index.html", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: iframe"]),
             (root + "file?path=trace-1.trace", ["Sec-Fetch-Site: cross-site", "Sec-Fetch-Dest: empty"]),
@@ -264,7 +264,7 @@ internal sealed class TraceViewerTests
         await Assert.That(posted.Status).IsEqualTo(404);
 
         var fromAnotherPort = await RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
-            rig.Gate.Port, $"/{rig.Gate.Token}/trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+            rig.Gate.Port, $"{rig.Page.RootPath}trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
 
         await Assert.That(fromAnotherPort.Status).IsEqualTo(404);
     }
@@ -435,7 +435,7 @@ internal sealed class TraceViewerTests
 
         // A 200 is the page that says BrowserAI is still busy, which the browser asks again from by itself.
         await Assert.That(await WaitForAsync(async () => (followed = await RawHttp.SendAsync(uri.Port, RawHttp.Get(
-            uri.Port, $"/{uri.Segments[1]}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"))).Status is not 200)).IsTrue();
+            uri.Port, $"{Prefix(uri)}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"))).Status is not 200)).IsTrue();
         await Assert.That(followed!.Status).IsEqualTo(303).Because(followed.Raw);
 
         var location = new Uri(followed.Header("Location")!);
@@ -725,10 +725,10 @@ internal sealed class TraceViewerTests
 
         /// <summary>Follows a trace's link as the browser does: the page's own request, and not yet the viewer's.</summary>
         public Task<RawHttpAnswer> OpenAsync(TraceEntry trace) =>
-            RawHttp.SendAsync(Gate.Port, RawHttp.Get(Gate.Port, $"/{Gate.Token}/trace?id={trace.Id}", $"Host: {Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+            RawHttp.SendAsync(Gate.Port, RawHttp.Get(Gate.Port, $"{Page.RootPath}trace?id={trace.Id}", $"Host: {Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
     }
 
-    /// <summary>The viewer's address up to its files: the token, and the name made for the folder.</summary>
+    /// <summary>An address up to its route: the token, and the listener's name.</summary>
     private static string Prefix(Uri address) => "/" + address.Segments[1] + address.Segments[2];
 
     private static Task<RawHttpAnswer> SendAsync(Uri address, string target, params string[] headers) =>

@@ -344,6 +344,8 @@ internal sealed class PageServiceTests
         var memory = PageListenerMemoryFile.In(scratch.Path);
         int port;
         string firstToken;
+        string firstName;
+        string kept;
 
         await using (var rig = await PageRig.CreateAsync(memory: memory))
         {
@@ -351,6 +353,10 @@ internal sealed class PageServiceTests
 
             port = rig.Gate.Port;
             firstToken = rig.Gate.Token;
+            firstName = rig.Gate.Name;
+
+            // What the address bar shows, and a kept tab and the history hold on to.
+            kept = rig.Gate.CookiePath + "sessions?tab=1";
 
             // Ten minutes with no tab, with the background's loop asking on every one of them.
             using (var tab = await rig.StreamAsync(rig.Gate.Root, 1))
@@ -381,7 +387,9 @@ internal sealed class PageServiceTests
         await Assert.That(remembered.Port).IsEqualTo(port);
         await Assert.That(remembered.Tab).IsEqualTo(2);
 
-        // Started again over the same data root: the same port, a new token, and the tabs numbered on.
+        await Assert.That(remembered.Name).IsEqualTo(firstName);
+
+        // Started again over the same data root: the same port and name, a new token, and the tabs numbered on.
         await using (var again = await PageRig.CreateAsync(memory: memory))
         {
             var address = await again.HandOutAsync();
@@ -389,6 +397,13 @@ internal sealed class PageServiceTests
             await Assert.That(again.Gate.Port).IsEqualTo(port);
             await Assert.That(again.Gate.Token).IsNotEqualTo(firstToken);
             await Assert.That(address).IsEqualTo(again.Gate.Root + "?tab=3");
+
+            // The address kept from before the restart opens with the cookie that this visit set.
+            var host = $"Host: {again.Gate.Host}";
+            var cookie = $"Cookie: {again.Gate.CookieName}={again.Gate.Token}";
+
+            await Assert.That((await RawHttp.SendAsync(port, RawHttp.Get(port, kept, host, cookie))).Status).IsEqualTo(200);
+            await Assert.That((await RawHttp.SendAsync(port, RawHttp.Get(port, kept, host, $"Cookie: {again.Gate.CookieName}={firstToken}"))).Status).IsEqualTo(404);
         }
 
         // That port is taken by another program: a port Windows picks, remembered for the next start.
@@ -408,7 +423,44 @@ internal sealed class PageServiceTests
 
         await Assert.That(moved.Gate.Port).IsNotEqualTo(port);
         await Assert.That((await memory.ReadAsync()).Port).IsEqualTo(moved.Gate.Port);
+
+        // Whatever has the old port now may have been asked for the old name, so the new port has a new one.
+        await Assert.That(moved.Gate.Name).IsNotEqualTo(firstName);
+        await Assert.That((await memory.ReadAsync()).Name).IsEqualTo(moved.Gate.Name);
         await Assert.That(logs.Logged($"last port, {port}, is taken")).IsTrue();
+    }
+
+    /// <summary>
+    /// No other server on this PC is sent the page's cookie, not for any address that it can know.
+    /// </summary>
+    /// <remarks>
+    /// A browser keeps one cookie jar for all ports of <c>127.0.0.1</c>, and a page on another port is
+    /// the same site to it, so neither the port nor <c>SameSite</c> keeps the cookie from going there.
+    /// The path does. .NET's <see cref="System.Net.CookieContainer"/> has the same two rules.
+    /// </remarks>
+    [Test]
+    public async Task NoServerOnAnotherPortOfThisPcIsSentThePagesCookie()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        var address = new Uri(await rig.HandOutAsync(PageKind.Sessions));
+        var swap = await RawHttp.SendAsync(address.Port, RawHttp.Get(address.Port, address.PathAndQuery, $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: none"));
+        var jar = new System.Net.CookieContainer();
+
+        jar.SetCookies(address, swap.Header("Set-Cookie")!);
+
+        var other = $"http://127.0.0.1:{address.Port + 1}";
+
+        foreach (var target in new[] { "/", "/sessions?tab=1", "/events?tab=1", "/action", "/page.css", "/" + PageGate.NewName() + "/" })
+        {
+            await Assert.That(jar.GetCookieHeader(new Uri(other + target))).IsEmpty().Because(target);
+        }
+
+        // The page itself is sent it, for every address below its own. The jar has no rule for the port, so
+        // the last one shows that only the name keeps the cookie from another server.
+        await Assert.That(jar.GetCookieHeader(new Uri(rig.Gate.Origin + swap.Header("Location")))).IsEqualTo($"{rig.Gate.CookieName}={rig.Gate.Token}");
+        await Assert.That(jar.GetCookieHeader(new Uri(rig.Gate.Origin + rig.Gate.CookiePath + "events?tab=1"))).IsNotEmpty();
+        await Assert.That(jar.GetCookieHeader(new Uri(other + rig.Gate.CookiePath))).IsNotEmpty();
     }
 
     /// <summary>
@@ -425,19 +477,20 @@ internal sealed class PageServiceTests
         var uri = new Uri(address);
         var port = uri.Port;
         var token = rig.Gate.Token;
+        var name = rig.Gate.Name;
         var host = $"Host: 127.0.0.1:{port}";
 
-        await Assert.That(uri.PathAndQuery).IsEqualTo($"/{token}/sessions?tab=1");
+        await Assert.That(uri.PathAndQuery).IsEqualTo($"/{token}/{name}/sessions?tab=1");
 
         var swap = await RawHttp.SendAsync(port, RawHttp.Get(port, uri.PathAndQuery, host, "Sec-Fetch-Site: none"));
 
         await Assert.That(swap.Status).IsEqualTo(303).Because(swap.Raw);
-        await Assert.That(swap.Header("Location")).IsEqualTo("/sessions?tab=1");
-        await Assert.That(swap.Header("Set-Cookie")).IsEqualTo($"browserai-{port}={token}; Path=/; HttpOnly; SameSite=Strict");
+        await Assert.That(swap.Header("Location")).IsEqualTo($"/{name}/sessions?tab=1");
+        await Assert.That(swap.Header("Set-Cookie")).IsEqualTo($"browserai-{port}={token}; Path=/{name}/; HttpOnly; SameSite=Strict");
         await Assert.That(swap.Body).IsEmpty();
 
         var cookie = $"Cookie: browserai-{port}={token}";
-        var page = await RawHttp.SendAsync(port, RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none", cookie));
+        var page = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{name}/sessions?tab=1", host, "Sec-Fetch-Site: none", cookie));
 
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
         await Assert.That(page.Body).Contains("<h1 class=\"page-title\">Conversations and browsers</h1>");
@@ -447,29 +500,32 @@ internal sealed class PageServiceTests
         await Assert.That(page.Body).Contains("href=\"page.css\"");
         await Assert.That(page.Body).Contains("src=\"page.js\"");
 
-        foreach (var route in new[] { "/page.css", "/page.js" })
+        foreach (var route in new[] { "page.css", "page.js" })
         {
-            var asset = await RawHttp.SendAsync(port, RawHttp.Get(port, route, host, "Sec-Fetch-Site: same-origin", cookie));
+            var asset = await RawHttp.SendAsync(port, RawHttp.Get(port, $"/{name}/{route}", host, "Sec-Fetch-Site: same-origin", cookie));
 
             await Assert.That(asset.Status).IsEqualTo(200).Because(route);
         }
 
-        using (var stream = await RawEventStream.OpenThroughTheCookieAsync(port, token, 1, "sessions"))
+        using (var stream = await RawEventStream.OpenThroughTheCookieAsync(rig.Gate, 1, "sessions"))
         {
             await Assert.That(stream.Status).IsEqualTo(101);
             await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
         }
 
-        var acted = await RawHttp.SendAsync(port, RawHttp.Post("/action", """{"action":"measure-sessions"}""", host, $"Origin: http://127.0.0.1:{port}", "Sec-Fetch-Site: same-origin", "Content-Type: application/json", cookie));
+        var acted = await RawHttp.SendAsync(port, RawHttp.Post($"/{name}/action", """{"action":"measure-sessions"}""", host, $"Origin: http://127.0.0.1:{port}", "Sec-Fetch-Site: same-origin", "Content-Type: application/json", cookie));
 
         await Assert.That(acted.Status).IsEqualTo(204).Because(acted.Raw);
 
-        // With no cookie or a wrong one, the plain address is the gate's bare 404.
+        // With no cookie or a wrong one, the plain address is the gate's bare 404, and so is an address
+        // without the name.
         foreach (var (shape, request) in new[]
         {
-            ("no cookie", RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none")),
-            ("another port's cookie", RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none", $"Cookie: browserai-{port + 1}={token}")),
-            ("an older listener's token", RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none", $"Cookie: browserai-{port}={PageGate.NewToken()}")),
+            ("no cookie", RawHttp.Get(port, $"/{name}/sessions?tab=1", host, "Sec-Fetch-Site: none")),
+            ("another port's cookie", RawHttp.Get(port, $"/{name}/sessions?tab=1", host, "Sec-Fetch-Site: none", $"Cookie: browserai-{port + 1}={token}")),
+            ("an older listener's token", RawHttp.Get(port, $"/{name}/sessions?tab=1", host, "Sec-Fetch-Site: none", $"Cookie: browserai-{port}={PageGate.NewToken()}")),
+            ("no name", RawHttp.Get(port, "/sessions?tab=1", host, "Sec-Fetch-Site: none", cookie)),
+            ("another name", RawHttp.Get(port, $"/{PageGate.NewName()}/sessions?tab=1", host, "Sec-Fetch-Site: none", cookie)),
         })
         {
             var refused = await RawHttp.SendAsync(port, request);
@@ -563,7 +619,7 @@ internal sealed class PageServiceTests
         var ours = $"Origin: {rig.Gate.Origin}";
         var cookie = $"Cookie: {rig.Gate.CookieName}={rig.Gate.Token}";
 
-        const string Target = "/events?tab=1&page=status";
+        var target = rig.Gate.CookiePath + "events?tab=1&page=status";
 
         foreach (var (shape, headers) in new (string, string[])[]
         {
@@ -575,20 +631,20 @@ internal sealed class PageServiceTests
             ("a rebound name", [$"Host: attacker.example:{port}", cookie, $"Origin: http://attacker.example:{port}"]),
         })
         {
-            var refused = await RawHttp.SendAsync(port, RawHttp.Get(port, Target, [.. headers, .. RawEventStream.UpgradeHeaders]));
+            var refused = await RawHttp.SendAsync(port, RawHttp.Get(port, target, [.. headers, .. RawEventStream.UpgradeHeaders]));
 
             await Assert.That(refused.Status).IsEqualTo(404).Because(shape);
             await Assert.That(refused.Body).IsEmpty().Because(shape);
             await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(0).Because(shape);
         }
 
-        var plain = await RawHttp.SendAsync(port, RawHttp.Get(port, Target, host, cookie, "Sec-Fetch-Site: same-origin"));
+        var plain = await RawHttp.SendAsync(port, RawHttp.Get(port, target, host, cookie, "Sec-Fetch-Site: same-origin"));
 
         await Assert.That(plain.Status).IsEqualTo(426).Because(plain.Raw);
         await Assert.That(plain.Header("Upgrade")).IsEqualTo("websocket");
         await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(0);
 
-        using var stream = await RawEventStream.OpenThroughTheCookieAsync(port, rig.Gate.Token, 1);
+        using var stream = await RawEventStream.OpenThroughTheCookieAsync(rig.Gate, 1);
 
         await Assert.That(stream.Status).IsEqualTo(101);
         await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();

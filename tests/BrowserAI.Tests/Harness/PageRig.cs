@@ -127,6 +127,9 @@ internal sealed class PageRig : IAsyncDisposable
 
     public string Root => Gate.Root;
 
+    /// <summary>The path of <see cref="Root"/>: the token and the listener's name, with their slashes.</summary>
+    public string RootPath => new Uri(Root).AbsolutePath;
+
     public async Task<string> HandOutAsync(PageKind kind = PageKind.Status) =>
         await Page.HandOutAsync(kind) ?? throw new InvalidOperationException("The page handed out nothing.");
 
@@ -139,7 +142,7 @@ internal sealed class PageRig : IAsyncDisposable
 
     public Task<RawHttpAnswer> ActAsync(string body) =>
         RawHttp.SendAsync(Gate.Port, RawHttp.Post(
-            $"/{Gate.Token}/action",
+            RootPath + "action",
             body,
             $"Host: {Gate.Host}",
             $"Origin: {Gate.Origin}",
@@ -149,7 +152,7 @@ internal sealed class PageRig : IAsyncDisposable
     public async Task<RawEventStream> StreamAsync(string address, int tab, string page = "status", string? extra = null)
     {
         var uri = new Uri(address);
-        var stream = await RawEventStream.OpenAsync(uri.Port, Gate.Token, tab, page, extra);
+        var stream = await RawEventStream.OpenAsync(uri.Port, RootPath.Trim('/'), tab, page, extra);
 
         await Assert.That(stream.Status).IsEqualTo(101);
         return stream;

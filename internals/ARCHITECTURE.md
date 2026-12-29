@@ -255,9 +255,9 @@ Playwright's `browsers.json` in the payload says which build of each browser bel
 
 ## The page
 
-The background serves the page on `127.0.0.1`, on a port that Windows picks and that is remembered for the next time. `PageService.HandOutAsync` starts the listener for the first tab and answers `browserai/show` with an address that carries a random token. The browser trades the token for a cookie at the first request.
+The background serves the page on `127.0.0.1`, on a port that Windows picks and that is remembered for the next time. `PageService.HandOutAsync` starts the listener for the first tab and answers `browserai/show` with an address that carries a random token. The browser trades the token for a cookie at the first request. Behind the token every address has the listener's name, and the cookie is for that path only, so that no server on another port is sent it. The name is remembered with the port.
 
-`PageGate` decides on every request, before anything else: the method, the exact host name and port, the token, and where the request came from. That keeps other sites in the person's browser away from the page. A tab that is open gets each change over a web socket. The listener stays until the background ends.
+`PageGate` decides on every request, before anything else: the method, the exact host name and port, the token, the listener's name, and where the request came from. That keeps other sites in the person's browser away from the page. A tab that is open gets each change over a web socket. The listener stays until the background ends.
 
 Each page has its own file in `src/BrowserAI.App/Page`: `OverviewContent`, `ConversationsContent`, `SetupContent`, `StorageContent`, `UsageContent`, `UpdatePageContent`, `ChangelogPageContent`. They write HTML in the background; the script in `PageAssets` only puts it in place. A trace opens in Playwright's own trace viewer, on a listener of its own (`TraceViewers`).
 

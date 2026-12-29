@@ -18,7 +18,7 @@ internal interface IPageRoutes
 {
     /// <summary>
     /// Answers one admitted request, or returns <see langword="false"/> for a route it does not know, which gets
-    /// the gate's bare <c>404</c>. The route is what follows <c>/&lt;token&gt;/</c>, and the query is not decoded.
+    /// the gate's bare <c>404</c>. The route is what follows the listener's name, and the query is not decoded.
     /// </summary>
     Task<bool> ServeAsync(HttpContext context, string route, string query);
 
@@ -29,9 +29,6 @@ internal interface IPageRoutes
 
     /// <summary>Whether a tab may be opened here from another port of this PC (<see cref="PageGate.OpensFromAnotherPort"/>).</summary>
     bool OpensFromAnotherPort => false;
-
-    /// <summary>The path the listener's cookie is for (<see cref="PageGate.CookiePath"/>).</summary>
-    string CookiePath => "/";
 }
 
 /// <summary>
@@ -99,7 +96,15 @@ internal sealed partial class PageListener : IAsyncDisposable
     /// holds is not fought for: Windows picks another one, and the browser asks once more. Zero leaves the
     /// choice to Windows.
     /// </summary>
-    public static async Task<PageListener> StartAsync(IPageRoutes routes, ILogger logger, int preferredPort = 0)
+    /// <param name="routes">What answers an admitted request.</param>
+    /// <param name="logger">Where the listener says what it does.</param>
+    /// <param name="preferredPort">The port to ask for first, or zero.</param>
+    /// <param name="itsName">
+    /// The name (<see cref="PageGate.Name"/>) that the listener had on that port, or <see langword="null"/>.
+    /// It goes with the port alone: on another port no kept address can lead here, so the listener takes a
+    /// new name.
+    /// </param>
+    public static async Task<PageListener> StartAsync(IPageRoutes routes, ILogger logger, int preferredPort = 0, string? itsName = null)
     {
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(logger);
@@ -144,7 +149,10 @@ internal sealed partial class PageListener : IAsyncDisposable
             _ = listener._application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = Timeout.InfiniteTimeSpan });
             listener._application.Run(listener.ServeAsync);
             await listener._application.StartAsync(CancellationToken.None).ConfigureAwait(false);
-            listener._gate = new PageGate(port, PageGate.NewToken()) { OpensFromAnotherPort = routes.OpensFromAnotherPort, CookiePath = routes.CookiePath };
+
+            var name = preferredPort is 0 || tookAnother ? null : itsName;
+
+            listener._gate = new PageGate(port, PageGate.NewToken(), name ?? PageGate.NewName()) { OpensFromAnotherPort = routes.OpensFromAnotherPort };
 
             if (tookAnother)
             {
@@ -238,7 +246,9 @@ internal sealed partial class PageListener : IAsyncDisposable
         if (refusal is not PageRefusal.None || gate is null)
         {
             var refused = refusal.ToString();
-            var target = gate is null ? "(before the token existed)" : facts.RawTarget.Replace(gate.Token, "<token>", StringComparison.Ordinal);
+            var target = gate is null
+                ? "(before the token existed)"
+                : facts.RawTarget.Replace(gate.Token, "<token>", StringComparison.Ordinal).Replace(gate.Name, "<name>", StringComparison.Ordinal);
 
             PageListenerLog.Refused(_logger, refused, facts.Method, target);
 
