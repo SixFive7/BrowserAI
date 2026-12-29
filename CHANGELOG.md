@@ -71,6 +71,10 @@ puts each headline on the release page, with a link to its details.
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. Sent again, the call goes through.
 
+- 🔧 **A line from an AI app with anything behind its message is refused whole.**
+  The answer is the error `-32700`, and nothing on that line is run. An app writes one message on a
+  line, with nothing but white space behind it.
+
 - 📝 **"What is new" has every version since 2.0.0, and a link to the older ones on GitHub.**
   The three versions before it are [in a file of their own](changelog/1.x.md), and no longer part of the
   program.
@@ -213,6 +217,10 @@ puts each headline on the release page, with a link to its details.
   When a tab with BrowserAI's page takes nothing in for about a minute, BrowserAI ends the
   connection. The tab connects again by itself once its browser wakes up, and shows how things are then.
 
+- 🐛 **A very long text in a refused call no longer fills BrowserAI's log.**
+  One such call could write a line of millions of characters. The log now has the first 2,000
+  characters of such a text.
+
 - 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
   lost before. A BrowserAI process that stands still while it writes no longer holds up the others.
@@ -293,6 +301,11 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **An AI app that speaks an older version of MCP can connect.**
   BrowserAI answered every app at version `2025-11-25`, and an app that did not know it ended the
   connection. It now answers at the version the app asks for, from `2024-11-05` on.
+
+- 🐛 **A request with an id that BrowserAI cannot take gets an answer.**
+  An id is a string or a whole number of 64 bits. A request with any other id got no answer, so the
+  app waited until its own limit. Now it gets the error `-32600`, with its id when that is a number and
+  with `null` otherwise.
 
 - 🐛 **A slow call whose result came at an awkward moment no longer loses it.**
   When BrowserAI's background took a little too long over an answer, the conversation got a sentence in
