@@ -95,9 +95,7 @@ internal sealed class ReinstallTool(
                             return new ToolOutcome(refusal, IsError: true);
                         }
                     }
-                    else if (await (ProvisionedBrowsers.IsShared(target)
-                        ? ReinstallSharedAsync(call, cancellationToken)
-                        : ReinstallFamilyAsync(call, target, cancellationToken)).ConfigureAwait(false) is { } outcome)
+                    else if (await ReinstallAsync(call, target, cancellationToken).ConfigureAwait(false) is { } outcome)
                     {
                         return outcome;
                     }
@@ -147,28 +145,39 @@ internal sealed class ReinstallTool(
     }
 
     /// <summary>
-    /// <c>browserai_reinstall_browser</c> for <c>ffmpeg</c> and <c>winldd</c>, which both browsers
-    /// use.
+    /// The reinstall itself, with the browsers folder held alone: what is in the way of the delete is
+    /// looked for in every folder that would go, and then the provisioner deletes and downloads.
     /// </summary>
     /// <remarks>
-    /// Asking for processes that run out of the tree is not enough here. <c>ffmpeg</c> runs only
-    /// while a video is recorded and <c>winldd</c> only while a browser starts, so with ten
-    /// sessions open nothing may be running, and the delete would succeed under them. What protects
-    /// these trees is the claim on the browsers folder, which the caller holds alone.
+    /// <para>
+    /// No question about open sessions here: the caller holds the browsers folder alone, and every open
+    /// session holds the same file shared. What is looked for is every process that runs an executable out
+    /// of a folder, found by its full path and never by its name. Such a process belongs to no session. It
+    /// is reported and never ended.
+    /// </para>
+    /// <para>
+    /// For <c>ffmpeg</c> and <c>winldd</c>, which both browsers use, that look is not enough. <c>ffmpeg</c>
+    /// runs only while a video is recorded and <c>winldd</c> only while a browser starts, so with ten
+    /// sessions open nothing may be running, and the delete would succeed under them. What protects these
+    /// folders is the claim on the browsers folder.
+    /// </para>
     /// </remarks>
     /// <param name="call">The call, whose wait is over when the delete begins.</param>
+    /// <param name="target">What the caller named.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>
     /// What to tell the caller, or <c>null</c> when an install is running and nothing was done.
     /// </returns>
-    private async Task<ToolOutcome?> ReinstallSharedAsync(CallInHand call, CancellationToken cancellationToken)
+    private async Task<ToolOutcome?> ReinstallAsync(CallInHand call, string target, CancellationToken cancellationToken)
     {
-        var directories = await _environment.Provisioner.SharedComponentDirectoriesAsync().ConfigureAwait(false);
-        var named = string.Join("' and '", directories);
+        var provisioner = _environment.Provisioner;
+        var shared = ProvisionedBrowsers.IsShared(target);
+        IReadOnlyList<string> directories = shared
+            ? await provisioner.SharedComponentDirectoriesAsync().ConfigureAwait(false)
+            : [await provisioner.DirectoryForAsync(target).ConfigureAwait(false)];
+        var (user, tree) = shared ? ("anything", "a tree") : ("a browser", "a browser tree");
         var running = new List<RunningImage>();
 
-        // No question about open sessions here: the caller holds the browsers folder alone, and
-        // every open session holds the same file shared.
         foreach (var directory in directories)
         {
             if (await ASessionIsInTheWayAsync(directory).ConfigureAwait(false) is { } refusal)
@@ -183,70 +192,29 @@ internal sealed class ReinstallTool(
             catch (Win32Exception failure)
             {
                 return new ToolOutcome(
-                    $"{SessionToolSurface.ReinstallBrowser} was not run: BrowserAI could not enumerate processes to check whether anything is still using '{directory}' ({failure.Message}). Nothing was changed. "
-                    + "It refuses instead of guessing, because deleting a tree that something is running from leaves a directory that is neither the old install nor the new one.",
+                    $"{SessionToolSurface.ReinstallBrowser} was not run: BrowserAI could not enumerate processes to check whether {user} is still using '{directory}' ({failure.Message}). Nothing was changed. "
+                    + $"It refuses instead of guessing, because deleting {tree} that something is running from leaves a directory that is neither the old install nor the new one.",
                     IsError: true);
             }
         }
 
         if (running.Count is not 0)
         {
-            // Processes that run out of a shared tree and belong to no session. Reported by full
-            // path and never ended.
             return new ToolOutcome(
                 SessionErrors.UnattributableBrowserRunning(
                     SessionToolSurface.ReinstallBrowser,
-                    named,
+                    string.Join("' and '", directories),
                     [.. running.Select(entry => (entry.ProcessId, entry.ImagePath))]),
                 IsError: true);
         }
 
-        var outcome = await _environment.Provisioner.ReinstallSharedAsync(() => call.WaitsFor(null), cancellationToken).ConfigureAwait(false);
+        void begins() => call.WaitsFor(null);
 
-        return outcome.Deleted ? AnswerFor(ProvisionedBrowsers.Shared, outcome) : null;
-    }
+        var outcome = await (shared
+            ? provisioner.ReinstallSharedAsync(begins, cancellationToken)
+            : provisioner.ReinstallAsync(target, begins, cancellationToken)).ConfigureAwait(false);
 
-    private async Task<ToolOutcome?> ReinstallFamilyAsync(CallInHand call, string browser, CancellationToken cancellationToken)
-    {
-        var directory = await _environment.Provisioner.DirectoryForAsync(browser).ConfigureAwait(false);
-
-        // No question about open sessions here either, see ReinstallSharedAsync. What is looked for
-        // is every process that runs an executable out of the tree, found by its full path and
-        // never by its name.
-        IReadOnlyList<RunningImage> running;
-
-        if (await ASessionIsInTheWayAsync(directory).ConfigureAwait(false) is { } refusal)
-        {
-            return refusal;
-        }
-
-        try
-        {
-            running = BrowserProcesses.RunningFrom(directory);
-        }
-        catch (Win32Exception failure)
-        {
-            return new ToolOutcome(
-                $"{SessionToolSurface.ReinstallBrowser} was not run: BrowserAI could not enumerate processes to check whether a browser is still using '{directory}' ({failure.Message}). Nothing was changed. "
-                + "It refuses instead of guessing, because deleting a browser tree that something is running from leaves a directory that is neither the old install nor the new one.",
-                IsError: true);
-        }
-
-        if (running.Count is not 0)
-        {
-            // Browsers that belong to no session, because the claim is held. Reported and never
-            // ended.
-            return new ToolOutcome(
-                SessionErrors.UnattributableBrowserRunning(
-                    SessionToolSurface.ReinstallBrowser,
-                    directory,
-                    [.. running.Select(entry => (entry.ProcessId, entry.ImagePath))]),
-                IsError: true);
-        }
-
-        var outcome = await _environment.Provisioner.ReinstallAsync(browser, () => call.WaitsFor(null), cancellationToken).ConfigureAwait(false);
-
-        return outcome.Deleted ? AnswerFor(browser, outcome) : null;
+        return outcome.Deleted ? AnswerFor(target, outcome) : null;
     }
 
     /// <summary>The refusal of a reinstall that would delete a session together with a browser, or <c>null</c>.</summary>
@@ -255,7 +223,7 @@ internal sealed class ReinstallTool(
             ? new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {inTheWay}", IsError: true)
             : null;
 
-    /// <summary>The answer of both reinstall paths.</summary>
+    /// <summary>The answer of a reinstall that deleted something or tried to.</summary>
     /// <param name="target">What the caller named.</param>
     /// <param name="outcome">
     /// What happened. A reinstall that met a running install does not come here: it is waited for.
