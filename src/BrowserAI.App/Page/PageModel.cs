@@ -250,6 +250,9 @@ internal sealed record PageView(
     /// <summary>What the last pass that made the apps' entries follow the settings concluded, or <see langword="null"/> before the first.</summary>
     public FollowOutcome? Followed { get; init; }
 
+    /// <summary>The person's switch for code of an agent's own, or <see langword="null"/> before it was read.</summary>
+    public Sessions.OwnCodeReading? OwnCode { get; init; }
+
     /// <summary>What a set-up on an app's own card concluded last, by the app's id.</summary>
     public ImmutableDictionary<string, AppSaid> SetUps { get; init; } = [];
 

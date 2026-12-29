@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Updates;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private readonly WritesInTurn _writes = new();
     private readonly ShownSessions _sessions;
     private readonly PageSetup _setup;
+    private readonly PageOwnCode _ownCode;
     private readonly AfterUpdateNotice _notice;
     private readonly TraceOpenings _openings;
     private readonly ShownHolds _holds;
@@ -121,6 +123,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     {
         [MemberNotNull(nameof(_figures))]
         init => _figures = new ShownFigures(value, _clock, _logger, figures => Tabs?.Broadcast(stream => ShownFigures.AreOn(stream.Page) ? figures : null));
+    }
+
+    /// <summary>The person's switch for code of an agent's own.</summary>
+    internal required OwnCodeSwitch OwnCode
+    {
+        [MemberNotNull(nameof(_ownCode))]
+        init => _ownCode = new PageOwnCode(value, _patience, _writes, _logger, _setup.Say, () => Push());
     }
 
     internal required TraceViewers Traces { get; init; }
@@ -359,6 +368,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             UpdatedTo = _notice.Waiting,
             Releases = Releases,
             Followed = _registrar.LastFollow,
+            OwnCode = _ownCode.Last,
             SetUps = setUps,
             OpensTraces = kind is PageKind.Sessions && Traces.IsThere,
             Links = _facts.LinkScheme is { } scheme && Gate is { } gate ? new PageLinkContext(scheme, gate.Token) : null,
@@ -520,6 +530,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             _install.LetGoOfTheNote();
         }
 
+        await _ownCode.ReadForAsync(kind).ConfigureAwait(false);
+
         if (kind is PageKind.Status or PageKind.Setup)
         {
             _ = _setup.StartRead(joins: true);
@@ -613,6 +625,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "set-up-in" => _setup.StartSettingChange(String(request, "client"), String(request, "on")),
             "tools-without-asking" => _setup.StartSettingChange(null, String(request, "on")),
             "reset-settings" => _setup.StartSettingsReset(),
+            OwnCodeContent.Action => _ownCode.Press(String(request, "on")),
             _ => false,
         };
 

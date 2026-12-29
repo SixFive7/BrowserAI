@@ -7,6 +7,7 @@ using BrowserAI.App.Page;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -91,6 +92,7 @@ internal sealed class PageRig : IAsyncDisposable
             Releases = releases ?? [],
             Install = install,
             Memory = memory ?? new PageListenerMemoryInProcess(),
+            OwnCode = OwnCodeSwitch.In(Facts.DataRoot),
             Traces = (traces ?? NoViewer)(this),
             OpensTrace = opensTrace is null ? null : trace => opensTrace(this, trace),
             Zone = zone ?? LocalZone.Read,

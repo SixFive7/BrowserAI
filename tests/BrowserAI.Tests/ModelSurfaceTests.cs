@@ -1178,6 +1178,8 @@ internal sealed class ModelSurfaceTests
         string[] enforcement =
         [
             "src/BrowserAI/Sessions/ToolVerdicts.cs",
+            "src/BrowserAI/Sessions/ToolSwitch.cs",
+            "src/BrowserAI.Core/Sessions/OwnCodeSwitch.cs",
             "src/BrowserAI/Runtime/BrowserConfiguration.cs",
             "src/BrowserAI/Sessions/SessionErrors.cs",
             "src/BrowserAI/Proxy/BrowserProxy.cs",
@@ -1220,6 +1222,8 @@ internal sealed class ModelSurfaceTests
         string[] enforcement =
         [
             "src/BrowserAI/Sessions/ToolVerdicts.cs",
+            "src/BrowserAI/Sessions/ToolSwitch.cs",
+            "src/BrowserAI.Core/Sessions/OwnCodeSwitch.cs",
             "src/BrowserAI/Runtime/BrowserConfiguration.cs",
             "src/BrowserAI/Sessions/SessionErrors.cs",
             "src/BrowserAI/Proxy/ServerInstructions.cs",

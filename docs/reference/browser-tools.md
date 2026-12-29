@@ -92,7 +92,7 @@ For what the snapshot does not show, such as a drawing. `browser_snapshot` with 
 | `browser_network_requests` | Lists the page's requests | **`static`**, `filter`, `all`, `filename` |
 | `browser_network_request` | Gives one request with its headers and body | **`index`**, `part`, `filename` |
 | `browser_get_config` | Gives the settings Playwright runs with | |
-| `browser_run_code_unsafe` | Runs Playwright code beside the browser, from `code` or from the script `filename`, which wins when both are given. **It can do on your PC what any program of yours can** | `code`, `filename` |
+| `browser_run_code_unsafe` | Runs Playwright code beside the browser, from `code` or from the script `filename`, which wins when both are given. **It can do on your PC what any program of yours can**, so BrowserAI refuses it until you [switch it on](settings.md#settings-on-browserais-page) | `code`, `filename` |
 
 ## Record and show
 

@@ -56,7 +56,7 @@ These are not settings:
 - Both are read from Windows each time the browser starts.
 - Pop-ups that nobody clicked for are stopped. A window that an agent's click opens still opens.
 - [What a page may do without asking](../guide/privacy.md#what-a-web-page-may-do) is fixed.
-- A browser tool can read and write files only in the session's `output` folder. `browser_run_code_unsafe` is outside this.
+- A browser tool can read and write files only in the session's `output` folder. `browser_run_code_unsafe` is outside this, once you [switched it on](#settings-on-browserais-page).
 
 ## Settings on BrowserAI's page
 
@@ -64,8 +64,11 @@ These are not settings:
 |---|---|---|
 | *Let apps use every BrowserAI tool without asking* | Your AI apps | Gives the approval in Claude Code and Codex, or takes it back |
 | *Keep BrowserAI set up for all my ... projects* | Your AI apps, a switch for each app | Off takes BrowserAI out of that app and keeps it out |
+| *Let agents run their own code on this PC* | Your AI apps | On lets an agent use `browser_run_code_unsafe`, [which can do what a program of yours can](../guide/privacy.md#what-an-agent-may-do). It is off until you switch it on |
 
-They are kept in `%LocalAppData%\BrowserAI\settings.json`. Delete that file to go back to what a new install has: every app on, with the approval, also one you had switched off. When BrowserAI cannot read the file, the page has the button *Reset to defaults*, which does the same and keeps the old file.
+The first two are kept in `%LocalAppData%\BrowserAI\settings.json`. Delete that file to go back to what a new install has: every app on, with the approval, also one you had switched off. When BrowserAI cannot read the file, the page has the button *Reset to defaults*, which does the same and keeps the old file.
+
+The last one is a file of its own beside it, `own-code.txt`. A click on it works at once, in every open session, and code that runs already goes on to its end. When the file is missing, damaged or held by another program, the switch is off.
 
 Automatic updates, the start at sign-in and the ten minutes that a quiet conversation holds an update have no setting.
 

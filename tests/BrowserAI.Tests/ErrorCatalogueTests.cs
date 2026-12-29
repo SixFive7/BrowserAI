@@ -521,6 +521,33 @@ internal sealed partial class ErrorCatalogueTests
     /// reach the child.
     /// </summary>
     [Test]
+    public async Task TheSwitchedOffRowIsEmittedByEveryCallOfAToolThatThePersonHasNotSwitchedOn()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var row = RepositoryVerdicts.Committed.Upstream.Single(static each => each.Switch is not null);
+
+        // Off after an install, and off with a reason once the file holds something else.
+        foreach (var damaged in new[] { false, true })
+        {
+            if (damaged)
+            {
+                await File.WriteAllTextAsync(sessions.OwnCode.Where, "neither");
+            }
+
+            var refused = await CallAsync(rig, row.Name, new JsonObject
+            {
+                ["session"] = rig.Session!,
+                ["why"] = "the suite calling a tool that is switched off",
+            });
+
+            await Assert.That((bool?)refused["isError"]).IsTrue();
+            Match(TextOf(refused), nameof(SessionErrors.ToolIsSwitchedOff), SessionErrors.ToolIsSwitchedOff(row.Name, row.Switch!.Instead, (await sessions.OwnCode.ReadAsync()).Unread));
+        }
+    }
+
+    [Test]
     public async Task TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic()
     {
         const string Tabs = "browser_tabs";
@@ -2778,6 +2805,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead))]
     [DependsOn(nameof(ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers))]
     [DependsOn(nameof(TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic))]
+    [DependsOn(nameof(TheSwitchedOffRowIsEmittedByEveryCallOfAToolThatThePersonHasNotSwitchedOn))]
 
     // A test that matches a row has to be named here. Without that, the result depends on whether it
     // happens to finish before this one.
@@ -2822,7 +2850,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(68);
+        await Assert.That(rows.Count).IsEqualTo(69);
     }
 
     /// <summary>

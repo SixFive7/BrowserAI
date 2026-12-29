@@ -61,6 +61,13 @@ puts each headline on the release page, with a link to its details.
   until BrowserAI starts again, and is held back once after that. A session in which the profile, the
   output or the downloads are a link to another place is refused.
 
+- 🔒 **An agent cannot run code of its own on your PC until you switch that on.**
+  The tool `browser_run_code_unsafe` runs code outside the page, as a program of yours, with all your files
+  and the network. Until now an agent could use it without asking you, also in an app that keeps its agent
+  in a closed space. It is now refused until you switch on *Let agents run their own code on this PC*, on
+  BrowserAI's page under *Your AI apps*. A click works at once, in every open session. Everything else an
+  agent does in the browser works as before.
+
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. Sent again, the call goes through.
 

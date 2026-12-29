@@ -20,6 +20,7 @@ internal sealed class SessionHost : IAsyncDisposable
         Sessions = sessions;
         Verdicts = environment.Verdicts;
         UpstreamTools = environment.UpstreamTools;
+        OwnCode = OwnCodeSwitch.In(environment.Paths.RootAppDir);
         LoggerFactory = loggerFactory;
         SlowCalls = new SlowCalls(sessions, environment.Clock, loggerFactory.CreateLogger<SlowCalls>());
     }
@@ -36,6 +37,9 @@ internal sealed class SessionHost : IAsyncDisposable
 
     /// <summary>Upstream's tools as they are compiled into this build.</summary>
     public UpstreamToolList UpstreamTools { get; }
+
+    /// <summary>The person's switch for the tools that <see cref="ToolVerdict.Switch"/> names, read for each call of one.</summary>
+    public OwnCodeSwitch OwnCode { get; }
 
     public static SessionHost Create(ILoggerFactory loggerFactory, SessionEnvironment environment)
     {

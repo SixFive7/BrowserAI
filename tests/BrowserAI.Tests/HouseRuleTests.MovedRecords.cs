@@ -56,6 +56,7 @@ internal sealed partial class HouseRuleTests
         new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: "one try, removing the record it could not replace (127 c)"),
         new(@"BrowserAI.Core\Registration\SignInTask.cs", "SignInTask.SavedDefinitionAsync", ["SignInTask.SavedDefinitionFileName", "background-task.xml"], Keeps: null),
         new(@"BrowserAI.Core\Registration\RegistrationSettings.cs", "RegistrationSettingsFile.ReadAsync", ["RegistrationSettingsFile.FileName", "RegistrationSettingsFile.In", ".Settings.Where"], Keeps: null),
+        new(@"BrowserAI.Core\Sessions\OwnCodeSwitch.cs", "OwnCodeSwitch.ReadAsync", ["OwnCodeSwitch.FileName", "OwnCodeSwitch.In", ".OwnCode.Where", "own-code.txt"], Keeps: null),
     ];
 
     /// <summary>Every move into place in the product waits out a holder of the file it replaces.</summary>

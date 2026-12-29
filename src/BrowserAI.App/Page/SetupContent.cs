@@ -43,20 +43,20 @@ internal static class SetupContent
         switch (view.Registration)
         {
             case null:
-                _ = html.Append("<p class=\"small\">Reading how BrowserAI is set up in your AI apps.</p>\n");
+                _ = html.Append("<p class=\"small\">Reading how BrowserAI is set up in your AI apps.</p>\n").Append(OwnCodeContent.Card(view.OwnCode));
                 break;
 
             case { State: null } failed:
                 _ = html.Append("<p>BrowserAI could not read how it is set up.</p>\n");
                 PageContent.AppendDetails(html, "d-read", failed.Failure);
-                _ = html.Append("<p>").Append(PageContent.Button("b-read-registration", "read-registration", "Read it again")).Append("</p>\n");
+                _ = html.Append("<p>").Append(PageContent.Button("b-read-registration", "read-registration", "Read it again")).Append("</p>\n").Append(OwnCodeContent.Card(view.OwnCode));
                 break;
 
             case { State: { } state } read:
                 _ = html.Append("<p class=\"small read-at\">").Append(PageContent.Text($"Read at {PageWords.ClockToTheSecond(read.ReadAt)}."))
                     .Append(' ').Append(PageContent.Button("b-read-registration", "read-registration", "Read again", "btn quiet", "refresh")).Append("</p>\n");
 
-                _ = html.Append(SettingsCard(read.Settings, view, state));
+                _ = html.Append(SettingsCard(read.Settings, view, state)).Append(OwnCodeContent.Card(view.OwnCode));
 
                 if (state.Unanswered is { } unanswered)
                 {

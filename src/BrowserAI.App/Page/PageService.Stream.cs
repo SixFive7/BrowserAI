@@ -138,11 +138,13 @@ internal sealed partial class PageService
             using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
             // A tab that reconnects after a restart of the background had no draw before its stream, so what
-            // holds the update is read here as well.
+            // holds the update is read here as well, and so is the switch for an agent's own code.
             if (page is PageKind.Update or PageKind.Status or PageKind.Sessions)
             {
                 await _holds.RefreshAsync().ConfigureAwait(false);
             }
+
+            await _ownCode.ReadForAsync(page).ConfigureAwait(false);
 
             await SendFirstStateAsync(stream).ConfigureAwait(false);
             await TabSocket.SendUntilItGoesAsync(socket, stream, context.RequestAborted).ConfigureAwait(false);

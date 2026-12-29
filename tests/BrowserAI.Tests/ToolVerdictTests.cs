@@ -274,6 +274,7 @@ internal sealed class ToolVerdictTests
                 "browser_mouse_move_xy",
                 "browser_network_state_set",
                 "browser_route",
+                "browser_run_code_unsafe",
                 "browser_storage_state",
                 "browser_tabs",
                 "browser_take_screenshot",
@@ -599,35 +600,59 @@ internal sealed class ToolVerdictTests
         ("an argument refusal with no date", file => Refusing(file, new JsonArray(ARefusal("since", null)))),
         ("an argument refusal whose end is an empty string", file => Refusing(file, new JsonArray(ARefusal("until", string.Empty)))),
         ("an argument refusal whose exceptions are not strings", file => Refusing(file, new JsonArray(ARefusal("except", new JsonArray(5))))),
+
+        // The person's switch is on an `allow` row only: an object with exactly the known members, each a string
+        // that is not empty. One that loaded wrong would leave the tool open.
+        (
+            "a switch on a denied tool",
+            file => file["upstream"]![NeverATool] = new JsonObject { ["verdict"] = "deny", ["why"] = "because", ["since"] = "2026-11-18", ["switch"] = ASwitch() }),
+        ("a switch that is not an object", file => Switched(file, true)),
+        ("a switch that is null", file => Switched(file, null)),
+        ("a switch with a member nobody defined", file => Switched(file, ASwitch("on", true))),
+        ("a switch with no words for the caller", file => Switched(file, ASwitch("instead", null))),
+        ("a switch with no reason", file => Switched(file, ASwitch("why", string.Empty))),
+        ("a switch with no date", file => Switched(file, ASwitch("since", null))),
     ];
 
-    /// <summary>A refusal the loader takes, with one member changed, or taken out when its value is null.</summary>
-    private static JsonObject ARefusal(string? member = null, JsonNode? value = null)
-    {
-        var refusal = new JsonObject
-        {
-            ["argument"] = "isolatedContext",
-            ["except"] = new JsonArray("default"),
-            ["while"] = "captureNetwork",
-            ["refusal"] = "Do it another way.",
-            ["why"] = "because",
-            ["since"] = "2026-11-18",
-            ["until"] = "a fix",
-        };
+    /// <summary>A switch the loader takes, with one member changed, or taken out when its value is null.</summary>
+    private static JsonObject ASwitch(string? member = null, JsonNode? value = null) =>
+        Changed(new JsonObject { ["instead"] = "Do it another way.", ["why"] = "because", ["since"] = "2026-11-18" }, member, value);
 
+    /// <summary>Gives the made-up allowed tool this switch.</summary>
+    private static void Switched(JsonObject file, JsonNode? written) =>
+        file["upstream"]![NeverATool] = new JsonObject { ["verdict"] = "allow", ["switch"] = written };
+
+    /// <summary>A refusal the loader takes, with one member changed, or taken out when its value is null.</summary>
+    private static JsonObject ARefusal(string? member = null, JsonNode? value = null) =>
+        Changed(
+            new JsonObject
+            {
+                ["argument"] = "isolatedContext",
+                ["except"] = new JsonArray("default"),
+                ["while"] = "captureNetwork",
+                ["refusal"] = "Do it another way.",
+                ["why"] = "because",
+                ["since"] = "2026-11-18",
+                ["until"] = "a fix",
+            },
+            member,
+            value);
+
+    private static JsonObject Changed(JsonObject row, string? member, JsonNode? value)
+    {
         if (member is not null)
         {
             if (value is null)
             {
-                _ = refusal.Remove(member);
+                _ = row.Remove(member);
             }
             else
             {
-                refusal[member] = value;
+                row[member] = value;
             }
         }
 
-        return refusal;
+        return row;
     }
 
     /// <summary>Gives the made-up allowed tool these refusals.</summary>

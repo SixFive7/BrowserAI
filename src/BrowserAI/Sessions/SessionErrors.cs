@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using BrowserAI.App.Page;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 
@@ -316,6 +317,17 @@ internal static class SessionErrors
     /// <param name="refusal">The verdict row's own words.</param>
     public static string ArgumentRefusedWhileOn(string tool, string argument, string setting, string refusal) =>
         $"'{tool}' with '{argument}' is refused in this session because its '{setting}' is on, so nothing ran and nothing changed. {refusal}";
+
+    /// <summary>
+    /// A call of a tool that only runs while the person has it switched on. Which tools do the work without the
+    /// switch are the verdict row's own words.
+    /// </summary>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="instead">The verdict row's own words.</param>
+    /// <param name="unread">Why the switch could not be read and counts as off, or <see langword="null"/>.</param>
+    public static string ToolIsSwitchedOff(string tool, string instead, string? unread) =>
+        $"'{tool}' is switched off, so nothing ran, and only the person at this computer decides to switch it on, not you: with '{OwnCodeContent.Label}' under '{PageContent.AppsTitle}' on BrowserAI's page, which BrowserAI in the Start Menu opens. {instead}"
+        + (unread is null ? string.Empty : $" The switch counts as off because BrowserAI could not read it: {unread}");
 
     private static string Joined(List<string> items, string last) =>
         items.Count switch

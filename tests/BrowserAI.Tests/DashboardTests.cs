@@ -43,6 +43,9 @@ internal sealed class DashboardTests
         "set-up-in",
         "tools-without-asking",
 
+        // The switch for code of an agent's own. It writes one word and deletes nothing.
+        "own-code",
+
         // For settings that cannot be read: the old file is kept.
         "reset-settings",
     ];

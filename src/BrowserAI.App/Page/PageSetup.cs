@@ -60,6 +60,15 @@ internal sealed class PageSetup : IDisposable
         }
     }
 
+    /// <summary>Puts a sentence above the setup page about a change that another part of that page made.</summary>
+    public void Say(PageNote note)
+    {
+        lock (_gate)
+        {
+            _note = note;
+        }
+    }
+
     public void Dispose()
     {
         Volatile.Write(ref _over, true);

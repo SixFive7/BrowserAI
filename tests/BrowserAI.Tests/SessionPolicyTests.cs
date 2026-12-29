@@ -58,9 +58,12 @@ internal sealed class SessionPolicyTests
 
         // Allowed on purpose. A caller already has the files of its session, so refusing these protects
         // nothing.
-        await Assert.That(Allows("browser_run_code_unsafe")).IsTrue();
         await Assert.That(Allows("browser_cookie_list")).IsTrue();
         await Assert.That(Allows("browser_get_config")).IsTrue();
+
+        // Allowed, and refused until the person has switched it on: its code runs outside the page and the session.
+        await Assert.That(Allows("browser_run_code_unsafe")).IsTrue();
+        await Assert.That(RepositoryVerdicts.Committed.Find("browser_run_code_unsafe")!.Switch).IsNotNull();
     }
 
     /// <summary>
@@ -663,6 +666,9 @@ internal sealed class SessionPolicyTests
         // destroyed, and each child's own list says what it received.
         await using var sessions = await RigSessionEnvironment.CreateAsync();
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        // One of the probes waits for the person's switch.
+        await sessions.OwnCode.SwitchAsync(on: true);
 
         var directories = new Dictionary<string, string>(StringComparer.Ordinal);
 

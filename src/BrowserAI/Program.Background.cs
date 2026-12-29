@@ -330,6 +330,8 @@ internal static partial class Program
 
             // In the data root, so that the port and the tab numbers outlive this background.
             Memory = PageListenerMemoryFile.In(paths.RootAppDir),
+
+            OwnCode = OwnCodeSwitch.In(paths.RootAppDir),
         };
 
         await using var pageScope = page.ConfigureAwait(false);

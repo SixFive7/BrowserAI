@@ -706,6 +706,16 @@ internal sealed class BrowserProxy : IAsyncDisposable
             return;
         }
 
+        // A tool that waits for the person's switch. Read for each call, so that a click on the page counts at
+        // once, in a session that is open too.
+        if (verdict?.Switch is { } behind && await behind.RefusalAsync(tool, _host.OwnCode).ConfigureAwait(false) is { } off)
+        {
+            ProxyLog.ToolSwitchedOff(live.Logger, tool, live.Location.FullPath);
+            await RefusedAsync(live, tool, why, off).ConfigureAwait(false);
+            await RefuseAsync(live, call, off).ConfigureAwait(false);
+            return;
+        }
+
         // The verdict file can name an argument that is unsafe while a setting of the session is on. Before the
         // wait for the browser, because a refusal needs none.
         if (verdict?.RefusalFor(arguments, live.Settings.IsOn) is { } narrowed)
@@ -869,6 +879,19 @@ internal sealed class BrowserProxy : IAsyncDisposable
                 running.GoesOn();
 
                 await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Read again, because a call can wait minutes for its browser, and the person can have switched the
+            // tool off meanwhile. From here on the call runs, and is left to end.
+            if (verdict?.Switch is { } still && await still.RefusalAsync(tool, _host.OwnCode).ConfigureAwait(false) is { } offByNow)
+            {
+                ProxyLog.ToolSwitchedOff(live.Logger, tool, live.Location.FullPath);
+
+                outcome = SessionStore.Failed;
+                payload = Encoding.UTF8.GetBytes(offByNow);
+
+                await RefuseAsync(live, call, offByNow).ConfigureAwait(false);
+                return;
             }
 
             // From here on an earlier tab close no longer explains why the browser ends.
@@ -1389,6 +1412,12 @@ internal static partial class ProxyLog
         Level = LogLevel.Information,
         Message = "'{Tool}' with '{Argument}' was refused in the session at {Session}, whose '{Setting}' is on; nothing was forwarded.")]
     public static partial void ArgumentRefused(ILogger logger, string tool, string argument, string setting, string session);
+
+    [LoggerMessage(
+        EventId = 34,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' was refused in the session at {Session}, because the person has not switched it on; nothing was forwarded.")]
+    public static partial void ToolSwitchedOff(ILogger logger, string tool, string session);
 
     // Published versions wrote these ids for other events, so nothing may take them. ProxyLogTests reads
     // the next line.

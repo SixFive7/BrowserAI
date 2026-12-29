@@ -31,6 +31,7 @@ Everything here stays over an update and a new install. An uninstall asks whethe
 | `index\` | The list of where the session folders are, for the Storage page | Better not. No session is lost, but each is missing from the Storage page until an agent opens it again |
 | `logs\` | BrowserAI's log, one file or more for each day and 128 MB a day at most. A file goes by itself after 30 days | Yes |
 | `settings.json` | What you chose on the page Your AI apps | Yes. BrowserAI is then set up again in every app, also one you had switched off, with the approval |
+| `own-code.txt` | Whether agents may run [their own code on this PC](settings.md#settings-on-browserais-page): `on` or `off` | Yes. It is then off |
 | `mcp-registration.json` | What BrowserAI did last in each AI app, and why a set-up failed | Yes |
 | `tool-lists\` | The list of tools each app was last given | Yes |
 | `instances\`, `background\` | What the running BrowserAI keeps about itself and its sessions | No |
@@ -59,7 +60,7 @@ An agent chooses where it is. Inside it:
 | `browserai.data` | The session's record: its purpose, its settings and the log of every call. A SQLite database, with `browserai.data-wal` and `browserai.data-shm` beside it while it is open |
 | `browserai.lock` | Says who has the session open |
 | `profile\` | The browser's profile: logins, cookies, site data, open tabs. Other accounts on the PC cannot open it, unless you copied the session here or the drive has no permissions, as many USB sticks do |
-| `output\` | Everything a browser tool writes, and every downloaded file. The browser tools read files only from here, but for `browser_run_code_unsafe` |
+| `output\` | Everything a browser tool writes, and every downloaded file. The browser tools read files only from here, but for `browser_run_code_unsafe`, which is off until you switch it on |
 | `downloads\` | A download that is still on its way |
 | `temp\` | The browser's temporary files |
 

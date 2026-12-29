@@ -27,13 +27,15 @@ internal enum ToolVerdictKind
 /// <param name="Since">When it was denied, as an ISO date.</param>
 /// <param name="Note">For an allowed tool, a short note appended to its description after <see cref="SessionToolSurface.NoteMarker"/>, or <see langword="null"/>.</param>
 /// <param name="Refusals">For an allowed tool, the calls BrowserAI refuses in a session whose settings make them unsafe, or <see langword="null"/>.</param>
+/// <param name="Switch">For an allowed tool that runs only while the person has it switched on, what the row says of that, or <see langword="null"/>.</param>
 internal sealed record ToolVerdict(
     string Name,
     ToolVerdictKind Kind,
     string? Why,
     string? Since,
     string? Note = null,
-    IReadOnlyList<ArgumentRefusal>? Refusals = null)
+    IReadOnlyList<ArgumentRefusal>? Refusals = null,
+    ToolSwitch? Switch = null)
 {
     /// <summary>The refusal that answers one call of this tool, or <see langword="null"/> when the call may pass.</summary>
     /// <param name="arguments">The caller's arguments, as they arrived.</param>
@@ -121,6 +123,8 @@ internal sealed class ToolVerdicts
     private const string SinceMember = "since";
     private const string NoteMember = "note";
     private const string RefuseMember = "refuse";
+    private const string SwitchMember = "switch";
+    private const string InsteadMember = "instead";
     private const string ArgumentMember = "argument";
     private const string ExceptMember = "except";
     private const string WhileMember = "while";
@@ -130,6 +134,9 @@ internal sealed class ToolVerdicts
 
     /// <summary>Every member an argument refusal has, in the order the file writes them.</summary>
     private static readonly string[] RefusalMembers = [ArgumentMember, ExceptMember, WhileMember, RefusalMember, WhyMember, SinceMember, UntilMember];
+
+    /// <summary>Every member a row's switch has, in the order the file writes them.</summary>
+    private static readonly string[] SwitchMembers = [InsteadMember, WhyMember, SinceMember];
     private const string JudgedAgainstMember = "judgedAgainst";
 
     private readonly FrozenDictionary<string, ToolVerdict> _rows;
@@ -362,10 +369,11 @@ internal sealed class ToolVerdicts
         var since = Optional(row.Value, SinceMember);
         var note = Note(origin, member, row, kind);
         var refusals = Refusals(origin, member, row, kind);
+        var behind = Switch(origin, member, row, kind);
 
         if (kind is not ToolVerdictKind.Deny)
         {
-            return new ToolVerdict(row.Name, kind, why, since, note, refusals);
+            return new ToolVerdict(row.Name, kind, why, since, note, refusals, behind);
         }
 
         if (why is not { Length: > 0 })
@@ -430,13 +438,7 @@ internal sealed class ToolVerdicts
                 throw Unreadable(origin, $"{where} is {rule.ValueKind}, not an object");
             }
 
-            foreach (var field in rule.EnumerateObject())
-            {
-                if (!RefusalMembers.Contains(field.Name, StringComparer.Ordinal))
-                {
-                    throw Unreadable(origin, $"{where} carries '{field.Name}', and an argument refusal has exactly these members: {string.Join(", ", RefusalMembers)}");
-                }
-            }
+            OnlyKnownMembers(origin, where, rule, "an argument refusal", RefusalMembers);
 
             var setting = Required(origin, where, rule, WhileMember);
 
@@ -456,6 +458,46 @@ internal sealed class ToolVerdicts
         }
 
         return refusals;
+    }
+
+    /// <summary>What a row says of the person's switch, or <see langword="null"/>. Only on an allowed tool.</summary>
+    /// <remarks>A row whose switch cannot be read is an error and never a tool without one: it would run without the person.</remarks>
+    private static ToolSwitch? Switch(string origin, string member, JsonProperty row, ToolVerdictKind kind)
+    {
+        if (!row.Value.TryGetProperty(SwitchMember, out var written))
+        {
+            return null;
+        }
+
+        var where = $"'{member}.{row.Name}.{SwitchMember}'";
+
+        if (kind is not ToolVerdictKind.Allow)
+        {
+            throw Unreadable(origin, $"{where} is there and the verdict is not 'allow'. A tool that BrowserAI does not forward has nothing to switch on");
+        }
+
+        if (written.ValueKind is not JsonValueKind.Object)
+        {
+            throw Unreadable(origin, $"{where} is {written.ValueKind}, not an object");
+        }
+
+        OnlyKnownMembers(origin, where, written, "a switch", SwitchMembers);
+
+        return new ToolSwitch(
+            Required(origin, where, written, InsteadMember),
+            Required(origin, where, written, WhyMember),
+            Required(origin, where, written, SinceMember));
+    }
+
+    private static void OnlyKnownMembers(string origin, string where, JsonElement written, string what, string[] members)
+    {
+        foreach (var field in written.EnumerateObject())
+        {
+            if (!members.Contains(field.Name, StringComparer.Ordinal))
+            {
+                throw Unreadable(origin, $"{where} carries '{field.Name}', and {what} has exactly these members: {string.Join(", ", members)}");
+            }
+        }
     }
 
     /// <summary>What ends a refusal, or <see langword="null"/> when it carries no <c>until</c> and stands for good. An empty one is an error.</summary>

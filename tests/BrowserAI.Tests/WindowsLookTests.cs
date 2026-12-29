@@ -234,7 +234,6 @@ internal sealed partial class WindowsLookTests
         // What the AI does opens a window, and the site is asked for each.
         _ = await CallOkAsync(client, "browser_click", In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }));
         await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" }))).Contains("\"opened\"", StringComparison.Ordinal);
-        await Assert.That(await CallOkAsync(client, "browser_run_code_unsafe", In(directory, new JsonObject { ["code"] = "async (page) => page.evaluate(() => window.open('/by-run-code') ? 'opened' : 'stopped')" }))).Contains("\"opened\"", StringComparison.Ordinal);
 
         // Each session starts in the user's theme, and an AI that wants the other one sets it.
         var other = look.Dark ? "light" : "dark";

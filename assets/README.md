@@ -35,7 +35,9 @@ tools write the page with a made-up state, so no name or path of a real PC gets 
    method of the page has changed its arguments, this step fails, and `Render.cs` has to follow.
 3. Serve that folder on `127.0.0.1`: `uv run --no-project python -m http.server <port> --bind 127.0.0.1`.
 4. Open a hidden BrowserAI session. Copy `shoot.js` into its `output` folder, fill in the port and a
-   folder for the pictures, and run it with `browser_run_code_unsafe` and its `filename`.
+   folder for the pictures, and run it with `browser_run_code_unsafe` and its `filename`. That tool is
+   refused until *Let agents run their own code on this PC* is on, on BrowserAI's page under *Your AI
+   apps*.
 5. `uv run --no-project --with pillow --with imagequant python assets/tools/palette.py <pictures> assets/page`
    brings them down to 256 colours, about a third of the size.
 6. Look at all ten. The heights in `shoot.js` are fixed, so a page that grew is cut off.

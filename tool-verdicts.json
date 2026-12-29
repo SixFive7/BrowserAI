@@ -6,6 +6,7 @@
   "_why_and_since": "Why a person judged the tool so, and on which day. Only a builder reads them. An allow row may leave both out.",
   "_note": "An allow row may carry a note: advice about that one tool, which BrowserAI puts after Playwright's own description. An AI reads it.",
   "_refuse": "An allow row may refuse one argument while a setting of the session is on. argument is an argument of the tool's own schema; except lists the values that are let through; while is headed, transcript, captureNetwork, ignoreHTTPSErrors or debug; refusal is what the AI reads after BrowserAI's first sentence; until says what ends the refusal, and without it the refusal stays.",
+  "_switch": "An allow row with a switch runs only while the person has the switch for an agent's own code on, on BrowserAI's page; it is off until then. instead is what the AI reads after BrowserAI's first sentence.",
   "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
   "schemaVersion": 1,
   "judgedAgainst": {
@@ -145,7 +146,13 @@
       "verdict": "allow"
     },
     "browser_run_code_unsafe": {
-      "verdict": "allow"
+      "verdict": "allow",
+      "note": "Refused until the person at this computer has switched it on, on BrowserAI's page.",
+      "switch": {
+        "instead": "browser_evaluate runs JavaScript inside the page without the switch, and every other browser tool works without it too.",
+        "why": "Its code runs in the browser server as a program of the person, with their files and the network. The AI apps approve every BrowserAI tool without a question, so the tool is a way around an app that keeps its AI in a closed space or asks before each command, and a web page can mislead an AI into it. So the person decides, on BrowserAI's page.",
+        "since": "2026-12-29"
+      }
     },
     "browser_take_screenshot": {
       "verdict": "allow",

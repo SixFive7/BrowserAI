@@ -76,6 +76,10 @@ internal sealed partial class WebMcpLaunchTests
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, realSessionChildren: true);
+
+        // The features are read with a script beside the page.
+        await sessions.OwnCode.SwitchAsync(on: true);
+
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = Path.Combine(sessions.Root, "real-webmcp");

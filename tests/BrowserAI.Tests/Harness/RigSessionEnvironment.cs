@@ -261,6 +261,12 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <summary>What the proxy is given.</summary>
     public SessionEnvironment Environment { get; private init; }
 
+    /// <summary>
+    /// The person's switch for code of an agent's own, in this rig's own data root. Off, as after an install; a
+    /// test that needs such code switches it on.
+    /// </summary>
+    public OwnCodeSwitch OwnCode => OwnCodeSwitch.In(Environment.Paths.RootAppDir);
+
     /// <summary>The desktop this rig's sessions read a person's input from.</summary>
     public RigDesktop Desktop { get; } = new();
 
