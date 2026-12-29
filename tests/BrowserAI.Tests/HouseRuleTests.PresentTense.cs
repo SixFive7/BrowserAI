@@ -63,6 +63,7 @@ internal sealed partial class HouseRuleTests
     [Test]
     [Arguments("a.md", "Playwright 1.67.0-alpha-2026-12-17 brings it.")]
     [Arguments("a.md", "The tag `records-2026-10-03` holds it.")]
+    [Arguments("a.cs", "// The app opens at 2026-07-28.")]
     [Arguments("a.md", "It may take 5 seconds, and in May too.")]
     [Arguments("a.cs", "var day = \"2026-10-03\";")]
     [Arguments("a.cs", "/// <summary>A day is written as <c>2026-10-03</c>.</summary>")]
@@ -124,8 +125,11 @@ internal sealed partial class HouseRuleTests
         ];
     }
 
-    /// <summary>A day as programs write it. Inside a version number it stands behind a hyphen.</summary>
-    [GeneratedRegex(@"(?<![\w.\-])20\d\d-\d\d-\d\d")]
+    /// <summary>
+    /// A day as programs write it. Inside a version number it stands behind a hyphen, and the five that
+    /// are let through are the names of MCP's revisions.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w.\-])(?!2024-11-05|2025-03-26|2025-06-18|2025-11-25|2026-07-28)20\d\d-\d\d-\d\d")]
     private static partial Regex IsoDay();
 
     [GeneratedRegex(@"\b(?:\d{1,2} (?:" + Months + @")\b|(?:" + Months + @") (?:\d{1,2}, )?20\d\d\b)")]

@@ -9,7 +9,7 @@ This page names what others made that BrowserAI ships or downloads, with its lic
 
 It also says how BrowserAI's own licence is written in the source files.
 
-### Third-party components
+## Third-party components
 
 The licence of BrowserAI covers our own code and documentation. What is listed here keeps its own terms.
 

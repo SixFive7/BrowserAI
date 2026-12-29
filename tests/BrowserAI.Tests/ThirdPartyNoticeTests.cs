@@ -56,10 +56,10 @@ internal sealed class ThirdPartyNoticeTests
     /// </remarks>
     private static readonly (string Package, string[] Needles)[] StampedPackages =
     [
-        // Change the date in the sentence only after fetching the licence again. A new stamp without that
+        // Fetch the licence at the new commit before writing the new version. A version written without that
         // looks the same.
-        ("Velopack", ["Velopack {0} - MIT", "Retrieved 2026-10-03 against Velopack {0}."]),
-        ("ModelContextProtocol", ["ModelContextProtocol {0} and", "Retrieved 2026-12-21 against ModelContextProtocol {0}."]),
+        ("Velopack", ["Velopack {0} - MIT", "the commit that Velopack {0} was built from"]),
+        ("ModelContextProtocol", ["ModelContextProtocol {0} and", "the commit that ModelContextProtocol {0} was built from"]),
         ("ModelContextProtocol.Core", ["ModelContextProtocol.Core {0} - Apache-2.0"]),
     ];
 
@@ -133,9 +133,7 @@ internal sealed class ThirdPartyNoticeTests
         // The CC-BY-4.0 part.
         await Assert.That(notices).Contains("Creative Commons Attribution 4.0 International (CC-BY-4.0)");
 
-        // The holder, and the commit the copy came from.
         await Assert.That(notices).Contains("Model Context Protocol a Series of LF Projects, LLC.");
-        await Assert.That(notices).Contains("6fa3825973949a9c4f0cd8af344e15a8db09dc35");
     }
 
     /// <summary>
@@ -276,8 +274,7 @@ internal sealed class ThirdPartyNoticeTests
     /// cannot drift from the payload.
     /// </para>
     /// <para>
-    /// A <c>previously "..."</c> clause is cut out before the revisions are read. Every provisioned family
-    /// must state a revision, which goes red when the pattern stops matching or the cut takes too much. A
+    /// Every provisioned family must state a revision, which goes red when the pattern stops matching. A
     /// shared component is checked only when it states one.
     /// </para>
     /// </remarks>
@@ -328,13 +325,10 @@ internal sealed class ThirdPartyNoticeTests
     /// <summary>The page with the third-party tables, from the root of the repository.</summary>
     private const string ThirdPartyPage = "internals/third-party.md";
 
-    private const string ThirdPartyHeading = "### Third-party components";
+    private const string ThirdPartyHeading = "## Third-party components";
 
     /// <summary>The beginning of the sentence above the downloads table.</summary>
     private const string DownloadsHeading = "What the user's machine downloads";
-
-    /// <summary>A clause that says what a cell held before, which the revision check skips.</summary>
-    private static readonly Regex PreviouslyClause = new(@"previously[^""\n]{0,8}""[^""]*""", RegexOptions.IgnoreCase);
 
     /// <summary>The third-party components section of <see cref="ThirdPartyPage"/>, up to the next heading.</summary>
     /// <remarks>
@@ -353,7 +347,7 @@ internal sealed class ThirdPartyNoticeTests
         }
 
         var body = page[(at + ThirdPartyHeading.Length)..];
-        var next = Regex.Match(body, "(?m)^#{1,3} ");
+        var next = Regex.Match(body, "(?m)^#{1,2} ");
 
         return next.Success ? body[..next.Index] : body;
     }
@@ -394,7 +388,6 @@ internal sealed class ThirdPartyNoticeTests
     private static IReadOnlyList<string> RevisionsStatedFor(IEnumerable<string> rows, string component) =>
     [
         .. rows
-            .Select(row => PreviouslyClause.Replace(row, " "))
             .SelectMany(row => Regex.Matches(
                 row,
                 $@"(?<![\w@./\\-]){Regex.Escape(component)}(?![\w./\\-])[^\w\n]{{0,6}}(\d{{3,5}})"))
@@ -557,7 +550,7 @@ internal sealed class ThirdPartyNoticeTests
 
         // The MCP SDK's licence and the Microsoft.Extensions part.
         await Assert.That(text).Contains("Version 2.0, January 2004");
-        await Assert.That(text).Contains("Microsoft.Extensions packages");
+        await Assert.That(text).Contains("Microsoft.Extensions package");
     }
 
     /// <summary>Refuses an artifact that is older than the notices file.</summary>

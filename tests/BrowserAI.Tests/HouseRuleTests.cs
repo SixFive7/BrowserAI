@@ -72,7 +72,7 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Redirecting the streams does not suppress the window (internals/kb/windows/processes.md). A run from
+    /// Redirecting the streams does not suppress the window (internals/kb/windows.md). A run from
     /// a terminal does not show that, because the child joins the terminal's own console. Started by a
     /// program without a console, each such launch puts a terminal window on the screen.
     /// </para>
@@ -2139,7 +2139,7 @@ internal sealed partial class HouseRuleTests
 
             offenders.AddRange(FreeSpaceNeedles(code)
                 .Select(needle => $"{Relative(file)}: asks a volume for its free space ({needle}), "
-                    + "which is out of scope by the maintainer's decision of 2026-09-17 -- see internals/DECISIONS.md"));
+                    + "which BrowserAI never does -- see internals/DECISIONS.md"));
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
@@ -2270,10 +2270,6 @@ internal sealed partial class HouseRuleTests
         await Assert.That(TellOffences("X.csproj", $"<!-- a comment {Frame} nothing -->")).IsNotEmpty();
         await Assert.That(TellOffences("X.csproj", $"<Thing Text=\"an attribute {Frame} nothing\" />")).IsEmpty();
 
-        // A named allowance, and the same sentence in another file.
-        await Assert.That(TellOffences("internals/kb/mcp/sdk.md", QuotedLive[0].Phrase)).IsEmpty();
-        await Assert.That(TellOffences("internals/kb/mcp/protocol.md", QuotedLive[0].Phrase)).IsNotEmpty();
-
         // The one name that is upstream's own: allowed as that literal in that file, and refused in any other
         // sentence there, in any other file and in a comment.
         var (named, literalOfIt, word) = UpstreamNames[0];
@@ -2286,8 +2282,8 @@ internal sealed partial class HouseRuleTests
         // The words of a build's own workflow, one control for each, in a comment and in a literal.
         await Assert.That(TellOffences("internals/HAZARDS.md", $"found by {WorkUnit} SESS on the day")).IsNotEmpty();
         await Assert.That(TellOffences("internals/HAZARDS.md", $"the {WorkUnit}'s own run went red")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"read by {Reviewer} T1 on 2026-10-09")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"settled by the {Coordinator} on 2026-10-08")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/HAZARDS.md", $"read by {Reviewer} T1")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/HAZARDS.md", $"settled by the {Coordinator}")).IsNotEmpty();
         await Assert.That(TellOffences("internals/HAZARDS.md", $"measured inside a {Delegate}'s shell")).IsNotEmpty();
         await Assert.That(TellOffences("internals/HAZARDS.md", $"a conversation's {DelegateJoined}s share it")).IsNotEmpty();
         await Assert.That(TellOffences("X.cs", $"// found by {WorkUnit} FINAL")).IsNotEmpty();
@@ -2300,13 +2296,7 @@ internal sealed partial class HouseRuleTests
         await Assert.That(TellOffences("X.cs", $"/// found by the {Reviewer}\n/// T1 reading the code")).IsNotEmpty();
         await Assert.That(TellOffences("X.cs", $"/// settled by the root\n/// session that day")).IsNotEmpty();
         await Assert.That(TellOffences("internals/HAZARDS.md", $"a {Reviewer} method reads the record and the {Reviewer} returns")).IsEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"the maintainer said \"under option d ({WorkUnit} c)\" and meant it")).IsEmpty();
-
-        // A dated record keeps its words. The index beside it is prose like any other.
-        await Assert.That(TellOffences("internals/ledger/2026-09-15-release-session.md", $"found by {WorkUnit} SESS")).IsEmpty();
-        await Assert.That(TellOffences("internals/reviews/2026-08-18-adversarial-processes.md", $"found by {WorkUnit} SESS")).IsEmpty();
-        await Assert.That(TellOffences("internals/ledger/README.md", $"found by {WorkUnit} SESS")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/reviews/README.md", $"found by {WorkUnit} SESS")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/HAZARDS.md", $"the page says \"under option d ({WorkUnit} c)\" and meant it")).IsEmpty();
 
         // Which files speak for the product: the suite does not.
         await Assert.That(IsProductVoice("src/BrowserAI/Proxy/ServerInstructions.cs")).IsTrue();
@@ -2431,16 +2421,6 @@ internal sealed partial class HouseRuleTests
     private static string[] Markers { get; } = ["that" + " said", "addition" + "ally"];
 
     /// <summary>
-    /// Sentences that a correction in the same file quotes word for word, so that rewording them would make
-    /// the quotation false. Named one by one.
-    /// </summary>
-    private static (string File, string Phrase)[] QuotedLive { get; } =
-    [
-        ("internals/kb/mcp/sdk.md", "an error " + Frame + " a hang"),
-        ("tests/BrowserAI.Tests/BrowserIdleTimerTests.cs", "by construction " + Frame + " by timing"),
-    ];
-
-    /// <summary>
     /// Words that are upstream's own name for a thing, each in the one literal that carries it.
     /// </summary>
     /// <remarks>
@@ -2484,26 +2464,18 @@ internal sealed partial class HouseRuleTests
             offences.Add($"{name}: an imperative '{imperative.Value}' lead-in -- {Excerpt(body, imperative.Index)}");
         }
 
-        // A record says what happened and when, and not which part of a build did it. A dated record keeps the
-        // words it had.
-        if (!IsDatedRecord(name))
+        // Which part of a parallel build did something is nothing a reader needs.
+        foreach (Match workflow in BuildWorkflow().Matches(body))
         {
-            foreach (Match workflow in BuildWorkflow().Matches(body))
-            {
-                offences.Add($"{name}: '{workflow.Value}' names the build's own workflow; say what happened and when -- {Excerpt(body, workflow.Index)}");
-            }
+            offences.Add($"{name}: '{workflow.Value}' names the build's own workflow; say what is so and why -- {Excerpt(body, workflow.Index)}");
         }
 
         return [.. offences.Where(offence => !IsAllowed(name, body, offence))];
     }
 
-    /// <summary>Whether an offence is one of the named allowances.</summary>
+    /// <summary>Whether an offence is upstream's own name for a thing.</summary>
     private static bool IsAllowed(string name, string body, string offence) =>
-        QuotedLive.Any(allowed =>
-            name == allowed.File
-            && body.Contains(allowed.Phrase, StringComparison.OrdinalIgnoreCase)
-            && offence.Contains(Frame, StringComparison.OrdinalIgnoreCase))
-        || UpstreamNames.Any(named =>
+        UpstreamNames.Any(named =>
             name == named.File
             && string.Equals(body, named.Literal, StringComparison.Ordinal)
             && offence.Contains(named.Word, StringComparison.Ordinal));
@@ -2595,15 +2567,6 @@ internal sealed partial class HouseRuleTests
     private static partial Regex BuildWorkflow();
 
     /// <summary>
-    /// Whether a file is a dated record, which keeps its words: a ledger snapshot or a review. The index of
-    /// each folder is not one.
-    /// </summary>
-    private static bool IsDatedRecord(string name) =>
-        (name.StartsWith("internals/ledger/", StringComparison.Ordinal)
-            || name.StartsWith("internals/reviews/", StringComparison.Ordinal))
-        && !name.EndsWith("/README.md", StringComparison.Ordinal);
-
-    /// <summary>
     /// No text file in the tree carries a character that a person does not type: an em dash, an en dash, an
     /// ellipsis character, a curly quote or a non-breaking space.
     /// </summary>
@@ -2614,7 +2577,7 @@ internal sealed partial class HouseRuleTests
     /// comment may not hold two hyphens in a row: MSBuild refuses the project.
     /// </para>
     /// <para>
-    /// Files whose bytes are a record are left out (<see cref="IsSwept"/>). The few places that have to
+    /// Text of somebody else is left out (<see cref="IsSwept"/>). The few places that have to
     /// hold such a character are in <see cref="IsAControl"/>.
     /// </para>
     /// </remarks>
@@ -2649,33 +2612,25 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(TypedCharacterOffences("internals/TESTING.md", "a sentence -- with two hyphens, \"straight quotes\", an apostrophe's and three full stops...")).IsEmpty();
 
-        // A file whose bytes are a record is never read, which is not the same as read and forgiven.
-        await Assert.That(IsSwept("internals/evidence/2026-09-23-release-manifest/README.md")).IsFalse();
+        // Text of somebody else is not read.
         await Assert.That(IsSwept("third-party/sqlite/sqlite3.c")).IsFalse();
         await Assert.That(IsSwept("LICENSE")).IsFalse();
         await Assert.That(IsSwept("THIRD-PARTY-NOTICES.txt")).IsFalse();
 
-        // A dated record is read.
-        await Assert.That(IsSwept("internals/ledger/2026-09-22-release-session.md")).IsTrue();
-        await Assert.That(IsSwept("internals/reviews/2026-08-18-adversarial-locking.md")).IsTrue();
         await Assert.That(IsSwept("CHANGELOG.md")).IsTrue();
-        await Assert.That(IsSwept("internals/probes/2026-09-14-firstrun/observe.ps1")).IsTrue();
 
         // The places that have to hold such a character, in both directions.
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"var c = '{EmDash}';")).IsEmpty();
-        await Assert.That(TypedCharacterOffences("internals/probes/a/rig.js", $"const EMDASH = '{EmDash}';")).IsEmpty();
         await Assert.That(TypedCharacterOffences("src/X.cs", $"var c = '{EmDash}';")).IsNotEmpty();
 
         // The same shape inside a comment is no character literal, so it is refused.
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"// an elision written '{Ellipsis}' in a comment")).IsNotEmpty();
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"/// a doc comment saying '{EmDash}' is a dash")).IsNotEmpty();
-        await Assert.That(TypedCharacterOffences("internals/probes/a/rig.ps1", $"# a shell comment saying '{EnDash}' here")).IsNotEmpty();
+        await Assert.That(TypedCharacterOffences("tests/X.ps1", $"# a shell comment saying '{EnDash}' here")).IsNotEmpty();
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"[Arguments(\"A {EmDash} B\", \"a--b\")] // in code")).IsEmpty();
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"// [Arguments(\"A {EmDash} B\")] commented out")).IsNotEmpty();
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"[Arguments(\"A {EmDash} B\", \"a--b\")]")).IsEmpty();
         await Assert.That(TypedCharacterOffences("tests/X.cs", $"// a comment {EmDash} with one")).IsNotEmpty();
-        await Assert.That(TypedCharacterOffences("internals/kb/windows/detection.md", $"titled *Untitled {EnDash} Google Chrome for Testing*, four")).IsEmpty();
-        await Assert.That(TypedCharacterOffences("internals/kb/windows/processes.md", $"titled *Untitled {EnDash} Google Chrome for Testing*, four")).IsNotEmpty();
 
         // Not vacuous.
         await Assert.That(scanned).IsGreaterThan(300);
@@ -2722,12 +2677,11 @@ internal sealed partial class HouseRuleTests
     ];
 
     /// <summary>
-    /// Whether a file's characters are this repository's to choose. A file whose bytes are a record is not
-    /// read; a dated record is.
+    /// Whether a file's words and characters are this repository's to choose. A licence and what is taken
+    /// over from somebody else are not.
     /// </summary>
     private static bool IsSwept(string name) =>
-        !name.StartsWith("internals/evidence/", StringComparison.Ordinal)
-        && !name.StartsWith("third-party/", StringComparison.Ordinal)
+        !name.StartsWith("third-party/", StringComparison.Ordinal)
         && name is not ("LICENSE" or "THIRD-PARTY-NOTICES.txt")
 
         // Build output below a test project, which the walk reaches and the repository does not hold.
@@ -2769,28 +2723,17 @@ internal sealed partial class HouseRuleTests
     /// <summary>Whether one occurrence is a place that has to hold the character.</summary>
     /// <remarks>
     /// <para>
-    /// There are three. A character literal in a test or in a probe is a control or a measurement; in the
-    /// product it would be output, and is refused. An <c>[Arguments]</c> example holds the rule for a
-    /// heading's anchor. And a quotation is named in full.
+    /// There are two. A character literal in a test is a control; in the product it would be output, and
+    /// is refused. And an <c>[Arguments]</c> example holds the rule for a heading's anchor.
     /// </para>
     /// <para>
-    /// The first two have to stand in code, which <see cref="Harness.Commentary"/> decides: a comment that
-    /// quotes one character has the same shape as a literal.
+    /// Both have to stand in code, which <see cref="Harness.Commentary"/> decides: a comment that quotes
+    /// one character has the same shape as a literal.
     /// </para>
     /// </remarks>
     private static bool IsAControl(string name, string text, int at)
     {
-        foreach (var (file, phrase) in QuotedVerbatim)
-        {
-            if (name == file
-                && text.AsSpan(Math.Max(0, at - phrase.Length), Math.Min(phrase.Length * 2, text.Length - Math.Max(0, at - phrase.Length)))
-                    .Contains(phrase, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        if (!name.StartsWith("tests/", StringComparison.Ordinal) && !name.StartsWith("internals/probes/", StringComparison.Ordinal))
+        if (!name.StartsWith("tests/", StringComparison.Ordinal))
         {
             return false;
         }
@@ -2810,73 +2753,6 @@ internal sealed partial class HouseRuleTests
 
         return text.AsSpan(start, at - start).Contains("[Arguments(", StringComparison.Ordinal);
     }
-
-    /// <summary>
-    /// Text that stays as it was written, named one by one: a window title of Chrome's, which has an en
-    /// dash, and a sentence about the character itself.
-    /// </summary>
-    private static (string File, string Phrase)[] QuotedVerbatim { get; } =
-    [
-        ("internals/kb/windows/detection.md", "Untitled " + EnDash + " Google Chrome for Testing"),
-        ("tests/BrowserAI.Tests/ModelSurfaceTests.cs", "(2 bytes) and '" + EmDash + "' (3 bytes)"),
-    ];
-
-    /// <summary>
-    /// Every batch under <c>internals/evidence</c> is a row in that folder's own index, and every row is a
-    /// batch that is there.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// No build reads that folder, so a batch that nobody listed is one that nobody finds.
-    /// </para>
-    /// <para>
-    /// Only the first cell of a table row counts: the text above the table links to a batch too.
-    /// </para>
-    /// </remarks>
-    [Test]
-    public async Task EveryEvidenceBatchIsARowInItsIndexAndEveryRowIsABatch()
-    {
-        var evidence = new DirectoryInfo(Path.Combine(RepositoryLayout.Root.FullName, "internals", "evidence"));
-        var index = await File.ReadAllTextAsync(Path.Combine(evidence.FullName, "README.md"));
-
-        var present = evidence.EnumerateDirectories().Select(batch => batch.Name).ToArray();
-        var listed = EvidenceBatchesIn(index);
-
-        await Assert.That(string.Join(", ", present.Except(listed, StringComparer.Ordinal).Order(StringComparer.Ordinal)))
-            .IsEmpty()
-            .Because("a batch under internals/evidence/ that its index does not list is a record nobody will find -- add the row");
-
-        await Assert.That(string.Join(", ", listed.Except(present, StringComparer.Ordinal).Order(StringComparer.Ordinal)))
-            .IsEmpty()
-            .Because("internals/evidence/README.md lists a batch directory that is not there");
-
-        // Not vacuous: rows and batches were found.
-        await Assert.That(listed.Count).IsGreaterThan(15);
-        await Assert.That(present.Length).IsGreaterThan(15);
-
-        // The controls are put together from parts, so that no line of this file is a Markdown link that
-        // DocumentationLinkTests tries to follow.
-        const string Opens = "](";
-
-        var row = "| [`9999-01-01-synthetic`" + Opens + "9999-01-01-synthetic/README.md) | What it is | Cited by |";
-
-        await Assert.That(EvidenceBatchesIn(row)).IsEquivalentTo(["9999-01-01-synthetic"]);
-
-        // The same link in running text is not a row.
-        var prose = "departure is called out in the batch's own README --\n"
-            + "[`2026-08-26-post-course-correction`" + Opens + "2026-08-26-post-course-correction/README.md)\n"
-            + "is the only one, and it is one byte, twice.";
-
-        await Assert.That(EvidenceBatchesIn(prose)).IsEmpty();
-    }
-
-    /// <summary>The batch that each table row names, in the order of the rows.</summary>
-    private static List<string> EvidenceBatchesIn(string index) =>
-        [.. EvidenceIndexRow().Matches(index).Select(row => row.Groups["batch"].Value)];
-
-    /// <summary>A row of the index: a table line whose first cell is a linked batch name.</summary>
-    [GeneratedRegex(@"(?m)^\|\s*\[`(?<batch>[^`]+)`\]\(")]
-    private static partial Regex EvidenceIndexRow();
 
     /// <summary>
     /// No comment carries what the script that wrote it left behind: a string concatenation, or a
@@ -2935,7 +2811,7 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(ResidueIn("build/X.ps1", "# %s a lead")).IsNotEmpty();
         await Assert.That(ResidueIn("build/X.sh", "# \" + W + \" a lead")).IsNotEmpty();
-        await Assert.That(ResidueIn("internals/probes/a/rig.js", "// %r a lead")).IsNotEmpty();
+        await Assert.That(ResidueIn("build/X.mjs", "// %r a lead")).IsNotEmpty();
         await Assert.That(ResidueIn("src/X/X.csproj", "<!-- %s a lead -->")).IsNotEmpty();
 
         // Shapes that come close and are not residue.
@@ -2959,7 +2835,7 @@ internal sealed partial class HouseRuleTests
         }
 
         // An environment variable in bare prose.
-        await Assert.That(ResidueIn("internals/probes/a/rig.js", "// Nothing here touches %LocalAppData%\\BrowserAI.app.")).IsEmpty();
+        await Assert.That(ResidueIn("build/X.mjs", "// Nothing here touches %LocalAppData%\\BrowserAI.app.")).IsEmpty();
 
         // A plus between two placeholders and not between two quotes.
         await Assert.That(ResidueIn("build/X.ps1", "# `<version core>+<sha>` is the shape the SDK produces, in both the `+` and")).IsEmpty();

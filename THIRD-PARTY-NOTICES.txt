@@ -1,9 +1,8 @@
 BrowserAI - third-party notices
 ===============================
 
-BrowserAI redistributes the components below, and these obligations attach at
-first installer handoff, independently of the licence BrowserAI itself carries.
-This file ships inside the installed artifact, beside BrowserAI.exe.
+BrowserAI hands out the components below, each under its own licence. This file
+ships beside BrowserAI.exe.
 
 Where each notice lives inside the artifact
 -------------------------------------------
@@ -22,82 +21,25 @@ Where each notice lives inside the artifact
   ModelContextProtocol    this file, below
   Microsoft.Extensions.*  this file, below
 
-Node's LICENSE ships whole because it aggregates the OpenSSL, ICU, V8, zlib and
-c-ares terms; "a single node.exe, nothing else" drops them, and it is not
-optional. The vendored node_modules tree ships intact, which is what satisfies
-Apache-2.0 section 4 for the Playwright packages.
+Node's LICENSE is the whole file, because it also holds the terms of OpenSSL,
+ICU, V8, zlib and c-ares. The node_modules folder ships as npm lays it down,
+with every notice in it, which is what Apache-2.0 section 4 asks for.
 
-3 Playwright packages ship in the payload, and this file said "the two
-Playwright packages" until 2026-09-18. @playwright/mcp is the wrapper this
-product runs, playwright-core is the engine it drives, and playwright is
-@playwright/mcp's other exact dependency, which has been in the payload since
-the first build of it. All three are Apache-2.0; playwright's LICENSE and NOTICE
-are byte for byte the same as playwright-core's, so what was missing was a name
-rather than a licence. The list above is now checked against
-build/payload/package-lock.json by ThirdPartyNoticeTests, so a fourth package
-arriving in the payload is a red build here rather than a name nobody noticed
-was missing.
+3 Playwright packages ship in the payload, all under Apache-2.0. @playwright/mcp
+is what BrowserAI runs, and it brings the two others: playwright
+1.67.0-alpha-2026-12-17 and playwright-core 1.67.0-alpha-2026-12-17.
 
-This payload resolved playwright 1.67.0-alpha-2026-12-17 and playwright-core
-1.67.0-alpha-2026-12-17. The two agree, which is what @playwright/mcp 0.0.88
-declares for both and is the ordinary state.
-Corrected 2026-12-21 (previously "This payload resolved playwright
-1.66.0-alpha-2026-11-09 and playwright-core 1.66.0-alpha-2026-11-09 ...
-which is what @playwright/mcp 0.0.85 declares for both"), when the payload rolled
-to 0.0.88. The licence files of all three packages were re-read in the rolled
-payload that day: LICENSE, NOTICE and ThirdPartyNotices.txt are byte-identical
-to 0.0.85's in playwright-core and playwright, and so is @playwright/mcp's
-LICENSE. Three of the six per-bundle sidecars moved, to name newer versions of
-the components bundled inside them, and two of them name one new component,
-@isaacs/nonrecursive-glob-match, under the Blue Oak Model License 1.0.0 they
-already carried for minimatch. Node's LICENSE at v26.15.1 still carries every
-aggregate term named above.
-Corrected 2026-11-17 (previously "This payload resolved playwright
-1.64.0-alpha-1790635538000 and playwright-core 1.64.0-alpha-1790635538000 ...
-which is what @playwright/mcp 0.0.83 declares for both"), when the payload rolled
-to 0.0.85. The licence files of all three packages were re-read in the rolled
-payload that day: LICENSE, NOTICE and ThirdPartyNotices.txt are byte-identical
-to 0.0.83's in playwright-core and playwright, and so is @playwright/mcp's
-LICENSE. Three of the six per-bundle sidecars moved, and only to name newer
-versions of the components bundled inside them. Node's LICENSE moved with Node
-v26 and still carries every aggregate term named above.
-Corrected 2026-10-03 (previously "This payload resolved playwright
-1.64.0-alpha-1789764292000 and playwright-core 1.64.0-alpha-1789764292000 ...
-which is what @playwright/mcp 0.0.82 declares for both"), when the payload rolled
-to 0.0.83. The licence files of all three packages were re-read in the rolled
-payload that day and are byte-identical to 0.0.82's: the same six files apiece in
-playwright-core and playwright, and LICENSE alone in @playwright/mcp.
-Corrected 2026-09-21 (previously "This payload resolved playwright
-1.64.0-alpha-2026-09-14 and playwright-core 1.64.0-alpha-2026-09-17. The two
-differ on purpose: an npm overrides entry in build/payload/package.json pins
-playwright-core one build ahead of the version @playwright/mcp declares for
-itself, and it is removed the day @playwright/mcp declares that version or a
-later one."). That day came: the overrides entry was removed on 2026-09-21, the
-payload carries one Playwright version again, and build/payload/package.json has
-no overrides block. Both numbers are asserted against
-build/payload/package-lock.json rather than typed, so a payload roll is a red
-build until this file has been read against the tree it describes.
+RegisterAI is the program with which BrowserAI registers itself in AI apps. It
+is by the author of BrowserAI and has a licence of its own,
+LicenseRef-RegisterAI-FSL-1.1-MIT-5yr: the Functional Source License 1.1 with
+MIT as its future licence, changed to a term of five years. The program holds
+the full text and prints it. Its version is in payload\payload.json.
 
-The last three have no file of their own anywhere in this artifact. They are
-NuGet packages compiled into BrowserAI.exe, and a NuGet package's licence stays
-in the machine's package cache: it is never copied to a publish output, so
-nothing carries it to a recipient unless it is reproduced here. MIT requires its
-notice to travel with the binary and Apache-2.0 section 4(a) requires a copy of
-the licence to reach every recipient, so all three are reproduced below in full.
+The last three of the list have no file of their own in the installed program.
+They are compiled into BrowserAI.exe, so their licences are below in full.
 
-RegisterAI is the program BrowserAI registers itself with Claude Code and Codex
-through, since 2026-10-03. It is the same author's work, released on its own and
-under its own licence, LicenseRef-RegisterAI-FSL-1.1-MIT-5yr: the Functional
-Source License 1.1 with the MIT future licence, modified to a five-year term.
-Its full text is compiled into the program, which prints it when run as
-RegisterAI.exe license, and the version this payload carries is in
-payload\payload.json.
-
-No browser is redistributed. Chromium, Firefox, ffmpeg and winldd are downloaded
-to the user's machine on first run and no copy of any of them ships here. That
-is the reason for first-run provisioning rather than a side benefit of it. What
-follows says what each one is and where its own terms live, because "no copy
-ships" answers what we owe and does not answer what somebody has just installed.
+No browser ships with BrowserAI. The user's machine downloads Chromium, Firefox,
+ffmpeg and winldd when they are first needed.
 
 Browsers provisioned on first run - downloaded, never redistributed
 -------------------------------------------------------------------
@@ -122,16 +64,11 @@ Browsers provisioned on first run - downloaded, never redistributed
              firefox\omni.ja also holds six licence files that license.html does
              not name, for pdf.js's character maps and its fonts, the SIL Open
              Font License 1.1 among them, under
-             chrome/pdfjs/content/web/ (read 2026-12-25 at firefox-1588).
+             chrome/pdfjs/content/web/.
 
   Both families share ffmpeg and winldd, fetched into the same root.
   ffmpeg-<revision> carries COPYING.LGPLv2.1 in its own directory; winldd ships
   no licence file at all.
-
-  This block is checked against the product's own list of provisioned families
-  by ThirdPartyNoticeTests, so a third family is a red build rather than an
-  omission. Firefox has been provisioned on demand since 2026-08-19 and was
-  named here only from 2026-09-18.
 
 Trademarks
 ----------
@@ -141,33 +78,16 @@ trademarks of Google LLC. Firefox is a trademark of the Mozilla Foundation.
 Node.js is a trademark of the OpenJS Foundation. BrowserAI is not affiliated
 with, endorsed by, or sponsored by any of them.
 
-Apache-2.0 section 6 grants no trademark rights, and the inherited browser_*
-tool names surface upstream branding directly in BrowserAI's own API, which is
-why this disclaimer ships rather than being left to the repository.
+Apache-2.0 section 6 grants no trademark rights. BrowserAI's tools keep the
+names that Playwright gave them, browser_ and what follows.
 
 Velopack 1.2.161 - MIT
 ----------------------
 
-Velopack is a NuGet dependency compiled into BrowserAI.exe. It has no file of
-its own anywhere in this artifact, and MIT requires its notice to travel with
-the binary, so the whole licence is reproduced here.
+Velopack is compiled into BrowserAI.exe, and its Update.exe ships beside it.
 
-Copied verbatim from the commit velopack.nuspec records as the source of the
-resolved package - repository commit 92d6a1c91716729d449034df5c50307dcce39493:
+This is the licence at the commit that Velopack 1.2.161 was built from:
 https://raw.githubusercontent.com/velopack/velopack/92d6a1c91716729d449034df5c50307dcce39493/LICENSE
-Retrieved 2026-10-03 against Velopack 1.2.161.
-Re-fetched that day from the package's own nuspec repository commit, and the
-text below is UNCHANGED: 1,091 bytes, SHA-256
-91845db83551c877ebbb1118e0fb92e4e527290d23b995c55dcd438b3293943f, byte for byte
-what the 1.2.158 and 1.2.0 commits served, with the same two copyright lines and
-the same years. Nothing in this block moved but the version, the commit and this
-paragraph. The version above is asserted against src/BrowserAI/packages.lock.json
-by ThirdPartyNoticeTests, so a Velopack bump is a red build until this text has
-been re-fetched.
-Previously "Retrieved 2026-09-22 against Velopack 1.2.158.", at repository commit
-3c7f52c1bf17d10ad21b794b006d5ebd1a879a3b, and before that "Retrieved 2026-08-16
-against Velopack 1.2.0.", at repository commit
-f2edcbcafb81da5b3c884aaea330e225ad91d8b6.
 
 Copyright © 2021 Caelan Sayler
 Copyright © 2024 Velopack Ltd.
@@ -193,40 +113,18 @@ DEALINGS IN THE SOFTWARE.
 ModelContextProtocol 2.5.0 and ModelContextProtocol.Core 2.5.0 - Apache-2.0
 ---------------------------------------------------------------------------
 
-The MCP C# SDK. Both are NuGet dependencies compiled into BrowserAI.exe with no
-file of their own anywhere in this artifact, and Apache-2.0 section 4(a)
-requires a redistributor to give every recipient a copy of the licence - the
-same reasoning that puts Velopack's MIT text above.
+The MCP C# SDK. Both are compiled into BrowserAI.exe.
 
-Upstream's LICENSE is reproduced whole, and it grants more than Apache-2.0:
-the MCP project is mid-transition from MIT, so the file carries Apache-2.0 for
-relicensed contributions, the MIT licence for contributions whose authors have
-not consented to relicensing, and CC-BY-4.0 for documentation. Reproducing the
-Apache-2.0 half alone would drop the terms that still cover part of the code.
+The licence file is reproduced whole. It holds Apache-2.0 for new contributions
+and for those whose authors agreed to the change, MIT for the others, and
+CC-BY-4.0 for the documentation.
 
 Copyright (c) Model Context Protocol a Series of LF Projects, LLC.
 
-Copied verbatim from the commit modelcontextprotocol.nuspec records as the
-source of the resolved package - repository commit
-4e4544d127659e0966aeaa404c12932cc0e1572f:
+This is the licence at the commit that ModelContextProtocol 2.5.0 was built from:
 https://raw.githubusercontent.com/modelcontextprotocol/csharp-sdk/4e4544d127659e0966aeaa404c12932cc0e1572f/LICENSE
-Retrieved 2026-12-21 against ModelContextProtocol 2.5.0. The version above is
-asserted against src/BrowserAI/packages.lock.json by ThirdPartyNoticeTests, so
-an SDK bump is a red build until this text has been re-fetched. Re-fetched that
-day from the package's own nuspec repository commit, and byte-identical to what
-commit 4cbf42ef107763f0bc75c358af8cb2dfe47a769a served for 2.4.0: 12,227 bytes,
-SHA-256 7c6a686d2b34b86ad8c726e0ac4d76903b525f251d73e617f8db3879fa8f11fc.
-Nothing in this block moved but the versions, the commit and this paragraph.
-Previously "Retrieved 2026-11-17 against ModelContextProtocol 2.4.0.", at
-repository commit 4cbf42ef107763f0bc75c358af8cb2dfe47a769a, and before that
-"Retrieved 2026-08-16 against ModelContextProtocol 2.2.0.", at repository commit
-6fa3825973949a9c4f0cd8af344e15a8db09dc35.
-
-Upstream's copy carries Apache-2.0 sections 1 to 9 and ends at END OF TERMS AND
-CONDITIONS. It omits the appendix that its own section 4 refers to as "an
-example is provided in the Appendix below" - that is upstream's file as
-published, reproduced here unaltered rather than completed from the canonical
-text, because verbatim is what section 4(a) asks for.
+That file ends at END OF TERMS AND CONDITIONS and has no appendix, so there is
+none here.
 
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
 
@@ -448,43 +346,22 @@ the full license text.
 Microsoft.Extensions.* - MIT
 ----------------------------
 
-BrowserAI.exe links the Microsoft.Extensions libraries it uses from the ASP.NET
-Core shared framework, Microsoft.AspNetCore.App, which the product references
-since 2026-10-08, when the server and the configuration app became one
-executable. They are MIT, and none has a file of its own in this artifact; the
-one file of that framework that is in it, aspnetcorev2_inprocess.dll, is MIT
-as well. The
-win-x64 runtime pack of that framework, 11.0.0, names
-https://github.com/dotnet/dotnet as its repository, MIT as its licence and
-"Copyright (c) .NET Foundation and Contributors" in its own LICENSE.txt, read
-2026-11-17 from the package's .nuspec and LICENSE.txt, which is byte-identical
-to 10.0.13's (previously 10.0.13, read 2026-10-14, and 10.0.12, read 2026-10-08,
-the same way, with the same three answers). Until 2026-10-08 the server
-took 17 Microsoft.Extensions packages from NuGet instead, two of them directly,
-and this section listed all 17.
+BrowserAI.exe holds the Microsoft.Extensions libraries it uses. Most come from
+the ASP.NET Core shared framework, Microsoft.AspNetCore.App, which is MIT. One
+file of that framework ships beside the program, aspnetcorev2_inprocess.dll,
+under the same licence.
 
-1 Microsoft.Extensions package still arrives on its own, through the MCP SDK, as
-src/BrowserAI/packages.lock.json resolves it:
+1 Microsoft.Extensions package comes from NuGet:
 
   Microsoft.Extensions.AI.Abstractions
 
-That list is asserted against the lock file by ThirdPartyNoticeTests and not
-maintained by hand, so a package entering the closure on some later bump is a
-red build here and not a licence nobody noticed had arrived. The framework
-reference is asserted against the project files the same way.
+The framework is built from https://github.com/dotnet/dotnet and the package from
+https://github.com/dotnet/extensions. Both have the MIT licence, under different
+copyright lines, so both are below.
 
-The shared framework is built from https://github.com/dotnet/dotnet and
-Microsoft.Extensions.AI.Abstractions from https://github.com/dotnet/extensions.
-The two repositories carry the same MIT licence under different copyright lines,
-so both are reproduced. Retrieved 2026-08-16 from the commits each package's own
-.nuspec records.
+Copyright (c) Microsoft Corporation. All rights reserved.
 
-Copyright (c) Microsoft Corporation. All rights reserved. - the copyright field
-every one of these packages carries.
-
-dotnet/dotnet, commit e2f47b0110ed922f21a1522da67279133ce28f32 (and
-f7d90799ce4ef09a0bb257852a57248d2a8fb8dd, whose LICENSE.TXT is byte-identical),
-covering all but Microsoft.Extensions.AI.Abstractions:
+The shared framework:
 
 The MIT License (MIT)
 
@@ -510,17 +387,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-dotnet/extensions, commit ec513f282588f3913b27da41b51bca01c333b3a7, the commit
-the 11.1.0 package's .nuspec records, covering
-Microsoft.Extensions.AI.Abstractions. Re-fetched there 2026-12-21 and
-byte-identical to what commit 25f07afa51034e37b334210642d7dc5f191c142d served
-for 10.11.0 on 2026-11-17, and commit ccb356f31db9d894807c4fd0c97c2f41553d1524
-before it, 1,121 bytes, SHA-256
-47f0ad8ba753eae5de6178291cd8f38bbb42d2368b177f8e11714ad17c701275 (previously
-"dotnet/extensions, commit 25f07afa51034e37b334210642d7dc5f191c142d, the commit
-the 10.11.0 package's .nuspec records", and before that
-"dotnet/extensions, commit ccb356f31db9d894807c4fd0c97c2f41553d1524, covering
-Microsoft.Extensions.AI.Abstractions:"):
+Microsoft.Extensions.AI.Abstractions:
 
 The MIT License (MIT)
 
