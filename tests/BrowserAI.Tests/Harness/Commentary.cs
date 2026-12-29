@@ -47,7 +47,7 @@ internal static class Commentary
 
         return suffix switch
         {
-            ".cs" or ".js" or ".mjs" or ".cjs" => CStyle(text),
+            ".cs" or ".js" or ".mjs" or ".cjs" or ".css" => CStyle(text),
             ".ps1" or ".psm1" => Shell(text, powershell: true),
             ".sh" => Shell(text, powershell: false),
             ".csproj" or ".props" or ".targets" or ".slnx" or ".xml" or ".manifest" => Xml(text),

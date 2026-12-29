@@ -145,7 +145,7 @@ internal static class RepositoryLayout
     /// Public, so that the comparison with git filters its side with this same method.
     /// </remarks>
     public static bool IsLinkBearing(string path) =>
-        Path.GetExtension(path) is ".cs" or ".ps1" or ".psm1" or ".mjs" or ".js" or ".sh" or ".md";
+        Path.GetExtension(path) is ".cs" or ".ps1" or ".psm1" or ".mjs" or ".js" or ".css" or ".sh" or ".md";
 
     /// <summary>
     /// A product source file, found in whichever of the product's projects holds it. It throws when

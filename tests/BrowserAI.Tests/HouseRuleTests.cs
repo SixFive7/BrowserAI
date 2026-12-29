@@ -2389,7 +2389,7 @@ internal sealed partial class HouseRuleTests
     /// <remarks>
     /// <para>
     /// All of <c>src</c>, because the descriptions, the refusals and the log messages are spread over it,
-    /// and its project files, whose error texts stop a build. Then the build scripts, the hook and the two
+    /// the page's script, and the project files, whose error texts stop a build. Then the build scripts, the hook and the two
     /// banned-symbols files, which speak to whoever runs them.
     /// </para>
     /// <para>
@@ -2399,7 +2399,7 @@ internal sealed partial class HouseRuleTests
     /// </remarks>
     private static bool IsProductVoice(string name) =>
         (name.StartsWith("src/", StringComparison.Ordinal)
-            && Path.GetExtension(name) is ".cs" or ".csproj" or ".props" or ".targets")
+            && Path.GetExtension(name) is ".cs" or ".js" or ".csproj" or ".props" or ".targets")
         || name is "src/BrowserAI/BannedSymbols.txt"
             or "build/BannedSymbols.txt"
             or ".claude/hooks/upstream-review-gate.ps1"
@@ -2588,7 +2588,7 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>Whether a file is prose, and is read whole.</summary>
     private static bool IsProse(string suffix) =>
-        suffix is not (".cs" or ".js" or ".mjs" or ".ps1" or ".psm1" or ".sh"
+        suffix is not (".cs" or ".js" or ".css" or ".mjs" or ".ps1" or ".psm1" or ".sh"
             or ".csproj" or ".props" or ".targets" or ".slnx" or ".xml" or ".manifest");
 
     /// <summary>A fenced block, which is code.</summary>
@@ -2911,7 +2911,7 @@ internal sealed partial class HouseRuleTests
 
     /// <summary>Whether the lexer separates comments from code in a file of this kind.</summary>
     private static bool IsCode(string suffix) =>
-        suffix is ".cs" or ".js" or ".mjs" or ".ps1" or ".psm1" or ".sh"
+        suffix is ".cs" or ".js" or ".css" or ".mjs" or ".ps1" or ".psm1" or ".sh"
             or ".csproj" or ".props" or ".targets" or ".slnx" or ".xml" or ".manifest";
 
     /// <summary>Every piece of residue in one file's comments, with its line.</summary>

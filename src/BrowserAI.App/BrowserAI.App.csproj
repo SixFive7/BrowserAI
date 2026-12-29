@@ -67,6 +67,9 @@
           so that the program stays one file and a development build has it too.
         -->
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="BrowserAI.CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- The page's style and script, which PageAssets reads. -->
+    <EmbeddedResource Include="Page\page.css" LogicalName="BrowserAI.page.css" />
+    <EmbeddedResource Include="Page\page.js" LogicalName="BrowserAI.page.js" />
   </ItemGroup>
 
   <ItemGroup>
