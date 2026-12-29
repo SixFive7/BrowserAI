@@ -75,6 +75,10 @@ puts each headline on the release page, with a link to its details.
   The answer is the error `-32700`, and nothing on that line is run. An app writes one message on a
   line, with nothing but white space behind it.
 
+- 📦 **The licences of .NET and ASP.NET Core come along with BrowserAI.**
+  Both are part of the program. Their licences, and those of what they hold of others, are in the folder
+  `notices` beside it.
+
 - 📝 **"What is new" has every version since 2.0.0, and a link to the older ones on GitHub.**
   The three versions before it are [in a file of their own](changelog/1.x.md), and no longer part of the
   program.

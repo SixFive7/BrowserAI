@@ -221,6 +221,8 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 | `JobObjectScope`, `EndedTree` | Programs that surely end with the test |
 | `OutputHolder` | A program that exits while a process it left behind holds its output open |
 | `CapturingLoggerProvider`, `ProcessLogRecords` | What the program wrote to its log |
+| `ToolCalls` | A call of a tool, with its answer or its text |
+| `Waits` | A wait for a condition, up to the limit that finds a hang |
 
 `tests/BrowserAI.TestProbe` is a small program that plays the part of another process: it holds a lock, ends in some way, or keeps an output open.
 
