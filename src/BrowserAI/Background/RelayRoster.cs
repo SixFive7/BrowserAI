@@ -75,7 +75,9 @@ internal sealed record NamedRelay(RelayGreeting Greeting, DateTimeOffset IdleAt,
 internal sealed class RelayRoster : IUpdateRelays
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Entry> _entries = [with(StringComparer.Ordinal)];
+
+    /// <summary>The relays in the order they connected, so that a relay's later connection stands behind its earlier one.</summary>
+    private readonly OrderedDictionary<string, Entry> _entries = [with(StringComparer.Ordinal)];
 
     /// <summary>The relays whose greeting is being answered: they count for an update, and nothing else sees them yet.</summary>
     private readonly HashSet<string> _arriving = [with(StringComparer.Ordinal)];

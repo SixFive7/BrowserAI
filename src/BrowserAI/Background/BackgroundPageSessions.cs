@@ -92,23 +92,27 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
         }
 
         var traces = Volatile.Read(ref _traces);
+        var connections = relays.Select(relay => new ConnectionEntry(
+            relay.Greeting.Id,
+            relay.Greeting.RelayPid,
+            created.GetValueOrDefault(relay.Greeting.RelayPid),
+            relay.Greeting.ClientName,
+            relay.Greeting.ClientVersion,
+            relay.Greeting.Folder ?? string.Empty,
+            relay.CallInFlight)
+        {
+            Conversation = relay.Name,
+            Window = relay.Greeting.Window is { Length: > 0 } key ? new ClientWindow(key, relay.Greeting.Folder) : null,
+            Reconnect = relay.Greeting.Reconnect,
+        });
 
+        // A relay that lost its connection and dialled again is on the roster twice until the lost one has ended. It is
+        // one conversation, and the later connection is the one it speaks through. A relay whose process could not be
+        // held is told from no other, so it stands by itself.
         return new SessionsSnapshot(
             clock.GetUtcNow(),
             Environment.ProcessId,
             [.. held.Select(session => SessionEntry.Of(session, traces))],
-            [.. relays.Select(relay => new ConnectionEntry(
-                relay.Greeting.Id,
-                relay.Greeting.RelayPid,
-                created.GetValueOrDefault(relay.Greeting.RelayPid),
-                relay.Greeting.ClientName,
-                relay.Greeting.ClientVersion,
-                relay.Greeting.Folder ?? string.Empty,
-                relay.CallInFlight)
-            {
-                Conversation = relay.Name,
-                Window = relay.Greeting.Window is { Length: > 0 } key ? new ClientWindow(key, relay.Greeting.Folder) : null,
-                Reconnect = relay.Greeting.Reconnect,
-            })]);
+            [.. connections.GroupBy(static connection => connection.CreatedFileTime is 0 ? connection.RelayId : connection.Id, StringComparer.Ordinal).Select(static same => same.Last())]);
     }
 }

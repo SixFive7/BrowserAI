@@ -1695,6 +1695,53 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// A relay that lost its connection and dialled again is on the roster twice until the lost one has ended. The page
+    /// shows one conversation, by the later connection, and keeps its name for it when the other goes.
+    /// </summary>
+    /// <remarks>Every relay of the rig is this process, so each of them is another connection of one relay.</remarks>
+    [Test]
+    public async Task ARelayThatDialledAgainIsOneConversationOnThePage()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+        using var gone = await rig.ConnectARelayAsync();
+        using var lost = await rig.ConnectARelayAsync();
+
+        // The latest one takes the place that this one leaves, so it is not the latest only because it stands last.
+        gone.Dispose();
+        await WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that went stayed on the roster");
+
+        var before = rig.OnlyRelay().Id;
+
+        using var relay = await rig.ConnectARelayAsync();
+
+        var opened = await relay.RequestAsync("tools/call", Init(Path.Combine(rig.Sessions.Root, "dialled-again")));
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var now = rig.Roster.Connected().Select(static each => each.Id).Single(id => !string.Equals(id, before, StringComparison.Ordinal));
+        var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
+        var keys = new List<string>();
+
+        foreach (var snapshot in new[] { await page.ReadAsync(hang.Token), await page.PeekAsync() })
+        {
+            await Assert.That(string.Join(" | ", snapshot.Connections.Select(static connection => connection.RelayId))).IsEqualTo(now);
+
+            var conversation = PageBoard.Of(snapshot).Conversations.Single();
+
+            await Assert.That(conversation.Sessions.Count).IsEqualTo(1);
+            keys.Add(conversation.Key);
+        }
+
+        lost.Dispose();
+        await WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that went stayed on the roster");
+
+        keys.Add(PageBoard.Of(await page.PeekAsync()).Conversations.Single().Key);
+
+        await Assert.That(keys.Distinct().Count()).IsEqualTo(1).Because("the card that a person chose would no longer be chosen");
+    }
+
+    /// <summary>
     /// The sessions stand by their folder in the listing, on the page and in what an update waits for, so that a
     /// reader finds one where it stood, and one that opens moves no other.
     /// </summary>

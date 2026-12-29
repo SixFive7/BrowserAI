@@ -204,7 +204,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The CPU and memory figures on BrowserAI's page no longer stop for good.**
   That could happen when an AI app had just lost its connection to BrowserAI and made a new one: the
   figures and charts then stood still until BrowserAI started again. A page that you open after a while
-  no longer starts with old figures either, and the CPU chart shows no peak that was never there.
+  no longer starts with old figures either, and the CPU chart shows no peak that was never there. And such
+  an app no longer stands on the page twice for a moment.
 
 - 🐛 **In a narrow window, BrowserAI's page shows the CPU and memory of each session too.**
   *Per session* on the home leads to a list when the window is narrower than 1,200 pixels, and the list
