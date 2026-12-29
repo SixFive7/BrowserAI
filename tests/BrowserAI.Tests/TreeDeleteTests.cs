@@ -7,28 +7,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The product's one recursive delete, and the boundary it must not cross: a
-/// directory reparse point is <b>unlinked</b>, never walked.
+/// The product's one recursive delete, and the line it must not cross: a link to another folder is
+/// removed as a link and never followed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This is the one dimension in which the hand-rolled walk was worse than the
-/// call it replaced.</b> <c>Directory.Delete(path, recursive: true)</c> is
-/// banned repository-wide for reporting one failed node where a tree may hold
-/// many -- and it checks <c>FILE_ATTRIBUTE_REPARSE_POINT</c> while it walks,
-/// which <c>TreeDelete</c> did not until 2026-08-18. On a caller-named path
-/// (<c>browserai_destroy</c> takes the directory from the model) inside a
-/// browser profile, where a junction to another volume is an ordinary thing to
-/// find, that difference emptied the target
-/// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
-/// finding 2).
+/// <c>browserai_destroy</c> takes the folder from the model, and a browser profile can hold a junction
+/// to another volume. A delete that walks into it empties the target.
 /// </para>
 /// <para>
-/// <b>A real junction, not a stand-in.</b> <c>mklink /J</c> needs no privilege
-/// and no Developer Mode, where <c>Directory.CreateSymbolicLink</c> needs
-/// <c>SeCreateSymbolicLinkPrivilege</c> and would make this test's coverage a
-/// property of the machine it ran on. The point of the test is the attribute the
-/// filesystem actually sets, so nothing here fakes it.
+/// The junction is a real one, made with <c>mklink /J</c>, which needs no privilege.
+/// <c>Directory.CreateSymbolicLink</c> needs one, and the test would then depend on the machine.
 /// </para>
 /// </remarks>
 internal sealed class TreeDeleteTests
@@ -55,9 +44,7 @@ internal sealed class TreeDeleteTests
 
         await PathAliases.JunctionAsync(link, target);
 
-        // The positive control, and it is not decoration: a junction that was
-        // not created would make every assertion below pass for the one reason
-        // that proves nothing.
+        // The junction works. Without it every assertion below would pass.
         await Assert.That(File.Exists(Path.Combine(link, "on-the-other-side.txt"))).IsTrue();
 
         var failures = new List<string>();
@@ -68,7 +55,7 @@ internal sealed class TreeDeleteTests
         await Assert.That(Directory.Exists(tree)).IsFalse();
         await Assert.That(File.Exists(ordinary)).IsFalse();
 
-        // The whole point.
+        // The target and its file are still there.
         await Assert.That(Directory.Exists(target)).IsTrue();
         await Assert.That(File.Exists(precious)).IsTrue();
     }
@@ -121,55 +108,19 @@ internal sealed class TreeDeleteTests
             await TreeDelete.RemoveAsync(tree, failures);
         }
 
-        // Every node it could not remove, not just the first: the held file, the
-        // directory holding it, and the root above that.
+        // Every node it could not remove: the held file, the folder around it, and the root above that.
         await Assert.That(failures.Count).IsEqualTo(3);
         await Assert.That(failures.Any(line => line.Contains("held.bin", StringComparison.Ordinal))).IsTrue();
         await Assert.That(File.Exists(held)).IsTrue();
         await Assert.That(Directory.Exists(deep)).IsFalse();
     }
 
-    /// <summary>
-    /// A read-only file is deleted, and so is every directory above it.
-    /// </summary>
+    /// <summary>A read-only file is deleted, and so is every folder above it.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Added 2026-09-17, planted red, off a real failure and not off an
-    /// idea.</b> The 2026-09-17 release gate went red at the head of its own
-    /// first run, in a test nothing had changed: the suite's reclaim pass could
-    /// not take a <c>release-notes-tag-*</c> rig that
-    /// <see cref="ChangelogTests.ABodyIsGeneratedOnlyFromTheChangelogTheTagCarries"/>
-    /// leaves behind, because <b>git writes every loose object read-only</b> and
-    /// this routine called <c>File.Delete</c> on the attribute as it found it.
-    /// Windows refuses that with <c>ERROR_ACCESS_DENIED</c> -- the same message a
-    /// held handle produces, which is why the survivor list read like a lock for
-    /// as long as it did. It was deterministic and not a race: two consecutive
-    /// runs left two identical residues of six objects each, and the only thing
-    /// that had ever hidden it is
-    /// <see href="../../internals/TESTING.md">the between-runs clear</see>, which uses
-    /// <c>Remove-Item -Force</c> and therefore clears the attribute.
-    /// </para>
-    /// <para>
-    /// <b>The fix went into the product and not into the rig</b>, because a
-    /// read-only file is ordinary content: anything a session downloaded, or a
-    /// user dropped into a directory <c>browserai_destroy</c> is handed, would
-    /// have been reported as a node the product could not remove when it could.
-    /// Fixing the rig would have fixed one test and left every product caller
-    /// exactly as wrong -- and <c>TreeDelete</c>'s own charter is that it is
-    /// <i>one</i> routine, precisely so two callers cannot end up with two
-    /// behaviours.
-    /// </para>
-    /// <para>
-    /// <b>The held file is the control and it is in this arm, not beside
-    /// it</b>: clearing an attribute must not turn into swallowing a sharing
-    /// violation, so one tree carries both and the assertions say which node was
-    /// removed and which was reported. The read-only <b>directory</b> is here
-    /// for the same reason -- it is a second way Windows can refuse, and if it
-    /// never refuses, this arm says so by passing without anything being done
-    /// about it.
-    /// </para>
+    /// Windows refuses to delete a read-only file with <c>ERROR_ACCESS_DENIED</c>, the same answer a held
+    /// handle gives. Read-only files are ordinary: git writes every loose object that way. The held file
+    /// in the same tree checks that clearing the attribute does not hide a real sharing violation.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReadOnlyFileIsRemovedRatherThanReportedAsANodeThatWouldNotGo()
     {
@@ -180,24 +131,20 @@ internal sealed class TreeDeleteTests
 
         _ = Directory.CreateDirectory(objects);
 
-        // Exactly what git leaves behind: a loose object, read-only, under two
-        // directories that are not.
+        // What git leaves behind: a read-only file under folders that are not.
         var loose = Path.Combine(objects, "e1985daea2cbd300fc423a1bf6bc4283dfbc36");
 
         await File.WriteAllTextAsync(loose, "a loose object");
         File.SetAttributes(loose, FileAttributes.ReadOnly);
 
-        // A read-only DIRECTORY too, because RemoveDirectory is a second call
-        // that Windows can refuse for the same reason.
+        // A read-only folder as well, because Windows can refuse RemoveDirectory for the same reason.
         var marked = Path.Combine(tree, "marked");
 
         _ = Directory.CreateDirectory(marked);
         await File.WriteAllTextAsync(Path.Combine(marked, "ordinary.txt"), "goes");
         File.SetAttributes(marked, File.GetAttributes(marked) | FileAttributes.ReadOnly);
 
-        // THE CONTROL, in the same tree: a genuine sharing violation must still
-        // be reported, so that clearing an attribute cannot quietly become
-        // ignoring a hold.
+        // A real sharing violation still has to be reported.
         var held = Path.Combine(tree, "held.bin");
 
         await File.WriteAllTextAsync(held, "stays, because this test is holding it");
@@ -214,7 +161,7 @@ internal sealed class TreeDeleteTests
         await Assert.That(Directory.Exists(marked)).IsFalse();
         await Assert.That(failures.Any(line => line.Contains("e1985daea2cb", StringComparison.Ordinal))).IsFalse();
 
-        // The control's half: the held file and the one directory above it.
+        // The held file and the one folder above it.
         await Assert.That(File.Exists(held)).IsTrue();
         await Assert.That(failures.Any(line => line.Contains("held.bin", StringComparison.Ordinal))).IsTrue();
         await Assert.That(failures.Count).IsEqualTo(2);

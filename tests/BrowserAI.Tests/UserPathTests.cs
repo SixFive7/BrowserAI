@@ -9,48 +9,24 @@ using Microsoft.Win32;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Q294 b: the install puts its own folder on the user's PATH, where the project files
-/// people have find <c>BrowserAI.exe</c> by its bare name.
+/// The install puts its own folder on the user's PATH, so that a project file can name <c>BrowserAI.exe</c>
+/// without a path.
 /// </summary>
 /// <remarks>
-/// <i>Corrected 2026-12-25 (previously "a Codex project entry names <c>BrowserAI.Server.exe</c>
-/// alone, and the install puts its own folder on the user's PATH")</i>, when BrowserAI stopped
-/// writing project files, the maintainer's 235; the folder stays on the PATH for the files
-/// that are there.
-/// <i>Corrected 2026-10-03 (previously "and the Codex ownership check resolves the
-/// bare name the way Codex does")</i>: that check went to RegisterAI with the switch,
-/// and its arm with it; RegisterAI reports what the name finds as <c>resolvesTo</c>.
-/// </remarks>
-/// <remarks>
-/// <para>
-/// ⚠️ <b>The maintainer's decision, 2026-09-24, verbatim: <i>"Q294 b"</i>.</b> Codex
-/// expands no variable in a server's command -- 0 of 48 across four spellings,
-/// measured, and read in its launcher -- so no spelling of an install's path resolves
-/// on another machine; a bare name does, through the PATH Codex hands the server.
-/// </para>
-/// <para>
-/// <b>Nothing here writes the person's own PATH.</b> The hook body takes its store as a
-/// required argument and these arms hand it <see cref="ScratchUserPath"/>, or a
-/// registry store over a scratch key under <c>HKCU\Software</c> that the arm deletes.
-/// The arms that run a real <c>Setup.exe</c> are in <c>RealInstallerTests</c>.
-/// </para>
-/// <para>
-/// <b>Planted red 2026-09-24</b>, each against the behaviour before the change: the
-/// hook with no PATH step, a store that wrote every value as <c>REG_SZ</c>, the Codex
-/// classifier with no bare-name branch, and a Codex project command that was the
-/// absolute path.
-/// </para>
+/// Codex (0.180.0-alpha.5.1) expands no variable in a server's command, so no spelling of an install's path works
+/// on another PC. A bare name does, through the PATH Codex gives the server. Nothing here writes the user's own
+/// PATH: the hook gets <see cref="ScratchUserPath"/>, or a store over a scratch key under <c>HKCU\Software</c>.
+/// <c>RealInstallerTests</c> runs a real <c>Setup.exe</c>.
 /// </remarks>
 internal sealed class UserPathTests
 {
-    /// <summary>Two entries the person already had, as a user PATH carries them.</summary>
+    /// <summary>Two entries the user already had.</summary>
     private const string Theirs = @"C:\Tools;%USERPROFILE%\bin";
 
     /// <summary>
-    /// The install hook puts its own folder on the PATH once, the uninstall hook takes
-    /// exactly that entry off, and another install root's entry is never touched.
+    /// The install hook puts its own folder on the PATH once, the uninstall hook takes exactly that entry off, and
+    /// the entry of another install stays.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachInstallRootPutsItsOwnFolderOnThePathAndTakesOnlyThatOff()
     {
@@ -63,43 +39,42 @@ internal sealed class UserPathTests
         var entryA = Path.GetDirectoryName(InstalledLayout.ServerIn(first.Path))!;
         var entryB = Path.GetDirectoryName(InstalledLayout.ServerIn(second.Path))!;
 
-        // The name existing project files give, BrowserAI.exe alone, is found in that folder, so
-        // they keep working (235, 2026-12-25).
+        // The bare name in a project file is found in that folder.
         await Assert.That(File.Exists(Path.Combine(entryA, "BrowserAI.exe"))).IsTrue();
 
         var store = new ScratchUserPath { Value = new UserPathValue(Theirs, RegistryValueKind.ExpandString) };
 
-        // ---- Install A: appended after a separator, kind kept, announced once.
+        // Install A: added at the end, the kind kept, announced once.
         var installed = await HookAsync(RegistrationIntent.Install, appA, store, data.Path);
 
         await Assert.That(installed?.Change).IsEqualTo(UserPathChange.Added);
         await Assert.That(store.Value).IsEqualTo(new UserPathValue($"{Theirs};{entryA}", RegistryValueKind.ExpandString));
         await Assert.That(store.Announcements).IsEqualTo(1);
 
-        // ---- An update over the same root writes nothing and announces nothing.
+        // An update of the same install writes and announces nothing.
         var updated = await HookAsync(RegistrationIntent.Update, appA, store, data.Path);
 
         await Assert.That(updated?.Change).IsEqualTo(UserPathChange.AlreadyThere);
         await Assert.That(store.Writes).IsEqualTo(1);
         await Assert.That(store.Announcements).IsEqualTo(1);
 
-        // ---- Install B beside it: its own entry, and A's untouched.
+        // Install B beside it: its own entry, and A's stays.
         _ = await HookAsync(RegistrationIntent.Install, appB, store, data.Path);
 
         await Assert.That(store.Value!.Text).IsEqualTo($"{Theirs};{entryA};{entryB}");
 
-        // ---- Uninstall A: A's entry goes, B's and the person's stay.
+        // Uninstall A: B's entry and the user's stay.
         var removed = await HookAsync(RegistrationIntent.Uninstall, appA, store, data.Path);
 
         await Assert.That(removed?.Change).IsEqualTo(UserPathChange.Removed);
         await Assert.That(store.Value!.Text).IsEqualTo($"{Theirs};{entryB}");
 
-        // ---- Uninstall B: the value is what it was before either install, byte for byte.
+        // Uninstall B: the value is what it was before either install.
         _ = await HookAsync(RegistrationIntent.Uninstall, appB, store, data.Path);
 
         await Assert.That(store.Value).IsEqualTo(new UserPathValue(Theirs, RegistryValueKind.ExpandString));
 
-        // ---- An entry the person wrote in another spelling is not the install's to take.
+        // An entry the user wrote in another spelling is not the install's to take.
         var spelled = new ScratchUserPath { Value = new UserPathValue($@"{Theirs};%LOCALAPPDATA%\elsewhere\current", RegistryValueKind.ExpandString) };
 
         await Assert.That((await HookAsync(RegistrationIntent.Uninstall, appA, spelled, data.Path))?.Change).IsEqualTo(UserPathChange.NotThere);
@@ -107,10 +82,9 @@ internal sealed class UserPathTests
     }
 
     /// <summary>
-    /// A value that ends in a separator, an empty value and no value at all each come
-    /// back exactly as they were after an install and an uninstall.
+    /// A value that ends in a separator, an empty value and no value at all come back exactly as they were after an
+    /// install and an uninstall.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallAndItsUninstallLeaveThePathByteForByteAsTheyFoundIt()
     {
@@ -133,7 +107,7 @@ internal sealed class UserPathTests
             await Assert.That(store.Value).IsEqualTo(before);
         }
 
-        // And a value created from nothing is the kind Windows gives a user PATH.
+        // A value made from nothing has the kind Windows gives a user PATH.
         var created = new ScratchUserPath();
 
         _ = UserPath.Add(created, Entry);
@@ -141,14 +115,10 @@ internal sealed class UserPathTests
         await Assert.That(created.Value).IsEqualTo(new UserPathValue(Entry, RegistryValueKind.ExpandString));
     }
 
-    /// <summary>
-    /// The registry store keeps a value's kind and hands its text back unexpanded.
-    /// </summary>
+    /// <summary>The registry store keeps a value's kind and gives its text back unexpanded.</summary>
     /// <remarks>
-    /// <b>Over a scratch key under <c>HKCU\Software</c></b>, deleted when the arm ends,
-    /// because the property is the registry's and a store kept in memory cannot have it.
+    /// Over a scratch key in the real registry, because a store in memory cannot show this.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRegistryStoreKeepsTheKindAndTheUnexpandedText()
     {
@@ -194,7 +164,7 @@ internal sealed class UserPathTests
         }
     }
 
-    /// <summary>One hook pass, the way the hook runs it, against a scratch PATH.</summary>
+    /// <summary>Runs one hook against a scratch PATH.</summary>
     private static async Task<UserPathReport?> HookAsync(RegistrationIntent intent, string image, ScratchUserPath store, string data) =>
         (await HookRegistration.RunAsync(
             intent,

@@ -9,50 +9,30 @@ namespace BrowserAI.Tests;
 /// <summary>
 /// The tool-list records a run's relays write under the data root the suite shares with the
 /// installed BrowserAI: the session's end removes those keyed by its own test host, and the
-/// clearance names one left behind.
+/// clearance names one left behind. See <see cref="SuiteToolLists"/>.
 /// </summary>
-/// <remarks>
-/// <b>The maintainer's 160 c, 2026-10-13, in his words verbatim: <i>"160 c"</i></b>, both
-/// halves of it. See <see cref="SuiteToolLists"/>.
-/// </remarks>
 internal sealed partial class SuiteCoverageTests
 {
-    /// <summary>
-    /// A test host's session end removes the tool-list record keyed by itself under the data
-    /// root the suite shares with the installed BrowserAI.
-    /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>The first half of the maintainer's 160 c.</b> Every relay the suite starts is its
-    /// test host's child and keys its tool-list record by it (127 c), so a run leaves a record
-    /// per relay in that folder unless its session's end removes them, and a gate had left 29.
+    /// Every relay the suite starts is its test host's child and keys its record by it, so a run
+    /// leaves a record per relay unless its session's end removes them. A run cannot watch its own
+    /// session end, so a child test host does it: the child is handed
+    /// <see cref="SuiteToolLists.PlantVariable"/>, writes a record keyed by itself at its session's
+    /// start, names it in this test's scratch folder, and names there each record its session's end
+    /// removed.
     /// </para>
     /// <para>
-    /// <b>A child test host, because a run cannot watch its own session end.</b> The child
-    /// selects <see cref="AReleaseRunFailsWhereAnOrdinaryRunSkips"/>, a pure test, and is handed
-    /// <see cref="SuiteToolLists.PlantVariable"/>, so its session's start writes a record keyed
-    /// by itself into the shared folder and names it in this arm's scratch, and its session's
-    /// end names there each record it removed. The first name is the positive control: a child
-    /// that planted nothing would leave nothing to find.
-    /// </para>
-    /// <para>
-    /// <b>The child's account is what the arm holds, and the record's absence only beside it</b>:
-    /// any relay of another arm that writes a record removes the records of clients that have
-    /// gone, the child's among them, so a record the child's session end had left could be gone
-    /// by the time this arm looks. A record the child left is removed here before the
-    /// assertions, so a red leaves nothing behind for the clearance to stop the gate on.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-13</b> with the session end's removal taken out: the child's
-    /// account named no removal of the record it planted, and the arm removed the record the
-    /// child left.
+    /// The child's own account is asserted, and the record's absence only beside it: any relay that
+    /// writes a record removes the records of clients that have gone, so a record the child left
+    /// could be gone by the time this test looks. A record the child left is removed before the
+    /// assertions, so that a red leaves nothing behind for the clearance to stop the gate on.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATestHostsSessionEndRemovesTheToolListRecordKeyedByItself()
     {
-        // The recursion guard of the child arms above.
+        // Inside a child test host this test does nothing, or it would start another child.
         if (Environment.GetEnvironmentVariable(SuiteFilter.ProbeVariable) is { Length: > 0 })
         {
             return;
@@ -111,11 +91,9 @@ internal sealed partial class SuiteCoverageTests
     /// one left beside it, and leaves every other file in the folder where it is.
     /// </summary>
     /// <remarks>
-    /// <b>The other direction of the arm above</b>, over a scratch data root: the shared folder
-    /// holds the maintainer's own records once the installed BrowserAI carries 127 c, and a
-    /// removal that took a record of any other client would take his.
+    /// Over a scratch data root. The shared folder also holds the records of the installed
+    /// BrowserAI's clients, and those have to stay.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSessionEndsRemovalTakesTheRecordsOfItsOwnTestHostAndNoOther()
     {
@@ -140,7 +118,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(File.Exists(another)).IsTrue();
         await Assert.That(File.Exists(unnamed)).IsTrue();
 
-        // And a data root with no such folder is no failure.
+        // A data root with no such folder is no failure.
         var (none, nothingLeft) = SuiteToolLists.RemoveTheRecordsOf(Path.Combine(data.Path, "nowhere"), SuiteToolLists.ThisTestHost);
 
         await Assert.That(none).IsEmpty();
@@ -152,27 +130,11 @@ internal sealed partial class SuiteCoverageTests
     /// leaves a record keyed by any other client alone, and says none once the record has gone.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The second half of the maintainer's 160 c.</b> The snapshot did not look in the
-    /// data root's <c>tool-lists</c>, so the 29 records a gate had left there stopped nothing.
-    /// Its eleventh reading names every record keyed by a test host a session's start recorded,
-    /// marked <c>MUST BE ABSENT</c>, so a record left behind is a difference between a run's two
-    /// snapshots, which stops the gate.
-    /// </para>
-    /// <para>
-    /// <b>Driven against a scratch data root, through the script's <c>-DataRoot</c></b>, which
-    /// the gate never passes, with this test host as the recorded one: its session's start
-    /// recorded it, so a record keyed by it is one the reading must name, and a record keyed by
-    /// this pid with a creation time it never had belongs to a client no session recorded. The
-    /// second snapshot, after the removal, is the positive control for the first.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-13</b> against the script without its eleventh reading, which
-    /// wrote no such line, and against the script of <c>40911cbb</c>, which refused
-    /// <c>-DataRoot</c> and wrote no snapshot.
-    /// </para>
+    /// Driven against a scratch data root through the script's <c>-DataRoot</c>, which the gate
+    /// never passes. The start of this test host's session recorded it, so a record keyed by it is
+    /// one the reading must name; a record keyed by its pid with another creation time belongs to a
+    /// client no session recorded.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheClearanceNamesAToolListRecordATestHostLeftBehind()
     {
@@ -193,8 +155,6 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>Runs the clearance script over a data root and returns its tool-list line.</summary>
-    /// <param name="dataRoot">The data root the script reads in place of the one every BrowserAI resolves.</param>
-    /// <returns>The line.</returns>
     private static async Task<string> ToolListReadingAsync(string dataRoot)
     {
         var tag = $"suite-tool-lists-{Guid.NewGuid():N}";

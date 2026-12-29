@@ -5,37 +5,19 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <content>
-/// The row of the coverage block that names the cut a run gated.
-/// </content>
+/// <summary>The row of the coverage block that names the cut a run gated.</summary>
 internal sealed partial class SuiteCoverageTests
 {
     /// <summary>
     /// Every run's block says which tag, version and commit it read, and calls that the cut
-    /// exactly when the arm that fails a release run finds nothing wrong with it.
+    /// exactly when the test that fails a release run finds nothing wrong with it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The maintainer's 146, in his words of 2026-10-13 verbatim: <i>"146 your
-    /// recommendation"</i></b>, whose second half this is. Until 2026-12-25 a green release run
-    /// said nothing of the cut it had gated.
-    /// </para>
-    /// <para>
-    /// <b>The tie is the assertion</b>: over the cut and over every fault
-    /// <see cref="ReleaseCutTests.Faults"/> plants, the row reads <c>THE CUT</c> when
-    /// <see cref="ReleaseCut.Problems"/> is empty and <c>NOT A CUT</c> when it is not, and the
-    /// block's own row is this run's reading rendered by the same method. No ordinary run is a
-    /// cut, so the row that matters is driven here from a stand-in and never by a tag in this
-    /// repository.
-    /// </para>
-    /// <para>
-    /// <b>Watched red 2026-12-25</b> twice: against a block without the row, and against a row
-    /// that judged for itself by the tag alone, which called a run tagged at another release the cut.
-    /// <b>And 2026-12-26</b> against a reading that did not ask for the working tree: it called a run
-    /// the cut whose files the tag did not hold.
-    /// </para>
+    /// Over the cut and over every fault <see cref="ReleaseCutTests.Faults"/> plants, the row reads
+    /// <c>THE CUT</c> when <see cref="ReleaseCut.Problems"/> is empty and <c>NOT A CUT</c> when it
+    /// is not, so the row cannot judge by the tag alone. No ordinary run is a cut, so the row is
+    /// driven from a stand-in and never by a tag in this repository.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRunStatesTheCutItGated()
     {
@@ -58,13 +40,13 @@ internal sealed partial class SuiteCoverageTests
             await Assert.That(missed).Contains("; 1 of the things a cut has to be is not so").Because(what);
         }
 
-        // Nothing read is neither: a run without git says so, and a release run fails on it.
+        // A run without git says that nothing was read, and a release run fails on it.
         var unread = CutReading.NotRead("git did not say which commit this run is at");
 
         await Assert.That(ReleaseCut.RowFor(unread)).Contains(ReleaseCut.NotEstablishedState).And.Contains("git did not say");
         await Assert.That(ReleaseCut.Problems(unread).Count).IsEqualTo(1);
 
-        // This run's own: the reading the arm would fail a release run by, rendered in the block.
+        // This run's own reading, as the block prints it.
         var live = await ReleaseCut.ReadingAsync();
         var printed = (await SuiteEnvironment.SummaryAsync()).Split('\n').Single(line => line.StartsWith("  " + ReleaseCut.Title.PadRight(20), StringComparison.Ordinal));
 
@@ -80,16 +62,14 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
-    /// What the cut's reading calls uncommitted: a file changed, a file staged, a file renamed
-    /// and a file that is new, and neither an ignored one nor any of a clean tree.
+    /// The cut's reading calls these uncommitted: a changed file, a staged file, a renamed file and
+    /// a new file. It names no ignored file, and nothing in a clean tree.
     /// </summary>
     /// <remarks>
-    /// <b>In a repository of its own under the scratch folder</b>, because a change planted in
-    /// this one would be read by every scan of the tree that runs beside this arm. <b>Watched
-    /// red 2026-12-26</b> against a reading that left out what git does not track, which is how a
-    /// new source file that was compiled in would have gone unnamed.
+    /// In a repository of its own under the scratch folder, because every scan of this tree that
+    /// runs at the same time would read a change planted here. A new file counts, because a source
+    /// file that git does not track is compiled in all the same.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCutsReadingNamesWhatTheWorkingTreeHoldsBesideTheCommit()
     {

@@ -10,32 +10,20 @@ using Microsoft.Win32;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The toast activator: its class, its registration, the click it receives and
-/// what each click does, with nothing registered where Windows would read it and no
-/// toast raised.
+/// The toast activator: its class, its registration, the click it receives and what each click does.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The registration is written under a scratch key</b>, <c>HKCU\Software\BrowserAI.Tests\...</c>,
-/// handed to the product's own code in place of <c>HKCU\Software\Classes</c> and
-/// deleted when the arm ends: the property is the registry's, and a store kept in
-/// memory could not have it. Windows never reads that key, so no click can reach
-/// what an arm registers.
-/// </para>
-/// <para>
-/// <b>The click is delivered in process</b>, through the activator's own class
-/// object, the way COM delivers it once the class is registered; no class is
-/// registered with COM here.
-/// </para>
+/// The registration is written under a scratch key, <c>HKCU\Software\BrowserAI.Tests\...</c>, in place
+/// of <c>HKCU\Software\Classes</c>. Windows never reads that key, so no click can reach it. The click
+/// is delivered in process, through the activator's class object, as COM does it. No toast is raised
+/// and no class is registered with COM.
 /// </remarks>
 internal sealed class ToastActivationTests
 {
     /// <summary>
-    /// The class is derived from the application id: the same id always gives the
-    /// same class, the test pack's id another, and the derivation is pinned, because
-    /// changing it would move every install's class.
+    /// The class is derived from the application id and pinned, because another derivation would move the
+    /// class of every install.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheActivatorsClassIsDerivedFromTheApplicationIdAndPinned()
     {
@@ -55,11 +43,9 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
-    /// Registering writes exactly the two values the 2026-09-24 measurement used, for
-    /// each id separately, and unregistering takes one id's back and leaves the
-    /// other's, and leaves anything it did not write.
+    /// Registering writes exactly two values for each id, and unregistering takes one id's out and leaves
+    /// the other's, and leaves anything it did not write.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task RegistrationWritesBothValuesAndUnregistrationTakesBackOnlyItsOwn()
     {
@@ -107,25 +93,14 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
-    /// Two installs of one pack id share one class, which starts the program of the
-    /// install that registered last; uninstalling the other leaves it whole, and
-    /// uninstalling the one it starts takes it back.
+    /// Two installs of one pack id share one class, which starts the program of the install that
+    /// registered last. Uninstalling the other leaves it whole, and uninstalling the one it starts takes
+    /// it out.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Found by a reading of the hooks on 2026-10-09</b>, and closed
-    /// 2026-10-10 with the maintainer's 9 a: the class is keyed to the application id,
-    /// which an install root does not change, and every uninstall took it back, so
-    /// uninstalling either of two installs left the other's toasts starting nothing.
-    /// The two installs here are two roots of the test pack's id, the suite's own case,
-    /// registered under a scratch key the way the hooks register them.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against an unregistration that took the class back
-    /// whatever program it started.
-    /// </para>
+    /// The class belongs to the application id, which an install root does not change. An uninstall that
+    /// always took it out would leave the other install's toasts starting nothing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task UninstallingOneOfTwoInstallsOfOnePackLeavesTheClassToTheOther()
     {
@@ -146,17 +121,17 @@ internal sealed class ToastActivationTests
 
             await Assert.That(Value(classes, $@"CLSID\{activator}\LocalServer32", string.Empty)).IsEqualTo($"\"{Second}\" -ToastActivated");
 
-            // The first install goes: the class starts the second's program, and stays.
+            // The first install goes. The class starts the second's program, so it stays.
             await Assert.That(ToastActivatorRegistration.Unregister(classes, Id, First)).IsFalse();
             await Assert.That(Value(classes, $@"CLSID\{activator}\LocalServer32", string.Empty)).IsEqualTo($"\"{Second}\" -ToastActivated");
             await Assert.That(Value(classes, $@"AppUserModelId\{Id}", "CustomActivator")).IsEqualTo(activator);
 
-            // A spelling of the second's path in another case is the second's.
+            // The second's path in another case is still the second's.
             await Assert.That(ToastActivatorRegistration.Unregister(classes, Id, Second.ToUpperInvariant())).IsTrue();
             await Assert.That(Exists(classes, $@"CLSID\{activator}")).IsFalse();
             await Assert.That(Exists(classes, $@"AppUserModelId\{Id}")).IsFalse();
 
-            // A class with no program named is nobody's and goes with any install.
+            // A class that names no program belongs to nobody and goes with any install.
             ToastActivatorRegistration.Register(classes, Id, First);
 
             using (var server = classes.OpenSubKey($@"CLSID\{activator}\LocalServer32", writable: true)!)
@@ -174,12 +149,10 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
-    /// <i>Install now</i> and a click on the ready toast open the update page,
-    /// <i>Changelog</i> opens the changelog page, <i>Wait for inactivity</i> records
-    /// its version and opens nothing, and <i>Dismiss</i> and anything unknown do
-    /// nothing.
+    /// <i>Install now</i> and a click on the ready toast open the update page, <i>Changelog</i> opens the
+    /// changelog page, <i>Wait for inactivity</i> records its version and opens nothing, and
+    /// <i>Dismiss</i> and anything unknown do nothing.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClickOpensItsPageOrRemembersTheWaitAndNothingElse()
     {
@@ -207,10 +180,9 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
-    /// A click handed to the activator's class object, the way COM hands it once the
-    /// class is registered, arrives as the click its arguments name.
+    /// A click handed to the activator's class object, as COM does it, arrives as the click its arguments
+    /// name.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheActivatorTakesAClickThroughItsOwnClassObject()
     {
@@ -248,8 +220,7 @@ internal sealed class ToastActivationTests
         await Assert.That(await clicked.Task).IsEqualTo(new ToastClick(ToastAction.Wait, "1.2.0"));
     }
 
-    /// <summary>Only COM's start for a click is the activator's: its argument, in any case.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Only a start with the activator's argument, in any case, is COM's start for a click.</summary>
     [Test]
     public async Task OnlyComsStartForAClickIsTheActivators()
     {
@@ -261,9 +232,8 @@ internal sealed class ToastActivationTests
     }
 
     /// <summary>
-    /// The class <c>velopack.BrowserAI.app</c> derives, written down once: computed on
-    /// 2026-10-08 by a second implementation of the same derivation, in Python's
-    /// <c>hashlib</c> and <c>uuid</c>, and not by the code under test.
+    /// The class that <c>velopack.BrowserAI.app</c> gives, computed with a second implementation of the
+    /// same derivation (Python's <c>hashlib</c> and <c>uuid</c>) and not with the code under test.
     /// </summary>
     private const string Pinned = "{61F9DAEF-5FD9-8AF7-BE69-E671E722E32A}";
 
@@ -281,7 +251,7 @@ internal sealed class ToastActivationTests
         return key is not null;
     }
 
-    /// <summary>The person's wait, kept in this process.</summary>
+    /// <summary>The user's choice to wait, kept in this process.</summary>
     private sealed class Remembered : IUpdateToastMemory
     {
         public string? Version { get; private set; }

@@ -10,47 +10,29 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A Chromium session's browser runs WebMCP, and every feature Playwright's own
-/// <c>--enable-features</c> names is still on beside it.
+/// A Chromium session's browser runs WebMCP, and every feature that Playwright's own <c>--enable-features</c>
+/// names is still on beside it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Why it exists.</b> <c>playwright-core</c> 1.66.0-alpha-2026-11-09, which
-/// <c>@playwright/mcp</c> 0.0.85 pins, lists and calls a page's tools only for a browser whose
-/// launch arguments turn WebMCP on, and answers every other one with an empty list, so
-/// <c>PageToolTests</c>' real-page arms went red against the adopted payload until
-/// <see cref="BrowserConfiguration.WebMcpFeatureSwitch"/> joined
-/// <see cref="BrowserConfiguration.ChromiumArguments"/>. Playwright passes an
-/// <c>--enable-features</c> of its own, and Chromium 158 keeps the last one on a command line
-/// and drops the rest, measured 2026-11-17 through <c>chrome://version</c>, so BrowserAI's
-/// switch carries Playwright's features beside WebMCP. That is a copy of upstream's list,
-/// and these two arms are what notice when it goes stale.
-/// </para>
-/// <para>
-/// <b>The payload arm reads the list and the browser arm reads the effect.</b> The first
-/// reads <c>enabledFeatures</c> out of the assembled payload's <c>coreBundle.js</c> and fails
-/// on any feature it names that BrowserAI's switch does not, with a doctored bundle as its
-/// control in both directions. The second asks a real session's browser, through
-/// <c>browser_run_code_unsafe</c>, for its command line (<c>Browser.getBrowserCommandLine</c>,
-/// which Chromium answers because the launch carries <c>--enable-automation</c>) and for the
-/// features it runs (<c>chrome://version/?show-variations-cmd</c>), and fails on a feature
-/// named on the command line and not running, and on WebMCP missing.
-/// <c>SystemInfo.getFeatureState</c> was tried first and answers <i>"Unknown feature"</i> for
-/// all three.
-/// </para>
+/// <c>playwright-core</c> (1.66.0-alpha-2026-11-09) lists a page's tools only for a browser whose launch arguments
+/// turn WebMCP on, and answers any other with an empty list. Chromium 158 keeps only the last
+/// <c>--enable-features</c> on a command line, so <see cref="BrowserConfiguration.WebMcpFeatureSwitch"/> has to
+/// repeat Playwright's own features. These tests notice when that copy is out of date: one reads Playwright's list
+/// in the payload, the other asks a real browser which features it runs.
 /// </remarks>
 internal sealed partial class WebMcpLaunchTests
 {
-    /// <summary>The feature the doctored bundle adds, which the payload arm must report.</summary>
+    /// <summary>The feature added to a copy of the bundle, which has to be reported as missing.</summary>
     private static readonly string[] AddedLater = ["SomeFeaturePlaywrightAddedLater"];
 
-    /// <summary>Features BrowserAI's switch carries, which the payload arm must not report.</summary>
+    /// <summary>Features BrowserAI's switch has.</summary>
     private static readonly string[] AlreadyCarried = ["WebMCP", "CDPScreenshotNewSurface"];
 
-    /// <summary>What the browser arm hands the session's child to run.</summary>
+    /// <summary>What the session's child runs to read the features.</summary>
     /// <remarks>
-    /// The answer is one plain line with no quote in it, because the child renders a returned
-    /// string inside its own quotes and the arm reads the line between its two markers.
+    /// <c>Browser.getBrowserCommandLine</c> answers only a browser started with <c>--enable-automation</c>. The running
+    /// features come from <c>chrome://version</c>, because <c>SystemInfo.getFeatureState</c> does not know these three.
+    /// The answer is one line without a quote in it, because the child puts a returned string in quotes.
     /// </remarks>
     private const string ReadFeatures =
         "async (page) => { const s = await page.context().browser().newBrowserCDPSession(); "
@@ -80,8 +62,7 @@ internal sealed partial class WebMcpLaunchTests
         await Assert.That(playwrights.Count).IsGreaterThan(0).Because("the payload's chromiumSwitches named no --enable-features list, so this arm read nothing");
         await Assert.That(string.Join(", ", MissingFromBrowserAisSwitch(playwrights))).IsEmpty();
 
-        // Both directions off a doctored bundle: a feature Playwright adds is caught, and a
-        // list BrowserAI already carries is not.
+        // A feature that Playwright adds is caught, and a feature BrowserAI already has is not.
         var doctored = bundle.Replace("enabledFeatures = () => [", "enabledFeatures = () => [\n      \"SomeFeaturePlaywrightAddedLater\",", StringComparison.Ordinal);
 
         await Assert.That(MissingFromBrowserAisSwitch(PlaywrightsEnabledFeatures(doctored))).IsEquivalentTo(AddedLater);
@@ -132,9 +113,7 @@ internal sealed partial class WebMcpLaunchTests
         await Assert.That(line.Groups["off"].Value).IsEmpty().Because(line.Value);
     }
 
-    /// <summary>The features the payload's own Chromium switch list enables.</summary>
-    /// <param name="bundle">The text of <c>coreBundle.js</c>.</param>
-    /// <returns>Every non-empty string literal in <c>enabledFeatures</c>.</returns>
+    /// <summary>The features the payload's own list of Chromium switches enables.</summary>
     private static List<string> PlaywrightsEnabledFeatures(string bundle)
     {
         var block = EnabledFeaturesBlock().Match(bundle);
@@ -144,9 +123,7 @@ internal sealed partial class WebMcpLaunchTests
             : [];
     }
 
-    /// <summary>What a list of features has that BrowserAI's switch does not.</summary>
-    /// <param name="features">The features to look for.</param>
-    /// <returns>Those the switch leaves out, in order.</returns>
+    /// <summary>The features BrowserAI's switch does not have, in order.</summary>
     private static List<string> MissingFromBrowserAisSwitch(IEnumerable<string> features)
     {
         var carried = BrowserConfiguration.WebMcpFeatureSwitch["--enable-features=".Length..].Split(',');

@@ -6,18 +6,15 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The background's update source, read from <c>--update-source</c>: absent is the
-/// production feed, a folder is a folder, a URL is a URL, and anything else is
-/// refused without falling back to the production feed.
+/// The background's update source, read from <c>--update-source</c>: without the argument it is the
+/// production feed, a folder is a folder, a URL is a URL, and anything else is refused.
 /// </summary>
 /// <remarks>
-/// RESOLUTIONS 17 of 2026-10-08: the source is fixed at install time as an argument
-/// the hooks write, and never an environment variable at run time.
+/// The source is an argument that the install hooks write, and never an environment variable, because
+/// a process the Task Scheduler starts does not see the installer's environment.
 /// </remarks>
 internal sealed class UpdateSourceTests
 {
-    /// <summary>With no argument, the source is the production feed this build names today.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoArgumentMeansTheProductionFeed()
     {
@@ -31,8 +28,6 @@ internal sealed class UpdateSourceTests
             .IsEqualTo(UpdateFeed.Create(UpdateConfiguration.ProductionBaseUrl!).ManifestUrl);
     }
 
-    /// <summary>A fully qualified folder is a folder source, and an http or https URL is not.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderIsAFolderSourceAndAUrlIsNot()
     {
@@ -56,17 +51,11 @@ internal sealed class UpdateSourceTests
         await Assert.That(url.Source.Feed.ManifestUrl).IsEqualTo("https://example.invalid/browserai/releases.win.json");
     }
 
-    /// <summary>
-    /// An argument that names no usable source is refused with a reason, and the
-    /// refusal never turns into the production feed.
-    /// </summary>
     /// <remarks>
-    /// A relative path resolves against a working directory a task-started process
-    /// does not share with the hook that wrote it; a <c>file:</c> URI is a folder
-    /// Velopack would read under the whole URI's name; a URL ending in the channel is
-    /// the feed-URL hazard <see cref="UpdateFeed"/> refuses.
+    /// A relative path means another folder in a process the Task Scheduler starts than in the hook that
+    /// wrote it. Velopack would read a <c>file:</c> URI as a folder with the whole URI as its name. A URL
+    /// that ends in the channel is one <see cref="UpdateFeed"/> refuses.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnArgumentThatNamesNoUsableSourceIsRefusedAndNeverFallsBack()
     {

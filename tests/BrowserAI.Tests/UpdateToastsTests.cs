@@ -10,29 +10,19 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The four update toasts as the background and the after-update start raise
-/// them, driven through a surface that records what Windows would have been asked
-/// and a clock the arm moves.
+/// When the update notifications are shown, changed and removed, by the background and by the start after an update.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Nothing here reaches Windows</b> (Q278): the product's one surface that does
-/// is banned in this project's <c>BannedSymbols.txt</c>, and every arm hands
-/// <see cref="UpdateToasts"/> a <see cref="RecordingSurface"/>.
-/// </para>
-/// <para>
-/// <b>Each toast removes the others before it is shown</b>, because a replacement
-/// under one tag popped up again in only 4 of 6 replacements measured on
-/// 2026-10-08, and the installing and installed toasts must be seen.
-/// </para>
+/// Nothing reaches Windows: the product's own way to it is banned in this project's <c>BannedSymbols.txt</c>, and
+/// every test uses a <see cref="RecordingSurface"/>. Each notification removes the others before it is shown,
+/// because Windows does not always show a banner again when one replaces another under the same tag.
 /// </remarks>
 internal sealed class UpdateToastsTests
 {
     /// <summary>
-    /// <i>Held</i> raises the ready toast once per version, and its countdown is then
-    /// written every second with a sequence number one higher each time.
+    /// A waiting update shows the ready notification once for each version, and then writes its countdown every second,
+    /// each time with the next sequence number.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task HeldRaisesTheReadyToastOnceAndWritesItsCountdownEverySecond()
     {
@@ -48,7 +38,7 @@ internal sealed class UpdateToastsTests
         await Assert.That(rig.Surface.Shown.Single().Xml).Contains("BrowserAI 1.2.0 is ready to install");
         await Assert.That(rig.Toasts.Counting).IsTrue();
 
-        // Once per version: the background calling again changes nothing.
+        // Once for each version: a second call changes nothing.
         await rig.Toasts.HeldAsync("1.2.0");
         rig.Surface.Clear();
 
@@ -61,15 +51,9 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// A PC that moves to another time zone while the ready toast counts down has its hour of
-    /// install in the new zone from the next second on.
+    /// A PC that moves to another time zone shows the time of the install in the new one from the next second on.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The zone was read once, when the background made its toasts, and
-    /// the background lives for weeks. That the zone is read afresh from Windows is
-    /// <c>SessionTimeZoneTests</c>' to hold.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks><c>SessionTimeZoneTests</c> checks that the zone is read from Windows each time.</remarks>
     [Test]
     public async Task TheHourOnTheReadyToastFollowsThePcToAnotherTimeZone()
     {
@@ -87,23 +71,12 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// The ready toast names the conversations its reconnect line speaks of once, when
-    /// it is raised, and its countdown names none: a second of it reads no client's
-    /// records.
+    /// The names of the conversations are read once, when the notification is shown, and never by its countdown.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>1.3 c, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all
-    /// your recommendations"</i></b>: the files are read when a toast is drawn. The
-    /// reconnect line is written when the toast is raised and does not change after,
-    /// and the countdown shows no name, so a toast left counting down for hours would
-    /// otherwise read every client's records once a second for nothing.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a countdown that read the named snapshot.
-    /// </para>
+    /// Reading a name reads the app's own files. The countdown shows no name and can run for hours, so it would do that
+    /// every second for nothing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRaiseNamesTheConversationsAndTheCountdownReadsNoName()
     {
@@ -124,10 +97,8 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// Once Windows answers that the ready toast is gone, which is what a click or a
-    /// dismissal leaves, nothing more is written to it.
+    /// Once Windows says that the ready notification is gone, as after a click, nothing more is written to it.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCountdownStopsOnceWindowsNoLongerHasTheToast()
     {
@@ -148,16 +119,11 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// The installing, installed and failed toasts each remove every other update
-    /// toast first and are then shown fresh under their own tag, and each stops the
-    /// countdown; the installing toast takes the ready one's place with no banner.
+    /// The installing, installed and failed notifications each remove the others first and stop the countdown.
     /// </summary>
     /// <remarks>
-    /// <b>The installing toast's banner went on 2026-10-11 with 49 b</b> (previously
-    /// <c>banner=yes</c> here): it follows a ready toast and the installed toast follows
-    /// it within seconds, so the banner it put up was the second of two in that time.
+    /// The installing one has no banner, because it follows the ready one and the installed one comes seconds later.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InstallingInstalledAndFailedRemoveTheOthersFirstAndStopTheCountdown()
     {
@@ -176,7 +142,7 @@ internal sealed class UpdateToastsTests
 
         await Assert.That(rig.Surface.Lines()).IsEmpty();
 
-        // The after-update start is another process with no countdown of its own.
+        // The start after an update is another process, without a countdown of its own.
         using var after = new Rig(holds: false);
 
         await after.Memory.WaitedAsync("1.2.0");
@@ -194,41 +160,24 @@ internal sealed class UpdateToastsTests
         await Assert.That(after.Surface.Shown[^1].Xml).Contains(@"%LocalAppData%\velopack, and BrowserAI&apos;s in C:\data\logs.");
         await Assert.That(await after.Memory.WaitedForAsync()).IsNull();
 
-        // And a process that holds no update raises no ready toast.
+        // A process that has no waiting update shows no ready notification.
         await after.Toasts.HeldAsync("1.3.0");
 
         await Assert.That(after.Surface.Shown.Count(toast => toast.Xml.Contains("ready to install", StringComparison.Ordinal))).IsEqualTo(0);
     }
 
     /// <summary>
-    /// An update that installs at once raises no toast in the background, so the
-    /// after-update start's installed toast is the only one the person sees; one that
-    /// has to wait raises the ready toast, and when it installs the installing toast
-    /// takes its place with no banner.
+    /// An update that installs at once shows nothing before the installed notification. One that has to wait shows the
+    /// ready one, and then the installing one in its place without a banner.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>49 b, the maintainer's answer of 2026-10-11, verbatim: <i>"49 b"</i></b>. That
-    /// morning the installed BrowserAI found an update nothing used and raised the ready
-    /// and installing toasts 9 ms apart, and the after-update start raised the installed
-    /// toast six seconds later: three banners for one update that never waited.
-    /// </para>
-    /// <para>
-    /// <b>The background's own update core raises them here</b>, over
-    /// <see cref="BackgroundUpdateRig"/>'s seams and clock, through the
-    /// <see cref="UpdateToasts"/> the background builds and the indirection it hands
-    /// them, onto a surface that records what Windows would have been asked. Planted
-    /// red 2026-10-11 against the core as it stood, which raised the ready toast when a
-    /// package was staged and the installing toast, with a banner, before every
-    /// hand-over.
-    /// </para>
+    /// Otherwise an update that never waited would give three banners within seconds. The background's own update core
+    /// shows them here, on the clock of <see cref="BackgroundUpdateRig"/>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUpdateThatInstallsAtOnceRaisesNoToastBeforeTheInstalledOneAndOneThatWaitsRaisesTheReadyOne()
     {
-        // Nothing holds it and its one relay agrees, or no relay is there to ask: it
-        // installs at once, and the background shows nothing.
+        // Nothing keeps it waiting, with one conversation that agrees and with none: it installs at once.
         foreach (var withRelay in new[] { true, false })
         {
             using var background = new BackgroundUpdateRig();
@@ -249,7 +198,7 @@ internal sealed class UpdateToastsTests
                 : "an update with no relay to ask raised a toast before the installed one");
         }
 
-        // A relay's countdown holds it: the ready toast goes up, with a banner.
+        // The countdown of a conversation keeps it waiting: the ready notification, with a banner.
         using var waits = new BackgroundUpdateRig();
         using var raised = new CoreToasts(waits);
         var idleAt = waits.Clock.GetUtcNow() + TimeSpan.FromMinutes(4);
@@ -262,8 +211,7 @@ internal sealed class UpdateToastsTests
         await Assert.That(waits.EventsStartingWith("apply")).IsEmpty().Because("the relay's countdown runs");
         await Assert.That(raised.Surface.Lines().Split('\n')[^1]).StartsWith("show ready seq=1 banner=yes reboot=yes");
 
-        // Its countdown runs out and the relay agrees: the installing toast takes the
-        // ready one's place, with no banner of its own.
+        // The countdown runs out and the conversation agrees: the installing one, without a banner.
         raised.Surface.Clear();
         waits.Clock.Advance(idleAt - waits.Clock.GetUtcNow());
 
@@ -274,35 +222,19 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// The installed toast says what the apps of the relays the update ended need, a
-    /// Claude Code terminal its <c>/mcp</c> and a Codex conversation a new one, and carries no
-    /// such line when none needs anything.
+    /// The installed notification says what the apps that the update disconnected need, and has no such line when none
+    /// needs anything.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>52 b, the maintainer's answer of 2026-10-11, verbatim: <i>"52 b"</i></b>: with 49 b an
-    /// update that installs at once raises no ready toast, which was the one toast that said
-    /// which conversations would have to reconnect, so the background hands what each relay
-    /// needs to the after-update start, and its installed toast says it in the ready toast's
-    /// own words. Only the apps whose relays were connected are named, and Claude Code in VS
-    /// Code, which starts BrowserAI again by itself, adds nothing.
-    /// </para>
-    /// <para>
-    /// <b>Two processes, one memory</b>: the background's update core ends the relays and
-    /// records through its toasts, and a second <see cref="UpdateToasts"/>, standing for the
-    /// after-update start, raises the installed toast from the same memory. Planted red
-    /// 2026-10-11 against a build that recorded nothing and raised the installed toast with
-    /// its title alone.
-    /// </para>
+    /// An update that installs at once shows no ready notification, so the background leaves what each app needs for the
+    /// start after the update. Both use one memory here. Claude Code in VS Code starts BrowserAI again by itself.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheInstalledToastSaysWhatTheEndedRelaysAppsNeedAndCarriesNoLineWhenNoneNeedsOne()
     {
         const string Line = "After the update: run /mcp, BrowserAI, Reconnect in 1 Claude Code terminal; 1 Codex conversation needs a new one.";
 
-        // A terminal, a Codex conversation and Claude Code in VS Code, every one quiet and
-        // agreeing: the update installs at once.
+        // A terminal, a Codex conversation and Claude Code in VS Code, all quiet and agreeing.
         var (texts, remembered) = await InstalledAfterAsync(
             ("a", KnownClients.ClaudeCode, RelayReconnect.McpReconnect),
             ("b", KnownClients.Codex, RelayReconnect.Unknown),
@@ -311,23 +243,21 @@ internal sealed class UpdateToastsTests
         await Assert.That(Joined(texts)).IsEqualTo(Joined(["BrowserAI 1.2.0 is installed", Line]));
         await Assert.That(remembered).IsNull().Because("the after-update start left what the relays needed on disk for a later start");
 
-        // Only Claude Code in VS Code was connected: nothing to reconnect, so no line.
+        // Only Claude Code in VS Code: nothing to reconnect.
         var (vsCode, _) = await InstalledAfterAsync(("c", KnownClients.ClaudeCode, RelayReconnect.None));
 
         await Assert.That(Joined(vsCode)).IsEqualTo(Joined(["BrowserAI 1.2.0 is installed"]));
 
-        // And no relay at all: no line either.
+        // Nothing was connected.
         var (none, _) = await InstalledAfterAsync();
 
         await Assert.That(Joined(none)).IsEqualTo(Joined(["BrowserAI 1.2.0 is installed"]));
     }
 
     /// <summary>
-    /// A version the person answered <i>Wait for inactivity</i> for is raised again
-    /// with no banner, straight into the Notification Centre; any other version pops
-    /// up.
+    /// A version for which the user chose Wait for inactivity is shown again without a banner. Any other version has
+    /// one.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AVersionThePersonChoseToWaitForIsRaisedAgainWithNoBanner()
     {
@@ -347,11 +277,9 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// An update that stops waiting takes its ready toast with it, and one that the
-    /// background has started installing stops the countdown for the installing
-    /// toast to replace.
+    /// An update that no longer waits takes its ready notification with it. One that is installing only stops the
+    /// countdown, because the installing notification comes in its place.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUpdateThatStopsWaitingTakesItsCountdownWithIt()
     {
@@ -376,8 +304,7 @@ internal sealed class UpdateToastsTests
         await Assert.That(installing.Toasts.Counting).IsFalse();
     }
 
-    /// <summary>What Windows refuses is a log record, and nothing throws into the background.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>What Windows refuses is logged, and nothing is thrown into the background.</summary>
     [Test]
     public async Task WhatWindowsRefusesIsALogRecordAndNothingThrows()
     {
@@ -402,8 +329,7 @@ internal sealed class UpdateToastsTests
         await Assert.That(updates.Surface.Lines().Split('\n')[^1]).StartsWith("update ready seq=3 ");
     }
 
-    /// <summary>The person's wait is one file in the data root, read back and forgotten.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The user's choice to wait is one file in the data folder.</summary>
     [Test]
     public async Task ThePersonsWaitIsOneFileReadBackAndForgotten()
     {
@@ -423,7 +349,7 @@ internal sealed class UpdateToastsTests
 
         await Assert.That(await memory.WaitedForAsync()).IsNull();
 
-        // 52 b: what the relays an update ended needed, one word each, for that version alone.
+        // What the disconnected apps need, one word each, for this version only.
         await memory.EndedAsync("1.2.0", [RelayReconnect.McpReconnect, RelayReconnect.NewConversation, RelayReconnect.None, RelayReconnect.Unknown]);
 
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, "data", UpdateToastMemoryFile.EndedFileName))).IsEqualTo("1.2.0\nmcp,new-conversation,none,unknown");
@@ -437,16 +363,9 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// The toasts are handed what holds the update and nothing that installs: the
-    /// indirection the background builds them over reads, and has no install-now.
+    /// The notifications can read what keeps the update waiting and cannot install it.
     /// </summary>
-    /// <remarks>
-    /// <b>#101 of the texts review, 2026-10-10</b>: the indirection answered an
-    /// install-now with <i>"BrowserAI is still starting, so it installs nothing now."</i>,
-    /// which nothing could ever show: only the update page installs, on the update core
-    /// itself, and a toast's <i>Install now</i> opens that page.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Only the update page installs. Install now on a notification opens that page.</remarks>
     [Test]
     public async Task TheToastsAreHandedWhatHoldsTheUpdateAndNothingThatInstalls()
     {
@@ -459,11 +378,10 @@ internal sealed class UpdateToastsTests
     private static string Joined<T>(IEnumerable<T> items) => string.Join(" | ", items);
 
     /// <summary>
-    /// Has the background's update core install 1.2.0 at once with these relays connected,
-    /// then raises the installed toast as the after-update start does, from the same memory.
+    /// Installs 1.2.0 at once with these conversations connected, then shows the installed notification as the start
+    /// after an update does.
     /// </summary>
-    /// <param name="relays">Each relay's id, client and the reconnect it said it needs.</param>
-    /// <returns>The installed toast's lines, and what the memory still holds for 1.2.0 after it.</returns>
+    /// <returns>Its lines, and what the memory still has for 1.2.0.</returns>
     private static async Task<(List<string> Texts, IReadOnlyList<RelayReconnect>? Remembered)> InstalledAfterAsync(
         params (string Id, string Client, RelayReconnect Reconnect)[] relays)
     {
@@ -493,22 +411,17 @@ internal sealed class UpdateToastsTests
         return ([.. toast.Descendants("text").Select(text => text.Value)], await memory.EndedForAsync("1.2.0"));
     }
 
-    /// <summary>A relay of the update core's rig with no call in flight, whose countdown runs out at a moment.</summary>
-    /// <param name="idleAt">The moment.</param>
-    /// <returns>The relay.</returns>
+    /// <summary>A conversation without a running call, whose countdown runs out at this moment.</summary>
     private static RelayState RelayIdleAt(DateTimeOffset idleAt) =>
         new("a", KnownClients.ClaudeCode, "2.1.300", @"C:\project", idleAt, CallInFlight: false);
 
-    /// <summary>A yes, read against the rig's clock at the moment the relay answers.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The answer.</returns>
+    /// <summary>The answer of a conversation that agrees.</summary>
     private static RelayReadiness Agrees(BackgroundUpdateRig rig) =>
         new(true, rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(1), CallInFlight: false);
 
     /// <summary>
-    /// The product's toasts over a recording surface, raised by an update core over a
-    /// <see cref="BackgroundUpdateRig"/> and reading its holds through
-    /// <see cref="DeferredUpdateHolds"/>, as <c>Program.Background</c> wires the two.
+    /// The product's notifications over a recording surface, shown by a real update core and put together as
+    /// <c>Program.Background</c> does it.
     /// </summary>
     private sealed class CoreToasts : IDisposable
     {
@@ -526,7 +439,7 @@ internal sealed class UpdateToastsTests
 
         public CapturingLoggerProvider Logs { get; } = new();
 
-        /// <summary>Builds the core with these toasts, hands the toasts its holds, and starts it.</summary>
+        /// <summary>Makes the update core with these notifications and starts it.</summary>
         public async Task StartAsync()
         {
             var updates = _rig.Build(_toasts);
@@ -543,7 +456,7 @@ internal sealed class UpdateToastsTests
         }
     }
 
-    /// <summary>One <see cref="UpdateToasts"/>, its recording surface, its holds and its clock.</summary>
+    /// <summary>One <see cref="UpdateToasts"/> with its recording surface, its waiting update and its clock.</summary>
     private sealed class Rig : IDisposable
     {
         public Rig(bool holds = true, MemoryInProcess? memory = null)
@@ -552,7 +465,7 @@ internal sealed class UpdateToastsTests
 
             Holds = new ScriptedHolds
             {
-                // A visible window fifty minutes from the clock's start.
+                // A visible window with fifty minutes to go.
                 Snapshot = new UpdateHoldSnapshot(
                     Clock.GetUtcNow(),
                     UpdateHoldState.Held,
@@ -588,7 +501,7 @@ internal sealed class UpdateToastsTests
         }
     }
 
-    /// <summary>Records what Windows would have been asked, one line per call.</summary>
+    /// <summary>Records what Windows would have been asked, one line for each call.</summary>
     private sealed class RecordingSurface : IToastSurface
     {
         private readonly List<string> _lines = [];
@@ -639,7 +552,7 @@ internal sealed class UpdateToastsTests
         }
     }
 
-    /// <summary>What holds the update, as the arm sets it, counting the reads that name each conversation and the ones that do not.</summary>
+    /// <summary>What keeps the update waiting, as the test sets it.</summary>
     private sealed class ScriptedHolds : IUpdateHolds
     {
         private int _named;
@@ -647,10 +560,10 @@ internal sealed class UpdateToastsTests
 
         public required UpdateHoldSnapshot Snapshot { get; set; }
 
-        /// <summary>How many reads named every relay's conversation, a read of every client's records.</summary>
+        /// <summary>How many reads named every conversation.</summary>
         public int NamedReads => Volatile.Read(ref _named);
 
-        /// <summary>How many reads were a second of the countdown.</summary>
+        /// <summary>How many reads were for a second of the countdown.</summary>
         public int CountdownReads => Volatile.Read(ref _countdown);
 
         public Task<UpdateHoldSnapshot> ReadAsync()
@@ -668,7 +581,7 @@ internal sealed class UpdateToastsTests
         public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
     }
 
-    /// <summary>The person's wait, kept in this process.</summary>
+    /// <summary>The memory of the notifications, kept in this process.</summary>
     private sealed class MemoryInProcess : IUpdateToastMemory
     {
         private string? _version;

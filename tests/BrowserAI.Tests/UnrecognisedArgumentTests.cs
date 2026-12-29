@@ -10,40 +10,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A call carrying an argument its tool's schema does not have is refused, and
-/// nothing runs -- on BrowserAI's own tools and on every forwarded one.
+/// A call with an argument its tool's schema does not have is refused and nothing runs, for BrowserAI's own
+/// tools and for every forwarded one.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Decided 2026-10-03 by the maintainer, in his words:</b> <i>"I'd expect that
-/// any call carrying any parameter or argument that we do not recognize would be
-/// refused actively with a syntax error. This would teach the LLM it has somethign
-/// wrong. Also, I do not like us keeping history and translating certen arguments
-/// for historical sake. The product is what it is and the llm needs to learn to use
-/// it."</i>
-/// </para>
-/// <para>
-/// <b>Measured the day before the rule was built</b>, through the published
-/// binary at <c>d8a0101a</c>: an argument no schema has was dropped without a
-/// word by <c>browserai_list</c> and by <c>browser_navigate</c> alike, and the
-/// call went ahead. Upstream's own <c>zod</c> parse strips an unknown key, so the
-/// forwarded half was silent at both ends.
-/// </para>
-/// <para>
-/// <b>The check reads the list the caller was given and nothing else</b>: the
-/// rewritten <c>tools/list</c>, with <c>session</c> and <c>why</c> added to every
-/// forwarded tool. <see cref="TheListTheCallerWasGivenDecidesAndNotAHandWrittenOne"/>
-/// is the arm that would fail against a hand-written table.
-/// </para>
+/// Upstream drops an unknown argument without a word, so without this check the call would go ahead and the
+/// model would never learn of its mistake. The check reads the list the caller was given, with <c>session</c>
+/// and <c>why</c> added to every forwarded tool, and no written table.
 /// </remarks>
 internal sealed class UnrecognisedArgumentTests
 {
     /// <summary>
-    /// An authored tool refuses an argument it does not take, names it, lists
-    /// what it does take, and runs nothing -- the old name of the transcript
-    /// argument included, which is one more unrecognised name and nothing else.
+    /// One of BrowserAI's own tools refuses an argument it does not take, names it, lists what it does take, and
+    /// runs nothing.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnArgumentAnAuthoredToolDoesNotTakeIsRefusedAndNothingRuns()
     {
@@ -71,16 +51,13 @@ internal sealed class UnrecognisedArgumentTests
         await Assert.That(text).Contains($"'{SessionToolSurface.Init}' has no argument named 'tracing' or 'notAnArgument'");
         await Assert.That(text).Contains("nothing ran");
 
-        // Q371.5 b: the tool's whole definition, generated from the list it is
-        // served in -- the description, and every argument with its own.
+        // The tool's whole definition, made from the list it is served in.
         await Assert.That(text).Contains($"\n\n{SessionToolSurface.Init}: ");
         await Assert.That(text).Contains("\n- 'directory' (required, string): Absolute path of the session directory");
-        // ⚠️ Required since 2026-10-08, F2 (previously "\n- 'transcript' (boolean): ").
         await Assert.That(text).Contains("\n- 'transcript' (required, boolean): ");
 
-        // No history and no translation: the old name is one more name the
-        // schema does not have. Read off the refusal's own sentences, above the
-        // definition, whose wording is the tool's and not the refusal's.
+        // `tracing` is one more name the schema does not have: the refusal does not guess which argument was meant.
+        // Only its own sentences are read, and not the definition below them.
         var own = text[..text.IndexOf("\n\n", StringComparison.Ordinal)];
 
         await Assert.That(own).DoesNotContain("renamed");
@@ -88,11 +65,11 @@ internal sealed class UnrecognisedArgumentTests
         await Assert.That(own).DoesNotContain("instead of");
         await Assert.That(own).DoesNotContain("transcript");
 
-        // Nothing ran: the directory was never made, so nothing was created.
+        // Nothing ran: the directory was never made.
         await Assert.That(Directory.Exists(directory)).IsFalse();
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(0);
 
-        // A read-only tool refuses the same way, and runs nothing either.
+        // A tool that only reads refuses the same way.
         var list = await CallAsync(rig, SessionToolSurface.List, new JsonObject
         {
             ["directory"] = sessions.Root,
@@ -103,8 +80,7 @@ internal sealed class UnrecognisedArgumentTests
         await Assert.That(TextOf(list)).StartsWith($"Syntax error: '{SessionToolSurface.List}' has no argument named 'recursive'");
         await Assert.That(TextOf(list)).EndsWith("\nArguments:\n- 'directory' (required, string): Absolute path of the tree to look under. A drive root lists everything on that volume.");
 
-        // ⚠️ THE POSITIVE CONTROL: the same init without the two names creates
-        // the session, so the refusal above is about them and nothing else.
+        // The same call without the two names creates the session.
         var created = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
@@ -120,17 +96,13 @@ internal sealed class UnrecognisedArgumentTests
     }
 
     /// <summary>
-    /// A forwarded tool refuses an argument its schema does not have: the call
-    /// is recorded on its session as refused and never reaches the child.
+    /// A forwarded tool refuses an argument its schema does not have. The call is recorded on its session as refused
+    /// and never reaches the child.
     /// </summary>
     /// <remarks>
-    /// <b>Against upstream's real surface</b>, so the schema the call is checked
-    /// against is the one a model reads. <c>scale</c> on
-    /// <c>browser_take_screenshot</c> is required by upstream's schema and has a
-    /// default; leaving it out is not this refusal, which is about names a schema
-    /// does not carry and never about names it marks required.
+    /// Upstream's real tool list is used. Its schema marks <c>scale</c> of <c>browser_take_screenshot</c> as
+    /// required although it has a default, so leaving out a required argument is not refused here.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnArgumentAForwardedToolDoesNotTakeIsRefusedRecordedAndNeverForwarded()
     {
@@ -178,8 +150,7 @@ internal sealed class UnrecognisedArgumentTests
             + "- 'session' (required, string): The session directory, exactly as browserai_init or browserai_resume returned it.");
         await Assert.That(text).Contains("\n- 'why' (required, string): Why you are making this call");
 
-        // Never forwarded, and recorded on the session it named, as every
-        // refused call is.
+        // Never forwarded, and recorded on the session it named.
         await Assert.That(sessions.SessionChildren[0].ToolCallsReceived).DoesNotContain("browser_navigate");
 
         var row = (await RecordedSession.LogOfAsync(directory)).Single(entry => entry.Tool == "browser_navigate");
@@ -188,8 +159,7 @@ internal sealed class UnrecognisedArgumentTests
         await Assert.That(row.Failure).IsEqualTo(text);
         await Assert.That(row.Why).IsEqualTo("the suite navigating with an argument the schema does not have");
 
-        // ⚠️ THE POSITIVE CONTROLS: the same call without it is forwarded, and a
-        // call leaving out a name the schema marks required is not this refusal.
+        // The same call without that argument is forwarded, and so is one that leaves out a required one.
         var forwarded = await CallAsync(rig, "browser_navigate", new JsonObject
         {
             ["session"] = directory,
@@ -211,20 +181,13 @@ internal sealed class UnrecognisedArgumentTests
     }
 
     /// <summary>
-    /// The list the caller was given decides what an argument is: an argument
-    /// one list carries is forwarded and the same argument against another list
-    /// is refused.
+    /// The list the caller was given decides what an argument is: <c>waitUntil</c> is forwarded where the list has it
+    /// and refused where it does not.
     /// </summary>
     /// <remarks>
-    /// <b>The arm that fails against a hand-written table.</b> Upstream's real
-    /// <c>browser_navigate</c> takes <c>url</c> alone, and the arm above refuses
-    /// <c>waitUntil</c> on it; here the rig's list advertises a
-    /// <c>browser_navigate</c> that takes <c>waitUntil</c> too, and the same call
-    /// goes through. <i>Corrected 2026-10-08 (previously "here the run's own child
-    /// advertises"): the list is the binary's since that day, and here the
-    /// rig's.</i>
+    /// Upstream's real <c>browser_navigate</c> takes <c>url</c> only, and the test above refuses <c>waitUntil</c> on
+    /// it. The list here has a <c>browser_navigate</c> that takes both.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheListTheCallerWasGivenDecidesAndNotAHandWrittenOne()
     {
@@ -273,16 +236,13 @@ internal sealed class UnrecognisedArgumentTests
     }
 
     /// <summary>
-    /// A forwarded call that names no session and carries an argument its
-    /// schema does not have is told both in one answer.
+    /// A forwarded call that spells <c>session</c> wrong is told in one answer that the name is unknown and that
+    /// <c>session</c> is required.
     /// </summary>
     /// <remarks>
-    /// <b>The syntax comes first</b>, so a caller that spelled <c>session</c>
-    /// wrong is told the name it used is not an argument and that
-    /// <c>session</c> is required, and fixes both on the next call; told only that
-    /// a session is missing, it would meet this refusal one turn later.
+    /// The syntax is checked first. Told only that a session is missing, the caller would meet this refusal one call
+    /// later.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallThatMisspellsSessionIsToldTheNameAndWhatIsRequiredInOneAnswer()
     {
@@ -301,21 +261,13 @@ internal sealed class UnrecognisedArgumentTests
     }
 
     /// <summary>
-    /// The refusal that carries a tool's whole definition reaches a model whole,
-    /// for every tool in the surface.
+    /// The refusal that holds a tool's whole definition reaches a model whole, for every tool.
     /// </summary>
     /// <remarks>
-    /// <b>Q371.5 b, decided by the maintainer on 2026-10-03</b>: the refusal of an
-    /// argument a schema does not have carries that tool's whole current
-    /// definition. Measured 2026-10-03, Claude Code 2.1.288 hands a model an
-    /// error result of up to about 10,000 characters whole and cuts the middle out
-    /// of a longer one, and Codex does the same a little above that (see
-    /// <see cref="ClientTruncationBudget.ErrorResultCharacters"/>). So the longest
-    /// refusal this build can write is held to that, tool by tool, against the
-    /// surface it advertises; a description that grows past it is a red build
-    /// and not a definition a model receives with its middle missing.
+    /// Claude Code 2.1.288 hands a model an error result of up to about 10,000 characters whole and cuts the middle
+    /// out of a longer one. Codex does the same a little above that. See
+    /// <see cref="ClientTruncationBudget.ErrorResultCharacters"/>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryDefinitionCarryingRefusalFitsWhatAClientHandsAModelWhole()
     {
@@ -341,7 +293,7 @@ internal sealed class UnrecognisedArgumentTests
 
         await Assert.That(string.Join(", ", over)).IsEmpty();
 
-        // Not vacuous: the longest is a real refusal, not an empty walk.
+        // The longest is a real refusal, so the walk was not empty.
         await Assert.That(longest).IsGreaterThan(2_000);
     }
 

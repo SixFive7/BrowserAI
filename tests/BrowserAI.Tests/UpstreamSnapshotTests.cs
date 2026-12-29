@@ -7,28 +7,12 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>
-/// Asserts that the four committed upstream snapshots are present, complete
-/// and internally coherent.
-/// </summary>
+/// <summary>The four committed upstream snapshots are there, complete, and agree with themselves.</summary>
 /// <remarks>
-/// <para>
-/// These do not regenerate anything. Regeneration and comparison belong to
-/// <c>build/UpstreamSnapshots.targets</c>, which runs
-/// <c>build/Update-UpstreamSnapshots.ps1</c> on every build and fails it with
-/// the diff itself; a test that also regenerated would be a second opinion
-/// from the same source. What is left to assert here is everything a hand-edit
-/// could break that a diff against an absent payload could not catch: that all
-/// four files exist, that nothing else is sitting in the directory pretending
-/// to be diffed, and that the counts in <c>tools-list.json</c> agree with the
-/// arrays they count.
-/// </para>
-/// <para>
-/// The numbers themselves are deliberately not asserted. 24, 69 and 78 are
-/// upstream's to change, and the snapshot is what makes a change visible; a
-/// literal here would turn an upstream change into two red things to fix and
-/// would be the second place a count lives.
-/// </para>
+/// Nothing is generated here: <c>build/UpstreamSnapshots.targets</c> does that on every build and fails on a
+/// difference. These tests catch what an edit by hand can break and that comparison cannot see without a
+/// payload. Upstream's counts are not written here, because a change of theirs is already a difference in the
+/// snapshot.
 /// </remarks>
 internal sealed class UpstreamSnapshotTests
 {
@@ -58,9 +42,8 @@ internal sealed class UpstreamSnapshotTests
     [Test]
     public async Task TheSnapshotDirectoryHoldsNothingElse()
     {
-        // A fifth file here is a snapshot nobody regenerates and nobody diffs,
-        // which reads as covered and is not. The build script refuses one too;
-        // this is the half that runs without a payload.
+        // A fifth file is a snapshot that nobody generates or compares. The build script refuses one as well, but only
+        // with a payload.
         var strays = SnapshotDirectory.EnumerateFiles()
             .Select(file => file.Name)
             .Where(name => !TheFour.Contains(name, StringComparer.Ordinal))
@@ -85,9 +68,7 @@ internal sealed class UpstreamSnapshotTests
         await Assert.That(counts.GetProperty("defaultSurface").GetInt32()).IsEqualTo(Names(root.GetProperty("defaultSurface")).Count);
         await Assert.That(counts.GetProperty("skillOnly").GetInt32()).IsEqualTo(Names(root.GetProperty("skillOnly")).Count);
 
-        // The one arithmetic relation upstream cannot break without meaning
-        // something: everything in the registry is exposed unless it is
-        // skill-only.
+        // Every tool in the registry is exposed unless it is skill-only.
         await Assert.That(counts.GetProperty("internalRegistry").GetInt32() - counts.GetProperty("skillOnly").GetInt32())
             .IsEqualTo(counts.GetProperty("exposedMaximum").GetInt32());
     }
@@ -95,11 +76,8 @@ internal sealed class UpstreamSnapshotTests
     [Test]
     public async Task TheDefaultSurfaceIsTheUnconditionalCapabilitiesMinusTheSkillOnlyTools()
     {
-        // filteredTools() ors `capability.startsWith("core")` with the
-        // configured capabilities, so the core family is on whatever the
-        // caller asks for. That is why setting `capabilities: ["config"]`
-        // yields 25 tools and not 1, and it is the mechanism a session
-        // type cannot opt out of.
+        // Upstream's filteredTools() lets every capability that starts with "core" through, whatever the caller
+        // configures, so a session cannot leave the core tools out.
         using var snapshot = await ReadToolsListAsync();
         var root = snapshot.RootElement;
 
@@ -147,8 +125,8 @@ internal sealed class UpstreamSnapshotTests
         await Assert.That(declared).IsNotEmpty();
         await Assert.That(string.Join(", ", carrying.Where(capability => !declared.Contains(capability)))).IsEmpty();
         await Assert.That(string.Join(", ", carryingNone.Where(capability => !declared.Contains(capability)))).IsEmpty();
-        // A capability that carries no tool does nothing when set. It is
-        // recorded so the day upstream gives it one is a diff, not a surprise.
+        // A capability without a tool does nothing when it is set. It is recorded, so that the day it gets a tool
+        // shows as a difference.
         await Assert.That(string.Join(", ", carryingNone.Intersect(carrying, StringComparer.Ordinal))).IsEmpty();
     }
 
@@ -168,43 +146,23 @@ internal sealed class UpstreamSnapshotTests
         await Assert.That(string.Join(", ", defective)).IsEmpty();
     }
 
-    /// <summary>
-    /// The test double advertises exactly what the real child advertises.
-    /// </summary>
+    /// <summary>The fake child advertises exactly what the real one advertises.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The double was more capable than the thing it doubles, and nothing
-    /// said so.</b> Until 2026-08-18 <c>FakePlaywrightChild</c> answered
-    /// <c>initialize</c> with <c>{"tools":{"listChanged":true},"logging":{}}</c>
-    /// while the snapshot recorded <c>{"tools":{}}</c>. Every test in the
-    /// in-process layer therefore ran against a child that could send
-    /// <c>notifications/tools/list_changed</c> and <c>notifications/message</c> --
-    /// two things production can never produce. That is coverage of a branch
-    /// nothing will take, which reads as coverage and is not.
-    /// </para>
-    /// <para>
-    /// <b>Asserted against the snapshot and not against a literal</b>, so the
-    /// day upstream starts advertising something the diff moves both the record
-    /// and the double's obligation at once, and a hand-edit of the double is a
-    /// red build and not a fidelity gap nobody measures.
-    /// </para>
+    /// A fake that advertised more would have the tests that run in this process cover behaviour the product can
+    /// never meet. It is compared with the snapshot, so an upstream change moves both at once.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheDoubleAdvertisesWhatTheRealChildDoes() =>
         await Assert.That(FakePlaywrightChild.AdvertisedCapabilities)
             .IsEqualTo(await UpstreamSurface.ServerCapabilitiesAsync())
             .Because("the fake child must not advertise a capability @playwright/mcp does not, or the in-process layer covers behaviour production cannot reach.");
 
-    /// <summary>The snapshot's provenance is the marker test's idea of "resolved".</summary>
+    /// <summary>The snapshot was made from the versions the committed payload lock holds.</summary>
     [Test]
     public async Task TheSnapshotProvenanceMatchesTheCommittedPayloadLock()
     {
-        // Two records of the same resolve, written by different steps: the
-        // payload build copies the lock back, and the snapshot generator reads
-        // the assembled tree. They can only disagree if a payload was built
-        // from a lock that was never committed, and then every version this
-        // repository reports is a version nobody resolved.
+        // The payload build copies the lock back, and the snapshot generator reads the assembled payload. They
+        // disagree when a payload was built from a lock that was never committed.
         using var snapshot = await ReadToolsListAsync();
         var resolvedFrom = snapshot.RootElement.GetProperty("resolvedFrom");
 
@@ -218,70 +176,21 @@ internal sealed class UpstreamSnapshotTests
     }
 
     /// <summary>
-    /// The suite's own capability filter reproduces the snapshot's recorded
-    /// default surface, and BrowserAI's two capability sets are the 42 and 59
-    /// [kb](../../internals/kb/playwright/tools-and-artifacts.md#the-per-capability-breakdown-counted)
-    /// records -- upstream's numbers, before this product's own filtering.
+    /// The suite's own copy of upstream's capability filter gives the default surface the snapshot records, and
+    /// BrowserAI's capabilities give the whole exposable surface.
     /// </summary>
     /// <remarks>
-    /// Without the first half, <c>UpstreamSurface</c> is a second implementation
-    /// of upstream's filter that nothing checks, and every surface assertion
-    /// built on it would be measuring the helper and not the product. The
-    /// second half is what turns two numbers in a design document into something
-    /// a build can be wrong about.
+    /// Other tests build on <c>UpstreamSurface</c>. Without this one, nothing checks that it filters as upstream
+    /// does.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCapabilityFilterReproducesTheRecordedSurfaces()
     {
         await Assert.That(string.Join(", ", await UpstreamSurface.ForAsync([])))
             .IsEqualTo(string.Join(", ", await UpstreamSurface.DefaultSurfaceAsync()));
 
-        // ⚠️ Corrected 2026-08-20 (previously 42 for `BaseCapabilities` and 59
-        // for `UnionCapabilities`, the two lists a session's mode chose
-        // between). Session modes are gone and there is one list; the numbers
-        // that survive are the two ends of the range this helper has to
-        // reproduce -- upstream's default with nothing configured, and the whole
-        // exposable surface with everything granted.
-        //
-        // ⚠️ Corrected 2026-09-14 @ playwright-core 1.63.0-alpha-2026-08-31
-        // (previously 42 and 69). RE-COUNTED OFF THE ACCEPTED SNAPSHOT RATHER
-        // THAN INCREMENTED, and the whole of the move is in one capability:
-        // `devtools` went 11 -> 13 when upstream added `browser_start_recording`
-        // and `browser_stop_recording`, and every other capability's count is
-        // unchanged to the tool. Both numbers here are properties of the
-        // SNAPSHOT and not of `tool-verdicts.json` -- they are what a
-        // fully-capable child exposes, before this product withholds anything --
-        // so they do not move again when those two tools are finally judged.
-        //
-        // ⚠️ Corrected 2026-09-15 @ playwright-core 1.64.0-alpha-2026-09-14
-        // (previously 44 and 71). RE-COUNTED OFF THE ACCEPTED SNAPSHOT AGAIN,
-        // and again the whole of the move is in ONE capability -- but a
-        // different one, and that is why neither number could be incremented
-        // from last time's reasoning: `core` went 21 -> 23 when upstream added
-        // `browser_webmcp_list` and `browser_webmcp_call`, `devtools` did NOT
-        // move and is still 13, and every other capability is unchanged to the
-        // tool. Because the two arrivals are `core` and not `devtools`, they
-        // land in the DEFAULT surface as well (24 -> 26), which the `devtools`
-        // pair did not -- so the first number here moves for a reason the
-        // previous correction would not have predicted. Both remain properties
-        // of the SNAPSHOT and not of `tool-verdicts.json`.
-        //
-        // ⚠️ Corrected 2026-09-17 @ playwright-core 1.64.0-alpha-2026-09-17
-        // (previously 46 and 73). RE-COUNTED OFF THE ACCEPTED SNAPSHOT a third
-        // time, and a third time the whole of the move is in `core` -- 23 -> 24
-        // with browser_emulate_media, every other capability unchanged to the
-        // tool, and the default surface moving with it (26 -> 27) because `core`
-        // is unconditional.
-        // ⚠️ Corrected 2026-09-21 @ @playwright/mcp 0.0.82 (previously 47 and
-        // 74), and this is the first time either has gone DOWN. RE-COUNTED OFF
-        // THE ACCEPTED SNAPSHOT a fourth time: upstream marked
-        // browser_webmcp_list and browser_webmcp_call `skillOnly` while leaving
-        // them `core`, so they left the exposed surface entirely and `core`'s
-        // exposed count went 24 -> 22. Every other capability is unchanged to
-        // the tool, `storage` is still 17, and both figures move by the same two
-        // because `core` is unconditional and so is in every set. The default
-        // surface moved with them, 27 -> 25, for the same reason.
+        // Both numbers are counted in the snapshot, before BrowserAI leaves out any tool, so a verdict does not move
+        // them. A new `core` tool moves both, because every core tool is always on.
         await Assert.That((await UpstreamSurface.ForAsync(["config", "vision", "devtools"])).Count).IsEqualTo(45);
         await Assert.That((await UpstreamSurface.ForAsync(BrowserConfiguration.GrantedCapabilities)).Count).IsEqualTo(72);
     }

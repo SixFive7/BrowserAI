@@ -12,33 +12,21 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a site sees of the person's Windows through a session is what it sees in their own
-/// browser: the size of their main monitor, their theme, and a pop-up nobody asked for that is
-/// stopped.
+/// What a site sees of the user's Windows through a session is what it sees in the user's own browser: the size of
+/// the main monitor, the theme, and a pop-up nobody asked for that is stopped.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 253 a, 2026-12-28, in his words verbatim:</b> <i>"253*"</i>, for the
-/// choice that read: <i>"The real screen size, light or dark like your Windows, and pop-ups
-/// blocked as in a normal browser. Three settings when the browser starts. Screenshots turn dark
-/// if your Windows is dark, unless the AI asks for light."</i>
-/// </para>
-/// <para>
-/// <b>What a session with a window answers is measured and not run here</b>, because it would put
-/// a page on the person's screen
-/// ([kb](../../internals/kb/chromium/fingerprinting.md#the-screen-the-theme-and-the-pop-ups-of-a-session----measured-2026-12-28)).
-/// What it is started with is held by <see cref="APageIsToldThePersonsMonitorWhereThatIsLargerThanThePage"/>.
-/// </para>
+/// What a page in a session with a window reads is not tested, because it would put a window on the user's screen.
+/// <c>internals/kb/chromium/fingerprinting.md</c> has it as measured.
 /// </remarks>
 internal sealed partial class WindowsLookTests
 {
-    /// <summary>A monitor larger than any page that is asked for here.</summary>
+    /// <summary>A monitor larger than any page asked for here.</summary>
     private static readonly WindowsLook Large = new(new ViewportSize(3840, 2160), Dark: true);
 
     /// <summary>
-    /// The page: it opens a window as it loads, with nobody having touched it, and hands the
-    /// site what it read as a header of one request. <c>Accept-CH</c> asks the browser to send
-    /// its theme along with that request.
+    /// The page: it opens a window by itself while it loads, and tells the site what it read in a header of one
+    /// request. <c>Accept-CH</c> asks the browser to send its theme with that request.
     /// </summary>
     private const string Page =
         """
@@ -55,16 +43,14 @@ internal sealed partial class WindowsLookTests
         """;
 
     /// <summary>
-    /// A page is told the person's main monitor where that is larger than the page in both
-    /// directions, and nothing is said of the screen anywhere else, but in a hidden Firefox,
-    /// which would name a screen smaller than its page.
+    /// A page is told the user's main monitor where that is larger than the page in both directions, and otherwise
+    /// nothing.
     /// </summary>
-    /// <param name="browser">The family.</param>
-    /// <param name="headed">Whether the launch has a window.</param>
-    /// <param name="page">The page's size.</param>
-    /// <param name="monitor">The main monitor, or nothing where none can be read.</param>
-    /// <param name="expected">The screen the config carries, or nothing for none.</param>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>
+    /// Firefox differs. With a window it is told nothing, because it answers the monitor itself. Hidden, it is always
+    /// told something, because it would name a screen smaller than its page: the page's own size where no larger
+    /// monitor is there.
+    /// </remarks>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium, false, "1920x1080", "3840x2160", "3840x2160")]
     [Arguments(ProvisionedBrowsers.Chromium, true, "1920x1080", "3840x2160", "3840x2160")]
@@ -88,12 +74,8 @@ internal sealed partial class WindowsLookTests
     }
 
     /// <summary>
-    /// Every launch carries the theme Windows shows apps in and lets the browser stop a window
-    /// nobody asked for, in both families, hidden and with a window.
+    /// Every launch gets the theme Windows shows apps in, and lets the browser stop a window nobody asked for.
     /// </summary>
-    /// <param name="browser">The family.</param>
-    /// <param name="headed">Whether the launch has a window.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium, false)]
     [Arguments(ProvisionedBrowsers.Chromium, true)]
@@ -115,15 +97,10 @@ internal sealed partial class WindowsLookTests
     }
 
     /// <summary>
-    /// Playwright starts Chromium with the switch the launch leaves out and switches Firefox's
-    /// preference off, so both settings above still change something.
+    /// Playwright starts Chromium with the switch that BrowserAI leaves out, and turns Firefox's preference off, so
+    /// both settings above still change something.
     /// </summary>
-    /// <remarks>
-    /// <b>Read in the payload's bundle and in the <c>playwright.cfg</c> that comes with the
-    /// Firefox.</b> The day Playwright stops doing either, this says that BrowserAI's half of it
-    /// can go.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>When Playwright stops doing either, BrowserAI's half of it can go.</remarks>
     [Test]
     public async Task PlaywrightStillLetsEveryPageOpenWindowsByItself()
     {
@@ -139,11 +116,8 @@ internal sealed partial class WindowsLookTests
     }
 
     /// <summary>
-    /// The monitor and the theme are the ones another reading of Windows gives: the main
-    /// screen's own pixels as its driver has them, whatever the scaling, and none in a remote
-    /// session.
+    /// The monitor is the main one in its own pixels, whatever the scaling, and there is none in a remote session.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheMonitorIsTheMainOneInPhysicalPixels()
     {
@@ -171,13 +145,9 @@ internal sealed partial class WindowsLookTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> browser without a window, through the published server: the page
-    /// reads the person's screen and theme, the theme goes to the server as well where the
-    /// browser sends it, a window the page opens by itself is stopped, and one the AI opens, by
-    /// a click, by <c>browser_evaluate</c> or by <c>browser_run_code_unsafe</c>, is not.
+    /// In a real browser without a window, a page reads the user's screen and theme. A window the page opens by itself
+    /// is stopped, and one the AI opens is not.
     /// </summary>
-    /// <param name="browser">The family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -227,7 +197,7 @@ internal sealed partial class WindowsLookTests
         await Assert.That(read["theme"]).IsEqualTo(look.ColorScheme);
         await Assert.That(read["itself"]).IsEqualTo("stopped");
 
-        // Firefox has no such header, so it says nothing there.
+        // Firefox has no such header.
         await Assert.That(sent).IsEqualTo(browser is ProvisionedBrowsers.Chromium ? look.ColorScheme : null);
 
         // What the AI does opens a window, and the site is asked for each.
@@ -235,13 +205,13 @@ internal sealed partial class WindowsLookTests
         await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" }))).Contains("\"opened\"", StringComparison.Ordinal);
         await Assert.That(await CallOkAsync(client, "browser_run_code_unsafe", In(directory, new JsonObject { ["code"] = "async (page) => page.evaluate(() => window.open('/by-run-code') ? 'opened' : 'stopped')" }))).Contains("\"opened\"", StringComparison.Ordinal);
 
-        // Each session starts in the person's theme, and an AI that wants the other says so.
+        // Each session starts in the user's theme, and an AI that wants the other one sets it.
         var other = look.Dark ? "light" : "dark";
 
         _ = await CallOkAsync(client, "browser_emulate_media", In(directory, new JsonObject { ["colorScheme"] = other }));
         await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" }))).Contains($"\"{other}\"", StringComparison.Ordinal);
 
-        // Cleared, Chromium answers what it reads from Windows itself: an oracle that is not BrowserAI's.
+        // With the emulation cleared, Chromium answers what it reads from Windows itself.
         _ = await CallOkAsync(client, "browser_emulate_media", In(directory, new JsonObject { ["colorScheme"] = null }));
         await Assert.That(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" }))).Contains($"\"{look.ColorScheme}\"", StringComparison.Ordinal);
 
@@ -255,12 +225,7 @@ internal sealed partial class WindowsLookTests
             .IsEquivalentTo((string[])["by-a-click", "by-evaluate", "by-run-code"]);
     }
 
-    /// <summary>The config of one launch on a machine with this monitor and theme.</summary>
-    /// <param name="browser">The family.</param>
-    /// <param name="headed">Whether it has a window.</param>
-    /// <param name="look">The machine.</param>
-    /// <param name="page">The page's size.</param>
-    /// <returns>The file's content.</returns>
+    /// <summary>The config of one launch on a PC with this monitor and theme.</summary>
     private static async Task<JsonNode> ConfigAsync(string browser, bool headed, WindowsLook look, string page = "1920x1080") =>
         JsonNode.Parse(BrowserConfiguration.ForSession(
             SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), "windows-look-config")),
@@ -270,15 +235,13 @@ internal sealed partial class WindowsLookTests
             RunOptions.Default with { Viewport = SizeOf(page)! },
             look: look).Json)!;
 
-    /// <summary>Reads a size, or nothing for nothing.</summary>
-    /// <param name="text">The size, as <c>WIDTHxHEIGHT</c>.</param>
-    /// <returns>It.</returns>
+    /// <summary>Reads a size written as <c>WIDTHxHEIGHT</c>, or nothing for nothing.</summary>
     private static ViewportSize? SizeOf(string? text) =>
         text is null ? null : ViewportSize.TryParse(text, out var size) ? size : throw new ArgumentException($"'{text}' is no size.", nameof(text));
 
-    /// <summary>Waits for the page's own request.</summary>
-    /// <param name="site">The site.</param>
-    /// <returns>The theme the browser sent with it, and what the page read.</returns>
+    /// <summary>
+    /// Waits for the page's own request, and gives the theme the browser sent with it and what the page read.
+    /// </summary>
     private static async Task<(string? Sent, Dictionary<string, string> Read)> ReadAsync(LoopbackSite site)
     {
         var waited = Stopwatch.StartNew();
@@ -299,10 +262,7 @@ internal sealed partial class WindowsLookTests
         }
     }
 
-    /// <summary>A browser tool's arguments with the session and the reason every one takes.</summary>
-    /// <param name="session">The session.</param>
-    /// <param name="arguments">The tool's own.</param>
-    /// <returns>All of them.</returns>
+    /// <summary>A browser tool's arguments with the session and the reason that every one takes.</summary>
     private static JsonObject In(string session, JsonObject arguments)
     {
         arguments[SessionToolSurface.SessionParameter] = session;
@@ -311,11 +271,7 @@ internal sealed partial class WindowsLookTests
         return arguments;
     }
 
-    /// <summary>Calls a tool and requires it to succeed.</summary>
-    /// <param name="client">The published server.</param>
-    /// <param name="tool">The tool.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>Calls a tool, requires it to succeed, and gives its text.</summary>
     private static async Task<string> CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
     {
         var result = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
@@ -325,7 +281,7 @@ internal sealed partial class WindowsLookTests
         return string.Join(Environment.NewLine, result["content"]!.AsArray().Select(part => (string?)part!["text"]));
     }
 
-    /// <summary>The second reading of the main screen's size, by the suite's own declarations.</summary>
+    /// <summary>Reads the size of the main screen without the product's own code.</summary>
     private static partial class Native
     {
         /// <summary><c>SM_REMOTESESSION</c>.</summary>

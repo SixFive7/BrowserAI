@@ -9,43 +9,24 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The four update toasts as Windows is handed them, and the ready toast's live
-/// countdown as the data it is updated with, read without raising a toast.
+/// The four update notifications as Windows gets them, and the live countdown of the one that says an update is
+/// ready.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>T, decided 2026-10-08 by the maintainer, his words verbatim:</b> <i>"t I like
-/// the live countdown of the toast. I'd opt for two buttons. Install now and wait
-/// for inactivity."</i>, and then <i>"Make sure the toasts have no timeout."</i>
-/// So every toast here is a reminder, which Windows keeps on screen until the
-/// person acts, and every one carries a button that activates in the background,
-/// which the stricter of Microsoft's two pages requires of a reminder.
-/// </para>
-/// <para>
-/// <b>The countdown is the progress element's four bound fields and nothing
-/// else</b>, because that is what was measured on 2026-10-08 to update in place,
-/// 60 updates of 60 with no new banner and no sound. A bound plain text line was
-/// not measured, so no text line here is bound: the reconnect line is written
-/// when the toast is raised.
-/// </para>
-/// <para>
-/// <b>Nothing here shows a toast.</b> The suite raises none (Q278), so what is
-/// asserted is the XML, the bound values and the arguments each click carries
-/// back to the activator.
-/// </para>
+/// Every one is a reminder, which Windows keeps on the screen until the user acts, and has a button that activates
+/// in the background, which Microsoft asks of a reminder. Only the four fields of the progress element are bound,
+/// because those were seen to update in place without a new banner or a sound; bound text was never tried. No
+/// notification is shown here: the XML, the bound values and the arguments of each click are checked.
 /// </remarks>
 internal sealed partial class UpdateToastContentTests
 {
-    /// <summary>A fixed moment, on the hour, so the install time reads cleanly.</summary>
+    /// <summary>A moment on the hour, so that the time of the install is easy to read.</summary>
     private static readonly DateTimeOffset T0 = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>
-    /// The ready toast says which version waits and that it installs by itself,
-    /// names the reconnects the update will cost, binds its countdown and its
-    /// holders to the progress element, and offers exactly <i>Install now</i> and
-    /// <i>Wait for inactivity</i>, both read back by the activator.
+    /// The ready notification names the version and the reconnects the update will cost, binds its countdown, and has
+    /// the buttons Install now and Wait for inactivity.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheReadyToastIsAReminderWithInstallNowAndWaitForInactivity()
     {
@@ -70,23 +51,20 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(Joined(Clicks(toast))).IsEqualTo(Joined(
             [new ToastClick(ToastAction.UpdatePage, "1.2.0"), new ToastClick(ToastAction.Wait, "1.2.0")]));
 
-        // A click on the toast itself does what Install now does.
+        // A click on the notification itself does what Install now does.
         await Assert.That(UpdateToastContent.Parse((string?)toast.Root!.Attribute("launch"))).IsEqualTo(new ToastClick(ToastAction.UpdatePage, "1.2.0"));
 
-        // With no relay that will need a reconnect, the toast makes no claim about
-        // reconnects at all: a later client could make any such sentence false.
+        // Without a conversation that needs a reconnect it says nothing about reconnects, because an app that connects
+        // later could make that untrue.
         var quiet = Load(UpdateToastContent.Ready("1.2.0", new UpdateHoldSnapshot(T0, UpdateHoldState.Held, "1.2.0", [], [], [])));
 
         await Assert.That(Joined(Texts(quiet))).IsEqualTo(Joined(["BrowserAI 1.2.0 is ready to install", "It installs by itself once BrowserAI has been idle."]));
     }
 
     /// <summary>
-    /// Every field the ready toast binds is a value its data supplies, and every value
-    /// its data supplies is bound somewhere, and all of them are the progress
-    /// element's: a name in one and not the other is a field Windows shows as its
-    /// placeholder, or a value nobody sees.
+    /// The ready notification binds exactly the values its data has. Windows would show the placeholder of a field
+    /// without a value.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryFieldTheReadyToastBindsIsAProgressFieldItsDataSupplies()
     {
@@ -97,16 +75,13 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(Joined(bound)).IsEqualTo("progressStatus | progressTitle | progressValue | progressValueString");
         await Assert.That(Joined(values.Keys.Order(StringComparer.Ordinal))).IsEqualTo(Joined(bound));
 
-        // And no text line carries one.
+        // No line of text is bound.
         await Assert.That(Texts(Load(xml)).Any(text => text.Contains('{', StringComparison.Ordinal))).IsFalse();
     }
 
     /// <summary>
-    /// The installing, installed and failed toasts are reminders too, and each says
-    /// what it is for and offers what T decided: <i>Dismiss</i>; <i>Changelog</i> and
-    /// <i>Dismiss</i>; and <i>Dismiss</i> under the two logs' paths.
+    /// The installing, installed and failed notifications are reminders too, each with its own text and buttons.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheInstallingInstalledAndFailedToastsSayWhatHappenedAndOfferWhatTDecided()
     {
@@ -141,10 +116,9 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// A version or a path is written into the XML as text: markup in one cannot
-    /// change the toast, and the click still carries it back exactly.
+    /// A version or a path is written into the XML as text: markup in it changes nothing, and a click gives it back
+    /// exactly.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatAToastIsGivenIsWrittenAsTextAndReadBackExactly()
     {
@@ -163,16 +137,13 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// The countdown is the longest one still running among everything that holds
-    /// the update, counts down by the second, and says when the install would
-    /// start; the holders are counted by kind.
+    /// The countdown is the longest one still running among everything that keeps the update waiting, which is counted
+    /// by kind.
     /// </summary>
     /// <remarks>
-    /// <b>A relay whose countdown has run out does not hold the update and is not
-    /// counted as an agent, and it still needs its reconnect</b>, because every relay
-    /// ends when the update installs (H1-T a).
+    /// A conversation whose countdown has run out no longer counts as an agent. It still needs its reconnect, because
+    /// every relay ends when the update installs.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCountdownIsTheLongestStillRunningAndTheHoldersAreCountedByKind()
     {
@@ -194,26 +165,21 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(later["progressStatus"]).IsEqualTo("Installs in 49:50 if nothing uses it");
         await Assert.That(later["progressValue"]).IsEqualTo("0.0033");
 
-        // At 8:00 the terminal's relay runs out and stops holding. The hidden
-        // browser's countdown ran out at 5:00, and it holds for as long as it is
-        // listed, which is while it closes.
+        // At 8 minutes the terminal's countdown runs out and it no longer counts. The hidden browser's ran out at 5, and
+        // it counts for as long as it is listed, which is while it closes.
         var (eightMinutes, _) = UpdateToastContent.ReadyData(holds, T0.AddMinutes(8), TimeZoneInfo.Utc, track);
 
         await Assert.That(eightMinutes["progressTitle"]).IsEqualTo("1 hidden browser, 1 window");
         await Assert.That(eightMinutes["progressStatus"]).IsEqualTo("Installs in 42:00 if nothing uses it");
     }
 
-    /// <summary>
-    /// When activity moves the longest countdown later, the bar starts again from
-    /// empty against the new length, and the install time moves with it.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>When use moves the longest countdown later, the bar starts again from empty.</summary>
     [Test]
     public async Task ActivityThatMovesTheCountdownLaterStartsTheBarAgain()
     {
         var (_, track) = UpdateToastContent.ReadyData(Holds(), T0, TimeZoneInfo.Utc, default);
 
-        // The window had input ten minutes in: an hour from then.
+        // The window was used after ten minutes: an hour from then.
         var moved = Holds() with { VisibleWindows = [new HoldingSession(@"C:\work\window", "A form the person fills in", T0.AddMinutes(70))] };
         var (values, next) = UpdateToastContent.ReadyData(moved, T0.AddMinutes(10), TimeZoneInfo.Utc, track);
 
@@ -222,14 +188,14 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(values["progressValueString"]).IsEqualTo("at 13:10");
         await Assert.That(next).IsEqualTo(new CountdownTrack(T0.AddMinutes(70), TimeSpan.FromMinutes(60)));
 
-        // A countdown that moves EARLIER keeps the bar's length: the bar only jumps forward.
+        // A countdown that gets shorter keeps the bar's length, so the bar only jumps forward.
         var shorter = Holds() with { VisibleWindows = [new HoldingSession(@"C:\work\window", null, T0.AddMinutes(40))] };
         var (sooner, kept) = UpdateToastContent.ReadyData(shorter, T0.AddMinutes(20), TimeZoneInfo.Utc, next);
 
         await Assert.That(kept).IsEqualTo(new CountdownTrack(T0.AddMinutes(40), TimeSpan.FromMinutes(60)));
         await Assert.That(sooner["progressValue"]).IsEqualTo("0.6667");
 
-        // And the install time is said in the zone it is given.
+        // The time of the install is in the time zone it is given.
         var plusTwo = TimeZoneInfo.CreateCustomTimeZone("plus-two", TimeSpan.FromHours(2), "plus-two", "plus-two");
         var (zoned, _) = UpdateToastContent.ReadyData(moved, T0.AddMinutes(10), plusTwo, next);
 
@@ -237,10 +203,9 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// A ready toast that stands while another program is in the way of the update counts down to
-    /// the moment BrowserAI looks again, and says so on one line of the banner.
+    /// While another program is in the way of the update, the countdown runs to the moment BrowserAI looks again, and
+    /// says so on one line.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProgramInTheWayCountsDownToTheNextLook()
     {
@@ -255,12 +220,7 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(track).IsEqualTo(new CountdownTrack(T0.AddMinutes(10), TimeSpan.FromMinutes(10)));
     }
 
-    /// <summary>
-    /// A holder with no countdown says what it waits for in place of a time: a window
-    /// or a session an agent set never to close, a call still running once every
-    /// countdown is out, a session still closing, and nothing at all.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Without a countdown the notification says what the update waits for.</summary>
     [Test]
     public async Task AHolderWithNoCountdownSaysWhatTheWaitIsFor()
     {
@@ -272,8 +232,7 @@ internal sealed partial class UpdateToastContentTests
         var session = empty with { HiddenSessions = [new HoldingSession(@"C:\h", null, null), new HoldingSession(@"C:\i", null, T0.AddMinutes(3))] };
         await AssertWait(session, UpdateWait.SessionNeverCloses, "Waits for an agent to close its session", "no countdown", "0.0000");
 
-        // One with no browser up, since 2026-12-28 (previously "1 window" or "1 hidden browser",
-        // for a window that was not there).
+        // A session without an open browser is no window and no hidden browser.
         var closed = empty with { SessionsWithNoBrowser = [new HoldingSession(@"C:\w", null, null)] };
         await AssertWait(closed, UpdateWait.SessionWithNoBrowserNeverCloses, "Waits for an agent to close its session", "no countdown", "0.0000");
         await Assert.That(UpdateToastContent.ReadyData(closed, T0, TimeZoneInfo.Utc, default).Values["progressTitle"]).IsEqualTo("1 session with no browser open");
@@ -292,11 +251,9 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// Several of a kind are counted in the plural, every relay's reconnect is
-    /// counted whether it holds the update or not, and a client whose reconnect
-    /// nobody could tell is counted as one that may need one.
+    /// Several of a kind are in the plural, every reconnect is counted whether that conversation keeps the update
+    /// waiting or not, and an app nobody knows may need one.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task SeveralOfAKindAreCountedAndAnUnknownClientIsNamed()
     {
@@ -323,41 +280,13 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// Each reconnect names its conversation as its VS Code tab shows it: a title cut to
-    /// 24 characters and three full stops, in quotes, and BrowserAI's own words as they
-    /// are; two names of a kind are spelled out and the rest counted; and a client named
-    /// nothing is counted as before.
+    /// A conversation that needs a reconnect is named as its VS Code tab shows it, two of a kind at most, and the rest
+    /// are counted.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>1.2 a, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept
-    /// all your recommendations"</i></b>: the person is told which conversations will
-    /// need a reconnect, by the name each one has on the screen. A VS Code tab shows at
-    /// most 25 characters, read in the extension's webview at 2.1.292.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a line that counted every relay as before,
-    /// and against one that spelled out every name.
-    /// </para>
-    /// <para>
-    /// <b>Its first line names one kind alone</b> since #47 of the texts review the same
-    /// day: with three kinds in it the line no longer fits the banner, and it is counted,
-    /// which <see cref="EveryToastsTextShowsWholeInItsBanner"/> holds.
-    /// <i>Changed 2026-10-10 (previously the first line named all three kinds, as
-    /// <i>After the update: "Fix the login bug", "Refactor the session ind..." and 2 more
-    /// need /mcp, BrowserAI, Reconnect; Codex in BrowserAI needs a new conversation; 1
-    /// client may need BrowserAI reconnected.</i>).</i>
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The command first, and no title split, since later on 2026-10-10</b>, after
-    /// that day's on-screen check: the line reads <i>After the update: run /mcp, BrowserAI,
-    /// Reconnect in</i> and then who needs it, and a form that would put a line end inside
-    /// a title is passed over for one that names fewer. <i>Changed that day (previously
-    /// <i>After the update: "Fix the login bug", "Refactor the session ind..." and 2 more
-    /// need /mcp, BrowserAI, Reconnect.</i>).</i>
-    /// </para>
+    /// A tab of the Claude Code extension (2.1.292) shows at most 25 characters of a title. The command comes first in
+    /// the line, and a form that would break a title over two lines is not used.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachReconnectNamesItsConversationAsItsTabShowsIt()
     {
@@ -377,13 +306,11 @@ internal sealed partial class UpdateToastContentTests
 
         var terminals = holds with { Relays = [.. holds.Relays.Where(relay => relay.Reconnect is RelayReconnect.McpReconnect)] };
 
-        // ⚠️ Since the on-screen check of 2026-10-10, a form a line would end inside a name of
-        // is passed over, and at 50 characters a line the second title here would be split
-        // after "the session", so one name is spelled out and the rest counted.
+        // The second title would be broken over two lines here, so one is named and the rest are counted.
         await Assert.That(UpdateToastContent.Reconnects(terminals)).IsEqualTo(
             "After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\" and 3 more.");
 
-        // Two titles that fit whole are both spelled out.
+        // Two titles that fit are both named.
         var two = holds with
         {
             Relays =
@@ -396,21 +323,21 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(UpdateToastContent.Reconnects(two)).IsEqualTo(
             "After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\" and \"Write the docs\".");
 
-        // A Codex conversation named needs a new conversation; counted, a new one.
+        // A named Codex conversation needs a new conversation; a counted one needs a new one.
         var codex = holds with { Relays = [.. holds.Relays.Where(relay => relay.Reconnect is RelayReconnect.NewConversation)] };
 
         await Assert.That(UpdateToastContent.Reconnects(codex)).IsEqualTo("After the update: Codex in BrowserAI needs a new conversation.");
 
-        // All three kinds at once are too many names for the banner, so they are counted.
+        // All three kinds at once are too many names for the banner.
         await Assert.That(UpdateToastContent.Reconnects(holds)).IsEqualTo(
             "After the update: run /mcp, BrowserAI, Reconnect in 4 Claude Code terminals; 1 Codex conversation needs a new one; 1 client may need a reconnect.");
 
-        // One of a kind, named: its name and the singular.
+        // One of a kind, by its name.
         var one = holds with { Relays = [relay(RelayReconnect.McpReconnect, new ConversationName("Fix the login bug", IsTitle: true))] };
 
         await Assert.That(UpdateToastContent.Reconnects(one)).IsEqualTo("After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\".");
 
-        // The ready toast carries the line as its third.
+        // It is the third line of the ready notification.
         await Assert.That(Texts(Load(UpdateToastContent.Ready("1.2.0", one)))[2]).IsEqualTo("After the update: run /mcp, BrowserAI, Reconnect in \"Fix the login bug\".");
 
         // A cut never leaves half a surrogate pair.
@@ -419,30 +346,12 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// The holders line fits the banner at the longest counts a machine realistically
-    /// reaches: up to two digits of each kind, with all four kinds at once.
+    /// The line that counts what keeps the update waiting fits the banner, with up to 99 of each of the four kinds.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>2.3 a, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept
-    /// all your recommendations"</i></b>, which took the direction to shorten the
-    /// wording, <i>"for example '3 agents, 2 hidden browsers, 1 window'"</i>. Measured on his screen on 2026-10-08: the line <i>In use by 3
-    /// agents, 2 hidden browsers and 1 visible window</i> showed in the 362 px banner
-    /// as far as <i>1 visible wi</i>.
-    /// </para>
-    /// <para>
-    /// <b>The fourth kind since 2026-12-28</b>, sessions with no browser open, which the line says
-    /// in full where that fits and as a bare count of sessions where it does not. Red with the
-    /// full words written always: ninety-nine of each are 75 characters.
-    /// </para>
-    /// <para>
-    /// <b>Every combination of 0, 1, 9 and 99 of each kind is asked for</b>, so the
-    /// singular, the plural, one digit and two are each met beside every other. The
-    /// measured line is the positive control: it is over the budget, so a budget
-    /// that let anything through would fail here first.
-    /// </para>
+    /// The line below was cut off on a real screen, whose banner is 362 pixels wide, so it has to be over the limit.
+    /// Sessions without an open browser are written in full only where that fits.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHoldersLineFitsTheBannerAtTheLongestRealisticCounts()
     {
@@ -478,37 +387,16 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// Every toast's text shows whole in its banner, at the longest counts and the names a
-    /// machine realistically reaches and with a default install's paths: a title in the two
-    /// lines a title has, and the second and third lines in the four the two share.
+    /// The text of every notification fits its banner whole: two lines for a title and four for the rest together.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>#47 and #60 of the texts review of 2026-10-10</b>, held to the banner the holders
-    /// line was measured in. The crops of 2026-10-08 show the banner wrapping a text line at
-    /// the width the holders line's 54 characters take, and a count of characters is no
-    /// stand-in for that width here: a line of 53 characters of the failed toast did not
-    /// fit. So this holds the width itself, through <see cref="BannerText"/>, which is
-    /// measured against those crops first.
-    /// </para>
-    /// <para>
-    /// <b>Every combination is asked for</b>: none, 1, 2, 9 or 99 of each kind of
-    /// reconnect, counted or carrying names, a title a tab cuts or BrowserAI's own words
-    /// with a folder in them; the installing, installed and failed toasts of a
-    /// seven-character version with the default install's two log folders; and the broken
-    /// install's toast.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the wording before it, which counted five
-    /// lines of description for a reconnect line of three kinds, and five for the failed
-    /// toast with Velopack's whole path in it.
-    /// </para>
+    /// The width is measured in pixels by <see cref="BannerText"/>, because a count of characters does not tell: a line
+    /// of 53 characters did not fit where one of 54 did.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryToastsTextShowsWholeInItsBanner()
     {
-        // The instrument first, against what the banner showed on 2026-10-08.
+        // First the measure itself, against what a real banner showed.
         foreach (var line in BannerText.ShownWhole)
         {
             await Assert.That(BannerText.Width(line)).IsLessThanOrEqualTo(BannerText.LinePixels).Because($"the banner showed '{line}' whole");
@@ -524,7 +412,7 @@ internal sealed partial class UpdateToastContentTests
             await Assert.That(BannerText.Lines(text).Count).IsGreaterThanOrEqualTo(lines).Because($"the banner took {lines} lines for '{text}'");
         }
 
-        // The reconnect line has what the second line leaves of the four.
+        // The reconnect line gets what the second line leaves of the four.
         await Assert.That(BannerText.DescriptionLines - BannerText.Lines(UpdateToastContent.InstallsWhenIdle).Count).IsEqualTo(UpdateToastContent.ReconnectLines);
 
         var toasts = EveryToast("1.10.10", "1.10.9");
@@ -549,7 +437,7 @@ internal sealed partial class UpdateToastContentTests
             }
         }
 
-        // Every ready toast, four others, and since 52 b the installed toast at every count.
+        // Every ready notification, four others, and the installed one at every count.
         var counted = States.Count(state => !state.Named);
 
         await Assert.That(toasts.Count).IsEqualTo((States.Length * States.Length * States.Length) + 4 + (counted * counted * counted));
@@ -558,39 +446,23 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// No toast's text puts a line end inside a command, a version or a quoted name: each
-    /// shows on one line of the banner, at every count and with names of every kind, and
-    /// with versions that carry a pre-release label.
+    /// No notification breaks a command, a version or a quoted name over two lines, with versions that have a
+    /// pre-release label as well.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The on-screen check of 2026-10-10, at the maintainer's 28 b</b>: the banner ended a
-    /// line inside <i>/mcp</i> in the counted reconnect line
-    /// (<i>need /</i>, then <i>mcp, BrowserAI, Reconnect</i>), inside the version
-    /// <i>1.1.1-alpha.0.325</i> at its hyphen in an older version's title, and inside the
-    /// title <i>"Summarise the open issues"</i> in the reconnect line with names. The
-    /// banner breaks after a slash or a hyphen that a letter follows, as well as at a space,
-    /// and <see cref="BannerText"/> breaks there too since that day; its wrapping is held
-    /// first to five of that day's texts line for line, and to the three splits.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the wording of that morning, where it named
-    /// each of the three: <i>/mcp</i> split in the counted line of 99 terminals, the
-    /// installed version split in the older title, and a title split in the line that names
-    /// the clients that may need a reconnect.
-    /// </para>
+    /// The banner breaks a line after a slash or a hyphen that a letter follows, and not only at a space.
+    /// <see cref="BannerText"/> does the same.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoCommandVersionOrQuotedNameIsSplitAcrossTwoLines()
     {
-        // The instrument first: the lines the banner gave five texts of 2026-10-10.
+        // First the measure itself: the lines a real banner made of these texts.
         foreach (var (text, lines) in BannerText.WrappedExactly)
         {
             await Assert.That(Joined(BannerText.Lines(text))).IsEqualTo(Joined(lines)).Because($"the banner gave '{text}' these lines on 2026-10-10");
         }
 
-        // And the three splits it showed that day, which the check below must be able to see.
+        // Three breaks that a real banner made, which the check below has to see.
         await Assert.That(Joined(BannerText.SplitInside(BannerText.WrappedExactly[0].Text, ["/mcp"]))).IsEqualTo("/mcp");
         await Assert.That(Joined(BannerText.SplitInside(BannerText.WrappedExactly[1].Text, ["\"Summarise the open issues\""]))).IsEqualTo("\"Summarise the open issues\"");
         await Assert.That(Joined(BannerText.SplitInside(BannerText.WrappedExactly[2].Text, ["1.1.1-alpha.0.323", "1.1.1-alpha.0.325"]))).IsEqualTo("1.1.1-alpha.0.325");
@@ -616,8 +488,7 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(string.Join(Environment.NewLine, split)).IsEmpty();
     }
 
-    /// <summary>What is left is whole seconds rounded up, in minutes and seconds, and in hours from an hour on.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>What is left is in whole seconds, rounded up, and gets hours from one hour on.</summary>
     [Test]
     public async Task WhatIsLeftIsWholeSecondsRoundedUp()
     {
@@ -630,8 +501,6 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(UpdateToastContent.Remaining(new TimeSpan(1, 2, 3))).IsEqualTo("1:02:03");
     }
 
-    /// <summary>A click is read back from its arguments, and anything else is nothing.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClickIsReadBackFromItsArgumentsAndAnythingElseIsNothing()
     {
@@ -649,9 +518,7 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(UpdateToastContent.Parse(null)).IsEqualTo(new ToastClick(ToastAction.None, null));
     }
 
-    /// <summary>What every update toast carries: a reminder, and only buttons the activator reads back.</summary>
-    /// <param name="toast">The toast.</param>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Every notification is a reminder, and has only buttons that BrowserAI reads back.</summary>
     private static async Task AssertReminder(XDocument toast)
     {
         await Assert.That(toast.Root!.Name.LocalName).IsEqualTo("toast");
@@ -671,13 +538,7 @@ internal sealed partial class UpdateToastContentTests
         await Assert.That(UpdateToastContent.Parse((string?)toast.Root.Attribute("launch")).Action).IsNotEqualTo(ToastAction.None);
     }
 
-    /// <summary>One holder-less wait's three bound words.</summary>
-    /// <param name="holds">What holds the update.</param>
-    /// <param name="wait">The wait it must read as.</param>
-    /// <param name="status">The status it must say.</param>
-    /// <param name="valueString">The words beside the bar.</param>
-    /// <param name="value">The bar.</param>
-    /// <returns>The assertion task.</returns>
+    /// <summary>What the notification says of a wait that has no countdown.</summary>
     private static async Task AssertWait(UpdateHoldSnapshot holds, UpdateWait wait, string status, string valueString, string value)
     {
         await Assert.That(holds.WaitAt(T0)).IsEqualTo(new UpdateWaitReading(wait, null));
@@ -690,11 +551,9 @@ internal sealed partial class UpdateToastContentTests
     }
 
     /// <summary>
-    /// A held update: a hidden browser closing in five minutes, a visible window in
-    /// fifty, a terminal relay in eight, a VS Code relay in three, and a Codex relay
-    /// already out.
+    /// A waiting update: a hidden browser that closes in five minutes, a visible window in fifty, a conversation in a
+    /// terminal in eight, one of VS Code in three, and one of Codex whose countdown has run out.
     /// </summary>
-    /// <returns>The snapshot.</returns>
     private static UpdateHoldSnapshot Holds() => new(
         T0,
         UpdateHoldState.Held,
@@ -708,14 +567,8 @@ internal sealed partial class UpdateToastContentTests
         ]);
 
     /// <summary>
-    /// A held update with so many agents holding it, hidden browsers and visible
-    /// windows, every one of them counting down from ten minutes on.
+    /// An update kept waiting by so many of each kind, all with ten minutes to go.
     /// </summary>
-    /// <param name="agents">How many relays hold it.</param>
-    /// <param name="hidden">How many hidden browsers.</param>
-    /// <param name="visible">How many visible windows.</param>
-    /// <param name="closed">How many sessions with no browser open.</param>
-    /// <returns>The snapshot.</returns>
     private static UpdateHoldSnapshot Counted(int agents, int hidden, int visible, int closed = 0) => new(
         T0,
         UpdateHoldState.Held,
@@ -727,13 +580,13 @@ internal sealed partial class UpdateToastContentTests
         SessionsWithNoBrowser = [.. Enumerable.Range(0, closed).Select(index => new HoldingSession($@"C:\work\closed-{index}", null, T0.AddMinutes(10)))],
     };
 
-    /// <summary>How many of one kind of reconnect a toast is composed with, and whether they carry names: none, 1, 2, 9 or 99, counted or named.</summary>
+    /// <summary>How many reconnects of one kind there are, and whether they have names.</summary>
     private static readonly (int Count, bool Named)[] States = [(0, false), (1, false), (2, false), (9, false), (99, false), (1, true), (2, true), (9, true), (99, true)];
 
-    /// <summary>The three kinds of reconnect, in the order the line names them.</summary>
+    /// <summary>The three kinds of reconnect, in the order the line has them.</summary>
     private static readonly RelayReconnect[] Kinds = [RelayReconnect.McpReconnect, RelayReconnect.NewConversation, RelayReconnect.Unknown];
 
-    /// <summary>Each kind's names: titles a tab cuts and BrowserAI's own words with a folder in them.</summary>
+    /// <summary>Names for each kind: titles that a tab cuts off, and BrowserAI's own words with a folder in them.</summary>
     private static readonly ConversationName[][] Names =
     [
         [new("Refactor the session index for speed", IsTitle: true), new("Investigate the flaky test in CI", IsTitle: true), new("Claude Code in SixFive7-BrowserAI", IsTitle: false)],
@@ -741,16 +594,14 @@ internal sealed partial class UpdateToastContentTests
         [new("unnamed conversation in RegisterAI", IsTitle: false), new("Summarise the open issues", IsTitle: true), new("Plan the next release", IsTitle: true)],
     ];
 
-    /// <summary>The commands a toast tells a person to type, which must show on one line.</summary>
+    /// <summary>The commands a notification tells the user to type.</summary>
     private static readonly string[] Commands = ["/mcp"];
 
     /// <summary>
-    /// Every toast BrowserAI raises, at every combination of <see cref="States"/> for the
-    /// three kinds, and the installing, installed, failed and broken install's toasts.
+    /// Every notification BrowserAI has, with every combination of <see cref="States"/> for the three kinds.
     /// </summary>
-    /// <param name="version">The version a toast is about.</param>
-    /// <param name="earlier">The version installed before it, which a failed toast names as still installed.</param>
-    /// <returns>Each toast's description and XML.</returns>
+    /// <param name="version">The version it is about.</param>
+    /// <param name="earlier">The version before it, which a failed update leaves installed.</param>
     private static List<(string What, string Xml)> EveryToast(string version, string earlier)
     {
         var toasts = new List<(string What, string Xml)>();
@@ -781,7 +632,7 @@ internal sealed partial class UpdateToastContentTests
         toasts.Add(("installing", UpdateToastContent.Installing(version)));
         toasts.Add(("installed", UpdateToastContent.Installed(version)));
 
-        // 52 b: the installed toast's reconnect line, counted, at every count of each kind.
+        // The installed notification's reconnect line only counts.
         foreach (var (terminals, _) in States.Where(state => !state.Named))
         {
             foreach (var (codex, _) in States.Where(state => !state.Named))
@@ -807,11 +658,7 @@ internal sealed partial class UpdateToastContentTests
         return toasts;
     }
 
-    /// <summary>So many relays of one kind, the first of them carrying the kind's names when they are named.</summary>
-    /// <param name="kind">The kind.</param>
-    /// <param name="state">How many, and whether they are named.</param>
-    /// <param name="names">The kind's names, in order.</param>
-    /// <returns>The relays.</returns>
+    /// <summary>So many conversations of one kind, of which the first ones get the names.</summary>
     private static IEnumerable<HoldingRelay> RelaysOf(RelayReconnect kind, (int Count, bool Named) state, ConversationName[] names) =>
         Enumerable.Range(0, state.Count).Select(index => new HoldingRelay(
             "Claude Code 2.1.296",
@@ -823,10 +670,7 @@ internal sealed partial class UpdateToastContentTests
 
     private static XDocument Load(string xml) => XDocument.Parse(xml);
 
-    /// <summary>A list as one line, so an ordered comparison fails with both sides readable.</summary>
-    /// <typeparam name="T">The item.</typeparam>
-    /// <param name="items">The list.</param>
-    /// <returns>The items, in order.</returns>
+    /// <summary>A list as one line, so that a failed comparison shows both sides.</summary>
     private static string Joined<T>(IEnumerable<T> items) => string.Join(" | ", items);
 
     private static List<string> Texts(XDocument toast) =>
@@ -838,11 +682,11 @@ internal sealed partial class UpdateToastContentTests
     private static List<ToastClick> Clicks(XDocument toast) =>
         [.. toast.Descendants("action").Select(action => UpdateToastContent.Parse((string?)action.Attribute("arguments")))];
 
-    /// <summary>A bound field in toast XML: <c>{name}</c>.</summary>
+    /// <summary>A bound field in the XML: <c>{name}</c>.</summary>
     [GeneratedRegex(@"\{([A-Za-z]+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();
 
-    /// <summary>A title as a toast names it: in straight quotes.</summary>
+    /// <summary>A title in straight quotes.</summary>
     [GeneratedRegex("\"[^\"]*\"", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedName();
 }

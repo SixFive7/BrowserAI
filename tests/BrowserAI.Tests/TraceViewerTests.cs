@@ -13,25 +13,21 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The link on the conversations page that opens a session's trace in Playwright's own
-/// trace viewer (Q317 c): what it opens, what the viewer may read, from where, and until
-/// when.
+/// The link on the conversations page that opens a session's trace in Playwright's own trace viewer: what
+/// it opens, what the viewer may read, from where, and until when.
 /// </summary>
 /// <remarks>
-/// <b>The protocol arms stand a few small files in for the viewer</b>, because what they
-/// hold is the server's; <see cref="InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid"/>
-/// opens the payload's viewer on a trace the published server recorded.
+/// A few small files stand in for the viewer where only the server is tested.
+/// <see cref="InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid"/> opens the real one.
 /// </remarks>
 internal sealed class TraceViewerTests
 {
     private const string Secret = "what no trace viewer may hand out";
 
     /// <summary>
-    /// Each trace is a link on the page that opens the viewer in a tab of its own, on a port
-    /// and a token that are not the page's, with the trace's own files listed for it and the
-    /// next trace of the folder left out.
+    /// Each trace is a link that opens the viewer in a tab of its own, on a port and a token that are not the
+    /// page's. The viewer gets the trace's own files, and not the next trace in the folder.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATraceIsALinkThatOpensItInTheViewerOnAPortOfItsOwn()
     {
@@ -62,8 +58,8 @@ internal sealed class TraceViewerTests
         await Assert.That(address.AbsoluteUri).DoesNotContain(rig.Gate.Token);
         await Assert.That(address.AbsoluteUri).EndsWith("/index.html?localServer=&trace=file%3Fpath%3Dtrace-1.json%26opened%3D1");
 
-        // The page's port is another origin on the same site, which is what a browser says of
-        // the link's own navigation. The token leaves the address as the page's own does.
+        // The page's port is another origin on the same site, which is what a browser says when the link is
+        // followed. The token leaves the address, as the page's own does.
         string[] fromThePage = ["Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"];
 
         var traded = await SendAsync(address, address.PathAndQuery, fromThePage);
@@ -91,8 +87,7 @@ internal sealed class TraceViewerTests
         await Assert.That(script.Body).IsEqualTo("the viewer's script");
         await Assert.That(script.Header("Content-Type")).IsEqualTo("text/javascript; charset=utf-8");
 
-        // The list the viewer reads the trace from: its own files and what lies beside it,
-        // and not the folder's other trace.
+        // The trace's own files and what lies beside it, and not the folder's other trace.
         var listed = JsonNode.Parse((await FileAsync(address, "trace-1.json")).Body)!["entries"]!.AsArray();
 
         await Assert.That(listed.Select(entry => (string)entry!["name"]!).ToArray()).IsEquivalentTo(
@@ -107,14 +102,14 @@ internal sealed class TraceViewerTests
             await Assert.That(file.Header("Content-Security-Policy")).IsEqualTo("sandbox");
         }
 
-        // The same folder is served once, whatever number of its traces is opened.
+        // A folder is served once, however many of its traces are opened.
         var second = await rig.OpenAsync((await rig.TracesAsync()).Single(entry => entry.Name is "trace-12.trace"));
 
         await Assert.That(new Uri(second.Header("Location")!).Port).IsEqualTo(address.Port);
         await Assert.That(rig.Viewers.Count).IsEqualTo(1);
 
-        // The same trace opened again has another address: the viewer keeps what it read under
-        // each, and an agent may have recorded more since. The list behind it is the same one.
+        // The same trace opened again has another address, because the viewer keeps what it read under each one
+        // and an agent may have recorded more. The list behind it is the same one.
         var again = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
 
         await Assert.That(again.Query).IsNotEqualTo(address.Query);
@@ -126,10 +121,9 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// The viewer reads the trace's own folder and nothing else: no spelling of a path leads
-    /// out of it, and neither does a link inside it.
+    /// The viewer reads the trace's own folder and nothing else: no spelling of a path leads out of it, and no
+    /// link inside it does.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheViewerIsHandedNothingOutsideTheTracesOwnFolder()
     {
@@ -147,7 +141,7 @@ internal sealed class TraceViewerTests
         var trace = (await rig.TracesAsync()).Single(entry => entry.Name is "trace-1.trace");
         var address = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
 
-        // The control: a name the folder holds is handed out.
+        // A name the folder holds is handed out.
         await Assert.That((await FileAsync(address, "trace-1.trace")).Status).IsEqualTo(200);
 
         string[] refused =
@@ -180,7 +174,7 @@ internal sealed class TraceViewerTests
 
         await Assert.That((await FileAsync(address, "trace-1.json")).Body).DoesNotContain("secret");
 
-        // And the viewer's own files are the viewer's: no route walks out of its folder.
+        // No route walks out of the viewer's own folder either.
         foreach (var route in new[] { "../outside/secret.txt", "..%2Foutside%2Fsecret.txt", "assets/../../outside/secret.txt", "C:/outside/secret.txt" })
         {
             await Assert.That((await FileAsync(address, route, route: string.Empty)).Status).IsEqualTo(404).Because(route);
@@ -200,11 +194,9 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// The viewer answers its own address and no other: without the token nothing, its root
-    /// included; from another site nothing; and a recorded file is never a document in a
-    /// frame.
+    /// The viewer answers its own address and no other: nothing without the token, nothing to another site,
+    /// and a recorded file is never a document in a frame.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheViewerAnswersOnlyTheAddressItsLinkOpened()
     {
@@ -216,21 +208,21 @@ internal sealed class TraceViewerTests
         var address = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
         var root = Prefix(address);
 
-        // The control: the same request with the address the link opened.
+        // The same request with the address the link opened.
         await Assert.That((await SendAsync(address, root + "assets/viewer.js", "Sec-Fetch-Site: none")).Status).IsEqualTo(200);
 
-        // Its cookie is for its own path: a browser sends one for every path to every port of
-        // this PC, and enough of them would fill the requests of BrowserAI's own page.
+        // Its cookie is for its own path. A browser sends a cookie for every path to every port of this PC, and
+        // enough of them would fill the requests of BrowserAI's own page.
         await Assert.That((await SendAsync(address, root + "index.html", "Sec-Fetch-Site: none")).Header("Set-Cookie")!)
             .IsEqualTo($"browserai-{address.Port}={address.Segments[1].TrimEnd('/')}; Path=/{address.Segments[2]}; HttpOnly; SameSite=Strict");
 
-        // Every opening after the first in Chromium: the viewer's own service worker passes the
-        // link's navigation on, and what it passes on no longer says it is for a document.
+        // Every opening after the first in Chromium: the viewer's service worker passes the navigation on, and it
+        // no longer says that it is for a document.
         await Assert.That((await SendAsync(
             address, "/" + address.Segments[2] + "index.html", "Sec-Fetch-Site: same-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: empty", $"Cookie: browserai-{address.Port}={address.Segments[1].TrimEnd('/')}")).Status).IsEqualTo(200);
 
-        // The tab that waited because BrowserAI was busy, in Firefox: it went on by itself, and
-        // Firefox calls that step from another site (2026-12-28).
+        // A tab that waited while BrowserAI was busy goes on by itself, and Firefox says that this step comes from
+        // another site.
         await Assert.That((await SendAsync(
             address, "/" + address.Segments[2] + "index.html", "Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document", $"Cookie: browserai-{address.Port}={address.Segments[1].TrimEnd('/')}")).Status).IsEqualTo(200);
 
@@ -278,10 +270,8 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// The viewer stops an hour after its last request and not before, a request starts that
-    /// hour again, and the link opens it once more on another token.
+    /// The viewer stops an hour after its last request, and the link opens it again on another token.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheViewerEndsAnHourAfterItsLastRequest()
     {
@@ -296,7 +286,8 @@ internal sealed class TraceViewerTests
 
         await Assert.That((await FileAsync(address, "trace-1.trace")).Status).IsEqualTo(200);
 
-        // The first hour is over, and the request a minute before its end keeps the viewer.
+        // The first hour is over, and the request a minute before its end keeps the viewer. The refused request here
+        // does not count.
         rig.Page.Clock.Advance(TimeSpan.FromMinutes(2));
 
         await Assert.That((await SendAsync(address, "/", [])).Status).IsEqualTo(404);
@@ -310,7 +301,7 @@ internal sealed class TraceViewerTests
 
         var again = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
 
-        // Another name as well as another token: the browser may still hold the first one's service worker.
+        // Another name as well as another token, because the browser may still have the first one's service worker.
         await Assert.That(again.Segments[1]).IsNotEqualTo(address.Segments[1]);
         await Assert.That(again.Segments[2]).IsNotEqualTo(address.Segments[2]);
         await Assert.That((await FileAsync(again, "trace-1.trace")).Status).IsEqualTo(200);
@@ -320,8 +311,7 @@ internal sealed class TraceViewerTests
         await Assert.That(await RefusesAsync(again.Port)).IsTrue();
     }
 
-    /// <summary>A trace whose file went since the page was read says so in the tab its link opened, and starts nothing.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A link to a trace whose file is gone says so in its tab, and starts nothing.</summary>
     [Test]
     public async Task ALinkToATraceThatIsGoneSaysSo()
     {
@@ -342,16 +332,9 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// The link of a trace whose session has closed since the page listed it opens nothing, and the
-    /// tab says that this can be the reason and where the trace is.
+    /// A link to a trace whose session has closed opens nothing, and the tab says that this can be the reason and
+    /// where the trace is.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28 for a text corrected that day</b>, which said that such a trace was
-    /// deleted or renamed. Red with the words about the session taken out of
-    /// <c>PageService.TraceIsGone</c>, and with a page that goes on opening the traces of a session
-    /// that has closed, which makes them false.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALinkToATraceOfASessionThatHasClosedSaysWhereTheTraceIs()
     {
@@ -373,10 +356,9 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// A build whose payload carries no trace viewer names its traces and links none, and a
-    /// link on a page drawn while it had one says what is missing.
+    /// Without a trace viewer in the payload the page names its traces and links none, and an older link says what
+    /// is missing.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WithNoViewerInThePayloadATraceIsNamedAndNotLinked()
     {
@@ -398,14 +380,12 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// The published background links a session's trace on its own page, and the link opens
-    /// the payload's viewer on it.
+    /// The published background links a session's trace on its own page, and the link opens the payload's viewer.
     /// </summary>
     /// <remarks>
-    /// <b>The one arm that holds the product's own wiring</b>: every other hands the page a
-    /// viewer itself. The trace is a file laid in the session's folder, so no browser starts.
+    /// Every other test hands the page a viewer itself. The trace is a file laid in the session's folder, so no
+    /// browser starts.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePublishedBackgroundOpensATraceInThePayloadsOwnViewer()
     {
@@ -465,22 +445,15 @@ internal sealed class TraceViewerTests
     }
 
     /// <summary>
-    /// In a real browser, the link on the conversations page opens a trace the published
-    /// server recorded, in a tab of its own, and Playwright's viewer shows what the agent
-    /// did and the page it did it on. Opened while the trace held less, it shows what the
-    /// trace holds when it is opened again.
+    /// In a real browser, the link opens a trace the published server recorded, in a tab of its own, and
+    /// Playwright's viewer shows what the agent did and the page it did it on. Opened again later, it shows what
+    /// the trace holds then.
     /// </summary>
     /// <remarks>
-    /// <b>What only a browser says</b>: that the link's navigation arrives as this suite
-    /// writes it, that the viewer's service worker starts under the headers, that it opens a
-    /// trace that is not a ZIP archive through the list, and that the page's own tab stays.
-    /// The browser is headless and is the session's own, so nothing opens on the screen.
-    /// <b>And since 2026-12-28 that the page a tab shows while the trace is not in yet asks again
-    /// by itself</b> and is let through the gate, which stays red with the <c>refresh</c> line taken
-    /// out of <c>PageService.TraceIsOpening</c>.
+    /// Only a browser shows that the viewer's service worker starts under these headers, that the viewer opens a
+    /// trace that is not a ZIP archive, that the page's own tab stays, and that a tab that has to wait asks again by
+    /// itself. The browser is headless.
     /// </remarks>
-    /// <param name="browser">The browser.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -554,8 +527,7 @@ internal sealed class TraceViewerTests
 
             var trace = (await rig.TracesAsync()).Single();
 
-            // The trace as it was before the click, which is what a person finds who opens it
-            // while the agent is still recording.
+            // The trace as it was before the click, as a person finds it who opens it while the agent is recording.
             var whole = await File.ReadAllLinesAsync(trace.Path);
             var early = whole.TakeWhile(line => !line.Contains("\"method\":\"click\"", StringComparison.Ordinal)).ToArray();
 
@@ -565,8 +537,8 @@ internal sealed class TraceViewerTests
             _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + CensusPageSessions.IdOf(session) });
             await Assert.That(await WaitForAsync(() => rig.Page.Page.Tabs?.Connected is 1)).IsTrue();
 
-            // The link, and the tab it opened in front: the page's own tab is the first. A tab
-            // the viewer refused holds Chromium's own error page.
+            // The link, and the tab it opened. The page's own tab is the first. A tab the viewer refused holds
+            // Chromium's own error page.
             async Task followAsync(int tab)
             {
                 const string Viewer = "/index.html?localServer=&trace=";
@@ -574,9 +546,9 @@ internal sealed class TraceViewerTests
                 var opened = string.Empty;
                 var clicked = callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
 
-                // The first time BrowserAI is busy with other files: the tab says so, and goes on
-                // to the viewer by itself once it is not (2026-12-28). The clock stands still until
-                // the tab has asked, because a page whose clock runs is drawn again under the click.
+                // The first time BrowserAI is busy: the tab says so and goes on to the viewer by itself afterwards. The
+                // clock stands still until the tab has asked, because a page whose clock runs is drawn again under the
+                // click.
                 if (!busy.Task.IsCompleted)
                 {
                     await Assert.That(await WaitForAsync(() => asked.Task.IsCompleted || clicked.IsFaulted)).IsTrue();
@@ -606,7 +578,7 @@ internal sealed class TraceViewerTests
                 _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = tab });
             }
 
-            // The viewer's own list of actions, once it is drawn: every trace here begins with a navigation.
+            // The viewer's list of actions, once it is drawn. Every trace here begins with a navigation.
             async Task<string> actionsAsync()
             {
                 var read = string.Empty;
@@ -628,10 +600,10 @@ internal sealed class TraceViewerTests
             // The address bar holds the name made for the folder, and no token.
             await Assert.That(await readAsync("() => 'path parts: ' + location.pathname.split('/').length + ', secret: ' + (location.pathname.length > 50)")).Contains("path parts: 3, secret: false");
 
-            // Its frame starts on a blank page of the viewer's own, which the policy lets it show.
+            // The viewer's frame starts on a blank page of its own, which the policy lets it show.
             await Assert.That(await callAsync("browser_console_messages", new JsonObject { ["level"] = "error" })).DoesNotContain("frame-src");
 
-            // And the page it did it on, replayed in the viewer's frame as the last action left it.
+            // The page itself, replayed in the viewer's frame as the last action left it.
             _ = await readAsync("() => [...document.querySelectorAll('[role=tab]')].find(tab => tab.textContent.trim() === 'After').click()");
 
             const string Replayed = "() => 'replayed: ' + [...document.querySelectorAll('iframe')].map(frame => frame.contentDocument?.querySelector('h1')?.textContent + ' ' + frame.contentDocument?.querySelector('button')?.textContent).join(', ')";
@@ -640,7 +612,7 @@ internal sealed class TraceViewerTests
                 .IsTrue()
                 .Because(await readAsync(Replayed));
 
-            // The page's own tab was not replaced by it.
+            // The page's own tab is still there.
             await Assert.That(rig.Page.Page.Tabs?.Connected).IsEqualTo(1);
         }
         finally
@@ -653,9 +625,7 @@ internal sealed class TraceViewerTests
         }
     }
 
-    // ---- The rig ------------------------------------------------------------------
-
-    /// <summary>The address the published background's page hands a person's start for the conversations.</summary>
+    /// <summary>The address the published background gives a person who opens the conversations page.</summary>
     private static async Task<string> PageOfAsync(string pipe)
     {
         string? address = null;
@@ -681,9 +651,9 @@ internal sealed class TraceViewerTests
         return address!;
     }
 
-    /// <summary>The page with the trace viewer of a folder, which is made in the rig's own unless it is another's.</summary>
-    /// <param name="viewer">The folder; <c>viewer</c> is the one <see cref="RigAsync"/> makes.</param>
-    /// <param name="busyWith">What every opening waits for first, as it waits for the file-system thread's other work, or <see langword="null"/> for nothing.</param>
+    /// <summary>A page that opens traces in the viewer of a folder.</summary>
+    /// <param name="viewer">The folder. <c>viewer</c> is the one <see cref="RigAsync"/> makes.</param>
+    /// <param name="busyWith">What every opening waits for first, or <see langword="null"/> for nothing.</param>
     /// <param name="asked">Set once a tab has asked for a trace, or <see langword="null"/>.</param>
     private static Task<PageRig> ServedAsync(string viewer = "viewer", Task? busyWith = null, TaskCompletionSource? asked = null) =>
         PageRig.CreateAsync(
@@ -753,7 +723,7 @@ internal sealed class TraceViewerTests
 
         public async Task<IReadOnlyList<TraceEntry>> TracesAsync() => (await CensusPageSessions.TracesOfAsync([_shown]))[_shown];
 
-        /// <summary>Follows a trace's link as the browser does from the page: the page's own request, not yet the viewer's.</summary>
+        /// <summary>Follows a trace's link as the browser does: the page's own request, and not yet the viewer's.</summary>
         public Task<RawHttpAnswer> OpenAsync(TraceEntry trace) =>
             RawHttp.SendAsync(Gate.Port, RawHttp.Get(Gate.Port, $"/{Gate.Token}/trace?id={trace.Id}", $"Host: {Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
     }
@@ -764,7 +734,7 @@ internal sealed class TraceViewerTests
     private static Task<RawHttpAnswer> SendAsync(Uri address, string target, params string[] headers) =>
         RawHttp.SendAsync(address.Port, RawHttp.Get(address.Port, target, [$"Host: 127.0.0.1:{address.Port}", .. headers]));
 
-    /// <summary>Asks the viewer's server for a file as the viewer does, or for one of the viewer's own by an empty route.</summary>
+    /// <summary>Asks for a file of the trace, or with an empty route for one of the viewer's own.</summary>
     private static Task<RawHttpAnswer> FileAsync(Uri address, string name, string route = "file?path=") =>
         SendAsync(address, Prefix(address) + route + (route.Length is 0 ? name : Uri.EscapeDataString(name)), "Sec-Fetch-Site: same-origin", "Sec-Fetch-Dest: empty");
 

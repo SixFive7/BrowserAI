@@ -5,33 +5,23 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The clearance's twelfth reading: the permission rules about BrowserAI in Claude Code's own settings.</summary>
+/// <summary>The clearance snapshot's reading of the permission rules about BrowserAI in Claude Code's own settings.</summary>
 internal sealed partial class SuiteCoverageTests
 {
-    /// <summary>The heading the twelfth reading stands under.</summary>
     private const string ClaudeRulesHeading = "--- ~/.claude/settings.json, the permission rules naming mcp__browserai ---";
 
     /// <summary>
     /// The clearance names every permission rule about BrowserAI in the user's own Claude Code
-    /// settings, so that a run which leaves one behind or takes one away is a difference, and it
-    /// names nothing else of that file.
+    /// settings, so that a run which leaves one behind or takes one away shows as a difference,
+    /// and it names nothing else of that file.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-25 for RegisterAI 1.0.0</b>, whose register writes the rule
-    /// <c>mcp__browserai__*</c> into the user's <c>settings.json</c> and whose unregister takes it
-    /// out. A run that started one with the person's own home would change that file, and no
-    /// reading looked at it.
-    /// </para>
-    /// <para>
-    /// <b>Driven against a scratch profile</b>, whose file each step writes whole: the real file is
-    /// never written, by this arm or by the script. <c>CLAUDE_CONFIG_DIR</c> names another folder
-    /// with another file in it, because a gate's own environment may hold one, and the file a run
-    /// must not change is the one under the profile. Red against the script without the reading,
-    /// which gave no line of it, so that both changes compared equal.
-    /// </para>
+    /// RegisterAI 1.0.0 writes the rule <c>mcp__browserai__*</c> into the user's
+    /// <c>settings.json</c> and takes it out again, so a run that starts it with the user's own
+    /// home changes that file. Driven against a scratch profile. <c>CLAUDE_CONFIG_DIR</c> names
+    /// another folder with another file in it, because a gate's environment may hold one, and
+    /// the file a run must not change is the one under the profile.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheClearanceNamesEveryRuleAboutBrowserAiInClaudeCodesOwnSettings()
     {
@@ -45,8 +35,8 @@ internal sealed partial class SuiteCoverageTests
         // No file at all.
         await Assert.That(await readingAsync()).IsEqualTo("  ~/.claude/settings.json ABSENT");
 
-        // The person's own rules, and none about BrowserAI: a server whose name only begins the
-        // same way is another server.
+        // The user's own rules, and none about BrowserAI: a server whose name only begins the same
+        // way is another server.
         await File.WriteAllTextAsync(settings, settingsWith(allow: string.Empty, model: "one"));
 
         var before = await readingAsync();
@@ -60,7 +50,7 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(left).IsEqualTo("  allow: mcp__browserai__*");
 
-        // Everything around it moves, which is no change a run made.
+        // Everything around it changes, and the reading stays the same.
         await File.WriteAllTextAsync(settings, settingsWith(allow: "\"mcp__browserai__*\", ", model: "two"));
         await Assert.That(await readingAsync()).IsEqualTo(left);
 
@@ -84,7 +74,7 @@ internal sealed partial class SuiteCoverageTests
             "  ask: mcp__browserai__browser_run_code_unsafe",
             "  deny: mcp__browserai"));
 
-        // One taken away again, which is the other half of what a run can do.
+        // The rule is taken away again.
         await File.WriteAllTextAsync(settings, settingsWith(allow: string.Empty, model: "two"));
         await Assert.That(await readingAsync()).IsEqualTo(before);
 
@@ -113,7 +103,7 @@ internal sealed partial class SuiteCoverageTests
             {
                 var lines = await File.ReadAllLinesAsync(snapshot);
 
-                // The person's own text is nowhere in the snapshot, whatever the reading made of it.
+                // The user's own text is nowhere in the snapshot.
                 await Assert.That(lines.Any(line => line.Contains("OF_THEIRS", StringComparison.Ordinal) || line.Contains("WebSearch", StringComparison.Ordinal))).IsFalse();
 
                 return string.Join(

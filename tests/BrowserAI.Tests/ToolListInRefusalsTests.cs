@@ -10,38 +10,22 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The two refusals that send a caller back to its tool list name every tool this
-/// BrowserAI has now, each with one line saying what it does.
+/// The two refusals that send a caller back to its tool list name every tool this BrowserAI has, each with one
+/// line that says what it does.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Decided 2026-10-04 by the maintainer, 2 b</b>: the refusal for a tool
-/// BrowserAI does not have, and Q261 b's once-per-connection refusal for a tool
-/// list read before this server started, carry every current tool's name and one
-/// line saying what it does. He had first chosen the whole list, definitions and
-/// all (Q369.3 c and Q371.6 c); measured on 2026-10-03, no client hands a model an
-/// error result that long whole, so the list is names and one line each.
-/// </para>
-/// <para>
-/// <b>Generated from the live list and never written here.</b> Each arm reads the
-/// list the server answers and holds the block against it, tool by tool and in its
-/// order, so a block that a person typed, or one that went on naming a tool after
-/// it was denied, is a red build. The line is the tool's own title where it has
-/// one, which BrowserAI's tools do, and otherwise the first sentence of its
-/// description, which Playwright's titles are too short to replace: two of them
-/// read "Click" and two "Drag mouse".
-/// </para>
+/// The block is compared with the list the server answers, tool by tool and in its order. The line is the
+/// tool's title where it has one, which BrowserAI's own tools do, and otherwise the start of its description:
+/// Playwright's own titles say too little, as two of them read "Click" and two "Drag mouse".
 /// </remarks>
 internal sealed class ToolListInRefusalsTests
 {
-    /// <summary>The line that opens the block, as the refusals write it.</summary>
+    /// <summary>The line that opens the block.</summary>
     private const string Header = "\n\nThe tools this BrowserAI has now:\n";
 
     /// <summary>
-    /// A call naming a tool BrowserAI does not have is answered with every tool it
-    /// does have, in the order its list carries them, each with what it does.
+    /// A call to a tool BrowserAI does not have is answered with every tool it does have, in the order of its list.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ANameBrowserAiDoesNotHaveIsAnsweredWithEveryToolItHasAndWhatEachDoes()
     {
@@ -63,10 +47,6 @@ internal sealed class ToolListInRefusalsTests
 
         await Assert.That((bool?)answer["isError"]).IsTrue();
 
-        // The approved sentences come first and are unchanged, the reconnect
-        // sentence included, and the list the client was given follows them. Since
-        // 2026-10-10 the refusal is only ever built with its list, round 2 of the texts
-        // review, #49 (previously this held a prefix built with none).
         await Assert.That(text).IsEqualTo(SessionErrors.ToolDoesNotExist("browser_frobnicate", ToolSignatures.From(listed)));
 
         await Assert.That(string.Join(Environment.NewLine, Disagreements(text, listed))).IsEmpty();
@@ -74,10 +54,8 @@ internal sealed class ToolListInRefusalsTests
     }
 
     /// <summary>
-    /// Q261 b's refusal, for a connection that never asked for a tool list, names
-    /// every tool this server has now, each with what it does.
+    /// The refusal for a connection that never asked for a tool list names every tool this server has.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStaleListRefusalNamesEveryToolTheServerHasNow()
     {
@@ -97,8 +75,7 @@ internal sealed class ToolListInRefusalsTests
             },
         });
 
-        // Read after the refusal, because listing first is what would have
-        // prevented it.
+        // Read after the refusal: a connection that has listed is not refused.
         var listed = await rig.Client.RoundTripAsync("tools/list", new JsonObject());
         var text = TextOf(first);
 
@@ -109,20 +86,13 @@ internal sealed class ToolListInRefusalsTests
         await Assert.That(text.Length).IsLessThanOrEqualTo(ClientTruncationBudget.ErrorResultCharacters);
     }
 
-    /// <summary>
-    /// Both refusals, written against the whole surface this build advertises, fit
-    /// what a client hands a model whole.
-    /// </summary>
+    /// <summary>Both refusals fit what a client hands a model whole, with every tool this build has.</summary>
     /// <remarks>
-    /// <b>The budget is the measured one</b>: Claude Code 2.1.288 hands a model an
-    /// error result of up to about 10,100 characters whole and cuts the middle out of
-    /// a longer one, measured 2026-10-03 (see
-    /// <see cref="ClientTruncationBudget.ErrorResultCharacters"/>). The longest
-    /// spellings are the ones taken here: a 64-character tool name, the most a
-    /// client's own tool list can carry, and Q261 b's sentence for each client it
-    /// knows and for one it does not, through the session host and not.
+    /// Claude Code 2.1.288 hands a model an error result of up to about 10,100 characters whole and cuts the middle
+    /// out of a longer one (see <see cref="ClientTruncationBudget.ErrorResultCharacters"/>). The longest spellings
+    /// are taken: a tool name of 64 characters, which is the most a client's list can carry, and the words for each
+    /// client BrowserAI knows and for one it does not.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task BothRefusalsThatNameEveryToolFitWhatAClientHandsAModelWhole()
     {
@@ -135,9 +105,8 @@ internal sealed class ToolListInRefusalsTests
 
         foreach (var client in new string?[] { null, KnownClients.ClaudeCode, KnownClients.Codex, "an-unknown-client" })
         {
-            // A name no tool has and one that a tool has, which are answered in two ways since
-            // 2026-12-28. The second of each is what a client at MCP 2026-07-28 with no
-            // subscription is told.
+            // A name no tool has and one that a tool has, which are answered differently. The second of each is what a
+            // client at MCP 2026-07-28 without a subscription is told.
             foreach (var called in new[] { name, SessionToolSurface.ReinstallBrowser })
             {
                 refusals.Add(SessionErrors.ToolListPredatesThisServer(called, BuildVersion.Current, client, tools));
@@ -153,26 +122,18 @@ internal sealed class ToolListInRefusalsTests
 
         await Assert.That(longest).IsLessThanOrEqualTo(ClientTruncationBudget.ErrorResultCharacters);
 
-        // Not vacuous: every refusal carries the block, and the block carries the
-        // whole advertised surface.
+        // Every refusal has the block, and the block has every tool.
         foreach (var refusal in refusals)
         {
             await Assert.That(refusal).Contains(Header);
         }
 
-        // ⚠️ 63 upstream tools since 2026-10-08 (previously 64): F1 a denied
-        // browser_close beside the eight denials before it, and browserai_close joined
-        // BrowserAI's own, so the block still lists 72 and Names counts one more.
+        // BrowserAI's own tools and the 63 of upstream's that it forwards.
         await Assert.That(refusals[0].Split('\n').Count(line => line.StartsWith("- ", StringComparison.Ordinal)))
             .IsEqualTo(SessionToolSurface.Names.Count + 63);
     }
 
-    /// <summary>
-    /// Everything about the block that disagrees with the list the server answers.
-    /// </summary>
-    /// <param name="refusal">The refusal's text.</param>
-    /// <param name="listed">The <c>tools/list</c> result.</param>
-    /// <returns>One line per disagreement.</returns>
+    /// <summary>What the block and the list the server answers disagree about, one line each.</summary>
     private static List<string> Disagreements(string refusal, JsonObject listed)
     {
         var faults = new List<string>();

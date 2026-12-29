@@ -10,46 +10,31 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The file a relay keeps the tool list its client was last answered in: where it lives,
-/// whose it is, what a reader makes of a file it cannot parse, and which records a write
-/// removes.
+/// The file in which a relay keeps the tool list its client was last answered: where it is, whose it is, what a
+/// damaged one counts as, and which ones a write removes.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 127 c, 2026-10-12, in his words verbatim: <i>"127 c"</i>.</b> The
-/// relay's half, the decision a record feeds, is <c>RelayTests</c>'; these arms hold the
-/// file under it.
-/// </para>
-/// <para>
-/// <b>Every record is a real file in a scratch folder</b>, and the clients are this
-/// process, or this process's pid with a creation time it never had, which is the standing
-/// shape of a process that has gone and whose pid Windows may have handed on. Nothing is
-/// started, as in <c>BackgroundRecordTests</c>.
-/// </para>
+/// What a relay decides from a record is in <c>RelayTests</c>. No process is started: a client is this process,
+/// or this process's pid with a creation time it never had, which is what a client that has gone looks like.
 /// </remarks>
 internal sealed class ToolListRecordTests
 {
-    /// <summary>The relay command line every arm's records are keyed by, an installed build's.</summary>
+    /// <summary>The command line of an installed build's relay.</summary>
     private const string CommandLine = "\"C:\\Users\\someone\\AppData\\Local\\BrowserAI.app\\current\\BrowserAI.exe\" --mcp";
 
-    /// <summary>What every arm records.</summary>
     private static readonly ListedToolList Listed = new(
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "9.9.9-tool-list-record-tests",
         new DateTimeOffset(2026, 10, 13, 9, 30, 0, TimeSpan.Zero));
 
-    /// <summary>This process, as a relay's client.</summary>
     private static ProcessStamp ThisProcess => new(Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
 
     /// <summary>This process's pid with a creation time it never had: a client that has gone.</summary>
     private static ProcessStamp AClientThatHasGone => ThisProcess with { CreatedFileTime = ThisProcess.CreatedFileTime - 1 };
 
     /// <summary>
-    /// What one relay writes, the next relay of the same client reads, from a file under the
-    /// data root in a folder of its own, named for the client and the relay's command line,
-    /// with nothing left beside it.
+    /// What one relay writes, the next relay of the same client reads, and a write leaves nothing beside the record.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatOneRelayWritesTheNextRelayOfTheSameClientReads()
     {
@@ -71,7 +56,7 @@ internal sealed class ToolListRecordTests
         await Assert.That(await next.ReadAsync()).IsEqualTo(Listed);
         await Assert.That(Directory.GetFiles(folder)).IsEquivalentTo([path]).Because("a write left a file beside the record");
 
-        // A second write replaces the record whole.
+        // A second write replaces the whole record.
         var later = Listed with { Digest = new string('f', 64), Build = "9.9.10-tool-list-record-tests" };
         await first.WriteAsync(later);
 
@@ -79,16 +64,11 @@ internal sealed class ToolListRecordTests
         await Assert.That(Directory.GetFiles(folder)).IsEquivalentTo([path]);
     }
 
-    /// <summary>
-    /// A record is found only by the client process and the relay command line that wrote it:
-    /// another creation time, another pid and another command line each find none.
-    /// </summary>
+    /// <summary>A record is found only by the client process and the relay command line that wrote it.</summary>
     /// <remarks>
-    /// <b>The command line is what keeps two registrations of BrowserAI in one client
-    /// apart</b>, a checkout's build and the installed one, which hold two lists in that
-    /// client. A key without it fails the third read.
+    /// The command line keeps two BrowserAI registrations in one client apart, such as a checkout's build and the
+    /// installed one. That client holds two lists.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordIsFoundOnlyByTheClientProcessAndTheCommandLineThatWroteIt()
     {
@@ -102,16 +82,12 @@ internal sealed class ToolListRecordTests
         await Assert.That(await new ToolListRecordFile(data.Path, () => client with { ProcessId = client.ProcessId + 4 }, CommandLine).ReadAsync()).IsNull();
         await Assert.That(await new ToolListRecordFile(data.Path, () => client, CommandLine + " --data-root \"C:\\Data\\Other\"").ReadAsync()).IsNull();
 
-        // The positive control: the same key reads it.
+        // The same key reads it.
         await Assert.That(await new ToolListRecordFile(data.Path, () => client, CommandLine).ReadAsync()).IsEqualTo(Listed);
     }
 
     /// <summary>A relay that cannot read its client writes nothing and reads no record.</summary>
-    /// <remarks>
-    /// <b>There is no key without the client</b>, and a record under a guessed one could be
-    /// read by a relay of another client.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Under a guessed key, a relay of another client could read the record.</remarks>
     [Test]
     public async Task ARelayThatCannotReadItsClientWritesNothingAndReadsNone()
     {
@@ -127,11 +103,9 @@ internal sealed class ToolListRecordTests
 
     /// <summary>A file that does not hold a whole record is no record.</summary>
     /// <remarks>
-    /// <b>The safe direction</b>: no record means the relay refuses a call before a list as
-    /// Q261 b does, so a damaged file costs a client one refusal and never a call from a list
-    /// that differs.
+    /// That is the safe side: without a record the relay refuses a call made before a list, so a damaged file costs
+    /// a client one refusal and never lets a call through from a list that differs.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFileThatDoesNotHoldAWholeRecordIsNone()
     {
@@ -171,23 +145,20 @@ internal sealed class ToolListRecordTests
             await Assert.That(await record.ReadAsync()).IsNull().Because($"'{text}' was read as a record");
         }
 
-        // The positive control: the bytes a write produces read back.
+        // The bytes a write produces read back.
         await File.WriteAllBytesAsync(path, ToolListRecordFile.Serialised(Listed));
 
         await Assert.That(await record.ReadAsync()).IsEqualTo(Listed);
     }
 
     /// <summary>
-    /// A relay's first write removes every record, and every file a write left beside one,
-    /// of a client that has gone, and nothing else: a live client's record of another
-    /// command line, and a file that is not a record's, stay. Its next write removes nothing.
+    /// A relay's first write removes the records of clients that have gone, with every file a write left beside one,
+    /// and nothing else. Its next write removes nothing.
     /// </summary>
     /// <remarks>
-    /// <b>One record per client process for as long as it runs</b>, and none once it has
-    /// gone, since a client that has gone holds no list. A write that removed nothing would
-    /// leave the folder growing by one file for every client process BrowserAI ever served.
+    /// A client that has gone holds no list. Without the removal the folder would grow by a file for every client
+    /// process BrowserAI ever served.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWriteRemovesTheRecordsOfClientsThatHaveGoneAndNothingElse()
     {
@@ -217,8 +188,7 @@ internal sealed class ToolListRecordTests
             .IsEquivalentTo(new[] { own, live, unrelated }.Order(StringComparer.OrdinalIgnoreCase))
             .Because("a write removed a record it had no reason to, or left one of a client that has gone");
 
-        // Once in a relay's life: a record of a client that has gone, arriving after the
-        // first write, stays through the second.
+        // Once in a relay's life: a record that arrives after the first write stays through the second.
         await File.WriteAllBytesAsync(gone, ToolListRecordFile.Serialised(Listed));
         await record.WriteAsync(Listed);
 
@@ -226,23 +196,15 @@ internal sealed class ToolListRecordTests
     }
 
     /// <summary>
-    /// A write that fails removes the record it could not replace and the file beside it, so
-    /// the next relay of the client finds no record and not the list before.
+    /// A write that fails removes the record it could not replace, and the file beside it, so the next relay of the
+    /// client finds no record.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The failure is a reader holding the record</b>: Windows renames a file over another
-    /// only when nobody has the target open, sharing it for deletion or not, measured on
-    /// 2026-10-09 in <c>BackgroundRecordTests</c>. The reader here shares it for deletion, so
-    /// the removal goes through where the rename did not.
-    /// </para>
-    /// <para>
-    /// <b>The record left in place would name a list the client no longer holds</b>: the
-    /// client was just answered the later one. A relay that then served the earlier list,
-    /// after a rollback, would pass a call on from a list that differs.
-    /// </para>
+    /// The write fails because a reader holds the record: Windows renames a file over another only when nobody has
+    /// that one open, whatever its share mode. This reader shares it for deletion, so the removal does go through.
+    /// A record left in place would name a list the client no longer holds, and a relay that served that older list
+    /// after a rollback would pass on a call made from another one.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWriteThatFailsRemovesTheRecordItCouldNotReplace()
     {
@@ -269,7 +231,7 @@ internal sealed class ToolListRecordTests
             }
         }
 
-        // The premise: without a failed write this arm holds nothing.
+        // The rename has to fail, or this test shows nothing.
         await Assert.That(failed).IsNotNull().Because("the rename went through while a reader held the record");
 
         await Assert.That(await record.ReadAsync()).IsNull().Because("a write that failed left the record of the list before it");
@@ -277,7 +239,6 @@ internal sealed class ToolListRecordTests
     }
 
     /// <summary>A record's file name names its client, and no other file name names one.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordsFileNameNamesItsClientAndNoOtherNameDoes()
     {

@@ -8,15 +8,10 @@ using BrowserAI.Relay;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The CPU and memory figures the page draws from the background's readings: what a reading
-/// adds up, what two readings say about the CPU, and one session's lines.
+/// The CPU and memory figures the page draws from the background's readings: what a reading adds up to, what two
+/// readings say about the CPU, and one session's lines.
 /// </summary>
-/// <remarks>
-/// <b>The maintainer's 59 b, 62 a and 65 a, 2026-10-11</b>, and his words verbatim: <i>"Show
-/// this all with realtime updates. Show the separate process memory and the shared base
-/// separately. The page has to show it all clearly."</i> Every arm here is a pure function of
-/// readings the arm writes, so a number is checked against arithmetic done by hand.
-/// </remarks>
+/// <remarks>Every reading is written here, so each number can be checked by hand.</remarks>
 internal sealed partial class UsageTests
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.UnixEpoch;
@@ -41,14 +36,13 @@ internal sealed partial class UsageTests
             Start,
             Window);
 
-        // A first reading has nothing to count against.
+        // A first reading has nothing to compare with.
         await Assert.That(first.Cpu).IsNull();
         await Assert.That(first.SessionOf("a")).IsNotNull();
         await Assert.That(first.SessionOf("a")!.Cpu).IsNull();
 
-        // Two seconds later on four processors: 8 s of processor. The background added
-        // 0.2 s, the relay 0.1 s, session a 0.4 s, and session b, which the first reading
-        // did not see, 0.08 s from its start: 0.78 s of 8 s.
+        // Two seconds later on four processors is 8 s of processor time. The background used 0.2 s, the relay 0.1 s,
+        // session a 0.4 s, and session b, which the first reading did not have, 0.08 s since its start: 0.78 s of 8 s.
         var second = PageUsage.Next(
             first,
             Reading(
@@ -63,9 +57,8 @@ internal sealed partial class UsageTests
         await Assert.That(Rounded(second.SessionOf("b")!.Cpu)).IsEqualTo(0.01);
         await Assert.That(Rounded(second.Relays[7].Cpu)).IsEqualTo(0.0125);
 
-        // The same pid with another creation time is another relay, counted from its start,
-        // and a session whose time went down is a new job with an old name: both count from
-        // zero, never as a negative.
+        // The same pid with another creation time is another relay, and a session whose time went down is a new job
+        // under an old name. Both count from zero and are never negative.
         var third = PageUsage.Next(
             second,
             Reading(
@@ -79,7 +72,7 @@ internal sealed partial class UsageTests
         await Assert.That(Rounded(third.SessionOf("a")!.Cpu)).IsEqualTo(0.015);
         await Assert.That(Rounded(third.Cpu)).IsEqualTo(0.02);
 
-        // A reading further than the window after the one before is a first reading again.
+        // A reading that comes more than the window after the last one is a first reading again.
         var late = PageUsage.Next(third, Reading(background: 9_000_000), Start.AddSeconds(4) + Window + TimeSpan.FromSeconds(1), Window);
 
         await Assert.That(late.Cpu).IsNull();
@@ -116,7 +109,7 @@ internal sealed partial class UsageTests
             usage = PageUsage.Next(usage, Reading(background: second * 10_000L, own: second * Megabyte), Start.AddSeconds(second), Window);
         }
 
-        // At 180 s the window reaches back to 60 s, which is no longer in it: 62 s to 180 s.
+        // At 180 s the window starts just after 60 s: the readings of 62 s to 180 s.
         await Assert.That(usage!.History.Count).IsEqualTo(60);
         await Assert.That(usage.History[0].At).IsEqualTo(Start.AddSeconds(62));
         await Assert.That(usage.History[^1]).IsEqualTo(new UsagePoint(Start.AddSeconds(180), usage.Cpu, 180 * Megabyte));
@@ -138,7 +131,7 @@ internal sealed partial class UsageTests
 
         var lines = UsageContent.SessionLines(View(second), session);
 
-        // 0.8 s of CPU over 2 s on 8 processors is 5 %.
+        // 0.8 s of CPU in 2 s on 8 processors is 5 %.
         await Assert.That(lines).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">5.0%</dd>");
         await Assert.That(lines).Contains("<dd data-usage=\"s:0123456789abcdef:own\">312 MB</dd>");
         await Assert.That(lines).Contains("data-usage=\"shared-all\">About 268 MB for all of BrowserAI</a>");
@@ -149,9 +142,8 @@ internal sealed partial class UsageTests
         await Assert.That(firstLines).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">Measuring</dd>");
         await Assert.That(firstLines).Contains("<dd data-usage=\"s:0123456789abcdef:own\">312 MB</dd>");
 
-        // A session a reading does not include runs nothing of its own then, and says so:
-        // Measuring is for before the first reading only (107 b). Its shared line is the
-        // one total, as every session's is.
+        // A session that a reading does not have runs nothing, and says so. "Measuring" is only for the time before the
+        // first reading.
         var other = UsageContent.SessionLines(View(second), Session("fedcba9876543210"));
 
         await Assert.That(other).Contains("<dt>CPU</dt><dd data-usage=\"s:fedcba9876543210:cpu\">Not running</dd>");
@@ -195,7 +187,7 @@ internal sealed partial class UsageTests
         var usage = PageUsage.Next(first, Card(8_000_000), Start.AddSeconds(2), Window);
         var card = UsageContent.Card(View(usage), Window);
 
-        // 0.8 s over 2 s on four processors is 10 %; own memory is its four parts.
+        // 0.8 s in 2 s on four processors is 10 %. Own memory is the sum of its four parts.
         await Assert.That(card).Contains("<b class=\"m-value\" data-usage=\"cpu\">10.0%</b>");
         await Assert.That(card).Contains("<b class=\"m-value\" data-usage=\"own\">1,101 MB</b>");
         await Assert.That(card).Contains("<dt>Browsers</dt><dd data-usage=\"own-browsers\">912 MB</dd>");
@@ -207,7 +199,7 @@ internal sealed partial class UsageTests
         await Assert.That(card).Contains("data-usage-chart=\"cpu\"");
         await Assert.That(card).Contains("data-usage-chart=\"own\"");
 
-        // Every figure the card draws is one each reading sends, so none stands still.
+        // Every reading sends each figure the card draws, so none stands still.
         var sent = UsageContent.Figures(usage);
 
         foreach (var key in UsageKey().Matches(card).Select(static match => match.Groups[1].Value))
@@ -222,8 +214,8 @@ internal sealed partial class UsageTests
         await Assert.That(charts["own"]).Contains("<span class=\"c-top\">2 GB</span>");
         await Assert.That(card).Contains(charts["cpu"]);
 
-        // The first reading knows the memory and not yet the CPU: the CPU chart's name, read
-        // aloud, then says nothing of the figure, which beside it says Measuring.
+        // The first reading knows the memory and not yet the CPU, so the name of the CPU chart, which a screen reader
+        // reads aloud, has no figure in it.
         var firstCharts = UsageContent.Charts(first, Window);
 
         await Assert.That(firstCharts["cpu"]).Contains("aria-label=\"CPU over the last 2 min\"");
@@ -263,7 +255,7 @@ internal sealed partial class UsageTests
     {
         PageUsage? usage = null;
 
-        // 4 % of four processors for two readings, then the window's own-memory top past 1 GB.
+        // 4 % of four processors for two readings, then own memory goes past 1 GB.
         usage = PageUsage.Next(usage, Reading(background: 0, own: 300 * Megabyte), Start, Window);
         usage = PageUsage.Next(usage, Reading(background: 3_200_000, own: 300 * Megabyte), Start.AddSeconds(2), Window);
 
@@ -274,12 +266,12 @@ internal sealed partial class UsageTests
 
         await Assert.That(UsageContent.Charts(usage, Window)["own"]).Contains("<span class=\"c-top\">2 GB</span>");
 
-        // Before any reading, both charts are drawn empty and the figures say they are being measured.
+        // Before any reading both charts are empty, and the figures say they are being measured.
         await Assert.That(UsageContent.Charts(null, Window)["cpu"]).DoesNotContain("c-line");
         await Assert.That(UsageContent.Figures(null)["cpu"]).IsEqualTo("Measuring");
     }
 
-    /// <summary>The card's reading: 46 MB of background, two relays and two sessions, as the memory arm's, with the background's CPU given.</summary>
+    /// <summary>A reading with 46 MB of background, two relays and two sessions.</summary>
     private static UsageReading Card(long background) =>
         new(
             new ProcessCounters(background, 46 * Megabyte, 30 * Megabyte),
@@ -287,10 +279,9 @@ internal sealed partial class UsageTests
             [new SessionReading("a", 0, 400 * Megabyte, 60 * Megabyte, 268 * Megabyte), new SessionReading("b", 0, 512 * Megabyte, 58 * Megabyte, 200 * Megabyte)],
             4);
 
-    /// <summary>A share to six places, which is as far as the arithmetic above is done by hand.</summary>
+    /// <summary>A share in six decimals, which is as far as the numbers above are worked out by hand.</summary>
     private static double? Rounded(double? share) => share is { } known ? Math.Round(known, 6) : null;
 
-    /// <summary>A reading with the background's CPU and memory, whatever relays and sessions an arm names, on four processors unless it says.</summary>
     private static UsageReading Reading(
         long background = 0,
         long own = 0,

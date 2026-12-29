@@ -13,46 +13,22 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The dashboard's update page: what holds a downloaded update, split three ways
-/// with a countdown each, what installing now does, and the button that does it.
+/// The page about an update: what keeps a downloaded update waiting, with a countdown for each, what installing
+/// now does, and the button that does it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>T and H1, decided 2026-10-08 by the maintainer, his words verbatim:</b>
-/// <i>"the install now button takes you to the browser interface gui of the
-/// coordinator where it can better explain what the risks of forcing the update now
-/// are together with an overview of who is still using it"</i>, and <i>"the
-/// coordinator can show what is holding up the update clearly split by browsers,
-/// relays, etc..."</i>
-/// </para>
-/// <para>
-/// <b>The page is rendered from snapshots</b>, the contract the background fills,
-/// and served through the page's own listener with a scripted background behind it;
-/// nothing here reaches a browser, a session or the screen.
-/// </para>
-/// <para>
-/// <i>Corrected 2026-10-11 throughout, by the maintainer's 40 a and 42 a:</i> the page is
-/// direction A's update page, a countdown above three cards, and it names a conversation
-/// where it named an agent's connection. Each arm says what it held before.
-/// </para>
+/// The page is made from snapshots, which the background fills in the product, and served by the page's own
+/// listener with a scripted background behind it. No browser and no session is started.
 /// </remarks>
 internal sealed class UpdatePageTests
 {
-    /// <summary>The instant every rig's clock starts at.</summary>
+    /// <summary>The moment every clock here starts at.</summary>
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
     /// <summary>
-    /// A held update is shown as a countdown above three cards, windows on the screen,
-    /// hidden browsers and conversations, each thing with its countdown as a deadline the
-    /// page's script counts down; a window says to close it, each conversation says the
-    /// reconnect its app will need, and what installing now does is said beside the button.
+    /// A waiting update is a countdown above three cards, for windows, hidden browsers and conversations, and each
+    /// thing in them has its own countdown and says what ends it.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously the heading "Update", the held sentence "BrowserAI
-    /// 1.2.0 is downloaded and ready to install. It installs by itself once BrowserAI has been
-    /// idle.", a list of agents, and each session's purpose in bold above its folder)</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheUpdatePageSplitsWhatHoldsTheUpdateAndGivesEachItsCountdown()
     {
@@ -72,8 +48,7 @@ internal sealed class UpdatePageTests
         await Assert.That(hidden).Contains(Countdown(Now.AddMinutes(5), "5:00"));
         await Assert.That(hidden).Contains("Closes by itself if no call names it.");
 
-        // #78, 2026-10-10: a window's countdown starts again on a call that names its
-        // session and on the person's input in it, as browserai_init says.
+        // A window's countdown starts again on a call that names its session and on the user's input in it.
         var windows = Section(html, "windows");
 
         await Assert.That(windows).Contains("Close this window to let the update go ahead, or it closes by itself if nobody types or clicks in it and no call names it.");
@@ -84,9 +59,7 @@ internal sealed class UpdatePageTests
         await Assert.That(conversations).Contains("<b>Claude Code in one</b>");
         await Assert.That(conversations).Contains("<p class=\"sub\">Claude Code 2.1.290</p>");
         await Assert.That(conversations).Contains("<b>Codex in two</b>");
-        // #84, 2026-10-10: a client's ping does not start a conversation's ten minutes again.
-        // Since 2026-10-12 the length is the relay's countdown, the page facts' 10 min here
-        // (previously "for ten minutes", written in the string).
+        // A ping from a client does not start a conversation's countdown again.
         await Assert.That(conversations).Contains("Each holds the update for 10 min after its app last sent BrowserAI a message.");
         await Assert.That(conversations).Contains(Countdown(Now.AddMinutes(8), "8:00"));
         await Assert.That(conversations).Contains(PageContent.Text("An app's automatic check of the connection does not count."));
@@ -110,26 +83,10 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// Each conversation is named the way the person sees it, a title in quotes and
-    /// BrowserAI's own words as they are, with its app under it; a VS Code window's tabs are
-    /// listed together under the window where the first of them stands; and a renamed
-    /// conversation is a new state for the page.
+    /// Each conversation is named as the user sees it, with its app under it. The tabs of one VS Code window stand
+    /// together where the first of them is.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.2 a and 1.5 a, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I
-    /// accept all your recommendations"</i></b>. Two windows on one folder are two groups
-    /// with one label, which is what the person has on the screen too.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a page that listed every agent in its own
-    /// order with no window, and against a signature that left the name out, which kept
-    /// a renamed conversation off an open tab. <i>Corrected 2026-10-11 (previously
-    /// EachAgentIsNamedByItsConversationAndAWindowsTabsAreListedTogether, with the client's
-    /// protocol name and folder beside each name)</i>, 42 a: the app, by its name.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Two windows on one folder are two groups with the same label, as they are on the screen.</remarks>
     [Test]
     public async Task EachConversationIsNamedAsThePersonSeesItAndAWindowsTabsAreListedTogether()
     {
@@ -162,8 +119,8 @@ internal sealed class UpdatePageTests
 
         await Assert.That(new[] { first, unnamedTab, terminal, secondWindow, stranger }.All(at => at >= 0)).IsTrue().Because(conversations);
 
-        // The first window's two tabs together, where its first tab stands; then the
-        // terminal; then the second window; then the app that gave no record.
+        // The first window's two tabs, where the first of them stands; then the terminal; then the second window; then
+        // the app without a record.
         await Assert.That(conversations.IndexOf("VS Code window on BrowserAI", StringComparison.Ordinal)).IsLessThan(first);
         await Assert.That(first).IsLessThan(unnamedTab);
         await Assert.That(unnamedTab).IsLessThan(terminal);
@@ -182,28 +139,9 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// An app is called the same on the update page and on the conversations page: Claude
-    /// Code or Codex by its own name and its version, any other app by the name it gave, and
-    /// one that gave none as an unnamed app, which no version follows.
+    /// An app has the same name on the update page and on the conversations page. One that gave no name is an unnamed
+    /// app, without its version, which tells a person nothing.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Item 85 of the texts review of 2026-10-10</b>: the update page said <i>unnamed
-    /// client</i> and the sessions page <i>A client that has not said what it is</i> with
-    /// the version after it, for one relay. A version with no name tells a person
-    /// nothing.
-    /// </para>
-    /// <para>
-    /// <i>Corrected 2026-10-11 (previously AClientIsCalledTheSameOnTheUpdatePageAndTheSessionsPage,
-    /// which held the protocol's own name, claude-code, and unnamed client)</i>: 42 a, the
-    /// app, and no client, on the page. The update core's own words for its log and the
-    /// toast are <see cref="BackgroundUpdates.ClientOf"/>'s and did not move.
-    /// </para>
-    /// </remarks>
-    /// <param name="name">What the client called itself, or <see langword="null"/>.</param>
-    /// <param name="version">Its version, or <see langword="null"/>.</param>
-    /// <param name="expected">What both pages call it.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("claude-code", "2.1.296", "Claude Code 2.1.296")]
     [Arguments("claude-code", null, "Claude Code")]
@@ -238,23 +176,18 @@ internal sealed class UpdatePageTests
         var list = conversations[conversations.IndexOf("<div class=\"list-view\">", StringComparison.Ordinal)..];
 
         await Assert.That(list).Contains(PageContent.Text(expected)).Because(list);
-        // The word, not the letters: an app may call itself someclient.
+        // The whole word: an app may call itself someclient.
         await Assert.That(System.Text.RegularExpressions.Regex.IsMatch(list, @"\bclient\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).IsFalse().Because(list);
     }
 
     /// <summary>
-    /// DeepSeek Harness's one connection, which serves the whole app, is called by the app on every
-    /// page and in the toast, never by its client's name or version or the folder it runs in; and what is
-    /// said about an update is what its code does, which promises no reconnect.
+    /// DeepSeek Harness, whose one connection serves the whole app, is called by its own name everywhere, and no page
+    /// promises that it reconnects.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-26.</b> Its client's name and version, and that one connection serves the app,
-    /// were read off the wire that day; the ten tries in about two and a half minutes were read in its
-    /// code and not measured, so the update still counts it among what may need a reconnect. Red
-    /// against the pages as they were: <i>dsh-mcp-client in desktop</i>, <i>dsh-mcp-client 0.0.1</i>
-    /// and that BrowserAI cannot tell whether it reconnects.
+    /// It tries to reconnect ten times in about two and a half minutes. That was read in its code and not measured, so
+    /// the update counts it among the apps that may need a reconnect.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task DeepSeekHarnessIsCalledByItsNameAndIsPromisedNoReconnect()
     {
@@ -266,7 +199,7 @@ internal sealed class UpdatePageTests
 
         await Assert.That(name).IsEqualTo(new ConversationName("DeepSeek Harness", IsTitle: false));
 
-        // The update page, with the name the background read and with none.
+        // The update page, with the name the background read and without one.
         foreach (var held in new[] { relay with { Label = name }, relay })
         {
             var update = Section(Render(new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], [held])), "conversations");
@@ -294,11 +227,11 @@ internal sealed class UpdatePageTests
         await Assert.That(html).DoesNotContain(KnownClients.DeepSeekHarness);
         await Assert.That(html).DoesNotContain("0.0.1");
         await Assert.That(html).DoesNotContain("DeepSeek Harness in ");
-        // Added 2026-12-28: the card and the panel named the folder all the same.
+        // Neither the card nor the panel names the folder it runs in.
         await Assert.That(html).DoesNotContain(PageContent.Text(Folder));
         await Assert.That(html).DoesNotContain("<dt>Folder</dt>");
 
-        // The toast, which has room for one clause.
+        // The notification, which has room for one clause.
         await Assert.That(UpdateToastContent.Reconnects(new UpdateHoldSnapshot(Now, UpdateHoldState.Held, "1.2.0", [], [], [relay with { Label = name }])))
             .IsEqualTo("After the update: DeepSeek Harness may need a reconnect.");
 
@@ -308,24 +241,13 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// A session that holds the update with no browser open is called that on the update page and
-    /// on the home, never a window to close and never a hidden browser, and it counts down with
-    /// the rest.
+    /// A session that keeps the update waiting without a browser open is called that, on the update page and on the
+    /// home, and counts down with the rest.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> A session opened with a visible window has no window until its
-    /// first browser call, and none after its browser ended, and the page asked the person to
-    /// close it. Set never to close it held the update for good, with nothing on the screen.
-    /// </para>
-    /// <para>
-    /// <b>Red with <c>SessionsWithNoBrowser</c> taken out of the <c>if</c> and of the deadlines in
-    /// <c>UpdateHoldSnapshot.WaitAt</c></b>: the page says nothing uses BrowserAI and that the
-    /// update installs in a moment. How such a session reaches the snapshot is
-    /// <see cref="BackgroundUpdatesTests"/>'.
-    /// </para>
+    /// A session opened with a visible window has none before its first browser call and after its browser has ended. As
+    /// a window, the page would ask the user to close something that is not on the screen.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionThatHoldsTheUpdateWithNoBrowserOpenIsCalledThat()
     {
@@ -348,7 +270,7 @@ internal sealed class UpdatePageTests
         await Assert.That(home).Contains("Held by 1 session with no browser open.");
         await Assert.That(home).Contains("<p class=\"big\">1.2.0 is waiting</p>");
 
-        // Counting down it leads the wait like any other, and needs nobody.
+        // With a countdown it can be the longest wait like any other, and needs nobody.
         var counting = empty with
         {
             HiddenSessions = [new HoldingSession(@"C:\h", null, Now.AddMinutes(3))],
@@ -363,20 +285,15 @@ internal sealed class UpdatePageTests
         await Assert.That(Home(counting)).DoesNotContain("keeps the update waiting");
         await Assert.That(OverviewContent.HeldBy(counting, Now)).IsEqualTo("Held by 1 hidden browser and 2 sessions with no browser open.");
 
-        // A second of the watch sees one come and go, and a page with none has no such card.
+        // An open tab hears of one that comes or goes, and a page without one has no such card.
         await Assert.That(UpdatePageContent.Signature(never, Now)).IsNotEqualTo(UpdatePageContent.Signature(empty, Now));
         await Assert.That(Section(Render(Held()), "no-browser")).IsEmpty();
     }
 
     /// <summary>
-    /// The home says of a window or a session set never to close that something else may hold the
-    /// update as well.
+    /// Where a window or a session is set never to close, the home says that something else may keep the update waiting
+    /// as well.
     /// </summary>
-    /// <remarks>
-    /// <b>Corrected 2026-12-28</b> (previously "installs once that window is closed, because it is
-    /// set never to close by itself", with every other holder left out). Red against that sentence.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHomePromisesNoInstallThatSomethingElseCanStillHoldBack()
     {
@@ -389,15 +306,9 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// A wait no countdown leads says what it waits for, and a session or a window set
-    /// never to close says so where its countdown would be.
+    /// Where no countdown decides the wait, the page says what it waits for. A session or a window set never to close
+    /// says so in the place of its countdown.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-11 (previously each wait was one sentence under the held one,
-    /// and an empty list said "No agent is connected to BrowserAI.")</i>: the countdown's
-    /// place says what is waited for, and a conversation, never an agent, is connected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWaitNoCountdownLeadsSaysWhatItWaitsFor()
     {
@@ -434,20 +345,9 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// With nothing waiting the page says which version is installed, or that this
-    /// BrowserAI is not installed, as the home does; while it installs it says
-    /// so and offers no button; and where reading what holds the update failed it
-    /// says that, and where the log is.
+    /// The page says that nothing waits, that this BrowserAI is not installed, that the update is installing, or that
+    /// reading what keeps it waiting failed, and offers no button in any of these.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-10-10 (previously "and where nothing reports what holds an
-    /// update it says that, and claims nothing else")</i>: the page always has the
-    /// update core since the one background (#73), so a snapshot it does not have is a
-    /// read that failed, and a background that is not installed holds nothing (#71).
-    /// <i>Corrected 2026-10-11 (previously each was a paragraph under the heading
-    /// "Update")</i>: the heading says it, 40 a.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePageSaysWhenNothingWaitsWhenItIsInstallingAndWhenTheReadFailed()
     {
@@ -477,18 +377,7 @@ internal sealed class UpdatePageTests
         await Assert.That(unread).DoesNotContain("data-action=\"install-now\"");
     }
 
-    /// <summary>
-    /// A held or installing update always names its version, so no page has to word
-    /// one that does not.
-    /// </summary>
-    /// <remarks>
-    /// <b>#62, #64 and #94 of the texts review, 2026-10-10</b>: the page wrote
-    /// <i>"BrowserAI the new version is downloaded"</i>, <i>"is installing now"</i> and
-    /// <i>"Install BrowserAI the new version now"</i> for a version the background
-    /// never leaves out. The contract now refuses such a snapshot, and the fallback is
-    /// gone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A waiting or installing update always has a version, so no page needs words for one without.</summary>
     [Test]
     public async Task AHeldOrInstallingUpdateAlwaysNamesItsVersion()
     {
@@ -499,14 +388,6 @@ internal sealed class UpdatePageTests
         await Assert.That(UpdateHoldSnapshot.Nothing(Now).Version).IsNull();
     }
 
-    /// <summary>
-    /// What installing now does names the version that installs, beside what each app does.
-    /// </summary>
-    /// <remarks>
-    /// <b>Round 2 of the texts review, 2026-10-10, #118</b> (previously "once the new version is
-    /// installed"). Planted red against "the new version".
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatInstallingNowDoesNamesTheVersionThatInstalls()
     {
@@ -518,30 +399,15 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// The update page and the home say that the last try to install an update failed, when that
-    /// was and why where BrowserAI knows it; the update page says where to look where it does not;
-    /// and nothing of it is said of an update that was never tried.
+    /// The update page and the home say that the last try to install failed, when that was, and why where BrowserAI
+    /// knows it. Without this, the page would only show the countdown to the next try.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> The page counted down to the next try in the words it has for every
-    /// wait, so a person who had missed the one notification found an update that would not install
-    /// and no reason to look for one.
-    /// </para>
-    /// <para>
-    /// <b>Red with either call of <c>AppendFailure</c> taken out of <c>UpdatePageContent.Render</c>
-    /// or of <c>OverviewContent.UpdateCard</c></b>, at the assertion on that page and that state;
-    /// <b>and with the <c>|f:</c> line taken out of <c>UpdatePageContent.Signature</c></b>, at one
-    /// of the last two.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATryThatFailedIsSaidWithWhenAndWithWhyWhereBrowserAiKnowsIt()
     {
         var said = $"The last try to install 1.2.0, at {PageWords.When(Now, Now)}, failed.";
 
-        // The installer met something after BrowserAI had ended, so only its own log says what.
+        // The installer failed after BrowserAI had ended, so only the installer's own log says why.
         var unexplained = Held() with { LastFailure = new FailedUpdateTry("1.2.0", Now, null, @"%LocalAppData%\velopack\velopack_BrowserAI.app.log") };
 
         await Assert.That(Render(unexplained)).Contains(said);
@@ -549,7 +415,7 @@ internal sealed class UpdatePageTests
         await Assert.That(Render(unexplained)).Contains(@"<code>%LocalAppData%\velopack\velopack_BrowserAI.app.log</code>");
         await Assert.That(Home(unexplained)).Contains(said);
 
-        // The installer could not be started, which BrowserAI was told, and the package is gone.
+        // The installer could not be started, which BrowserAI does know, and the package is gone.
         var explained = UpdateHoldSnapshot.Nothing(Now) with { LastFailure = unexplained.LastFailure with { Why = "Update.exe is missing." } };
         var why = said + " BrowserAI could not start the installer: Update.exe is missing.";
 
@@ -559,22 +425,15 @@ internal sealed class UpdatePageTests
         await Assert.That(Render(Held())).DoesNotContain("The last try");
         await Assert.That(Home(Held())).DoesNotContain("The last try");
 
-        // An open tab hears of it, and its time carries the date once that day has passed.
+        // An open tab hears of it, and the time gets a date once that day is over.
         await Assert.That(UpdatePageContent.Signature(unexplained, Now)).IsNotEqualTo(UpdatePageContent.Signature(Held(), Now));
         await Assert.That(UpdatePageContent.Signature(explained, Now.AddDays(1))).IsNotEqualTo(UpdatePageContent.Signature(explained, Now));
     }
 
     /// <summary>
-    /// The update page and the home name the program that keeps an update from being installed and
-    /// what it has open, and say when BrowserAI looks again; and say nothing of it once that
-    /// moment has come, nor where no program is in the way.
+    /// The update page and the home name the program that keeps an update from being installed, what it has open, and
+    /// when BrowserAI looks again. Once that moment has come they say nothing of it.
     /// </summary>
-    /// <remarks>
-    /// <b>His question 260 of 2026-12-28.</b> Red with either call of <c>AppendInTheWay</c> taken
-    /// out, at the assertion on that page, and with the <c>|w:</c> line taken out of
-    /// <c>UpdatePageContent.Signature</c>, at the one on the program that changes.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProgramInTheWayIsNamedWithWhatItHasOpenAndWhenBrowserAiLooksAgain()
     {
@@ -588,8 +447,7 @@ internal sealed class UpdatePageTests
         await Assert.That(Home(blocked)).Contains("1.2.0 is waiting");
         await Assert.That(Home(blocked)).Contains("BrowserAI looks again in ");
 
-        // With a holder that counts on for longer, both are said: until when that one holds it,
-        // and which program is in the way.
+        // With something that counts on for longer, the page says both.
         var held = Held() with { InTheWay = blocked.InTheWay };
 
         await Assert.That(held.WaitAt(Now)).IsEqualTo(new UpdateWaitReading(UpdateWait.Counting, Now.AddMinutes(50)));
@@ -608,20 +466,13 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// The update page is served at its own route and begins with the way back, and its
-    /// button asks the background to install now: a refusal is a sentence on the page,
-    /// and an install that started is said to every tab once, by the background's own
-    /// stop, and never by the page as well.
+    /// The update page's button asks the background to install now. A refusal is a sentence on the page. An install that
+    /// started is told to every tab once, by the background when it stops.
     /// </summary>
     /// <remarks>
-    /// <i>Corrected 2026-10-10 (previously "and an install that started tells every
-    /// tab and ends their streams")</i>: #105 of the texts review. The page's own
-    /// sentence and the background's were released by the same stop and raced, so a tab
-    /// showed whichever came first, and only the background's says how to get the page
-    /// back. <i>Corrected 2026-10-11 (previously the title "BrowserAI update" and the
-    /// navigation's link marked as this page)</i>: 40 a, a way back and no row of links.
+    /// The page must not say it as well: both sentences would be sent at the same moment, and only the background's says
+    /// how to get the page back.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheUpdatePageIsServedAndItsButtonAsksTheBackgroundToInstallNow()
     {
@@ -653,8 +504,8 @@ internal sealed class UpdatePageTests
         holds.Answer = null;
         _ = await rig.ActAsync("""{"action":"install-now","version":"1.2.0"}""");
 
-        // The page's own note while the request runs, then a new state once the
-        // background has the install, and no word of its own to the tabs.
+        // The page's own note while the request runs, then a new state once the background has the install, and nothing
+        // from the page to the tabs.
         await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.2.0: first a look whether another program is in its way, then every browser closes and every conversation is disconnected.")).IsNotNull();
 
         var handedOver = await stream.NextAsync();
@@ -662,11 +513,8 @@ internal sealed class UpdatePageTests
         await Assert.That(handedOver?.Name).IsEqualTo(PageEvents.State).Because("the page tells no tab the install has started: the background's stop does");
         await Assert.That(string.Join(",", holds.Asked)).IsEqualTo("1.2.0,1.2.0");
 
-        // The background's stop, as Program.Background says it, is the one sentence.
-        // ⚠️ Since the texts polish of 2026-10-10, pages #131 and #132 (previously "... so
-        // this tab has stopped. Open BrowserAI from the Start Menu again once the installed
-        // notification has appeared."), and a build that is not installed is not sent to
-        // the Start Menu, which starts another BrowserAI.
+        // The one sentence is the background's, from Program.Background. A build that is not installed is not sent to the
+        // Start Menu, which would start another BrowserAI.
         const string Stopped = "BrowserAI is installing an update, so this page has stopped. When a notification says the update is installed, open BrowserAI from the Start Menu again.";
 
         await Assert.That(Program.StopSentence(BrowserAI.Background.BackgroundState.Updating, @"C:\install")).IsEqualTo(Stopped);
@@ -683,18 +531,9 @@ internal sealed class UpdatePageTests
         await Assert.That(closing!.Member("sentence")).IsEqualTo(Stopped);
     }
 
-    // RETIRED 2026-10-10: WithNothingReportingTheInstallRequestIsRefused. The page is
-    // always given the update core since the one background (Program.Background sets
-    // it, and PageService now requires it), so there is no page with nothing reporting
-    // what holds an update, and no request to refuse at the door; an install-now is
-    // the update core's to answer (#73 of the texts review).
-
     /// <summary>
-    /// Every tab is sent a new state once what holds the update has changed, read
-    /// once a second while a listener is up; a second that changes nothing sends
-    /// nothing.
+    /// Every tab gets a new state once what keeps the update waiting has changed, which is read once a second.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATabIsSentANewStateWhenWhatHoldsTheUpdateChanges()
     {
@@ -706,7 +545,7 @@ internal sealed class UpdatePageTests
 
         using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "update");
 
-        // The stream's own first state.
+        // The first state of the stream itself.
         await Assert.That(await StateContainingAsync(stream, "Claude Code 2.1.290")).IsNotNull();
 
         holds.Snapshot = Held() with
@@ -723,20 +562,9 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// The home's update card says what is waiting and leads to the update page, and
-    /// never that no release feed is set, because the background has one; where the read
-    /// failed, it says that, and where the log is.
+    /// The home's update card says what is waiting and leads to the update page. It never says that no release feed is
+    /// set, because the background has one.
     /// </summary>
-    /// <remarks>
-    /// The background builds its page with no feed of its own since 2026-10-08, and the
-    /// page's own check, offer and install are deleted (2026-10-10, the maintainer's
-    /// "9 a"). The sentence it showed, "No release feed is set for this build", was
-    /// written for a build with no feed at all. <i>Corrected 2026-10-11 (previously
-    /// TheStatusPageSaysWhatTheBackgroundHoldsAndNeverThatNoFeedIsSet, over the status
-    /// page's update section and its link "See what holds it, or install it now")</i>: the
-    /// home's card and its button, 40 a.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHomesUpdateCardSaysWhatTheBackgroundHoldsAndNeverThatNoFeedIsSet()
     {
@@ -759,20 +587,14 @@ internal sealed class UpdatePageTests
         await Assert.That(installing).Contains("<p class=\"big\">1.2.0 is installing</p>");
         await Assert.That(installing).DoesNotContain(NoFeed);
 
-        // #66, 2026-10-10 (previously "where nothing reports, the stage's own sentence
-        // stands"): a read that failed is said as one.
+        // A read that failed is said as one.
         var unread = Home(null);
 
         await Assert.That(unread).Contains("<p>BrowserAI could not read what holds an update. Its log, in <code>C:\\data\\logs</code>, says why.</p>");
         await Assert.That(unread).DoesNotContain(NoFeed);
     }
 
-    /// <summary>
-    /// A home tab is sent a new state when an update becomes held, by the same
-    /// once-a-second watch that keeps the update page current.
-    /// </summary>
-    /// <remarks><i>Corrected 2026-10-11 (previously AStatusTabIsSentANewStateWhenAnUpdateBecomesHeld)</i>: the home, 40 a.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A tab with the home gets a new state when an update starts to wait.</summary>
     [Test]
     public async Task AHomeTabIsSentANewStateWhenAnUpdateBecomesHeld()
     {
@@ -792,7 +614,7 @@ internal sealed class UpdatePageTests
         await Assert.That(await StateContainingAsync(stream, "1.2.0 is ready")).IsNotNull();
     }
 
-    /// <summary>What does not change, for an install at the given place.</summary>
+    /// <summary>The facts of a BrowserAI that is installed, or is not.</summary>
     private static PageFacts Facts(bool installed = true) => new()
     {
         Version = "9.0.0",
@@ -804,7 +626,7 @@ internal sealed class UpdatePageTests
         RelayHold = RelayConstants.IdleCountdown,
     };
 
-    /// <summary>The home's main part, rendered for tab 3.</summary>
+    /// <summary>The home's main part, for tab 3.</summary>
     private static string Home(UpdateHoldSnapshot? holds) =>
         PageContent.Fragment(new PageView(Facts(), SessionsSnapshot.Empty, null, Holds: holds), PageKind.Status, 3, Occasion.Ordinary, Now);
 
@@ -824,9 +646,8 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
-    /// A held update: a hidden browser closing in five minutes, a visible window in
-    /// fifty, a terminal relay in eight, a Codex relay already out, and a VS Code
-    /// relay past its countdown with a call running.
+    /// A waiting update: a hidden browser that closes in five minutes, a visible window in fifty, a conversation in a
+    /// terminal in eight, one of Codex whose countdown has run out, and one of VS Code with a call still running.
     /// </summary>
     private static UpdateHoldSnapshot Held() => new(
         Now,
@@ -840,7 +661,7 @@ internal sealed class UpdatePageTests
             Relay("claude-code", "2.1.290", @"C:\Source\three", Now.AddMinutes(-2), callInFlight: true, RelayReconnect.None),
         ]);
 
-    /// <summary>A relay that holds an update, with its app's own name and version beside the protocol's words, as the update core passes it.</summary>
+    /// <summary>A conversation that keeps an update waiting, with its app's own name and version.</summary>
     private static HoldingRelay Relay(string name, string version, string folder, DateTimeOffset idleAt, bool callInFlight, RelayReconnect reconnect) =>
         new(ClientNames.Of(name, version), folder, idleAt, callInFlight, reconnect)
         {
@@ -863,7 +684,7 @@ internal sealed class UpdatePageTests
         return null;
     }
 
-    /// <summary>What holds the update, and the background's answer to an install-now, as the arm sets them.</summary>
+    /// <summary>What keeps the update waiting, and the answer to an install now, as the test sets them.</summary>
     private sealed class ScriptedHolds(UpdateHoldSnapshot snapshot) : IUpdateHolds
     {
         public UpdateHoldSnapshot Snapshot { get; set; } = snapshot;

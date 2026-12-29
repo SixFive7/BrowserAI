@@ -11,56 +11,31 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A person's keyboard or mouse input in a visible session's browser window counts as
-/// activity for that session, through one timer for the whole process and four
-/// Windows reads a check (F4 a, 2026-10-08).
+/// The user's keyboard or mouse input in the browser window of a visible session counts as activity for that
+/// session, through one timer for the whole process and four Windows reads for each check.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Every arm but the last four drives a fake desktop and a fake timer</b>, so a
-/// check runs when the arm fires it and reads exactly what the arm set, and every
-/// read is counted. The last four hold the shipped numbers, the desktop's real reads,
-/// the real timer and the product's own watch. Nothing here touches the keyboard, the
-/// mouse or the window in front: the suite may not, and a check that could only be
-/// tested by typing would not be tested at all.
-/// </para>
-/// <para>
-/// <b>The tick counts are in milliseconds, the unit of <c>GetTickCount</c>, and the
-/// arms step them by the shipped interval</b>, so the arithmetic reads as checks
-/// two seconds apart. Nothing waits for any of it.
-/// </para>
-/// <para>
-/// <b>Each arm was planted red before the code it holds went in</b>, and its remarks
-/// say against what: the arms that expect a session to be told were red against a
-/// skeleton whose check did nothing, and the arms that expect nobody to be told were
-/// red against a check that told too eagerly in the one way that arm is about.
-/// </para>
+/// Most tests use a fake desktop and a fake timer, so nothing here touches the keyboard, the mouse or the window in
+/// front. The last four cover the shipped numbers, the real reads, the real timer and the product's own watch. Tick
+/// counts are in milliseconds, as <c>GetTickCount</c> gives them.
 /// </remarks>
 internal sealed class VisibleInputWatchTests
 {
-    /// <summary>The pid that owns the browser window of the session under test.</summary>
+    /// <summary>The pid that owns the session's browser window.</summary>
     private const int Browser = 4242;
 
-    /// <summary>The pid that owns some other application's window.</summary>
+    /// <summary>The pid that owns another application's window.</summary>
     private const int Stranger = 9000;
 
-    /// <summary>The tick count at which the first session registers: the baseline.</summary>
+    /// <summary>The tick count when the first session registers.</summary>
     private const uint Baseline = 1_000_000;
 
-    /// <summary>A window handle the fake desktop hands out.</summary>
+    /// <summary>A window handle of the fake desktop.</summary>
     private static readonly nint BrowserWindow = 0x10010;
 
-    /// <summary>One shipped interval, in the tick count's milliseconds.</summary>
+    /// <summary>One shipped interval, in milliseconds.</summary>
     private static readonly uint Step = (uint)SessionTimes.VisibleInputCheckInterval.TotalMilliseconds;
 
-    /// <summary>
-    /// Input made while the session's window is in front tells that session, once.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against the skeleton, whose <see cref="VisibleInputWatch.Tick"/>
-    /// did nothing: the session was told 0 times where 1 was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InputWhileTheSessionsWindowIsInFrontTellsThatSessionOnce()
     {
@@ -77,21 +52,13 @@ internal sealed class VisibleInputWatchTests
 
         await Assert.That(session.Told).IsEqualTo(1);
 
-        // The same input, still the newest, is not news at the next check.
+        // The same input is still the newest at the next check, and is not new.
         desktop.Now += Step;
         timers.Last.Fire();
 
         await Assert.That(session.Told).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// Input made while another application's window is in front tells nobody.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against a check that told every session about any new input,
-    /// whatever window was in front: the session was told once where 0 was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InputWhileAnotherWindowIsInFrontTellsNobody()
     {
@@ -110,19 +77,9 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// A NULL window in front attributes nothing, and the check still reads both tick
-    /// counts, so input made then is not attributed later to a window the person only
-    /// switched to.
+    /// With no window in front, input counts for nobody, and the check still reads both tick counts. Otherwise that
+    /// input would later count for a window the user only switched to.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red twice.</b> Against a check that told every session about any new
-    /// input whatever was in front, the first check told the session: once where 0 was
-    /// expected. Against a check that returned before the tick reads whenever the window
-    /// was unknown, the first check made 0 last-input reads where 1 was expected, which
-    /// leaves the baseline at the registration's for the second check to read input
-    /// from.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ANullWindowInFrontAttributesNothingAndStillMovesTheBaseline()
     {
@@ -142,7 +99,7 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(desktop.LastInputReads).IsEqualTo(1);
         await Assert.That(desktop.TickReads).IsEqualTo(1);
 
-        // The person switches to the browser window and types nothing.
+        // The user switches to the browser window and types nothing.
         desktop.Show(BrowserWindow, Browser);
         desktop.Now += Step;
         timers.Last.Fire();
@@ -151,15 +108,9 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// A window whose thread reads as zero attributes nothing, even when the pid beside
-    /// it is the session's, and the check still reads both tick counts.
+    /// A window whose thread reads as zero counts for nobody, even when the pid beside it is the session's, and the
+    /// check still reads both tick counts.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red twice</b>, against the same two checks as the NULL-window arm:
-    /// one told the session at the first check, once where 0 was expected, and the
-    /// other made 0 last-input reads there where 1 was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AZeroThreadAttributesNothingAndStillMovesTheBaseline()
     {
@@ -187,16 +138,7 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(session.Told).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// The session's window in front with no input since the previous check tells
-    /// nobody: being in front is not activity.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against a check that counted the session's window being in
-    /// front as activity, input or not: the session was told once where 0 was
-    /// expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The session's window in front without new input tells nobody: being in front is no activity.</summary>
     [Test]
     public async Task NoNewInputTellsNobody()
     {
@@ -215,16 +157,10 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// Input made across <c>GetTickCount</c>'s 49.7-day wrap is new input, and the
-    /// same input is not news at the next check.
+    /// <c>GetTickCount</c> starts again at zero after 49.7 days. Input made across that moment is new input, and only
+    /// once.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against a check that compared the last-input tick with the
-    /// baseline directly: the input carries tick 500 after the wrap and the baseline
-    /// 4,294,966,296 before it, so it read as older and the session was told 0 times
-    /// where 1 was expected. The skeleton was red here too.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>Compared directly, the input's tick would be lower than the baseline and so look older.</remarks>
     [Test]
     public async Task TheComparisonHoldsAcrossTheTickCountWrappingToZero()
     {
@@ -253,16 +189,6 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(session.Told).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// A session whose browser is not known yet is never told, whatever window is in
-    /// front.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against a check that told every session about any new input,
-    /// whatever window was in front, which tells a session with no known browser too:
-    /// told once where 0 was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionWithNoKnownBrowserIsNeverTold()
     {
@@ -281,14 +207,9 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// The timer starts at the first registration and stops at the last disposal, and
-    /// no timer runs and nothing is read while nothing is registered.
+    /// The timer starts with the first registration and stops with the last, and nothing is read while nothing is
+    /// registered.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against the skeleton, which registered sessions and never
-    /// started a timer: 0 timers started where 1 was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OneTimerRunsOnlyWhileASessionIsRegistered()
     {
@@ -321,7 +242,7 @@ internal sealed class VisibleInputWatchTests
 
         await Assert.That(desktop.ForegroundReads + desktop.ThreadReads + desktop.LastInputReads + desktop.TickReads).IsEqualTo(0);
 
-        // And the next session starts a new one.
+        // The next session starts a new timer.
         using (watch.Watch(new Session(Browser)))
         {
             await Assert.That(timers.Started).IsEqualTo(2);
@@ -331,17 +252,7 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(timers.Last.Stopped).IsTrue();
     }
 
-    /// <summary>
-    /// <b>One pace.</b> With a hundred sessions registered, one check makes one read of
-    /// each of the four, exactly as with one.
-    /// </summary>
-    /// <remarks>
-    /// The maintainer's condition of 2026-10-08, verbatim: <i>"No 100x fold checks just
-    /// because there are 100 windows open."</i> <b>Planted red</b> against a check that
-    /// read the foreground window and its owner once per session: 100 foreground reads
-    /// where 1 was expected. The skeleton, which read nothing, was red here too.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A check with a hundred sessions registered makes the same four reads as with one.</summary>
     [Test]
     public async Task OneCheckMakesTheSameFourReadsForAHundredSessionsAsForOne()
     {
@@ -361,11 +272,11 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(desktop.LastInputReads).IsEqualTo(1);
         await Assert.That(desktop.TickReads).IsEqualTo(1);
 
-        // And only the session whose browser is in front was told.
+        // Only the session whose browser is in front was told.
         await Assert.That(sessions[0].Told).IsEqualTo(1);
         await Assert.That(sessions.Skip(1).Sum(session => session.Told)).IsEqualTo(0);
 
-        // Down to one session, the same four.
+        // Back to one session: the same four.
         foreach (var registration in registrations.Skip(1))
         {
             registration.Dispose();
@@ -381,17 +292,10 @@ internal sealed class VisibleInputWatchTests
         registrations[0].Dispose();
     }
 
-    /// <summary>
-    /// A session that throws when it is told does not stop the others being told, and
-    /// does not stop the next check.
-    /// </summary>
+    /// <summary>A session that throws when it is told stops neither the other sessions nor the next check.</summary>
     /// <remarks>
-    /// <b>Planted red</b> against a check with no catch around a session's callback: the
-    /// throw ended the loop, so the second session was told 0 times where 1 was
-    /// expected. Two sessions never share a browser in the product; the second stands
-    /// for the rest of the loop.
+    /// In the product two sessions never share a browser. The second one here stands for the rest of the loop.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionThatThrowsStopsNeitherTheOthersNorTheNextCheck()
     {
@@ -421,15 +325,9 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// A timer Windows will not start refuses no session: the registration stands, the
-    /// failure is logged, a check called directly still works, and the next
-    /// registration tries the timer again.
+    /// A timer that Windows will not start refuses no session: the failure is logged, a direct check still works, and
+    /// the next registration tries the timer again.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against a watch with no catch around the timer's start: the
-    /// <see cref="Win32Exception"/> reached the session's registration.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATimerThatCannotStartRefusesNoSession()
     {
@@ -463,15 +361,8 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(attempts).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// The shipped check runs every two seconds, and Windows may run it up to a second
-    /// late.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against the skeleton, which declared both as zero. Both are
-    /// chosen numbers, and <see cref="SessionTimes"/> says why each is what it is.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The check runs every two seconds, and Windows may run it up to a second late.</summary>
+    /// <remarks><see cref="SessionTimes"/> says why each number is what it is.</remarks>
     [Test]
     public async Task TheShippedCheckIsEveryTwoSecondsWithASecondOfRoom()
     {
@@ -479,17 +370,11 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(SessionTimes.VisibleInputCheckTolerance).IsEqualTo(TimeSpan.FromSeconds(1));
     }
 
-    /// <summary>
-    /// The product's last-input read is answered by Windows, which it is only when the
-    /// structure's size is set before the call.
-    /// </summary>
+    /// <summary>Windows answers the product's read of the last input.</summary>
     /// <remarks>
-    /// <b>Planted red</b> against a read that left <c>cbSize</c> at zero: Windows
-    /// answered <see langword="false"/>. The other three reads are made too, so a
-    /// declaration that does not bind fails here; what they answer depends on the
-    /// desktop the suite runs on and is not asserted.
+    /// It does so only when <c>cbSize</c> is set before the call. The other three reads are made as well, so that a
+    /// declaration that does not bind fails here. What they answer depends on the desktop, and is not checked.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheDesktopsLastInputReadIsAnswered()
     {
@@ -503,25 +388,13 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// The shipped timer fires once an interval, never sooner than an interval less its
-    /// tolerance after the one before, and not at all once it is disposed.
+    /// The shipped timer fires once an interval, never sooner than an interval less its tolerance after the last time,
+    /// and not at all once it is disposed.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>A real timer for a little over two intervals.</b> The wait for each firing is
-    /// a hang detector, <see cref="TestDefaults.InProcessHang"/>; the spacing is a lower
-    /// bound, which a loaded machine can only make easier to meet; and the quiet after
-    /// disposal is one interval and its tolerance, the longest the timer's own terms
-    /// allow between two firings.
-    /// </para>
-    /// <para>
-    /// <b>Planted red</b> against a manual-reset timer, created with
-    /// <c>CREATE_WAITABLE_TIMER_MANUAL_RESET</c>: once its first due time had passed it
-    /// stayed signalled, the pool's wait fired without pause, and the second firing came
-    /// 0.39 ms after the first where at least one second was expected.
-    /// </para>
+    /// A real timer. Made with <c>CREATE_WAITABLE_TIMER_MANUAL_RESET</c> it would stay signalled after its first due
+    /// time and fire without a pause. The spacing has a lower bound only, which a busy PC cannot break.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheShippedTimerFiresOnceAnIntervalAndStopsWhenDisposed()
     {
@@ -577,15 +450,7 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(atDisposal).IsEqualTo(0);
     }
 
-    /// <summary>
-    /// The product's watch runs a real timer while a session is registered, and none
-    /// once the last registration is gone.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red</b> against the skeleton, whose registration never started the
-    /// timer: not running where running was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The product's own watch runs a real timer while a session is registered, and none after that.</summary>
     [Test]
     public async Task TheProductsWatchRunsATimerOnlyWhileASessionIsRegistered()
     {
@@ -605,8 +470,6 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>A watch over a fake desktop and fake timers, with the clock at <see cref="Baseline"/>.</summary>
-    /// <param name="log">Where the watch reports.</param>
-    /// <returns>The watch, its desktop and its timers.</returns>
     private static (VisibleInputWatch Watch, FakeDesktop Desktop, FakeTimers Timers) Rig(CapturingLoggerProvider log)
     {
         var desktop = new FakeDesktop { Now = Baseline };
@@ -615,10 +478,7 @@ internal sealed class VisibleInputWatchTests
         return (new VisibleInputWatch(desktop, timers.Start, log.CreateLogger(nameof(VisibleInputWatch))), desktop, timers);
     }
 
-    /// <summary>
-    /// The desktop as an arm sets it: the window in front, its thread and owner, and the
-    /// two tick counts. Every read is counted.
-    /// </summary>
+    /// <summary>The desktop as a test sets it. Every read is counted.</summary>
     private sealed class FakeDesktop : IInputProbe
     {
         public nint Foreground { get; private set; }
@@ -659,8 +519,7 @@ internal sealed class VisibleInputWatchTests
             return Foreground;
         }
 
-        // The pid comes back whatever the thread says, so an arm can hand a zero
-        // thread a pid that would otherwise match.
+        // The pid comes back whatever the thread says, so that a test can give a zero thread a pid that would match.
         public uint WindowThread(nint window, out int processId)
         {
             ThreadReads++;
@@ -700,7 +559,7 @@ internal sealed class VisibleInputWatchTests
         }
     }
 
-    /// <summary>A timer that fires when the arm says so.</summary>
+    /// <summary>A timer that fires when the test says so.</summary>
     private sealed class FakeTimer(Action tick) : IDisposable
     {
         public bool Stopped { get; private set; }

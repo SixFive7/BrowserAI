@@ -5,32 +5,22 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The clearance's thirteenth reading: the lines about BrowserAI in DeepSeek Harness's own settings.</summary>
+/// <summary>The clearance snapshot's reading of the lines about BrowserAI in DeepSeek Harness's own settings.</summary>
 internal sealed partial class SuiteCoverageTests
 {
-    /// <summary>The heading the thirteenth reading stands under.</summary>
     private const string DeepSeekRowsHeading = "--- ~/.dsh, the lines naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---";
 
     /// <summary>
     /// The clearance names every line about BrowserAI in the user's own DeepSeek Harness settings,
-    /// so that a run which leaves one behind or takes one away is a difference, and it names
+    /// so that a run which leaves one behind or takes one away shows as a difference, and it names
     /// nothing else of those files.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-26 for RegisterAI 1.0.0</b>, which BrowserAI calls without naming an app
-    /// since that day: a run that started one with the person's own home would write a row into
-    /// <c>~/.dsh/cordis.patch.yml</c>, and no reading looked at it.
-    /// </para>
-    /// <para>
-    /// <b>Driven against a scratch profile</b>, whose files each step writes whole: the real files
-    /// are never written, by this arm or by the script. <c>DSH_HOME</c> names another folder with
-    /// another file in it, because a gate's own environment may hold one, and the files a run must
-    /// not change are the ones under the profile. Red against the script without the reading,
-    /// which gave no line of it, so that both changes compared equal.
-    /// </para>
+    /// RegisterAI 1.0.0 writes a row into <c>~/.dsh/cordis.patch.yml</c>, so a run that starts it
+    /// with the user's own home changes that file. Driven against a scratch profile.
+    /// <c>DSH_HOME</c> names another folder with another file in it, because a gate's environment
+    /// may hold one, and the files a run must not change are the ones under the profile.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheClearanceNamesEveryLineAboutBrowserAiInDeepSeekHarnessesOwnSettings()
     {
@@ -49,7 +39,7 @@ internal sealed partial class SuiteCoverageTests
         // Neither file.
         await Assert.That(await readingAsync()).IsEqualTo($"  {Home}: ABSENT\n  {Desktop}: ABSENT");
 
-        // The person's own rows, and none about BrowserAI.
+        // The user's own rows, and none about BrowserAI.
         _ = Directory.CreateDirectory(Path.Combine(folder, "profiles", "desktop"));
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs);
         await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs);
@@ -65,7 +55,7 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(left).IsEqualTo($"  {Home}: {Row}\n  {Desktop}: no line naming browserai");
 
-        // Everything around it moves, which is no change a run made.
+        // Everything around it changes, and the reading stays the same.
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Row + "\r\n" + Theirs + Theirs.Replace("theirs", "others", StringComparison.Ordinal));
         await Assert.That(await readingAsync()).IsEqualTo(left);
 
@@ -86,7 +76,7 @@ internal sealed partial class SuiteCoverageTests
             $"  {Desktop}: serverName: browserai",
             $"  {Desktop}: command: C:\\somewhere\\BrowserAI.exe"));
 
-        // One taken away again, which is the other half of what a run can do.
+        // The row is taken away again.
         await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs);
         await Assert.That(await readingAsync()).IsEqualTo(before);
 
@@ -108,7 +98,7 @@ internal sealed partial class SuiteCoverageTests
             {
                 var lines = await File.ReadAllLinesAsync(snapshot);
 
-                // The person's own text is nowhere in the snapshot.
+                // The user's own text is nowhere in the snapshot.
                 await Assert.That(lines.Any(line => line.Contains("OF_THEIRS", StringComparison.Ordinal) || line.Contains("secret", StringComparison.Ordinal))).IsFalse();
 
                 return string.Join(

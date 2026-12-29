@@ -17,44 +17,23 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// The second half of <see cref="ASweepLeavesABrowserAloneWhileALiveSessionHoldsItsDirectory"/>:
-/// what it waits out, what it never waits out, and the account it gives of a pass that
-/// did not end the probe.
+/// what it waits out, what it never waits out, and the account it gives of a pass that did
+/// not end the probe.
 /// </summary>
 /// <remarks>
-/// <para>
-/// ⚠️ <b>The maintainer's 207, 2026-11-18, in his words verbatim: <i>"207 rec"</i></b>,
-/// the recommendation of his question 198. That arm went red once, on 2026-11-17 at
-/// 19:19:57Z, where its second pass left the probe running, and what was kept could not
-/// say which branch of the pass had done it. The pass decides with one open of
-/// <c>browserai.lock</c>, and the kernel refuses that open for any other handle that holds
-/// write or delete access, or that does not share read and write, whichever process holds
-/// it (internals/kb/windows/processes.md, measured 2026-08-30).
-/// </para>
-/// <para>
-/// <b>Measured 2026-11-18 by plants of this file's arms, never committed in that form</b>
-/// (internals/kb/windows/detection.md): a reader sharing only read in this process, and a second
-/// process sharing nothing, each opened on the guard after the session let it go, turned
-/// the second pass into the guard's refusal and the arm's last assertion red with the
-/// message of 19:19:57Z; a reader sharing read, write and delete did not. A probe ended
-/// before the pass failed the same assertion with the same message, which is why every
-/// failure here carries <see cref="WhatThePassDidAbout"/>.
-/// </para>
+/// A pass decides with one open of <c>browserai.lock</c>. Windows refuses that open while any
+/// process holds a handle with write or delete access, or one that does not share read and
+/// write, so a program that only passes through the file spares the probe for one pass. How to
+/// check it again: internals/kb/windows/detection.md.
 /// </remarks>
 internal sealed partial class StraySweepTests
 {
-    /// <summary>The category of the process log's record of each refusal the second half waited out.</summary>
     private const string GuardRefusalCategory = "BrowserAI.Tests.SweepGuardRefusal";
 
-    /// <summary>
-    /// A reader that shares only read, put on the guard after the session lets it go and let
-    /// go itself after two refusals, is waited out, and each refusal is in the process log
-    /// with this test host named as the holder.
-    /// </summary>
     /// <remarks>
-    /// <b>The order is forced, not timed</b>: the reader is let go from the second half's own
-    /// call after its second refusal, so two passes meet it and the third does not.
+    /// The reader is let go from the second half's own call after its second refusal, so the order
+    /// does not depend on timing: two passes meet it and the third does not.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel(SweepGroup)]
     public async Task TheSecondHalfWaitsOutAReaderOnTheLetGoGuardAndRecordsWhoHeldIt()
@@ -90,16 +69,11 @@ internal sealed partial class StraySweepTests
         await Assert.That(records).Contains($"waited out the stray sweep's refusal of {guard} in pass 2");
     }
 
-    /// <summary>
-    /// Another process holding the let-go guard is waited out once it has gone, and the
-    /// refusal names that process.
-    /// </summary>
     /// <remarks>
-    /// The probe's <c>hold-file</c> opens the guard for read and write sharing nothing. It runs
-    /// the planted image, so a pass counts it as a candidate no window claims and leaves it
+    /// The probe's <c>hold-file</c> opens the guard for read and write and shares nothing. It runs
+    /// the planted image, so a pass counts it as a candidate that no window claims and leaves it
     /// running; the second half ends it after its first refusal.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel(SweepGroup)]
     public async Task TheSecondHalfWaitsOutAnotherProgramOnTheLetGoGuardAndNamesThatProgram()
@@ -139,16 +113,10 @@ internal sealed partial class StraySweepTests
         await WaitUntilGoneAsync(pid, created);
     }
 
-    /// <summary>
-    /// A reader that shares read, write and delete does not hold up the second half: its first
-    /// pass ends the probe, and nothing is waited out.
-    /// </summary>
     /// <remarks>
-    /// <b>The bound of the cause, kept as an arm.</b> Such a handle holds no write access and
-    /// shares what the sweep's open asks for, so the kernel passes the open both ways, and a
-    /// third party opening the guard like this can never be what refuses a pass.
+    /// Such a handle holds no write access and shares what the sweep's open asks for, so it can
+    /// never be what refuses a pass.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel(SweepGroup)]
     public async Task AReaderSharingReadWriteAndDeleteOnTheLetGoGuardDoesNotHoldUpTheSecondHalf()
@@ -174,16 +142,10 @@ internal sealed partial class StraySweepTests
         await WaitUntilGoneAsync(pid, created);
     }
 
-    /// <summary>
-    /// A second half whose probe is gone stops at its first pass, waits out nothing, and says
-    /// the probe was neither spared nor alive.
-    /// </summary>
     /// <remarks>
-    /// <b>Any outcome but the guard's refusal ends the wait at once.</b> The arm's assertion
-    /// fails on this outcome with the message of 19:19:57Z, word for word, and the account
-    /// beside it is what tells it from the guard's refusal.
+    /// Any outcome but the guard's refusal ends the wait at once, and the account says which one
+    /// it was: the assertion alone reads the same for both.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel(SweepGroup)]
     public async Task ASecondHalfWhoseProbeIsGoneStopsAtItsFirstPassAndSaysSo()
@@ -206,10 +168,7 @@ internal sealed partial class StraySweepTests
         await Assert.That(second.Account).Contains($"pid {id} alive after the pass: no");
     }
 
-    /// <summary>The arm's own order up to its second half: held, swept and spared, let go.</summary>
-    /// <param name="scratch">The arm's scratch directory.</param>
-    /// <param name="scope">The job the probe runs in.</param>
-    /// <returns>The session directory and the probe's identity.</returns>
+    /// <summary>Holds the session, sweeps and sees the probe spared, and lets the session go.</summary>
     private static async Task<(string Session, int ProcessId, long Created)> HeldThenLetGoAsync(ScratchDirectory scratch, JobObjectScope scope)
     {
         var session = await NewSessionDirectoryAsync(scratch, "owned");
@@ -237,45 +196,22 @@ internal sealed partial class StraySweepTests
     }
 
     /// <summary>
-    /// Passes over the probe until one ends it, made again only while the one thing that spared
-    /// it is the guard's sharing violation.
+    /// Passes over the probe until one ends it. A pass is made again only while the one thing
+    /// that spared the probe is the guard's sharing violation.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The guard's refusal is waited out, and nothing else is.</b> Once the session has let
-    /// the directory go, a pass refused the guard has met some other handle on it, which the
-    /// product refuses on as its design requires, so the next pass is made after the rename
-    /// window's own pause. A pass that spared the probe for any other reason, left it
-    /// unattributed, or did not find it, ends the second half at once.
+    /// Bounded by <see cref="RenameWindow.Budget"/>, the product's own limit for a handle passing
+    /// through this file. The bound counts the passes and the pauses, and not the account of each
+    /// refusal: the Restart Manager walks every handle on the machine, which can take many seconds,
+    /// so a bound that counted it would end a test before the handle it planted had gone.
     /// </para>
     /// <para>
-    /// <b>Bounded by <see cref="RenameWindow.Budget"/></b>, the product's own limit for a handle
-    /// passing through this same file: a handle that outlasts it is not one passing through.
-    /// <b>The bound counts the passes and the pauses between them, and not this method's own
-    /// account of each refusal</b>: the Restart Manager walks every handle on the machine, and
-    /// on 2026-11-18 at 91.7 to 93.7 % of the commit limit one refusal's account and the pass
-    /// after it took between 5 and 19 s, so a bound that counted them would end an arm that
-    /// lets its plant go after two refusals before the plant had gone.
-    /// </para>
-    /// <para>
-    /// <b>The first pause is the rename window's, <c>SessionTimes.RenameRetryFirstDelayMilliseconds</c>,
-    /// doubled after every refusal with no ceiling</b>, so a handle that never lets go meets at
-    /// most fourteen passes before the bound, and not hundreds, each of which would put a
-    /// warning in the shared process log and ask the Restart Manager again: at the values of
-    /// 2026-11-18, 5 ms and 30 s, thirteen pauses sum past the budget.
-    /// </para>
-    /// <para>
-    /// <b>Every refusal waited out is a warning in the machine's process log</b>, with the
-    /// holders the Restart Manager names at that moment, so a run that stays green still says
-    /// who held the guard.
+    /// The pause doubles after every refusal and has no ceiling. A handle that never lets go then
+    /// meets at most fourteen passes, and not hundreds, each of which writes a warning in the
+    /// shared process log and asks the Restart Manager again.
     /// </para>
     /// </remarks>
-    /// <param name="pid">The probe.</param>
-    /// <param name="created">The probe's creation time.</param>
-    /// <param name="session">The session directory the probe's window names.</param>
-    /// <param name="afterARefusal">Called with the count of refusals so far, after each one is recorded.</param>
-    /// <param name="arm">The calling arm, for the process log.</param>
-    /// <returns>The last pass, how many were made, every refusal's account, and the account of the last pass.</returns>
     private static async Task<SecondHalf> TheSecondHalfAsync(
         int pid,
         long created,
@@ -300,7 +236,7 @@ internal sealed partial class StraySweepTests
                 return new SecondHalf(pass, passes, refusals, "the pass ended it");
             }
 
-            // The account of the pass is not part of the wait: see the remarks.
+            // Making the account is not part of the wait: see the remarks.
             looking.Stop();
 
             var (account, holders) = WhatThePassDidAbout(pass, pid, created, session);
@@ -335,19 +271,14 @@ internal sealed partial class StraySweepTests
     }
 
     /// <summary>
-    /// What a pass did about one probe, read when it did not end it: its census, every line it
-    /// holds about the probe, and the guard as it is now.
+    /// What a pass that did not end the probe did about it: its census, every line it holds about
+    /// the probe, and the guard as it is now.
     /// </summary>
-    /// <param name="pass">The pass.</param>
-    /// <param name="pid">The probe.</param>
-    /// <param name="created">The probe's creation time.</param>
-    /// <param name="session">The session directory.</param>
-    /// <returns>The account, one fact a line, and the holders the Restart Manager named in it.</returns>
     private static (string Account, string Holders) WhatThePassDidAbout(StraySweepResult pass, int pid, long created, string session)
     {
         var lockFile = SessionPath.For(session).LockFile;
 
-        // First and at once: a handle that refused the pass may be gone a moment later.
+        // First, because a handle that refused the pass may be gone a moment later.
         var guard = LockFile.Probe(lockFile);
         var holders = HoldersOf(lockFile);
         var spared = pass.Spared.Where(entry => entry.ProcessId == pid).Select(entry => entry.Why).ToList();
@@ -366,9 +297,6 @@ internal sealed partial class StraySweepTests
         return (account, holders);
     }
 
-    /// <summary>Every process the Restart Manager says holds a file, with this test host marked.</summary>
-    /// <param name="file">The file.</param>
-    /// <returns>The holders, or why there is no answer.</returns>
     private static string HoldersOf(string file)
     {
         try
@@ -389,17 +317,7 @@ internal sealed partial class StraySweepTests
         }
     }
 
-    /// <summary>Puts one waited-out refusal in the machine's process log.</summary>
-    /// <remarks>
-    /// <b>Never fatal</b>, for the reason the harness's other announcements are not: a wait
-    /// that could not describe itself has still waited.
-    /// </remarks>
-    /// <param name="guard">The guard the pass was refused.</param>
-    /// <param name="pass">Which pass of the second half it was.</param>
-    /// <param name="arm">The arm.</param>
-    /// <param name="pid">The probe the pass spared.</param>
-    /// <param name="why">The reason the pass recorded.</param>
-    /// <param name="holders">What the Restart Manager named.</param>
+    /// <summary>Puts one waited-out refusal in the machine's process log. It never fails the test.</summary>
     private static void AnnounceTheRefusal(string guard, int pass, string arm, int pid, string why, string holders)
     {
         try
@@ -418,27 +336,18 @@ internal sealed partial class StraySweepTests
     /// <summary>What <see cref="TheSecondHalfAsync"/> found.</summary>
     /// <param name="LastPass">The last pass made.</param>
     /// <param name="Passes">How many passes were made.</param>
-    /// <param name="Refusals">The account of each pass refused the guard and waited out.</param>
+    /// <param name="Refusals">The account of each pass that was refused the guard and waited out.</param>
     /// <param name="Account">The account of the last pass, or a short sentence when it ended the probe.</param>
     private sealed record SecondHalf(StraySweepResult LastPass, int Passes, IReadOnlyList<string> Refusals, string Account);
 }
 
-/// <summary>The one record the second half writes about a refusal it waited out.</summary>
+/// <summary>The record the second half writes about a refusal it waited out.</summary>
 /// <remarks>
-/// Source-generated so the message is a single literal, at <see cref="LogLevel.Warning"/>:
-/// a refusal of a guard no session holds is a handle somebody else had open, and the next
-/// investigation asks whose.
+/// A warning, because a refusal of a guard that no session holds means that somebody else had
+/// the file open, and the log says who.
 /// </remarks>
 internal static partial class GuardRefusalAnnouncement
 {
-    /// <summary>Records one refusal the second half waited out.</summary>
-    /// <param name="logger">The process log's logger.</param>
-    /// <param name="guard">The guard.</param>
-    /// <param name="pass">Which pass of the second half it was.</param>
-    /// <param name="arm">The arm.</param>
-    /// <param name="probe">The probe the pass spared.</param>
-    /// <param name="why">The reason the pass recorded.</param>
-    /// <param name="holders">What the Restart Manager named.</param>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Warning,

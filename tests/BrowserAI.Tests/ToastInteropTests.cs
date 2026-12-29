@@ -13,35 +13,28 @@ using W = Windows.Win32;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The update toasts' hand-written interop, held against Windows' own metadata and
-/// against the objects Windows makes, with no toast shown.
+/// The update toasts' hand-written interop, compared with Windows' own metadata and with the objects
+/// Windows makes, with no toast shown.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A vtable slot is its position, and nothing at run time checks it</b>, which is
-/// <see cref="InteropLayoutTests"/>' reason for the Task Scheduler's interfaces.
-/// The Windows Runtime's are not in the metadata CsWin32 reads, so their oracle is
-/// the metadata Windows itself ships, <c>System32\WinMetadata</c>, read here with
-/// <see cref="MetadataReader"/>: each interface's id, and its methods' names in
-/// order.
+/// A method's place in an interface is its slot in the vtable, and nothing checks it at run time: a
+/// wrong order calls another method. The metadata CsWin32 reads does not hold the Windows Runtime's
+/// interfaces, so they are compared with <c>System32\WinMetadata</c>, which Windows ships.
 /// </para>
 /// <para>
-/// <b>And then the objects themselves</b>: a real toast object is built through
-/// every interface the product calls, and every setting is read back through the
-/// same declarations. Building one shows nothing; only a notifier's <c>Show</c>
-/// does, and no test here makes a notifier (Q278).
+/// A real toast object is then built and read back through the same declarations. That shows nothing.
+/// Only a notifier's <c>Show</c> does, and no test here makes a notifier.
 /// </para>
 /// </remarks>
 internal sealed class ToastInteropTests
 {
-    /// <summary>Where Windows keeps its own Windows Runtime metadata.</summary>
     private static readonly string WinMetadata = Path.Combine(Environment.SystemDirectory, "WinMetadata");
 
     /// <summary>
-    /// Every Windows Runtime interface the product declares carries the id Windows
-    /// gives it, and declares Windows' methods in Windows' order.
+    /// Every Windows Runtime interface the product declares has the id Windows gives it, and declares
+    /// Windows' methods in Windows' order.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryWindowsRuntimeInterfaceDeclaresWindowsSlotsInWindowsOrder()
     {
@@ -77,18 +70,15 @@ internal sealed class ToastInteropTests
         await Assert.That(ToastInterop.ToastNotificationManagerStaticsId).IsEqualTo(typeof(IToastNotificationManagerStatics).GUID);
         await Assert.That(ToastInterop.ToastNotificationManagerStatics2Id).IsEqualTo(typeof(IToastNotificationManagerStatics2).GUID);
 
-        // IInspectable's three, the base every one of them re-declares.
+        // IInspectable's three methods, which every one of them declares again.
         await Assert.That(string.Join(", ", typeof(IInspectableSlots).GetMethods().Select(method => method.Name).Order(StringComparer.Ordinal)))
             .IsEqualTo("GetIids, GetRuntimeClassName, GetTrustLevel");
     }
 
     /// <summary>
-    /// The map of strings' methods are <c>IMap`2</c>'s, in its order, and its id is
-    /// the one Windows derives for <c>IMap&lt;String, String&gt;</c>: the interface
-    /// is asked for by that id when a toast's values are written, and Windows hands
-    /// it over.
+    /// The map of strings has the methods of <c>IMap`2</c> in its order, and Windows hands it over for the
+    /// id the product asks with.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStringMapIsTheInterfaceWindowsHandsOut()
     {
@@ -127,10 +117,8 @@ internal sealed class ToastInteropTests
     }
 
     /// <summary>
-    /// A ready toast composed through every interface the product shows one with
-    /// carries every setting it was given, read back through the same declarations.
+    /// A ready toast has every setting it was given, read back through the same declarations.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AComposedToastCarriesEverySettingItWasGiven()
     {
@@ -167,10 +155,9 @@ internal sealed class ToastInteropTests
     }
 
     /// <summary>
-    /// The activator's two COM interfaces carry Windows' ids and declare Windows'
-    /// methods in Windows' order, by CsWin32's reading of Microsoft's metadata.
+    /// The activator's two COM interfaces have Windows' ids and declare Windows' methods in Windows'
+    /// order, as CsWin32 reads them from Microsoft's metadata.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheActivatorsTwoInterfacesAreWindowsOwn()
     {
@@ -196,8 +183,8 @@ internal sealed class ToastInteropTests
     }
 
     /// <summary>
-    /// One interface's methods in the order it declares them, without the
-    /// <c>IInspectable</c> slots the generator re-declares in each.
+    /// One interface's methods in the order it declares them, without the <c>IInspectable</c> slots that
+    /// each one declares again.
     /// </summary>
     private static List<string> Declared(Type type) =>
         [.. type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
@@ -206,8 +193,8 @@ internal sealed class ToastInteropTests
             .Select(method => method.Name)];
 
     /// <summary>
-    /// One interface's id and method names as a Windows metadata file declares them,
-    /// accessors spelled the way the product spells them: <c>get_Tag</c> is <c>GetTag</c>.
+    /// One interface's id and method names from a Windows metadata file, with accessors spelled as the
+    /// product spells them: <c>get_Tag</c> is <c>GetTag</c>.
     /// </summary>
     private static async Task<(Guid Id, List<string> Methods)> ReadInterfaceAsync(string file, string fullName)
     {
@@ -235,7 +222,7 @@ internal sealed class ToastInteropTests
                     && reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is { Kind: HandleKind.TypeReference } parent
                     && reader.GetString(reader.GetTypeReference((TypeReferenceHandle)parent).Name) is "GuidAttribute")
                 {
-                    // The blob's prolog, then the id's fields, little-endian, as Guid reads them.
+                    // Two bytes of prolog, then the id's fields, little-endian, as Guid reads them.
                     id = new Guid(reader.GetBlobBytes(attribute.Value).AsSpan(2, 16));
                 }
             }
@@ -249,10 +236,8 @@ internal sealed class ToastInteropTests
     }
 
     /// <summary>
-    /// A method's own name in the vtable's terms: an overload's metadata name is the
-    /// name it is projected as, shared by every overload, and its own is the one
-    /// <c>OverloadAttribute</c> carries, <c>CreateToastNotifierWithId</c> beside
-    /// <c>CreateToastNotifier</c>.
+    /// A method's own name. All overloads share one name in the metadata, and <c>OverloadAttribute</c>
+    /// holds the name of each, such as <c>CreateToastNotifierWithId</c>.
     /// </summary>
     private static string NameOf(MetadataReader reader, MethodDefinition method)
     {
@@ -292,11 +277,9 @@ internal sealed class ToastInteropTests
         }
     }
 
-    /// <summary>Runs one call on a thread of its own in the multi-threaded apartment, the way the product's surface does.</summary>
-    /// <remarks>
-    /// <b>Awaited since 2026-10-11</b>, the maintainer's decision 54: the thread hands its
-    /// answer back through a task. <i>Previously the caller joined the thread.</i>
-    /// </remarks>
+    /// <summary>
+    /// Runs one call on a thread of its own in the multi-threaded apartment, as the product does.
+    /// </summary>
     private static async Task<T> OnComThreadAsync<T>(Func<T> call)
     {
         var answered = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -309,7 +292,7 @@ internal sealed class ToastInteropTests
             {
                 _ = answered.TrySetResult(call());
             }
-#pragma warning disable CA1031 // Handed back to the arm, which fails on it.
+#pragma warning disable CA1031 // Handed back to the test, which fails on it.
             catch (Exception thrown)
 #pragma warning restore CA1031
             {
