@@ -54,6 +54,27 @@ internal sealed class ToastCallsTests
         await Assert.That(undone).IsEqualTo(0);
     }
 
+    /// <summary>A call whose thread Windows does not start fails for its caller, and gives its turn to the next one.</summary>
+    [Test]
+    public async Task ACallThatCannotBeStartedGivesItsTurnBack()
+    {
+        var starts = 0;
+
+        using var calls = new ToastCalls(TestDefaults.InProcessHang, call =>
+        {
+            if (++starts is 1)
+            {
+                throw new OutOfMemoryException("no thread");
+            }
+
+            call();
+        });
+
+        await Assert.That(async () => await calls.RunAsync(() => 1)).Throws<OutOfMemoryException>();
+        await Assert.That(await calls.RunAsync(() => 2)).IsEqualTo(2);
+        await Assert.That(starts).IsEqualTo(2);
+    }
+
     private static int Say(List<string> done, string what)
     {
         done.Add(what);

@@ -43,7 +43,23 @@ internal sealed class ToastCalls(TimeSpan bound, Action<Action>? start = null) :
 
         var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        _start(() =>
+        try
+        {
+            _start(run);
+        }
+        catch
+        {
+            // Nothing runs, so nothing else gives the turn back.
+            Leave();
+            throw;
+        }
+
+        using var limit = new CancellationTokenSource(bound);
+        using var expired = limit.Token.Register(() => answer.TrySetException(TooLate("did not answer a toast call")));
+
+        return await answer.Task.ConfigureAwait(false);
+
+        void run()
         {
             try
             {
@@ -62,12 +78,7 @@ internal sealed class ToastCalls(TimeSpan bound, Action<Action>? start = null) :
             {
                 Leave();
             }
-        });
-
-        using var limit = new CancellationTokenSource(bound);
-        using var expired = limit.Token.Register(() => answer.TrySetException(TooLate("did not answer a toast call")));
-
-        return await answer.Task.ConfigureAwait(false);
+        }
     }
 
     /// <summary>Takes no further call. One that is still in Windows finishes on its own.</summary>
