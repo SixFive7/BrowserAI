@@ -7,7 +7,7 @@ namespace BrowserAI.Coordination;
 /// Wakes the background's main loop when something it watches changed, such as a page's tab
 /// arriving or leaving.
 /// </summary>
-internal sealed class CoordinatorInbox : IDisposable
+internal sealed class BackgroundWake : IDisposable
 {
     private readonly SemaphoreSlim _arrived = new(0, 1);
 

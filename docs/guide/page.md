@@ -47,6 +47,8 @@ The map has your AI apps' conversations on the left and their browser sessions o
 
 Choose a card to read more: what the session is for, when it was last used, when its browser closes, its folder and its size. A trace that an agent recorded is a link there. It opens in Playwright's trace viewer and shows each action with the page as it was.
 
+A Codex conversation has its title here only when Codex keeps its files in the folder `.codex` of your user folder, as it does by itself. With another `CODEX_HOME` the page shows the conversation's folder in place of the title: Codex does not tell BrowserAI where its files are.
+
 Nothing can be closed from this page. An agent closes its own browser, a window closes when you close it, and a hidden browser closes when nobody uses it.
 
 ## Storage

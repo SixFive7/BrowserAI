@@ -603,6 +603,9 @@ internal sealed partial class ErrorCatalogueTests
 
             await Assert.That(contended.Acquired).IsNull();
             await Assert.That(contended.Message).Contains("is in use by PID");
+
+            // What started the background is no AI app, and nothing that an AI can act on.
+            await Assert.That(contended.Message).DoesNotContain("started by");
             await Assert.That(contended.Message).Contains("Purpose recorded by a previous session");
             Record(nameof(SessionErrors.LockHeld));
         }

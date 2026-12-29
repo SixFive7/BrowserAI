@@ -172,7 +172,7 @@ Past 16,384 pixels on a side, a PNG or JPEG has the size that was asked for and 
 
 - **Holds for:** Chromium 160.0.8195.19
 - **Relied on by:** `ScreenshotLimit.LargestFaithfulSide`, `SessionErrors.ScreenshotPastChromiumsLimit`, `ScreenshotLimitTests.AgainstARealChromiumAPageOnePixelPastTheLineIsRefusedAndOneAtItIsNot`
-- **Check again:** take a full-page screenshot of a page 20,000 pixels high with a different colour every 100 pixels. The check can go when Chromium's issue [41347676](https://issues.chromium.org/issues/41347676) is fixed; [Playwright's issue 32373](https://github.com/microsoft/playwright/issues/32373) points to it.
+- **Check again:** the test, on a PC whose graphics card draws the page: it fails when the last row of the taller page is no longer the first one again. Drawn in software, as over Remote Desktop, the fault does not show. The check can go when Chromium's issue [41347676](https://issues.chromium.org/issues/41347676) is fixed; [Playwright's issue 32373](https://github.com/microsoft/playwright/issues/32373) points to it.
 
 ## The profile folder
 

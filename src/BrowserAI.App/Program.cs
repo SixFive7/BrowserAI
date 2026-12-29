@@ -237,9 +237,9 @@ internal static class Program
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        return args.Contains(CoordinatorProtocol.SessionsArgument, StringComparer.Ordinal) ? "sessions"
-            : args.Contains(CoordinatorProtocol.UpdateArgument, StringComparer.Ordinal) ? "update"
-            : args.Contains(CoordinatorProtocol.ChangelogArgument, StringComparer.Ordinal) ? "changelog"
+        return args.Contains(PageStart.SessionsArgument, StringComparer.Ordinal) ? "sessions"
+            : args.Contains(PageStart.UpdateArgument, StringComparer.Ordinal) ? "update"
+            : args.Contains(PageStart.ChangelogArgument, StringComparer.Ordinal) ? "changelog"
             : null;
     }
 

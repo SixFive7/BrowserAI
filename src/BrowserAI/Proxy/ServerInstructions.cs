@@ -25,14 +25,14 @@ internal static class ServerInstructions
 
     /// <summary>The instructions sent on <c>initialize</c>.</summary>
     /// <remarks>
-    /// "To the browser tools", because some of BrowserAI's own tools take a <c>directory</c> and no <c>session</c>. A few tools
-    /// take no <c>why</c>; their schemas show it.
+    /// "To the browser tools", because some of BrowserAI's own tools take a <c>directory</c> and no <c>session</c>. "To an
+    /// existing session", because the tools that are about none refuse a <c>why</c>, <c>browserai_init</c> among them.
     /// </remarks>
     public static string Text { get; } =
         $"""
         BrowserAI drives a real browser through sessions. A session is a directory holding the browser profile (logins, cookies), downloads, screenshots and a log of every call. Start with {SessionToolSurface.Init} for a new session or {SessionToolSurface.Resume} for an existing one; both answer with the session's directory path, which you pass as 'session' to the browser tools.
 
-        Every call takes a 'why': write why you are making it, not what it does. It goes in the session's record, and {SessionToolSurface.CatchUp} reads it back beside what the directory holds now: call it when you arrive at a session you did not create, and before you destroy one.
+        Every call to an existing session takes a 'why': write why you are making it, not what it does. It goes in the session's record, and {SessionToolSurface.CatchUp} reads it back beside what the directory holds now: call it when you arrive at a session you did not create, and before you destroy one.
 
         BrowserAI manages its own browsers. If a browser is missing or broken, call {SessionToolSurface.ReinstallBrowser}.
 

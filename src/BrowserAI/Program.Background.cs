@@ -286,7 +286,7 @@ internal static partial class Program
 
         holds.Target = updates;
 
-        using var inbox = new CoordinatorInbox();
+        using var wake = new BackgroundWake();
 
         // Where the AI apps' settings are. The test pack only touches the folders its task's action names,
         // and without them it starts no RegisterAI at all.
@@ -318,7 +318,7 @@ internal static partial class Program
             new BackgroundPageSessions(host, roster, clock),
             new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
-            inbox.Wake,
+            wake.Wake,
             clock,
             PageTabs.ProductLinger,
             backgroundLogger)
@@ -357,7 +357,7 @@ internal static partial class Program
         {
             while (true)
             {
-                await inbox.ArrivedAsync(ending.Stopping).ConfigureAwait(false);
+                await wake.ArrivedAsync(ending.Stopping).ConfigureAwait(false);
 
                 // Only asks. The page keeps its listener while the background runs.
                 _ = await page.TryStopAsync(final: false).ConfigureAwait(false);

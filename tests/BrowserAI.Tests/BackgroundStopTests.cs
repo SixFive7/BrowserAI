@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 internal sealed class BackgroundStopTests
 {
     /// <summary>How long a stop waits here when no answer is coming, so the wait is meant to run out.</summary>
-    private static TimeSpan Bound => CoordinatorProtocol.HandOutBound;
+    private static TimeSpan Bound => PageStart.HandOutBound;
 
     /// <summary>
     /// Two thirds of the stop's own bound: how far into it the background answers or the pipe has a place, and

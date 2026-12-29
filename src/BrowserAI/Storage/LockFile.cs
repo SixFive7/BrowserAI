@@ -299,7 +299,11 @@ internal readonly record struct LockFileAnswer(LockFileState State, string? Why)
 /// <summary>Who holds a session directory.</summary>
 /// <param name="ProcessId">The holder's process.</param>
 /// <param name="ProcessCreatedFileTime">When that process was created, as a FILETIME. The two together are its identity, because Windows reuses process ids.</param>
-/// <param name="ClientProcessName">Which AI app started the holder, or <see langword="null"/> when it could not be read. For display only: never choose or end a process by it.</param>
+/// <param name="ClientProcessName">
+/// The program that started the holder, or <see langword="null"/> when it could not be read. The holder is the background,
+/// which Windows' task scheduler or the desktop starts, so this names no AI app and nobody is told it. It stays in the file
+/// because a BrowserAI of another version refuses a lock file without it. Never choose or end a process by it.
+/// </param>
 internal sealed record LockFileHolder(int ProcessId, long ProcessCreatedFileTime, string? ClientProcessName)
 {
     /// <summary>This process, as a holder record.</summary>

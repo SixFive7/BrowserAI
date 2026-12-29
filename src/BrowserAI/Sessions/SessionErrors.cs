@@ -997,23 +997,17 @@ internal static class SessionErrors
     /// <summary>Somebody else holds the folder.</summary>
     /// <param name="path">The session directory.</param>
     /// <param name="processId">The holder.</param>
-    /// <param name="clientName">What started the holder, if it recorded one.</param>
     /// <param name="since">When the holder started.</param>
     /// <param name="took">When it took the lock.</param>
     /// <param name="purpose">What the holder says it is doing.</param>
     public static string LockHeld(
         string path,
         int processId,
-        string? clientName,
         DateTimeOffset since,
         DateTimeOffset took,
-        string purpose)
-    {
-        var client = clientName is { } name ? $", started by {name}" : string.Empty;
-
-        return $"'{path}' is in use by PID {processId.ToString(CultureInfo.InvariantCulture)}{client}, running since {Stamp(since)}, which took the lock at {Stamp(took)}. {Recorded(purpose)} "
-            + "Nothing was changed. The session has to be closed there, or that process has to end, before it can be used here: call again after that, or choose another directory. BrowserAI does not wait for it, because it cannot know how long that takes.";
-    }
+        string purpose) =>
+        $"'{path}' is in use by PID {processId.ToString(CultureInfo.InvariantCulture)}, running since {Stamp(since)}, which took the lock at {Stamp(took)}. {Recorded(purpose)} "
+        + "Nothing was changed. The session has to be closed there, or that process has to end, before it can be used here: call again after that, or choose another directory. BrowserAI does not wait for it, because it cannot know how long that takes.";
 
     /// <summary>The holder is gone, so the lock is taken over. A note and not an error.</summary>
     /// <param name="path">The session directory.</param>

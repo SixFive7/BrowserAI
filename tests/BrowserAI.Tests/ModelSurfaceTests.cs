@@ -282,7 +282,7 @@ internal sealed class ModelSurfaceTests
         const string Expected =
             "BrowserAI drives a real browser through sessions. A session is a directory holding the browser profile (logins, cookies), downloads, screenshots and a log of every call. "
             + "Start with browserai_init for a new session or browserai_resume for an existing one; both answer with the session's directory path, which you pass as 'session' to the browser tools.\n\n"
-            + "Every call takes a 'why': write why you are making it, not what it does. It goes in the session's record, and browserai_catch_up reads it back beside what the directory holds now: "
+            + "Every call to an existing session takes a 'why': write why you are making it, not what it does. It goes in the session's record, and browserai_catch_up reads it back beside what the directory holds now: "
             + "call it when you arrive at a session you did not create, and before you destroy one.\n\n"
             + "BrowserAI manages its own browsers. If a browser is missing or broken, call browserai_reinstall_browser.\n\n"
             + "Nothing but browserai_destroy deletes a session: destroy yours when the work is done, and promptly if it held a login.";
@@ -295,6 +295,23 @@ internal sealed class ModelSurfaceTests
         {
             await Assert.That(Expected).Contains(tool);
         }
+    }
+
+    /// <summary>The tools that take no <c>why</c> are exactly the ones that are about no existing session, as the instructions say.</summary>
+    [Test]
+    public async Task EveryToolForAnExistingSessionTakesAWhyAndNoOtherDoes()
+    {
+        var tools = SessionToolSurface.Rewrite(UpstreamToolList.Compiled.Result(), RepositoryVerdicts.Committed)["tools"]!.AsArray();
+
+        var withoutAWhy = tools
+            .Where(tool => tool!["inputSchema"]!["properties"]?[SessionToolSurface.WhyParameter] is null)
+            .Select(tool => (string)tool!["name"]!)
+            .ToList();
+
+        await Assert.That(withoutAWhy).IsEquivalentTo(
+            [SessionToolSurface.Init, SessionToolSurface.List, SessionToolSurface.ReinstallBrowser, SessionToolSurface.WaitForResult]);
+
+        await Assert.That(tools.Count).IsGreaterThan(withoutAWhy.Count);
     }
 
     [Test]

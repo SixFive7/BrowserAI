@@ -1152,7 +1152,6 @@ internal sealed class SessionLock : IAsyncDisposable
             SessionErrors.LockHeld(
                 location.FullPath,
                 holder.ProcessId,
-                holder.ClientProcessName,
                 DateTimeOffset.FromFileTime(holder.ProcessCreatedFileTime),
 
                 // The lock file is written once, so its last write time is when the directory was taken.

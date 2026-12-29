@@ -17,8 +17,7 @@ namespace BrowserAI.Proxy;
 /// A WebP cannot be that large and is not read.
 /// </para>
 /// <para>
-/// Delete this check once a Chromium with <see cref="ChromiumIssue"/> fixed ships.
-/// internals/kb/chromium.md says how to measure it.
+/// Delete this check once a Chromium with <see cref="ChromiumIssue"/> fixed ships. ScreenshotLimitTests sees that.
 /// </para>
 /// </remarks>
 internal static class ScreenshotLimit
@@ -31,9 +30,6 @@ internal static class ScreenshotLimit
 
     /// <summary>Chromium's own issue for the limit, which the refusal names.</summary>
     public const string ChromiumIssue = "https://issues.chromium.org/issues/41347676";
-
-    /// <summary>Playwright's issue for the same limit, closed as Chromium's.</summary>
-    public const string PlaywrightIssue = "https://github.com/microsoft/playwright/issues/32373";
 
     /// <summary>How much of an image is read for its size. A PNG needs 24 bytes; a JPEG says it after its tables, which can be longer.</summary>
     private const int HeadBytes = 64 * 1024;

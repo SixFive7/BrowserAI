@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -181,9 +182,15 @@ internal sealed class ScreenshotLimitTests
     /// 16,384 px tall comes back whole.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// It also fails once Chromium takes the taller page whole, because the refusal is then no longer needed. A
+    /// page that no graphics card draws, as over Remote Desktop, is whole today already, so there it cannot tell.
+    /// </para>
+    /// <para>
     /// A failure keeps the rig's folder and says where it is. It holds the session's record with the
     /// reason of the close and the browser's exit code, which is what a crash during a large capture is
     /// found with.
+    /// </para>
     /// </remarks>
     [Test]
     public async Task AgainstARealChromiumAPageOnePixelPastTheLineIsRefusedAndOneAtItIsNot()
@@ -228,10 +235,17 @@ internal sealed class ScreenshotLimitTests
             {
                 [SessionToolSurface.SessionParameter] = directory,
                 [SessionToolSurface.WhyParameter] = "the suite opening a page of an exact height",
-                ["url"] = $"data:text/html,<style>html,body{{margin:0}}</style><div style=\"height:{height}px;background:rgb(48,96,192)\"></div>",
+                ["url"] = $"data:text/html,<style>html,body{{margin:0}}</style><div style=\"height:{height}px;background:linear-gradient(rgb(192,32,32) 100px,rgb(48,96,192) 100px)\"></div>",
             });
 
             await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+
+            var renderer = TextOf(await CallAsync(rig, "browser_evaluate", new JsonObject
+            {
+                [SessionToolSurface.SessionParameter] = directory,
+                [SessionToolSurface.WhyParameter] = "the suite asking what draws the page",
+                ["function"] = "() => { const gl = document.createElement('canvas').getContext('webgl'); const names = gl && gl.getExtension('WEBGL_debug_renderer_info'); return 'drawn by ' + (names ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL) : 'no graphics card'); }",
+            }));
 
             var inline = await ScreenshotAsync(rig, new JsonObject
             {
@@ -254,10 +268,20 @@ internal sealed class ScreenshotLimitTests
 
             // What the browser server wrote is the page's own height either way. What changes is
             // whether it was handed over.
-            await Assert.That(ScreenshotLimit.SizeOf(await File.ReadAllBytesAsync(file))).IsEqualTo(new ImageSize(BrowserConfiguration.DefaultViewport.Width, height));
+            var picture = await File.ReadAllBytesAsync(file);
+
+            await Assert.That(ScreenshotLimit.SizeOf(picture)).IsEqualTo(new ImageSize(BrowserConfiguration.DefaultViewport.Width, height));
+            await Assert.That(renderer).Contains("drawn by ");
+
+            var (first, last) = await FirstAndLastRowAsync(picture);
 
             if (height > ScreenshotLimit.LargestFaithfulSide)
             {
+                if (!DrawnInSoftware(renderer))
+                {
+                    await Assert.That(last).IsEqualTo(first).Because($"the page's last row is not its first again, so Chromium takes such a page whole now and ScreenshotLimit can go ({renderer})");
+                }
+
                 await Assert.That((bool?)inline["isError"]).IsTrue().Because(TextOf(inline));
                 await Assert.That(ImagesIn(inline)).IsEqualTo(0);
                 await Assert.That(TextOf(inline)).StartsWith("The screenshot was not returned.");
@@ -268,11 +292,96 @@ internal sealed class ScreenshotLimitTests
             }
             else
             {
+                await Assert.That(last).IsNotEqualTo(first);
                 await Assert.That((bool?)inline["isError"]).IsNotEqualTo(true).Because(TextOf(inline));
                 await Assert.That(ImagesIn(inline)).IsEqualTo(1);
                 await Assert.That((bool?)filed["isError"]).IsNotEqualTo(true).Because(TextOf(filed));
             }
         }
+    }
+
+    /// <summary>Whether Chromium draws without a graphics card: it then names its own renderer or that of Windows, or has none.</summary>
+    private static bool DrawnInSoftware(string renderer) =>
+        renderer.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase)
+        || renderer.Contains("Basic Render", StringComparison.OrdinalIgnoreCase)
+        || renderer.Contains("no graphics card", StringComparison.Ordinal);
+
+    /// <summary>The colour of the first pixel of a PNG's first row and of its last.</summary>
+    private static async Task<(string First, string Last)> FirstAndLastRowAsync(byte[] png)
+    {
+        // Eight bits a channel, with or without transparency, and not interlaced, which is what Chromium writes.
+        await Assert.That(png[24] is 8 && png[25] is 2 or 6 && png[28] is 0).IsTrue();
+
+        var size = ScreenshotLimit.SizeOf(png)!.Value;
+        var channels = png[25] is 6 ? 4 : 3;
+
+        using var packed = new MemoryStream();
+
+        for (var at = 8; at + 8 <= png.Length;)
+        {
+            var length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at, 4));
+
+            if (png.AsSpan(at + 4, 4).SequenceEqual("IDAT"u8))
+            {
+                await packed.WriteAsync(png.AsMemory(at + 8, length));
+            }
+
+            // The length, the type and the checksum stand around the data.
+            at += length + 12;
+        }
+
+        packed.Position = 0;
+
+        await using var rows = new ZLibStream(packed, CompressionMode.Decompress);
+
+        var above = new byte[size.Width * channels];
+        var row = new byte[above.Length];
+        var filter = new byte[1];
+        var first = string.Empty;
+
+        for (var line = 0; line < size.Height; line++)
+        {
+            await rows.ReadExactlyAsync(filter);
+            await rows.ReadExactlyAsync(row);
+            Unfilter(filter[0], row, above, channels);
+
+            if (line is 0)
+            {
+                first = Convert.ToHexString(row, 0, channels);
+            }
+
+            (above, row) = (row, above);
+        }
+
+        return (first, Convert.ToHexString(above, 0, channels));
+    }
+
+    /// <summary>Turns one row of a PNG back into colours: each byte was written as its difference from its neighbours.</summary>
+    private static void Unfilter(byte filter, byte[] row, byte[] above, int channels)
+    {
+        for (var at = 0; at < row.Length; at++)
+        {
+            var left = at < channels ? 0 : row[at - channels];
+            var corner = at < channels ? 0 : above[at - channels];
+
+            row[at] += (byte)(filter switch
+            {
+                0 => 0,
+                1 => left,
+                2 => above[at],
+                3 => (left + above[at]) / 2,
+                4 => Nearest(left, above[at], corner),
+                _ => throw new InvalidDataException($"A PNG has no row filter {filter}."),
+            });
+        }
+    }
+
+    /// <summary>The neighbour that is nearest to left plus above minus corner, the first of them when two are as near.</summary>
+    private static int Nearest(int left, int above, int corner)
+    {
+        var (toLeft, toAbove, toCorner) = (Math.Abs(above - corner), Math.Abs(left - corner), Math.Abs(left + above - corner - corner));
+
+        return toLeft <= toAbove && toLeft <= toCorner ? left : toAbove <= toCorner ? above : corner;
     }
 
     /// <summary>

@@ -801,25 +801,25 @@ internal sealed class PageServiceTests
 
     /// <summary>A linger tick that arrives after the tabs were disposed wakes nothing.</summary>
     /// <remarks>
-    /// The tick sets the background's inbox, which is disposed right after the page. A timer's
+    /// The tick wakes the background's loop through an object that is disposed right after the page. A timer's
     /// <c>Dispose</c> does not wait for a tick the thread pool already has, and a tick that sets a
-    /// closed event throws on a pool thread, which ends the process. The tabs go before the inbox
+    /// closed event throws on a pool thread, which ends the process. The tabs go before that object
     /// here because <c>Program.Background</c> disposes them in that order.
     /// </remarks>
     [Test]
     public async Task ALingerTickThatArrivesAfterTheTabsAreDisposedWakesNothing()
     {
         var clock = new ManualClock();
-        var inbox = new CoordinatorInbox();
-        var tabs = new PageTabs(clock, PageTabs.ProductLinger, inbox.Wake);
+        var wake = new BackgroundWake();
+        var tabs = new PageTabs(clock, PageTabs.ProductLinger, wake.Wake);
 
         // A hand-out arms the linger.
         await Assert.That(tabs.HandOut()).IsEqualTo(1);
 
         tabs.Dispose();
-        inbox.Dispose();
+        wake.Dispose();
 
-        // Without its guard the late tick throws the inbox's ObjectDisposedException out of here.
+        // Without its guard the late tick throws the wake's ObjectDisposedException out of here.
         var late = clock.FireAfterDispose();
 
         await Assert.That(late).IsEqualTo(1)

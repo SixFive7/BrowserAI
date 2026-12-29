@@ -192,7 +192,7 @@ internal sealed class StandardLocationTests
     public async Task ARefusedCopyIsToldInABoxAtAPersonsStartAndNowhereElse()
     {
         await Assert.That(App.Program.TellsThePersonItWasNotSetUp([], restarted: false)).IsTrue();
-        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([BrowserAI.Coordination.CoordinatorProtocol.SessionsArgument], restarted: false)).IsTrue();
+        await Assert.That(App.Program.TellsThePersonItWasNotSetUp([BrowserAI.Coordination.PageStart.SessionsArgument], restarted: false)).IsTrue();
 
         await Assert.That(App.Program.TellsThePersonItWasNotSetUp([App.Program.ReportArgument, @"C:\report.json"], restarted: false)).IsFalse();
         await Assert.That(App.Program.TellsThePersonItWasNotSetUp([], restarted: true)).IsFalse();

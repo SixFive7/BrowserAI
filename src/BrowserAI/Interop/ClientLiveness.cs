@@ -293,7 +293,7 @@ internal static partial class ClientLivenessLog
     [LoggerMessage(
         EventId = 74,
         Level = LogLevel.Error,
-        Message = "The MCP client, pid {ProcessId}, exited and asking BrowserAI to stop threw. stdin EOF and the job object are what remain.")]
+        Message = "The MCP client, pid {ProcessId}, exited and asking this relay to stop threw. The end of its input still ends it.")]
     public static partial void TeardownFailed(ILogger logger, int processId, Exception failure);
 
     [LoggerMessage(
@@ -305,7 +305,7 @@ internal static partial class ClientLivenessLog
     [LoggerMessage(
         EventId = 75,
         Level = LogLevel.Warning,
-        Message = "Pid {ProcessId} was opened as the MCP client and is a different process from the one that number named -- it started after this one, so it cannot be the process that launched BrowserAI. Windows had reused the number. Nothing is watched: teardown falls back to stdin EOF alone, which is correct, where firing this watch on a stranger's exit would have taken every session's browser down.")]
+        Message = "Pid {ProcessId} was opened as the MCP client and is a different process from the one that number named -- it started after this one, so it cannot be the process that launched BrowserAI. Windows had reused the number. Nothing is watched: teardown falls back to stdin EOF alone, which is correct, where firing this watch on a stranger's exit would have ended this relay under a client that still runs.")]
     public static partial void ClientPidIsNotTheClient(ILogger logger, int processId);
 
     // 76 stays unused: version 1.0.0 wrote it for two different events. ProxyLogTests reads the next line.

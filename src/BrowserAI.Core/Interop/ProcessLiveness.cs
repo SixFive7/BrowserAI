@@ -113,7 +113,7 @@ internal static partial class ProcessLiveness
 
     /// <summary>
     /// The image name of the process that started this one, without its extension, or
-    /// <see langword="null"/> when it cannot be read. For display only.
+    /// <see langword="null"/> when it cannot be read. Only for the lock file, which has always held it.
     /// </summary>
     public static string? ClientProcessName()
     {

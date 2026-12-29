@@ -450,7 +450,7 @@ internal sealed class PersonStartTests
             var settings = scratch.Settings(tasks) with
             {
                 HandOutBound = PersonStart.LookInterval,
-                HungBound = Coordination.CoordinatorProtocol.HandOutBound,
+                HungBound = Coordination.PageStart.HandOutBound,
                 TellThePerson = (title, message) =>
                 {
                     told.Enqueue($"{title}: {message}");

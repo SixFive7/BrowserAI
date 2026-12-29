@@ -48,7 +48,7 @@ internal sealed record PersonStartSettings
     public required ILogonTasks Tasks { get; init; }
 
     /// <summary>How long the person sees nothing while a background does not answer <c>show</c>, before a box says so.</summary>
-    public TimeSpan HandOutBound { get; init; } = CoordinatorProtocol.HandOutBound;
+    public TimeSpan HandOutBound { get; init; } = PageStart.HandOutBound;
 
     /// <summary>How long a background has to answer <c>show</c> before it is judged hung.</summary>
     public TimeSpan HungBound { get; init; } = PersonStart.DefaultHungBound;

@@ -4585,7 +4585,7 @@ internal sealed class SessionManager : IAsyncDisposable
             room,
             RecordFields.Holder,
             record.HolderHistory,
-            static holder => $"PID {holder.ProcessId.ToString(CultureInfo.InvariantCulture)}{(holder.ClientProcessName is { } client ? $" started by {client}" : string.Empty)}");
+            static holder => $"PID {holder.ProcessId.ToString(CultureInfo.InvariantCulture)}");
 
         return fields.Count is 0
             ? string.Empty

@@ -254,6 +254,40 @@ puts each headline on the release page, with a link to its details.
   When an AI app was just reading why BrowserAI was gone, that click ended without a page and without a
   word.
 
+- 🐛 **The browser calls of one session now run in the order the agent sent them.**
+  An agent that sends a click and the typing after it side by side could have the typing done first,
+  with two good answers. Calls of different sessions still run beside each other.
+
+- 🐛 **An AI app that speaks an older version of MCP can connect.**
+  BrowserAI answered every app at version `2025-11-25`, and an app that did not know it ended the
+  connection. It now answers at the version the app asks for, from `2024-11-05` on.
+
+- 🐛 **A slow call whose result came at an awkward moment no longer loses it.**
+  When BrowserAI's background took a little too long over an answer, the conversation got a sentence in
+  its place, and a result that came just after that was thrown away. The next
+  `browserai_wait_for_result` now gets it. A call that runs while your PC sleeps is no longer given up
+  when the PC wakes, and a call that is sent while the session's browser server ends is answered: it
+  stayed `still_running` for ever and held updates back.
+
+- 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
+  When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a
+  conversation that was open past midnight named the log file of the day it began. The same goes for the
+  sentence that BrowserAI does not answer any more.
+
+- 🐛 **A clock that is set back no longer keeps an update waiting.**
+  A conversation counted as busy until the clock had caught up with its last call.
+
+- ⚡ **Very large answers of a page arrive sooner.**
+  BrowserAI looked for the end of an answer from its first letter again at every piece that came in.
+  An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one.
+
+- 🐛 **What the agent reads about its calls and about who has a session is right.**
+  The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing
+  session do. An answer about a session that is in use, or the history of one, no longer says which
+  program started it: that was a program of Windows. And a question that BrowserAI asks once before it
+  goes on, such as whether to use a folder that holds files, counts as asked for the conversation that
+  read it.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

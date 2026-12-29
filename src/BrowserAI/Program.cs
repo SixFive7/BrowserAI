@@ -310,12 +310,6 @@ internal static partial class StartupLog
     public static partial void Started(ILogger logger, string version, int processId, string imagePath, string workingDirectory, string sqlite, string sqliteBuild, string priority);
 
     [LoggerMessage(
-        EventId = 2,
-        Level = LogLevel.Information,
-        Message = "BrowserAI is serving stdio. callerProtocol={CallerProtocol} childProtocol={ChildProtocol}")]
-    public static partial void Serving(ILogger logger, string callerProtocol, string childProtocol);
-
-    [LoggerMessage(
         EventId = 3,
         Level = LogLevel.Critical,
         Message = "BrowserAI could not start and is exiting.")]
@@ -352,46 +346,11 @@ internal static partial class StartupLog
     public static partial void AppRootScopeUnestablished(ILogger logger, string why);
 
     [LoggerMessage(
-        EventId = 5,
-        Level = LogLevel.Error,
-        Message = "The MCP client exited and BrowserAI's protocol channel could not be closed. Shutdown continues; the job objects still take every child and browser down.")]
-    public static partial void ChannelNotClosed(ILogger logger, Exception exception);
-
-    [LoggerMessage(
         EventId = 14,
         Level = LogLevel.Warning,
         Message = "BrowserAI was started with --mcp by pid {Launcher}, and its standard input is not a pipe, so there is no client to serve and it exits. A client starts BrowserAI with --mcp and a pipe on standard input; a person starts it with no argument.")]
     public static partial void NoPipeToServe(ILogger logger, int launcher);
 
-    /// <summary>This install's updater is running, so tool calls are refused until it has gone.</summary>
-    [LoggerMessage(
-        EventId = 10,
-        Level = LogLevel.Warning,
-        Message = "This install's updater is running (pid={Updater}, {Image}), so this server answers its client's handshake and tool list and refuses every tool call until the updater has gone; then it serves them.")]
-    public static partial void UpdateInProgress(ILogger logger, int updater, string image);
-
-    /// <summary>The updater this process found at its start has gone.</summary>
-    [LoggerMessage(
-        EventId = 11,
-        Level = LogLevel.Information,
-        Message = "The updater (pid={Updater}) has gone, so this server now serves its client's tool calls, and starts the stray sweep and the update check it held back.")]
-    public static partial void UpdaterExited(ILogger logger, int updater);
-
-    /// <summary>The refusals a stop sends to the calls in flight failed; the stop went ahead.</summary>
-    [LoggerMessage(
-        EventId = 12,
-        Level = LogLevel.Warning,
-        Message = "The refusals for the calls in flight could not all be sent; the stop goes ahead.")]
-    public static partial void StopRefusalsFailed(ILogger logger, Exception failure);
-
-    /// <summary>The process list could not be read, so whether an update is running is not known.</summary>
-    [LoggerMessage(
-        EventId = 13,
-        Level = LogLevel.Warning,
-        Message = "Whether this install's updater is running could not be checked, so this server serves normally.")]
-    public static partial void UpdaterNotChecked(ILogger logger, Exception failure);
-
-    // Versions up to 1.1.0 wrote 8 and 9 for other events, so nothing may take them. ProxyLogTests reads
-    // the next line.
-    // RETIRED-EVENT-IDS: 8, 9
+    // Older versions wrote these for other events, so nothing may take them. ProxyLogTests reads the next line.
+    // RETIRED-EVENT-IDS: 2, 5, 8, 9, 10, 11, 12, 13
 }

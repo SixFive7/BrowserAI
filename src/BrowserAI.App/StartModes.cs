@@ -14,9 +14,9 @@ internal static class StartModes
     /// <summary>The arguments for one page; a name other than <c>update</c>, <c>changelog</c> or <c>sessions</c> is the status page.</summary>
     public static string[] ArgumentsFor(string page) => page switch
     {
-        "update" => [CoordinatorProtocol.UpdateArgument],
-        "changelog" => [CoordinatorProtocol.ChangelogArgument],
-        "sessions" => [CoordinatorProtocol.SessionsArgument],
+        "update" => [PageStart.UpdateArgument],
+        "changelog" => [PageStart.ChangelogArgument],
+        "sessions" => [PageStart.SessionsArgument],
         _ => [],
     };
 }

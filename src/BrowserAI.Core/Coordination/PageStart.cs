@@ -7,7 +7,7 @@ namespace BrowserAI.Coordination;
 /// The arguments that make a person's start open a page, and how long such a start waits for the
 /// background to hand out a tab.
 /// </summary>
-internal static class CoordinatorProtocol
+internal static class PageStart
 {
     /// <summary>
     /// How long a folder link's start waits for its answer, and how long a person's start waits for a

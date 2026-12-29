@@ -1280,7 +1280,7 @@ internal static partial class ProxyLog
     [LoggerMessage(
         EventId = 17,
         Level = LogLevel.Warning,
-        Message = "'{Tool}' on the session at {Session} abandoned a page tool that had not answered. The browser server bounds nothing here, so the page's own code may still be running; navigating the tab or closing it releases it.")]
+        Message = "'{Tool}' on the session at {Session} abandoned a page tool that had not answered. The browser server gives up on it a little later, but the page's own code may go on running; navigating the tab or closing it ends that.")]
     public static partial void PageToolAbandoned(ILogger logger, string tool, string session);
 
     /// <summary>A Chromium screenshot was too large to be right and was refused. The file is still in the session's output folder.</summary>

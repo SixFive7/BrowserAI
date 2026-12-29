@@ -110,7 +110,7 @@ internal static partial class LinkStart
         }
 
         var described = PageLinks.Described(ask);
-        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Link, ParametersOf(ask), CoordinatorProtocol.HandOutBound).ConfigureAwait(false);
+        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Link, ParametersOf(ask), PageStart.HandOutBound).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {
