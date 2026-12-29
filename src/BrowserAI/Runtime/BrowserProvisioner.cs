@@ -416,13 +416,15 @@ internal sealed partial class BrowserProvisioner : IDisposable
             return status;
         }
 
-        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+        using var poll = new PeriodicTimer(_timers.Poll, _timers.Clock);
 
         while (status.State is ProvisioningState.Provisioning)
         {
             standing(status);
 
-            _ = await Task.WhenAny(attempt.Task, ticker.WaitForNextPollAsync(cancellationToken)).ConfigureAwait(false);
+            // Only the end of the attempt leaves this wait unfinished, and then the loop is over: a PeriodicTimer
+            // allows one wait at a time.
+            _ = await Task.WhenAny(attempt.Task, WaitForNextPollAsync(poll, cancellationToken)).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
             status = StatusOf(browser, manifest, attempt, alsoNeeds);

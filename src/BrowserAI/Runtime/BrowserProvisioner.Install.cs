@@ -163,7 +163,7 @@ internal sealed partial class BrowserProvisioner
 
         phase.Observed(own, deadline.Elapsed, extracting: false);
 
-        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+        using var poll = new PeriodicTimer(_timers.Poll, _timers.Clock);
 
         while (true)
         {
@@ -209,7 +209,7 @@ internal sealed partial class BrowserProvisioner
                     null);
             }
 
-            await ticker.WaitForNextPollAsync(_stopping.Token).ConfigureAwait(false);
+            await WaitForNextPollAsync(poll, _stopping.Token).ConfigureAwait(false);
         }
     }
 
@@ -279,7 +279,7 @@ internal sealed partial class BrowserProvisioner
         var patience = _timers.StallCap + _timers.LongestLook;
         var root = await RootWeight.StartAsync(WeighAsync, new WatchedTime(AttemptClock.Start(_timers.Clock), _timers.LongestLook)).ConfigureAwait(false);
 
-        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+        using var poll = new PeriodicTimer(_timers.Poll, _timers.Clock);
 
         while (true)
         {
@@ -308,7 +308,7 @@ internal sealed partial class BrowserProvisioner
                     null);
             }
 
-            await ticker.WaitForNextPollAsync(_stopping.Token).ConfigureAwait(false);
+            await WaitForNextPollAsync(poll, _stopping.Token).ConfigureAwait(false);
         }
     }
 
@@ -468,7 +468,7 @@ internal sealed partial class BrowserProvisioner
         phase.CountFromHere();
         phase.Observed(own, deadline.Elapsed, extracting: false);
 
-        using var ticker = new PollTicker(_timers.Clock, _timers.Poll);
+        using var poll = new PeriodicTimer(_timers.Poll, _timers.Clock);
 
         while (!run.HasExited)
         {
@@ -505,10 +505,26 @@ internal sealed partial class BrowserProvisioner
                 return $"Extracting {browser} passed the {Minutes(_timers.ExtractionCap)}-minute cap and was stopped.";
             }
 
-            await ticker.WaitForNextPollAsync(_stopping.Token).ConfigureAwait(false);
+            await WaitForNextPollAsync(poll, _stopping.Token).ConfigureAwait(false);
         }
 
         return null;
+    }
+
+    /// <summary>Waits for the next look, or for shutdown, which does not fault the wait: the loop looks at that next.</summary>
+    /// <remarks>
+    /// The timer runs on the clock the caps read, so that a test drives both. It keeps one tick that came
+    /// while the loop was not waiting, and the next wait then returns at once.
+    /// </remarks>
+    private static async Task WaitForNextPollAsync(PeriodicTimer poll, CancellationToken stopping)
+    {
+        try
+        {
+            _ = await poll.WaitForNextTickAsync(stopping).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+        }
     }
 
     private static string Bytes(long bytes) =>

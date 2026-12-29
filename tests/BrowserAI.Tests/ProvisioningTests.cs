@@ -1929,27 +1929,6 @@ internal sealed partial class ProvisioningTests
         await Assert.That(Bytes(chromium)).IsGreaterThan(0);
     }
 
-    /// <summary>A poll tick that arrives after its ticker was disposed does nothing.</summary>
-    /// <remarks>
-    /// A timer's <c>Dispose</c> does not wait for a tick the thread pool already has, and a tick that
-    /// sets a closed event throws on that thread, which ends the background.
-    /// <see cref="ManualClock.FireAfterDispose"/> delivers such a tick.
-    /// </remarks>
-    [Test]
-    public async Task APollTickThatArrivesAfterItsTickerIsDisposedDoesNothing()
-    {
-        var clock = new ManualClock();
-        var ticker = new PollTicker(clock, SessionTimes.ProvisioningPoll);
-
-        ticker.Dispose();
-
-        // Without its guard the late tick throws an ObjectDisposedException out of here.
-        var late = clock.FireAfterDispose();
-
-        await Assert.That(late).IsEqualTo(1)
-            .Because("the ticker arms one timer, and its tick has to have run for this arm to be about anything");
-    }
-
     /// <summary>The byte count one anchor published, without its thousands separators.</summary>
     private static long Bytes(Match match) =>
         long.Parse(match.Groups["bytes"].Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
