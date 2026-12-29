@@ -63,42 +63,95 @@ internal static partial class ToastActivation
 
         var factory = NewFactory(clicked);
 
+        return await ServeAsync(
+            () => InTheApartmentAsync(() =>
+            {
+                var answer = ToastInterop.CoRegisterClassObject(activator, factory, ToastInterop.LocalServer, ToastInterop.SingleUse, out var cookie);
+                return (answer, cookie);
+            }),
+            cookie => InTheApartmentAsync(() => (ToastInterop.CoRevokeClassObject(cookie), 0u)),
+            () =>
+            {
+                _ = Marshal.Release(factory);
+                _ = ToastInterop.CoDecrementMTAUsage(usage);
+            },
+            clicked.Task,
+            TimeProvider.System,
+            logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Registers the class, waits for the click, and takes the class back. Apart from <see cref="ReceiveAsync"/>, so
+    /// that a test can have it without COM.
+    /// </summary>
+    /// <param name="register">Registers the class, and answers the result and what takes it back.</param>
+    /// <param name="revoke">Takes the class back.</param>
+    /// <param name="letGo">Lets go of what <paramref name="register"/> uses. It runs once.</param>
+    /// <param name="clicked">The click.</param>
+    /// <param name="clock">The clock of both bounds.</param>
+    /// <param name="logger">Where it is said how it went.</param>
+    internal static async Task<ToastClick?> ServeAsync(
+        Func<Task<(int Answer, uint Cookie)>> register,
+        Func<uint, Task> revoke,
+        Action letGo,
+        Task<ToastClick> clicked,
+        TimeProvider clock,
+        ILogger logger)
+    {
+        var registering = register();
+        var late = false;
+
         try
         {
-            (int Answer, uint Cookie) registered;
+            var (answer, _) = await registering.WaitAsync(ActivationBound, clock).ConfigureAwait(false);
 
-            try
+            if (answer < 0)
             {
-                registered = await InTheApartmentAsync(() =>
-                {
-                    var answer = ToastInterop.CoRegisterClassObject(activator, factory, ToastInterop.LocalServer, ToastInterop.SingleUse, out var cookie);
-                    return (answer, cookie);
-                }).WaitAsync(ActivationBound).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                registered = (ToastInterop.NoInterface, 0);
-            }
-
-            if (registered.Answer < 0)
-            {
-                ToastActivationLog.NotRegistered(logger, registered.Answer);
+                ToastActivationLog.NotRegistered(logger, answer);
                 return null;
             }
 
-            try
+            return await ClickAsync(clicked, clock, logger).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            late = true;
+            ToastActivationLog.NotRegistered(logger, ToastInterop.NoInterface);
+            return null;
+        }
+        finally
+        {
+            var takenBack = TakeBackAsync(registering, revoke, letGo);
+
+            // A late one is not waited for: it may never answer, and the person has to hear that the click is lost.
+            if (!late)
             {
-                return await ClickAsync(clicked.Task, TimeProvider.System, logger).ConfigureAwait(false);
+                await takenBack.ConfigureAwait(false);
             }
-            finally
+        }
+    }
+
+    /// <summary>
+    /// Once the registration has answered, takes back the class it registered, and lets go of what it used.
+    /// </summary>
+    /// <remarks>
+    /// Also for a registration that answers after its bound. This process can live on for as long as a person leaves
+    /// a message open, and with the class registered it would get the next click, which nobody in it waits for.
+    /// </remarks>
+    private static async Task TakeBackAsync(Task<(int Answer, uint Cookie)> registering, Func<uint, Task> revoke, Action letGo)
+    {
+        try
+        {
+            var (answer, cookie) = await registering.ConfigureAwait(false);
+
+            if (answer >= 0)
             {
-                _ = await InTheApartmentAsync(() => (ToastInterop.CoRevokeClassObject(registered.Cookie), 0u)).ConfigureAwait(false);
+                await revoke(cookie).ConfigureAwait(false);
             }
         }
         finally
         {
-            _ = Marshal.Release(factory);
-            _ = ToastInterop.CoDecrementMTAUsage(usage);
+            letGo();
         }
     }
 

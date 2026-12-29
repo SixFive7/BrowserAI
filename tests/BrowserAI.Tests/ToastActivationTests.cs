@@ -289,6 +289,88 @@ internal sealed class ToastActivationTests
         await Assert.That(logs.Logged($"A toast click asked for {ToastAction.UpdatePage} (version 1.2.0).")).IsTrue();
     }
 
+    /// <summary>
+    /// A class that Windows registers after the bound is taken back: this process would get the next click, and
+    /// nobody in it waits for one. What the call uses is let go once, and only when the call has answered.
+    /// </summary>
+    /// <param name="answer">What the late call answers: S_OK, or a failure, which registered nothing.</param>
+    /// <param name="expected">What has to be done about it, in that order.</param>
+    [Test]
+    [Arguments(0, "revoked 7, let go")]
+    [Arguments(ToastInterop.NoInterface, "let go")]
+    public async Task ARegistrationThatComesTooLateIsTakenBack(int answer, string expected)
+    {
+        var clock = new ManualClock();
+        var registering = new TaskCompletionSource<(int Answer, uint Cookie)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource<ToastClick>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var letGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        using var logs = new CapturingLoggerProvider();
+
+        var serving = ToastActivation.ServeAsync(
+            () => registering.Task,
+            cookie =>
+            {
+                done.Enqueue($"revoked {cookie}");
+                return Task.CompletedTask;
+            },
+            () =>
+            {
+                done.Enqueue("let go");
+                _ = letGo.TrySetResult();
+            },
+            never.Task,
+            clock,
+            logs.CreateLogger("the activator"));
+
+        clock.Advance(ToastActivation.ActivationBound);
+
+        await Assert.That(await serving.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        await Assert.That(logs.Logged("The toast activator's class was not registered")).IsTrue();
+        await Assert.That(done).IsEmpty().Because("the call to Windows still runs and uses them");
+
+        registering.SetResult((answer, 7));
+        await letGo.Task.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(string.Join(", ", done)).IsEqualTo(expected);
+    }
+
+    /// <summary>
+    /// With a registration that answers in time, the click comes back, the class is taken back and what the call
+    /// used is let go. A registration that Windows refuses has nothing to take back.
+    /// </summary>
+    [Test]
+    public async Task ARegistrationThatAnswersInTimeIsTakenBackAfterTheClick()
+    {
+        var click = new ToastClick(ToastAction.UpdatePage, "1.2.0");
+        var done = new List<string>();
+
+        using var logs = new CapturingLoggerProvider();
+
+        var logger = logs.CreateLogger("the activator");
+
+        Task<ToastClick?> serveAsync(int answer) => ToastActivation.ServeAsync(
+            () => Task.FromResult((answer, 7u)),
+            cookie =>
+            {
+                done.Add($"revoked {cookie}");
+                return Task.CompletedTask;
+            },
+            () => done.Add("let go"),
+            Task.FromResult(click),
+            TimeProvider.System,
+            logger);
+
+        await Assert.That(await serveAsync(0)).IsEqualTo(click);
+        await Assert.That(string.Join(", ", done)).IsEqualTo("revoked 7, let go");
+
+        done.Clear();
+
+        await Assert.That(await serveAsync(ToastInterop.NoInterface)).IsNull();
+        await Assert.That(string.Join(", ", done)).IsEqualTo("let go");
+    }
+
     /// <summary>Only a start with the activator's argument, in any case, is COM's start for a click.</summary>
     [Test]
     public async Task OnlyComsStartForAClickIsTheActivators()
