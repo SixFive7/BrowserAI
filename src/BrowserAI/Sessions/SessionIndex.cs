@@ -93,7 +93,7 @@ internal sealed class SessionIndex
 
     /// <summary>Reads every entry of the machine and follows it to its session, ordered by key.</summary>
     /// <remarks>
-    /// Callers that act for the whole machine need this one, or <see cref="PresentAsync"/> when the records do not matter, and not
+    /// Callers that act for the whole machine need this one, or <see cref="PresentAsync()"/> when the records do not matter, and not
     /// <see cref="FollowUnderAsync"/>; a test holds them to it.
     /// </remarks>
     public Task<IReadOnlyList<SessionIndexEntry>> FollowAsync() => WalkAsync(under: null, SessionIndexDepth.Record);
