@@ -163,9 +163,9 @@ puts each headline on the release page, with a link to its details.
   that as a line of BrowserAI's. Each such text now stays inside the line it belongs to. A lock file of some
   gigabytes in such a folder is refused, and no longer read into memory.
 
-- 🔒 **A page can no longer pass itself off as another one with the text of a dialog.**
-  An agent can say for which page a page's tool is meant, and BrowserAI then checks the address. The text of
-  an open dialog could give it a wrong one. A tab in an isolated context can be named as well now.
+- 🐛 **A page's own tool can be called by the address of a tab in an isolated context.**
+  An agent can say for which page such a tool is meant, and BrowserAI then checks the address. It could not
+  read the address of such a tab, and refused the call.
 
 - 🐛 **A browser that lost its session is found in more cases, and never mistaken for another one's.**
   BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
