@@ -25,6 +25,10 @@ namespace BrowserAI.App;
 /// </remarks>
 internal static class Program
 {
+    /// <summary>
+    /// Writes the state to the path behind it. The path is required: a report written to a place of BrowserAI's
+    /// choosing is a file that nobody can find.
+    /// </summary>
     public const string ReportArgument = "--report";
 
     /// <summary>
@@ -63,7 +67,7 @@ internal static class Program
         // keeps its data in %LOCALAPPDATA%\BrowserAI.
         var overridden = StandardLocation.DataRootFor(
             InstallLocation.AppId,
-            DataRootFrom(args) ?? (InstallLocation.RootAppDir is { } installed ? SignInTask.DataRootIn(await SignInTask.SavedDefinitionAsync(installed).ConfigureAwait(false)) : null));
+            StartArguments.ValueOf(args, DataRootArgument) ?? (InstallLocation.RootAppDir is { } installed ? SignInTask.DataRootIn(await SignInTask.SavedDefinitionAsync(installed).ConfigureAwait(false)) : null));
         var paths = new LocalAppDataPaths(overridden);
 
         using var log = ProcessLog.Create(paths, LogLevel.Information);
@@ -99,12 +103,12 @@ internal static class Program
         // Windows starts this program for a folder link on the page. It asks the background, and opens the
         // folder itself, because a process that the browser started may bring a window to the front. Any web
         // page can show such a link, so with no background it writes one line and opens nothing.
-        if (LinkStart.LinkFrom(args) is { } link)
+        if (StartArguments.ValueOf(args, LinkScheme.LinkArgument) is { } link)
         {
             return await LinkStart.RunAsync(
                 link,
                 InstallLocation.RootAppDir is { Length: > 0 } ? LinkScheme.NameFor(InstallLocation.AppId) : null,
-                PipeFrom(args) ?? BackgroundPipe.NameFor(InstallLocation.RootAppDir, paths.RootAppDir),
+                StartArguments.ValueOf(args, BackgroundPipe.PipeArgument) ?? BackgroundPipe.NameFor(InstallLocation.RootAppDir, paths.RootAppDir),
                 LinkDesktop.Windows,
                 log.Factory.CreateLogger("BrowserAI.Link")).ConfigureAwait(false);
         }
@@ -132,7 +136,7 @@ internal static class Program
 
         // Reading the state asks every client for its registration, which starts each client's command line
         // program. So it is read only for the report, and by the page when a tab loads it.
-        if (ReportPathFrom(args) is { Length: > 0 } report)
+        if (StartArguments.ValueOf(args, ReportArgument) is { Length: > 0 } report)
         {
             var homes = await HarnessHomes.ForStartAsync(HarnessHomes.In(args), InstallLocation.RootAppDir, InstallLocation.AppId).ConfigureAwait(false);
             var tool = HarnessHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, homes);
@@ -162,9 +166,9 @@ internal static class Program
 
         // A person's start only asks the background for a tab, and has the task start one when none runs.
         var page = PageNameOf(args);
-        var writeAddress = PageOpener.WriteAddressFrom(args);
+        var writeAddress = StartArguments.ValueOf(args, PageOpener.WriteAddressArgument);
         var installRoot = InstallLocation.RootAppDir;
-        var pipe = PipeFrom(args) ?? BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
+        var pipe = StartArguments.ValueOf(args, BackgroundPipe.PipeArgument) ?? BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
 
         var (outcome, address) = await PersonStart.ShowAsync(
             new PersonStartSettings
@@ -226,10 +230,10 @@ internal static class Program
         ArgumentNullException.ThrowIfNull(args);
 
         return !restarted
-            && ReportPathFrom([.. args]) is null
+            && StartArguments.ValueOf(args, ReportArgument) is null
             && !ToastActivation.IsActivation(args)
-            && AfterUpdate.TargetIn(args) is null
-            && LinkStart.LinkFrom(args) is null;
+            && StartArguments.ValueOf(args, AfterUpdate.Argument) is null
+            && StartArguments.ValueOf(args, LinkScheme.LinkArgument) is null;
     }
 
     /// <summary>The page a person's start asks for, by the name that <c>show</c> takes, or <see langword="null"/> for the status page.</summary>
@@ -243,34 +247,7 @@ internal static class Program
             : null;
     }
 
-    private static string? DataRootFrom(string[] args)
-    {
-        for (var index = 0; index < args.Length - 1; index++)
-        {
-            if (string.Equals(args[index], DataRootArgument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
-    }
-
     public const string DataRootArgument = "--data-root";
-
-    /// <summary>The pipe that a start of the suite's names, or <see langword="null"/>.</summary>
-    private static string? PipeFrom(string[] args)
-    {
-        for (var index = 0; index < args.Length - 1; index++)
-        {
-            if (string.Equals(args[index], BackgroundPipe.PipeArgument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
-    }
 
     private static string? TaskNameForThisInstall() =>
         InstallLocation.RootAppDir is { } root && InstallLocation.AppId is { Length: > 0 } appId
@@ -365,25 +342,6 @@ internal static class Program
 
             await Task.Delay(pause, clock).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>
-    /// The path that <c>--report</c> was given, or <see langword="null"/>. The path is required: a report
-    /// written to a place of BrowserAI's choosing is a file that nobody can find.
-    /// </summary>
-    public static string? ReportPathFrom(string[] args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-
-        for (var index = 0; index < args.Length - 1; index++)
-        {
-            if (string.Equals(args[index], ReportArgument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
     }
 }
 

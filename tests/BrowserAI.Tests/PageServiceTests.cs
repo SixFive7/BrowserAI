@@ -838,9 +838,6 @@ internal sealed class PageServiceTests
         await Assert.That(await PageOpener.DeliverAsync(null, null, open, logger)).IsFalse();
         await Assert.That(opened.Count).IsEqualTo(1);
 
-        await Assert.That(PageOpener.WriteAddressFrom(["--write-address", file])).IsEqualTo(file);
-        await Assert.That(PageOpener.WriteAddressFrom(["--write-address"])).IsNull();
-
         await Assert.That(logs.Records.Count).IsEqualTo(3);
         await Assert.That(logs.Records.Any(record => record.Message.Contains(token, StringComparison.Ordinal))).IsFalse();
         await Assert.That(logs.Logged("port 49152")).IsTrue();

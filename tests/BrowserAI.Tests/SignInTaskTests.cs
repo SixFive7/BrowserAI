@@ -100,9 +100,9 @@ internal sealed class SignInTaskTests
             .ToList();
 
         await Assert.That(Program.IsTheTasksStart(args)).IsTrue();
-        await Assert.That(Program.ValueOf(args, Program.DataRootArgument)).IsEqualTo(readRoot);
-        await Assert.That(Program.ValueOf(args, UpdateSource.Argument)).IsEqualTo(readSource);
-        await Assert.That(Program.ValueOf(args, Program.StartedByArgument)).IsEqualTo("person");
+        await Assert.That(StartArguments.ValueOf(args, Program.DataRootArgument)).IsEqualTo(readRoot);
+        await Assert.That(StartArguments.ValueOf(args, UpdateSource.Argument)).IsEqualTo(readSource);
+        await Assert.That(StartArguments.ValueOf(args, Program.StartedByArgument)).IsEqualTo("person");
         await Assert.That(args.Count).IsEqualTo(3 + (readRoot is null ? 0 : 2) + (readSource is null ? 0 : 2)).Because(string.Join(" | ", args));
     }
 

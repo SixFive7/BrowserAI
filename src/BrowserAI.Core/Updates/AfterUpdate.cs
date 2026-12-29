@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Hosting;
 using Microsoft.Extensions.Logging;
 using Velopack;
 
@@ -44,22 +45,6 @@ internal static class AfterUpdate
         return [Argument, version];
     }
 
-    /// <summary>The value after <see cref="Argument"/>, or <see langword="null"/> when it is absent or has no value.</summary>
-    public static string? TargetIn(IReadOnlyList<string> arguments)
-    {
-        ArgumentNullException.ThrowIfNull(arguments);
-
-        for (var index = 0; index + 1 < arguments.Count; index++)
-        {
-            if (string.Equals(arguments[index], Argument, StringComparison.Ordinal))
-            {
-                return arguments[index + 1];
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// The version a start is an after-update start for: the one its argument names, or, for a restart
     /// Velopack made without that argument, this build's own.
@@ -78,7 +63,7 @@ internal static class AfterUpdate
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(thisBuild);
 
-        return TargetIn(arguments) ?? (restarted ? thisBuild : null);
+        return StartArguments.ValueOf(arguments, Argument) ?? (restarted ? thisBuild : null);
     }
 
     /// <summary>Tells an install from a failure, by Velopack's own comparison, which ignores build metadata and the case of a label.</summary>

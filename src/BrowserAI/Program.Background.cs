@@ -50,7 +50,7 @@ internal static partial class Program
         const int Refused = 1;
 
         var installRoot = InstallLocation.RootAppDir;
-        var pipeName = ValueOf(args, BackgroundPipe.PipeArgument) is { Length: > 0 } named
+        var pipeName = StartArguments.ValueOf(args, BackgroundPipe.PipeArgument) is { Length: > 0 } named
             ? named
             : BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
         var recordPath = BackgroundRecord.PathFor(paths.RootAppDir, pipeName);
@@ -74,7 +74,7 @@ internal static partial class Program
             return Refused;
         }
 
-        var startedBy = ValueOf(args, StartedByArgument);
+        var startedBy = StartArguments.ValueOf(args, StartedByArgument);
 
         // Logs where it found each conversation.
         var roster = new RelayRoster(clock, ConversationReader.Files, backgroundLogger);

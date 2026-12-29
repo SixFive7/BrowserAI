@@ -23,21 +23,6 @@ internal static partial class PageOpener
     /// <summary>The argument that names a file to write the address to, instead of opening it: for a test, which may put no tab on the screen.</summary>
     public const string WriteAddressArgument = "--write-address";
 
-    public static string? WriteAddressFrom(IReadOnlyList<string> args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-
-        for (var index = 0; index < args.Count - 1; index++)
-        {
-            if (string.Equals(args[index], WriteAddressArgument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>Opens a tab's address, or writes it where it was asked to go, and says whether it got there. The log never gets the token.</summary>
     public static async Task<bool> DeliverAsync(string? address, string? writeTo, Func<string, Task<bool>> open, ILogger logger)
     {

@@ -26,7 +26,7 @@ internal static partial class Program
     {
         var relayLogger = log.Factory.CreateLogger("BrowserAI.Relay");
         var installRoot = InstallLocation.RootAppDir;
-        var pipeName = ValueOf(args, BackgroundPipe.PipeArgument) is { Length: > 0 } named
+        var pipeName = StartArguments.ValueOf(args, BackgroundPipe.PipeArgument) is { Length: > 0 } named
             ? named
             : BackgroundPipe.NameFor(installRoot, paths.RootAppDir);
 

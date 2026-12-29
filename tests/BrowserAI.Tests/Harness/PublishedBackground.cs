@@ -65,7 +65,7 @@ internal static class PublishedBackground
 
         List<string> arguments = [Program.BackgroundArgument, BackgroundPipe.PipeArgument, pipe];
 
-        if (Program.ValueOf(relayArguments, Program.DataRootArgument) is { Length: > 0 } root)
+        if (StartArguments.ValueOf(relayArguments, Program.DataRootArgument) is { Length: > 0 } root)
         {
             arguments.AddRange([Program.DataRootArgument, root]);
         }
@@ -147,7 +147,7 @@ internal static class PublishedBackground
     /// <summary>The record a background on this pipe keeps, under the data root the relay's arguments name.</summary>
     public static string RecordFor(IReadOnlyList<string> relayArguments, string pipe)
     {
-        var root = Program.ValueOf(relayArguments, Program.DataRootArgument) ?? LocalAppDataPaths.Default;
+        var root = StartArguments.ValueOf(relayArguments, Program.DataRootArgument) ?? LocalAppDataPaths.Default;
 
         return BackgroundRecord.PathFor(root, pipe);
     }

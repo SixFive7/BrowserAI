@@ -118,25 +118,6 @@ internal static partial class Program
     /// <summary>What a server of an older version ran that task with to have its session host started.</summary>
     public const string LegacyStartHostArgument = "--start-host";
 
-    /// <summary>The value after an argument, or <see langword="null"/>.</summary>
-    internal static string? ValueOf(IReadOnlyList<string>? args, string argument)
-    {
-        if (args is null)
-        {
-            return null;
-        }
-
-        for (var index = 0; index < args.Count - 1; index++)
-        {
-            if (string.Equals(args[index], argument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>The server half: the background, a client's relay, or one sweep.</summary>
     /// <param name="args">The command line.</param>
     /// <param name="velopack">What Velopack said before the log existed, to replay into it.</param>
@@ -146,7 +127,7 @@ internal static partial class Program
         // The data root is %LocalAppData%\BrowserAI unless --data-root moves it, which the shipping install
         // ignores. Never take it from the install root or from the program's own path: setup and uninstall empty
         // the first, an update replaces the second, and the data has to survive both.
-        var handed = ValueOf(args, DataRootArgument) is { Length: > 0 } named ? named : null;
+        var handed = StartArguments.ValueOf(args, DataRootArgument) is { Length: > 0 } named ? named : null;
         var overridden = StandardLocation.DataRootFor(InstallLocation.AppId, handed);
         var paths = new LocalAppDataPaths(overridden);
 

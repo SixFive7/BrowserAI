@@ -74,22 +74,6 @@ internal static partial class LinkStart
         return [.. kept];
     }
 
-    /// <summary>The link a start was handed, or <see langword="null"/> for a start without one.</summary>
-    public static string? LinkFrom(IReadOnlyList<string> args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-
-        for (var index = 0; index < args.Count - 1; index++)
-        {
-            if (string.Equals(args[index], LinkScheme.LinkArgument, StringComparison.Ordinal))
-            {
-                return args[index + 1];
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// Asks the background about one link and opens the folder it answers with. Zero when a folder was
     /// opened, one otherwise. The log never gets the link's token. A build that is not installed has no

@@ -97,9 +97,9 @@ internal sealed class AfterUpdateTests
         var arguments = AfterUpdate.RestartArguments("1.2.0");
 
         await Assert.That(string.Join(' ', arguments)).IsEqualTo("--after-update 1.2.0");
-        await Assert.That(AfterUpdate.TargetIn(arguments)).IsEqualTo("1.2.0");
-        await Assert.That(AfterUpdate.TargetIn(["--background"])).IsNull();
-        await Assert.That(AfterUpdate.TargetIn([AfterUpdate.Argument])).IsNull();
+        await Assert.That(AfterUpdate.TargetOf(arguments, restarted: false, "1.3.0")).IsEqualTo("1.2.0");
+        await Assert.That(AfterUpdate.TargetOf(["--background"], restarted: false, "1.3.0")).IsNull();
+        await Assert.That(AfterUpdate.TargetOf([AfterUpdate.Argument], restarted: false, "1.3.0")).IsNull();
 
         await Assert.That(AfterUpdate.VelopackLogPath(@"C:\Users\someone\AppData\Local", "BrowserAI.app"))
             .IsEqualTo(@"C:\Users\someone\AppData\Local\velopack\velopack_BrowserAI.app.log");

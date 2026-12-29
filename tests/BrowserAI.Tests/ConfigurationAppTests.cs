@@ -209,17 +209,11 @@ internal sealed class ConfigurationAppTests
         // With no answer there is no app to write about, and the reason is in the file.
         var unanswered = await StatusReport.WriteAsync(plain with { Clients = [], Unanswered = "RegisterAI could not be asked." }, Path.Combine(output.Path, "unanswered.json"));
 
-        using (var said = JsonDocument.Parse(await File.ReadAllTextAsync(unanswered)))
-        {
-            await Assert.That(said.RootElement.GetProperty("clients").GetArrayLength()).IsEqualTo(0);
-            await Assert.That(said.RootElement.GetProperty("unanswered").GetString()).IsEqualTo("RegisterAI could not be asked.");
-            await Assert.That(said.RootElement.GetProperty("status").GetString()).IsEqualTo("RegisterAI could not be asked.");
-        }
+        using var said = JsonDocument.Parse(await File.ReadAllTextAsync(unanswered));
 
-        // The argument counts only when a path follows it.
-        await Assert.That(App.Program.ReportPathFrom(["--report", "x"])).IsEqualTo("x");
-        await Assert.That(App.Program.ReportPathFrom(["--report"])).IsNull();
-        await Assert.That(App.Program.ReportPathFrom([])).IsNull();
+        await Assert.That(said.RootElement.GetProperty("clients").GetArrayLength()).IsEqualTo(0);
+        await Assert.That(said.RootElement.GetProperty("unanswered").GetString()).IsEqualTo("RegisterAI could not be asked.");
+        await Assert.That(said.RootElement.GetProperty("status").GetString()).IsEqualTo("RegisterAI could not be asked.");
     }
 
     /// <summary>
