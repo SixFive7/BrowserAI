@@ -13,8 +13,9 @@
 # run that changed something of this user's install leaves the next one a changed PC to
 # test on.
 #
-# Each green run gets a line in .work/suite/release-runs.txt, which
-# build/release/Test-ReleaseRuns.ps1 counts before a release is pushed.
+# Each green run gets a line in .work/suite/release-runs.txt, with its commit and the
+# package that lay in Releases, which build/release/Test-ReleaseRuns.ps1 counts before a
+# release is pushed.
 #
 # internals/releasing.md says when it runs and internals/testing.md how.
 #
@@ -64,17 +65,22 @@ count_of() { # <count> <log>
 }
 
 # Writes down a run that ended with 0, when its summary says too that nothing failed and
-# nothing was skipped. Of any other it says that it does not count.
-add_green_run() { # <commit> <tag> <log>
+# nothing was skipped, and a package was there to test. Of any other it says that it does
+# not count.
+add_green_run() { # <commit> <package> <tag> <log>
   local failed skipped said
-  failed=$(count_of failed "$3")
-  skipped=$(count_of skipped "$3")
-  said="total $(count_of total "$3") failed $failed skipped $skipped"
+  failed=$(count_of failed "$4")
+  skipped=$(count_of skipped "$4")
+  said="total $(count_of total "$4") failed $failed skipped $skipped"
   if [ "$failed" != 0 ] || [ "$skipped" != 0 ]; then
-    echo "run $2 does not count for the release: $said"
+    echo "run $3 does not count for the release: $said"
     return
   fi
-  echo "$1 GitBash $2 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said" >> .work/suite/release-runs.txt
+  if [ -z "$2" ]; then
+    echo "run $3 does not count for the release: there was no full package in Releases when it started"
+    return
+  fi
+  echo "$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2" >> .work/suite/release-runs.txt
 }
 
 # One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not
@@ -168,6 +174,7 @@ while [ "$n" -le "$runs" ]; do
   fi
 
   commit=$(git rev-parse HEAD)
+  package=$(pwsh -NoProfile -File "$windows\\build\\release\\Get-PackageDigest.ps1" | tr -d '\r')
   log=".work/suite/$tag.log"
   # The run writes to a file and this script waits for its process, never for the end of
   # a pipe; see Invoke-OrdinaryGate.ps1. `tail --pid` copies the log out and stops when
@@ -200,7 +207,7 @@ while [ "$n" -le "$runs" ]; do
   fi
 
   echo "=== RELEASE RUN $tag done $(date +%H:%M:%S), clearance clean ==="
-  add_green_run "$commit" "$tag" "$log"
+  add_green_run "$commit" "$package" "$tag" "$log"
   n=$((n + 1))
 done
 

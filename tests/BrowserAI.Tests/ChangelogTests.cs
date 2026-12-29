@@ -668,6 +668,64 @@ internal sealed partial class ChangelogTests
     }
 
     /// <summary>
+    /// A stamp that is committed is taken back with <c>git revert</c>. After that the same version is stamped again with
+    /// another day, and every entry is still there once.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task AStampThatIsRevertedCanBeMadeAgainOnAnotherDay()
+    {
+        await SuiteEnvironment.RequireGitAsync();
+
+        const string Unstamped = "# Changelog\n\n## [Unreleased]\n\n- The one entry.\n\n## [0.1.0] - 2026-08-16\n\n- The first one.\n";
+
+        using var scratch = await ScratchDirectory.CreateAsync("changelog-stamp-again");
+        var file = await WriteAsync(scratch, "CHANGELOG.md", Unstamped);
+
+        _ = await gitAsync("init", "-q", ".");
+        _ = await gitAsync("config", "user.email", "suite@invalid");
+        _ = await gitAsync("config", "user.name", "suite");
+        _ = await gitAsync("config", "commit.gpgsign", "false");
+        _ = await gitAsync("config", "core.autocrlf", "false");
+        _ = await gitAsync("add", "CHANGELOG.md");
+        _ = await gitAsync("commit", "-q", "-m", "the changelog");
+
+        await stampAsync("2026-08-17");
+
+        _ = await gitAsync("commit", "-q", "-a", "-m", "the stamp");
+        _ = await gitAsync("tag", "v0.2.0");
+
+        // Without taking it back there is nothing to stamp.
+        var second = await RunAsync(file, "-StampVersion", "0.2.0", "-Date", "2026-08-18");
+
+        await Assert.That(second.ExitCode).IsEqualTo(1).Because(second.Said);
+
+        _ = await gitAsync("revert", "--no-edit", "v0.2.0");
+
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(Unstamped);
+
+        await stampAsync("2026-08-18");
+
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(Unstamped.Replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.2.0] - 2026-08-18\n", StringComparison.Ordinal));
+
+        async Task stampAsync(string day)
+        {
+            var stamp = await RunAsync(file, "-StampVersion", "0.2.0", "-Date", day);
+
+            await Assert.That(stamp.ExitCode).IsEqualTo(0).Because(stamp.Said);
+        }
+
+        async Task<string> gitAsync(params string[] arguments)
+        {
+            var (exitCode, output) = await RunGitAsync(scratch.Path, arguments);
+
+            await Assert.That(exitCode).IsEqualTo(0).Because($"git {string.Join(' ', arguments)}: {output}");
+
+            return output;
+        }
+    }
+
+    /// <summary>
     /// <c>CHANGELOG.md</c> is an LF file by <c>.gitattributes</c>, and BrowserAI compiles it in for the What is
     /// new page. A carriage return the stamp wrote would leave with the commit, so the build would carry
     /// another changelog than the committed one. The bytes are read, because <c>ReplaceLineEndings</c> hides
@@ -878,6 +936,7 @@ internal sealed partial class ChangelogTests
         await Assert.That(behind.StandardError).Contains(head);
         await Assert.That(behind.StandardError).Contains(moved);
         await Assert.That(behind.StandardError).Contains("Move the tag");
+        await Assert.That(behind.StandardError).Contains("only when it was never pushed");
 
         // The control: a changelog git knows nothing about is accepted, so the script does not refuse everything.
         var loose = Path.Combine(scratch.Path, "CHANGELOG.md");

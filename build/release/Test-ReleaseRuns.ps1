@@ -3,14 +3,16 @@
 
 <#
 .SYNOPSIS
-    Refuses to push a release whose commit does not have three green test runs from
-    each shell.
+    Refuses to push a release whose commit and package do not have three green test runs
+    from each shell.
 
 .DESCRIPTION
     The two release gates write a line for each green run into
-    .work/suite/release-runs.txt: the commit, the shell, the name of the run, the time
-    and the counts. This script counts the lines of one commit. A run of another commit
-    says nothing about this one.
+    .work/suite/release-runs.txt: the commit, the shell, the name of the run, the time,
+    the counts and the digest of the package in Releases. This script counts the whole
+    lines of one commit and of the package that lies there now. A run of another commit
+    says nothing about this one, and neither does a run of an earlier pack of the same
+    commit, which is another program: Get-PackageDigest.ps1.
 
     It stands in front of the push in internals/releasing.md, because no run can count
     itself: the last of the six ends after its own tests.
@@ -21,12 +23,15 @@
 .PARAMETER Record
     The file to read. Defaults to .work/suite/release-runs.txt.
 
+.PARAMETER Releases
+    The folder with the package that is released. Defaults to Releases at the root.
+
 .OUTPUTS
     The runs it counted, when the release may go on. A refusal is a non-zero exit and a
     message with every reason.
 #>
 [CmdletBinding()]
-param([string] $Commit, [string] $Record)
+param([string] $Commit, [string] $Record, [string] $Releases)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -47,17 +52,27 @@ if (-not $Record) {
     $Record = Join-Path $root '.work' 'suite' 'release-runs.txt'
 }
 
-$lines = @(if (Test-Path -LiteralPath $Record -PathType Leaf) { Get-Content -LiteralPath $Record })
+if (-not $Releases) { $Releases = Join-Path $root 'Releases' }
+
+$package = & (Join-Path $PSScriptRoot 'Get-PackageDigest.ps1') -Releases $Releases
+
+if (-not $package) {
+    Write-Error "There is no full package in '$Releases', so there is nothing that a test run could have tested. Step 4 of internals/releasing.md makes it."
+    exit 1
+}
+
+# Every line once: a run that was written down twice is one run.
+$lines = @(if (Test-Path -LiteralPath $Record -PathType Leaf) { Get-Content -LiteralPath $Record | Sort-Object -Unique -CaseSensitive })
 $short = [System.Collections.Generic.List[string]]::new()
 
 foreach ($shell in 'PowerShell', 'GitBash') {
-    $runs = @($lines | Where-Object { $_.StartsWith("$Commit $shell ", [System.StringComparison]::Ordinal) })
+    $runs = @($lines | Where-Object { $_ -cmatch "^$Commit $shell \S+ \S+Z total \d+ failed 0 skipped 0 package $package$" })
     $runs | Write-Output
     if ($runs.Count -lt 3) { $short.Add("$($runs.Count) of 3 from $shell") }
 }
 
 if ($short.Count -gt 0) {
-    Write-Error "Commit $Commit does not have its six green test runs: $($short -join ', '), by '$Record'. Push nothing before it has them: step 5 of internals/releasing.md says how they are made."
+    Write-Error "Commit $Commit does not have its six green test runs: $($short -join ', '), by '$Record'. Only runs of the package that is in '$Releases' now count. Push nothing before it has them: step 5 of internals/releasing.md says how they are made."
     exit 1
 }
 

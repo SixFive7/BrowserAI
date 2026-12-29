@@ -95,6 +95,29 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
+    /// A run of a release counts for the package that lies in <c>Releases</c>, so without one it counts for nothing, and the
+    /// driver says so.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-ReleaseGate.ps1")]
+    [Arguments("invoke-release-gate.sh")]
+    public async Task AGreenRunWithoutAPackageDoesNotCountForTheRelease(string driver)
+    {
+        using var tree = await GateTree.CreateAsync(driver, "gate-driver-no-package");
+
+        tree.HasPackage = false;
+
+        await File.WriteAllTextAsync(tree.PathOf("document.txt"), GreenSummary);
+
+        var (_, exit, said) = await tree.RunAsync([$"{(tree.Bash ? "cat" : "type")} {tree.Quoted(tree.PathOf("document.txt"))}"]);
+
+        await Assert.That(exit).IsEqualTo(0).Because(said);
+        await Assert.That(said).Contains($"run {tree.RunTag} does not count for the release: ").Because(said);
+        await Assert.That(await tree.GreenRunsAsync()).IsEmpty().Because(said);
+    }
+
+    /// <summary>
     /// A driver copies every folder under <c>.work\kept</c> to its run's records and names each
     /// one, in its own output and in the run's log, with whether this run kept it. A folder it
     /// could not copy whole is named too.
@@ -524,6 +547,9 @@ internal sealed class GateDriverTests
 
         private const string Tag = "gate-arm";
 
+        /// <summary>What the full package in the tree holds.</summary>
+        private const string Package = "the package that ships";
+
         /// <summary>The commit that the stand-in <c>git</c> answers.</summary>
         private const string Commit = "0123456789abcdef0123456789abcdef01234567";
 
@@ -576,6 +602,9 @@ internal sealed class GateDriverTests
 
         /// <summary>How many runs a release half is asked for. An ordinary half makes one. Set before the driver runs.</summary>
         public int Runs { get; set; } = 1;
+
+        /// <summary>Whether a full package lies in <c>Releases</c>. Set before the driver runs.</summary>
+        public bool HasPackage { get; set; } = true;
 
         /// <summary>Whether the stand-in run writes a coverage block. Set before the driver runs.</summary>
         public bool RunLeavesCoverage { get; set; } = true;
@@ -676,7 +705,7 @@ internal sealed class GateDriverTests
 
         /// <summary>What <see cref="GreenRunsAsync"/> gives after one green run, which is nothing for an ordinary half.</summary>
         public string OneGreenRun(string counts) =>
-            _driver.Release ? $"{Commit} {(Bash ? "GitBash" : "PowerShell")} {RunTag} <time> {counts}" : string.Empty;
+            _driver.Release ? $"{Commit} {(Bash ? "GitBash" : "PowerShell")} {RunTag} <time> {counts} package {ReleaseRunsTests.Digest(Package)}" : string.Empty;
 
         /// <inheritdoc />
         public void Dispose()
@@ -709,6 +738,13 @@ internal sealed class GateDriverTests
         private async Task WriteAsync()
         {
             await CopyOfTheRepositorysAsync(Script, Script);
+            await CopyOfTheRepositorysAsync("Get-PackageDigest.ps1", "Get-PackageDigest.ps1");
+
+            if (HasPackage)
+            {
+                _ = Directory.CreateDirectory(PathOf("Releases"));
+                await File.WriteAllTextAsync(PathOf("Releases", "BrowserAI.app-9.9.9-full.nupkg"), Package);
+            }
 
             await File.WriteAllTextAsync(ScriptIn("InstallerLock.ps1"), """
                 param([switch] $Take, [switch] $Release, [int] $HolderPid)
@@ -780,7 +816,7 @@ internal sealed class GateDriverTests
                 function pwsh {
                     [CmdletBinding()]
                     param([switch] $NoProfile, [switch] $NonInteractive, [string] $File, [string] $Tag, [switch] $TestPackOnly, [switch] $FromReleasePublish)
-                    if ($Tag) { & $File -Tag $Tag } else { & $File -TestPackOnly:$TestPackOnly -FromReleasePublish:$FromReleasePublish }
+                    if ($Tag) { & $File -Tag $Tag } elseif ($File -like '*Get-PackageDigest.ps1') { & $File } else { & $File -TestPackOnly:$TestPackOnly -FromReleasePublish:$FromReleasePublish }
                 }
                 & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}}
                 exit $LASTEXITCODE
@@ -820,6 +856,7 @@ internal sealed class GateDriverTests
                       'test\InstallerLock.ps1 -Release -HolderPid '[1-9]*) echo release >> '{{root}}/events.txt'; return ;;
                       'release\New-Release.ps1 -TestPackOnly') echo pack >> '{{root}}/events.txt'; return ;;
                       'release\New-Release.ps1 -TestPackOnly -FromReleasePublish') echo 'pack from the release publish' >> '{{root}}/events.txt'; return ;;
+                      'release\Get-PackageDigest.ps1 ') {{(HasPackage ? $"printf '%s\\r\\n' {ReleaseRunsTests.Digest(Package)}; return" : "return 1")}} ;;
                       'test\Get-ClearanceSnapshot.ps1 -Tag '*) {{snapshot}}; return ;;
                     esac
                   fi

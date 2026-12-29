@@ -292,6 +292,34 @@ internal sealed partial class BuildersPagesTests
         await Assert.That(await GitOracle.HeldAndIgnoredAsync("LICENSE")).Contains("LICENSE");
     }
 
+    /// <summary>
+    /// A stamp is taken back for a red test and for a new day, and both ways have to do all of it: the changelog, the tag,
+    /// the package and the six runs. So the checklist has it once, and leads there from both.
+    /// </summary>
+    [Test]
+    public async Task ARedRunAndANewDayLeadToTheSameWayBack()
+    {
+        var checklist = await PageAsync("internals/releasing.md");
+        var back = partOf(checklist, "Start again after the stamp");
+
+        foreach (var from in (string[])["6. Get the owner's go", "When something is red"])
+        {
+            await Assert.That(partOf(checklist, from)).Contains("(#start-again-after-the-stamp)").Because(from);
+        }
+
+        foreach (var step in (string[])["git revert", "git tag -f", "[Step 1]", "[Step 2]", "[Step 4]", "[Step 5]"])
+        {
+            await Assert.That(back).Contains(step);
+        }
+
+        static string partOf(string page, string heading)
+        {
+            var start = page.IndexOf($"\n## {heading}\n", StringComparison.Ordinal);
+
+            return start < 0 ? string.Empty : page[start..].Split("\n## ", 3) is [_, var part, ..] ? part : string.Empty;
+        }
+    }
+
     [Test]
     public async Task NoPageForBuildersIsTooLongToBeReadWhole()
     {

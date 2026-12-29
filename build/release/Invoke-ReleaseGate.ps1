@@ -17,8 +17,9 @@
     a run that changed something of this user's install leaves the next one a changed PC
     to test on.
 
-    Each green run gets a line in .work/suite/release-runs.txt, which
-    build/release/Test-ReleaseRuns.ps1 counts before a release is pushed.
+    Each green run gets a line in .work/suite/release-runs.txt, with its commit and the
+    package that lay in Releases, which build/release/Test-ReleaseRuns.ps1 counts before
+    a release is pushed.
 
     internals/releasing.md says when it runs and internals/testing.md how.
 
@@ -138,8 +139,9 @@ function Copy-Kept([string] $Root, [string] $Tag, [string[]] $Before, [string] $
 }
 
 # Writes down a run that ended with 0, when its summary says too that nothing failed and
-# nothing was skipped. Of any other it says that it does not count.
-function Add-GreenRun([string] $Commit, [string] $Tag, [string] $Log) {
+# nothing was skipped, and a package was there to test. Of any other it says that it does
+# not count.
+function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [string] $Log) {
     $counts = @{}
     foreach ($line in Get-Content -LiteralPath $Log) {
         if ($line -match '^\s+(total|failed|skipped): (\d+)\s*$') { $counts[$Matches[1]] = $Matches[2] }
@@ -149,8 +151,12 @@ function Add-GreenRun([string] $Commit, [string] $Tag, [string] $Log) {
         Write-Host "run $Tag does not count for the release: $said"
         return
     }
+    if (-not $Package) {
+        Write-Host "run $Tag does not count for the release: there was no full package in Releases when it started"
+        return
+    }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    Add-Content -LiteralPath (Join-Path $root '.work' 'suite' 'release-runs.txt') -Value "$Commit PowerShell $Tag $at $said"
+    Add-Content -LiteralPath (Join-Path $root '.work' 'suite' 'release-runs.txt') -Value "$Commit PowerShell $Tag $at $said package $Package"
 }
 
 # The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.
@@ -253,6 +259,7 @@ try {
         }
 
         $commit = & git -C $root rev-parse HEAD
+        $package = & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Get-PackageDigest.ps1')
         $log = Join-Path $root '.work' 'suite' "$tag.log"
         $output = Join-Path $root '.work' 'suite' "$tag-output.txt"
         $null = New-Item -ItemType File -Force -Path $log
@@ -284,7 +291,7 @@ try {
         if ($stopped.Count -gt 0) { break }
 
         Write-Host "=== RELEASE RUN $tag done $(Get-Date -Format HH:mm:ss), clearance clean ==="
-        Add-GreenRun -Commit $commit -Tag $tag -Log $log
+        Add-GreenRun -Commit $commit -Package $package -Tag $tag -Log $log
     }
     $ended = $true
 }

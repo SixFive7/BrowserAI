@@ -99,7 +99,7 @@ The version of the program comes from this tag. Without it the build makes somet
 - `vpk` and the library Velopack are not the same version;
 - there is no tag, or the version is not a plain `major.minor.patch`;
 - the feed in `Releases` holds this version, a higher one or a pre-release, or `Releases/archive` holds the package of a higher one;
-- `Releases/archive` holds the package of this version and its tag is pushed, because then it is published;
+- `origin` has the tag of this version or of a higher one, because then that version is published, or `origin` could not be asked;
 - the native compiler did not run, or said that something will always fail;
 - the program calls itself anything but exactly the version.
 
@@ -122,10 +122,12 @@ An update is always the full package. There is no package with differences only:
 - [ ] Three runs from PowerShell, and after those three from Git Bash. Never both at the same time.
 
   ```powershell
+  $null = New-Item -ItemType Directory -Force .work/suite
   Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/release/Invoke-ReleaseGate.ps1' -RedirectStandardOutput .work/suite/rel-ps-driver.log
   ```
 
   ```bash
+  mkdir -p .work/suite
   nohup bash build/release/invoke-release-gate.sh > .work/suite/rel-bash-driver.log 2>&1 </dev/null &
   ```
 
@@ -141,20 +143,20 @@ A release run is stricter than an ordinary one. Anything that would be skipped f
 - the changelog and the drift check carry the same day;
 - the tests, the published program and the packed program were all built as that version, and both programs carry this very changelog.
 
-Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell and its counts, and step 7 counts them before it pushes. No test sees whether anybody really looked at the dependencies.
+Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell, its counts and the digest of the package in `Releases`, and step 7 counts them before it pushes. A second pack makes another program, also of the same commit, and needs six runs of its own. No test sees whether anybody really looked at the dependencies.
 
 ## 6. Get the owner's go
 
 - [ ] Give the owner the text of the release, what it changes for users, what the runs said, and what is not sure. He can read the text while the tests run.
 - [ ] Wait for his go. Green tests mean that it may be released, not that it is.
 
-When his answer comes on another day, go back to step 1 for the day's check and a new date.
+When his answer comes on another day, [start again after the stamp](#start-again-after-the-stamp), for that day's check and date.
 
 ## 7. Push and publish
 
 From here nothing can be taken back.
 
-- [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit does not have three green ones from each shell.
+- [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit and the package in `Releases` do not have three green ones from each shell.
 
   ```powershell
   pwsh -File build/release/Test-ReleaseRuns.ps1 && git push origin master && git push origin v2.2.0
@@ -198,12 +200,19 @@ Before step 7 everything can be done again. A red test is never run again until 
 
 1. Stop. Save the log of the run; its driver kept the folders of the failing tests in `.work/suite/<run>-kept`.
 2. Find the cause, and write the test that shows it.
-3. Take the stamp and the seal back out with `git revert`, so that the fix lands in `## [Unreleased]`.
-4. Repair it and test it as any other change.
-5. Start again at step 1. The new commit gets the same version, so move the tag: `git tag -f v2.2.0`. That is allowed because it was never pushed. Delete the four kinds of files of step 4 again, or the script refuses to pack one version twice. The package in `Releases/archive` can stay: as long as the tag is not pushed, the new one takes its place.
-6. All six runs again. A run of an earlier commit says nothing about this one.
+3. [Start again after the stamp](#start-again-after-the-stamp), with the repair as its second step.
 
-When it is past midnight by then, the check of step 1 and the date of the stamp are those of the new day.
+## Start again after the stamp
+
+For a repair, and for a release that did not go out on the day of its stamp. The stamp has a date, and the tag, the package and the six runs belong to one commit, so all of them are made again. The version stays the same, because nobody got it.
+
+1. **Take the stamp and the seal back out**: `git revert --no-edit v2.2.0`, or the commit of step 2 when it has no tag yet. The entries are then under `## [Unreleased]` again. Without this there is nothing to stamp.
+2. **When a test was red, repair what it found**, and test that as any other change. Its entry goes under `## [Unreleased]`.
+3. **[Step 1](#1-check-the-dependencies) and [Step 2](#2-stamp-and-seal-the-changelog) again**, with the check and the date of today, and the same version.
+4. **Move the tag** in [Step 3](#3-tag-it-here-only): `git tag -f v2.2.0`. That is allowed because it was never pushed.
+5. **[Step 4](#4-publish-the-program-and-pack-it) again**, all of it. Delete the four kinds of files there again, or the script refuses to pack one version twice. The package in `Releases/archive` can stay: as long as the tag is not pushed, the new one takes its place.
+6. **[Step 5](#5-test-six-times) again, all six runs.** A run counts only for its own commit and its own package.
+7. **[Step 6](#6-get-the-owners-go) again.** Tell the owner on which day you will ask, so that his answer can come on that same day.
 
 ## What can never be taken back
 
@@ -211,7 +220,7 @@ When it is past midnight by then, the check of step 1 and the date of the stamp 
 - **A published version is never replaced and never lowered.** An installed copy only goes up, and an older browser throws away a profile that a newer one wrote, with the logins in it. A bad release is followed by a better one with a higher number. To give users older code back, release that code under a higher number, with the browsers of the newer version.
 - **The mark `Latest` stays on the newest release.** Giving it to an older one does nothing for whoever already updated.
 - **The name `BrowserAI.app` and the address of the feed do not change.** Installed copies look there and nowhere else.
-- **`Releases/archive` is never emptied.** It holds the only copies of the packages beside GitHub's, and `build/release/Test-ReleaseVersion.ps1` reads in it which versions there were.
+- **`Releases/archive` is never emptied.** It holds the only copies of the packages beside GitHub's, and `build/release/Test-ReleaseVersion.ps1` reads in it, and in the tags at `origin`, which versions there were.
 
 ## Practising a release
 
@@ -241,14 +250,15 @@ Each says at its top what it does and how it is called.
 | `build/release/Test-DriftCheck.ps1` | Refuses when the dependencies were not checked today or one is behind |
 | `build/release/Get-ReleaseNotes.ps1` | Prints the unreleased section, and stamps it |
 | `build/release/New-Release.ps1` | Publishes, checks and packs, with the scripts below |
-| `build/release/Test-ReleaseVersion.ps1` | Refuses a version that is not higher than what the feed and the archive hold |
+| `build/release/Test-ReleaseVersion.ps1` | Refuses a version that is published, by its tag at `origin`, and one that is not higher than what the feed, the archive and those tags have |
 | `build/release/Test-IlcFullPass.ps1` | Refuses a publish in which the native compiler did not run |
 | `build/release/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
 | `build/release/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |
 | `build/release/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
 | `build/release/Get-PublishCommand.ps1` | Gives the line that publishes them |
 | `build/release/Invoke-ReleaseGate.ps1`, `build/release/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
-| `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit does not have three green runs from each shell |
+| `build/release/Get-PackageDigest.ps1` | Says which package is in `Releases`, for those lines and for the script below |
+| `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit and the package do not have three green runs from each shell |
 
 The picture that GitHub shows with a link to the repository is `assets/social-preview.png`. GitHub has no command for it: the owner uploads it in the settings of the repository when it changed.
 
