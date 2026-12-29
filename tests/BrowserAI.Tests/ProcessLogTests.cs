@@ -476,6 +476,18 @@ internal sealed partial class ProcessLogTests
 
         await Assert.That(local.RefusedNetworkDirectory).IsFalse();
         await Assert.That(local.CurrentFile).IsNotNull();
+
+        // A mapped drive letter is a share as well. No test maps one, so the reading of the letter is handed in,
+        // and the folder stands on a local drive, where it would be there if anything had made it.
+        var mapped = Path.Combine(scratch.Path, "mapped");
+        using var refused = new RollingFileWriter(mapped, volumeOf: static _ => new VolumeReading(VolumeKind.Network, null));
+
+        refused.Write(LogLevel.Error, "a record that must not cost a network round trip");
+        await refused.Swept.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(refused.RefusedNetworkDirectory).IsTrue();
+        await Assert.That(refused.CurrentFile).IsNull();
+        await Assert.That(Directory.Exists(mapped)).IsFalse();
     }
 
     [Test]

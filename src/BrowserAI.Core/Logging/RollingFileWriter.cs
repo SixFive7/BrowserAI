@@ -74,15 +74,16 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// <summary>Creates the writer and starts to delete expired files.</summary>
     /// <param name="directory">Where the log files live.</param>
     /// <param name="maxBytesPerFile">At what size a file is full. Only a test gives another one.</param>
-    public RollingFileWriter(string directory, long maxBytesPerFile = MaxBytesPerFile)
+    /// <param name="volumeOf">What a drive letter names. Only a test gives another reading.</param>
+    public RollingFileWriter(string directory, long maxBytesPerFile = MaxBytesPerFile, Func<string, VolumeReading>? volumeOf = null)
     {
         _directory = directory;
         _maxBytesPerFile = maxBytesPerFile;
 
         // Before anything touches the folder: a share that does not answer costs 21 seconds for one call,
-        // and this runs while BrowserAI starts. It reads only the characters, which is enough, because the
-        // folder is BrowserAI's own and not a caller's.
-        if (VolumeIdentity.IsUncOrDeviceSpelling(directory))
+        // and this runs while BrowserAI starts. It reads the characters and what the drive letter names, and
+        // opens nothing.
+        if (VolumeIdentity.IsUncOrDeviceSpelling(directory) || (volumeOf ?? VolumeIdentity.Of)(directory).Kind is VolumeKind.Network)
         {
             RefusedNetworkDirectory = true;
             _disabled = true;
