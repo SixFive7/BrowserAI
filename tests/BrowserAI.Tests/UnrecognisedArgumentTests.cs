@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
@@ -178,6 +179,78 @@ internal sealed class UnrecognisedArgumentTests
 
         await Assert.That(TextOf(screenshot)).DoesNotContain("Syntax error");
         await Assert.That(sessions.SessionChildren[0].ToolCallsReceived).Contains("browser_take_screenshot");
+    }
+
+    /// <summary>
+    /// A call that is refused for its arguments is one failed row in the log of the open session it names, whichever tool
+    /// it names. A call that names no open session is in BrowserAI's own log.
+    /// </summary>
+    [Test]
+    public async Task ACallRefusedForItsArgumentsIsInTheLogOfTheOpenSessionItNames()
+    {
+        const string Navigate = "browser_navigate";
+        const string Why = "the suite asking for what is refused";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools[Navigate] = new FakeToolBehaviour());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = rig.Session!;
+
+        (string Tool, JsonObject Arguments)[] calls =
+        [
+            // An argument the tool does not take.
+            (SessionToolSurface.Close, new() { ["session"] = directory, ["why"] = Why, ["headed"] = true }),
+            (SessionToolSurface.CatchUp, new() { ["session"] = directory, ["why"] = Why, ["entries"] = 5 }),
+            (SessionToolSurface.ChangePurpose, new() { ["session"] = directory, ["why"] = Why, ["purpose"] = "another", ["append"] = true }),
+            (SessionToolSurface.Destroy, new() { ["directory"] = directory, ["why"] = Why, ["force"] = true }),
+
+            // No reason, or one that is no text.
+            (SessionToolSurface.Close, new() { ["session"] = directory }),
+            (SessionToolSurface.CatchUp, new() { ["session"] = directory }),
+            (SessionToolSurface.ChangePurpose, new() { ["session"] = directory, ["purpose"] = "another" }),
+            (SessionToolSurface.Destroy, new() { ["directory"] = directory }),
+            (SessionToolSurface.Resume, new() { ["directory"] = directory, ["headed"] = false, ["transcript"] = false, ["captureNetwork"] = false, ["idleMinutes"] = 10 }),
+            (SessionToolSurface.Close, new() { ["session"] = directory, ["why"] = 5 }),
+            (Navigate, new() { ["session"] = directory, ["why"] = 5, ["url"] = "data:text/html,x" }),
+
+            // Something else that is missing or wrong. A look that got as far as reading writes that row itself.
+            (SessionToolSurface.ChangePurpose, new() { ["session"] = directory, ["why"] = Why }),
+            (SessionToolSurface.Resume, new() { ["directory"] = directory, ["why"] = Why }),
+            (SessionToolSurface.CatchUp, new() { ["session"] = directory, ["why"] = Why, ["page"] = 99 }),
+        ];
+
+        var wrong = new List<string>();
+
+        foreach (var (tool, arguments) in calls)
+        {
+            var before = (await RecordedSession.LogOfAsync(directory)).Count;
+            var said = arguments["why"]?.GetValueKind() is JsonValueKind.String ? Why : string.Empty;
+            var called = $"{tool} {arguments.ToJsonString()}";
+
+            var refused = await CallAsync(rig, tool, arguments);
+
+            var rows = (await RecordedSession.LogOfAsync(directory)).Skip(before).ToList();
+
+            if ((bool?)refused["isError"] is not true
+                || rows is not [{ Outcome: SessionStore.Failed } row]
+                || row.Tool != tool
+                || row.Why != said
+                || row.Failure != TextOf(refused))
+            {
+                wrong.Add($"{called}{Environment.NewLine}  answered: {TextOf(refused)}{Environment.NewLine}  recorded: {string.Join(" | ", rows)}");
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
+
+        // Nothing ran: the session is still open, and its browser server got none of them.
+        await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).DoesNotContain(Navigate);
+        await Assert.That(TextOf(await CallAsync(rig, Navigate, new() { ["session"] = directory, ["why"] = Why, ["url"] = "data:text/html,x" }))).DoesNotContain("closed");
+
+        // No session, no session's log.
+        _ = await CallAsync(rig, SessionToolSurface.Close, new() { ["session"] = Path.Combine(sessions.Root, "no-session-here") });
+
+        await Assert.That(rig.Logs.Logged($"'{SessionToolSurface.Close}' was refused and nothing ran: {SessionErrors.WhyMissing(SessionToolSurface.Close)}")).IsTrue();
     }
 
     /// <summary>

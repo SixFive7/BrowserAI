@@ -281,6 +281,10 @@ puts each headline on the release page, with a link to its details.
   BrowserAI looked for the end of an answer from its first letter again at every piece that came in.
   An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one.
 
+- 🐛 **The log of a session has every call to it that BrowserAI refused.**
+  A `browserai_close` without its reason, or with an argument it does not take, left no trace there. The
+  same went for BrowserAI's other tools, so the next agent could not see that somebody had tried.
+
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing
   session do. An answer about a session that is in use, or the history of one, no longer says which

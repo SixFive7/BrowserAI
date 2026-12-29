@@ -751,7 +751,10 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SessionToolException failure)
         {
-            return new ToolOutcome(failure.Message, IsError: true);
+            // A look writes its own row, also when it is refused, once it has a reason to write in it.
+            var hasItsRow = tool is SessionToolSurface.CatchUp && !string.IsNullOrWhiteSpace(WireJson.Text(WireJson.Member(arguments, SessionToolSurface.WhyParameter)));
+
+            return new ToolOutcome(failure.Message, IsError: true) { IsUnrecorded = !hasItsRow };
         }
         catch (SessionRecordException failure)
         {
@@ -4912,6 +4915,12 @@ internal sealed record ToolOutcome(string Text, bool IsError)
     /// Told in the moment before the answer goes out: <see cref="Proxy.CallAnswer.GoesOut"/>.
     /// </summary>
     public Action<CallerConnection>? GoesOut { get; init; }
+
+    /// <summary>
+    /// Whether the call was refused for its arguments, before it wrote a row into the log of the
+    /// session it names.
+    /// </summary>
+    public bool IsUnrecorded { get; init; }
 }
 
 /// <summary>

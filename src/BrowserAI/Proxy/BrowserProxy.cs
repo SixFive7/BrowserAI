@@ -77,6 +77,9 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <remarks>Only met when the raw error frame was not captured.</remarks>
     private const string RemoteErrorPrefix = "Request failed (remote): ";
 
+    /// <summary>What a session's record and the logs call a tool whose name cannot be read.</summary>
+    private const string Unreadable = "<unreadable>";
+
     private readonly SessionHost _host;
     private readonly bool _ownsHost;
     private readonly SessionManager _sessions;
@@ -435,7 +438,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
     }
 
     /// <summary>Writes a refusal onto the session the call named, when this process holds it.</summary>
-    /// <param name="session">The <c>session</c> the call carried, if any.</param>
+    /// <param name="session">The session's directory as the call named it, if it did.</param>
     /// <param name="tool">The tool, as the caller spelled it.</param>
     /// <param name="why">What the caller said it was for.</param>
     /// <param name="refusal">What the caller is told.</param>
@@ -451,8 +454,26 @@ internal sealed class BrowserProxy : IAsyncDisposable
         return named.Logger;
     }
 
+    /// <summary>Writes the refusal of a call that is not as it should be onto the session it names, and restarts that session's countdown.</summary>
+    /// <param name="request">The call, of which only what can be read is used.</param>
+    /// <param name="refusal">What the caller is told.</param>
+    /// <returns>The session's own logger, or the shared one when the call names no open session.</returns>
+    private async Task<ILogger> RecordWithWhatCanBeReadAsync(JsonRpcRequest request, string refusal)
+    {
+        var tool = WireJson.Text(WireJson.Member(request.Params, "name"));
+        var arguments = WireJson.Member(request.Params, "arguments");
+        var about = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.SessionParameter)) ?? SessionDirectoryNamedBy(tool, arguments);
+
+        _sessions.NoteActivity(about);
+
+        return await RecordOnTheNamedSessionAsync(
+            about,
+            tool ?? Unreadable,
+            WireJson.Text(WireJson.Member(arguments, SessionToolSurface.WhyParameter)),
+            refusal).ConfigureAwait(false);
+    }
+
     /// <summary>Refuses a call holding something .NET cannot read, and names the argument that holds it.</summary>
-    /// <remarks>What can be read is still used: the session it names restarts its countdown and records the refusal.</remarks>
     /// <param name="call">The call to answer.</param>
     /// <param name="request">Its request.</param>
     /// <param name="fault">What it holds.</param>
@@ -460,19 +481,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
     private async Task RefuseACallThatCannotBeReadAsync(CallInHand call, JsonRpcRequest request, JsonFault fault)
     {
         var tool = WireJson.Text(WireJson.Member(request.Params, "name"));
-        var arguments = WireJson.Member(request.Params, "arguments");
-        var session = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.SessionParameter));
-        var why = WireJson.Text(WireJson.Member(arguments, SessionToolSurface.WhyParameter));
-
-        _sessions.NoteActivity(session ?? SessionDirectoryNamedBy(tool, arguments));
 
         // Names the argument when one holds it; it may also be the call's own metadata.
-        var at = WireJson.Fault(arguments) ?? fault with { Member = null };
+        var at = WireJson.Fault(WireJson.Member(request.Params, "arguments")) ?? fault with { Member = null };
         var refusal = SessionErrors.CallCannotBeRead(tool, at.Member, at.NameTwice);
-        var named = tool ?? "<unreadable>";
-        var logger = await RecordOnTheNamedSessionAsync(session, named, why, refusal).ConfigureAwait(false);
+        var logger = await RecordWithWhatCanBeReadAsync(request, refusal).ConfigureAwait(false);
 
-        ProxyLog.CallCannotBeRead(logger, named);
+        ProxyLog.CallCannotBeRead(logger, tool ?? Unreadable);
         await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
@@ -503,7 +518,10 @@ internal sealed class BrowserProxy : IAsyncDisposable
         }
         catch (SessionToolException wrongKind)
         {
-            ProxyLog.SessionMissing(_logger, "<unreadable>");
+            var named = WireJson.Text(WireJson.Member(parameters, "name")) ?? Unreadable;
+            var logger = await RecordWithWhatCanBeReadAsync(request, wrongKind.Message).ConfigureAwait(false);
+
+            ProxyLog.CallRefused(logger, named, wrongKind.Message);
             await RefuseAsync(call, wrongKind.Message).ConfigureAwait(false);
             return;
         }
@@ -542,11 +560,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         if (signature?.Unrecognised(arguments) is { Count: > 0 } unrecognised)
         {
             var refusal = SessionErrors.UnrecognisedArguments(signature.Name, unrecognised, signature);
-
-            // BrowserAI's own tools name no session that the proxy reads.
-            var logger = SessionToolSurface.IsAuthored(name) && !string.Equals(name, SessionToolSurface.PageTool, StringComparison.Ordinal)
-                ? _logger
-                : await RecordOnTheNamedSessionAsync(session, signature.Name, why, refusal).ConfigureAwait(false);
+            var logger = await RecordOnTheNamedSessionAsync(about, signature.Name, why, refusal).ConfigureAwait(false);
 
             ProxyLog.UnrecognisedArguments(logger, signature.Name, string.Join(", ", unrecognised));
             await RefuseAsync(call, refusal).ConfigureAwait(false);
@@ -565,6 +579,13 @@ internal sealed class BrowserProxy : IAsyncDisposable
         if (SessionToolSurface.IsAuthored(name) && !string.Equals(name, SessionToolSurface.PageTool, StringComparison.Ordinal))
         {
             var authored = await _sessions.InvokeAsync(call, name!, arguments, cancellationToken).ConfigureAwait(false);
+
+            if (authored.IsUnrecorded)
+            {
+                var recordedIn = await RecordOnTheNamedSessionAsync(about, name!, why, authored.Text).ConfigureAwait(false);
+
+                ProxyLog.CallRefused(recordedIn, name!, authored.Text);
+            }
 
             // The answer that opened the window already ends with a longer hint about it.
             var answer = CallAnswer.Text(
@@ -1328,6 +1349,13 @@ internal static partial class ProxyLog
         Level = LogLevel.Warning,
         Message = "'{Tool}' arrived with half a character, or with one name twice, which cannot be read; the call was refused and nothing ran.")]
     public static partial void CallCannotBeRead(ILogger logger, string tool);
+
+    /// <summary>A call was refused for what it was given or left out. In the shared log it is the only trace of one that names no open session.</summary>
+    [LoggerMessage(
+        EventId = 33,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' was refused and nothing ran: {Reason}")]
+    public static partial void CallRefused(ILogger logger, string tool, string reason);
 
     [LoggerMessage(
         EventId = 30,
