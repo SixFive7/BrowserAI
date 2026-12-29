@@ -68,6 +68,9 @@ internal static partial class ReleaseCut
     /// <summary>What this run read of the cut. It does not throw.</summary>
     public static Task<CutReading> ReadingAsync() => Live.Value;
 
+    /// <summary>Whether this run read it.</summary>
+    public static bool WasRead => Live.IsValueCreated;
+
     /// <summary>This run's row, without its line end.</summary>
     public static async Task<string> CoverageRowAsync() => RowFor(await ReadingAsync());
 

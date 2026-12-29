@@ -87,7 +87,7 @@ The publish writes down what it was made from, in `publish-inputs.txt` beside it
 - a file under `src/`, except a page (`.md`) or a `BannedSymbols.txt`;
 - a build file: `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
 - a file under `third-party/`, `assets/BrowserAI.ico` or `THIRD-PARTY-NOTICES.txt`;
-- the payload, which changes `upstream/payload/package-lock.json`. The publish stops, as the build does, when the payload and `upstream/snapshots` differ, because a program made from two that differ opens no session;
+- the payload, which changes `upstream/payload/package-lock.json` or `upstream/payload/registerai.json`. The publish stops, as the build does, when the payload and `upstream/snapshots` differ, because a program made from two that differ opens no session;
 - a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream/snapshots/tools-list.json`.
 
 A commit that changes none of these needs no new publish, except before a release run or a new test pack, which also ask that the program has the version of its commit.

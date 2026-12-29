@@ -201,25 +201,31 @@ internal sealed class WindowWatchTests
             return;
         }
 
-        var host = Path.Combine(AppContext.BaseDirectory, "BrowserAI.Tests.exe");
-
-        await Assert.That(File.Exists(host)).IsTrue().Because(host);
-
         using var scratch = await ScratchDirectory.CreateAsync("window-watch-child");
 
         var className = $"BrowserAI_SuiteShownWindow_{Guid.NewGuid():N}";
         const string Filter = "/*/*/WindowWatchTests/" + nameof(APlantedArmShowsOneWindowOnlyInAChildThatAsksForIt);
 
         var environment = PublishedSlice.InheritedEnvironment();
-        environment[SuiteFilter.ProbeVariable] = Path.Combine(scratch.Path, "filter.txt");
-        environment[WindowWatch.PlantVariable] = className;
 
         // The child has to be refused for its window and nothing else, so it is never a release run.
-        _ = environment.Remove(SuiteEnvironment.ReleaseRunVariable);
+        foreach (var (name, value) in ChildTestHost.Variables(scratch.Path)
+            .Append(new(WindowWatch.PlantVariable, className))
+            .Append(new(SuiteEnvironment.ReleaseRunVariable, null)))
+        {
+            if (value is null)
+            {
+                _ = environment.Remove(name);
+            }
+            else
+            {
+                environment[name] = value;
+            }
+        }
 
         using var desktop = PrivateDesktop.Create("window-watch");
         using var job = JobObject.CreateKillOnClose();
-        using var child = await desktop.LaunchAsync(job, host, ["--disable-logo", "--treenode-filter", Filter], AppContext.BaseDirectory, environment);
+        using var child = await desktop.LaunchAsync(job, ChildTestHost.Program, ChildTestHost.Arguments(scratch.Path, Filter), AppContext.BaseDirectory, environment);
 
         var standardOutput = ReadToEndAsync(child.StandardOutput);
         var standardError = ReadToEndAsync(child.StandardError);
@@ -236,7 +242,7 @@ internal sealed class WindowWatchTests
         await Assert.That(console).Contains(className).Because(console);
 
         // The child's own coverage block, written before the refusal, names the window.
-        var block = await File.ReadAllTextAsync(Path.Combine(scratch.Path, "suite-coverage.txt"));
+        var block = await File.ReadAllTextAsync(ChildTestHost.BlockIn(scratch.Path));
 
         await Assert.That(block).Contains(WindowWatch.ShownState).Because(block);
         await Assert.That(block).Contains(className).Because(block);

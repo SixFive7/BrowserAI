@@ -31,19 +31,38 @@ internal static class SuiteCases
     {
         var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-        foreach (var type in typeof(SuiteCases).Assembly.GetTypes())
+        foreach (var (test, _, cases) in Tests())
         {
-            var cases = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                .Where(static method => method.GetCustomAttribute<TestAttribute>() is not null)
-                .Sum(static method => Math.Max(1, method.GetCustomAttributes<ArgumentsAttribute>().Count()));
-
-            if (cases is not 0)
-            {
-                found[type.Name] = cases;
-            }
+            var name = test[..test.IndexOf('.', StringComparison.Ordinal)];
+            found[name] = found.GetValueOrDefault(name) + cases;
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Every test in the assembly, as <c>Class.Method</c>, with the mark of its group, or
+    /// <see langword="null"/>, and its number of cases.
+    /// </summary>
+    public static IEnumerable<(string Test, string? Mark, int Cases)> Tests() =>
+        typeof(SuiteCases).Assembly.GetTypes()
+            .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(static method => method.GetCustomAttribute<TestAttribute>() is not null)
+            .Select(static method => (
+                $"{method.DeclaringType!.Name}.{method.Name}",
+                method.GetCustomAttributes<PropertyAttribute>()
+                    .Concat(method.DeclaringType!.GetCustomAttributes<PropertyAttribute>())
+                    .FirstOrDefault(static property => property.Name is SuiteRings.Property)?.Value,
+                Math.Max(1, method.GetCustomAttributes<ArgumentsAttribute>().Count())));
+
+    /// <summary>The tests that a session found, as <see cref="Tests"/> names them, with their number of cases.</summary>
+    public static Dictionary<string, int> TestsOfTheSession(IEnumerable<TestContext> tests)
+    {
+        ArgumentNullException.ThrowIfNull(tests);
+
+        return tests
+            .GroupBy(static test => $"{test.Metadata.TestDetails.ClassType.Name}.{test.Metadata.TestDetails.TestName}", StringComparer.Ordinal)
+            .ToDictionary(static test => test.Key, static test => test.Count(), StringComparer.Ordinal);
     }
 
     /// <summary>The cases of every class that a session found.</summary>

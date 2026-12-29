@@ -151,6 +151,8 @@ internal sealed class FirstRunCacheTests
     {
         // This row shows when a run did not download. What it says depends on whether the first-run
         // test has run yet, so any of its three answers will do.
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine;
+
         var summary = await SuiteEnvironment.SummaryAsync();
 
         await Assert.That(summary).Contains("first-run bytes");

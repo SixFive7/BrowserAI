@@ -51,7 +51,12 @@ internal sealed record SliceRun(
     public const string OfferedProtocolVersion = "2025-11-25";
 
     /// <summary>The one capture, made at most once per test process.</summary>
-    public static Task<SliceRun> SharedAsync() => Shared.Value;
+    public static Task<SliceRun> SharedAsync()
+    {
+        SuiteRings.HoldABrowser();
+
+        return Shared.Value;
+    }
 
     /// <summary>Every process that runs the Chromium under a browsers root, the browser and its children.</summary>
     public IReadOnlyList<ObservedProcess> ChromiumProcesses(string browsersDirectory) =>

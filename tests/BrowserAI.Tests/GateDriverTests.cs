@@ -289,6 +289,7 @@ internal sealed class GateDriverTests
     /// lies there, and each run's log holds its own.
     /// </remarks>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -328,25 +329,45 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
-    /// A run that fails, or that leaves no coverage block, ends the driver red: no other run is started, the run's
-    /// records are kept, the PC is read once more, and the lock is let go.
+    /// A run that fails, or that leaves no coverage block of its own, ends the driver red: no other run is started, the
+    /// run's records are kept, the PC is read once more, and the lock is let go.
     /// </summary>
-    /// <remarks>The block of an earlier run is never put in the log of one that wrote none. A run that failed and changed the PC is said to have done both.</remarks>
+    /// <remarks>
+    /// The block of an earlier run is never put in the log of one that wrote none. A run that failed and changed the PC is
+    /// said to have done both. A test of the run starts a test host that runs one test, and the block of that one is no
+    /// block of the run, and neither is an empty file.
+    /// </remarks>
     [Test]
-    [Arguments("Invoke-OrdinaryGate.ps1", true)]
-    [Arguments("Invoke-ReleaseGate.ps1", true)]
-    [Arguments("invoke-ordinary-gate.sh", true)]
-    [Arguments("invoke-release-gate.sh", true)]
-    [Arguments("Invoke-OrdinaryGate.ps1", false)]
-    [Arguments("Invoke-ReleaseGate.ps1", false)]
-    [Arguments("invoke-ordinary-gate.sh", false)]
-    [Arguments("invoke-release-gate.sh", false)]
-    public async Task ADriverWhoseRunFailsOrLeavesNoCoverageBlockEndsRed(string driver, bool failing)
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-OrdinaryGate.ps1", "fails")]
+    [Arguments("Invoke-ReleaseGate.ps1", "fails")]
+    [Arguments("invoke-ordinary-gate.sh", "fails")]
+    [Arguments("invoke-release-gate.sh", "fails")]
+    [Arguments("Invoke-OrdinaryGate.ps1", "leaves none")]
+    [Arguments("Invoke-ReleaseGate.ps1", "leaves none")]
+    [Arguments("invoke-ordinary-gate.sh", "leaves none")]
+    [Arguments("invoke-release-gate.sh", "leaves none")]
+    [Arguments("Invoke-OrdinaryGate.ps1", "leaves an empty one")]
+    [Arguments("Invoke-ReleaseGate.ps1", "leaves an empty one")]
+    [Arguments("invoke-ordinary-gate.sh", "leaves an empty one")]
+    [Arguments("invoke-release-gate.sh", "leaves an empty one")]
+    [Arguments("Invoke-OrdinaryGate.ps1", "leaves a child's")]
+    [Arguments("Invoke-ReleaseGate.ps1", "leaves a child's")]
+    [Arguments("invoke-ordinary-gate.sh", "leaves a child's")]
+    [Arguments("invoke-release-gate.sh", "leaves a child's")]
+    public async Task ADriverWhoseRunFailsOrLeavesNoCoverageBlockEndsRed(string driver, string how)
     {
+        var failing = how is "fails";
+
         using var tree = await GateTree.CreateAsync(driver, "gate-driver-red");
 
         tree.Runs = 3;
-        tree.RunLeavesCoverage = false;
+        tree.Coverage = how switch
+        {
+            "leaves an empty one" => string.Empty,
+            "leaves a child's" => "the block of a child\n" + SuiteFilter.RowFor(new SuiteFilterReading(Taken: true, SessionContextPopulated: true, Global: "/*/*/ATests/*", Session: "/*/*/ATests/*"), isReleaseRun: false) + "\n",
+            _ => null,
+        };
 
         if (failing)
         {
@@ -360,7 +381,7 @@ internal sealed class GateDriverTests
         var log = await TestFiles.ReadSharedAsync(tree.RunLog);
 
         await Assert.That(exit).IsEqualTo(1).Because(said);
-        await Assert.That(said).Contains(failing ? $"RUN {tree.RunTag} FAILED: dotnet test ended with exit code 10 ===" : $"RUN {tree.RunTag} FAILED: it wrote no coverage block ===").Because(said);
+        await Assert.That(said).Contains(failing ? $"RUN {tree.RunTag} FAILED: dotnet test ended with exit code 10 ===" : $"RUN {tree.RunTag} FAILED: it left no coverage block of a whole run ===").Because(said);
         await Assert.That(said).Contains(tree.Failure).Because(said);
         await Assert.That(said).DoesNotContain(tree.Outcome).Because(said);
         await Assert.That(said.Contains(tree.ClearanceStop, StringComparison.Ordinal)).IsEqualTo(failing).Because(said);
@@ -378,6 +399,7 @@ internal sealed class GateDriverTests
     /// same name is still there.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -405,6 +427,7 @@ internal sealed class GateDriverTests
     /// of one letter or in the order of two lines alone.
     /// </summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1", "not made")]
     [Arguments("Invoke-ReleaseGate.ps1", "not made")]
     [Arguments("invoke-ordinary-gate.sh", "not made")]
@@ -443,6 +466,7 @@ internal sealed class GateDriverTests
 
     /// <summary>A release half refuses a flag that first shows before its second run, and starts that run no more.</summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-release-gate.sh")]
     public async Task AReleaseHalfRefusesAFlagBeforeAnyOfItsRuns(string driver)
@@ -466,6 +490,7 @@ internal sealed class GateDriverTests
 
     /// <summary>A coverage block of an earlier run that cannot be removed is no block of this run, so nothing runs.</summary>
     [Test]
+    [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
     [Arguments("Invoke-ReleaseGate.ps1")]
     [Arguments("invoke-ordinary-gate.sh")]
@@ -539,7 +564,7 @@ internal sealed class GateDriverTests
     /// </remarks>
     private sealed class GateTree : IDisposable
     {
-        /// <summary>The coverage block that the stand-in run writes.</summary>
+        /// <summary>The first line of the coverage block that the stand-in run writes.</summary>
         public const string CoverageOfThisRun = "the coverage block of the stand-in run";
 
         /// <summary>The block <see cref="LeaveAnOlderCoverageBlockAsync"/> leaves.</summary>
@@ -606,8 +631,12 @@ internal sealed class GateDriverTests
         /// <summary>Whether a full package lies in <c>Releases</c>. Set before the driver runs.</summary>
         public bool HasPackage { get; set; } = true;
 
-        /// <summary>Whether the stand-in run writes a coverage block. Set before the driver runs.</summary>
-        public bool RunLeavesCoverage { get; set; } = true;
+        /// <summary>
+        /// The coverage block that the stand-in run writes, or <see langword="null"/> for none. A driver looks for the
+        /// row of a run that was not filtered, as this suite writes it. Set before the driver runs.
+        /// </summary>
+        public string? Coverage { get; set; } =
+            CoverageOfThisRun + "\n" + SuiteFilter.RowFor(new SuiteFilterReading(Taken: true, SessionContextPopulated: true, Global: null, Session: null), isReleaseRun: false) + "\n";
 
         /// <summary>
         /// The snapshots that differ from the clean one, by their names. One that is <see langword="null"/> is not
@@ -760,7 +789,7 @@ internal sealed class GateDriverTests
                 exit 0
                 """);
 
-            await File.WriteAllTextAsync(PathOf("coverage.txt"), CoverageOfThisRun + "\n");
+            await File.WriteAllTextAsync(PathOf("coverage.txt"), Coverage);
 
             if (RealSnapshotOver is { } keys)
             {
@@ -806,7 +835,7 @@ internal sealed class GateDriverTests
             string[] always =
             [
                 $">> \"{PathOf("events.txt")}\" echo run %{InstallerLock.DeclarationVariable}%",
-                .. RunLeavesCoverage ? [$"copy /y \"{PathOf("coverage.txt")}\" \"{PathOf(".work", "suite-coverage.txt")}\" >nul"] : Array.Empty<string>(),
+                .. Coverage is not null ? [$"copy /y \"{PathOf("coverage.txt")}\" \"{PathOf(".work", "suite-coverage.txt")}\" >nul"] : Array.Empty<string>(),
             ];
 
             await File.WriteAllTextAsync(PathOf("bin", "dotnet.cmd"), string.Concat(always.Concat(run).Select(line => $"@{line}\r\n")));
@@ -837,7 +866,7 @@ internal sealed class GateDriverTests
             string[] always =
             [
                 $"echo \"run ${InstallerLock.DeclarationVariable}\" >> '{root}/events.txt'",
-                .. RunLeavesCoverage ? [$"cp '{root}/coverage.txt' '{root}/.work/suite-coverage.txt'"] : Array.Empty<string>(),
+                .. Coverage is not null ? [$"cp '{root}/coverage.txt' '{root}/.work/suite-coverage.txt'"] : Array.Empty<string>(),
             ];
 
             // LF only: bash reads a carriage return as part of the line.

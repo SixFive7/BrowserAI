@@ -29,6 +29,15 @@ internal sealed class JobObjectScope : IDisposable
     private readonly ConcurrentDictionary<int, StringBuilder> _said = [];
     private readonly ConcurrentDictionary<int, Task[]> _drains = [];
 
+    private readonly bool _isShared;
+
+    /// <summary>A scope of the running test's.</summary>
+    /// <param name="isShared">
+    /// Whether every test uses what it starts. The first test that comes by starts that one, and its mark says
+    /// nothing about it.
+    /// </param>
+    public JobObjectScope(bool isShared = false) => _isShared = isShared;
+
     /// <summary>The job itself, for a test of what asks about one.</summary>
     public JobObject Job { get; } = JobObject.CreateKillOnClose();
 
@@ -39,9 +48,15 @@ internal sealed class JobObjectScope : IDisposable
     /// <summary>
     /// Starts a process in this job with exactly this environment. A caller that wants to change
     /// one variable passes the result of <see cref="ChildEnvironment.Build"/> with that change.
+    /// The test's mark has to allow a shell or a compiler, as <see cref="ChildRunner"/> asks too.
     /// </summary>
     public async Task<LaunchedProcess> LaunchWithAsync(string command, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
+        if (!_isShared)
+        {
+            SuiteRings.HoldACommand(command);
+        }
+
         var process = await JobLauncher.Start(Job, command, arguments, workingDirectory, environment);
         _started.Add(process);
 

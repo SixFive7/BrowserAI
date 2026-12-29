@@ -156,8 +156,10 @@ printf '%s\n' "$said" >> "$log"
 if [ "$ended" -ne 0 ]; then
   echo "=== ORDINARY RUN $tag FAILED: dotnet test ended with exit code $ended ==="
   stopped+=('ORDINARY-BASH-FAILED')
-elif [ ! -f .work/suite-coverage.txt ]; then
-  echo "=== ORDINARY RUN $tag FAILED: it wrote no coverage block ==="
+elif ! grep -aqE '^  filter +FULL RUN ' .work/suite-coverage.txt 2>/dev/null; then
+  # Also for the block of a test host that a test started, which ran one test; see
+  # Invoke-OrdinaryGate.ps1.
+  echo "=== ORDINARY RUN $tag FAILED: it left no coverage block of a whole run ==="
   stopped+=('ORDINARY-BASH-FAILED')
 fi
 unchanged "$tag" || stopped+=('ORDINARY-BASH-ABORTED-ON-CLEARANCE')

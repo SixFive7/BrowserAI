@@ -48,12 +48,16 @@ internal sealed partial class SuiteCoverageTests
 
         // This run's own reading, as the block prints it.
         var live = await ReleaseCut.ReadingAsync();
+        var hasGit = await SuiteEnvironment.IsPresentAsync(SuiteCapability.Git);
+
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine;
+
         var printed = (await SuiteEnvironment.SummaryAsync()).Split('\n').Single(line => line.StartsWith("  " + ReleaseCut.Title.PadRight(20), StringComparison.Ordinal));
 
         await Assert.That(printed).IsEqualTo(ReleaseCut.RowFor(live));
         await Assert.That(ReleaseCut.Judge(live) is CutVerdict.Cut).IsEqualTo(ReleaseCut.Problems(live).Count is 0);
 
-        if (await SuiteEnvironment.IsPresentAsync(SuiteCapability.Git))
+        if (hasGit)
         {
             await Assert.That(live.Unread).IsNull();
             await Assert.That(live.Uncommitted).IsNotNull();

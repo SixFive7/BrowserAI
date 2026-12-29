@@ -75,8 +75,8 @@ internal static class SuiteRings
     /// that did would make the quick check a slow one.
     /// </summary>
     /// <remarks>
-    /// <see cref="ScriptShell"/> is let through: all its tests share one PowerShell, so a script costs
-    /// little there.
+    /// <see cref="ChildRunner"/> and <see cref="JobObjectScope"/> ask this. The PowerShell that
+    /// <see cref="ScriptShell"/> shares is let through: all tests use the one, so a script costs little there.
     /// </remarks>
     public static void HoldACommand(string command)
     {
@@ -89,6 +89,12 @@ internal static class SuiteRings
             Hold([Scripts, Program, Browser, Installed, Long], $"a {name} of its own");
         }
     }
+
+    /// <summary>
+    /// Fails the running test when its mark does not say that it drives a real browser. What several tests
+    /// share asks this of each of them, because the first of them starts the browser for all.
+    /// </summary>
+    public static void HoldABrowser() => Hold([Browser, Installed, Long], "a real browser");
 
     private static readonly string[] SlowCommands = ["pwsh", "powershell", "bash", "dotnet", "msbuild", "vpk"];
 

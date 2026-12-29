@@ -195,8 +195,9 @@ while [ "$n" -le "$runs" ]; do
   if [ "$ended" -ne 0 ]; then
     echo "=== RELEASE RUN $tag FAILED: dotnet test ended with exit code $ended ==="
     stopped+=('RELEASE-BASH-FAILED')
-  elif [ ! -f .work/suite-coverage.txt ]; then
-    echo "=== RELEASE RUN $tag FAILED: it wrote no coverage block ==="
+  elif ! grep -aqE '^  filter +FULL RUN ' .work/suite-coverage.txt 2>/dev/null; then
+    # Also for the block of a test host that a test started; see Invoke-OrdinaryGate.ps1.
+    echo "=== RELEASE RUN $tag FAILED: it left no coverage block of a whole run ==="
     stopped+=('RELEASE-BASH-FAILED')
   fi
   unchanged "$tag" || stopped+=('RELEASE-BASH-ABORTED-ON-CLEARANCE')

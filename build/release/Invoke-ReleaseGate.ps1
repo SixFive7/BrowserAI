@@ -191,6 +191,10 @@ function Remove-Coverage {
     catch { "=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS: $($_.Exception.GetBaseException().Message) ===" }
 }
 
+function Test-Coverage {
+    try { return [System.IO.File]::ReadAllText($coverage) -cmatch '(?m)^  filter +FULL RUN ' } catch { return $false }
+}
+
 # The installer lock, held across all runs so that nobody installs between two of them.
 $token = & (Join-Path $PSScriptRoot '..' 'test' 'InstallerLock.ps1') -Take -HolderPid $PID
 if ($LASTEXITCODE -ne 0) {
@@ -277,8 +281,8 @@ try {
             Write-Host "=== RELEASE RUN $tag FAILED: dotnet test ended with exit code $($run.ExitCode) ==="
             $stopped += 'RELEASE-PS-FAILED'
         }
-        elseif (-not (Test-Path -LiteralPath $coverage)) {
-            Write-Host "=== RELEASE RUN $tag FAILED: it wrote no coverage block ==="
+        elseif (-not (Test-Coverage)) {
+            Write-Host "=== RELEASE RUN $tag FAILED: it left no coverage block of a whole run ==="
             $stopped += 'RELEASE-PS-FAILED'
         }
 

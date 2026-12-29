@@ -120,6 +120,43 @@ internal sealed class SuiteCasesTests
         await Assert.That(SuiteRings.MarkOf(TestContext.Current!)).IsNull();
     }
 
+    /// <summary>
+    /// A test without a mark cannot start a shell of its own, whichever way it starts programs. It may use the
+    /// PowerShell that all tests share.
+    /// </summary>
+    [Test]
+    public async Task ATestWithoutAMarkCannotStartAShellOfItsOwn()
+    {
+        using var scope = new JobObjectScope();
+
+        foreach (var start in new Func<Task>[]
+        {
+            static () => ChildRunner.RunAsync("pwsh", ["-Version"], AppContext.BaseDirectory, TestDefaults.ProcessHang),
+            () => scope.LaunchAsync(ChildRunner.Resolve("pwsh"), AppContext.BaseDirectory, "-Version"),
+            static async () => await (await ScriptShell.StartAsync()).DisposeAsync(),
+        })
+        {
+            await Assert.That(start)
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining("needs a pwsh of its own, and carries no mark", StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// What a real browser gave is shared with the tests that say that they drive one, and with no other. The
+    /// first test that asks for it starts the browser, whichever test that is.
+    /// </summary>
+    [Test]
+    public async Task ATestWithoutTheBrowserMarkCannotShareARealBrowser()
+    {
+        foreach (var share in new Func<Task>[] { SliceRun.SharedAsync, SessionRun.SharedAsync, PageToolRun.SharedAsync })
+        {
+            await Assert.That(share)
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining("Write [Property(\"Ring\", \"Browser\")]", StringComparison.Ordinal);
+        }
+    }
+
     private static IEnumerable<MethodInfo> TestMethods() =>
         typeof(SuiteCasesTests).Assembly.GetTypes()
             .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))

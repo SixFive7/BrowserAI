@@ -178,6 +178,12 @@ function Remove-Coverage {
     catch { "=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS: $($_.Exception.GetBaseException().Message) ===" }
 }
 
+# Whether the coverage block is there and is a whole run's. A test starts test hosts of its
+# own, which run one test each and write such a block too. This row tells theirs from the run's.
+function Test-Coverage {
+    try { return [System.IO.File]::ReadAllText($coverage) -cmatch '(?m)^  filter +FULL RUN ' } catch { return $false }
+}
+
 Write-Host "=== ORDINARY RUN $Tag starting $(Get-Date -Format HH:mm:ss) ==="
 
 # The installer lock, from before the first clearance snapshot to after the last. The
@@ -258,8 +264,8 @@ try {
             Write-Host "=== ORDINARY RUN $Tag FAILED: dotnet test ended with exit code $($run.ExitCode) ==="
             $stopped += 'ORDINARY-PS-FAILED'
         }
-        elseif (-not (Test-Path -LiteralPath $coverage)) {
-            Write-Host "=== ORDINARY RUN $Tag FAILED: it wrote no coverage block ==="
+        elseif (-not (Test-Coverage)) {
+            Write-Host "=== ORDINARY RUN $Tag FAILED: it left no coverage block of a whole run ==="
             $stopped += 'ORDINARY-PS-FAILED'
         }
 

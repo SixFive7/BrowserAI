@@ -51,6 +51,8 @@ internal sealed class ForegroundLockTests
     [Test]
     public async Task TheRunSaysWhetherItCouldHaveSeenAFocusSteal()
     {
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine;
+
         var reading = ForegroundLock.Reading;
         var verdict = ForegroundLock.Classify(reading.Timeout, ForegroundLock.Budget);
         var summary = await SuiteEnvironment.SummaryAsync();

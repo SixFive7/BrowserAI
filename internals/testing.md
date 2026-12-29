@@ -15,7 +15,13 @@ Why so much of it uses the real thing: the browser server can look healthy when 
 
 The clone has to lie [outside your user profile](getting-started.md#what-you-need).
 
-**Publish first**, also after a commit. [When to publish again](getting-started.md#when-to-publish-again) lists what makes the published program too old:
+**Put the payload together first**, in a new clone or worktree. The publish takes it along, and a program that was published without one starts no browser. `-FromLock` takes the versions that this commit records:
+
+```powershell
+pwsh -File build/payload/Build-Payload.ps1 -FromLock
+```
+
+**Then publish**, also after a commit. [When to publish again](getting-started.md#when-to-publish-again) lists what makes the published program too old:
 
 ```powershell
 dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-contained
@@ -37,7 +43,7 @@ nohup bash build/test/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.lo
 
 Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
 
-- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`: the run ended without a failure and left nothing behind. `FAILED` means that a test failed or that the run wrote nothing about itself. `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. There can be more than one such line, and the lines above them say what happened.
+- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`: the run ended without a failure and left nothing behind. `FAILED` means that a test failed or that the run left nothing about itself as a whole. `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. There can be more than one such line, and the lines above them say what happened.
 - **The run itself is in `.work/suite/<tag>.log`**, with the counts, every failure, and at the end what the run says about itself.
 - A run takes ten to twenty-five minutes, depending on what else the PC does.
 
@@ -54,7 +60,7 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 ### What the scripts do around the run
 
 1. They take the installer lock, `.work/installer.lock`, with `build/test/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes. The empty file `.work/installer.lock.guard` beside it stays: it lets one of two runs at a time look at the lock and take it.
-2. They look at what the PC holds, with `build/test/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/test/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
+2. They look at what the PC holds, with `build/test/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. A settings file of an AI app that is there and cannot be read counts as that. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/test/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
 3. They pack the test copy of the installer from what you published.
 4. They remove what the last run wrote about itself, so that it cannot be taken for this run's.
 5. After the run they copy the folders of failed tests, look at the PC again and compare. They do so after a red run as well.
@@ -108,7 +114,7 @@ The four scripts set what they need. The rest is for you, or for a test.
 | `BROWSERAI_RELEASE_RUN` | The two scripts of a release | With `1`, a test that would be skipped fails, and so does a run with a filter or outside a release |
 | `BROWSERAI_DRIVE_CASE` | All four scripts | `upper` or `lower`: how the script spelled the drive letter. The run is red when it got the other spelling |
 | `BROWSERAI_INSTALLER_LOCK_HELD` | All four scripts | Says that the script holds the installer lock, so that the run does not wait for it |
-| `BROWSERAI_QUICK_CHECK` | [The quick check](#while-you-work-the-quick-check) | With `1`, the run takes no installer lock and does not look at what the PC holds. It fails when it has no filter, or when it is a release run too |
+| `BROWSERAI_QUICK_CHECK` | [The quick check](#while-you-work-the-quick-check) | The groups that the run has, such as `Quick,Program`, or `1` for a run that names none. It takes no installer lock and does not look at what the PC holds. It fails when it has no filter, when its filter gave it other tests than those groups have, or when it is a release run too |
 | `BROWSERAI_FIRST_RUN_CACHE` | You | With `off`, the test of a first start downloads its browser, whatever the cache holds |
 | `BROWSERAI_RELEASE_PACKAGE`, `BROWSERAI_RELEASE_FEED` | You | A packed `.nupkg`, or a folder with an installer and its feed, to test in place of those in `Releases` |
 | `BROWSERAI_EXPECTED_ABSENT` | Nobody today | What this PC cannot have, or `none`. Anything else that is missing then fails the run |
@@ -154,6 +160,8 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 | `firefox safe mode` | `CLEAN` | `SAFE`: a Firefox started in safe mode, which stalls it for minutes. That fails the run |
 | `installer lock` | `HELD` by the script, or `TAKEN` by the run itself | `WAITED`: another run kept it too long, so the tests of the installer were skipped |
 | `ended trees` | a number | How long programs took to be gone after their test ended them. Only for reading |
+
+`UNREAD` in any other row means that no test of the run asked for it, as in a quick check or a run with a filter.
 
 `expected absent` says whether the PC declared in `BROWSERAI_EXPECTED_ABSENT` what it cannot have. Nothing sets that today.
 

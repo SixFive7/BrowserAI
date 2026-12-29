@@ -121,6 +121,7 @@ internal sealed class SafeModeWatchTests
         await Assert.That(SafeModeWatch.RowFor(unwatched)).Contains(SafeModeWatch.UnwatchedState);
 
         // And the session's own row reaches the block.
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine;
         await Assert.That(await SuiteEnvironment.SummaryAsync()).Contains("  " + SafeModeWatch.Title.PadRight(20));
     }
 

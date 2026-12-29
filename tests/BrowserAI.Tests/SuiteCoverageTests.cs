@@ -3,6 +3,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using BrowserAI.Hosting;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -35,7 +36,7 @@ internal static class SuiteCoverage
     /// own, because a gate may run beside it.
     /// </remarks>
     public static string ReportPath { get; } = ProbeReportFile is { Length: > 0 } probe
-        ? Path.Combine(Path.GetDirectoryName(probe)!, "suite-coverage.txt")
+        ? ChildTestHost.BlockIn(Path.GetDirectoryName(probe)!)
         : Path.Combine(RepositoryLayout.Root.FullName, ".work", QuickCheck.IsOn ? "quick-check.txt" : "suite-coverage.txt");
 
     /// <summary>Takes the filter reading before anything else runs.</summary>
@@ -144,11 +145,13 @@ internal static class SuiteCoverage
         try
         {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(ReportPath)!);
-            await File.WriteAllTextAsync(ReportPath, summary + Environment.NewLine);
+
+            // Moved into place, so that a write that fails leaves no part of a block for a gate to read.
+            await TextRecord.WriteAsync(ReportPath, summary + Environment.NewLine);
         }
         catch (IOException)
         {
-            // The file is a convenience and never turns a green run red.
+            // It fails no run by itself. A gate needs the file, and its driver ends red without it.
         }
         catch (UnauthorizedAccessException)
         {
@@ -170,6 +173,7 @@ internal static class SuiteCoverage
         [
             await SuiteEnvironment.RefusalForWhatThisRunReadAsync(),
             QuickCheck.Refusal(QuickCheck.IsOn, SuiteEnvironment.IsReleaseRun, SuiteFilter.Verdict),
+            QuickCheck.BrokenPromise(QuickCheck.Promised, SuiteCases.Tests(), SuiteCases.TestsOfTheSession(TestSessionContext.Current?.AllTests ?? [])),
             SuiteFilter.Verdict is SuiteFilterVerdict.NotFiltered
                 ? await SuiteCases.CompareAsync(SuiteCases.OfTheSession(TestSessionContext.Current?.AllTests ?? []))
                 : null,
@@ -185,8 +189,9 @@ internal static class SuiteCoverage
     /// A release run may not be filtered. In every mode a run fails when a process of its own put a
     /// window on the screen or took the foreground, when a Firefox of its own started in safe mode,
     /// when it could not tell whether a client is installed, when something it needs is half
-    /// installed, when a full run has other test cases than the committed list, and when a process
-    /// it started reached an AI app's settings without a test's own folders.
+    /// installed, when a full run has other test cases than the committed list, when a quick check
+    /// has other tests than the groups it names, and when a process it started reached an AI app's
+    /// settings without a test's own folders.
     /// </para>
     /// <para>
     /// Called from a session hook because a filter can deselect a test and cannot deselect a hook.
@@ -350,26 +355,34 @@ internal sealed partial class SuiteCoverageTests
     [Test]
     public async Task TheLastLinesTellASkippedTestFromOneThatLeftOutAPart()
     {
-        var whole = SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: false);
+        var whole = SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: false, SuiteFilterVerdict.NotFiltered);
         await Assert.That(whole).Contains("exercised every layer");
 
-        var skipped = SuiteEnvironment.ClosingLines(degraded: 2, partly: 0, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false);
+        // A run that was filtered, or that cannot say whether it was, left out what its filter left out.
+        foreach (var filter in new[] { SuiteFilterVerdict.Filtered, SuiteFilterVerdict.Unread, SuiteFilterVerdict.Disagreed })
+        {
+            await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: false, filter))
+                .DoesNotContain("exercised every layer")
+                .And.Contains("The row `filter` above says why.");
+        }
+
+        var skipped = SuiteEnvironment.ClosingLines(degraded: 2, partly: 0, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false, SuiteFilterVerdict.NotFiltered);
         await Assert.That(skipped).Contains("2 tests did not run");
 
-        var less = SuiteEnvironment.ClosingLines(degraded: 0, partly: 2, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false);
+        var less = SuiteEnvironment.ClosingLines(degraded: 0, partly: 2, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false, SuiteFilterVerdict.NotFiltered);
         await Assert.That(less).Contains("2 tests ran without a part");
         await Assert.That(less).DoesNotContain("SKIPPED");
         await Assert.That(less).DoesNotContain("every layer");
 
         // A release run fails both kinds, so it counts them together.
-        var release = SuiteEnvironment.ClosingLines(degraded: 2, partly: 1, unknown: 0, absent: 1, isReleaseRun: true, isQuickCheck: false);
+        var release = SuiteEnvironment.ClosingLines(degraded: 2, partly: 1, unknown: 0, absent: 1, isReleaseRun: true, isQuickCheck: false, SuiteFilterVerdict.NotFiltered);
         await Assert.That(release).Contains("DEGRADED RELEASE RUN: 3 tests");
 
         // Nobody could tell about one, which the lines above these already say.
-        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 1, absent: 0, isReleaseRun: false, isQuickCheck: false)).IsEmpty();
+        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 1, absent: 0, isReleaseRun: false, isQuickCheck: false, SuiteFilterVerdict.NotFiltered)).IsEmpty();
 
         // A quick check never claims the whole, whatever it did not read.
-        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: true)).Contains("only what it ran");
+        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: true, SuiteFilterVerdict.Filtered)).Contains("only what it ran");
     }
 
     /// <summary>
@@ -535,14 +548,36 @@ internal sealed partial class SuiteCoverageTests
     {
         // The end reading the block printed, so that the band below is judged on the same numbers.
         var printed = CommitCharge.CapturePrinted();
-        var summary = await SuiteEnvironment.SummaryAsync();
 
-        await Assert.That(summary).Contains("published slice");
-        await Assert.That(summary).Contains("repository payload");
-        await Assert.That(summary).Contains("Chromium");
-        await Assert.That(summary).Contains("Firefox");
-        await Assert.That(summary).Contains("packed release");
-        await Assert.That(summary).Contains("client CLI");
+        // A machine that has some and lacks others, in each way there is, so that a row that shows another
+        // capability's reading is not the row it should be.
+        (SuiteCapability Capability, string Title, CapabilityState State, string Word)[] machine =
+        [
+            (SuiteCapability.PublishedSlice, "published slice", CapabilityState.Partial, "PARTIAL"),
+            (SuiteCapability.RepositoryPayload, "repository payload", CapabilityState.AbsentAsAWhole, "ABSENT "),
+            (SuiteCapability.ProvisionedChromium, "Chromium", CapabilityState.Present, "PRESENT"),
+            (SuiteCapability.ProvisionedFirefox, "Firefox", CapabilityState.AbsentAsAWhole, "ABSENT "),
+            (SuiteCapability.PackagedRelease, "packed release", CapabilityState.Present, "PRESENT"),
+            (SuiteCapability.ShippingRelease, "shipping release", CapabilityState.AbsentAsAWhole, "ABSENT "),
+            (SuiteCapability.ClientCommandLine, "client CLI", CapabilityState.Unknown, "UNKNOWN"),
+            (SuiteCapability.CodexCommandLine, "Codex CLI", CapabilityState.Present, "PRESENT"),
+            (SuiteCapability.ReleaseInstaller, "release installer", CapabilityState.AbsentAsAWhole, "ABSENT "),
+            (SuiteCapability.Git, "git", CapabilityState.Present, "PRESENT"),
+        ];
+
+        SuiteEnvironment.InsteadOfTheMachine = new MadeUpReadings(machine.ToDictionary(static row => row.Capability, static row => (row.State, $"made up for {row.Capability}")));
+
+        var summary = await SuiteEnvironment.SummaryAsync();
+        var lines = summary.Split('\n');
+
+        await Assert.That(machine.Select(static row => row.Capability)).IsEquivalentTo(SuiteEnvironment.All).Because("every capability has its row");
+
+        foreach (var (capability, title, _, word) in machine)
+        {
+            await Assert.That(lines).Contains($"  {title.PadRight(20)}{word}  made up for {capability}").Because(summary);
+        }
+
+        await Assert.That(summary).Contains("could not tell whether the client CLI is installed");
         await Assert.That(summary).Contains(SuiteEnvironment.ReleaseRunVariable);
 
         // What this run's environment said it would lack.
@@ -584,13 +619,21 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(CommitCharge.AtStart.Answered)
             .IsTrue()
             .Because("SuiteCoverage.TakeTheCommitChargeReading is a [Before(TestSession)] hook, so by the time any test runs the start reading exists -- and a start reading that was never taken makes the start-versus-end difference, which is the whole point of taking two, unavailable");
+    }
 
-        foreach (var capability in SuiteEnvironment.All)
-        {
-            var state = await SuiteEnvironment.StateOfAsync(capability);
-
-            await Assert.That(summary).Contains(SuiteEnvironment.StateWord(state).Trim());
-        }
+    /// <summary>
+    /// A test without a mark cannot read which AI apps are installed, or let the block read it. The quick
+    /// check runs such tests, and says of what they did not ask for that it is unread.
+    /// </summary>
+    [Test]
+    public async Task ATestWithoutAMarkCannotReadWhichAppsAreInstalled()
+    {
+        await Assert.That(static async () => await SuiteEnvironment.StateOfAsync(SuiteCapability.ClientCommandLine))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("[Property(\"Ring\", \"Installed\")]");
+        await Assert.That(static async () => await SuiteEnvironment.SummaryAsync())
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("carries no mark");
     }
 
     /// <summary>
@@ -708,23 +751,45 @@ internal sealed partial class SuiteCoverageTests
 
     /// <summary>
     /// Each requirement that hands a test the published program, or an installer packed from it, also refuses
-    /// one that was made from other source. Without that, a test that asks for nothing more passes against an
-    /// old program and says nothing about the code.
+    /// one that was made from other source, with the sentence that the run's own row belongs to. Without that,
+    /// a test that asks for nothing more passes against an old program and says nothing about the code.
     /// </summary>
-    /// <remarks>Read from the source, because a run has one publish, and a healthy run's is this tree's.</remarks>
+    /// <remarks>On made-up readings, because a run has one publish, and a healthy run's is this tree's.</remarks>
     [Test]
     public async Task ARequirementOfThePublishedProgramAlsoAsksThatItIsThisTrees()
     {
-        var code = await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "SuiteEnvironment.cs")));
+        var fresh = new PublishFreshnessReading(DateTime.UnixEpoch, Inputs: 95, Changed: [], Absence: null);
 
-        foreach (var capability in new[] { nameof(SuiteCapability.PublishedSlice), nameof(SuiteCapability.ReleaseInstaller) })
+        foreach (var reading in new[]
         {
-            var asks = $"await RequireAsync(SuiteCapability.{capability}, test);";
-            var at = code.IndexOf(asks, StringComparison.Ordinal);
+            fresh,
+            fresh with { Changed = [@"src\BrowserAI\Sessions\SessionLock.cs"] },
+            PublishFreshnessReading.Establishing("nothing has been published"),
+        })
+        {
+            SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine with { Publish = reading };
 
-            await Assert.That(at).IsGreaterThan(0).Because($"no requirement asks for {capability} in these words any more");
-            await Assert.That(code.IndexOf(asks, at + 1, StringComparison.Ordinal)).IsEqualTo(-1).Because($"a second requirement asks for {capability}, and only the first is read here");
-            await Assert.That(code[at..code.IndexOf("\n    }", at, StringComparison.Ordinal)]).Contains("PublishedSlice.EnsureFresh();").Because(capability);
+            foreach (var (what, ask) in new (string, Func<Task>)[]
+            {
+                (nameof(SuiteEnvironment.RequirePublishedSliceAsync), static () => SuiteEnvironment.RequirePublishedSliceAsync()),
+                (nameof(SuiteEnvironment.RequireReleaseInstallerAsync), static () => SuiteEnvironment.RequireReleaseInstallerAsync()),
+            })
+            {
+                string? refusal = null;
+
+                try
+                {
+                    await ask();
+                }
+                catch (InvalidOperationException refused)
+                {
+                    refusal = refused.Message;
+                }
+
+                await Assert.That(refusal)
+                    .IsEqualTo(PublishedSlice.Verdict is PublishFreshnessVerdict.Fresh ? null : PublishedSlice.RefusalFor(reading))
+                    .Because($"{what} with a publish that is {PublishedSlice.StateWord(PublishedSlice.Verdict).Trim()}");
+            }
         }
     }
 
@@ -848,26 +913,9 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(PublishedSlice.RefusalFor(nothing)).Contains(PublishedSlice.PublishCommand);
 
         // The row reaches the block.
-        var summary = await SuiteEnvironment.SummaryAsync();
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine;
 
-        await Assert.That(summary).Contains(PublishedSlice.FreshnessTitle);
-        await Assert.That(summary).Contains(PublishedSlice.StateWord(PublishedSlice.Verdict).Trim());
-
-        // It refuses exactly the readings this row does not call FRESH.
-        var refused = false;
-
-        try
-        {
-            PublishedSlice.RefuseUnlessFresh();
-        }
-        catch (InvalidOperationException)
-        {
-            refused = true;
-        }
-
-        await Assert.That(refused)
-            .IsEqualTo(PublishedSlice.Verdict is not PublishFreshnessVerdict.Fresh)
-            .Because("the row and the refusal are two renderings of one reading, so a run whose block says FRESH while its slice arms refuse -- or the reverse -- would mean the row had grown an enumeration of its own");
+        await Assert.That(await SuiteEnvironment.SummaryAsync()).Contains(PublishedSlice.RowFor(live));
     }
 
     /// <summary>
@@ -974,19 +1022,13 @@ internal sealed partial class SuiteCoverageTests
 
         // The filter is handed out only when the run was filtered.
         await Assert.That(SuiteFilter.Filter is null).IsEqualTo(SuiteFilter.Verdict is not SuiteFilterVerdict.Filtered);
-    }
 
-    /// <summary>This run is not one the gate would refuse.</summary>
-    /// <remarks>
-    /// The refusal itself is in the session hook of
-    /// <see cref="SuiteCoverage.ReportWhatThisRunExercised"/>, because a filter can deselect this
-    /// test. This one shows the refusal in the list of tests, where a person looks first.
-    /// </remarks>
-    [Test]
-    public async Task ARunThatWasFilteredIsNeverARelease() =>
+        // Where a run is refused for its filter, the session's last hook refuses it, because a filter can
+        // leave this test out. Here a person who reads the list of tests finds it first.
         await Assert.That(SuiteFilter.Decision)
             .IsNotEqualTo(SuiteFilterDecision.Refuse)
             .Because(SuiteFilter.Refusal(SuiteFilter.Reading, SuiteEnvironment.IsReleaseRun));
+    }
 
     /// <summary>
     /// A child run that really was filtered reads as filtered, and is refused as a release.
@@ -1008,38 +1050,17 @@ internal sealed partial class SuiteCoverageTests
     public async Task AFilteredChildRunReadsAsFilteredAndIsRefusedAsARelease()
     {
         // This process is the child, reached only when its filter selected too much.
-        if (Environment.GetEnvironmentVariable(SuiteFilter.ProbeVariable) is { Length: > 0 })
+        if (ChildTestHost.IsThisProcess)
         {
             await Assert.That(SuiteFilter.Verdict).IsEqualTo(SuiteFilterVerdict.Filtered);
             return;
         }
 
-        var host = Path.Combine(AppContext.BaseDirectory, "BrowserAI.Tests.exe");
-
-        await Assert.That(File.Exists(host)).IsTrue().Because(host);
-
         using var scratch = await ScratchDirectory.CreateAsync("filter-probe");
-        var report = Path.Combine(scratch.Path, "filter.txt");
+        var report = ChildTestHost.ReadingIn(scratch.Path);
         const string Filter = "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips);
 
-        // Not in a job object. The runner's spawn record names the child if this run is killed while
-        // it runs.
-        var run = await ChildRunner.RunAsync(
-            host,
-            ["--disable-logo", "--results-directory", scratch.Path, "--treenode-filter", Filter],
-            AppContext.BaseDirectory,
-            TestDefaults.ProcessHang,
-            new Dictionary<string, string?>
-            {
-                [SuiteFilter.ProbeVariable] = report,
-                [SuiteEnvironment.ReleaseRunVariable] = "1",
-            },
-            encoding: new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-        var console = run.StandardOutput + run.StandardError;
-
-        await Assert.That(run.Exited).IsTrue().Because(console);
-
+        var (run, console) = await ChildTestHost.RunAsync(scratch.Path, Filter, (SuiteEnvironment.ReleaseRunVariable, "1"));
         var exitCode = run.ExitCode;
 
         // The filter itself and not only the word, so that another run's filter would show.
@@ -1075,52 +1096,26 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(SuiteFilter.Decide(SuiteFilter.Verdict, isReleaseRun: false)).IsEqualTo(SuiteFilterDecision.Proceed);
     }
 
-    /// <summary>
-    /// A child test host leaves its parent's scratch folder alone.
-    /// </summary>
+    /// <summary>A second test host is started in one way, which gives it places of its own for all that it writes.</summary>
     /// <remarks>
-    /// The session end of every test host reads every capability, and finding the clients makes a
-    /// scratch folder. A child must not clear the root for that.
-    /// <see cref="ScratchRoot.PathAsComposed"/> says why. The console is asserted first, because a
-    /// child that never reached its coverage block has touched nothing.
+    /// One that is given none writes its coverage block over that of its parent's run, and a gate that finds
+    /// it there takes it for the block of the run it started.
     /// </remarks>
     [Test]
-    public async Task AChildTestHostLeavesItsParentsScratchAlone()
+    public async Task ASecondTestHostIsStartedInOneWayOnly()
     {
-        // A process that sees the probe variable is a child and has no parent's scratch to check.
-        if (Environment.GetEnvironmentVariable(SuiteFilter.ProbeVariable) is { Length: > 0 })
+        var name = Path.GetFileName(ChildTestHost.Program);
+        var naming = new List<string>();
+
+        foreach (var file in RepositoryLayout.SourceFilesUnder(["tests"], ["*.cs"]))
         {
-            return;
+            if ((await RepositoryLayout.ReadCodeAsync(file)).Contains($"\"{name}\"", StringComparison.OrdinalIgnoreCase))
+            {
+                naming.Add(file.Name);
+            }
         }
 
-        var host = Path.Combine(AppContext.BaseDirectory, "BrowserAI.Tests.exe");
-
-        await Assert.That(File.Exists(host)).IsTrue().Because(host);
-
-        using var sentinel = await ScratchDirectory.CreateAsync("parent-sentinel");
-        var marker = Path.Combine(sentinel.Path, "still-here.txt");
-
-        await File.WriteAllTextAsync(marker, "the parent's own scratch, which no child may reclaim");
-
-        using var probe = await ScratchDirectory.CreateAsync("child-probe");
-
-        var run = await ChildRunner.RunAsync(
-            host,
-            ["--disable-logo", "--results-directory", probe.Path, "--treenode-filter", "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips)],
-            AppContext.BaseDirectory,
-            TestDefaults.ProcessHang,
-            new Dictionary<string, string?> { [SuiteFilter.ProbeVariable] = Path.Combine(probe.Path, "filter.txt") },
-            encoding: new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-        var console = run.StandardOutput + run.StandardError;
-
-        await Assert.That(run.Exited).IsTrue().Because(console);
-
-        await Assert.That(console).Contains("suite coverage -- what this run actually exercised").Because(console);
-
-        await Assert.That(File.Exists(marker))
-            .IsTrue()
-            .Because($"a child test host reclaimed its parent's scratch: '{marker}' is gone after the child ran.{Environment.NewLine}{console}");
+        await Assert.That(string.Join(", ", naming)).IsEqualTo("ChildTestHost.cs");
     }
 
     /// <summary>Nothing this run lacks is half installed.</summary>
@@ -1128,6 +1123,7 @@ internal sealed partial class SuiteCoverageTests
     /// That nobody published is an ordinary state. A publish without its binary is a defect.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task NothingThisRunLacksIsHalfInstalled()
     {
         var partial = new List<string>();
@@ -1221,8 +1217,14 @@ internal sealed partial class SuiteCoverageTests
     /// the comparison.
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task EveryAbsentCapabilityIsOneThisRunsEnvironmentDeclared()
     {
+        if (SuiteEnvironment.ExpectedAbsentDeclaration is null)
+        {
+            return;
+        }
+
         var disagreements = await SuiteEnvironment.ReconcileDeclaredAbsenceAsync(
             SuiteEnvironment.ExpectedAbsentDeclaration,
             await SuiteEnvironment.AbsentAsync());
@@ -1234,6 +1236,7 @@ internal sealed partial class SuiteCoverageTests
 
     /// <summary>A release run exercised every layer, and an ordinary run says which one it did not.</summary>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task AReleaseRunExercisedEveryLayer()
     {
         var absent = (await SuiteEnvironment.AbsentAsync())

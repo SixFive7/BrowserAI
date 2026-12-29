@@ -79,9 +79,11 @@ $table = @(
 
     @{ Path = '^(build|\.claude)/'; Asks = @('Scripts') }
 
-    # What the tests share. A test class of its own is read below.
+    # A test class of its own is read below. Of what the tests share, only the tests of a real
+    # update use the second pack. The rest may be used by any test.
     @{ Path = '^tests/BrowserAI\.Tests/[^/]+\.cs$'; Asks = @() }
-    @{ Path = '^tests/'; Asks = @('Program', 'Browser', 'Scripts') }
+    @{ Path = '^tests/BrowserAI\.Tests/Harness/HigherPack\.cs$'; Asks = @('Installed') }
+    @{ Path = '^tests/'; Asks = $everything }
 )
 
 function Invoke-Git([string[]] $Arguments) {
@@ -193,12 +195,46 @@ function Invoke-Logged([string] $File, [string[]] $Arguments, [string] $Log) {
     return $run.ExitCode
 }
 
-# Whether the published program was made from the files as they are now. The publish
-# wrote down what it read; Harness/PublishedSlice.cs compares the same.
+$published = Join-Path $root 'src' 'BrowserAI' 'bin' 'Release' 'net11.0-windows' 'win-x64'
+
+# Every file that a publish is made from, by the patterns in the program's own project. A
+# second list here would call a program fresh as soon as it lacked a line of the first.
+function Get-PublishInput {
+    $project = [xml] [System.IO.File]::ReadAllText((Join-Path $root 'src' 'BrowserAI' 'BrowserAI.csproj'))
+    foreach ($item in $project.SelectNodes('//PublishInput')) {
+        $leftOut = @($item.GetAttribute('Exclude') -split ';' | Where-Object { $_ } | ForEach-Object { ConvertTo-Expression $_ }) -join '|'
+        foreach ($pattern in @($item.GetAttribute('Include') -split ';' | Where-Object { $_ })) {
+            $path = $pattern.Replace('$(PublishInputRoot)', '')
+            if (-not $path.Contains('*')) { Join-Path $root $path; continue }
+
+            $folder = Join-Path $root ($path.Substring(0, $path.IndexOf('*')) -replace '[^\\]*$', '')
+            if (-not [System.IO.Directory]::Exists($folder)) { continue }
+            $depth = if ($path.Contains('**')) { [System.IO.SearchOption]::AllDirectories } else { [System.IO.SearchOption]::TopDirectoryOnly }
+            $wanted = ConvertTo-Expression $pattern
+            foreach ($file in [System.IO.Directory]::EnumerateFiles($folder, '*', $depth)) {
+                $file = [System.IO.Path]::GetFullPath($file)
+                $relative = $file.Substring($root.Length).TrimStart('\')
+                if ($relative -match $wanted -and -not ($leftOut -and $relative -match $leftOut)) { $file }
+            }
+        }
+    }
+}
+
+# A pattern of MSBuild as a regular expression for a path from the root.
+function ConvertTo-Expression([string] $Pattern) {
+    $text = [regex]::Escape($Pattern.Replace('$(PublishInputRoot)', ''))
+    return '^' + $text.Replace('\*\*\\', '(.*\\)?').Replace('\*\*', '.*').Replace('\*', '[^\\]*') + '$'
+}
+
+# Whether the published program is whole and was made from the files as they are now. The
+# publish wrote down what it read; Harness/PublishedSlice.cs compares the same.
 function Test-Publish {
-    $output = Join-Path $root 'src' 'BrowserAI' 'bin' 'Release' 'net11.0-windows' 'win-x64'
-    $record = Join-Path $output 'publish-inputs.txt'
-    if (-not (Test-Path -LiteralPath $record) -or -not (Test-Path -LiteralPath (Join-Path $output 'publish' 'BrowserAI.exe'))) { return $false }
+    $record = Join-Path $published 'publish-inputs.txt'
+    # The payload's marker too: a publish that was made before there was a payload has none,
+    # and its record does not say so.
+    foreach ($needed in $record, (Join-Path $published 'publish' 'BrowserAI.exe'), (Join-Path $published 'publish' 'payload' 'payload.json')) {
+        if (-not [System.IO.File]::Exists($needed)) { return $false }
+    }
 
     $known = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($line in [System.IO.File]::ReadAllLines($record)) {
@@ -210,10 +246,17 @@ function Test-Publish {
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $line.Substring(0, $cut)) { return $false }
     }
 
-    foreach ($file in [System.IO.Directory]::EnumerateFiles((Join-Path $root 'src'), '*.cs', [System.IO.SearchOption]::AllDirectories)) {
-        if ($file -notmatch '\\(bin|obj)\\' -and -not $known.Contains($file)) { return $false }
+    foreach ($file in Get-PublishInput) {
+        if (-not $known.Contains($file)) { return $false }
     }
     return $true
+}
+
+# Whether the groups that run now need the published program. The tests of the scripts look at
+# one that is there, and are skipped where they need one and there is none.
+function Test-NeedsPublish {
+    return $now -contains 'Program' -or $now -contains 'Browser' -or
+        ($now -contains 'Scripts' -and [System.IO.Directory]::Exists((Join-Path $published 'publish')))
 }
 
 # A configuration of its own, because MSBuild does not compile again when only the rules
@@ -236,7 +279,12 @@ if ($code -ne 0) {
 }
 Write-Host "Compiled after $([int]$clock.Elapsed.TotalSeconds) s."
 
-if (($now -contains 'Program' -or $now -contains 'Browser') -and -not (Test-Publish)) {
+if ((Test-NeedsPublish) -and -not (Test-Publish)) {
+    # Without a payload the publish would have none either, and every test of the program would fail.
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'payload' 'payload.json'))) {
+        Write-Host 'NOT PUBLISHED: there is no payload, and a program that is published without one starts no browser. Make it first: pwsh -File build/payload/Build-Payload.ps1 -FromLock'
+        exit 1
+    }
     $publishLog = Join-Path $logs 'quick-publish.log'
     Write-Host 'Publishing the program ...'
     $code = Invoke-Logged 'dotnet' @('publish', (Join-Path $root 'src' 'BrowserAI' 'BrowserAI.csproj'), '-c', 'Release', '-r', 'win-x64', '--self-contained', '-nologo', '-v:minimal') $publishLog
@@ -248,9 +296,10 @@ if (($now -contains 'Program' -or $now -contains 'Browser') -and -not (Test-Publ
 }
 
 # Every test but those of the groups that do not run now. So a test that forgets its
-# mark runs here, and the harness then says which mark it needs.
+# mark runs here, and the harness then says which mark it needs. The groups go to the test
+# program by themselves as well, and it fails when the filter gave it other tests than those.
 $without = @($rings | Where-Object { $_ -notin $now } | ForEach-Object { "(Ring!=$_)" }) -join '&'
-$env:BROWSERAI_QUICK_CHECK = '1'
+$env:BROWSERAI_QUICK_CHECK = @('Quick') + $now -join ','
 $testLog = Join-Path $logs 'quick-check.log'
 Write-Host 'Running the tests ...'
 $code = Invoke-Logged (Join-Path $suite 'bin' $configuration 'net11.0-windows' 'BrowserAI.Tests.exe') @('--disable-logo', '--progress', 'off', '--treenode-filter', "/*/*/*/*[$without]") $testLog

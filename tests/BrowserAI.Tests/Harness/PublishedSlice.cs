@@ -104,6 +104,12 @@ internal static class PublishedSlice
         Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "package-lock.json"));
 
     /// <summary>
+    /// The record of the RegisterAI in the payload, which can move while the lock beside it stays the same.
+    /// </summary>
+    public static FileInfo RegisterAiStamp { get; } = new(
+        Path.Combine(RepositoryLayout.Root.FullName, "upstream", "payload", "registerai.json"));
+
+    /// <summary>
     /// What the product projects compile into the binary, and the items that name no file. It has
     /// to stay above <see cref="FreshnessInputs"/>, because static initialisers run in the order
     /// of the text.
@@ -207,6 +213,7 @@ internal static class PublishedSlice
         .. RepositoryLayout.BuildFiles.Where(static file => !IsOfTheTests(file)),
         .. RepositoryLayout.VendoredSourceFiles,
         PayloadProvenanceStamp,
+        RegisterAiStamp,
         .. CompiledInFiles,
     ];
 
@@ -230,13 +237,11 @@ internal static class PublishedSlice
     /// <exception cref="InvalidOperationException">The publish is stale, or there is none, or the mark is missing.</exception>
     public static void EnsureFresh()
     {
-        SuiteRings.Hold(SuiteRings.Allowed(SuiteCapability.PublishedSlice), "the published program");
-        RefuseUnlessFresh();
-    }
+        if (SuiteEnvironment.InsteadOfTheMachine is null)
+        {
+            SuiteRings.Hold(SuiteRings.Allowed(SuiteCapability.PublishedSlice), "the published program");
+        }
 
-    /// <summary>The same without the mark, for the test that holds the refusal to the row in the run's report.</summary>
-    internal static void RefuseUnlessFresh()
-    {
         var reading = Measure();
 
         if (Judge(reading) is not PublishFreshnessVerdict.Fresh)
@@ -257,12 +262,12 @@ internal static class PublishedSlice
     /// <summary>The word for nothing to compare.</summary>
     public const string NotEstablishedState = "NOT ESTABLISHED";
 
-    /// <summary>What <see cref="CompareAsync"/> found at the start of this run.</summary>
+    /// <summary>What <see cref="CompareAsync"/> found at the start of this run, or what the running test made up.</summary>
     /// <remarks>
     /// Taken once, so an edit made while the suite runs is not seen. Only the executable has to exist; a missing
     /// payload is the <c>published slice</c> row's to report.
     /// </remarks>
-    public static PublishFreshnessReading Measure() => _reading;
+    public static PublishFreshnessReading Measure() => SuiteEnvironment.InsteadOfTheMachine?.Publish ?? _reading;
 
     /// <summary>Compares the binary with <see cref="FreshnessInputs"/>. The session's first hook calls it.</summary>
     /// <remarks>

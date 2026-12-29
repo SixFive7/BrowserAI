@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -18,7 +17,7 @@ internal sealed partial class SuiteCoverageTests
     /// Every relay the suite starts is its test host's child and keys its record by it, so a run
     /// leaves a record per relay unless its session's end removes them. A run cannot watch its own
     /// session end, so a child test host does it: the child is handed
-    /// <see cref="SuiteToolLists.PlantVariable"/>, writes a record keyed by itself at its session's
+    /// <see cref="SuiteToolLists.AskingForARecord"/>, writes a record keyed by itself at its session's
     /// start, names it in this test's scratch folder, and names there each record its session's end
     /// removed.
     /// </para>
@@ -30,40 +29,29 @@ internal sealed partial class SuiteCoverageTests
     /// </para>
     /// </remarks>
     [Test]
+    [Property("Ring", "Installed")]
     public async Task ATestHostsSessionEndRemovesTheToolListRecordKeyedByItself()
     {
         // Inside a child test host this test does nothing, or it would start another child.
-        if (Environment.GetEnvironmentVariable(SuiteFilter.ProbeVariable) is { Length: > 0 })
+        if (ChildTestHost.IsThisProcess)
         {
             return;
         }
 
-        var host = Path.Combine(AppContext.BaseDirectory, "BrowserAI.Tests.exe");
-
-        await Assert.That(File.Exists(host)).IsTrue().Because(host);
-
         using var probe = await ScratchDirectory.CreateAsync("tool-list-plant");
         var planted = Path.Combine(probe.Path, "planted.txt");
 
-        var run = await ChildRunner.RunAsync(
-            host,
-            ["--disable-logo", "--treenode-filter", "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips)],
-            AppContext.BaseDirectory,
-            TestDefaults.ProcessHang,
-            new Dictionary<string, string?>
-            {
-                [SuiteFilter.ProbeVariable] = Path.Combine(probe.Path, "filter.txt"),
-                [SuiteToolLists.PlantVariable] = planted,
-            },
-            encoding: new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-        var console = run.StandardOutput + run.StandardError;
-
-        await Assert.That(run.Exited).IsTrue().Because(console);
+        var (_, console) = await ChildTestHost.RunAsync(
+            probe.Path,
+            "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips),
+            SuiteToolLists.AskingForARecord(planted));
 
         // The child reached its session's end, whose removal comes before the coverage block.
         await Assert.That(console).Contains("suite coverage -- what this run actually exercised").Because(console);
         await Assert.That(File.Exists(planted)).IsTrue().Because(console);
+
+        // It ran one test, whatever this machine has.
+        await Assert.That(console).DoesNotContain("This run exercised every layer.");
 
         var lines = await File.ReadAllLinesAsync(planted);
         var record = lines[0].Trim();

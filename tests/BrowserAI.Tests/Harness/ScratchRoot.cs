@@ -27,8 +27,8 @@ internal static class ScratchRoot
     public const string OwnerSuffix = ".owner";
 
     /// <summary>
-    /// The variable that makes a child test host run the profile half of the sweep and write
-    /// what it did to the file the variable names.
+    /// The variable that makes a child test host run the sweep of the shared root, over a root of its
+    /// parent's as well, and that names the folder with that root, where it writes what it did.
     /// </summary>
     public const string ReclaimProbeVariable = "BROWSERAI_SCRATCH_RECLAIM_PROBE";
 
@@ -234,20 +234,16 @@ internal static class ScratchRoot
     public static string OwnerRecord(InstallerLockHolder owner) =>
         $"holder=suite {InstallerLock.TokenOf(owner)} at={DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)}\n";
 
-    /// <summary>
-    /// Runs the profile half of the sweep now, for the second test host of
-    /// <c>ScratchReclaimTests</c>. The whole sweep would delete the repository scratch its parent
-    /// is using.
-    /// </summary>
-    public static async Task<List<string>> ReclaimProfileScratchNowAsync() => await ReclaimOwnedAsync(ProfileAnchoredScratch);
+    /// <summary>Creates a folder under <see cref="ProfileScratchAsync"/>, with its owner record.</summary>
+    public static async Task<string> CreateUnderProfileAsync(string name) => await CreateOwnedAsync(await ProfileScratchAsync(), name);
 
     /// <summary>
-    /// Creates a folder under <see cref="ProfileScratchAsync"/>. Its owner record is written
-    /// first, so that no sweep ever meets the folder without one.
+    /// Creates a folder of this process's in a root that <see cref="ReclaimOwnedAsync"/> sweeps. Its
+    /// owner record is written first, so that no sweep ever meets the folder without one.
     /// </summary>
-    public static async Task<string> CreateUnderProfileAsync(string name)
+    public static async Task<string> CreateOwnedAsync(string root, string name)
     {
-        var folder = System.IO.Path.Combine(await ProfileScratchAsync(), name);
+        var folder = System.IO.Path.Combine(root, name);
 
         await using (var record = new FileStream(folder + OwnerSuffix, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous))
         {
@@ -279,11 +275,15 @@ internal static class ScratchRoot
     }
 
     /// <summary>
-    /// Deletes every folder of the shared root whose owner is gone, or that has no owner and is
+    /// Deletes every folder of a shared root whose owner is gone, or that has no owner and is
     /// older than <see cref="UnownedAge"/>, and names each in the process log. Returns one line
     /// for each.
     /// </summary>
-    private static async Task<List<string>> ReclaimOwnedAsync(string root)
+    /// <remarks>
+    /// <c>ScratchReclaimTests</c> has a second test host call this alone. The whole sweep there would
+    /// delete the repository scratch that its parent is using.
+    /// </remarks>
+    public static async Task<List<string>> ReclaimOwnedAsync(string root)
     {
         var acted = new List<string>();
 

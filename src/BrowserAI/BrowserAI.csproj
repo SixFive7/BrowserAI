@@ -160,10 +160,9 @@
   </Target>
 
   <!--
-      The tool list and the verdicts are part of the program. A build of the tests
-      compares the snapshot with the payload, so that the list in the program and the
-      Playwright beside it belong together. A publish of this project alone does not
-      compare. UpstreamToolList and ToolVerdicts read them.
+      The tool list and the verdicts are part of the program. UpstreamToolList and
+      ToolVerdicts read them. The list has to belong to the Playwright beside the program,
+      which UpstreamSnapshots.targets compares.
     -->
   <ItemGroup>
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\upstream\snapshots\tools-list.json"
@@ -209,7 +208,7 @@
       <PublishInput Include="$(PublishInputRoot)Directory.*.props;$(PublishInputRoot)Directory.*.targets" />
       <PublishInput Include="$(PublishInputRoot)build\**\*.props;$(PublishInputRoot)build\**\*.targets" />
       <PublishInput Include="$(PublishInputRoot)third-party\**\*" />
-      <PublishInput Include="$(PublishInputRoot)upstream\payload\package-lock.json;$(PublishInputRoot)assets\BrowserAI.ico;$(PublishInputRoot)THIRD-PARTY-NOTICES.txt" />
+      <PublishInput Include="$(PublishInputRoot)upstream\payload\package-lock.json;$(PublishInputRoot)upstream\payload\registerai.json;$(PublishInputRoot)assets\BrowserAI.ico;$(PublishInputRoot)THIRD-PARTY-NOTICES.txt" />
       <PublishInput Include="$(PublishInputRoot)CHANGELOG.md;$(PublishInputRoot)tool-verdicts.json;$(PublishInputRoot)upstream\snapshots\tools-list.json" />
     </ItemGroup>
     <Delete Files="$(PublishInputRecord)" />

@@ -104,6 +104,18 @@ internal static class SuiteEnvironment
     /// <summary>The capabilities that a test asked for.</summary>
     private static readonly ConcurrentDictionary<SuiteCapability, byte> Asked = new();
 
+    private static readonly AsyncLocal<MadeUpReadings?> MadeUp = new();
+
+    /// <summary>
+    /// What the running test made up in place of this machine and its publish, or <see langword="null"/>.
+    /// It holds for that test alone.
+    /// </summary>
+    public static MadeUpReadings? InsteadOfTheMachine
+    {
+        get => MadeUp.Value;
+        set => MadeUp.Value = value;
+    }
+
     /// <summary>Whether this is a release run, in which a missing capability fails and does not skip.</summary>
     public static bool IsReleaseRun { get; } =
         Environment.GetEnvironmentVariable(ReleaseRunVariable) is { } value
@@ -293,7 +305,6 @@ internal static class SuiteEnvironment
     /// </summary>
     public static async Task<bool> HasRepositoryPayloadAsync([CallerMemberName] string test = "")
     {
-        _ = Asked.TryAdd(SuiteCapability.RepositoryPayload, 0);
         var state = await StateOfAsync(SuiteCapability.RepositoryPayload);
 
         if (state is CapabilityState.Present)
@@ -364,6 +375,7 @@ internal static class SuiteEnvironment
 
         var degraded = 0;
         var partly = 0;
+        var absent = 0;
         var unknown = new List<SuiteCapability>();
 
         foreach (var capability in All)
@@ -384,6 +396,7 @@ internal static class SuiteEnvironment
             else
             {
                 degraded += tests.Count;
+                absent += state is CapabilityState.Present ? 0 : 1;
             }
 
             _ = report.Append("  ")
@@ -431,8 +444,8 @@ internal static class SuiteEnvironment
 
         // Which tag, version and commit the run read. ReleaseCutTests fails a release run by the
         // same reading.
-        _ = report.Append(onlyWhatWasAsked
-            ? "  " + ReleaseCut.Title.PadRight(20) + UnreadWord + "  a quick check is no release run"
+        _ = report.Append((onlyWhatWasAsked || InsteadOfTheMachine is not null) && !ReleaseCut.WasRead
+            ? "  " + ReleaseCut.Title.PadRight(20) + UnreadWord + "  no test of this run asked for it"
             : await ReleaseCut.CoverageRowAsync()).Append('\n');
 
         // Printed beside what was absent, so that a reader sees whether it was expected.
@@ -487,8 +500,6 @@ internal static class SuiteEnvironment
 
         _ = report.Append(rule).Append('\n');
 
-        var absent = onlyWhatWasAsked ? 0 : (await AbsentAsync()).Count;
-
         // SuiteCoverage fails the run for these after the block is written.
         if (unknown.Count is not 0)
         {
@@ -499,7 +510,7 @@ internal static class SuiteEnvironment
                 .Append("      above says why. A skip would have said not installed, which nobody established.\n");
         }
 
-        _ = report.Append(ClosingLines(degraded, partly, unknown.Count, absent, IsReleaseRun, onlyWhatWasAsked));
+        _ = report.Append(ClosingLines(degraded, partly, unknown.Count, absent, IsReleaseRun, onlyWhatWasAsked, SuiteFilter.Verdict));
 
         return report.Append(rule).ToString();
     }
@@ -514,7 +525,8 @@ internal static class SuiteEnvironment
     /// <param name="absent">How many are absent.</param>
     /// <param name="isReleaseRun">Whether the run is a release run.</param>
     /// <param name="isQuickCheck">Whether it is a quick check.</param>
-    public static string ClosingLines(int degraded, int partly, int unknown, int absent, bool isReleaseRun, bool isQuickCheck) => (degraded, partly) switch
+    /// <param name="filter">Whether it was filtered. Only a run that was not can claim every layer.</param>
+    public static string ClosingLines(int degraded, int partly, int unknown, int absent, bool isReleaseRun, bool isQuickCheck, SuiteFilterVerdict filter) => (degraded, partly) switch
     {
         (not 0, _) or (_, not 0) when isReleaseRun => $"  ⚠️  DEGRADED RELEASE RUN: {Number(degraded + partly)} tests could not exercise what their\n"
             + "      names claim, and each is a FAILURE because this run asked to be a\n"
@@ -528,6 +540,7 @@ internal static class SuiteEnvironment
         _ when isQuickCheck => "  A QUICK CHECK. It proves only what it ran, and leaves UNREAD what no test asked for.\n",
         _ when absent is not 0 => $"  {Number(absent)} capability above is ABSENT and no test in this run asked for it.\n"
             + "      Nothing was degraded, and nothing here proves it could have been exercised.\n",
+        _ when unknown is 0 && filter is not SuiteFilterVerdict.NotFiltered => $"  This run does not claim every layer. The row `{SuiteFilter.Title}` above says why.\n",
         _ when unknown is 0 => "  This run exercised every layer. No test took a degraded path.\n",
         _ => string.Empty,
     };
@@ -697,7 +710,25 @@ internal static class SuiteEnvironment
         return (declared, problems);
     }
 
-    public static async Task<CapabilityState> StateOfAsync(SuiteCapability capability) => capability switch
+    /// <summary>What this machine has of a capability.</summary>
+    /// <remarks>
+    /// Whoever reads one has asked for it. So a quick check never calls a thing unread that one of its tests
+    /// looked at, and a test without the mark for it cannot look: finding the AI apps starts RegisterAI.
+    /// </remarks>
+    public static async Task<CapabilityState> StateOfAsync(SuiteCapability capability)
+    {
+        if (InsteadOfTheMachine is { } madeUp)
+        {
+            return madeUp.Capabilities[capability].State;
+        }
+
+        SuiteRings.Hold(SuiteRings.Allowed(capability), $"the {Title(capability)}");
+        _ = Asked.TryAdd(capability, 0);
+
+        return await ReadStateOfAsync(capability);
+    }
+
+    private static async Task<CapabilityState> ReadStateOfAsync(SuiteCapability capability) => capability switch
     {
         SuiteCapability.PublishedSlice => PublishedSlice.IsPresent
             ? CapabilityState.Present
@@ -777,9 +808,6 @@ internal static class SuiteEnvironment
 
     private static async Task RequireAsync(SuiteCapability capability, string test)
     {
-        SuiteRings.Hold(SuiteRings.Allowed(capability), $"the {Title(capability)}");
-        _ = Asked.TryAdd(capability, 0);
-
         var state = await StateOfAsync(capability);
 
         switch (Decide(state, IsReleaseRun))
@@ -845,7 +873,7 @@ internal static class SuiteEnvironment
         _ => "packed release",
     };
 
-    private static async Task<string> WitnessForAsync(SuiteCapability capability) => capability switch
+    private static async Task<string> WitnessForAsync(SuiteCapability capability) => InsteadOfTheMachine is { } madeUp ? madeUp.Capabilities[capability].Witness : capability switch
     {
         SuiteCapability.PublishedSlice => PublishedSlice.Executable,
         SuiteCapability.RepositoryPayload => Path.Combine(RepositoryPayload.Layout.Root, "payload.json"),
@@ -893,6 +921,22 @@ internal static class SuiteEnvironment
         SuiteCapability.ShippingRelease => $"Run: pwsh -File build/release/New-Release.ps1, which packs into that directory, or copy the main checkout's Releases folder in; the gate's test pack and its twin are not a shipping pack. Or set {ReleaseLayout.FeedVariable} to a directory one was packed into.",
         _ => $"Run: pwsh -File build/release/New-Release.ps1, or set {ReleasePackageVariable} to a packed .nupkg.",
     };
+}
+
+/// <summary>
+/// What a test makes up in place of the machine: for a test that may not read it, and for one that
+/// wants what no healthy machine has.
+/// </summary>
+/// <param name="Capabilities">Every capability, with what the block says beside its state.</param>
+/// <param name="Publish">How fresh the publish is, or <see langword="null"/> for what this run read.</param>
+internal sealed record MadeUpReadings(
+    IReadOnlyDictionary<SuiteCapability, (CapabilityState State, string Witness)> Capabilities,
+    PublishFreshnessReading? Publish = null)
+{
+    /// <summary>A machine that has everything.</summary>
+    public static MadeUpReadings WholeMachine { get; } = new(SuiteEnvironment.All.ToDictionary(
+        static capability => capability,
+        static _ => (CapabilityState.Present, "a made-up reading")));
 }
 
 /// <summary>What a capability looks like on this machine.</summary>

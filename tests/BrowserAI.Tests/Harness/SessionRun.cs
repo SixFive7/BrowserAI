@@ -41,7 +41,12 @@ internal sealed record SessionRun
     public required bool HeldFileSurvivedTheDestroy { get; init; }
 
     /// <summary>The one capture, made at most once per test process.</summary>
-    public static Task<SessionRun> SharedAsync() => Shared.Value;
+    public static Task<SessionRun> SharedAsync()
+    {
+        SuiteRings.HoldABrowser();
+
+        return Shared.Value;
+    }
 
     /// <summary>The text of a tool's answer.</summary>
     public string Text(string label) =>
@@ -306,36 +311,6 @@ internal sealed record SessionRun
         }
     }
 
-    /// <summary>
-    /// Renames a folder once the children of the exited process have let go of it. When that
-    /// never happens it says how long it waited.
-    /// </summary>
-    private static async Task MoveWhenReleasedAsync(string from, string to)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-
-        while (true)
-        {
-            try
-            {
-                Directory.Move(from, to);
-                return;
-            }
-            catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
-            {
-                if (waited.Elapsed > TestDefaults.ProcessHang)
-                {
-                    throw new InvalidOperationException(
-                        $"'{from}' was still pinned {waited.Elapsed.TotalSeconds:F1} s after BrowserAI exited, so it could not be renamed. "
-                        + "A directory that is a live process's working directory cannot be renamed, nor can any of its ancestors -- so something the job object should have taken down is still running.",
-                        failure);
-                }
-
-                await Task.Delay(25).ConfigureAwait(false);
-            }
-        }
-    }
-
     /// <summary>The process that holds a client's sessions, read while it lives.</summary>
     private static (int ProcessId, long CreatedFileTime) BackgroundOf(RawStdioClient client)
     {
@@ -352,9 +327,9 @@ internal sealed record SessionRun
         var moved = Path.Combine(root, "gamma-moved");
         var copy = Path.Combine(root, "gamma-copy");
 
-        // Tried again, because Windows reports a terminated process as ended before it has let
-        // go of its working directory.
-        await MoveWhenReleasedAsync(gamma, moved).ConfigureAwait(false);
+        // Windows reports a terminated process as ended before it has let go of its working directory, and
+        // neither that folder nor one above it can be renamed until then.
+        await KeptOnRed.MoveOnceReleasedAsync(gamma, moved).ConfigureAwait(false);
 
         await using var client = await RawStdioClient.StartAsync(
             PublishedSlice.Executable,

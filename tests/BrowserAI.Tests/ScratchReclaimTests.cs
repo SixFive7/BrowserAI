@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using BrowserAI.Tests.Harness;
 
@@ -19,39 +18,61 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed partial class ScratchReclaimTests
 {
+    /// <summary>The root in the test's folder that its second test host sweeps.</summary>
+    private const string SweptRoot = "swept";
+
+    /// <summary>The file in the test's folder where the second test host writes what it did.</summary>
+    private const string SweepReport = "reclaim.txt";
+
     /// <summary>
     /// A second test host's reclaim takes the folders whose owners are gone, names each with the time
     /// and itself, and leaves a live run's folder alone.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// It takes two hosts, because the pass runs once per process, before anything of that process
     /// exists. There are folders for each answer: this host's own, which must survive; one whose owner
     /// record names a run that is gone; and two with no record, of which only the two days old one may
     /// go, because an older version of the harness may be using a young one.
+    /// </para>
+    /// <para>
+    /// They lie in a root of this test's own. Every run on this PC sweeps the shared root at its start, so
+    /// one that starts now would take the dead folders there before the second host sees them. The second
+    /// host sweeps the shared root as well, where a live folder of this host's must survive it too.
+    /// </para>
     /// </remarks>
     [Test]
     public async Task AnotherTestHostsReclaimTakesOnlyTheFoldersWhoseOwnersAreGone()
     {
         // The second host's half. The variable is set only by the launcher below.
-        if (Environment.GetEnvironmentVariable(ScratchRoot.ReclaimProbeVariable) is { Length: > 0 } probeReport)
+        if (Environment.GetEnvironmentVariable(ScratchRoot.ReclaimProbeVariable) is { Length: > 0 } given)
         {
-            var lines = await ScratchRoot.ReclaimProfileScratchNowAsync();
+            List<string> lines =
+            [
+                .. await ScratchRoot.ReclaimOwnedAsync(Path.Combine(given, SweptRoot)),
+                .. await ScratchRoot.ReclaimOwnedAsync(ScratchRoot.ProfileScratchAsComposed),
+            ];
             var self = string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}@{ProcessIdentity.CreationTimeOf(Environment.ProcessId)}");
 
-            await File.WriteAllLinesAsync(probeReport, [$"host={self}", .. lines]);
+            await File.WriteAllLinesAsync(Path.Combine(given, SweepReport), [$"host={self}", .. lines]);
             return;
         }
 
-        var host = Path.Combine(AppContext.BaseDirectory, "BrowserAI.Tests.exe");
+        using var shared = await ScratchDirectory.CreateUnderProfileAsync("reclaim-live-owner");
+        using var probe = await ScratchDirectory.CreateAsync("reclaim-second-host");
 
-        await Assert.That(File.Exists(host)).IsTrue().Because(host);
+        var root = Directory.CreateDirectory(Path.Combine(probe.Path, SweptRoot)).FullName;
 
-        using var live = await ScratchDirectory.CreateUnderProfileAsync("reclaim-live-owner");
-        var marker = Path.Combine(live.Path, "still-here.txt");
+        await Assert.That(WindowWatch.IsUnder(root, ScratchRoot.ProfileScratchAsComposed)).IsFalse().Because("a run that starts now sweeps the shared root");
 
-        await File.WriteAllTextAsync(marker, "a live run's app root");
+        var live = await ScratchRoot.CreateOwnedAsync(root, $"reclaim-live-owner-{Guid.NewGuid():N}");
+        var markers = new[] { shared.Path, live }.Select(static folder => Path.Combine(folder, "still-here.txt")).ToList();
 
-        var root = await ScratchRoot.ProfileScratchAsync();
+        foreach (var marker in markers)
+        {
+            await File.WriteAllTextAsync(marker, "a live run's app root");
+        }
+
         var dead = Path.Combine(root, $"reclaim-dead-owner-{Guid.NewGuid():N}");
         var young = Path.Combine(root, $"reclaim-unowned-young-{Guid.NewGuid():N}");
         var old = Path.Combine(root, $"reclaim-unowned-old-{Guid.NewGuid():N}");
@@ -76,31 +97,25 @@ internal sealed partial class ScratchReclaimTests
             _ = Directory.CreateDirectory(old);
             Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-2));
 
-            using var probe = await ScratchDirectory.CreateAsync("reclaim-second-host");
-            var report = Path.Combine(probe.Path, "reclaim.txt");
+            var report = Path.Combine(probe.Path, SweepReport);
 
-            // Started outside a job object, so the spawn record that the runner writes is the only thing
-            // that can name it if this run is killed meanwhile.
-            var run = await ChildRunner.RunAsync(
-                host,
-                ["--disable-logo", "--treenode-filter", "/*/*/ScratchReclaimTests/" + nameof(AnotherTestHostsReclaimTakesOnlyTheFoldersWhoseOwnersAreGone)],
-                AppContext.BaseDirectory,
-                TestDefaults.ProcessHang,
-                new Dictionary<string, string?> { [ScratchRoot.ReclaimProbeVariable] = report },
-                encoding: new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-            var console = run.StandardOutput + run.StandardError;
-
-            await Assert.That(run.Exited).IsTrue().Because(console);
+            var (_, console) = await ChildTestHost.RunAsync(
+                probe.Path,
+                "/*/*/ScratchReclaimTests/" + nameof(AnotherTestHostsReclaimTakesOnlyTheFoldersWhoseOwnersAreGone),
+                (ScratchRoot.ReclaimProbeVariable, probe.Path));
 
             await Assert.That(File.Exists(report)).IsTrue().Because(console);
 
             var said = await File.ReadAllLinesAsync(report);
             var everything = string.Join(Environment.NewLine, said);
 
-            await Assert.That(File.Exists(marker))
-                .IsTrue()
-                .Because($"another test host's reclaim deleted '{live.Path}', whose owner, this host, is running.{Environment.NewLine}{everything}");
+            foreach (var marker in markers)
+            {
+                await Assert.That(File.Exists(marker))
+                    .IsTrue()
+                    .Because($"another test host's reclaim took '{marker}', whose owner, this host, is running.{Environment.NewLine}{everything}");
+            }
+
             await Assert.That(Directory.Exists(young)).IsTrue().Because(everything);
             await Assert.That(Directory.Exists(dead)).IsFalse().Because(everything);
             await Assert.That(File.Exists(dead + ScratchRoot.OwnerSuffix)).IsFalse().Because(everything);
@@ -118,7 +133,7 @@ internal sealed partial class ScratchReclaimTests
                 await Assert.That(line!).Contains($" by {deleter}");
             }
 
-            await Assert.That(said.Any(entry => entry.Contains(live.Path, StringComparison.OrdinalIgnoreCase))).IsFalse().Because(everything);
+            await Assert.That(said.Any(entry => entry.Contains("reclaim-live-owner", StringComparison.OrdinalIgnoreCase))).IsFalse().Because(everything);
 
             // And the machine's process log carries the same, under the second host's own identity.
             var at = deleter.IndexOf('@', StringComparison.Ordinal);
@@ -143,11 +158,6 @@ internal sealed partial class ScratchReclaimTests
                 await holding.DisposeAsync();
             }
 
-            foreach (var folder in new[] { dead, young, old, held })
-            {
-                _ = ScratchDirectory.RemoveTree(folder);
-                File.Delete(folder + ScratchRoot.OwnerSuffix);
-            }
         }
     }
 

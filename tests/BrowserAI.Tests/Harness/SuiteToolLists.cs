@@ -25,10 +25,23 @@ internal static class SuiteToolLists
     /// The variable that makes a child test host plant a record, and that names the file where it
     /// writes which one it planted and which ones it removed at its end.
     /// </summary>
-    public const string PlantVariable = "BROWSERAI_TOOL_LIST_PLANT";
+    private const string PlantVariable = "BROWSERAI_TOOL_LIST_PLANT";
 
     /// <summary>What stands before each removed file's name in that file.</summary>
     public const string RemovedPrefix = "removed ";
+
+    /// <summary>What a child test host is started with to plant a record.</summary>
+    /// <param name="account">The file where it writes what it planted and what it removed.</param>
+    /// <remarks>
+    /// The record stands where the snapshot of a gate looks, which stops the gate. So only a test that no
+    /// quick check runs may ask for it: that one may run beside a gate, and a full run is part of one.
+    /// </remarks>
+    public static (string Name, string? Value) AskingForARecord(string account)
+    {
+        SuiteRings.Hold([SuiteRings.Installed], "a tool-list record where a gate looks for them");
+
+        return (PlantVariable, account);
+    }
 
     /// <summary>This test host, as its relays see their client.</summary>
     public static ProcessStamp ThisTestHost { get; } = new(Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
