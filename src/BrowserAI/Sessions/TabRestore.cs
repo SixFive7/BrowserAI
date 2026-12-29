@@ -150,17 +150,17 @@ internal static class TabRestore
                 changed = clock.GetTimestamp();
             }
 
-            if (clock.GetElapsedTime(up) >= SessionTimes.FirefoxRestoreWait)
+            if (clock.GetElapsedTime(up) >= SessionTimes.TabRestoreWait)
             {
                 break;
             }
 
-            if ((closed || AReopenedTabIsUp(tabs)) && EveryTabHasAnAddress(tabs) && clock.GetElapsedTime(changed) >= SessionTimes.FirefoxRestoreQuiet)
+            if ((closed || AReopenedTabIsUp(tabs)) && EveryTabHasAnAddress(tabs) && clock.GetElapsedTime(changed) >= SessionTimes.TabRestoreQuiet)
             {
                 break;
             }
 
-            await Task.Delay(SessionTimes.FirefoxRestorePoll, clock, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(SessionTimes.TabRestorePoll, clock, cancellationToken).ConfigureAwait(false);
 
             // After a close, another list would start the browser again.
             if (live.Closed is not null || live.CloseIsInFlight)
@@ -261,7 +261,7 @@ internal static class TabRestore
                 return $"this resume started the browser. {browser} had no tabs of this session to reopen, so the browser shows one blank page.";
 
             case BrowserStartOutcome.NothingCameUp:
-                return $"this resume started the browser, and no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}, so the browser shows the blank page it starts on. "
+                return $"this resume started the browser, and no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.TabRestoreWait)}, so the browser shows the blank page it starts on. "
                     + $"A tab {browser} reopens later appears in browser_tabs once it is up, with the blank page beside it.";
 
             default:

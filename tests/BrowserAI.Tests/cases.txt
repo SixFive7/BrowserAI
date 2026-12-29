@@ -59,7 +59,7 @@ FailedUpdateTests 11
 FakeChildHarnessTests 15
 FakeRegisterAiTests 4
 FileAccessRootTests 3
-FirefoxRestoreTests 23
+TabRestoreTests 23
 FirefoxSessionTests 7
 FirefoxTests 3
 FirstRunCacheTests 6

@@ -151,7 +151,7 @@ internal static class FirefoxErrorPages
     /// </summary>
     public static async Task<IReadOnlyList<int>> ReadAsync(LiveSession live, IReadOnlyList<UpstreamTab> tabs, TimeProvider clock, CancellationToken cancellationToken)
     {
-        using var bound = new CancellationTokenSource(SessionTimes.FirefoxRestoreWait, clock);
+        using var bound = new CancellationTokenSource(SessionTimes.TabRestoreWait, clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(bound.Token, cancellationToken);
 
         ChildAnswer answer;
@@ -169,7 +169,7 @@ internal static class FirefoxErrorPages
         }
         catch (OperationCanceledException) when (bound.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}");
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}");
             return [];
         }
 

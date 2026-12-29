@@ -236,7 +236,7 @@ An image in an answer has as many pixels as the page or the element, or as `full
 The tool writes its own list under `### Result`. When a tab changed before the answer was finished, a second and newer list follows under `### Open tabs`. A tab that is still opening is listed without an address. The current tab carries `(current)`. A title and an address stand on the line as the page wrote them, so a page can put the mark between the two into its own title, and then no reading of the line says for certain where the address begins.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `UpstreamTab.ParseList`, `PageTools.CurrentTabUrl`, `FirefoxRestoreTests.TheTabListIsReadTheWayUpstreamWritesIt`
+- **Relied on by:** `UpstreamTab.ParseList`, `PageTools.CurrentTabUrl`, `TabRestoreTests.TheTabListIsReadTheWayUpstreamWritesIt`
 - **Check again:** ask for the list while a page opens tabs, several times, and read the headings.
 
 ### Two of its tools wait for a person

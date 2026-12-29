@@ -12,7 +12,7 @@ namespace BrowserAI.Tests;
 /// answered well. The resume goes on without it: the tabs are listed, none is marked, and the log says
 /// why.
 /// </content>
-internal sealed partial class FirefoxRestoreTests
+internal sealed partial class TabRestoreTests
 {
     /// <summary>What the answer puts after a tab that shows Firefox's error page.</summary>
     private const string ErrorPageMark = "-- Firefox's error page";
@@ -46,10 +46,10 @@ internal sealed partial class FirefoxRestoreTests
         await asked;
         await Assert.That(resumed.IsCompleted).IsFalse();
 
-        clock.Advance(SessionTimes.FirefoxRestoreWait);
+        clock.Advance(SessionTimes.TabRestoreWait);
 
         await TheTabsAreListedAndNoneIsMarkedAsync((await resumed.WaitAsync(TestDefaults.InProcessHang)).Result);
-        await Assert.That(rig.Logs.Logged($"{UnreadSentence}no answer within {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}")).IsTrue();
+        await Assert.That(rig.Logs.Logged($"{UnreadSentence}no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}")).IsTrue();
     }
 
     /// <summary>The read fails, as an error of the protocol and as an error of the tool.</summary>

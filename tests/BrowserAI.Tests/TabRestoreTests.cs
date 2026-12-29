@@ -20,7 +20,7 @@ namespace BrowserAI.Tests;
 /// The rig's double answers <c>browser_tabs</c> as upstream does (<see cref="FakeFirefoxTabs"/>).
 /// One test runs a real Firefox, because only that can show a launch that stalls.
 /// </remarks>
-internal sealed partial class FirefoxRestoreTests
+internal sealed partial class TabRestoreTests
 {
     /// <summary>A page a restore reopens, as the double lists it.</summary>
     private static readonly (string Title, string Url) Reopened = ("Reopened page", "http://127.0.0.1:54321/reopened?tab=1");
@@ -108,7 +108,7 @@ internal sealed partial class FirefoxRestoreTests
     public async Task AFirefoxTabThatComesUpWhileTheChildAnswersIsWaitedForAndNamedOnce(bool another)
     {
         // Lists without an address for longer than the list has to stay the same.
-        var bare = (int)(SessionTimes.FirefoxRestoreQuiet / SessionTimes.FirefoxRestorePoll) + 4;
+        var bare = (int)(SessionTimes.TabRestoreQuiet / SessionTimes.TabRestorePoll) + 4;
         var tabs = new FakeFirefoxTabs(another ? [Unreachable, Reopened] : [Reopened], listsWithoutAnAddress: bare);
         var text = await ResumedByTheClockAsync(tabs, "restore-between");
 
@@ -124,7 +124,7 @@ internal sealed partial class FirefoxRestoreTests
         var tabs = new FakeFirefoxTabs([Reopened], listsWithoutAnAddress: 1_000_000);
         var text = await ResumedByTheClockAsync(tabs, "restore-no-address");
 
-        await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}, so the browser shows the blank page it starts on.");
+        await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.TabRestoreWait)}, so the browser shows the blank page it starts on.");
         await Assert.That(tabs.Actions.Where(action => action is not "list")).IsEmpty();
     }
 
@@ -533,7 +533,7 @@ internal sealed partial class FirefoxRestoreTests
                     return true;
                 }
 
-                if (tabs.Actions.Count is 1 && clock.UntilTheNewestTimerFires() is { } left && left <= SessionTimes.FirefoxRestorePoll)
+                if (tabs.Actions.Count is 1 && clock.UntilTheNewestTimerFires() is { } left && left <= SessionTimes.TabRestorePoll)
                 {
                     clock.Advance(left);
                 }
@@ -621,7 +621,7 @@ internal sealed partial class FirefoxRestoreTests
 
         var text = TextOf((await resumed).Result);
 
-        await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}");
+        await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.TabRestoreWait)}");
         await Assert.That(tabs.Actions).DoesNotContain("close 0");
         await Assert.That(tabs.Now.Tabs.Count).IsEqualTo(1);
         await Assert.That(tabs.DocumentReads).IsEqualTo(0);
@@ -652,7 +652,7 @@ internal sealed partial class FirefoxRestoreTests
             "the resume never asked its new child for the tabs");
 
         // The launch: the first list, held while the session's clock moves past the whole wait.
-        clock.Advance(SessionTimes.FirefoxRestoreWait + SessionTimes.FirefoxRestorePoll);
+        clock.Advance(SessionTimes.TabRestoreWait + SessionTimes.TabRestorePoll);
         held.SetResult();
 
         await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
@@ -734,7 +734,7 @@ internal sealed partial class FirefoxRestoreTests
             }
             else
             {
-                await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}");
+                await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.TabRestoreWait)}");
             }
 
             // Either way the tab comes up and shows Firefox's error page for an address that gave
@@ -921,7 +921,7 @@ internal sealed partial class FirefoxRestoreTests
                 if (now != begun)
                 {
                     begun = now;
-                    clock.Advance(SessionTimes.FirefoxRestorePoll);
+                    clock.Advance(SessionTimes.TabRestorePoll);
                 }
 
                 return resumed.IsCompleted;

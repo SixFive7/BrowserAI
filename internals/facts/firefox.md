@@ -106,7 +106,7 @@ With the three `sessionstore` preferences the tabs come back after a clean close
 The tabs arrive after the start has ended, so BrowserAI asks for the list until it stands still for three seconds, and for ten seconds at most.
 
 - **Holds for:** Firefox 162.0
-- **Relied on by:** `BrowserConfiguration.FirefoxSessionRestorePreferences`, `TabRestore.StartFirefoxAsync`, `SessionTimes.FirefoxRestoreQuiet`, `SessionTimes.FirefoxRestoreWait`
+- **Relied on by:** `BrowserConfiguration.FirefoxSessionRestorePreferences`, `TabRestore.StartFirefoxAsync`, `SessionTimes.TabRestoreQuiet`, `SessionTimes.TabRestoreWait`
 - **Check again:** open three tabs, close the session, resume, and list the tabs every quarter of a second.
 
 ### Firefox's error page never reports that it loaded
@@ -118,7 +118,7 @@ So the blank page that Playwright asks for stays the first one, and BrowserAI cl
 The tab with the dead address keeps that address, and its title does not say what happened. Only `document.documentURI` does: it begins with `about:neterror` and names one of `connectionFailure`, `netTimeout`, `netReset`, `netInterrupt` or `dnsNotFound`. BrowserAI names those tabs in the answer to the resume.
 
 - **Holds for:** Firefox 162.0; the start that fails, 159.0
-- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `FirefoxErrorPages.ErrorPagePrefix`, `FirefoxErrorPages.NoAnswerCodes`, `FirefoxRestoreTests.AResumedFirefoxSessionWhosePageCannotBeReachedStartsAndSaysSo`
+- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `FirefoxErrorPages.ErrorPagePrefix`, `FirefoxErrorPages.NoAnswerCodes`, `TabRestoreTests.AResumedFirefoxSessionWhosePageCannotBeReachedStartsAndSaysSo`
 - **Check again:** open a page on a local server, close the session, stop the server and resume. To see the failure, put `about:blank` in `ignoreDefaultArgs` and start the browser server by hand.
 
 ### What is on disk when Firefox is killed

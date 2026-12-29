@@ -148,7 +148,7 @@ internal sealed partial class NumbersIndexTests
             ("RelayConstants.AnswerWithin and AnswerGrace", RelayConstants.AnswerWithin + RelayConstants.AnswerGrace),
             ("SessionTimes.BrowserCloseCap", SessionTimes.BrowserCloseCap),
             ("SessionTimes.PageToolBudget", SessionTimes.PageToolBudget),
-            ("SessionTimes.FirefoxRestoreWait", SessionTimes.FirefoxRestoreWait),
+            ("SessionTimes.TabRestoreWait", SessionTimes.TabRestoreWait),
         ];
 
         await Assert.That(string.Join(Environment.NewLine, Outside(waits, ClientLimits.StricterToolCall))).IsEmpty();

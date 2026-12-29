@@ -143,25 +143,25 @@ internal static class SessionTimes
     public static TimeSpan FolderSizesFreshFor { get; } = TimeSpan.FromMinutes(1);
 
     /// <summary>How often a Firefox session's resume asks for the tab list while Firefox's session restore reopens the tabs. One list costs the child milliseconds.</summary>
-    public static TimeSpan FirefoxRestorePoll { get; } = TimeSpan.FromMilliseconds(250);
+    public static TimeSpan TabRestorePoll { get; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// How long a Firefox session's tab list must stay the same, once a reopened tab is up, before its
     /// resume says what came back. Tabs come up one by one, and one whose server is gone comes up about
     /// 1.8 s after the others, so a shorter quiet misses it.
     /// </summary>
-    public static TimeSpan FirefoxRestoreQuiet { get; } = TimeSpan.FromSeconds(3);
+    public static TimeSpan TabRestoreQuiet { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// The longest a Firefox session's resume waits for the restore, counted from the first tab list's
     /// answer, so that a slow launch does not eat it. A tab whose server is gone takes about 1.8 s. A
     /// profile that holds a session file and reopens nothing costs the whole wait.
     /// </summary>
-    public static TimeSpan FirefoxRestoreWait { get; } = TimeSpan.FromSeconds(10);
+    public static TimeSpan TabRestoreWait { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// How long a resume that starts the browser itself waits for the browser server altogether.
-    /// Playwright gives a launch three minutes and the restore has <see cref="FirefoxRestoreWait"/>
+    /// Playwright gives a launch three minutes and the restore has <see cref="TabRestoreWait"/>
     /// twice, so only a server that has stopped answering reaches this.
     /// </summary>
     public static TimeSpan BrowserStartCap { get; } = TimeSpan.FromMinutes(5);
