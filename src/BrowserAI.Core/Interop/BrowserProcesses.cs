@@ -18,8 +18,13 @@ namespace BrowserAI.Interop;
 /// </para>
 /// <para>
 /// Every answer carries the creation time, because Windows reuses a pid as soon as its process is
-/// gone. The two together are the identity. A process this token cannot open is left out; BrowserAI
-/// runs as the user, so none of its own is among those.
+/// gone. The two together are the identity.
+/// </para>
+/// <para>
+/// Windows does not let this process open every other one: not one that another account runs, for
+/// example. A question asked to end or to hold a process leaves such a process out, because it could
+/// do neither. <see cref="RunningFrom"/> does not leave it out, because a folder is deleted on its
+/// answer.
 /// </para>
 /// </remarks>
 internal static partial class BrowserProcesses
@@ -33,45 +38,135 @@ internal static partial class BrowserProcesses
     /// </summary>
     private const uint Synchronize = 0x00100000;
 
+    /// <summary><c>SystemProcessIdInformation</c>: the program of one process, by its pid.</summary>
+    private const int SystemProcessIdInformation = 88;
+
+    /// <summary><c>STATUS_INVALID_CID</c>: no process has the pid.</summary>
+    private const int StatusInvalidCid = unchecked((int)0xC000000B);
+
+    /// <summary>The longest text a <c>UNICODE_STRING</c> holds, whose length in bytes is a USHORT.</summary>
+    private const int LongestUnicodeString = ushort.MaxValue / sizeof(char);
+
     /// <summary>
     /// Every live process whose executable lies under <paramref name="root"/>, in every spelling of
-    /// that root Windows could report.
+    /// that root Windows could report, and every process whose executable cannot be found out.
     /// </summary>
+    /// <remarks>
+    /// Callers delete the folder when this list is empty. So a process this token may not open is asked
+    /// about in another way, and one that stays unknown is in the list, as
+    /// <see cref="RunningImage.UnknownProgram"/>.
+    /// </remarks>
     public static IReadOnlyList<RunningImage> RunningFrom(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
 
+        return RunningAmong(ProcessIds(), root);
+    }
+
+    /// <summary>The same for the processes with these pids, of which some can have ended since they were listed.</summary>
+    internal static IReadOnlyList<RunningImage> RunningAmong(IReadOnlyList<int> processIds, string root)
+    {
         // Every spelling, because a junction above the root would otherwise leave this list empty, and an
         // empty list is what lets a browser folder be deleted. The separator at the end keeps
         // `...\browsers` from matching `...\browsers-backup`.
-        var prefixes = ImageSpellings.OfDirectory(root).Matched
-            .Select(spelling => spelling.EndsWith(Path.DirectorySeparatorChar, StringComparison.Ordinal) ? spelling : spelling + Path.DirectorySeparatorChar)
-            .ToArray();
+        var spelling = ImageSpellings.OfDirectory(root);
+        var prefixes = spelling.Matched.Select(WithSeparator).ToArray();
+        var folder = FolderToTheKernel.Of(spelling.Each[0].Reported);
 
         var found = new List<RunningImage>();
 
-        foreach (var processId in ProcessIds())
+        foreach (var processId in processIds)
         {
             using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
-            if (handle.IsInvalid)
+            if ((handle.IsInvalid ? null : ImagePathOf(handle)) is { } path)
+            {
+                if (Array.Exists(prefixes, prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                {
+                    found.Add(new RunningImage(processId, GetProcessTimes(handle, out var created, out _, out _, out _) ? created : 0, path));
+                }
+
+                continue;
+            }
+
+            // A process that has ended runs nothing, but the kernel names its program for as long as somebody
+            // keeps a handle to it.
+            if (!handle.IsInvalid && GetExitCodeProcess(handle, out var code) && code is not HeldProcess.StillActive)
             {
                 continue;
             }
 
-            var path = ImagePathOf(handle);
-
-            if (path is null
-                || !Array.Exists(prefixes, prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                || !GetProcessTimes(handle, out var created, out _, out _, out _))
+            if (UnreadProgramIn(folder, KernelPathOf(processId)) is { } program)
             {
-                continue;
+                found.Add(new RunningImage(processId, 0, program));
             }
-
-            found.Add(new RunningImage(processId, created, path));
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// What to say of a process that could not be read, or <see langword="null"/> when it runs nothing in
+    /// the folder.
+    /// </summary>
+    /// <param name="folder">The folder, or <see langword="null"/> when there is no such folder.</param>
+    /// <param name="program">What <see cref="KernelPathOf"/> answered.</param>
+    internal static string? UnreadProgramIn(FolderToTheKernel? folder, string? program) =>
+        folder is null ? null
+        : program is null ? RunningImage.UnknownProgram
+        : folder.PathOf(program);
+
+    /// <summary>
+    /// The program of a process, which the kernel names without the process being opened:
+    /// <c>\Device\HarddiskVolume3\...</c>. Empty when no process has the pid or it runs no file, and
+    /// <see langword="null"/> when the kernel would not say.
+    /// </summary>
+    /// <remarks>
+    /// Microsoft does not document this question. Windows 11 26300 answers it for every process, also
+    /// for one that no user may open.
+    /// </remarks>
+    internal static unsafe string? KernelPathOf(int processId)
+    {
+        var characters = new char[LongestUnicodeString];
+
+        fixed (char* text = characters)
+        {
+            // SYSTEM_PROCESS_ID_INFORMATION: the pid as a HANDLE, and a UNICODE_STRING, which is two USHORTs
+            // for the length and the room in bytes, and from the next pointer on the address of the text.
+            var asked = stackalloc nuint[3];
+            asked[0] = (uint)processId;
+            asked[1] = (nuint)(LongestUnicodeString * sizeof(char)) << 16;
+            asked[2] = (nuint)text;
+
+            return NtQuerySystemInformation(SystemProcessIdInformation, asked, (uint)(3 * sizeof(nuint)), null) switch
+            {
+                StatusInvalidCid => string.Empty,
+                < 0 => null,
+                _ => new string(text, 0, (ushort)asked[1] / sizeof(char)),
+            };
+        }
+    }
+
+    private static string WithSeparator(string folder) =>
+        folder.EndsWith(Path.DirectorySeparatorChar, StringComparison.Ordinal) ? folder : folder + Path.DirectorySeparatorChar;
+
+    /// <summary>One folder as the kernel names it in the path of a program.</summary>
+    /// <param name="Folder">The folder in Windows' own spelling, with a separator at the end.</param>
+    /// <param name="Device">The same with the volume's device for the drive letter, with a separator at the end.</param>
+    internal sealed record FolderToTheKernel(string Folder, string Device)
+    {
+        /// <summary>
+        /// The folder's two names, or <see langword="null"/> when it is not there, or on a network, where no
+        /// folder of BrowserAI's may be.
+        /// </summary>
+        public static FolderToTheKernel? Of(string? reported) =>
+            reported is not null && VolumeIdentity.DeviceNameOf(reported) is { } device
+                ? new FolderToTheKernel(WithSeparator(reported), WithSeparator(device))
+                : null;
+
+        /// <summary>The path of a program with its drive letter, or <see langword="null"/> when it is not in the folder.</summary>
+        public string? PathOf(string program) =>
+            program.StartsWith(Device, StringComparison.OrdinalIgnoreCase) ? string.Concat(Folder, program.AsSpan(Device.Length)) : null;
     }
 
     /// <summary>
@@ -171,7 +266,7 @@ internal static partial class BrowserProcesses
 
         foreach (var processId in ProcessIds())
         {
-            var handle = OpenProcess(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
+            var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
             if (handle.IsInvalid)
             {
@@ -290,9 +385,7 @@ internal static partial class BrowserProcesses
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
 
-        var prefixes = ImageSpellings.OfDirectory(root).Matched
-            .Select(spelling => spelling.EndsWith(Path.DirectorySeparatorChar, StringComparison.Ordinal) ? spelling : spelling + Path.DirectorySeparatorChar)
-            .ToArray();
+        var prefixes = ImageSpellings.OfDirectory(root).Matched.Select(WithSeparator).ToArray();
 
         var handle = OpenProcess(ProcessQueryLimitedInformation | ProcessTerminate, bInheritHandle: false, (uint)processId);
 
@@ -393,9 +486,9 @@ internal static partial class BrowserProcesses
 
     /// <summary>Every pid on the machine.</summary>
     /// <remarks>
-    /// <c>K32EnumProcesses</c> is the kernel32 name of <c>EnumProcesses</c>. Never use
-    /// <c>NtQuerySystemInformation</c> here: it answers image names, and matching on those is what this
-    /// class exists to avoid.
+    /// <c>K32EnumProcesses</c> is the kernel32 name of <c>EnumProcesses</c>. Never take the list from
+    /// <c>NtQuerySystemInformation</c>: it names each process by its file name alone, and matching on
+    /// that is what this class exists to avoid.
     /// </remarks>
     private static int[] ProcessIds()
     {
@@ -492,6 +585,19 @@ internal static partial class BrowserProcesses
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetExitCodeProcess(SafeWaitHandle hProcess, out uint lpExitCode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(SafeProcessHandle hProcess, out uint lpExitCode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("ntdll.dll")]
+    private static unsafe partial int NtQuerySystemInformation(
+        int systemInformationClass,
+        void* systemInformation,
+        uint systemInformationLength,
+        uint* returnLength);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", SetLastError = true)]
@@ -637,9 +743,16 @@ internal sealed class ImageSpellings
 /// <param name="ProcessId">
 /// Its pid, which says something only together with <paramref name="CreatedFileTime"/>.
 /// </param>
-/// <param name="CreatedFileTime">Its creation time.</param>
-/// <param name="ImagePath">The full path of its executable.</param>
-internal sealed record RunningImage(int ProcessId, long CreatedFileTime, string ImagePath);
+/// <param name="CreatedFileTime">Its creation time, or 0 when Windows would not say.</param>
+/// <param name="ImagePath">
+/// The full path of its executable, or <see cref="UnknownProgram"/>. For a person to read, and never to
+/// act on a process by.
+/// </param>
+internal sealed record RunningImage(int ProcessId, long CreatedFileTime, string ImagePath)
+{
+    /// <summary>What stands in the place of a path that Windows would not give.</summary>
+    public const string UnknownProgram = "a program that Windows would not name, so it may be one of this folder";
+}
 
 /// <summary>
 /// One pass over the machine's process list, and the candidates it found. It owns their handles.
@@ -840,5 +953,5 @@ internal sealed class HeldProcess : WaitHandle
     }
 
     /// <summary><c>STILL_ACTIVE</c>, what <c>GetExitCodeProcess</c> answers while the process runs.</summary>
-    private const uint StillActive = 259;
+    internal const uint StillActive = 259;
 }

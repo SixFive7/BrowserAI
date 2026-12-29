@@ -48,6 +48,9 @@ puts each headline on the release page, with a link to its details.
   `browserai_resume` said that the text was added to what was there, so an agent could write half a
   sentence, and the list of sessions then showed that half alone.
 
+- 🐛 **A folder of a browser is deleted only when it is certain that nothing runs from it.**
+  A program that Windows does not let BrowserAI look at counted as not running.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

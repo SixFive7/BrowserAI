@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Runtime.InteropServices;
 using BrowserAI.Tests.Harness;
-using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Tests;
 
@@ -17,7 +15,7 @@ namespace BrowserAI.Tests;
 /// For a process that has exited with a handle still open it answers 0x8007012B, which is
 /// <c>ERROR_PARTIAL_COPY</c>, and for a running one with no registration 0x80070490.
 /// </remarks>
-internal sealed partial class RestartRegistrationTests
+internal sealed class RestartRegistrationTests
 {
     /// <summary>The test probe, which plays every process.</summary>
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
@@ -77,7 +75,7 @@ internal sealed partial class RestartRegistrationTests
         await Assert.That(await AppearsWithinAsync(ready, TestDefaults.ProcessHang)).IsTrue()
             .Because($"the probe to be refused never wrote its ready file. It said: {await scope.SaidByAsync(refusing.Id)}");
 
-        DenyEveryOpen(refusing.Id);
+        ProcessIdentity.DenyEveryOpen(refusing.Id);
 
         var refused = Assert.Throws<InvalidOperationException>(() => _ = RestartRegistration.Of(refusing.Id));
 
@@ -176,58 +174,6 @@ internal sealed partial class RestartRegistrationTests
             }
         }
     }
-
-    /// <summary>
-    /// Empties a process's access control list, so that an open of it is refused with
-    /// <c>ERROR_ACCESS_DENIED</c>. The job's handle was granted before, so closing the job still ends
-    /// the process.
-    /// </summary>
-    private static void DenyEveryOpen(int processId)
-    {
-        using var handle = OpenProcess(WriteDac, bInheritHandle: false, (uint)processId);
-
-        if (handle.IsInvalid)
-        {
-            throw new InvalidOperationException($"Process {processId} could not be opened to change its access control list (Win32 {Marshal.GetLastPInvokeError()}).");
-        }
-
-        // An ACL with no entry: revision 2, eight bytes, no ACE.
-        byte[] empty = [2, 0, 8, 0, 0, 0, 0, 0];
-
-        var result = SetSecurityInfo(handle, SeKernelObject, DaclSecurityInformation, nint.Zero, nint.Zero, empty, nint.Zero);
-
-        if (result is not 0)
-        {
-            throw new InvalidOperationException($"Process {processId}'s access control list could not be emptied (Win32 {result}).");
-        }
-    }
-
-    /// <summary><c>WRITE_DAC</c>.</summary>
-    private const uint WriteDac = 0x00040000;
-
-    /// <summary><c>SE_KERNEL_OBJECT</c>.</summary>
-    private const int SeKernelObject = 6;
-
-    /// <summary><c>DACL_SECURITY_INFORMATION</c>.</summary>
-    private const uint DaclSecurityInformation = 0x00000004;
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial SafeProcessHandle OpenProcess(
-        uint dwDesiredAccess,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
-        uint dwProcessId);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("advapi32.dll")]
-    private static partial uint SetSecurityInfo(
-        SafeProcessHandle handle,
-        int objectType,
-        uint securityInfo,
-        nint psidOwner,
-        nint psidGroup,
-        byte[] pDacl,
-        nint pSacl);
 
     /// <summary>Whether a file appears within a bound.</summary>
     private static async Task<bool> AppearsWithinAsync(string path, TimeSpan patience)

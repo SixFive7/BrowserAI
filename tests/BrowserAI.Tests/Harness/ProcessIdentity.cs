@@ -74,6 +74,51 @@ internal static partial class ProcessIdentity
         return handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
     }
 
+    /// <summary>
+    /// Empties a process's access control list, so that an open of it is refused with
+    /// <c>ERROR_ACCESS_DENIED</c>, as Windows refuses one that belongs to another account. A job's handle
+    /// was granted before, so closing the job still ends the process.
+    /// </summary>
+    public static void DenyEveryOpen(int processId)
+    {
+        using var handle = OpenProcess(WriteDac, bInheritHandle: false, (uint)processId);
+
+        if (handle.IsInvalid)
+        {
+            throw new InvalidOperationException($"Process {processId} could not be opened to change its access control list (Win32 {Marshal.GetLastPInvokeError()}).");
+        }
+
+        // An ACL with no entry: revision 2, eight bytes, no ACE.
+        byte[] empty = [2, 0, 8, 0, 0, 0, 0, 0];
+
+        var result = SetSecurityInfo(handle, SeKernelObject, DaclSecurityInformation, nint.Zero, nint.Zero, empty, nint.Zero);
+
+        if (result is not 0)
+        {
+            throw new InvalidOperationException($"Process {processId}'s access control list could not be emptied (Win32 {result}).");
+        }
+    }
+
+    /// <summary><c>WRITE_DAC</c>.</summary>
+    private const uint WriteDac = 0x00040000;
+
+    /// <summary><c>SE_KERNEL_OBJECT</c>.</summary>
+    private const int SeKernelObject = 6;
+
+    /// <summary><c>DACL_SECURITY_INFORMATION</c>.</summary>
+    private const uint DaclSecurityInformation = 0x00000004;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("advapi32.dll")]
+    private static partial uint SetSecurityInfo(
+        SafeProcessHandle handle,
+        int objectType,
+        uint securityInfo,
+        nint psidOwner,
+        nint psidGroup,
+        byte[] pDacl,
+        nint pSacl);
+
     /// <summary>Terminates the recorded process from outside, as a crash or Task Manager would.</summary>
     /// <exception cref="InvalidOperationException">Another process has the pid by now.</exception>
     public static void Terminate(int processId, long createdFileTime)
