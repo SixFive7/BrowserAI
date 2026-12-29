@@ -180,7 +180,7 @@ internal static class DeviceTabs
                 : answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer");
 }
 
-/// <summary>Log messages for the tabs of a session that acts as a phone.</summary>
+/// <summary>Log messages for the tabs of a session that acts as a phone. Event id 7305; the rest of its range is <see cref="TabRestoreLog"/>'s.</summary>
 internal static partial class DeviceTabsLog
 {
     [LoggerMessage(

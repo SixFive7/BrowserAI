@@ -424,7 +424,7 @@ internal static partial class TabRestoreLog
     public static partial void ErrorPagesUnread(ILogger logger, string session, string why);
 
     [LoggerMessage(
-        EventId = 7305,
+        EventId = 7306,
         Level = LogLevel.Warning,
         Message = "The resume of the session at {Session} stopped waiting for its browser server, which had not answered within {Limit}. The calls that waited for it go on.")]
     public static partial void NoAnswer(ILogger logger, string session, TimeSpan limit);

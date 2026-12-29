@@ -51,6 +51,10 @@ internal sealed class ProxyLogTests
 
         await Assert.That(string.Join(Environment.NewLine, Duplicates(events))).IsEmpty();
 
+        // The ids of four digits are given out over the whole product, so that a reader finds one event by them.
+        await Assert.That(events.Count(static e => e.Id > 999)).IsGreaterThan(50);
+        await Assert.That(string.Join(Environment.NewLine, Duplicates([.. events.Where(static e => e.Id > 999).Select(static e => e with { Class = "the product" })]))).IsEmpty();
+
         // The raw text and not RepositoryLayout.ReadCodeAsync, which blanks the comment lines that hold
         // the marker. Per class, because an id belongs to the class that declares it.
         var retired = new Dictionary<string, List<int>>(StringComparer.Ordinal);
