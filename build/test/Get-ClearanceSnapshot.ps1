@@ -41,8 +41,12 @@
 
     It reads and never repairs, because a repair would remove the evidence. Under every
     reading that must be absent stands a line `remove with: <command>`; a gate that finds
-    one before its first run prints it and starts nothing. A reading that fails is
+    one before its first run prints it and starts nothing. When such a reading fails, it is
     flagged like something left behind, because it does not show that nothing is there.
+
+    When a reading of something that must stay the same fails, the rest is still written
+    down, and then the exit code is 1: two failed readings look alike, whatever a run did
+    between them. A file that is not there is no failure.
 
     An older snapshot under the same tag is removed before the first reading, and the exit
     code is 1 when it cannot be removed or the new one cannot be written. So a gate never
@@ -92,6 +96,19 @@ function Read-WhatMustBeAbsent([scriptblock] $Reading) {
     catch { '  UNREADABLE <<< MUST BE ABSENT, and this reading failed: {0}' -f ($_.Exception.Message -replace '\s+', ' ') }
 }
 
+# What could not be read of all that must stay the same. The script ends with an error for it.
+$unread = [System.Collections.Generic.List[string]]::new()
+
+# Runs a reading of something that must stay the same, and notes one that fails.
+function Read-WhatMustStay([string] $What, [scriptblock] $Reading) {
+    $ErrorActionPreference = 'Stop'
+    try { & $Reading }
+    catch {
+        $unread.Add($What)
+        '  UNREADABLE: {0}' -f ($_.Exception.Message -replace '\s+', ' ')
+    }
+}
+
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
 $path = Join-Path $root '.work' 'clearance' "$Tag.txt"
 try {
@@ -107,15 +124,17 @@ $out = @()
 
 $uninstall = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 
-$real = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$uninstall\BrowserAI.app")
-if ($real) {
-    $out += 'ARP BrowserAI.app PRESENT'
-    foreach ($name in ($real.GetValueNames() | Sort-Object)) {
-        $out += ('  {0} {1} = {2}' -f $name, $real.GetValueKind($name), $real.GetValue($name))
+$out += Read-WhatMustStay 'the entry BrowserAI.app in the list of installed apps' {
+    $real = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$uninstall\BrowserAI.app")
+    if ($real) {
+        'ARP BrowserAI.app PRESENT'
+        foreach ($name in ($real.GetValueNames() | Sort-Object)) {
+            '  {0} {1} = {2}' -f $name, $real.GetValueKind($name), $real.GetValue($name)
+        }
     }
-}
-else {
-    $out += 'ARP BrowserAI.app ABSENT'
+    else {
+        'ARP BrowserAI.app ABSENT'
+    }
 }
 
 $out += Read-WhatMustBeAbsent {
@@ -154,6 +173,7 @@ if (Test-Path -LiteralPath $claudeJson) {
         }
     }
     catch {
+        $unread.Add('~/.claude.json')
         $out += "  UNREADABLE: $($_.Exception.Message)"
     }
 }
@@ -171,11 +191,13 @@ $out += Read-WhatMustBeAbsent {
 }
 
 $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BrowserAI.lnk'
-if (Test-Path $shortcut) {
-    $out += ('StartMenu BrowserAI.lnk PRESENT len={0} sha256={1}' -f (Get-Item $shortcut).Length, (Get-FileHash $shortcut -Algorithm SHA256).Hash)
-}
-else {
-    $out += 'StartMenu BrowserAI.lnk ABSENT'
+$out += Read-WhatMustStay 'the entry BrowserAI in the Start menu' {
+    if (Test-Path -LiteralPath $shortcut) {
+        'StartMenu BrowserAI.lnk PRESENT len={0} sha256={1}' -f (Get-Item -LiteralPath $shortcut).Length, (Get-FileHash -LiteralPath $shortcut -Algorithm SHA256).Hash
+    }
+    else {
+        'StartMenu BrowserAI.lnk ABSENT'
+    }
 }
 
 # The suite's own, named after the test pack's title.
@@ -253,6 +275,7 @@ if (Test-Path -LiteralPath $codex) {
         }
     }
     catch {
+        $unread.Add('~/.codex/config.toml')
         $out += "  UNREADABLE: $($_.Exception.Message)"
     }
 }
@@ -469,6 +492,7 @@ if (Test-Path -LiteralPath $claudeSettings) {
         }
     }
     catch {
+        $unread.Add('~/.claude/settings.json')
         $out += "  UNREADABLE: $($_.Exception.Message)"
     }
 
@@ -486,6 +510,7 @@ if (Test-Path -LiteralPath $claudeSettings) {
             $out += $(if ($rules.Count -gt 0) { $rules } else { '  no rule naming mcp__browserai' })
         }
         catch {
+            $unread.Add('~/.claude/settings.json, which is not JSON')
             $out += '  UNREADABLE: it is not JSON'
         }
     }
@@ -515,6 +540,7 @@ foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
         $out += $(if ($lines.Count -gt 0) { $lines } else { "  ${name}: no line naming browserai" })
     }
     catch {
+        $unread.Add("~/.dsh/$name")
         $out += "  ${name}: UNREADABLE: $($_.Exception.Message)"
     }
 }
@@ -527,4 +553,8 @@ catch {
     exit 1
 }
 Write-Host "clearance snapshot -> $path"
+if ($unread.Count -gt 0) {
+    [Console]::Error.WriteLine("$path cannot show whether a run left these alone, because they could not be read: $($unread -join '; ')")
+    exit 1
+}
 exit 0

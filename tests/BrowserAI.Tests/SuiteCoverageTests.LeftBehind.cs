@@ -128,6 +128,79 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// A settings file of an AI app that is there and cannot be read ends the snapshot with an error that names
+    /// it. The two snapshots of a run would say the same of it, whatever the run had written in between.
+    /// </summary>
+    /// <remarks>The snapshot is written all the same, for a person who looks what is wrong.</remarks>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task ASettingsFileThatCannotBeReadEndsTheSnapshotWithAnError()
+    {
+        using var sandbox = await ScratchDirectory.CreateAsync("clearance-settings");
+
+        var home = Path.Combine(sandbox.Path, "home");
+        var script = RepositoryLayout.ScriptIn(sandbox.Path, "Get-ClearanceSnapshot.ps1");
+
+        await TestFiles.CopyAsync(RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"), script, overwrite: false);
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(script)!, "Get-ScratchProcesses.ps1"), "'  none'\n");
+
+        await writeAsync(".claude.json", """{"mcpServers":{"browserai":{"command":"a"}}}""");
+        await writeAsync(".claude/settings.json", """{"permissions":{"allow":["mcp__browserai"]}}""");
+        await writeAsync(".codex/config.toml", "[mcp_servers.browserai]\ncommand = 'a'\n");
+        await writeAsync(".dsh/cordis.patch.yml", "- name: browserai\n");
+
+        var (exit, said, unread) = await readAsync("whole");
+
+        await Assert.That(exit).IsEqualTo(0).Because(said);
+        await Assert.That(unread).IsEmpty();
+
+        // Half a file, as a program leaves it that was stopped while it wrote.
+        await writeAsync(".claude/settings.json", """{"permissions":""");
+
+        (exit, said, unread) = await readAsync("half");
+
+        await Assert.That(exit).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains("could not be read: ~/.claude/settings.json, which is not JSON").Because(said);
+        await Assert.That(unread.Count).IsEqualTo(1);
+
+        await writeAsync(".claude.json", "{");
+
+        await using (hold(".codex/config.toml"))
+        await using (hold(".dsh/cordis.patch.yml"))
+        {
+            (exit, said, unread) = await readAsync("held");
+        }
+
+        await Assert.That(exit).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains("could not be read: ~/.claude.json; ~/.codex/config.toml; ~/.claude/settings.json, which is not JSON; ~/.dsh/cordis.patch.yml").Because(said);
+        await Assert.That(unread.Count).IsEqualTo(4);
+
+        async Task writeAsync(string name, string text)
+        {
+            var file = Path.Combine(home, name);
+
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, text);
+        }
+
+        FileStream hold(string name) =>
+            new(Path.Combine(home, name), FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+
+        async Task<(int? Exit, string Said, List<string> Unread)> readAsync(string tag)
+        {
+            var run = await ChildRunner.RunAsync(
+                "pwsh",
+                ["-NoProfile", "-NonInteractive", "-File", script, "-Tag", tag],
+                sandbox.Path,
+                TestDefaults.ProcessHang,
+                new Dictionary<string, string?> { ["USERPROFILE"] = home });
+            var lines = await File.ReadAllLinesAsync(Path.Combine(sandbox.Path, ".work", "clearance", $"{tag}.txt"));
+
+            return (run.ExitCode, run.StandardOutput + run.StandardError, [.. lines.Where(static line => line.Contains("UNREADABLE", StringComparison.Ordinal))]);
+        }
+    }
+
+    /// <summary>
     /// A reading that says whether something is left behind and cannot be taken is flagged the
     /// way a leftover is, so that a driver starts nothing on it.
     /// </summary>
