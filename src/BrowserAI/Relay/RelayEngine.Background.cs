@@ -62,22 +62,12 @@ internal sealed partial class RelayEngine
     private void Look()
     {
         _phase = LinkPhase.Connecting;
-        Enter();
 
         var stopping = _stopping;
-        var attempt = Task.Run(() => _finder.TryConnectAsync(stopping), CancellationToken.None);
 
-        _ = attempt.ContinueWith(
-            static (done, state) =>
-            {
-                var engine = (RelayEngine)state!;
-                engine.Post(new LookFinished(done));
-                engine.Leave();
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = Beside(
+            Task.Run(() => _finder.TryConnectAsync(stopping), CancellationToken.None),
+            attempt => Post(new LookFinished(attempt)));
     }
 
     /// <summary>Arms the next look, sooner while a call is held.</summary>

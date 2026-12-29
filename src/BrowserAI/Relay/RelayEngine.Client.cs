@@ -188,24 +188,10 @@ internal sealed partial class RelayEngine
     /// Reads, on the thread pool, what this client needs once an update has ended its relay, where it keeps
     /// its conversation, and its VS Code window.
     /// </summary>
-    private void Classify(string? clientName)
-    {
-        Enter();
-
-        var reading = Task.Run(() => _readClient(clientName), CancellationToken.None);
-
-        _ = reading.ContinueWith(
-            static (done, state) =>
-            {
-                var engine = (RelayEngine)state!;
-                engine.Post(new Classified(done));
-                engine.Leave();
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-    }
+    private void Classify(string? clientName) =>
+        _ = Beside(
+            Task.Run(() => _readClient(clientName), CancellationToken.None),
+            reading => Post(new Classified(reading)));
 
     /// <summary>Keeps what was read about the client, for the next greeting, and makes the first look.</summary>
     private async Task OnClassifiedAsync(Task<ClientReading> reading)
@@ -313,26 +299,16 @@ internal sealed partial class RelayEngine
 
         var listed = new ListedToolList(ListDigest, _facts.Build, WallNow);
 
-        Enter();
-
-        var writing = Task.Run(() => _toolListRecord.WriteAsync(listed), CancellationToken.None);
-
-        _recording = writing.ContinueWith(
-            static (done, state) =>
+        // Kept with the line in the log, because the relay's end waits for both.
+        _recording = Beside(
+            Task.Run(() => _toolListRecord.WriteAsync(listed), CancellationToken.None),
+            writing =>
             {
-                var engine = (RelayEngine)state!;
-
-                if (done.Exception?.InnerException is { } failure)
+                if (writing.Exception?.InnerException is { } failure)
                 {
-                    RelayLog.ToolListNotRecorded(engine._logger, failure.GetType().Name, failure.HResult);
+                    RelayLog.ToolListNotRecorded(_logger, failure.GetType().Name, failure.HResult);
                 }
-
-                engine.Leave();
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            });
     }
 
     /// <summary>Waits for the record's write, when this relay started one.</summary>
@@ -453,16 +429,9 @@ internal sealed partial class RelayEngine
     /// <summary>Starts reading the record of the list this client was last answered, off the loop, before any frame of the client's is read.</summary>
     private Task<ListedToolList?> ReadTheRecord()
     {
-        Enter();
-
         var reading = Task.Run(() => _toolListRecord.ReadAsync(), CancellationToken.None);
 
-        _ = reading.ContinueWith(
-            static (_, state) => ((RelayEngine)state!).Leave(),
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = Beside(reading);
 
         return reading;
     }

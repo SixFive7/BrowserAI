@@ -127,21 +127,9 @@ internal sealed partial class RelayEngine
         var askedAt = Now;
         var lastPid = _backgroundPid;
 
-        Enter();
-
-        var reading = Task.Run(() => _finder.ExplainAsync(lastPid), CancellationToken.None);
-
-        _ = reading.ContinueWith(
-            (done, state) =>
-            {
-                var engine = (RelayEngine)state!;
-                engine.Post(new Explained(epoch, askedAt, done, interrupted));
-                engine.Leave();
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = Beside(
+            Task.Run(() => _finder.ExplainAsync(lastPid), CancellationToken.None),
+            reading => Post(new Explained(epoch, askedAt, reading, interrupted)));
     }
 
     /// <summary>

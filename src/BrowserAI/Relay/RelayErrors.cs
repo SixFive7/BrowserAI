@@ -41,19 +41,13 @@ internal static class RelayErrors
     /// </remarks>
     public static string Crashed(DateTimeOffset at, int? exitCode, string logPath, string? developerStart = null) =>
         $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}). Nothing was run. "
-        + (developerStart is { Length: > 0 } command
-            ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. " + NothingStartsItAgain(command)
-            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. "
-                + "Only that person can restart it: do not start BrowserAI yourself, and do not retry this call until they have.");
+        + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>The background crashed while a call it had been given was running.</summary>
     public static string CrashedDuringTheCall(string tool, DateTimeOffset at, int? exitCode, string logPath, string? developerStart = null) =>
         $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}) while '{tool}' was running. "
         + PassedOn
-        + (developerStart is { Length: > 0 } command
-            ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. " + NothingStartsItAgain(command)
-            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. "
-                + "Only that person can restart it: do not start BrowserAI yourself, and do not retry this call until they have.");
+        + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>
     /// The background's record names an end that this same version wrote and cannot read, and the call was never
@@ -65,19 +59,13 @@ internal static class RelayErrors
     /// </remarks>
     public static string UnreadableEnd(DateTimeOffset at, string version, string logPath, string? developerStart = null) =>
         $"BrowserAI's background process ended at {When(at)} and recorded a way of ending that its own version, {version}, cannot read, which is a bug in BrowserAI. Nothing was run. "
-        + (developerStart is { Length: > 0 } command
-            ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. " + NothingStartsItAgain(command)
-            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. "
-                + "Only that person can restart it: do not start BrowserAI yourself, and do not retry this call until they have.");
+        + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>The background ended while a call it had been given was running, and recorded an end that this same version cannot read.</summary>
     public static string UnreadableEndDuringTheCall(string tool, DateTimeOffset at, string version, string logPath, string? developerStart = null) =>
         $"BrowserAI's background process ended at {When(at)} while '{tool}' was running, and recorded a way of ending that its own version, {version}, cannot read, which is a bug in BrowserAI. "
         + PassedOn
-        + (developerStart is { Length: > 0 } command
-            ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. " + NothingStartsItAgain(command)
-            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. "
-                + "Only that person can restart it: do not start BrowserAI yourself, and do not retry this call until they have.");
+        + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>The background's record names an end that another version wrote, and no background came back while the call was held.</summary>
     /// <remarks>
@@ -252,6 +240,13 @@ internal static class RelayErrors
     /// <remarks>Internal, because it is a clause and not a row: the tests count the public ones.</remarks>
     internal static string DeveloperStart(string executable, string dataRoot) =>
         $"\"{executable}\" --background --data-root \"{dataRoot}\"";
+
+    /// <summary>What a person does about a background that ended by a bug, and that only they can start again.</summary>
+    private static string ReportAndStartAgain(string logPath, string? developerStart) =>
+        developerStart is { Length: > 0 } command
+            ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. " + NothingStartsItAgain(command)
+            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. "
+                + "Only that person can restart it: do not start BrowserAI yourself, and do not retry this call until they have.";
 
     /// <summary>What a build that is not installed needs once its background has gone: a developer's start.</summary>
     private static string NothingStartsItAgain(string command) =>

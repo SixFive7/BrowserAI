@@ -329,6 +329,26 @@ internal sealed partial class RelayEngine
         _ = settled?.TrySetResult();
     }
 
+    /// <summary>Counts work that runs beside the loop as not finished, until what follows it is done too.</summary>
+    /// <param name="work">The work, which was started on the thread pool.</param>
+    /// <param name="then">What follows it, however it ended, such as an event for the loop. It runs beside the loop as well.</param>
+    /// <returns>A task that completes, and never fails, once both are done.</returns>
+    private Task Beside<TWork>(TWork work, Action<TWork>? then = null)
+        where TWork : Task
+    {
+        Enter();
+
+        return work.ContinueWith(
+            done =>
+            {
+                then?.Invoke((TWork)done);
+                Leave();
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
     /// <summary>Arms one timer for a moment, or queues its event now when the moment has come.</summary>
     private void Arm(RelayTimer timer, DateTimeOffset at)
     {
