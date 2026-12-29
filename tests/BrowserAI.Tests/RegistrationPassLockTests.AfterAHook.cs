@@ -400,8 +400,9 @@ internal sealed partial class RegistrationPassLockTests
     /// </summary>
     /// <remarks>
     /// A run is another process's when its pid is not on this process's list, and Windows shows a new
-    /// process before the list can. The two seconds are the time in which a lock or a run that does
-    /// not wait would show itself.
+    /// process before the list can. So the pass and the run that ends both have to wait here until the
+    /// start is done. Each is looked at once it has asked for its turn: a pass that does not wait has
+    /// its answer by then, and a run that does not wait never asks.
     /// </remarks>
     [Test]
     public async Task ARunOfThisProcessThatIsStartingOrEndingKeepsNoPassWaiting()
@@ -417,14 +418,17 @@ internal sealed partial class RegistrationPassLockTests
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looks = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leaves = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
         string[] forLong = ["-n", "300", "127.0.0.1"];
         var held = new List<HeldProcess>();
         var runs = new List<Task<ToolRun>>();
+        var ids = new List<int>();
 
         try
         {
             // One that is on the list, and is ended below.
-            var ending = new RegisterAiTool(executable).RunAsync(forLong, TestDefaults.ProcessHang);
+            var ending = new RegisterAiTool(executable) { WhenLeaving = leaves.SetResult }.RunAsync(forLong, TestDefaults.ProcessHang);
 
             runs.Add(ending);
             await WaitUntilAsync(() => SeenOn(executable, held, 1) || ending.IsCompleted, "the first run was never seen");
@@ -432,6 +436,7 @@ internal sealed partial class RegistrationPassLockTests
 
             var first = held[0];
 
+            ids.Add(first.ProcessId);
             await SpawnRecord.AddAsync(first.ProcessId);
             await WaitUntilAsync(() => RegisterAiTool.StartedByThisProcess(first.ProcessId) || ending.IsCompleted, "the first run was never listed");
 
@@ -448,30 +453,40 @@ internal sealed partial class RegistrationPassLockTests
             runs.Add(starting);
             _ = await Task.WhenAny(started.Task, starting).WaitAsync(TestDefaults.ProcessHang);
             await Assert.That(SeenOn(executable, held, 2)).IsTrue();
-            await SpawnRecord.AddAsync(held[1].ProcessId);
-            await Assert.That(RegisterAiTool.StartedByThisProcess(held[1].ProcessId)).IsFalse();
+            ids.Add(held[1].ProcessId);
+            await SpawnRecord.AddAsync(ids[1]);
+            await Assert.That(RegisterAiTool.StartedByThisProcess(ids[1])).IsFalse();
 
-            var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock"));
+            var taking = RegistrationPassLock.TakeAsync(
+                RegistrationIntent.Start,
+                install.Path,
+                data.Path,
+                TimeSpan.Zero,
+                log.CreateLogger("lock"),
+                runsOfOthers: (installRoot, stopping) =>
+                {
+                    var look = RegisterAiTool.HoldRunsOfOthersAsync(installRoot, stopping);
+
+                    _ = looks.TrySetResult(look);
+                    return look;
+                });
 
             // Ended, and no longer held here, so that only its own run keeps it visible.
             ProcessIdentity.Terminate(first.ProcessId, first.CreatedFileTime);
             _ = held.Remove(first);
             first.Dispose();
 
-            using (var over = new CancellationTokenSource())
-            {
-                _ = await Task.WhenAny(Task.WhenAll(taking, ending), Task.Delay(TimeSpan.FromSeconds(2), over.Token));
-                await over.CancelAsync();
-            }
+            _ = await Task.WhenAny(looks.Task, taking).WaitAsync(TestDefaults.ProcessHang);
+            _ = await Task.WhenAny(leaves.Task, ending).WaitAsync(TestDefaults.ProcessHang);
 
-            var tookTheLock = taking.IsCompleted;
-            var leftTheList = ending.IsCompleted || !RegisterAiTool.StartedByThisProcess(first.ProcessId);
+            var looked = !looks.Task.IsCompleted || (await looks.Task).IsCompleted;
+            var leftTheList = !leaves.Task.IsCompleted || (await leaves.Task).IsCompleted || !RegisterAiTool.StartedByThisProcess(ids[0]);
 
             goOn.SetResult();
 
             await using var taken = await taking.WaitAsync(TestDefaults.ProcessHang);
 
-            await Assert.That(tookTheLock).IsFalse().Because("the pass looked for other runs while this process had one it had not listed");
+            await Assert.That(looked).IsFalse().Because("the pass looked for other runs while this process had one it had not listed");
             await Assert.That(leftTheList).IsFalse().Because("a run left the list while a pass could be looking for it");
             await Assert.That(taken.Held).IsTrue();
             await Assert.That(taken.MetAnother).IsFalse();
@@ -495,7 +510,8 @@ internal sealed partial class RegistrationPassLockTests
         }
 
         _ = await Task.WhenAll(runs).WaitAsync(TestDefaults.ProcessHang);
-        await Assert.That(held.Exists(run => RegisterAiTool.StartedByThisProcess(run.ProcessId))).IsFalse();
+        await Assert.That(ids.Count).IsEqualTo(2);
+        await Assert.That(ids.Exists(RegisterAiTool.StartedByThisProcess)).IsFalse();
     }
 
     /// <summary>

@@ -55,6 +55,9 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <summary>For the test suite: runs between a start and the moment the run is on the list.</summary>
     internal Func<Task>? BeforeListed { get; init; }
 
+    /// <summary>For the test suite: gets an ended run's wait for its turn to leave the list.</summary>
+    internal Action<Task>? WhenLeaving { get; init; }
+
     /// <summary>
     /// What measures how much of a run's budget is left for reading its output. The test suite gives a
     /// clock that it moves itself.
@@ -199,7 +202,9 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         finally
         {
             // Off the list and its handle closed, as one step to a pass that looks.
-            await listing.WaitAsync().ConfigureAwait(false);
+            var turn = listing.WaitAsync();
+            WhenLeaving?.Invoke(turn);
+            await turn.ConfigureAwait(false);
 
             try
             {
