@@ -401,11 +401,9 @@ internal sealed partial class RegistrationPassLockTests
     /// <remarks>
     /// A run is another process's when its pid is not on this process's list, and Windows shows a new
     /// process before the list can. The two seconds are the time in which a lock or a run that does
-    /// not wait would show itself. The test runs beside nothing, because no other RegisterAI of this
-    /// test host can start in those two seconds.
+    /// not wait would show itself.
     /// </remarks>
     [Test]
-    [NotInParallel]
     public async Task ARunOfThisProcessThatIsStartingOrEndingKeepsNoPassWaiting()
     {
         using var install = await ScratchDirectory.CreateAsync("pass-lock-own-start");
@@ -498,6 +496,57 @@ internal sealed partial class RegistrationPassLockTests
 
         _ = await Task.WhenAll(runs).WaitAsync(TestDefaults.ProcessHang);
         await Assert.That(held.Exists(run => RegisterAiTool.StartedByThisProcess(run.ProcessId))).IsFalse();
+    }
+
+    /// <summary>
+    /// A start of another install's RegisterAI in this process keeps no pass waiting: the pass looks for the runs of
+    /// its own install's file.
+    /// </summary>
+    /// <remarks>
+    /// The test host holds many installs. When their passes queue for each other, the hooks among them run out of the
+    /// time that Velopack gives.
+    /// </remarks>
+    [Test]
+    public async Task AStartOfAnotherInstallsRegisterAiKeepsNoPassWaiting()
+    {
+        using var other = await ScratchDirectory.CreateAsync("pass-lock-other-start");
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-beside-it");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-beside-it-data");
+        using var log = new CapturingLoggerProvider();
+
+        var executable = RegisterAiTool.In(other.Path);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        await TestFiles.CopyAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "ping.exe"), executable, overwrite: false);
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // One ping, so that it ends by itself.
+        var starting = new RegisterAiTool(executable)
+        {
+            BeforeListed = () =>
+            {
+                started.SetResult();
+                return goOn.Task;
+            },
+        }.RunAsync(["-n", "1", "127.0.0.1"], TestDefaults.ProcessHang);
+
+        try
+        {
+            _ = await Task.WhenAny(started.Task, starting).WaitAsync(TestDefaults.ProcessHang);
+
+            await using var taken = await RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock")).WaitAsync(TestDefaults.InProcessHang);
+
+            await Assert.That(taken.Held).IsTrue();
+            await Assert.That(starting.IsCompleted).IsFalse().Because("the other start has to be under way all this time");
+        }
+        finally
+        {
+            _ = goOn.TrySetResult();
+        }
+
+        await Assert.That((await starting.WaitAsync(TestDefaults.ProcessHang)).ExitCode).IsEqualTo(0);
     }
 
     /// <summary>Holds every run of an executable that is not held yet, and says whether there are as many as asked.</summary>

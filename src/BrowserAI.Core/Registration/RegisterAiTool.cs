@@ -31,14 +31,21 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     private static readonly ConcurrentDictionary<int, RegisterAiTool> UnderWay = new();
 
     /// <summary>
-    /// Held while a run starts and is put on the list, while it leaves the list with its handle, and
-    /// while a pass looks for the runs of other processes. Never held while a run is waited for.
+    /// One gate for each RegisterAI, by its path. It is held while a run of that file starts and is put on the
+    /// list, while it leaves the list with its handle, and while a pass looks for the runs of other processes.
+    /// Never held while a run is waited for.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Windows lists a new process before its pid can be on the list. A pass that looked in between
     /// would take this process's own run for another BrowserAI's, and wait for nothing.
+    /// </para>
+    /// <para>
+    /// A look is for the runs of one install's file, so a start of another install's has no part in it. With one gate
+    /// for all, a pass would also wait for each of those starts, which a busy PC can make last seconds.
+    /// </para>
     /// </remarks>
-    private static readonly SemaphoreSlim Listing = new(1, 1);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Listings = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -83,13 +90,16 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// </summary>
     public static async Task<IReadOnlyList<HeldProcess>> HoldRunsOfOthersAsync(string installRoot, CancellationToken cancellationToken)
     {
-        await Listing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var executable = In(installRoot);
+        var listing = ListingOf(executable);
+
+        await listing.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
             var others = new List<HeldProcess>();
 
-            foreach (var run in BrowserProcesses.HoldRunning(In(installRoot)))
+            foreach (var run in BrowserProcesses.HoldRunning(executable))
             {
                 if (StartedByThisProcess(run.ProcessId))
                 {
@@ -105,7 +115,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
         finally
         {
-            _ = Listing.Release();
+            _ = listing.Release();
         }
     }
 
@@ -144,6 +154,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
         LaunchedProcess? process = null;
         var started = new StrongBox<long>();
+        var listing = ListingOf(Executable);
 
         try
         {
@@ -152,7 +163,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // Outside any job, because what an AI app starts during the run, such as its own updater, has to
                 // keep running after RegisterAI has gone. Not through Process.Start, whose pipes are synchronous,
                 // so that each read would hold a thread for the whole run.
-                process = await StartListedAsync(arguments, block, started).ConfigureAwait(false);
+                process = await StartListedAsync(arguments, block, listing, started).ConfigureAwait(false);
             }
             catch (System.ComponentModel.Win32Exception failure)
             {
@@ -188,7 +199,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         finally
         {
             // Off the list and its handle closed, as one step to a pass that looks.
-            await Listing.WaitAsync().ConfigureAwait(false);
+            await listing.WaitAsync().ConfigureAwait(false);
 
             try
             {
@@ -198,10 +209,12 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             finally
             {
                 process?.Dispose();
-                _ = Listing.Release();
+                _ = listing.Release();
             }
         }
     }
+
+    private static SemaphoreSlim ListingOf(string executable) => Listings.GetOrAdd(executable, static _ => new SemaphoreSlim(1, 1));
 
     /// <summary>Takes a run off the list of those under way, when there was one.</summary>
     private static void NoLongerUnderWay(int? processId)
@@ -217,13 +230,14 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// </summary>
     /// <param name="arguments">The command line.</param>
     /// <param name="block">The run's environment.</param>
+    /// <param name="listing">The gate of this RegisterAI's file.</param>
     /// <param name="started">
     /// Gets what <see cref="Clock"/> reads once the run may start: a wait for another run's start is not
     /// part of this run's time.
     /// </param>
-    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, StrongBox<long> started)
+    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, SemaphoreSlim listing, StrongBox<long> started)
     {
-        await Listing.WaitAsync().ConfigureAwait(false);
+        await listing.WaitAsync().ConfigureAwait(false);
         started.Value = Clock.GetTimestamp();
 
         try
@@ -240,7 +254,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
         finally
         {
-            _ = Listing.Release();
+            _ = listing.Release();
         }
     }
 
