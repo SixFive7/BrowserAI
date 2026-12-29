@@ -218,6 +218,7 @@ internal sealed class AppBinaryTests
                 if ($tool -eq 'silent') { continue }
                 $answer++
                 if ($tool -eq 'gated') {
+                    [IO.File]::WriteAllText("$PSScriptRoot\ready-$answer", '')
                     while (-not [IO.File]::Exists("$PSScriptRoot\go-$answer")) { Start-Sleep -Milliseconds 20 }
                 }
                 $text = if ($tool -eq 'gated' -and $answer -eq 3) { 'done' } else { '{"status":"still_running","call":"' + $tool + '"}' }
@@ -242,7 +243,11 @@ internal sealed class AppBinaryTests
 
         for (var exchange = 1; exchange <= 3; exchange++)
         {
-            await WaitUntilAsync(() => client.StillRunningAnswers.Count == exchange - 1 || healthy.IsCompleted, $"exchange {exchange} was not reached");
+            // The peer has the request. The answer before it is no sign of that: the client still looks at the clock
+            // between the two.
+            var ready = Path.Combine(scratch.Path, $"ready-{exchange}");
+
+            await WaitUntilAsync(() => File.Exists(ready) || healthy.IsCompleted, $"exchange {exchange} was not reached");
             clock.Advance(most);
             await File.WriteAllTextAsync(Path.Combine(scratch.Path, $"go-{exchange}"), string.Empty);
         }

@@ -10,8 +10,8 @@ namespace BrowserAI.Tests;
 /// The suite's hand-moved clock, when a step meets code that arms its timers on another thread.
 /// </summary>
 /// <remarks>
-/// Each test forces one order on one thread through <see cref="ManualClock.AtTheNextChoice"/>, so
-/// nothing here depends on timing.
+/// Each test but the last forces one order on one thread through <see cref="ManualClock.AtTheNextChoice"/>, so
+/// nothing in them depends on timing.
 /// </remarks>
 internal sealed class ManualClockTests
 {
@@ -90,6 +90,33 @@ internal sealed class ManualClockTests
 
         await Assert.That(string.Join(", ", fired)).IsEqualTo($"{Ticks(Second)}, {Ticks(Second * 2)}");
         await Assert.That(clock.GetTimestamp()).IsEqualTo(Second * 5);
+    }
+
+    /// <summary>A timer that this clock knows of has its due time: nobody finds it made and not yet armed.</summary>
+    /// <remarks>
+    /// Code under test makes its timers on threads of its own, and a test moves the clock once it sees that one
+    /// was made. That step would be lost on a timer without a due time, and nobody makes a second one. No order
+    /// can be forced here, so many timers are made beside a look that never stops: a clock that breaks this is
+    /// caught nearly always, and one that holds it always passes.
+    /// </remarks>
+    [Test]
+    public async Task ATimerThatTheClockKnowsOfHasItsDueTime()
+    {
+        const int Timers = 20_000;
+
+        var clock = new ManualClock();
+        using var first = clock.CreateTimer(static _ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
+
+        var making = Task.Run(() => Enumerable.Range(0, Timers).Select(_ => clock.CreateTimer(static _ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan)).ToArray());
+        var withoutADueTime = 0;
+
+        while (!making.IsCompleted)
+        {
+            withoutADueTime += clock.UntilTheNewestTimerFires() is null ? 1 : 0;
+        }
+
+        await Assert.That((await making).Length).IsEqualTo(Timers);
+        await Assert.That(withoutADueTime).IsEqualTo(0);
     }
 
     private static string Ticks(long ticks) => ticks.ToString(CultureInfo.InvariantCulture);

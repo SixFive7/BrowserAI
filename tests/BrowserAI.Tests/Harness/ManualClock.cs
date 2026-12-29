@@ -154,14 +154,16 @@ internal sealed class ManualClock : TimeProvider
 
         var timer = new ManualTimer(this, callback, state);
 
+        // Under the clock's lock, which this thread may take again: whoever sees that a timer was made may
+        // move the clock at once, and a timer without its due time would take that step for nothing.
         lock (_gate)
         {
+            _ = timer.Change(dueTime, period);
             _timers.Add(timer);
             _created++;
             _newest = timer;
         }
 
-        _ = timer.Change(dueTime, period);
         return timer;
     }
 
