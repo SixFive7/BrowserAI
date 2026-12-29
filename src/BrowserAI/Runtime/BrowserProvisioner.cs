@@ -232,7 +232,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
                 browser,
                 ProvisioningState.Installed,
                 directory,
-                InstalledAt(revision, directory) + AboutTheRecorder(manifest, running, attempt));
+                InstalledAt(revision, directory) + AboutTheRecorder(browser, manifest, running, attempt));
         }
 
         var missing = OnlyMissingBeside(browser, directory, manifest, alsoNeeds);
@@ -267,21 +267,23 @@ internal sealed partial class BrowserProvisioner : IDisposable
         $"{revision.Description} is installed at '{directory}'.";
 
     /// <summary>
-    /// What an answer about an installed browser adds while <c>ffmpeg</c> is missing: that recording a video
-    /// needs it, and what is being done about it.
+    /// What an answer about an installed browser adds while <c>ffmpeg</c> is missing: which recordings need
+    /// it, and what is being done about it. Chromium writes an <c>.mp4</c> itself.
     /// </summary>
     /// <remarks>
     /// The only helper a usable browser can miss: Chromium starts without <c>winldd</c>, and a Firefox
     /// without it is not told as installed (<see cref="IsUsable"/>).
     /// </remarks>
-    private string AboutTheRecorder(BrowsersManifest manifest, bool running, InstallAttempt? attempt)
+    private string AboutTheRecorder(string browser, BrowsersManifest manifest, bool running, InstallAttempt? attempt)
     {
         if (!MissingHelpers(manifest).Contains(ProvisionedBrowsers.Recorder))
         {
             return string.Empty;
         }
 
-        var missing = $" Recording a video needs {ProvisionedBrowsers.Recorder} as well, which is not installed";
+        var missing = browser is ProvisionedBrowsers.Chromium
+            ? $" Recording a video as '.webm' needs {ProvisionedBrowsers.Recorder} as well; a recording without a 'filename', or with one that ends in '.mp4', does not. {ProvisionedBrowsers.Recorder} is not installed"
+            : $" Recording a video needs {ProvisionedBrowsers.Recorder} as well, which is not installed";
 
         return running
             ? $"{missing} yet and is being downloaded."
@@ -319,9 +321,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <remarks>
     /// An attempt that failed is told first, or nobody would ever hear why, and then waits out
     /// <see cref="ProvisioningTimers.RetryPause"/>. One that succeeded starts again as soon as the browser is
-    /// gone. A helper missing beside a browser that works waits out the pause, because no call waits for it.
+    /// gone, or the helper that this call needs. Another helper that is missing beside a browser that works
+    /// waits out the pause, because no call waits for it.
     /// </remarks>
-    private bool MayStartAgain(string browser, InstallAttempt existing, BrowsersManifest manifest)
+    private bool MayStartAgain(string browser, string? alsoNeeds, InstallAttempt existing, BrowsersManifest manifest)
     {
         // The disk is read after the attempt, for the reason in StatusOf.
         if (!existing.Task.IsCompleted || IsWhole(browser, manifest))
@@ -330,8 +333,9 @@ internal sealed partial class BrowserProvisioner : IDisposable
         }
 
         var usable = IsUsable(browser, manifest);
+        var enough = usable && (alsoNeeds is null || !MissingHelpers(manifest).Contains(alsoNeeds));
 
-        return (Result(existing).Succeeded && !usable)
+        return (Result(existing).Succeeded && !enough)
             || ((usable || existing.Phase.WasTold) && LeftOfThePause(existing) is null);
     }
 
@@ -372,7 +376,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         // an install, and all but one would go on without anybody to see how they end.
         lock (_joining)
         {
-            if (!_attempts.TryGetValue(browser, out var existing) || MayStartAgain(browser, existing, manifest))
+            if (!_attempts.TryGetValue(browser, out var existing) || MayStartAgain(browser, alsoNeeds, existing, manifest))
             {
                 existing = Start(browser, manifest);
                 _attempts[browser] = existing;

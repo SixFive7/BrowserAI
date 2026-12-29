@@ -128,7 +128,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A recording waits for the program that writes the video.**
   In Firefox, and for a `.webm` in Chromium, `browser_start_video` failed while that small program was
-  still being downloaded. Now the call waits for it, or says why it cannot be downloaded.
+  still being downloaded. Now the call waits for it, or says why it cannot be downloaded. And an agent is
+  no longer told that Chromium needs it for every video: that writes an `.mp4` itself.
 
 - 🐛 **A reinstall that cannot delete a browser leaves it as it was.**
   When another program held one file, the rest of the browser was gone and it still counted as installed,

@@ -1147,6 +1147,69 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// The program that writes a video, removed after an install that succeeded, is downloaded again by the first call
+    /// that needs it. The pause is there for an install that failed, and for a call that does not need it.
+    /// </summary>
+    [Test]
+    public async Task ARecorderThatWasRemovedAfterItsInstallIsDownloadedAgainForARecording()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-recorder-removed");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var recorder = Path.Combine(root, (await BrowsersManifest.ReadAsync(RepositoryPayload.Layout)).For(ProvisionedBrowsers.Recorder).DirectoryName);
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                _ = Interlocked.Increment(ref installs);
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
+            },
+            PruneRevisions = _ => Task.CompletedTask,
+        };
+
+        await Assert.That((await provisioner.WaitAsync(ProvisionedBrowsers.Chromium)).State).IsEqualTo(ProvisioningState.Installed);
+
+        // What a cleaning program does.
+        await TreeDelete.RemoveAsync(recorder, []);
+
+        await Assert.That((await provisioner.WaitAsync(ProvisionedBrowsers.Chromium)).State).IsEqualTo(ProvisioningState.Installed);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(1);
+
+        var again = await provisioner.WaitUntilUsableAsync(ProvisionedBrowsers.Chromium, ProvisionedBrowsers.Recorder, static _ => { }, CancellationToken.None);
+
+        await Assert.That(again.State).IsEqualTo(ProvisioningState.Installed).Because(again.Detail);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(2);
+        await Assert.That(File.Exists(Path.Combine(recorder, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+    }
+
+    /// <summary>What is said of a recorder that is missing fits the browser: Chromium writes an <c>.mp4</c> itself.</summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium, " Recording a video as '.webm' needs ffmpeg as well; a recording without a 'filename', or with one that ends in '.mp4', does not. ffmpeg is not installed.")]
+    [Arguments(ProvisionedBrowsers.Firefox, " Recording a video needs ffmpeg as well, which is not installed.")]
+    public async Task AMissingRecorderIsToldOfTheRecordingsThatNeedIt(string browser, string said)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-recorder-told");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+
+        await InstallationMarker.WriteAsync(Path.Combine(root, manifest.For(browser).DirectoryName));
+        await InstallationMarker.WriteAsync(Path.Combine(root, manifest.For(ProvisionedBrowsers.LibraryCheck).DirectoryName));
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick());
+
+        var status = await provisioner.PeekAsync(browser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed);
+        await Assert.That(status.Detail).EndsWith(said);
+    }
+
+    /// <summary>
     /// A browser that is complete stays, and is told as installed, when a helper fetched after it
     /// fails. The next background fetches the helper and leaves the browser alone.
     /// </summary>
