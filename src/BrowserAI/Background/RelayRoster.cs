@@ -436,10 +436,8 @@ internal sealed class RelayRoster : IUpdateRelays
             }
         }
 
-        foreach (var entry in entries)
-        {
-            await TellAsync(entry, RelayProtocol.End, new JsonObject { ["now"] = now, ["version"] = version }, cancellationToken).ConfigureAwait(false);
-        }
+        // All at once: a relay that has stopped reading its pipe holds up its own notice for as long as this waits.
+        await Task.WhenAll(entries.Select(entry => TellAsync(entry, RelayProtocol.End, new JsonObject { ["now"] = now, ["version"] = version }, cancellationToken))).ConfigureAwait(false);
 
         // Each relay answers what it holds and then closes its end.
         await Task.WhenAll(entries.Select(Gone)).WaitAsync(cancellationToken).ConfigureAwait(false);

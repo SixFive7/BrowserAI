@@ -1024,7 +1024,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
             {
-                return HoldBack(call, regretted, holds.IsEmpty
+                return HoldBack(regretted, holds.IsEmpty
                     ? SessionErrors.LongerIdleHeldBack(asked)
                     : SessionErrors.FolderWithFilesHeldBack(location.FullPath, holds, longerIdle));
             }
@@ -1107,13 +1107,14 @@ internal sealed class SessionManager : IAsyncDisposable
                 StringComparison.Ordinal));
 
     /// <summary>
-    /// Holds a call back once. That its connection was told is noted only when the answer goes out.
+    /// Holds a call back once. That a connection was told is noted only when the answer goes out, and for the
+    /// connection it goes to.
     /// </summary>
-    private ToolOutcome HoldBack(CallInHand call, HeldBackCall held, string text)
+    private ToolOutcome HoldBack(HeldBackCall held, string text)
     {
         SessionToolLog.CallHeldBack(_logger, held.Tool, held.Session);
 
-        return new(text, IsError: true) { GoesOut = () => call.Connection.HeldBack.Tell(held, call.Connection.NextMoment()) };
+        return new(text, IsError: true) { GoesOut = reader => reader.HeldBack.Tell(held, reader.NextMoment()) };
     }
 
     private async Task<ToolOutcome> ResumeAsync(CallInHand call, JsonObject? arguments, CancellationToken cancellationToken)
@@ -1226,7 +1227,7 @@ internal sealed class SessionManager : IAsyncDisposable
                     // that it did not go through.
                     await already.Lock.SettleAsync(heldRow, SessionStore.HeldBack, Encoding.UTF8.GetBytes(heldBack)).ConfigureAwait(false);
 
-                    return HoldBack(call, regretted, heldBack);
+                    return HoldBack(regretted, heldBack);
                 }
 
                 if (stillLive && differences.Count is 0)
@@ -1335,7 +1336,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                         if (!connection.HeldBack.WasTold(regretted, call.Came))
                         {
-                            return HoldBack(call, regretted, SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive));
+                            return HoldBack(regretted, SessionErrors.SettingsHeldBack(differences, lastRun, requested, ResumeFinds.NotLive));
                         }
                     }
                 }
@@ -1345,7 +1346,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                     if (!connection.HeldBack.WasTold(regretted, call.Came))
                     {
-                        return HoldBack(call, regretted, SessionErrors.LongerIdleHeldBack(requested));
+                        return HoldBack(regretted, SessionErrors.LongerIdleHeldBack(requested));
                     }
                 }
             }
@@ -4910,7 +4911,7 @@ internal sealed record ToolOutcome(string Text, bool IsError)
     /// <summary>
     /// Told in the moment before the answer goes out: <see cref="Proxy.CallAnswer.GoesOut"/>.
     /// </summary>
-    public Action? GoesOut { get; init; }
+    public Action<CallerConnection>? GoesOut { get; init; }
 }
 
 /// <summary>

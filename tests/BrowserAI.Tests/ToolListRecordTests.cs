@@ -172,9 +172,11 @@ internal sealed class ToolListRecordTests
         var gone = ToolListRecordFile.PathFor(data.Path, AClientThatHasGone, CommandLine);
         var goneBeside = gone + ".4242.tmp";
         var live = ToolListRecordFile.PathFor(data.Path, client, CommandLine + " --pipe suite");
-        var unrelated = Path.Combine(folder, "notes.txt");
 
-        foreach (var file in new[] { gone, goneBeside, live, unrelated })
+        // A person's, also when a name begins as a record's does.
+        string[] unrelated = [.. new[] { "notes.txt", "0-0-notes.txt", "2026-12-notes.txt", Path.GetFileName(gone) + ".bak" }.Select(name => Path.Combine(folder, name))];
+
+        foreach (var file in new[] { gone, goneBeside, live }.Concat(unrelated))
         {
             await File.WriteAllBytesAsync(file, ToolListRecordFile.Serialised(Listed));
         }
@@ -185,7 +187,7 @@ internal sealed class ToolListRecordTests
         var own = ToolListRecordFile.PathFor(data.Path, client, CommandLine);
 
         await Assert.That(Directory.GetFiles(folder).Order(StringComparer.OrdinalIgnoreCase))
-            .IsEquivalentTo(new[] { own, live, unrelated }.Order(StringComparer.OrdinalIgnoreCase))
+            .IsEquivalentTo(new[] { own, live }.Concat(unrelated).Order(StringComparer.OrdinalIgnoreCase))
             .Because("a write removed a record it had no reason to, or left one of a client that has gone");
 
         // Once in a relay's life: a record that arrives after the first write stays through the second.
@@ -252,5 +254,10 @@ internal sealed class ToolListRecordTests
         await Assert.That(ToolListRecordFile.ClientOf("12-x-y.json")).IsNull();
         await Assert.That(ToolListRecordFile.ClientOf("-12-34-y.json")).IsNull();
         await Assert.That(ToolListRecordFile.ClientOf("12-34")).IsNull();
+        await Assert.That(ToolListRecordFile.ClientOf("12-34-y.json")).IsNull();
+        await Assert.That(ToolListRecordFile.ClientOf(name + ".bak")).IsNull();
+        await Assert.That(ToolListRecordFile.ClientOf(name + ".tmp")).IsNull();
+        await Assert.That(ToolListRecordFile.ClientOf("copy of " + name)).IsNull();
+        await Assert.That(ToolListRecordFile.ClientOf(name.ToUpperInvariant())).IsNull();
     }
 }

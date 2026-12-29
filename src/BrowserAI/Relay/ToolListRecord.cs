@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
 
@@ -63,7 +64,7 @@ internal static class ToolListDigest
 /// The first write of a relay also removes the records of clients that have gone, by the process their names carry.
 /// </para>
 /// </remarks>
-internal sealed class ToolListRecordFile : IToolListRecord
+internal sealed partial class ToolListRecordFile : IToolListRecord
 {
     /// <summary>The folder under the data root that holds the records.</summary>
     public const string DirectoryName = "tool-lists";
@@ -106,19 +107,24 @@ internal sealed class ToolListRecordFile : IToolListRecord
     public static ProcessStamp? Parent() =>
         ProcessLiveness.ReadParent() is { } parent ? new ProcessStamp(parent.ProcessId, parent.CreatedFileTime) : null;
 
-    /// <summary>The client process a record's file name names, or <see langword="null"/> when the name is not a record's.</summary>
+    /// <summary>
+    /// The client process a file name names, or <see langword="null"/> when the name is neither a record's nor that of a
+    /// file its write left beside it. What this answers a process for is removed once that process has gone.
+    /// </summary>
     internal static ProcessStamp? ClientOf(string fileName)
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
-        var parts = fileName.Split('-', 3);
-
-        return parts.Length is 3
-            && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
-            && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var created)
+        return NameOfARecord().Match(fileName) is { Success: true } name
+            && int.TryParse(name.Groups["pid"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
+            && long.TryParse(name.Groups["created"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var created)
                 ? new ProcessStamp(pid, created)
                 : null;
     }
+
+    /// <summary>What <see cref="PathFor"/> makes, alone or with the ending of <see cref="WriteAsync"/>'s file beside it.</summary>
+    [GeneratedRegex(@"\A(?<pid>[1-9][0-9]*)-(?<created>[1-9][0-9]*)-[0-9a-f]{64}\.json(\.[1-9][0-9]*\.tmp)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NameOfARecord();
 
     /// <inheritdoc />
     public async Task<ListedToolList?> ReadAsync()

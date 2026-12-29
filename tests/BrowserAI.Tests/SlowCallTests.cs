@@ -689,6 +689,116 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
+    /// An app may send the calls of one turn without waiting in between, and a click has to come before the typing
+    /// after it. No call waits for the answer of the one before, and a refused one among them holds nobody up.
+    /// </summary>
+    [Test]
+    public async Task TheCallsOfASessionReachItsBrowserInTheOrderTheyCame()
+    {
+        const int Calls = 50;
+
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "in-order");
+        var sent = new List<string>();
+
+        for (var call = 0; call < Calls; call++)
+        {
+            var url = string.Create(CultureInfo.InvariantCulture, $"data:text/html,{call}");
+
+            if (call % 10 is 5)
+            {
+                await relay.SendAsync(Call($"refused-{url}", directory, "browser_of_no_version"));
+            }
+
+            sent.Add(url);
+            await relay.SendAsync(Call(url, directory, Navigate, url));
+        }
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is Calls, "not every call reached the session's browser server");
+        await Assert.That(string.Join('\n', AddressesAt(rig.Sessions.SessionChildren.Single()))).IsEqualTo(string.Join('\n', sent));
+    }
+
+    /// <summary>
+    /// A call holds up the calls behind it to its own session, and those of no other. One that is cancelled while it
+    /// waits lets the next one go, and that one still waits for the first.
+    /// </summary>
+    [Test]
+    public async Task ACallWaitsForItsOwnSessionsCallsOnlyAndACancelledOneGivesUpItsTurn()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var held = await rig.OpenAsync(relay, "held");
+        var other = await rig.OpenAsync(relay, "other");
+        var child = rig.Sessions.SessionChildren[0];
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(held).DataFile))
+        {
+            // Holds the store's write lock, so the first call waits with its row and has not been sent.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            await relay.SendAsync(Call("held-1", held, Navigate, "data:text/html,1"));
+            await relay.SendAsync(Call("held-2", held, Navigate, "data:text/html,2"));
+            await relay.SendAsync(Call("held-3", held, Navigate, "data:text/html,3"));
+            await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"held-2","reason":"the suite"}}""");
+
+            await rig.SendSlowAsync(relay, "other-1", other, Snapshot);
+            await Assert.That(AddressesAt(child)).IsEmpty().Because("a call went out before the one that came first");
+
+            writer.Execute("COMMIT;");
+        }
+
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Received(Navigate) is 2, "a call behind a cancelled one never reached the session's browser server");
+        await Assert.That(string.Join('\n', AddressesAt(child))).IsEqualTo("data:text/html,1\ndata:text/html,3");
+    }
+
+    /// <summary>
+    /// A call that is held back once goes through when it is made again, because its caller has read why. When the
+    /// warning is fetched on another connection, that one has read it, and the one that made the call has not.
+    /// </summary>
+    [Test]
+    public async Task AWarningThatAnotherConnectionFetchedCountsForThatOne()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var other = await rig.Background.ConnectARelayAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "warned");
+        string value;
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            // The store's write lock keeps the resume at its row in the session's record, and so past the bound.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            var armed = rig.Clock.TimersCreated;
+
+            await relay.SendAsync(Request("held", Resume(directory)));
+            await BackgroundServerRig.WaitUntilAsync(() => rig.Clock.TimersCreated > armed, "the resume's bound was never armed");
+            rig.Clock.Advance(RelayConstants.AnswerWithin);
+            value = ValueIn((await relay.AnswerToAsync("held")).Answer);
+
+            writer.Execute("COMMIT;");
+        }
+
+        await Assert.That((await FetchAsync(other, "fetch", value)).Answer.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce);
+
+        var again = await relay.RequestAsync("tools/call", Resume(directory));
+
+        await Assert.That(again.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce).Because("a caller that never read the warning was taken for one that had");
+
+        // The session is free once its client has gone.
+        relay.Dispose();
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Host.Sessions.Find(directory) is null, "the session was never let go");
+
+        var through = await other.RequestAsync("tools/call", Resume(directory));
+
+        await Assert.That(through.IsToolError).IsFalse().Because(through.ToolText);
+    }
+
+    /// <summary>
     /// After <c>still_running</c> the request has its answer, so a cancel of it has nothing left to end.
     /// </summary>
     [Test]
@@ -932,6 +1042,21 @@ internal sealed partial class SlowCallTests
             ["headed"] = headed,
             ["transcript"] = false,
             ["captureNetwork"] = false,
+            ["idleMinutes"] = SessionTimes.HiddenIdleMinutes,
+        },
+    };
+
+    /// <summary>A resume that asks for one setting that <see cref="Init"/> does not.</summary>
+    private static JsonObject Resume(string directory) => new()
+    {
+        ["name"] = SessionToolSurface.Resume,
+        ["arguments"] = new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite asking for another setting",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = true,
             ["idleMinutes"] = SessionTimes.HiddenIdleMinutes,
         },
     };

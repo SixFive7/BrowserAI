@@ -44,8 +44,9 @@ internal sealed record CallAnswer
     /// <summary>Whether it goes to a repeat that joined the call.</summary>
     public bool ForARepeat { get; init; }
 
-    /// <summary>Called just before the answer goes out. Not after: the caller's next call can arrive before the send has returned.</summary>
-    public Action? GoesOut { get; init; }
+    /// <summary>Called just before the answer goes out, with the connection it goes to, which is not the call's own when the result is fetched on another.</summary>
+    /// <remarks>Not after: the caller's next call can arrive before the send has returned.</remarks>
+    public Action<CallerConnection>? GoesOut { get; init; }
 
     /// <summary>What a call that failed inside BrowserAI answers: the same as the SDK would send.</summary>
     public static CallAnswer InternalError { get; } = new()

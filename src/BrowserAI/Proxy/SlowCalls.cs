@@ -668,7 +668,7 @@ internal sealed class CallInHand
         // An answer to a cancelled call is not sent, so it does not count as gone out.
         if (!Work.IsCancellationRequested)
         {
-            answer.GoesOut?.Invoke();
+            answer.GoesOut?.Invoke(Connection);
         }
 
         await _caller.SendMessageAsync(answer.For(_id, Connection), Work).ConfigureAwait(false);
@@ -710,7 +710,7 @@ internal sealed class CallInHand
     {
         ArgumentNullException.ThrowIfNull(answer);
 
-        answer.GoesOut?.Invoke();
+        answer.GoesOut?.Invoke(Connection);
         return _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None);
     }
 

@@ -897,6 +897,29 @@ internal sealed class BackgroundServerTests
         await ending.WaitAsync(TestDefaults.InProcessHang);
     }
 
+    /// <summary>A relay that has stopped reading its pipe keeps its own notice waiting, and no other relay's.</summary>
+    [Test]
+    public async Task ARelayThatReadsNothingKeepsNoOtherFromBeingToldToEnd()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+
+        // First in the roster's order, ahead of the relay the background accepts next.
+        var greeting = new RelayGreeting("4343-1", 4343, null, BackgroundPipeClient.ClientName, BackgroundPipeClient.ClientVersion, BackgroundPipeClient.Folder, RelayReconnect.McpReconnect);
+
+        rig.Roster.Add(greeting, new StalledRelayLink(), rig.Clock.GetUtcNow());
+
+        using var relay = await rig.ConnectARelayAsync();
+        using var givesUp = new CancellationTokenSource();
+
+        var ending = rig.Roster.EndAllAsync(NextVersion, now: false, givesUp.Token);
+
+        await Assert.That((await relay.NextAsync()).Method).IsEqualTo(RelayProtocol.End);
+
+        // Whoever asks gives up on the first one.
+        await givesUp.CancelAsync();
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => ending.WaitAsync(TestDefaults.InProcessHang));
+    }
+
     /// <summary>
     /// A stop that listed its connections before the listener had ended would miss one the listener had just taken,
     /// and that one would run on after the stop.
@@ -1789,6 +1812,23 @@ internal sealed class BackgroundServerTests
             _ = Interlocked.Increment(ref _told);
             return Task.FromException(failure);
         }
+    }
+
+    /// <summary>A relay's connection whose pipe is full, so that a notice is never written.</summary>
+    private sealed class StalledRelayLink : IRelayLink
+    {
+        /// <inheritdoc />
+        public bool CallInFlight => false;
+
+        /// <inheritdoc />
+        public Task Closed { get; } = new TaskCompletionSource().Task;
+
+        /// <inheritdoc />
+        public Task<ModelContextProtocol.Protocol.JsonRpcMessage> AskAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) =>
+            new TaskCompletionSource<ModelContextProtocol.Protocol.JsonRpcMessage>().Task.WaitAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public Task TellAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) => Closed.WaitAsync(cancellationToken);
     }
 
     /// <summary>The kind a refusal names in <c>data.refusal</c>.</summary>
