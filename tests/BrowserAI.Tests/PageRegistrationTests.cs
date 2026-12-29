@@ -65,6 +65,13 @@ internal sealed partial class PageRegistrationTests
         var html = await StateContainingAsync(stream, "Every new Claude Code conversation can use BrowserAI, in any folder.");
 
         await Assert.That(html).IsNotNull();
+
+        // What the apps have can reach the tab before the switch for an agent's own code was read. The state after it has both.
+        if (!html!.Contains(PageContent.Text(OwnCodeContent.Label), StringComparison.Ordinal))
+        {
+            html = await StateContainingAsync(stream, OwnCodeContent.Label);
+        }
+
         await Assert.That(html!).Contains("BrowserAI is not set up for your Codex projects.");
 
         // The set-up button's label follows the state.
