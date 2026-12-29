@@ -98,7 +98,7 @@ internal static partial class ToastActivation
         TimeProvider clock,
         ILogger logger)
     {
-        var registering = register();
+        var registering = registerAsync();
         var late = false;
 
         try
@@ -129,6 +129,10 @@ internal static partial class ToastActivation
                 await takenBack.ConfigureAwait(false);
             }
         }
+
+        // Windows can refuse the thread for it, and then the call itself throws. In here that is a registration that
+        // failed, so what it would have used is let go like after any other.
+        async Task<(int Answer, uint Cookie)> registerAsync() => await register().ConfigureAwait(false);
     }
 
     /// <summary>

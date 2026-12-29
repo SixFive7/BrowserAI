@@ -371,6 +371,33 @@ internal sealed class ToastActivationTests
         await Assert.That(string.Join(", ", done)).IsEqualTo("let go");
     }
 
+    /// <summary>
+    /// When Windows starts no thread for the registration, what it would have used is let go once, and the caller hears
+    /// of the failure.
+    /// </summary>
+    [Test]
+    public async Task ARegistrationThatCannotBeStartedLetsGoOfWhatItWouldHaveUsed()
+    {
+        var done = new List<string>();
+
+        using var logs = new CapturingLoggerProvider();
+
+        var thrown = await Assert.That(() => ToastActivation.ServeAsync(
+            static () => throw new InvalidOperationException("no thread"),
+            cookie =>
+            {
+                done.Add($"revoked {cookie}");
+                return Task.CompletedTask;
+            },
+            () => done.Add("let go"),
+            Task.FromResult(new ToastClick(ToastAction.UpdatePage, "1.2.0")),
+            TimeProvider.System,
+            logs.CreateLogger("the activator"))).Throws<InvalidOperationException>();
+
+        await Assert.That(thrown!.Message).IsEqualTo("no thread");
+        await Assert.That(string.Join(", ", done)).IsEqualTo("let go");
+    }
+
     /// <summary>Only a start with the activator's argument, in any case, is COM's start for a click.</summary>
     [Test]
     public async Task OnlyComsStartForAClickIsTheActivators()
