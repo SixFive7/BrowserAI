@@ -230,7 +230,7 @@ internal static partial class RelayLog
     public static partial void LateResultKept(ILogger logger, RequestId id);
 
     [LoggerMessage(
-        EventId = 37,
+        EventId = 38,
         Level = LogLevel.Warning,
         Message = "Relay: a request from the client was refused, because its id is neither a string nor a whole number of 64 bits.")]
     public static partial void IdRefused(ILogger logger);
