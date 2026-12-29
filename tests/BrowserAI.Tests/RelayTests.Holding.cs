@@ -16,12 +16,10 @@ internal sealed partial class RelayTests
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(ManualClock.OneTick);
 
     /// <summary>
-    /// Calls held while there is no background are passed on in the order they
-    /// arrived, once the background has answered the greeting and the client's own
-    /// <c>initialize</c>, replayed under an id of the relay's, whose answer never
-    /// reaches the client.
+    /// Held calls are passed on in the order they arrived, once the background has answered the
+    /// greeting and the client's own <c>initialize</c>. The relay replays that under an id of its own,
+    /// and its answer never reaches the client.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task HeldCallsArePassedOnInArrivalOrderAfterTheGreetingAndTheReplay()
     {
@@ -68,25 +66,14 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The first call of a connection that never asked for the tool list, made while no
-    /// background is there, is refused at once with the stale-list sentence and is never
-    /// held; the call after it is held, and passed on once a background appears.
+    /// The first call of a connection that never asked for the tool list is refused at once with the
+    /// stale-list sentence, also when no background is there. The call after it is held, and passed on
+    /// once a background appears.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Q261 b, moved to the relay with the one-binary build.</b> The connected case is
-    /// <see cref="TheFirstCallOfAConnectionThatNeverListedIsRefusedOnce"/>; this one, a
-    /// relay's first call with no list and no background, was left untested by a
-    /// reading of the code on 2026-10-09. The refusal comes before the hold, because the
-    /// call was made from a list another BrowserAI gave, and holding it for a background
-    /// would only run it later from the same list.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against an engine that held a call before it asked
-    /// whether its connection had listed, so the refusal came only once a background had.
-    /// </para>
+    /// The refusal comes before the hold: the call may have been made from a list another BrowserAI
+    /// gave, and holding it would only run it later from the same list.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirstCallWithNoToolListAndNoBackgroundIsRefusedAtOnceAndTheNextIsHeld()
     {
@@ -130,7 +117,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>A held call the client cancels is dropped, and is never answered or passed on.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeldCallTheClientCancelsIsDroppedWithNoAnswer()
     {
@@ -163,25 +149,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A held call is answered at its deadline and not a tick before, with what the
-    /// finder says then: the task disabled, missing or neither, a clean end, or a
-    /// process that never opened its pipe.
+    /// A held call is answered at its deadline and not a tick before, with what the finder says then:
+    /// the task disabled, missing or neither, a clean end, or a process that never opened its pipe.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// RESOLUTIONS 9: relays hold up to 150 s, 45 s since 250, 2026-12-28, and then answer,
-    /// naming a disabled task with how to enable it and leaving it disabled (D12 b), or a
-    /// missing task, and telling the person to start BrowserAI from the Start Menu.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A process that never opened its pipe is answered with
-    /// <see cref="RelayErrors.NoPipe"/> since 2026-10-10</b> (previously
-    /// <see cref="RelayErrors.Hung"/>), for the texts review's #115: the hang's Start Menu
-    /// start ends a background that takes a connection, and this one takes none. Planted
-    /// red against the engine as it was, which answered the hang's sentence.
-    /// </para>
+    /// A process with no pipe gets a sentence of its own and not the hang's: a Start Menu start ends a
+    /// hung background through its pipe, and this one has none.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeldCallIsAnsweredAtItsDeadlineWithWhatTheFinderSaysAndNotATickBefore()
     {
@@ -234,23 +208,14 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A missing task is answered with what a Start Menu start registers it again from,
-    /// and with what is left when it cannot: a reinstall.
+    /// A missing task is answered with what a Start Menu start registers it again from, and with what
+    /// is left when it cannot: a reinstall.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The texts review's #116, 2026-10-10</b>: a person's start registers a missing
-    /// task only from the copy the install saved, <c>background-task.xml</c>, and only when
-    /// it can read it and the Task Scheduler takes it; otherwise it says why in its log
-    /// (6103, 6113). The answer promised the registration with no condition. Written out
-    /// here and not taken from the catalogue, as R's crash sentence is.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the answer as it was, "..., which registers
-    /// the task again and starts BrowserAI.", with nothing after it.
-    /// </para>
+    /// A start registers a missing task only from the copy the install saved, and only when it can
+    /// read that copy and the Task Scheduler takes it. The sentence is written out here and not taken
+    /// from the catalogue.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMissingTaskIsAnsweredWithWhatAStartRegistersItFromAndWhatIsLeftWhenItCannot()
     {
@@ -279,16 +244,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An installed build whose task has no name is told that BrowserAI needs installing
-    /// again, and is not sent to the Start Menu.
+    /// An installed build whose task has no name is told that BrowserAI needs installing again, and is
+    /// not sent to the Start Menu: without a name, a Start Menu start finds no task to run.
     /// </summary>
-    /// <remarks>
-    /// <b>Round 2 of the texts review, 2026-10-10, #140.</b> With no pack id the task has
-    /// no name, a person's Start Menu start writes 6112 and starts nothing, and installing
-    /// BrowserAI again registers the task; the answer told the person to start BrowserAI
-    /// from the Start Menu. Planted red 2026-10-10 against that answer.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallWhoseTaskHasNoNameIsToldToInstallAgainAndNotSentToTheStartMenu()
     {
@@ -312,14 +270,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A recorded crash is answered at once, with R's sentence word for word, and so is
-    /// every call that was already held when the crash became known.
+    /// A recorded crash is answered at once, and so is every call that was already held when the crash
+    /// became known, because only the person's Start Menu start brings BrowserAI back.
     /// </summary>
-    /// <remarks>
-    /// R, "r ok", 2026-10-08: from a crash on, every call is answered at once, because
-    /// only the person's Start Menu start brings BrowserAI back.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACrashIsAnsweredAtOnceAndSoIsEveryCallHeldBeforeIt()
     {
@@ -345,7 +298,7 @@ internal sealed partial class RelayTests
         await Assert.That(first.IdText).IsEqualTo("1");
         await Assert.That(second.IdText).IsEqualTo("2");
 
-        // R's accepted text, written out here and not taken from the catalogue.
+        // Written out here and not taken from the catalogue.
         await Assert.That(first.ToolText).IsEqualTo(
             "BrowserAI's background process crashed at 2026-10-08T13:21:17.0000000+00:00 (exit code -1073741819). Nothing was run. "
             + @"The person at this computer needs to read C:\Data\BrowserAI-relay-tests\logs\browserai-20261008.log, report the bug at https://github.com/SixFive7/BrowserAI/issues, and then start BrowserAI from the Start Menu. "
@@ -363,22 +316,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A root the background refused is answered at once, with what was refused, why and
-    /// the remedy, and never with the crash; so is every call held before it, and a
-    /// refusal with no parts names the log.
+    /// A root the background refused is answered at once, with what was refused, why and the remedy,
+    /// and so is every call held before it. It is never answered as a crash: that would send the
+    /// person to a bug report for a setting, and to a start that is refused the same way.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer's 9 a, 2026-10-10</b>, closing the hazard row a reading of the
-    /// arms opened on 2026-10-09: the crash sentence sent the person to a bug report for a
-    /// setting, and to the Start Menu for a start that is refused the same way.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against an engine that answered a refused root with
-    /// the crash sentence, as every relay did before this arm.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedRootIsAnsweredAtOnceWithWhatWasRefusedAndItsRemedy()
     {
@@ -430,17 +371,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An end the background's own version wrote and cannot read is a bug: answered at
-    /// once, as a crash is, and so is every call held before it.
+    /// An end that the background's own version wrote and cannot read is a bug, because a relay and
+    /// its background are one binary. It is answered at once, as a crash is, and so is every call held
+    /// before it.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 23.3 b, 2026-10-10, in his words verbatim: <i>"23.3 b"</i></b>. A
-    /// relay and its background are one binary, so this same version meeting an end it
-    /// cannot read is a defect. Written out here and not taken from the catalogue, as R's
-    /// crash sentence is. <b>Planted red 2026-10-10</b> against the engine as it was,
-    /// which held the call as it holds a clean end.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnEndItsOwnVersionCannotReadIsABugAnsweredAtOnce()
     {
@@ -475,17 +409,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An end another version wrote is held, as a clean end is, and at the deadline
-    /// answered with that version's name and not a tick before.
+    /// An end another version wrote is held, as a clean end is, and at the deadline answered with that
+    /// version's name. Only an update or a downgrade leaves one, and the background starts again by
+    /// itself after either.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 23.3 b, 2026-10-10</b>: only an update or a downgrade puts another
-    /// version's record before a relay, and the background starts again by itself after
-    /// either, so a call held through it is served. The first two sentences are his words,
-    /// with the log's path after <i>check its log</i>. <b>Planted red 2026-10-10</b> against
-    /// the engine as it was, which answered the task's state at the deadline.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnEndAnotherVersionWroteIsHeldAndNamedByThatVersionAtTheDeadline()
     {
@@ -518,28 +445,15 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A held call is answered at its deadline when the arm's step toward it comes while the
-    /// relay is arming its hold timer, between the reading of the clock the relay takes the
-    /// delay from and the timer's own.
+    /// A held call is answered at its deadline when the test's step toward it comes while the relay is
+    /// arming its hold timer.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The hang of <see cref="AnEndAnotherVersionWroteIsHeldAndNamedByThatVersionAtTheDeadline"/>
-    /// in the PowerShell half of the gate at <c>e092de31</c>, in a forced order.</b> The finder's
-    /// first answer arms the hold timer again for the call's deadline: the relay reads the
-    /// clock and takes the delay to the deadline from it, and the rig's timer reads the clock
-    /// again and adds the delay to that. The arm's first step, a tick short of the deadline,
-    /// moved the clock between the two readings, so the timer came due a whole step past the
-    /// deadline, the arm's last tick reached the deadline with nothing due, and the answer
-    /// never came. Here that step is taken at the relay's first reading of the clock after the
-    /// finder answers, which is the hold timer's.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-14</b> against the rig as it was, whose step moved the clock at
-    /// once: the barrier at the deadline returned with nothing before it.
-    /// </para>
+    /// The relay reads the clock to work out the delay, and the rig's timer reads it again to add that
+    /// delay. A step between the two readings makes the timer come due a whole step past the deadline,
+    /// so the rig may not move the clock at that point. Here the step is taken at the relay's first
+    /// reading after the finder answers, which is the hold timer's.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeldCallIsAnsweredAtItsDeadlineWhenAStepMeetsTheRelayArmingItsHoldTimer()
     {
@@ -551,15 +465,15 @@ internal sealed partial class RelayTests
         _ = await rig.ListAsync();
         await rig.SettledAsync();
 
-        // The finder's answer to the question the call asks is held, so the relay arms its
-        // hold timer again only once the arm lets that answer go.
+        // The finder's answer to the question the call asks is held, so the relay arms its hold timer
+        // again only once the test lets that answer go.
         rig.Finder.HoldExplanations();
         await rig.SendAsync(RelayRig.CallFrame("1"));
         await rig.Finder.ExplanationWaiting.WaitAsync(TestDefaults.InProcessHang);
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
-        // The forced order: the step to a tick short of the deadline is taken at the relay's
-        // next reading of the clock, after that reading and before the timer's own.
+        // The forced order: the step to a tick short of the deadline is taken at the relay's next
+        // reading of the clock, after that reading and before the timer's own.
         var stepped = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
         rig.Clock.AtTheNextReading(() => stepped.SetResult(rig.StepAsync(RelayConstants.HoldBound - OneTick)));
         rig.Finder.ReleaseExplanations();
@@ -579,16 +493,14 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A PC's clock that is set back while a call is held holds nothing up: the relay goes on
-    /// looking at its own pace, and the call is passed on to the background that has come up.
+    /// A PC's clock that is set back while a call is held holds nothing up: the relay goes on looking
+    /// at its own pace, and the call is passed on to the background that has come up.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-28.</b> Windows corrects the clock in the first minutes after a start,
-    /// the minutes in which a call is held for the background. The relay read the moment of its
-    /// next look off that clock, so an hour back was an hour with no look. Without the repair
-    /// the arm fails where it counts the looks after one interval: there is none.
+    /// Windows corrects the clock in the first minutes after a start, when calls are held for the
+    /// background. A relay that read its next look off that clock would stop looking for as long as
+    /// the clock went back.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClockSetBackWhileACallIsHeldKeepsTheRelayLooking()
     {
@@ -623,15 +535,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A held call no background comes for is answered once it has been held for the hold
-    /// bound, whatever the PC's clock was set to meanwhile, and not a tick before.
+    /// A held call no background comes for is answered once it has been held for the hold bound,
+    /// whatever the PC's clock was set to meanwhile, and not a tick before.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, with <see cref="AClockSetBackWhileACallIsHeldKeepsTheRelayLooking"/>.
-    /// Without the repair nothing answers the call at its deadline, which had moved an hour
-    /// away with the clock.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClockSetBackMovesNoHeldCallsDeadline()
     {
@@ -658,9 +564,10 @@ internal sealed partial class RelayTests
         await Assert.That(answered[0].IsToolError).IsTrue();
     }
 
-    /// <summary>A build that is not installed is answered at once, with the command a developer runs.</summary>
-    /// <remarks>D11 a, decided 2026-10-08: nothing will ever start a background for it.</remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// A build that is not installed is answered at once, with the command a developer runs, because
+    /// nothing will ever start a background for it.
+    /// </summary>
     [Test]
     public async Task ABuildThatIsNotInstalledIsAnsweredAtOnce()
     {
@@ -680,25 +587,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A build that is not installed is never sent to the Start Menu, after a crash, a
-    /// background that never opened its pipe, a hang or a stop: each answer says what
-    /// happened and names the command that starts its background.
+    /// A build that is not installed is never sent to the Start Menu, which would start the installed
+    /// build. After a crash, a background with no pipe, a hang or a stop, each answer says what
+    /// happened and names the command that starts this build's own background.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Round 2 of the texts review, 2026-10-10, #136 to #139.</b> The Start Menu starts
-    /// the installed build, whose pipe and record are keyed on its install root, so a
-    /// developer's background that crashed or hung was answered with an errand that
-    /// starts another build, while the not-installed answer of D11 a gives the command.
-    /// The relay knows which it is from its own facts; the stop's answer had the same
-    /// errand, for a background nothing starts again.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the answers as they were, each of which named
-    /// the Start Menu.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABuildThatIsNotInstalledIsNeverSentToTheStartMenu()
     {
@@ -749,8 +641,8 @@ internal sealed partial class RelayTests
             await rig.SendAsync(RelayRig.CallFrame("1"));
             await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
 
-            // The call the silence began under has the relay's own answer at 45 s, which sends
-            // nobody anywhere (250, 2026-12-28); the hang's is the one sent just before it.
+            // The call the silence began under has the relay's own answer after 45 s, which sends nobody
+            // anywhere. The hang's sentence goes to the call sent just before the hang bound.
             await rig.StepAsync(RelayConstants.HangBound - RelayConstants.ProbeInterval);
             await Assert.That((await OnlyAnswerAsync(rig, "1")).ToolText).DoesNotContain("The person at this computer");
 
@@ -789,18 +681,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An update that is installing is answered at once, with U2's sentence and the
-    /// recovery each client needs.
+    /// An update that is installing is answered at once, with the way back each client needs.
     /// </summary>
     /// <remarks>
-    /// ⚠️ <b>"Call again in a few seconds" is said only to a client that starts BrowserAI
-    /// again by itself, since 2026-10-10</b>, for the texts review's #120 (previously it
-    /// opened the sentence for every client, Codex's included). Planted red against the
-    /// sentence as it was. <i>Added 2026-12-26 by addition</i>: DeepSeek Harness tries by itself for a
-    /// while and then needs a restart, which only a person can give it. Red against the sentence for
-    /// a client nobody has met, whose new conversation would reach the same connection.
+    /// "Call again in a few seconds" helps only in a client that starts BrowserAI again by itself.
+    /// DeepSeek Harness tries by itself for a while and then needs a restart, which only a person can
+    /// give it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallingUpdateIsAnsweredAtOnceInEachClientsWords()
     {
@@ -820,13 +707,10 @@ internal sealed partial class RelayTests
             await rig.SendAsync(RelayRig.CallFrame("1"));
             var answered = await rig.NextAsync();
 
-            // One fact said once, since the texts polish of 2026-10-10, page #146
-            // (previously "BrowserAI is installing an update; nothing was run.
-            // 'browser_navigate' did not reach a browser, and nothing changed.").
             await Assert.That(answered.ToolText).StartsWith("BrowserAI is installing an update, so 'browser_navigate' was NOT run: nothing reached a browser.");
 
-            // One instruction per client: calling again helps only where the client
-            // starts BrowserAI again by itself.
+            // One instruction per client: calling again helps only where the client starts BrowserAI again
+            // by itself.
             if (client == KnownClients.Codex)
             {
                 await Assert.That(answered.ToolText).DoesNotContain("call again").Because("Codex starts BrowserAI again only in a new conversation");
@@ -855,11 +739,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The relay looks for the background only once it has a handshake to replay: at
-    /// once after <c>initialize</c>, then every 2 s, and every 500 ms while it holds a
-    /// call.
+    /// The relay looks for the background only once it has a handshake to replay: at once after
+    /// <c>initialize</c>, then at its idle pace, and faster while it holds a call.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRelayLooksAtOnceAfterInitializeThenEveryTwoSecondsAndEveryHalfSecondWhileHolding()
     {
@@ -894,18 +776,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A look whose timer fires before its moment by the relay's clock is armed again:
-    /// the relay looks when the moment comes, and goes on looking after it.
+    /// A look whose timer fires before its moment by the relay's clock is armed again: the relay looks
+    /// when the moment comes, and goes on looking after it.
     /// </summary>
     /// <remarks>
-    /// <b>Found 2026-10-09 by the real-scheduler arm of <c>RealInstallerTests</c></b>,
-    /// where a relay started before its background never reached it, and planted red
-    /// that day against a look timer that looked only when its moment had come and was
-    /// otherwise left unarmed. Most real timers fire early by that clock; the
-    /// measurement is on <c>RelayEngine.OnLookTimer</c> and on
-    /// <see cref="ManualClock.FireEarly"/>.
+    /// Most real timers fire early by that clock (<see cref="ManualClock.FireEarly"/>). A relay that
+    /// does not arm the timer again never reaches a background that starts after it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALookWhoseTimerFiresEarlyIsArmedAgainAndTheRelayGoesOnLooking()
     {
@@ -932,10 +809,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The greeting carries every fact the background needs about the client, and
-    /// nothing it read from the environment.
+    /// The greeting carries every fact the background needs about the client, and nothing it read from
+    /// the environment.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheGreetingCarriesEveryFactTheBackgroundNeedsAboutTheClient()
     {
@@ -964,23 +840,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The greeting carries where the client keeps its conversation, and a VS Code tab's
-    /// window, exactly as the classifier read them, and only the members it read.
+    /// The greeting carries where the client keeps its conversation, and a VS Code tab's window,
+    /// exactly as the classifier read them, and only the members it read.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>1.1 c, 1.4 a and 1.5 a, decided 2026-10-10</b>: the background reads the
-    /// client's records when it draws, from what the relay could see and it cannot, the
-    /// client's environment and its parent, so the greeting is where those travel. A
-    /// member the classifier did not read is left out, which is why a client BrowserAI
-    /// reads no records of is greeted with the eight members of the arm above.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a greeting that carried the conversation and
-    /// dropped the window.
-    /// </para>
+    /// The background reads the client's records when it draws its page, and only the relay can see the
+    /// client's environment and its parent process, so these facts travel in the greeting.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheGreetingCarriesWhereTheClientKeepsItsConversationAndItsWindow()
     {
@@ -1006,7 +872,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>A classifier that fails leaves the greeting saying Unknown, and the relay connects all the same.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClassifierThatFailsLeavesTheGreetingSayingUnknown()
     {
@@ -1022,11 +887,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background that refuses the greeting has the held calls answered with its own
-    /// sentence, or with the update sentence when it says it is installing one; its
-    /// pipe is closed, and the relay looks again and connects to the next.
+    /// A background that refuses the greeting has the held calls answered with its own sentence, or
+    /// with the update sentence when it says it is installing one. Its pipe is closed, and the relay
+    /// looks again and connects to the next.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusedGreetingAnswersTheHeldCallsAndTheRelayLooksAgain()
     {
@@ -1083,27 +947,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background that closes a connection for sending no first message in time says so
-    /// in a refusal that carries no id; the relay's log names that refusal by its kind and
-    /// its sentence, and not as a frame it could not read, and the relay looks again and
-    /// passes on what it held.
+    /// A background that closes a connection because no first message came in time says so in a refusal
+    /// that carries no id. The relay's log names that refusal by its kind and sentence, and not as a
+    /// frame it could not read, and the relay looks again and passes on what it held.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>47 b, the maintainer's choice of 2026-10-11</b>, out of 34 d: since that decision
-    /// the background answers a connection whose first message has not come within
-    /// <see cref="RelayConstants.HangBound"/>, <i>corrected 2026-12-28 (previously
-    /// <see cref="RelayConstants.HoldBound"/>, which was the same 150 s)</i>, with a refusal of the kind
-    /// <c>firstMessage</c>, a null id and a sentence, and then closes it. A reading of the
-    /// relay's code the same day found that a relay logged that frame as one it could not
-    /// read, so the reason never reached its log.
-    /// </para>
-    /// <para>
-    /// <b>What follows the close is the close's as before</b>: the held call stays held,
-    /// the relay looks for the background again, and the next one is greeted.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusalOfAConnectionThatSentNoFirstMessageIsLoggedByItsKindAndSentence()
     {
@@ -1125,8 +972,8 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await slow.NextAsync();
 
-        // The background's refusal as it writes it: a null id, the invalid request code
-        // and the kind under data.refusal, and then the close.
+        // The background's refusal as it writes it: a null id, the invalid request code and the kind
+        // under data.refusal, and then the close.
         await slow.SendAsync(new JsonObject
         {
             ["jsonrpc"] = "2.0",
@@ -1159,10 +1006,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A pipe that closes under a call in flight has the call answered once the finder
-    /// has said whether the background crashed, asked with the pid the background gave.
+    /// A pipe that closes under a call in flight has the call answered once the finder has said how
+    /// the background ended, asked with the pid the background gave.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APipeThatClosesUnderACallAnswersItWithWhatTheFinderSays()
     {
@@ -1192,8 +1038,8 @@ internal sealed partial class RelayTests
             Match((await rig.NextAsync()).ToolText, nameof(RelayErrors.Crashed), RelayErrors.Crashed(at, 3, Log));
         }
 
-        // An end this same version cannot read: a bug, said as a crash during a call is
-        // (23.3 b, 2026-10-10), and the next call is answered at once.
+        // An end this same version cannot read: a bug, said as a crash during a call is, and the next
+        // call is answered at once.
         await using (var rig = RelayRig.Start())
         {
             var (background, _) = await rig.ConnectedAsync();

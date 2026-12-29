@@ -8,16 +8,14 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The relay's countdown, its reports to the background, the two-phase agreement an
-/// update ends it through, and the ways it ends.
+/// The relay's countdown, its reports to the background, the two-phase agreement an update ends it
+/// through, and the ways it ends.
 /// </summary>
 internal sealed partial class RelayTests
 {
     /// <summary>
-    /// Activity reports are at least a second apart, and the last value of a burst is
-    /// always sent.
+    /// Activity reports are at least a second apart, and the last value of a burst is always sent.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ActivityReportsAreASecondApartAndTheLastValueIsAlwaysSent()
     {
@@ -31,8 +29,8 @@ internal sealed partial class RelayTests
         await rig.StepAsync(TimeSpan.FromMilliseconds(300));
         _ = await rig.ListAsync();
 
-        // A tick short of the second: nothing reported yet, so the background's next
-        // frame is the answer to its own question.
+        // A tick short of the second: nothing reported yet, so the background's next frame is the
+        // answer to its own question.
         await rig.StepAsync(TimeSpan.FromMilliseconds(400) - OneTick);
         await background.SendAsync("""{"jsonrpc":"2.0","id":"r1","method":"browserai/ready-to-end"}""");
         await Assert.That((await background.NextAsync()).IdText).IsEqualTo("r1");
@@ -48,16 +46,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The relay says yes to ending for an update only with its countdown run out and
-    /// nothing in flight, and says which held it back otherwise.
+    /// The relay says yes to ending for an update only with its countdown run out and nothing in
+    /// flight, and otherwise says which of the two held it back.
     /// </summary>
-    /// <remarks>
-    /// H1 and RESOLUTIONS 13, 2026-10-08. ⚠️ <i>Corrected 2026-12-28, 250 (previously the
-    /// countdown ran out under a call the background had not answered):</i> a call restarts
-    /// the countdown and has its answer within 50 s, so no call is open any more when the
-    /// countdown runs out, and what is said of one is said while it still runs.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ReadyToEndIsYesOnlyWithTheCountdownRunOutAndNothingInFlight()
     {
@@ -81,8 +72,7 @@ internal sealed partial class RelayTests
         await Assert.That((bool?)busy.Result!["ready"]).IsFalse();
         await Assert.That((bool?)busy.Result!["callInFlight"]).IsTrue();
 
-        // The call answered, and the countdown a tick from its end: not yet, and no call
-        // held it back.
+        // The call answered, and the countdown a tick from its end: not yet, and no call held it back.
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");
         await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("1");
         await rig.StepAsync(RelayConstants.IdleCountdown - OneTick);
@@ -102,15 +92,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// After a yes, the relay holds what its client sends, and the first message sends
-    /// one withdrawal; <c>ping</c> is still answered and withdraws nothing; when the
-    /// update is called off, what was held goes on in order.
+    /// After a yes, the relay holds what its client sends, and the first message sends one withdrawal,
+    /// because it is activity and calls the update off for everyone. <c>ping</c> is still answered and
+    /// withdraws nothing. When the update is called off, what was held goes on in order.
     /// </summary>
-    /// <remarks>
-    /// RESOLUTIONS 13: a message reaching a relay that has agreed, before every relay
-    /// has, is activity and calls the update off for everyone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAgreedRelayHoldsWhatItsClientSendsAndItsFirstMessageWithdraws()
     {
@@ -129,8 +114,8 @@ internal sealed partial class RelayTests
         await Assert.That(withdraw.Method).IsEqualTo("browserai/withdraw");
         await Assert.That(Json.Text(withdraw.Params, "idleAt")).IsEqualTo(RelayRig.At(RelayConstants.IdleCountdown * 2));
 
-        // A ping is answered and withdraws nothing; a second call and a notification
-        // are held without a second withdrawal.
+        // A ping is answered and withdraws nothing; a second call and a notification are held without
+        // a second withdrawal.
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
         var second = RelayRig.CallFrame("2");
@@ -158,10 +143,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The commit answers every request the relay held with the update sentence, closes
-    /// the pipe and ends the relay for an update.
+    /// The commit answers every request the relay held with the update sentence, closes the pipe and
+    /// ends the relay for an update.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCommitAnswersWhatTheRelayHeldWithTheUpdateSentenceAndEndsIt()
     {
@@ -191,12 +175,10 @@ internal sealed partial class RelayTests
         await Assert.That(end.UpdateVersion).IsEqualTo("1.2.0");
     }
 
-    /// <summary>A commit with <c>now</c> set cuts off a call in flight and tells it so.</summary>
-    /// <remarks>
-    /// A person's Install now commits while a call runs; the call may have run in part,
-    /// and its sentence says to check before repeating it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// A commit with <c>now</c> set, which a person's Install now sends, cuts off a call in flight. The
+    /// call may have run in part, and its answer says to check before repeating it.
+    /// </summary>
     [Test]
     public async Task ACommitWithNowCutsOffACallInFlight()
     {
@@ -219,14 +201,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call the client sent after the commit, and before the relay stopped reading,
-    /// gets the update sentence too.
+    /// A call the client sent after the commit, and before the relay stopped reading, gets the update
+    /// sentence too.
     /// </summary>
     /// <remarks>
-    /// The arm holds the relay inside its answer to a ping, so that the commit and a
-    /// call queue up behind it in that order, and then lets it go.
+    /// The relay is held inside its answer to a ping, so that the commit and a call queue up behind it
+    /// in that order.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallQueuedBehindTheCommitGetsTheUpdateSentence()
     {
@@ -264,7 +245,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>The client's input ending ends the relay and closes the background's pipe.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheClientsInputEndingEndsTheRelayAndClosesThePipe()
     {
@@ -278,7 +258,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>The token the relay runs under ends it and closes the background's pipe.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheTokenEndsTheRelayAndClosesThePipe()
     {
@@ -291,10 +270,10 @@ internal sealed partial class RelayTests
         await Assert.That(await background.ClosedAsync()).IsTrue();
     }
 
-    /// <summary>Asks the relay, as the background, whether it is ready to end, and reads the answer.</summary>
-    /// <param name="background">The background.</param>
-    /// <param name="id">The question's id.</param>
-    /// <returns>The answer, which must be the background's next frame.</returns>
+    /// <summary>
+    /// Asks the relay, as the background, whether it is ready to end, and reads the answer, which must
+    /// be the background's next frame.
+    /// </summary>
     private static async Task<WireFrame> AskAsync(FakeBackground background, string id)
     {
         await background.SendAsync(Frames.ReadyToEnd(id));

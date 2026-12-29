@@ -11,14 +11,13 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The relay and JSON that .NET hands over to nobody: a key or a value that is half of a
-/// surrogate pair, and an object with one key twice.
+/// The relay and JSON that parses and cannot be read: a key or a value that is half of a surrogate
+/// pair, and an object with one key twice.
 /// </summary>
 /// <remarks>
-/// <b>Each is legal JSON, so each parses, and each throws where it is read</b>, which is
-/// anywhere the relay looks for a member beside it. A relay that ends on one costs its
-/// client every tool of the conversation, so these arms put one in every object the relay
-/// reads and hold that the next request is answered.
+/// Each is legal JSON, so .NET parses it and throws where it is read, which is anywhere the relay
+/// looks for a member beside it. A relay that ends on one costs its client every tool of the
+/// conversation, so these tests put one in every object the relay reads.
 /// </remarks>
 internal sealed partial class RelayTests
 {
@@ -30,17 +29,9 @@ internal sealed partial class RelayTests
     private static string[] Unreadable { get; } = [HalfAKey, HalfAValue, AKeyTwice];
 
     /// <summary>
-    /// Nothing that cannot be read ends a relay before the opening or at the old revision,
-    /// wherever in a frame it stands, and what belongs to the background goes on to it as it
-    /// was written.
+    /// Nothing that cannot be read ends a relay before the opening or at the old revision, wherever in
+    /// a frame it stands, and what belongs to the background goes on to it as it was written.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26, for a relay that ended on it</b>: since the relay reads a request's
-    /// metadata before the opening, the first message of a connection could end it with half a
-    /// character as a key of its <c>params</c>, which the SDK's server, where that message went
-    /// before, answers.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatCannotBeReadEndsNoRelayAtTheOldRevision()
     {
@@ -121,15 +112,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An <c>initialize</c> whose client is no text, or that carries anything else that cannot
-    /// be read, is answered and ends no relay.
+    /// An <c>initialize</c> whose client is no text, or that carries anything else that cannot be read,
+    /// is answered and ends no relay.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26, for a relay that ended on one</b>: it reads the client's name and
-    /// version for itself, and half a character in either threw outside everything that
-    /// catches.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitializeThatCannotBeReadEndsNoRelay()
     {
@@ -164,11 +149,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Nothing that cannot be read ends a relay at the new revision: in a request's
-    /// parameters it is passed over, in its metadata it is refused, and in what the client
-    /// says of itself it costs the background a member and nothing else.
+    /// Nothing that cannot be read ends a relay at the new revision: in a request's parameters it is
+    /// passed over, in its metadata it is refused, and in what the client says of itself it costs the
+    /// background a member and nothing else.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatCannotBeReadEndsNoRelayAtTheNewRevision()
     {
@@ -187,8 +171,8 @@ internal sealed partial class RelayTests
             await IsAtTheNewRevisionAsync(await rig.NextAsync());
             _ = await background.GreetAsync();
 
-            // In the metadata itself. A value that cannot be read is one nobody asked for; an
-            // object with a key that cannot be, or with one twice, is not one the revision knows.
+            // In the metadata itself. A value that cannot be read is one nobody asked for; an object with
+            // a key that cannot be, or with one twice, is not one the revision knows.
             await rig.SendAsync(NewFrame("2", "tools/list", extra: "," + members));
             var listed = await rig.NextAsync();
 
@@ -209,8 +193,8 @@ internal sealed partial class RelayTests
 
             await Assert.That(listening.Method ?? listening.IdText).IsEqualTo(listening.Error is null ? "notifications/subscriptions/acknowledged" : "5");
 
-            // A call goes on as it was written, and an answer gains what the revision requires
-            // around whatever it holds.
+            // A call goes on as it was written, and an answer gains what the revision requires around
+            // whatever it holds.
             var call = NewFrame("6", "tools/call", members + ",\"name\":\"browser_navigate\",\"arguments\":{" + members + "},");
             await rig.SendAsync(call);
             await Assert.That((await background.NextAsync()).Text).IsEqualTo(call);
@@ -228,16 +212,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A client whose <c>clientInfo</c> holds half a character is refused and can say it again;
-    /// one whose <c>clientInfo</c> has a key twice is served, and introduced to the background
-    /// in a frame that can be read.
+    /// A client whose <c>clientInfo</c> holds half a character is refused and can say it again. One whose
+    /// <c>clientInfo</c> has a key twice is served, because the SDK's reader takes it, and is introduced
+    /// to the background in a frame that can be read.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26, for a relay that ended on the second</b>, which the SDK's own reader
-    /// takes: the relay looks the client's name up for itself, and no lookup in an object with a
-    /// key twice succeeds.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatSaysSomethingUnreadableOfItselfEndsNoRelay()
     {
@@ -273,16 +251,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Before any opening, a request that carries what only the new revision has a request say
-    /// of itself is judged by that revision, unless it names an old one.
+    /// Before any opening, a request whose metadata holds what only the new revision has is judged by
+    /// that revision, unless it names an old one. The specification wants an unknown revision refused
+    /// with the ones the server has, and metadata without a revision refused as malformed.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26</b>, when a request at a revision nobody knows was answered with a
-    /// list in the old shape, and so was one that named its client and no revision: only a date
-    /// of <c>2026-07-28</c> or later was read as the new revision. The specification has the
-    /// first refused with the revisions the server has and the second as malformed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARequestBeforeTheOpeningIsJudgedByWhatItSaysOfItself()
     {
@@ -323,21 +295,15 @@ internal sealed partial class RelayTests
             await Assert.That((await rig.NextAsync()).Text).IsEqualTo(plain);
         }
 
-        // Metadata that no revision keeps for itself says nothing of any.
+        // Metadata that belongs to no revision says nothing about one.
         await rig.SendAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":1,"threadId":"t"}}}""");
         await Assert.That((await rig.NextAsync()).Text).IsEqualTo(plain);
     }
 
     /// <summary>
-    /// A client that gives another name in a probe is introduced by it whole at its next
-    /// request: the greeting and the <c>initialize</c> behind it name one client.
+    /// A client that gives another name in a probe is introduced by it whole at its next request: the
+    /// greeting and the <c>initialize</c> behind it name one client.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-26</b>, when the probe's name was kept and the <c>initialize</c> written
-    /// for the first name with it, so the next background was greeted by one client and
-    /// introduced to another.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatRenamesItselfInAProbeIsIntroducedWhole()
     {
@@ -373,9 +339,7 @@ internal sealed partial class RelayTests
         await Assert.That(replay.Params?["clientInfo"]?.ToJsonString()).IsEqualTo(Other).Because(replay.Text);
     }
 
-    /// <summary>What an answer to a request at a revision BrowserAI does not have says of the ones it does.</summary>
-    /// <param name="requested">The revision asked for.</param>
-    /// <returns>The error's <c>data</c>.</returns>
+    /// <summary>The <c>data</c> of the error a request gets at a revision BrowserAI does not have: the ones it does.</summary>
     private static string BothRevisionsFor(string requested) =>
         $$"""{"supported":["{{NewRevision}}","{{TestDefaults.CallerProtocolVersion}}"],"requested":"{{requested}}"}""";
 }

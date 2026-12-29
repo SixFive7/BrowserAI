@@ -10,48 +10,21 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A Firefox session's browser starts with its safe-mode key switched off, whoever switches it
-/// off.
+/// A Firefox session's browser starts with its safe-mode key switched off.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 197 b, 2026-11-17, in his words verbatim: <i>"197 b"</i></b>, which
-/// took <c>MOZ_DISABLE_SAFE_MODE_KEY</c> out of <c>ChildEnvironment.Forced</c> and asked for
-/// the effect to be read the way <c>StackProfilerTests</c> reads the profiler's. On Windows a
-/// Firefox browser process that starts while Shift is held enters safe mode unless the
-/// variable is in its environment, and a safe-mode Firefox never answers Playwright's launch
-/// (<see href="../../internals/kb/playwright/provisioning-and-timings.md#a-headless-firefox-that-starts-while-shift-is-held-never-finishes-launching----measured-2026-09-25">kb</see>).
-/// <c>playwright-core</c> 1.66.0-alpha-2026-11-09 sets it itself in both Firefox launchers'
-/// <c>amendEnvironment</c> (microsoft/playwright#43178), and 1.64 did not, so BrowserAI's copy,
-/// forced from Q312 b of 2026-10-03, went.
-/// </para>
-/// <para>
-/// <b>The effect and not the string</b>: the arm reads the environment block of the
-/// session's own Firefox browser process, the earliest process of the session child's job
-/// that runs the provisioned <c>firefox.exe</c>, through <see cref="ProcessEnvironment"/>.
-/// <c>PLAYWRIGHT_BROWSERS_PATH</c>, which BrowserAI hands every child, is the positive
-/// control: a reading that came back with nothing would otherwise pass the one assertion and
-/// fail on the other for the wrong reason.
-/// </para>
-/// <para>
-/// <b>Planted red on 2026-11-18</b>, with BrowserAI forcing the variable onto every child with
-/// the empty value, which Playwright keeps over its own <c>1</c> and Firefox counts as unset:
-/// the arm was red on the missing <c>MOZ_DISABLE_SAFE_MODE_KEY=1</c>, with the variable listed
-/// in the browser's environment, and green with the plant taken out. <i>Corrected 2026-11-18
-/// (previously "Planted red the way 197 b asked: with BrowserAI's copy gone, the payload of
-/// @playwright/mcp 0.0.83, whose Playwright does not set the variable, must turn this arm red,
-/// and the adopted payload green"): a binary built for 0.0.85 refuses a session child whose
-/// tool list differs from the one compiled into it, and the list of 0.0.83 does.</i> <c>SafeModeWatch</c> stays beside it, because the
-/// variable covers the key and nothing else: a Firefox the suite starts in safe mode by any
-/// other route still fails the run.
-/// </para>
+/// On Windows a Firefox that starts while Shift is held enters safe mode, and then never answers
+/// Playwright's launch, unless <c>MOZ_DISABLE_SAFE_MODE_KEY</c> is in its environment. Playwright
+/// 1.66 sets the variable itself and 1.64 did not, so BrowserAI does not set it. The test reads the
+/// environment of the session's real Firefox process, so it fails on the day Playwright stops
+/// setting it. <c>SafeModeWatch</c> covers safe mode by any other route.
 /// </remarks>
 internal sealed class SafeModeKeyTests
 {
-    /// <summary>The entry the arm looks for.</summary>
+    /// <summary>The entry the test looks for.</summary>
     private const string KeySwitchedOff = "MOZ_DISABLE_SAFE_MODE_KEY=1";
 
-    /// <summary>The entry BrowserAI hands every child, which says the reading worked.</summary>
+    /// <summary>An entry BrowserAI hands every child, which shows that the reading worked.</summary>
     private const string BrowsersPathPrefix = "PLAYWRIGHT_BROWSERS_PATH=";
 
     [Test]

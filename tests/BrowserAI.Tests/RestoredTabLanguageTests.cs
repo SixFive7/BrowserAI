@@ -11,33 +11,29 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A tab that a resume brings back to a Chromium session asks its server in the session's
-/// own language.
+/// A tab that a resume brings back to a Chromium session asks its server in the session's own
+/// language.
 /// </summary>
 /// <remarks>
-/// <b>Measured 2026-12-26 at Chrome for Testing 160.0.8195.19</b>: Playwright gives a page the
-/// session's locale once it has attached to it, Chromium's own session restore opens its tabs
-/// before that, and in 14 of 15 resumes the restored tab's request carried the machine's own
-/// <c>Accept-Language</c>. <see cref="BrowserConfiguration.AcceptLanguageSwitch"/> gives the
-/// browser itself the session's locale from its first request on.
+/// Playwright gives a page the session's locale once it has attached to it, and Chromium's own
+/// session restore opens its tabs before that. At Chrome for Testing 160.0.8195.19 the restored
+/// tab's request carried the machine's language in 14 of 15 resumes.
+/// <see cref="BrowserConfiguration.AcceptLanguageSwitch"/> gives the browser itself the session's
+/// locale from its first request on.
 /// </remarks>
 internal sealed class RestoredTabLanguageTests
 {
-    /// <summary>
-    /// How often the arm below closes and resumes its session.
-    /// </summary>
+    /// <summary>How often the test below closes and resumes its session.</summary>
     /// <remarks>
-    /// <b>Three, because one resume in fifteen was right without the switch</b>: three that are
-    /// all right by that chance are about one run in 3,400, where a single resume would have
-    /// passed one run in fifteen. A fourth would cost another launch and close.
+    /// Three, because about one resume in fifteen is right without the switch, so a single one would
+    /// sometimes pass on the defect.
     /// </remarks>
     private const int Resumes = 3;
 
     /// <summary>
-    /// Every Chromium config ends its arguments with the switch and the session's locale,
-    /// after whatever else it carries, and a Firefox config carries no arguments at all.
+    /// Every Chromium config ends its arguments with the switch and the session's locale, after
+    /// whatever else it carries, and a Firefox config carries no arguments at all.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryChromiumConfigCarriesTheSessionsLocaleAsTheBrowsersOwnLanguage()
     {
@@ -57,29 +53,20 @@ internal sealed class RestoredTabLanguageTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium: a session with a locale of its own is closed and
-    /// resumed <see cref="Resumes"/> times, and every time the tab the resume brings back
-    /// asks its server for its page in that language.
+    /// A session with a locale of its own is closed and resumed <see cref="Resumes"/> times, and every
+    /// time the tab the resume brings back asks its server for its page in that language.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Read at the server and over a page the browser may not keep</b>: a restored tab
-    /// whose page comes from the cache sends no request, and the header is the half of the
-    /// defect a site acts on.
-    /// </para>
-    /// <para>
-    /// <b>The language is held and not the exact header</b>, because which of the two sets it
-    /// is a race: the switch gives <c>ja-JP,ja;q=0.9</c>, and a tab Playwright attached to in
-    /// time carries its override, <c>ja-JP</c>.
-    /// </para>
+    /// The page may not be cached, because a restored tab whose page comes from the cache sends no
+    /// request. Only the start of the header is compared: the switch gives <c>ja-JP,ja;q=0.9</c>, and a
+    /// tab Playwright attached to in time sends <c>ja-JP</c>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AgainstARealChromiumATabAResumeBringsBackAsksItsServerInTheSessionsLanguage()
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        // A language that is not this machine's own, or the arm would pass on the defect.
+        // A language that is not this machine's own, or the test would pass without the switch.
         var locale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName is "ja" ? "pt-BR" : "ja-JP";
 
         using var site = LoopbackSite.Start(noStore: true);
@@ -132,8 +119,8 @@ internal sealed class RestoredTabLanguageTests
                 ["locale"] = locale,
             });
 
-            // The first browser call starts the browser, and Chromium's own restore asks for
-            // the page. Nothing here navigates, so the next request for it is the tab's.
+            // The first browser call starts the browser, and Chromium's own restore asks for the page.
+            // Nothing here navigates, so the next request for it is the tab's.
             await AnsweredAsync(rig, "browser_tabs", new JsonObject
             {
                 [SessionToolSurface.SessionParameter] = directory,
@@ -160,9 +147,7 @@ internal sealed class RestoredTabLanguageTests
             .Because($"the page was asked for in: {string.Join(" | ", sent)}");
     }
 
-    /// <summary>What every request for the page asked for, in order.</summary>
-    /// <param name="site">The site.</param>
-    /// <returns>The <c>Accept-Language</c> headers.</returns>
+    /// <summary>The <c>Accept-Language</c> header of every request for the page, in order.</summary>
     private static List<string> LanguagesOf(LoopbackSite site) =>
         [.. site.Requests.Where(entry => entry.Name == "restored").Select(entry => entry.Headers.GetValueOrDefault("Accept-Language", "none"))];
 

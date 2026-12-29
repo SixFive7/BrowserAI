@@ -11,19 +11,9 @@ namespace BrowserAI.Tests;
 /// <c>tools/list</c>, or at the bound when its client asks for none.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 246 of 2026-12-28, in his words verbatim:</b> <i>"246 b - the risks is
-/// not there right? As it is already async not?"</i> The risk was a server that shows its tools
-/// too late for a client's first turn, and it was measured to be there
-/// ([kb](../../internals/kb/windows/processes.md#what-low-disk-priority-does-to-the-start-of-a-clients-server----measured-2026-12-28)).
-/// Asked again with those figures he answered <i>"246*"</i>: the small program gives way right
-/// after it has shown its tools, and the rest from the start.
-/// </para>
-/// <para>
-/// <b>What lowers the two is a stand-in here</b>, and Windows' own answer for the published
-/// server is read by
-/// <c>LowPriorityTests.AClientsServerGivesWayOnceItHasAnsweredItsFirstToolList</c>.
-/// </para>
+/// It does not do so from its start, because at low disk priority a server shows its tools too
+/// late for a client's first turn (<c>internals/kb/windows/processes.md</c> has the measurement).
+/// Windows is a stand-in here. <c>LowPriorityTests</c> reads the priorities of the real server.
 /// </remarks>
 internal sealed partial class RelayTests
 {
@@ -34,10 +24,9 @@ internal sealed partial class RelayTests
     private const int GivingWayRefusedLine = 34;
 
     /// <summary>
-    /// A relay gives way once the first tool list has been written to the client, not while the
-    /// answer is on its way, and once in its life.
+    /// A relay gives way once the first tool list has been written to the client, not while the answer
+    /// is on its way, and once in its life.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayGivesWayOnceItsFirstToolListIsWrittenAndNotBefore()
     {
@@ -72,10 +61,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A relay whose client never asks for the tool list gives way at the bound, and a list asked
-    /// for after that is answered as ever.
+    /// A relay whose client never asks for the tool list gives way at the bound, and a list asked for
+    /// after that is answered as ever.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayThatIsNeverAskedForItsToolsGivesWayAtTheBound()
     {
@@ -99,10 +87,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A priority Windows refuses to lower is one line in the log: the list is answered, so is
-    /// what comes after it, and Windows is not asked again.
+    /// A priority Windows refuses to lower is one line in the log: every answer goes on, and Windows
+    /// is not asked again.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APriorityWindowsRefusesIsOneLineInTheLogAndEveryAnswerGoesOn()
     {
@@ -123,17 +110,13 @@ internal sealed partial class RelayTests
         await Assert.That(rig.Logs.Any(logged => logged.EventId.Id == GaveWayLine)).IsFalse();
     }
 
-    /// <summary>What a relay asks to lower its two priorities, which counts and answers as it was told to.</summary>
-    /// <param name="status">The status it answers.</param>
+    /// <summary>Stands in for Windows: counts how often it is asked, and answers the status it was given.</summary>
     private sealed class WindowsStandIn(int status)
     {
         private int _asked;
 
-        /// <summary>How often it was asked.</summary>
         public int Asked => Volatile.Read(ref _asked);
 
-        /// <summary>One lowering.</summary>
-        /// <returns>The status.</returns>
         public int Lower()
         {
             _ = Interlocked.Increment(ref _asked);

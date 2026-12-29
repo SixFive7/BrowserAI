@@ -8,50 +8,15 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A release run gates the commit a release is cut from, stamped, sealed and tagged, and the
-/// program built from it: the version every binary it drives and ships carries, and the
-/// changelog each carries for its What is new page.
+/// A release run tests the commit a release is cut from, stamped, sealed and tagged, and the
+/// program built from it, with the version and the changelog that ship.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 103 e, in his words of 2026-10-12 verbatim: <i>"103 your
-/// recommendation"</i></b>, which was b for 2.0.0 and e afterwards: the release checklist's
-/// [running order](../../internals/RELEASING.md#the-order-the-last-six-steps-are-executed-in----and-it-is-not-the-numbering)
-/// changed so that the six release runs follow the stamp, and the gate tests the program that
-/// ships, the What is new page with the stamped heading included. Since 2026-10-08 the
-/// changelog is compiled into the binary, so in the order before 2026-10-13 the gated binary
-/// carried <c>[Unreleased]</c> and a pre-release version, and the shipped one the stamped
-/// section, the release's own version and links at its tag, which no run saw.
-/// </para>
-/// <para>
-/// <b>This arm is what holds the order.</b> The order is a sequence of commands, and what a
-/// run can read of it is the state they leave. In a release run the tag exactly at HEAD must
-/// name the newest dated section of <c>CHANGELOG.md</c>; the working tree must hold nothing
-/// that is not committed, since 2026-12-26; <c>[Unreleased]</c> must hold no entry; that section must be dated the day <c>drift-check.json</c> was last taken; the test
-/// host, the published slice and the release publish must each have been built as that
-/// version; the two published binaries must each carry this tree's <c>CHANGELOG.md</c> byte for
-/// byte; and the full package that ships must carry the release publish. A release run in the
-/// order before 2026-10-13, at the commit before the stamp, fails on the first of those. The
-/// maintainer chose the tag before the runs and this arm to hold it, in his words of 2026-10-13
-/// verbatim: <i>"143 a"</i> and <i>"146 your recommendation"</i>, the second with a row of the
-/// coverage block naming the cut to follow. That row is there since 2026-12-25, rendered from
-/// the reading this arm judges (<see cref="ReleaseCut"/>), and
-/// <c>SuiteCoverageTests.TheRunStatesTheCutItGated</c> ties the two.
-/// </para>
-/// <para>
-/// <b>An ordinary run gates no cut</b>, so it holds the judgement over readings it builds, one
-/// fault at a time, and the byte search over the test host's own <c>BrowserAI.App</c>
-/// assembly, which carries the changelog as a resource, with a copy one byte different as the
-/// control that the search can come back empty. That the search finds the changelog in a
-/// published binary was measured on 2026-10-13
-/// ([kb](../../internals/kb/toolchain.md#a-resource-the-build-compiles-in-is-one-run-of-its-bytes-in-the-published-binary----measured-2026-10-13)).
-/// </para>
-/// <para>
-/// <b>What it cannot see</b>: whether the tag is pushed, which comes after the go; whether
-/// the six runs were six, since each run reads only itself; and whether the lookups behind
-/// the drift check's stamp were taken, which is the honesty rule <c>drift-check.json</c>
-/// carries.
-/// </para>
+/// The order of a release is a sequence of commands, and a run can read only the state they leave.
+/// In a release run that state is judged here, and the coverage block prints the same reading
+/// (<see cref="ReleaseCut"/>). An ordinary run is no release, so it judges readings it builds
+/// itself. It cannot see whether the tag is pushed, how many release runs there were, or whether
+/// the lookups behind the drift check were really made.
 /// </remarks>
 internal sealed class ReleaseCutTests
 {
@@ -73,27 +38,13 @@ internal sealed class ReleaseCutTests
         ShippingPackageMismatch: null);
 
     /// <summary>
-    /// A release run gates the stamped and tagged commit and the program built from it; an
-    /// ordinary run holds the judgement over readings it builds and the search over its own
-    /// assembly.
+    /// A release run gates the stamped and tagged commit and the program built from it. An ordinary run
+    /// holds the judgement over readings it builds and the search over its own assembly.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The controls first, and unconditionally.</b> No ordinary run is a cut, so a judgement
-    /// read only in a release run would run for the first time on the day it matters. Each
-    /// fault is planted alone, so a judgement that only refused them together would fail here.
-    /// </para>
-    /// <para>
-    /// <b>Watched red and green on 2026-10-13, each as a filtered release run</b>, which the
-    /// session refuses as well. Red over this branch in the order of that morning: no tag at
-    /// HEAD, two entries under <c>[Unreleased]</c>, the test host and the slice built as
-    /// <c>2.0.1-alpha.0.6</c>, and no release publish and no 2.0.0 package, six problems with
-    /// the tag's first. Green in a scratch clone of the same commit, stamped 9.9.9 and tagged
-    /// <c>v9.9.9</c> in the clone only, its slice published and its release published and
-    /// packed by <c>build/New-Release.ps1</c>, which uploaded nothing.
-    /// </para>
+    /// The controls run always, or the judgement would run for the first time on the day of a release.
+    /// Each fault is planted alone, so a judgement that refuses them only together fails.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReleaseRunGatesTheStampedTaggedCommitAndTheProgramThatShips()
     {
@@ -101,8 +52,8 @@ internal sealed class ReleaseCutTests
 
         await Assert.That(string.Join(Environment.NewLine, ReleaseCut.Problems(cut))).IsEmpty().Because("the cut itself: stamped, tagged, then published and packed");
 
-        // The order before 2026-10-13: the six runs at the commit before the stamp, with every
-        // binary a pre-release built from it.
+        // Release runs made at the commit before the stamp, with every binary a pre-release built from
+        // it.
         var beforeTheStamp = cut with
         {
             TagAtHead = null,
@@ -130,8 +81,8 @@ internal sealed class ReleaseCutTests
         // Nothing stamped at all: said once, and nothing else is judged against no version.
         await Assert.That(ReleaseCut.Problems(cut with { NewestVersion = null, NewestDate = null }).Count).IsEqualTo(1);
 
-        // The search, on every run, over the test host's own assembly, which carries this
-        // tree's changelog as a resource; and a copy one byte different is not found in it.
+        // The search runs always, over the test host's own assembly, which carries this tree's
+        // changelog as a resource. A copy one byte different is not found in it.
         var changelog = await File.ReadAllBytesAsync(ReleaseCut.ChangelogPath);
         var assembly = typeof(ShippedChangelog).Assembly.Location;
 
@@ -164,9 +115,10 @@ internal sealed class ReleaseCutTests
             .Because("a release run gates the cut it ships, which internals/RELEASING.md's running order stamps, seals and tags before the publishes and the six runs");
     }
 
-    /// <summary>One reading per way a run can miss the cut, each with that one fault and no other.</summary>
-    /// <param name="cut">The cut they are made from.</param>
-    /// <returns>What each is, the reading, and what its one problem says.</returns>
+    /// <summary>
+    /// One reading per way a run can miss the cut, each with that one fault and no other: what it is,
+    /// the reading, and what its one problem says.
+    /// </summary>
     internal static (string What, CutReading Reading, string Says)[] Faults(CutReading cut) =>
     [
         ("stamped and not tagged", cut with { TagAtHead = null }, "No tag is exactly at HEAD"),

@@ -11,22 +11,14 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The relay at MCP revision <c>2026-07-28</c>, where no <c>initialize</c> opens a
-/// connection and every request says who sent it and at which revision.
+/// The relay at MCP revision <c>2026-07-28</c>, where no <c>initialize</c> opens a connection and
+/// every request says who sent it and at which revision.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>What these arms hold is the difference between the two revisions, and that there
-/// is no other.</b> A result to a request at <c>2026-07-28</c> carries
-/// <c>resultType</c> and the server's own name, and every other byte of it is the byte
-/// the same answer has at <c>2025-11-25</c>. Whatever used to hang on
-/// <c>initialize</c> hangs on the first request that carries the revision instead: who
-/// the client is, the greeting, and the first call before a list.
-/// </para>
-/// <para>
-/// The arms at <c>2025-11-25</c> are the rest of this class and none of them changed,
-/// which is what says that an old client sees what it saw.
-/// </para>
+/// A result to such a request carries <c>resultType</c> and the server's own name, and every other
+/// byte of it is the same as at <c>2025-11-25</c>. What <c>initialize</c> does at the old revision,
+/// the first request does at the new one: it says who the client is, starts the greeting and opens
+/// the question of the first call before a list.
 /// </remarks>
 internal sealed partial class RelayTests
 {
@@ -41,16 +33,14 @@ internal sealed partial class RelayTests
 
     private const string ClaudeCode = """{"name":"claude-code","version":"2.1.358"}""";
 
-    /// <summary>What a result at the new revision opens with, for the arms that hold its bytes.</summary>
+    /// <summary>What a result at the new revision opens with.</summary>
     private static string Dressed { get; } =
         "\"resultType\":\"complete\",\"_meta\":{\"" + ServerKey + "\":{\"name\":\"BrowserAI\",\"version\":\"" + BuildVersion.Current + "\"}}";
 
     /// <summary>
-    /// Every request a client makes at the new revision before it has a background is
-    /// answered at that revision: the opening, the tool list, and the methods the
-    /// revision took away.
+    /// Every request a client makes at the new revision before it has a background is answered at that
+    /// revision: the opening, the tool list, and the methods the revision took away.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatOpensAtTheNewRevisionIsAnsweredAtItWithNoBackgroundAtAll()
     {
@@ -83,8 +73,8 @@ internal sealed partial class RelayTests
         // Both name the same server.
         await Assert.That(Json.Same(list.Result["_meta"]![ServerKey], discover.Result["_meta"]![ServerKey])).IsTrue();
 
-        // The revision has no ping and no logging, and nothing serves a resource. An
-        // error is an error at either revision.
+        // The revision has no ping and no logging, and nothing serves a resource. An error is an error
+        // at either revision.
         foreach (var method in new[] { "ping", "logging/setLevel", "resources/list", "no/such-method" })
         {
             await rig.SendAsync(NewFrame("2", method));
@@ -96,10 +86,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An answer of the background's gains what the new revision requires and keeps every
-    /// other byte, whatever its result already carries.
+    /// An answer of the background's gains what the new revision requires and keeps every other byte,
+    /// whatever its result already carries.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnswerAtTheNewRevisionGainsItsResultTypeAndKeepsEveryOtherByte()
     {
@@ -144,15 +133,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// With no <c>initialize</c> to replay, the background is introduced to the client
-    /// from what the client's first request says of it, and at the revision the relay and
-    /// the background speak.
+    /// With no <c>initialize</c> to replay, the background is introduced to the client from what the
+    /// client's first request says of it, at the revision the relay and the background speak.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFirstRequestAtTheNewRevisionIntroducesItsClientToTheBackground()
     {
-        // A client that names itself, and one that does not, which the revision allows.
+        // Clients that name themselves, and one that does not, which the revision allows.
         (string? Client, string? Name, string? Version, string Introduced)[] cases =
         [
             (ClaudeCode, "claude-code", "2.1.358", ClaudeCode),
@@ -205,22 +192,17 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The first call before a list is refused once at the new revision as well, and the
-    /// change is announced only on a subscription that asked for it.
+    /// The first call before a list is refused once at the new revision as well. A client at this
+    /// revision takes no notification it did not subscribe to, so the change is announced only on a
+    /// subscription that asked for it, and otherwise the refusal does not say that one was sent.
     /// </summary>
-    /// <remarks>
-    /// A client at the new revision takes no notification it did not subscribe to, so a
-    /// client with no subscription is sent none, and the refusal does not say that one
-    /// was sent.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFirstCallBeforeAListIsRefusedOnceAtTheNewRevisionAndAnnouncedOnlyWhereItWasAskedFor()
     {
         await using (var rig = RelayRig.Start())
         {
-            // What Claude Code sends to a server it started again: its opening, its
-            // subscription and its opening once more, and then the call.
+            // What Claude Code sends to a server it started again: its opening, its subscription and its
+            // opening once more, and then the call.
             await rig.SendAsync(NewFrame("\"probe\"", "server/discover"));
             _ = await rig.NextAsync();
             await rig.SendAsync(NewFrame("\"listen:0\"", "subscriptions/listen", "\"notifications\":{\"toolsListChanged\":true},"));
@@ -275,10 +257,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A subscription is acknowledged with what BrowserAI honours of it, holds up nothing
-    /// the client asks after it, and ends without an answer when the client cancels it.
+    /// A subscription is acknowledged with what BrowserAI honours of it, holds up nothing the client
+    /// asks after it, and ends without an answer when the client cancels it.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASubscriptionIsAcknowledgedHoldsUpNothingAndEndsInSilenceWhenItIsCancelled()
     {
@@ -301,8 +282,7 @@ internal sealed partial class RelayTests
         await rig.SendAsync(NewCall("7"));
         await Assert.That((await background.NextAsync()).IdText).IsEqualTo("7");
 
-        // A subscription that names no filter is refused, as every request without a
-        // required member is.
+        // A subscription that names no filter is refused, as every request without a required member is.
         await rig.SendAsync(NewFrame("8", "subscriptions/listen"));
         var refused = await rig.NextAsync();
 
@@ -311,14 +291,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// An open subscription is not a call in flight, so it holds no update up, and the
-    /// relay's end closes it with an answer and then with a cancellation that names it.
+    /// An open subscription is not a call in flight, so it holds no update up. When the relay ends, it
+    /// closes the subscription with an answer and then with a cancellation that names it, as the
+    /// revision asks of a server.
     /// </summary>
-    /// <remarks>
-    /// <b>The cancellation since 2026-12-26</b>: the revision has a server send one for a
-    /// subscription it ends, and an answer as well.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnOpenSubscriptionHoldsNoUpdateUpAndIsAnsweredWhenTheRelayEndsForOne()
     {
@@ -357,11 +333,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Every answer the relay gives in the background's place carries the new revision's
-    /// result type: held to its deadline, crashed under, unanswered, hung on, cut off by an
-    /// update.
+    /// Every answer the relay gives in the background's place carries the new revision's result type:
+    /// held to its deadline, crashed under, unanswered, hung on, cut off by an update.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryAnswerInTheBackgroundsPlaceIsAtTheRevisionOfItsCall()
     {
@@ -404,8 +378,8 @@ internal sealed partial class RelayTests
             rig.Finder.ReleaseExplanations();
         }
 
-        // Held while the background it found did not finish its greeting; and one held long
-        // enough to be passed on behind how long it had waited, with its own metadata.
+        // Held while the background it found did not finish its greeting; and one held long enough to
+        // be passed on behind how long it had waited, with its own metadata.
         await using (var rig = RelayRig.Start())
         {
             var background = rig.Finder.Offer();
@@ -458,8 +432,8 @@ internal sealed partial class RelayTests
             await answersAsync(rig, "2", RelayErrors.Crashed(at, 3, Log));
         }
 
-        // A background that stopped answering: at the bound every call has, a wait for a result
-        // beside an ordinary call, and at the hang bound.
+        // A background that stopped answering: at the bound every call has, a wait for a result beside
+        // an ordinary call, and at the hang bound.
         await using (var rig = RelayRig.Start())
         {
             var background = await ConnectedAtTheNewRevisionAsync(rig);
@@ -502,10 +476,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// What the client sent behind the update's commit is answered at the revision it was
-    /// sent at: a call, the list, the opening and a subscription.
+    /// What the client sent behind the update's commit is answered at the revision it was sent at: a
+    /// call, the list, the opening and a subscription.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatArrivesBehindTheCommitIsAnsweredAtTheRevisionItWasSentAt()
     {
@@ -548,10 +521,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// After a client cancels a call at the new revision it hears nothing more about it:
-    /// no late answer and no progress. A call still running keeps its progress.
+    /// After a client cancels a call at the new revision it hears nothing more about it: no late
+    /// answer and no progress. A call still running keeps its progress.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACancelledCallAtTheNewRevisionIsHeardOfNoMore()
     {
@@ -594,11 +566,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The new revision has no request from a server and no notification a client did not
-    /// ask for, so neither passes: the background is told so, and the client hears
-    /// nothing.
+    /// The new revision has no request from a server and no notification a client did not ask for, so
+    /// neither passes: the background is told so, and the client hears nothing.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NothingTheNewRevisionHasNoPlaceForReachesItsClient()
     {
@@ -621,10 +591,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A request whose metadata the revision does not allow is refused whatever its
-    /// method, by the SDK's own words, and never reaches the background.
+    /// A request whose metadata the revision does not allow is refused whatever its method, by the
+    /// SDK's own words, and never reaches the background.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARequestWhoseMetadataIsWrongIsRefusedWhateverItsMethod()
     {
@@ -642,9 +611,8 @@ internal sealed partial class RelayTests
 
         foreach (var (method, members) in methods)
         {
-            // A revision BrowserAI does not have: named, with both of those it has. Corrected
-            // 2026-12-26 (previously the new one alone), so that a client that knows neither
-            // the one it asked for nor the new one learns that initialize opens the other.
+            // A revision BrowserAI does not have: the answer names both of those it has, so that a client
+            // that knows neither learns that initialize opens the other.
             await rig.SendAsync(NewFrame($"{++id}", method, members, revision: "2027-01-01"));
             var unsupported = await rig.NextAsync();
 
@@ -680,18 +648,17 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// <c>initialize</c> chooses the old revision for the connection, and from then on
-    /// the metadata a request carries is a stranger's: the answers are the old ones, byte
-    /// for byte. Before it, a request that names an old revision is answered as it was.
+    /// <c>initialize</c> chooses the old revision for the connection, and from then on the metadata a
+    /// request carries changes nothing: the answers are the old ones, byte for byte. Before it, a
+    /// request that names an old revision is answered at that one.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InitializeChoosesTheOldRevisionWhateverTheRequestsAfterItCarry()
     {
         await using var rig = RelayRig.Start();
 
-        // A client that tried the new revision's opening and went back, as one does whose
-        // wait for an answer ran out.
+        // A client that tried the new revision's opening and went back, as one does whose wait for an
+        // answer ran out.
         await rig.SendAsync(NewFrame("\"probe\"", "server/discover"));
         await IsAtTheNewRevisionAsync(await rig.NextAsync());
 
@@ -719,10 +686,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Once a client has spoken the new revision, a request with no metadata is malformed;
-    /// and <c>initialize</c> still takes the connection to the old one.
+    /// Once a client has spoken the new revision, a request with no metadata is malformed, and
+    /// <c>initialize</c> still takes the connection to the old one.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARequestWithNoMetadataIsRefusedOnceTheConnectionSpeaksTheNewRevision()
     {
@@ -744,10 +710,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Every request at the new revision counts as the client's activity: the revision has
-    /// no <c>ping</c>, and nothing takes its place.
+    /// Every request at the new revision counts as the client's activity: the revision has no
+    /// <c>ping</c>, and nothing takes its place.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryRequestAtTheNewRevisionRestartsTheCountdown()
     {
@@ -767,8 +732,8 @@ internal sealed partial class RelayTests
             await rig.SendAsync(frames[at]);
             _ = await rig.NextAsync();
 
-            // The background's own question comes after the report, so a report that was
-            // never sent shows as the answer arriving in its place.
+            // The background's own question comes after the report, so a report that was never sent shows
+            // as the answer arriving in its place.
             await background.SendAsync(Frames.ReadyToEnd($"r{at}"));
             await ReportedAsync(background, TimeSpan.FromMinutes(11 + at));
             await Assert.That((await background.NextAsync()).IdText).IsEqualTo($"r{at}");
@@ -797,17 +762,14 @@ internal sealed partial class RelayTests
         + (capabilities is null ? string.Empty : ",\"" + CapabilitiesKey + "\":" + capabilities)
         + extra + "}}}";
 
-    /// <summary>A <c>tools/call</c> at the new revision, with the arguments <see cref="RelayRig.CallFrame"/> gives one.</summary>
-    /// <param name="id">Its id, as JSON.</param>
-    /// <param name="client">Its <c>clientInfo</c>, or <see langword="null"/> for none.</param>
-    /// <param name="extra">More metadata, as JSON members with a comma before each.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>
+    /// A <c>tools/call</c> at the new revision, with the arguments <see cref="RelayRig.CallFrame"/>
+    /// gives one. The parameters are those of <see cref="NewFrame"/>.
+    /// </summary>
     private static string NewCall(string id, string? client = ClaudeCode, string extra = "") =>
         NewFrame(id, "tools/call", "\"name\":\"browser_navigate\",\"arguments\":{\"url\":\"https://example.invalid/\",\"session\":\"C:\\\\s\",\"why\":\"the relay suite\"},", client, extra: extra);
 
-    /// <summary>Connects a rig whose client speaks the new revision and has listed.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The background, greeted.</returns>
+    /// <summary>Connects a rig whose client speaks the new revision and has listed, and returns the greeted background.</summary>
     private static async Task<FakeBackground> ConnectedAtTheNewRevisionAsync(RelayRig rig)
     {
         var background = rig.Finder.Offer();
@@ -824,11 +786,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Asks something the relay answers in place, whose answer can only come after
-    /// everything the client sent before it: the new revision has no <c>ping</c>.
+    /// Asks something the relay answers in place, and returns every frame that arrived before that
+    /// answer. The new revision has no <c>ping</c>, so it asks for the resources.
     /// </summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>Every frame that arrived before the answer.</returns>
     private static async Task<List<WireFrame>> NewBarrierAsync(RelayRig rig)
     {
         var id = $"barrier-{Guid.NewGuid():N}";
@@ -850,8 +810,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>Holds that a result carries what the new revision requires of every result.</summary>
-    /// <param name="frame">The answer.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task IsAtTheNewRevisionAsync(WireFrame frame)
     {
         await Assert.That(Json.Text(frame.Result, "resultType")).IsEqualTo("complete").Because(frame.Text);

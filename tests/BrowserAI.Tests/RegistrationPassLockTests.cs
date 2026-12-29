@@ -11,41 +11,31 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A hook's registration pass and a background's never run at once, in two processes as in one,
-/// what each does when the other does not end in time leaves no entry against the settings and
-/// holds up no hook, and none begins while Velopack may be ending the install's processes.
+/// A hook's registration pass and a background's never run at once, in two processes as in one.
+/// Also what each does when the other does not end in time, and that no pass begins while
+/// Velopack may be ending the install's processes.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-25 with <see cref="RegistrationPassLock"/>.</b> The first two arms are two
-/// processes: the hook runs here and the background's side is the suite's probe
+/// In the first two tests the hook runs here and the background's side is the suite's probe
 /// (<see cref="RegistrationProbe"/>), over entries that are files both sides change
-/// (<see cref="SharedRegisterAi"/>). What they assert is the state the two end in, and nothing
-/// in them depends on how long anything takes: one side's change is held until the other is
-/// seen to wait, or, without the lock, to have ended.
-/// </para>
-/// <para>
-/// <b>The others hold the lock themselves</b> and drive one side against it.
-/// </para>
+/// (<see cref="SharedRegisterAi"/>). One side's change is held until the other is seen to wait, so
+/// nothing depends on how long anything takes. The other tests hold the lock themselves.
 /// </remarks>
 internal sealed partial class RegistrationPassLockTests
 {
     /// <summary>What a pass logs before it waits, up to what it is for.</summary>
     private const string WaitingLine = "Another set-up of the AI apps is under way in this install";
 
-    /// <summary>The version every arm's passes run as.</summary>
     private const string Version = "9.9.9";
 
     /// <summary>
-    /// Codex switched off on the page while an install's hook registers it, in another process,
-    /// ends with no entry in Codex: the change waits for the hook and then takes the entry out.
+    /// Codex switched off on the page while an install's hook registers it ends with no entry in
+    /// Codex: the change waits for the hook and then takes the entry out.
     /// </summary>
     /// <remarks>
-    /// Red without the lock, on either side: the change read that Codex had no entry, found
-    /// nothing to do and ended, and the hook, which had read the settings before the change,
-    /// then wrote Codex's entry against them.
+    /// Without the lock the change finds no entry and ends, and the hook, which read the settings
+    /// before the change, then writes Codex's entry against them.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task CodexSwitchedOffWhileAnInstallRegistersInAnotherProcessEndsWithNoEntry()
     {
@@ -79,15 +69,13 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// An uninstall whose hook meets a background's register under way, in another process,
-    /// leaves no entry: the hook waits for it and then takes every entry out.
+    /// An uninstall whose hook meets a background's register under way leaves no entry: the hook
+    /// waits for it and then takes every entry out.
     /// </summary>
     /// <remarks>
-    /// Red without the lock, on either side: the hook found no entry to take out and ended, and
-    /// the register then wrote both. The background here serves no pipe, which is the one the
-    /// hook could not ask to stop; one that did not end within the stop's bound is the same.
+    /// Without the lock the hook finds no entry to take out and ends, and the register then writes
+    /// both. The background here serves no pipe, so the hook cannot ask it to stop.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUninstallThatMeetsARegisterInAnotherProcessLeavesNoEntry()
     {
@@ -124,16 +112,13 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// An install that does not get the lock in time registers its clients all the same, writes
-    /// the record and does the rest of its work, and its log says it did not wait any longer.
+    /// An install that does not get the lock in time registers its clients all the same, writes the
+    /// record and does the rest of its work.
     /// </summary>
     /// <remarks>
-    /// Velopack ends the pass it waited for once the hook has returned, and a silent install
-    /// starts no BrowserAI after it. <i>Turned round 2026-12-26 (previously
-    /// <c>AnInstallThatDoesNotGetTheLockRegistersNothingAndDoesTheRest</c>)</i>: red against the
-    /// install that left the clients to that pass, which registered nothing and wrote no record.
+    /// It cannot leave the clients to the pass it waited for: Velopack ends that pass once the hook
+    /// has returned, and a silent install starts no BrowserAI after it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallThatDoesNotGetTheLockRegistersAllTheSame()
     {
@@ -164,12 +149,6 @@ internal sealed partial class RegistrationPassLockTests
         await Assert.That(tasks.Registered.Count).IsEqualTo(1);
     }
 
-    /// <summary>
-    /// An uninstall that does not get the lock in time takes every entry out all the same, and
-    /// its log says it did not wait any longer.
-    /// </summary>
-    /// <remarks>Red against an uninstall that gave up its registration the way an install does: both entries stayed.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUninstallThatDoesNotGetTheLockTakesTheEntriesOutAllTheSame()
     {
@@ -194,11 +173,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A change on the page that does not get the lock in time is refused before it is written,
-    /// a switch and a set-up alike, and says why.
+    /// A change on the page that does not get the lock in time is refused before it is written, a
+    /// switch and a set-up alike, and says why.
     /// </summary>
-    /// <remarks>Red without the follower's lock: the switch was written and followed beside the pass that held it.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AChangeThatDoesNotGetTheLockIsRefusedBeforeItIsWritten()
     {
@@ -232,11 +209,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A start's pass waits again as often as another pass outlasts its wait, and follows the
-    /// settings once that one has ended.
+    /// A start's pass waits again as often as another pass outlasts its wait. If it took the first
+    /// refusal for its answer, no client would be set up until the next start.
     /// </summary>
-    /// <remarks>Red against a start that took the first refusal for its answer: no client was set up until the next start.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStartsPassWaitsAgainUntilTheOtherPassHasEnded()
     {
@@ -270,16 +245,13 @@ internal sealed partial class RegistrationPassLockTests
 
     /// <summary>
     /// A pass that waited for another process's starts no RegisterAI until
-    /// <see cref="ProcessBounds.AfterAnotherPass"/> is over, and none at all when the
-    /// background stops in that time.
+    /// <see cref="ProcessBounds.AfterAnotherPass"/> is over, and none at all when the background
+    /// stops in that time.
     /// </summary>
     /// <remarks>
     /// Velopack ends the background and everything it started once a hook has returned, and a
-    /// RegisterAI ended inside a client's start leaves the client suspended. Red against a pass
-    /// that began when the lock came free: it ran RegisterAI with the clock standing still.
+    /// RegisterAI that is ended while it starts a client leaves that client suspended.
     /// </remarks>
-    /// <param name="stops">Whether the background stops in that time.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -325,16 +297,13 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A stop ends a wait for another process's pass at once, so an uninstall that asks a
-    /// background to end is never held up by the pass that background waits for.
+    /// A stop ends a wait for another process's pass at once, so an uninstall that asks a background
+    /// to end is never held up by the pass that background waits for.
     /// </summary>
     /// <remarks>
-    /// The other pass holds the lock until after the assertions, so the wait ended by the stop
-    /// and by nothing else: the lock says so, and a background's wait, longer here than the
-    /// suite waits for anything in a process, is over. Red against a wait the stop did not
-    /// reach: the lock said that the other pass was still under way.
+    /// The other pass holds the lock until after the assertions, so only the stop can have ended the
+    /// wait.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopEndsTheWaitForAnotherProcessesPass()
     {
@@ -371,14 +340,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A set-up asked for on the page while an uninstall runs is refused: it would add an entry
-    /// the uninstall has already taken out.
+    /// A set-up asked for on the page while an uninstall runs is refused: it would add an entry the
+    /// uninstall has already taken out.
     /// </summary>
-    /// <remarks>
-    /// Red against a <see cref="SettingsFollower.RunAsync"/> that did not read the uninstall's
-    /// marker, which every pass reads: it ran the set-up.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASetUpOnThePageDuringAnUninstallIsRefused()
     {
@@ -398,15 +362,10 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A lock that cannot be opened is an answer at once and not a wait: the start's pass ends,
+    /// A lock that cannot be opened at all is an answer at once and not a wait: the start's pass ends
     /// and says what refused it.
     /// </summary>
-    /// <remarks>
-    /// The name is taken here by another kind of kernel object, one of the ways the object
-    /// manager refuses a mutex. Red against a lock that said of any refusal that it may come
-    /// free, which a start waits for again and again.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>The name is taken here by another kind of kernel object, so no mutex can be made on it.</remarks>
     [Test]
     public async Task ALockThatCannotBeOpenedIsAnAnswerAndNotAWait()
     {
@@ -433,10 +392,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// The lock is one per install root and data root, whatever the spelling, so a test pack
-    /// never waits for the shipping install.
+    /// The lock is one per install root and data root, whatever the spelling, so a test pack never
+    /// waits for the shipping install.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLockIsOnePerInstallRootAndDataRoot()
     {
@@ -497,7 +455,7 @@ internal sealed partial class RegistrationPassLockTests
         await Assert.That(File.Exists(RegistrationProbe.OutcomeIn(shared))).IsTrue().Because(await scope.SaidByAsync(background.Id));
     }
 
-    /// <summary>What the background's side has logged so far; its writer may be adding a line meanwhile.</summary>
+    /// <summary>What the background's side has logged so far. Its writer may be adding a line meanwhile.</summary>
     private static async Task<string> LogAsync(string shared)
     {
         var path = RegistrationProbe.LogIn(shared);
@@ -513,7 +471,7 @@ internal sealed partial class RegistrationPassLockTests
         return await reader.ReadToEndAsync();
     }
 
-    /// <summary>Waits for an event that takes a read to see, bounded by the suite's hang detector for another process.</summary>
+    /// <summary>Waits for a condition that takes a read to see, bounded by the suite's hang detector for another process.</summary>
     private static async Task UntilAsync(Func<Task<bool>> condition, string whatWentWrong)
     {
         var began = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -529,7 +487,7 @@ internal sealed partial class RegistrationPassLockTests
         }
     }
 
-    /// <summary>Runs one hook the way Velopack does, against a scratch install, a scratch PATH and a scratch scheduler.</summary>
+    /// <summary>Runs one hook the way Velopack does, against a scratch install, PATH and scheduler.</summary>
     private static Task<HookOutcome> HookAsync(
         RegistrationIntent intent,
         string image,

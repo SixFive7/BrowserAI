@@ -13,34 +13,24 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The sixth authored tool: it refuses and does not coordinate, and when it does
-/// act it deletes before it downloads.
+/// <c>browserai_reinstall_browser</c> is refused while a session holds the browsers, waits for
+/// another reinstall or a running download, never kills anything, and deletes the old tree before
+/// it downloads the new one.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The refusal is the feature.</b> The browser install is shared by every
-/// session on the machine, so "make this safe" would mean terminating browsers
-/// other agents are driving. There is deliberately no force argument, and the
-/// tests below assert both halves of that: it names what is live, and nothing it
-/// found is still running afterwards because nothing was ever killed.
-/// </para>
-/// <para>
-/// <b>The delete is real product code and only the download is doubled.</b>
-/// §E's shared post-order routine removes the tree here exactly as it does in
-/// production; what a double replaces is the 203.8 MB that would otherwise be
-/// fetched on every suite run. The real fetch is
-/// <see cref="FirstRunProvisioningTests"/>.
-/// </para>
+/// Every session on the machine shares the browser install, so there is no force argument. The
+/// delete is the product's own and only the download is a double.
+/// <see cref="FirstRunProvisioningTests"/> does the real download.
 /// </remarks>
 internal sealed class ReinstallBrowserTests
 {
-    /// <summary>The probe executable, which is how a claim is held from another process.</summary>
+    /// <summary>The probe executable, which holds a claim from another process.</summary>
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
-    /// <summary>The one argument the tool takes, named once so no assertion carries a literal array.</summary>
+    /// <summary>The one argument the tool takes.</summary>
     private static readonly string[] TheOnlyArgument = ["browser"];
 
-    /// <summary>The family every arm of this class reinstalls, which is the one the rig seeds.</summary>
+    /// <summary>The family every test of this class reinstalls, which is the one the rig seeds.</summary>
     private static JsonObject Chromium => new() { ["browser"] = ProvisionedBrowsers.Chromium };
 
     [Test]
@@ -49,11 +39,8 @@ internal sealed class ReinstallBrowserTests
         var installs = 0;
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
-            // ⚠️ No default session since 2026-08-19, and that is the tool's own
-            // new gate and not a test convenience: a reinstall now refuses
-            // while ANY session of that family is open, whether or not a browser
-            // is currently running out of the tree. The rig opens one, so with it
-            // this arm would measure the refusal instead of the delete.
+            // No default session: a reinstall is refused while any session is open, so with the rig's
+            // own session this would test the refusal and not the delete.
             opensDefaultSession: false,
             installer: (_, root) =>
             {
@@ -64,28 +51,17 @@ internal sealed class ReinstallBrowserTests
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // ⚠️ Before anything else, and the ORDER of these three lines is the
-        // whole fix. The rig opens a default session, and that init legitimately
-        // starts an install against a root this test left empty -- but `Ensure`
-        // RETURNS BEFORE the installer runs, which is the whole non-blocking
-        // design, so the count below has to be taken after that install has
-        // finished. Waiting is not enough on its own: `WaitAsync` begins with an
-        // `Ensure`, which short-circuits on a complete tree, so waiting AFTER
-        // planting the marker below returns immediately without joining the
-        // install still in flight -- and it then lands between the baseline and
-        // the assertion, making the delta 2. Observed twice on 2026-08-16 under
-        // a loaded machine, the second time against a version of this comment
-        // that had the wait in the wrong place.
+        // This wait has to come before the marker is written below. `Ensure` returns before its
+        // installer runs, and `WaitAsync` returns at once on a complete tree, so a wait after the
+        // marker would not join an install still in flight, and that install would then be counted.
         _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
-        // And then for the mutex, which WaitAsync does not answer for -- see
-        // WaitUntilNoInstallIsInFlight. Since 2026-08-18 a reinstall refuses
-        // while an install holds it, so without this the call below measures
-        // the refusal and not the delete.
+        // And then for the mutex, which WaitAsync does not answer for (see
+        // WaitUntilNoInstallIsInFlight): a reinstall waits while an install holds it.
         await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
 
-        // A complete tree with a file in it that must not survive, so "the
-        // directory exists afterwards" cannot pass for "it was replaced".
+        // A complete tree with a file in it that must not survive, so "the directory exists
+        // afterwards" cannot pass for "it was replaced".
         var stale = Path.Combine(sessions.ChromiumDirectory, "stale-from-the-old-install.bin");
         _ = Directory.CreateDirectory(sessions.ChromiumDirectory);
         await File.WriteAllTextAsync(stale, new string('x', 4096));
@@ -98,14 +74,13 @@ internal sealed class ReinstallBrowserTests
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true);
         await Assert.That(text).Contains("Re-provisioned");
 
-        // Deleted, not merely written over: the old file is gone and the marker
-        // the new install wrote is there.
+        // Deleted, not merely written over: the old file is gone and the marker of the new install
+        // is there.
         await Assert.That(File.Exists(stale)).IsFalse();
         await Assert.That(Volatile.Read(ref installs) - before).IsEqualTo(1);
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
 
-        // And the size it removed is reported, because the whole point of the
-        // tool is that it is destructive and the caller should see what it cost.
+        // The size it removed is reported, because the caller should see what a delete cost.
         await Assert.That(text).Contains("MiB");
     }
 
@@ -127,11 +102,9 @@ internal sealed class ReinstallBrowserTests
             ["idleMinutes"] = 10,
         });
 
-        // A real process whose image path is inside the browsers root. That is
-        // the only property the product matches on: an image NAME would find the
-        // user's own Chrome, and this test would then pass on a machine where
-        // BrowserAI had never run. The helper does not return until the
-        // product's own enumeration can see it.
+        // A real process whose image path is inside the browsers root, which is the only property the
+        // product matches on: an image name would find the user's own Chrome. The helper returns once
+        // the product's own enumeration can see it.
         using var scope = new JobObjectScope();
         var (running, planted) = await PlantedProcess.StartInAsync(
             scope,
@@ -143,13 +116,11 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That((bool?)answer["isError"]).IsTrue();
 
-        // It names what is live instead of saying "in use". A model told only
-        // that something is busy has nothing to act on.
+        // It names what is live. A model told only that something is busy has nothing to act on.
         await Assert.That(text).Contains(session);
         await Assert.That(text).Contains("no force option");
 
-        // Nothing was killed and nothing was deleted, which is the half the
-        // message cannot claim for itself.
+        // Nothing was killed and nothing was deleted.
         await Assert.That(ProcessIdentity.IsAlive(running.Id, ProcessIdentity.CreationTimeOf(running.Id))).IsTrue();
         await Assert.That(File.Exists(planted)).IsTrue();
     }
@@ -160,10 +131,7 @@ internal sealed class ReinstallBrowserTests
         var installs = 0;
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
-            // No default session, for the reason in
-            // `ItDeletesTheTreeAndDownloadsItAgainWhenNothingIsRunning`: an open
-            // session of this family now refuses the call outright, and this arm
-            // is about what happens to the DELETE.
+            // No default session: an open one refuses the call, and this is about the delete.
             opensDefaultSession: false,
             installer: (_, root) =>
             {
@@ -174,30 +142,20 @@ internal sealed class ReinstallBrowserTests
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // ⚠️ Before the marker is written, for the reason spelled out in
-        // `ItDeletesTheTreeAndDownloadsItAgainWhenNothingIsRunning`: the rig's
-        // own `init` starts an install and `Ensure` returns before the installer
-        // runs, so the count below has to be taken after it has finished -- and
-        // `WaitAsync` short-circuits on a complete tree, so waiting after
-        // planting the marker would join nothing and the in-flight install would
-        // land inside the window this test measures. Observed 2026-08-16.
+        // Before the marker is written, because `WaitAsync` returns at once on a complete tree and
+        // would not join an install still in flight.
         _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
-        // And for the mutex, for the reason in WaitUntilNoInstallIsInFlight.
         await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
 
         await InstallationMarker.WriteAsync(sessions.ChromiumDirectory);
 
         var held = Path.Combine(sessions.ChromiumDirectory, "held-open.bin");
 
-        // Counted from HERE and not from the start of the test: the rig
-        // opens a default session, and that init legitimately starts an install
-        // against a root this test deliberately left empty.
         var before = Volatile.Read(ref installs);
 
-        // FileShare.None, so the delete meets a file it genuinely cannot remove
-        // -- and no process is running from the tree, so the check above passes
-        // and the delete is what fails.
+        // FileShare.None, so the delete meets a file it cannot remove. No process runs from the tree,
+        // so the check before the delete passes and the delete is what fails.
         await using (var _ = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
         {
             var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
@@ -206,40 +164,21 @@ internal sealed class ReinstallBrowserTests
             await Assert.That((bool?)answer["isError"]).IsTrue();
             await Assert.That(text).Contains(held);
 
-            // ⚠️ The load-bearing assertion. Downloading on top of a tree that
-            // would not delete is how a directory ends up half old and half new
-            // with an INSTALLATION_COMPLETE over it, which every later check
-            // then short-circuits on without validating anything.
+            // Downloading on top of a tree that would not delete leaves a directory half old and half new
+            // with an INSTALLATION_COMPLETE over it, and every later check stops at that marker.
             await Assert.That(Volatile.Read(ref installs) - before).IsEqualTo(0);
         }
     }
 
     /// <summary>
-    /// The question the running-process guard cannot ask: is something
-    /// <b>writing into</b> the tree?
+    /// A reinstall deletes nothing while another process is installing into the tree.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>A concurrent installer is invisible to every check this tool used to
-    /// make.</b> It is <c>node.exe</c> out of the payload directory, extracting
-    /// <i>into</i> the browser tree, so <c>BrowserProcesses.RunningFrom</c>
-    /// returns empty and the guard passes. The reinstall then deleted the
-    /// installer's partially-extracted files; the installer finished and wrote
-    /// <c>INSTALLATION_COMPLETE</c> over what was left; both processes reported
-    /// success; and <c>IsComplete</c> answered <i>installed</i> for ever after,
-    /// with <c>spawn EFTYPE</c> at every launch and upstream's thirty-day
-    /// <c>DEPENDENCIES_VALIDATED</c> suppression on top
-    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-locking.md),
-    /// A3).
-    /// </para>
-    /// <para>
-    /// <b>The claim below is not a stand-in for that installer, it is the same
-    /// object.</b> A BrowserAI extracting into this tree holds exactly this
-    /// machine-wide mutex, for exactly this reason, and holds it on a thread of
-    /// its own for the same reason the product does. The positive control is
-    /// <see cref="ItDeletesTheTreeAndDownloadsItAgainWhenNothingIsRunning"/>,
-    /// which is the same call with nothing holding it.
-    /// </para>
+    /// An installer is <c>node.exe</c> out of the payload folder, writing into the browser tree, so the
+    /// check for processes running from that tree cannot see it. Without the claim, the reinstall
+    /// deletes half-extracted files, the installer then marks what is left as complete, and every
+    /// launch fails with <c>spawn EFTYPE</c> from then on. The mutex held here is the one a real
+    /// installer holds.
     /// </remarks>
     [Test]
     public async Task ItDeletesNothingWhileAnotherProcessIsInstallingIntoTheTree()
@@ -276,18 +215,15 @@ internal sealed class ReinstallBrowserTests
 
         var outcome = await provisioner.ReinstallAsync(SessionManager.DefaultBrowser);
 
-        // The whole point: the other process's files are still there.
+        // The other process's files are still there.
         await Assert.That(File.Exists(beingExtracted)).IsTrue();
         await Assert.That(outcome.RemovedBytes).IsEqualTo(0);
         await Assert.That(outcome.Failures).IsEmpty();
 
-        // And nothing was downloaded on top of them either, which is the second
-        // half of the corruption: a download into a tree somebody else is
-        // extracting into produces one that is neither install.
+        // And nothing was downloaded on top of them: that would make a tree that is neither install.
         await Assert.That(installs).IsEqualTo(0);
 
-        // Said, not merely done. A refusal a model cannot act on is the failure
-        // shape this project exists to remove.
+        // And the caller is told.
         await Assert.That(outcome.Deleted).IsFalse();
         await Assert.That(outcome.Status.State).IsEqualTo(ProvisioningState.Failed);
         await Assert.That(outcome.Status.Detail).Contains("nothing was deleted");
@@ -295,27 +231,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// An open session refuses a reinstall by itself, with no browser running
-    /// out of the tree at all.
+    /// An open session refuses a reinstall by itself, with no browser running out of the tree at all:
+    /// the browser that session starts next would land in a tree that is being removed.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This is the arm that is red against the gate this tool shipped with.</b>
-    /// Until 2026-08-19 the family path asked <i>are there open sessions</i> only
-    /// <b>inside</b> <c>if (running.Count is not 0)</c>, so a session whose
-    /// browser was not launched at that instant let the delete through -- and the
-    /// browser it is about to launch lands in a tree being removed. The
-    /// maintainer's decision, verbatim: <i>"No reinstall if there is any session
-    /// running system wide."</i>
-    /// </para>
-    /// <para>
-    /// <b>Nothing is planted, and that is the whole condition.</b> The rig's
-    /// children are doubles over a pipe, so no process anywhere is running out of
-    /// the chromium tree; the only thing standing between this call and a delete
-    /// is the session.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ItRefusesWhileASessionIsOpenEvenWithNothingRunningFromTheTree()
     {
@@ -336,8 +254,7 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
-        // The control: nothing is running out of the tree, so the OLD gate would
-        // have deleted it.
+        // The control: nothing is running out of the tree.
         await Assert.That(BrowserProcesses.RunningFrom(sessions.ChromiumDirectory)).IsEmpty();
 
         var refused = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
@@ -346,46 +263,19 @@ internal sealed class ReinstallBrowserTests
         await Assert.That((bool?)refused["isError"]).IsTrue().Because(text);
         await Assert.That(text).Contains(session);
 
-        // ⚠️ It no longer claims that no new session can start meanwhile, and the
-        // deletion is a CORRECTION and not a loss (previously
-        // `Contains("no new session can start meanwhile")`). Under the
-        // reader/writer claim this call did NOT get the root -- the session has
-        // it -- so nothing is stopping a second session starting, and the old
-        // sentence was true only of the design where the reinstall took the
-        // claim first and counted afterwards.
+        // It must not claim that no new session can start: this call did not get the claim, so nothing
+        // stops a second session from starting.
         await Assert.That(text.Contains("no new session can start meanwhile", StringComparison.Ordinal)).IsFalse();
 
-        // Corrected 2026-12-28 (previously three assertions on what the call had not done:
-        // "did not wait for those sessions and never will", "shared for its whole life" and
-        // "published no intent"): what a caller needs is what holds the browsers and what
-        // frees them, and TheStepsARefusedReinstallNamesFreeTheBrowsers follows it.
         await Assert.That(text).Contains("Nothing was changed and nothing was terminated.");
-        // ⚠️ Corrected 2026-12-28 a second time (previously "until browserai_destroy deletes it"
-        // and "browserai_close alone is not enough"), when a close began to free them.
         await Assert.That(text).Contains("A session of either browser holds these installs until its browser is closed.");
         await Assert.That(text).Contains($"Call {SessionToolSurface.Close} on each of them");
     }
 
     /// <summary>
-    /// A reinstall is mutual against itself: the second one changes nothing while the
-    /// first holds the browsers root, waits for its end and then runs.
+    /// A second reinstall changes nothing while the first holds the browsers root, waits for its end
+    /// and then runs. Side by side, the second's delete would land inside the first's extraction.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer asked for this in the same breath as the rest</b> --
-    /// <i>"Including any reinstall sessions."</i> Two of them over one root would
-    /// have the second's recursive delete land inside the first's extraction,
-    /// which is precisely the corruption the provisioning mutex prevents between
-    /// two installers and cannot prevent between a delete and an installer. The
-    /// claim is taken here exactly as the product takes it, so this is the same
-    /// object and not a stand-in.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>It waits since 2026-12-28</b>, his 267 (<i>previously it was refused, and its caller
-    /// asked to call again once the first had landed</i>).
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASecondReinstallWaitsForTheFirstAndThenRuns()
     {
@@ -403,12 +293,10 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(waitsFor).StartsWith(
             "This call waits for another call's reinstall of a browser to end, because nothing can use this machine's browsers while they are replaced, and browserai_reinstall_browser goes on by itself after that.");
 
-        // The log names the holder instead of saying "busy": the claim carries the
-        // pid and its start time, which is this repository's rule for naming a
-        // process at all.
+        // The log names the holder by its pid and start time.
         await Assert.That(rig.Logs.Records.Any(static record => record.Message.Contains($"is reinstalling '{ProvisionedBrowsers.Chromium}'", StringComparison.Ordinal))).IsTrue();
 
-        // And the tree is untouched for as long as it waits.
+        // The tree is untouched for as long as it waits.
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
 
         claim!.Dispose();
@@ -420,30 +308,13 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// <c>browserai_init</c> and <c>browserai_resume</c> both wait while a
-    /// reinstall holds the browsers root, make nothing meanwhile, and open their sessions
-    /// by themselves after it.
+    /// <c>browserai_init</c> and <c>browserai_resume</c> both wait while a reinstall holds the browsers
+    /// root, make nothing meanwhile, and open their sessions by themselves after it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is the half the running-process census could never do.</b> A
-    /// reinstall establishes that nothing is running out of the tree and then
-    /// deletes it; a peer's <c>init</c> in that window launches a browser into a
-    /// directory that is disappearing, and the census was right when it was
-    /// asked. Only a claim held across the whole operation closes it.
-    /// </para>
-    /// <para>
-    /// <b><c>resume</c> is asserted as well as <c>init</c>, and it is the one
-    /// that would be forgotten.</b> It opens a browser into an existing profile
-    /// under the same tree, so it is exactly as unsafe and reaches the browser by
-    /// a different method.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>They wait since 2026-12-28</b>, the maintainer's 267 (<i>previously both were
-    /// refused</i>).
-    /// </para>
+    /// Only a claim held across the whole reinstall can do this: a check that nothing runs from the
+    /// tree is out of date as soon as another process opens a session.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InitAndResumeBothWaitForAReinstallAndThenOpenTheirSessions()
     {
@@ -452,8 +323,8 @@ internal sealed class ReinstallBrowserTests
         await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // A session nobody has open: every open one holds the browsers root shared, and the
-        // reinstall below could not be running beside it.
+        // A session nobody has open: every open one holds the browsers root shared, and the reinstall
+        // below could not run beside it.
         var kept = SessionPath.For(Path.Combine(sessions.Root, "resumable-and-held-by-nobody"));
 
         _ = Directory.CreateDirectory(kept.FullPath);
@@ -477,8 +348,7 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(initWaitsFor).Contains(" and browserai_init goes on by itself after that.");
         await Assert.That(resumeWaitsFor).Contains(" and browserai_resume goes on by itself after that.");
 
-        // ⚠️ Nothing was created or opened while they wait, which is the property that
-        // makes this a lock and not a message.
+        // Nothing is created or opened while they wait.
         await Assert.That(Directory.Exists(created)).IsFalse();
         await Assert.That(sessions.SessionChildren).IsEmpty();
 
@@ -496,11 +366,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// What is wrong with a call, and what it is held back for, is said at once while a
-    /// reinstall runs: its caller does not wait for minutes to be told that it did not go
-    /// through.
+    /// What is wrong with a call, and what it is held back for, is said at once while a reinstall
+    /// runs: its caller does not wait for minutes to be told that it did not go through.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatIsWrongOrHeldBackIsSaidAtOnceWhileAReinstallRuns()
     {
@@ -538,10 +406,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A client that goes while its call waits for a reinstall ends the wait: nothing is made
-    /// for it, and whoever has the value is told so.
+    /// A client that goes while its call waits for a reinstall ends the wait: nothing is made for it,
+    /// and whoever has the value is told so.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatGoesEndsItsWaitForTheReinstall()
     {
@@ -588,17 +455,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A reinstall waits for an install that is running, deletes nothing of what that writes,
-    /// keeps nobody else from the browsers meanwhile, and then runs.
+    /// A reinstall waits for an install that is running, deletes nothing of what that writes, keeps
+    /// nobody else from the browsers meanwhile, and then runs.
     /// </summary>
-    /// <remarks>
-    /// The provisioning mutex held here is what an installer in another process holds; see
-    /// <see cref="ItDeletesNothingWhileAnotherProcessIsInstallingIntoTheTree"/>. <i>Until
-    /// 2026-12-28 the reinstall was refused, with "Wait for that download to finish and call
-    /// this again."</i>
-    /// </remarks>
-    /// <param name="target">What is reinstalled.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Shared)]
@@ -643,14 +502,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A reinstall waits for the browser of a session that was closed to end, and names that
-    /// session to nobody: its caller has nothing left to close.
+    /// A reinstall waits for the browser of a closed session to end, and does not name that session:
+    /// its caller has nothing left to close.
     /// </summary>
-    /// <remarks>
-    /// <i>Until 2026-12-28 it was refused, and the session listed as "closed, and its browser is
-    /// still ending: call again in a moment".</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReinstallWaitsForTheBrowserOfAClosedSessionAndThenRuns()
     {
@@ -688,8 +542,8 @@ internal sealed class ReinstallBrowserTests
         }
         finally
         {
-            // Also when the arm has failed: the rig's own end waits for this close, on a clock
-            // that nobody moves any more, and the whole run would wait with it.
+            // Also when the test has failed: the rig's own end waits for this close, on a clock that nobody
+            // moves any more, and the whole run would wait with it.
             browserHasClosed.SetResult();
         }
 
@@ -700,11 +554,10 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// Nothing is waited for without an end: when something has the browsers' claim open that is
-    /// neither a reinstall nor a session BrowserAI knows of, the reinstall is refused after a
-    /// minute, with what has to change first.
+    /// Nothing is waited for without an end: when something that is neither a reinstall nor a known
+    /// session has the browsers' claim open, the reinstall is refused after a minute and says what
+    /// has to change first.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReinstallIsRefusedAfterAMinuteForAHolderNobodyKnows()
     {
@@ -735,38 +588,12 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
     }
 
-    /// <summary>
-    /// Blocks until no install is in flight against a browsers root.
-    /// </summary>
+    /// <summary>Waits until no install is in flight against a browsers root.</summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b><c>WaitAsync</c> is not enough for this, and never was -- it is the
-    /// wait the two tests below already do and it does not answer this
-    /// question.</b> <c>WaitAsync</c> begins with <c>Ensure</c>, which
-    /// short-circuits the instant <c>INSTALLATION_COMPLETE</c> appears; the
-    /// installing thread is still inside <c>Install</c> at that moment, holding
-    /// the machine-wide provisioning mutex while it prunes superseded revisions,
-    /// and it releases only on the way out. The gap was invisible until
-    /// 2026-08-18, when <c>browserai_reinstall_browser</c> started refusing while
-    /// that mutex is held -- which is the point of the fix and is exactly what a
-    /// caller would meet.
-    /// </para>
-    /// <para>
-    /// <b>Found by CI and not locally</b>, because a fake installer that
-    /// finishes in microseconds closes the gap on a fast machine and does not on
-    /// a slower one. Waiting on the mutex is waiting for the thing the product
-    /// waits for, which is why this is not a sleep.
-    /// </para>
-    /// <para>
-    /// <b>Taken and let go by the hold's own thread</b>, since 2026-10-11, the
-    /// maintainer's decision 54: a named mutex is owned by the thread that waited on
-    /// it, and <see cref="MutexHold"/> is that thread. <i>Corrected that day
-    /// (previously "Acquire and release with no <c>await</c> between them", on the
-    /// caller's thread).</i>
-    /// </para>
+    /// <c>WaitAsync</c> is not enough. It returns as soon as <c>INSTALLATION_COMPLETE</c> appears, while
+    /// the install still holds the provisioning mutex to prune older revisions, and a reinstall waits
+    /// for that mutex. A machine that is slow enough shows the gap.
     /// </remarks>
-    /// <param name="browsersDirectory">The browsers root whose install to wait out.</param>
-    /// <returns>The wait.</returns>
     private static async Task WaitUntilNoInstallIsInFlightAsync(string browsersDirectory)
     {
         using var mutex = MachineMutex.Create(
@@ -782,21 +609,7 @@ internal sealed class ReinstallBrowserTests
         }
     }
 
-    /// <summary>
-    /// It takes the family and nothing else, and says why in its description.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Renamed 2026-08-19 (previously
-    /// <c>ItTakesNoArgumentsAndSaysWhyInItsDescription</c>, asserting a property
-    /// count of zero).</b> The no-arguments property was real and its stated
-    /// reason -- <i>"there is nothing to name"</i> -- expired when
-    /// <c>browserai_init</c> began offering a second family. What survives
-    /// unchanged is everything else: still no <c>session</c> argument, because
-    /// this tool is machine-scoped and not session-scoped, and still no force
-    /// flag. The assertion is on the exact argument set and not on a count,
-    /// so a second argument appearing is as red as the first one vanishing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>It takes the family and nothing else: no session and no force flag.</summary>
     [Test]
     public async Task ItTakesTheFamilyAndNothingElseAndSaysWhyInItsDescription()
     {
@@ -813,8 +626,7 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(tool["inputSchema"]!["required"]!.AsArray().Select(entry => (string)entry!))
             .IsEquivalentTo(TheOnlyArgument);
 
-        // No session argument, which is the property that never depended on how
-        // many families there are.
+        // No session argument: the tool is about the machine and not about a session.
         await Assert.That(tool["inputSchema"]!["properties"]![SessionToolSurface.SessionParameter]).IsNull();
 
         var description = (string)tool["description"]!;
@@ -822,40 +634,16 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(description).Contains("REFUSES");
         await Assert.That(description).Contains(SessionToolSurface.Init);
 
-        // The reason the argument exists, in the sentence a model reads: without
-        // it, a caller has a required argument and no way to know why guessing
-        // is worse than asking.
+        // The description says why there is no default, so that a caller asks and does not guess.
         await Assert.That(description).Contains("REQUIRED");
         await Assert.That(description).Contains("no default");
     }
 
     /// <summary>
-    /// <c>shared</c> deletes every shared component's tree and downloads them
-    /// all again, and it is the only value that can.
+    /// <c>shared</c> replaces every component both families use, <c>ffmpeg</c> and <c>winldd</c>, and
+    /// leaves the browsers themselves alone. No other value can repair those two, because a family's
+    /// reinstall deletes only that family's own folder.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The gap this closes, added 2026-08-19.</b> <c>ffmpeg</c> and
-    /// <c>winldd</c> are downloaded into the browsers root by <b>both</b>
-    /// families, each carries its own <c>INSTALLATION_COMPLETE</c>, and a family
-    /// reinstall deletes only that family's revision directory -- so a corrupted
-    /// <c>ffmpeg</c>, which is what the <c>video</c> artifact type needs, was
-    /// permanent through this server's own surface.
-    /// </para>
-    /// <para>
-    /// <b>Both directions, because the interesting half is what it does NOT
-    /// touch.</b> A family reinstall must still leave the shared trees alone, and
-    /// a shared reinstall must leave the family trees alone -- an implementation
-    /// that deleted the browsers root would satisfy any assertion about the
-    /// component that came back.
-    /// </para>
-    /// <para>
-    /// <b>No default session, because that is the refusal this target has</b> --
-    /// see <see cref="ASessionOfEitherFamilyBlocksEveryReinstallTarget"/>. The
-    /// rig opens one, and it would block this.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSharedTargetRemovesAndRebuildsEveryComponentBothFamiliesUse()
     {
@@ -870,14 +658,9 @@ internal sealed class ReinstallBrowserTests
                     asked.Add(browser);
                 }
 
-                // The double stands in for `install-browser ffmpeg`, which was
-                // measured on 2026-08-19 to lay down BOTH components -- so it
-                // writes both markers, or the product's per-component
-                // completeness check would be asserted against a fake that is
-                // less capable than the thing it replaces.
-                //
-                // Built from the browsers root the product hands it, and not
-                // from the rig: this lambda is constructed before the rig exists.
+                // The real `install-browser ffmpeg` lays down both components, so the double writes both
+                // markers. The folders come from the root the product hands over, because this lambda is made
+                // before the rig exists.
                 return FakeInstaller.SucceedingForAll(BrowserAiPaths.SharedComponentDirectoriesIn(root), TimeSpan.Zero);
             },
             timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) });
@@ -910,11 +693,8 @@ internal sealed class ReinstallBrowserTests
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).Contains("Re-provisioned shared");
 
-        // ⚠️ EVERY component, and the marker as well as the directory. The
-        // marker is the only evidence a tree is complete and not merely
-        // present, and it is the thing upstream short-circuits on for thirty
-        // days, so a rebuild that left one unmarked would be the exact state
-        // this tool exists to repair.
+        // Every component, and its marker as well as its folder: Playwright takes a tree without the
+        // marker for incomplete.
         foreach (var (directory, file) in shared.Zip(stale))
         {
             await Assert.That(File.Exists(file)).IsFalse().Because($"{file}\n\n{text}");
@@ -922,8 +702,7 @@ internal sealed class ReinstallBrowserTests
             await Assert.That(text).Contains(directory);
         }
 
-        // One invocation for both, named for the component that brings the other
-        // with it. Measured, not assumed -- see ProvisionedBrowsers.SharedInstallTarget.
+        // One invocation for both, named for the component that brings the other with it.
         string invoked;
 
         lock (asked)
@@ -933,44 +712,26 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That(invoked).IsEqualTo(ProvisionedBrowsers.SharedInstallTarget);
 
-        // And the browser beside them is untouched, which is the half an
-        // over-broad delete would fail.
+        // The browser beside them is untouched, which an over-broad delete would fail.
         await Assert.That(File.Exists(family)).IsTrue();
     }
 
     /// <summary>
-    /// A shared reinstall is refused while any session is open, whichever family
-    /// it is.
+    /// Any open session refuses any reinstall, whatever browser it uses.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>THIS IS THE DECISION, AND IT IS STRICTER THAN THE FAMILY PATH ON
-    /// PURPOSE.</b> A family reinstall is gated on a process running out of that
-    /// tree, and for a family that is the same question as <i>a session is
-    /// driving this browser</i>: <c>chrome.exe</c> lives for the session's life
-    /// and holds its own image open. For the shared components the two questions
-    /// come apart -- <c>ffmpeg-win64.exe</c> exists only while a recording runs --
-    /// so a process-only gate answers <i>nothing is using it</i> on a machine
-    /// full of live sessions, any of which starts the codec the instant a
-    /// <c>video</c> artifact is asked for.
-    /// </para>
-    /// <para>
-    /// <b>The session here is Firefox and the components are shared, which is
-    /// what makes this arm the decision and not a restatement.</b> A Firefox
-    /// session does <b>not</b> block a Chromium reinstall -- the arm below asserts
-    /// that too, so this cannot be satisfied by a filter that simply stopped
-    /// filtering.
-    /// </para>
+    /// A check on running processes would not do for the shared components:
+    /// <c>ffmpeg-win64.exe</c> exists only while a recording runs, and any open session can start one
+    /// at any moment. The claim is one file for the whole browsers root and knows nothing about
+    /// families.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionOfEitherFamilyBlocksEveryReinstallTarget()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        // Seeded complete so opening a firefox session does not start a download
-        // this rig has no installer for.
+        // Seeded complete, so that opening a firefox session starts no download here.
         await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
 
         var session = Path.Combine(sessions.Root, "a-firefox-session-that-could-record");
@@ -995,32 +756,16 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(text).Contains(session);
         await Assert.That(text).Contains("no force option");
 
-        // ⚠️ AND IT SAYS WHY A SESSION THAT IS NOT RUNNING ANYTHING BLOCKS IT.
-        // Without that sentence the refusal reads as a bug to whoever meets it:
-        // nothing is running out of those trees, and the tool refused anyway. Corrected
-        // 2026-12-28 (previously "shared for its whole life"): in the words a caller can
-        // act on.
+        // It says why a session that runs nothing blocks it. Without that the refusal reads as a bug.
         await Assert.That(text).Contains($"A session of either browser holds these installs until its browser is closed. Call {SessionToolSurface.Close} on each of them");
 
-        // The shared trees are untouched, which is what "nothing was changed"
-        // has to mean. Corrected 2026-12-28 (previously that neither was there, because
-        // the rig did not seed them): the rig marks both, and both are still marked.
+        // The shared trees are untouched: the rig marked both, and both are still marked.
         foreach (var directory in await SharedDirectoriesInAsync(sessions))
         {
             await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue().Because(text);
         }
 
-        // ⚠️ THE CONTROL IS NOW THE OPPOSITE ASSERTION, and the inversion is the
-        // decision (previously: "the same Firefox session does NOT block a
-        // chromium reinstall, because nothing is running out of the chromium
-        // tree"). The maintainer's words on 2026-08-20 were "any init or resume
-        // should take a system level lock. No matter the browser type", and the
-        // claim is one file at the root of the browsers directory that knows
-        // nothing about families -- so the same Firefox session blocks a chromium
-        // reinstall too, and the refusal names it. A filter that "simply stopped
-        // filtering" is now the correct behaviour and not the failure this
-        // arm guarded against, and what guards the property instead is that the
-        // refusal has to NAME the session the caller must close.
+        // The same Firefox session blocks a chromium reinstall too, and the refusal names it.
         var chromium = TextOf(await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium));
 
         await Assert.That(chromium.Contains(session, StringComparison.OrdinalIgnoreCase))
@@ -1029,17 +774,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// <c>shared</c> is offered by the reinstall tool and refused by
-    /// <c>browserai_init</c>.
+    /// <c>shared</c> is offered by the reinstall tool and refused by <c>browserai_init</c>, because a
+    /// session needs something that shows web pages. The two lists have to stay apart.
     /// </summary>
-    /// <remarks>
-    /// <b>The two accepted sets are different and the difference is the point.</b>
-    /// A session's <c>browser</c> is a thing that renders web pages; until
-    /// 2026-08-19 both tools read one list, so widening the reinstall would have
-    /// widened <c>init</c> in the same edit and nothing would have failed. What
-    /// would then exist is a session bound for its whole life to a codec.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task SharedIsAReinstallTargetAndIsNotABrowserASessionCanBeOpenedAgainst()
     {
@@ -1059,8 +796,7 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(offered).Contains(ProvisionedBrowsers.Shared);
         await Assert.That(sessionBrowsers).DoesNotContain(ProvisionedBrowsers.Shared);
 
-        // The description says what it is, because "shared" is the one value a
-        // model cannot guess the meaning of from the argument's name.
+        // The description says what "shared" is, which no model can guess from the name.
         var description = (string)reinstall["description"]!;
 
         foreach (var component in ProvisionedBrowsers.SharedComponents)
@@ -1068,8 +804,7 @@ internal sealed class ReinstallBrowserTests
             await Assert.That(description).Contains(component);
         }
 
-        // And the schema is refused and not merely undocumented: an init
-        // naming it must fail, and the refusal must list what is accepted.
+        // An init that names it fails, and the refusal lists what is accepted.
         var refused = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = Path.Combine(sessions.Root, "a-session-driven-by-a-codec"),
@@ -1086,9 +821,7 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(TextOf(refused)).Contains("Nothing was changed");
     }
 
-    /// <summary>Where this rig's shared component trees are, or would be.</summary>
-    /// <param name="sessions">The rig.</param>
-    /// <returns>The absolute directories, in the product's own order.</returns>
+    /// <summary>Where this rig's shared component trees are, or would be, in the product's own order.</summary>
     private static async Task<IReadOnlyList<string>> SharedDirectoriesInAsync(RigSessionEnvironment sessions) =>
         await sessions.Environment.Provisioner.SharedComponentDirectoriesAsync();
 
@@ -1103,19 +836,13 @@ internal sealed class ReinstallBrowserTests
             .Where(SessionToolSurface.IsAuthored)
             .ToList();
 
-        // Both directions, which is what makes this a mechanism and not a
-        // count: a tool declared and never routed answers "not a BrowserAI
-        // session tool", and a tool routed and never declared is invisible to
-        // every caller.
+        // Both directions: a tool declared and never routed answers "not a BrowserAI session tool",
+        // and one routed and never declared is invisible to every caller.
         await Assert.That(string.Join(", ", advertised)).IsEqualTo(string.Join(", ", SessionToolSurface.Names));
 
-        // ⚠️ And every declared name is actually ROUTED. The comparison above is
-        // between two readings of one list, so a seventh tool added to the
-        // surface and forgotten in the dispatch would satisfy it while answering
-        // "not a BrowserAI session tool" to every caller. Called with no
-        // arguments on purpose: each answers or refuses on its own merits, and
-        // the only answer that fails here is the one that says the tool does not
-        // exist.
+        // Every declared name is really routed. The comparison above reads one list twice and cannot
+        // see a tool that the dispatch forgot. Called with no arguments on purpose: any answer passes
+        // except the one that says the tool does not exist.
         var unrouted = new List<string>();
 
         foreach (var tool in SessionToolSurface.Names)
@@ -1130,12 +857,7 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That(string.Join(", ", unrouted)).IsEmpty();
 
-        // Deny-by-default in the authored half of the surface. A name nobody
-        // implemented must be refused and not forwarded to the child as an
-        // upstream tool -- and since 2026-10-04 it is told plainly that the tool
-        // does not exist here (previously "is not a BrowserAI session tool",
-        // which the dispatch's own default arm still says of a listed tool it
-        // does not route, and which the loop above looks for).
+        // A name nobody implemented is refused here and not forwarded to the child as an upstream tool.
         var invented = await CallAsync(rig, "browserai_do_something_nobody_built", []);
 
         await Assert.That((bool?)invented["isError"]).IsTrue();
@@ -1143,29 +865,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// The refusal's own advice, followed: closing the sessions it names lets the reinstall
-    /// through, whether or not a browser had started in them, and a resume holds the browsers
-    /// again.
+    /// Following the refusal's own advice works: closing the sessions it names lets the reinstall
+    /// through, whether or not a browser had started in them, and a resume holds the browsers again.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> The refusal said <i>"Close them, or wait for them to end"</i>,
-    /// and a caller that did close them was refused in the same words for as long as it kept
-    /// its session. Every arm before this one held the refusal's words and none did what they say.
-    /// ⚠️ <i>Corrected the same day (previously this arm held that a closed session still refused
-    /// the reinstall and that a destroy let it through)</i>: a session gives the browsers up as
-    /// its browser is closed since then.
-    /// </para>
-    /// <para>
-    /// <b>The other ways a browser is closed are held where they are driven</b>: the idle time's
-    /// by <c>BrowserIdleTimerTests.AnIdleCloseAsksTheBrowserToCloseItselfAndEndsTheChildOnceItHasAnswered</c>,
-    /// which also holds that the browsers are not free while the browser still closes, the
-    /// person's by <c>CloseReasonTests.APersonClosingAHeadedWindowClosesTheSessionAndEveryAnswerSaysSo</c>,
-    /// and a close after the browser server ended by
-    /// <c>SessionCloseTests.BrowserAiCloseWithNothingToCloseSaysSoAndChangesNothing</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStepsARefusedReinstallNamesFreeTheBrowsers()
     {
@@ -1226,8 +928,8 @@ internal sealed class ReinstallBrowserTests
         await Assert.That((bool?)reinstalled["isError"]).IsNotEqualTo(true).Because(TextOf(reinstalled));
         await Assert.That(TextOf(reinstalled)).Contains("Re-provisioned");
 
-        // And the resume that opens a closed session again holds the browsers again, so a
-        // reinstall names that one and not the one that stayed closed.
+        // The resume that opens a closed session again holds the browsers again, so a reinstall names
+        // that one and not the one that stayed closed.
         await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
 
         var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
@@ -1250,15 +952,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A resume of a closed session waits while a reinstall runs, as one of a session that
-    /// nobody has open does, touches nothing of it meanwhile, and goes on once it has ended.
+    /// A resume of a closed session waits while a reinstall runs, touches nothing of the session
+    /// meanwhile, and goes on once the reinstall has ended.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, for the other half of a close that frees the browsers: what
-    /// starts a browser in that session again has to hold them first. <i>Corrected the same day
-    /// (previously the resume was refused)</i>, the maintainer's 267.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeOfAClosedSessionWaitsWhileAReinstallRuns()
     {
@@ -1295,18 +991,9 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// The claims are cumulative: two sessions both hold the root, and the
-    /// reinstall is refused until <b>both</b> are gone.
+    /// Two sessions both hold the root, and the claim is free only when both are gone. A design with
+    /// one claim per process, or one released at the first close, fails here.
     /// </summary>
-    /// <remarks>
-    /// <b>Two and not one, because one proves nothing about cumulativeness.</b>
-    /// The maintainer's word for it was <i>"cumulative"</i>, and what that means
-    /// on Windows is that any number of <c>FileAccess.Read</c> /
-    /// <c>FileShare.Read</c> opens coexist with no count kept anywhere -- so the
-    /// arm that would fail against a design holding one claim per process is the
-    /// one where the first session goes and the second still holds it.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TwoSessionsBothHoldTheRootAndOneClosingIsNotEnough()
     {
@@ -1332,9 +1019,8 @@ internal sealed class ReinstallBrowserTests
             await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
         }
 
-        // Both are open, so the exclusive open is refused and the refusal names
-        // both -- a list that named one would leave the caller closing half of
-        // what is in the way.
+        // Both are open, and the refusal names both: a list with one would leave the caller closing
+        // half of what is in the way.
         var refused = TextOf(await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium));
 
         await Assert.That(refused).Contains(first);
@@ -1343,9 +1029,7 @@ internal sealed class ReinstallBrowserTests
 
         _ = await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject { ["directory"] = first, ["why"] = "the suite exercising this call" });
 
-        // ⚠️ THE ARM THAT MATTERS. One is gone and the other still holds it, so
-        // the claim must still be refused. A design that kept one claim per
-        // process, or a count released on the first close, is red here.
+        // One is gone and the other still holds it.
         using (var stillHeld = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock)
         {
             await Assert.That(stillHeld).IsNull();
@@ -1355,37 +1039,19 @@ internal sealed class ReinstallBrowserTests
 
         using var free = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock;
 
-        // And the control: with both gone it really is available, so the arm
-        // above is about the second session and not about something that
-        // never releases.
+        // The control: with both gone it really is free.
         await Assert.That(free).IsNotNull();
     }
 
     /// <summary>
-    /// A reader that <b>dies</b> releases the claim, with nothing running to
-    /// clean up after it.
+    /// A holder that dies releases the claim, with nothing running to clean up after it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>This is the property that decided the mechanism, and it cannot be
-    /// proven in one process.</b> A named semaphore spans threads exactly as a
-    /// file does, and its count is <i>not</i> restored when its holder dies -- so
-    /// one crashed session would refuse every reinstall on the machine until the
-    /// next reboot. Windows closes a file handle when the process object goes,
-    /// however it went.
-    /// </para>
-    /// <para>
-    /// <b>The probe takes the claim through <c>MaintenanceLock.TakeShared</c></b>,
-    /// so what is killed holds the product's own open with the product's own
-    /// share mode and not a <c>FileStream</c> a test wrote.
-    /// </para>
-    /// <para>
-    /// <b>The kill is the job object closing</b>, which is a
-    /// <c>TerminateProcess</c> with no unwinding at all -- the harshest death
-    /// available, and the one a semaphore could not survive.
-    /// </para>
+    /// This is why the claim is an open file and not a named semaphore: Windows closes a dead
+    /// process's handles, but does not give back a semaphore's count, so one crashed session would
+    /// block every reinstall until the next reboot. The probe takes the product's own claim, and
+    /// closing its job kills it with no unwinding.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReaderThatDiesReleasesTheRootWithNothingRunningToCleanUp()
     {
@@ -1402,24 +1068,15 @@ internal sealed class ReinstallBrowserTests
 
             await WaitForFileAsync(ready);
 
-            // Held by a process this one has no handle on and shares no memory
-            // with, which is the only arrangement that proves anything here.
+            // Held by another process, with no handle or memory shared with this one.
             using var blocked = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock;
 
             await Assert.That(blocked).IsNull();
         }
 
-        // The job closed, so the probe was terminated. Nothing ran on its way
-        // out -- no finally, no Dispose, no release.
-        //
-        // ⚠️ POLLED WITH A HANG DETECTOR , NOT ASSERTED ON THE NEXT LINE,
-        // and the reason is the same one ScratchDirectory.RemoveTreeWhenReleased
-        // gives: `TerminateProcess` returning -- and even the process object
-        // signalling -- is not proof that the kernel has finished closing that
-        // process's handles. What is under test is whether the claim becomes
-        // free AT ALL with nothing running to release it, never how fast, so the
-        // bound is a hang detector and its failure names what it was waiting
-        // for.
+        // The job closed, so the probe was killed and ran nothing on its way out. Polled and not
+        // asserted at once: after TerminateProcess returns, Windows may still be closing that process's
+        // handles.
         var deadline = System.Diagnostics.Stopwatch.StartNew();
 
         while (true)
@@ -1443,20 +1100,9 @@ internal sealed class ReinstallBrowserTests
     /// A call that waits for a reinstall says how far in the reinstall is.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Asserted on a figure the test can predict, exactly as the first-run
-    /// progress arm is.</b> The staging directory is filled by hand with a known
-    /// number of bytes; elapsed and the rate derived from it are the speed of the
-    /// machine, so what is asserted is the byte figure and that a rate was given
-    /// at all.
-    /// </para>
-    /// <para>
-    /// <b>And the zero-bytes arm is asserted too</b>, because it is the one a
-    /// careless renderer gets wrong: an empty staging directory is the delete, or
-    /// an extraction already under way, and never a stall.
-    /// </para>
+    /// Only the number of bytes is asserted exactly, because the time and the rate depend on the
+    /// machine.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWaitForAReinstallSaysHowFarInItIs()
     {
@@ -1471,17 +1117,14 @@ internal sealed class ReinstallBrowserTests
 
         await Assert.That(claim).IsNotNull();
 
-        // Nothing staged yet: the delete comes first, and the sentence must say
-        // both things it can be instead of implying a stall.
+        // Nothing staged yet: that is the delete, or an extraction, and never a stall.
         var (_, beforeTheDownload) = await AskAndWaitAsync(rig, clock, SessionToolSurface.Init, Opening(Path.Combine(sessions.Root, "waits-before-the-download"), "purpose"));
 
         await Assert.That(beforeTheDownload).Contains(" goes on by itself after that. It has run for ");
         await Assert.That(beforeTheDownload).EndsWith(", and is deleting the old files or unpacking the new ones.");
 
-        // An archive in flight, as upstream's installer would have written it:
-        // the child's TEMP points at this directory, so it is the one place a
-        // peer can read a download's progress from outside the process running
-        // it.
+        // An archive in flight. The installer's TEMP points at this folder, so it is the one place
+        // where another process can read how far a download is.
         var staging = Path.Combine(root, BrowserProvisioner.DownloadDirectoryName, ProvisionedBrowsers.Chromium);
 
         _ = Directory.CreateDirectory(staging);
@@ -1493,10 +1136,10 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(duringTheDownload).EndsWith(" Mbps observed.");
     }
 
-    /// <summary>A rig whose Chromium and shared parts are installed, whose installer installs at once, and whose calls run on the arm's own clock.</summary>
-    /// <param name="clock">The clock.</param>
-    /// <param name="configure">What each session's browser server answers.</param>
-    /// <returns>The rig, with no install running.</returns>
+    /// <summary>
+    /// A rig whose Chromium and shared parts are installed, whose installer installs at once, and whose
+    /// calls run on the test's own clock.
+    /// </summary>
     private static async Task<RigSessionEnvironment> InstalledAsync(ManualClock clock, Action<FakePlaywrightChild>? configure = null)
     {
         var sessions = await RigSessionEnvironment.CreateAsync(
@@ -1538,8 +1181,10 @@ internal sealed class ReinstallBrowserTests
     private static int WaitsIn(CapturingLoggerProvider logs, string tool) =>
         logs.Records.Count(record => record.Message.StartsWith($"'{tool}' waits for this machine's browsers and goes on by itself after that: ", StringComparison.Ordinal));
 
-    /// <summary>Makes a call that has to wait for this machine's browsers, and reads what its caller is told after 45 seconds.</summary>
-    /// <returns>The value its result stands under, and what it says it waits for.</returns>
+    /// <summary>
+    /// Makes a call that has to wait for this machine's browsers, and reads what its caller is told
+    /// when the time for an answer is up: the value its result stands under, and what it waits for.
+    /// </summary>
     private static async Task<(string Value, string WaitsFor)> AskAndWaitAsync(McpTestHarness rig, ManualClock clock, string tool, JsonObject arguments)
     {
         var before = WaitsIn(rig.Logs, tool);
@@ -1553,7 +1198,7 @@ internal sealed class ReinstallBrowserTests
         return ((string)still["call"]!, (string)still["waitingFor"]!);
     }
 
-    /// <summary>Reads the answer to a call while the clock goes on, a look of the waiting call at a time.</summary>
+    /// <summary>Reads the answer to a call while the clock goes on, one look of the waiting call at a time.</summary>
     private static async Task<JsonObject> AnswerAsync(McpTestHarness rig, ManualClock clock, int asked)
     {
         var answering = rig.Client.AwaitAsync(asked, "tools/call");
@@ -1596,8 +1241,6 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>Waits for a probe's ready file, with a hang detector and not a budget.</summary>
-    /// <param name="path">The file the probe writes once it holds the claim.</param>
-    /// <returns>The wait.</returns>
     private static async Task WaitForFileAsync(string path)
     {
         var deadline = System.Diagnostics.Stopwatch.StartNew();

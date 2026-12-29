@@ -8,39 +8,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>browser_route</c>'s <c>bodyFile</c> answers a page with a file from the
-/// session's output folder, and with no file from anywhere else.
+/// <c>browser_route</c>'s <c>bodyFile</c> answers a page with a file from the session's output
+/// folder, and with no file from anywhere else.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-21 with <c>@playwright/mcp</c> 0.0.88</b>, which gave
-/// <c>browser_route</c> a <c>bodyFile</c>: the bytes of a file on this machine,
-/// handed to a page as the answer to a request. A file a page is handed is a file
-/// the page can send anywhere, so where such a file may come from is the whole of
-/// the risk. Upstream resolves the name with the same <c>checkFile</c> that holds
-/// a write, whose roots are <c>outputDir</c> and the child's working directory,
-/// and BrowserAI writes both as <c>&lt;session&gt;\output</c>
-/// (<see cref="FileAccessRootTests"/>). So the session's own record and its
-/// browser profile, which sit beside <c>output</c>, are outside them, and that is
-/// what this measures through the published binary and a real browser.
-/// </para>
-/// <para>
-/// <b>Both directions, because either alone is satisfiable by a broken
-/// product</b>: a child that refused every file would pass the refusals, and one
-/// that refused none would pass the file that is served. The refusal is read for
-/// upstream's own words, so an error of some other kind does not count as one.
-/// </para>
+/// A page can send a file it is handed to anybody, so where such a file may come from is a security
+/// matter. Playwright allows <c>outputDir</c> and the child's working directory, and BrowserAI sets
+/// both to <c>&lt;session&gt;\output</c>. The session's record and its browser profile are beside that
+/// folder and so outside it.
 /// </remarks>
 internal sealed class RouteBodyFileTests
 {
     /// <summary>The text the served file carries, which the page must then show.</summary>
     private const string Served = "served from a file in the session's output folder";
 
-    /// <summary>
-    /// A file in the output folder is served, and a file elsewhere in the session or
-    /// outside it is refused before any route is set.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFileInTheOutputFolderIsServedAndOneOutsideItIsRefused()
     {
@@ -83,7 +64,6 @@ internal sealed class RouteBodyFileTests
 
         await Assert.That((bool?)started["isError"]).IsNotEqualTo(true).Because(TextOf(started));
 
-        // ── The file that must be SERVED ────────────────────────────────────
         await File.WriteAllTextAsync(Path.Combine(output, "served.html"), $"<!doctype html><title>served</title><h1>{Served}</h1>");
 
         var routed = await CallAsync(client, "browser_route", new JsonObject
@@ -107,8 +87,8 @@ internal sealed class RouteBodyFileTests
 
         await Assert.That((bool?)loaded["isError"]).IsNotEqualTo(true).Because(TextOf(loaded));
 
-        // Read off the page, because a navigation's snapshot goes to a file and
-        // an evaluation's answer comes back in the call's own text.
+        // Read off the page, because a navigation's snapshot goes to a file and an evaluation's
+        // answer comes back in the call's own text.
         var shown = TextOf(await CallAsync(client, "browser_evaluate", new JsonObject
         {
             ["function"] = "() => document.querySelector('h1')?.textContent ?? 'no heading'",
@@ -120,11 +100,9 @@ internal sealed class RouteBodyFileTests
             .Contains(Served)
             .Because($"the routed page should show the file's text, and the page said: {shown}");
 
-        // ── The files that must be REFUSED ──────────────────────────────────
-        //
-        // The session's own record, beside the output folder, and a file in the
-        // directory above the session, which this test owns. Each exists, so a
-        // refusal is the roots refusing and not a missing file.
+        // The files that must be refused: the session's own record, beside the output folder, and a
+        // file in the directory above the session. Each exists, so a refusal is about the folder and
+        // not about a missing file.
         var outsideTheSession = Path.Combine(scratch.Path, "outside-the-session.html");
         await File.WriteAllTextAsync(outsideTheSession, "<!doctype html><h1>outside the session</h1>");
 

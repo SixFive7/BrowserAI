@@ -13,41 +13,26 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The relay engine, in this process, against a hand-written client and
-/// hand-written backgrounds, on a clock the arms move.
+/// The relay engine, in this process, against a hand-written client and hand-written backgrounds,
+/// on a clock the tests move.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>What is under test is the engine, whole.</b> Every arm drives it through its
-/// two streams, as the client and the background would, and asserts on the frames
-/// that come out: what the client is answered, what the background is sent, and in
-/// what order. The handshake is the product's own <see cref="SdkHandshake"/>.
-/// </para>
-/// <para>
-/// <b>And the census of <see cref="RelayErrors"/> runs the other way</b>, as
-/// <c>ErrorCatalogueTests</c> holds <see cref="SessionErrors"/>: every row is matched by
-/// an arm that provoked it through the engine, and
-/// <see cref="EveryRelayErrorsRowWasProvokedByAnArmAbove"/> fails for a row nothing
-/// provoked.
-/// </para>
+/// Every test drives the whole engine through its two streams and asserts on the frames that come
+/// out. The handshake is the product's own <see cref="SdkHandshake"/>. Each sentence of
+/// <see cref="RelayErrors"/> has to be provoked by at least one test, which
+/// <see cref="EveryRelayErrorsRowWasProvokedByAnArmAbove"/> checks.
 /// </remarks>
 internal sealed partial class RelayTests
 {
-    /// <summary>The rows an arm has matched, gathered across the arms for the census.</summary>
+    /// <summary>The rows the tests have matched, gathered for the census.</summary>
     private static readonly HashSet<string> Provoked = [with(StringComparer.Ordinal)];
 
     private static readonly Lock CensusGate = new();
 
     /// <summary>
-    /// <c>initialize</c>, <c>tools/list</c>, <c>ping</c> and the rest of what needs no
-    /// background are answered with no background at all, and at once.
+    /// <c>initialize</c>, <c>tools/list</c>, <c>ping</c> and the rest of what needs no background are
+    /// answered at once with no background at all, so a client's first turn has the tools.
     /// </summary>
-    /// <remarks>
-    /// D6 a, decided 2026-10-08: the relay answers the handshake and the tool list
-    /// from the binary, so a client's first turn has the tools whether or not a
-    /// background exists. No clock moves in this arm.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHandshakeTheListAndPingAreAnsweredWithNoBackgroundAtAll()
     {
@@ -76,8 +61,7 @@ internal sealed partial class RelayTests
         await Assert.That(pong.IdText).IsEqualTo("p1");
         await Assert.That(Json.Same(pong.Result, new JsonObject())).IsTrue();
 
-        // Every other request is the SDK's to answer, and these two are methods
-        // nothing serves.
+        // Every other request is the SDK's to answer, and these two are methods nothing serves.
         await rig.SendAsync("""{"jsonrpc":"2.0","id":"r1","method":"resources/list"}""");
         var resources = await rig.NextAsync();
 
@@ -96,10 +80,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A frame that is not a JSON-RPC message is answered with a parse error when its
-    /// id can be found, and nothing is passed on.
+    /// A frame that is not a JSON-RPC message is answered with a parse error when its id can be found,
+    /// and nothing is passed on.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFrameThatIsNotJsonRpcIsAnsweredWithAParseError()
     {
@@ -117,16 +100,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A frame whose method, id or tool name is half of a surrogate pair ends no relay:
-    /// it is JSON, and no string can hold it.
+    /// A frame whose method, id or tool name is half of a surrogate pair ends no relay.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-25, for a relay that ended on one.</b> A JSON reader takes the
-    /// escape and refuses to hand it over as a string, with an exception that is not the
-    /// one it gives for a frame that is no JSON, and JavaScript writes such an escape for a
-    /// string cut in the middle of a character.
+    /// It is legal JSON, and JavaScript writes such an escape for a string cut in the middle of a
+    /// character. .NET parses it and throws only when it is read as a string, with another exception
+    /// than the one for a frame that is no JSON.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFrameWhoseNamesAreNoTextEndsNoRelay()
     {
@@ -145,8 +125,8 @@ internal sealed partial class RelayTests
         await rig.SendAsync("""{"jsonrpc":"2.0","method":"\ud83d"}""");
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
-        // The tool's name: a call like any other to the relay, which reads it for its own
-        // sentences alone. After a list, or the relay would ask for one first.
+        // The tool's name: a call like any other to the relay, which reads it for its own sentences
+        // alone. After a list, or the relay would ask for one first.
         _ = await rig.ListAsync();
 
         const string Call = """{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"\ud83d","arguments":{}}}""";
@@ -155,15 +135,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// <c>ping</c> is answered by the relay, never passed on, and never counts as
-    /// activity; any other message moves the countdown and the background is told.
+    /// <c>ping</c> is answered by the relay, never passed on, and never counts as activity: a client
+    /// that pings an idle server to keep it alive would otherwise hold every update for ever. Any other
+    /// message moves the countdown, and the background is told.
     /// </summary>
-    /// <remarks>
-    /// U1, decided 2026-10-08: everything the client sends counts except pings, because
-    /// a client that pinged an idle server to keep it alive would otherwise hold every
-    /// update for ever.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task PingIsAnsweredInPlaceNeverPassedOnAndIsNotActivity()
     {
@@ -178,8 +153,8 @@ internal sealed partial class RelayTests
         await rig.SendAsync("""{"jsonrpc":"2.0","id":"p1","method":"ping"}""");
         await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("p1");
 
-        // The background's next frame answers its own question, so neither the ping
-        // nor a report of it went before; and the countdown has not moved.
+        // The background's next frame answers its own question, so neither the ping nor a report of it
+        // went before; and the countdown has not moved.
         await background.SendAsync("""{"jsonrpc":"2.0","id":"r1","method":"browserai/ready-to-end"}""");
         var ready = await background.NextAsync();
 
@@ -195,14 +170,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Every kind of message the client sends restarts the fixed countdown, and the
-    /// countdown running out ends nothing.
+    /// Every kind of message the client sends restarts the countdown. When it runs out, the relay only
+    /// stops holding updates; it does not end.
     /// </summary>
-    /// <remarks>
-    /// U1 and H1 as the maintainer adjusted it on 2026-10-08: <i>"the relay is NOT
-    /// terminated"</i> when its countdown runs out; it only stops holding updates.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryOtherClientMessageRestartsTheCountdownAndItsEndEndsNothing()
     {
@@ -248,23 +218,14 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The first call of a connection that never asked for the tool list is refused
-    /// once, after a list-changed notification; the next is passed on; a second
-    /// handshake starts the question again.
+    /// The first call of a connection that never asked for the tool list is refused once, after a
+    /// list-changed notification, and the next is passed on. A second handshake starts the question
+    /// again.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Q261 b, moved from the server to the relay with the one-binary build, because
-    /// the relay is what knows whether its client has listed.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Added 2026-10-13 by addition, the maintainer's 127 c:</i> the rig's record is
-    /// empty, so this is a relay with no record of its client's list, which keeps the
-    /// refusal as Q261 b made it; a client whose record names this relay's own list is
-    /// <see cref="AClientThatListedThisSameListThroughAnEarlierRelayHasItsFirstCallPassedOn"/>.
-    /// </para>
+    /// The rig's record is empty here. A client whose record names this relay's own list is let
+    /// through: <see cref="AClientThatListedThisSameListThroughAnEarlierRelayHasItsFirstCallPassedOn"/>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFirstCallOfAConnectionThatNeverListedIsRefusedOnce()
     {
@@ -287,8 +248,8 @@ internal sealed partial class RelayTests
         await Assert.That(refused.IsToolError).IsTrue();
         await Assert.That(refused.ToolText).IsEqualTo(expected);
 
-        // Once: the next call goes through, and it is the first thing the background
-        // has been sent since its greeting.
+        // Once: the next call goes through, and it is the first thing the background has been sent
+        // since its greeting.
         var second = RelayRig.CallFrame("2");
         await rig.SendAsync(second);
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(second);
@@ -307,10 +268,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call and its answer pass byte for byte, and so does everything the background
-    /// sends that is not the relay's own.
+    /// A call and its answer pass byte for byte, and so does everything the background sends that is
+    /// not the relay's own.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task CallsAnswersAndTheBackgroundsOwnTrafficPassByteForByte()
     {
@@ -348,9 +308,8 @@ internal sealed partial class RelayTests
         await rig.SendAsync(cancel);
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(cancel);
 
-        // What is the relay's own stops at the relay: a notification and a request
-        // under its prefix, and an answer to an id of its own. The marker after them
-        // is the first thing the client sees.
+        // What is the relay's own stops at the relay: a notification and a request under its prefix,
+        // and an answer to an id of its own. The marker after them is the first thing the client sees.
         await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/something-new","params":{}}""");
         await background.SendAsync("""{"jsonrpc":"2.0","id":"q1","method":"browserai/what-is-this"}""");
         await background.SendAsync("""{"jsonrpc":"2.0","id":"browserai-relay-nothing","result":{}}""");
@@ -365,16 +324,11 @@ internal sealed partial class RelayTests
         await Assert.That((int?)unknown.Error?["code"]).IsEqualTo(-32601);
     }
 
-    /// <summary>The relay's numbers are the decided ones, each from its source.</summary>
+    /// <summary>The relay's numbers, each held against the limit it comes from.</summary>
     /// <remarks>
-    /// D8 a, D10 and R (2026-10-08): the hang is half of Codex's 300 s per
-    /// tool call; U1: the countdown is ten minutes, fixed; item 6 of the build brief:
-    /// looks every 2 s, and faster while a call is held, at 100 ms since 2026-12-26
-    /// (previously 500 ms). 250 (2026-12-28): every call has an answer 45 s after it reached
-    /// the relay, DeepSeek Harness's 60 s less 15 s, and a held call is a call, so the hold
-    /// is that too (previously half of Codex's 300 s, as the hang).
+    /// DeepSeek Harness gives a call up after 60 s, so every call has an answer after 45 s, and a held
+    /// call is a call. The hang bound is half of the 300 s Codex allows a tool call.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRelaysNumbersAreTheDecidedOnes()
     {
@@ -395,11 +349,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The handshake is the SDK's own server, built from the options every
-    /// caller-facing server of the product is built from, and it refuses the two
-    /// methods it must never see.
+    /// The handshake is the SDK's own server, built from the options every caller-facing server of the
+    /// product is built from, and it refuses the two methods it must never see.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheHandshakeIsTheSdksOwnAndNeverSeesTheToolMethods()
     {
@@ -425,16 +377,14 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The server that answers at <c>2026-07-28</c> is the SDK's own as well, never sees the
-    /// methods the relay answers, a subscription among them, and refuses one it is handed to
-    /// refuse without keeping it open.
+    /// The server that answers at <c>2026-07-28</c> is the SDK's own as well, never sees the methods
+    /// the relay answers, a subscription among them, and refuses one it is handed to refuse without
+    /// keeping it open.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-25.</b> The SDK's own handler of <c>subscriptions/listen</c> answers
-    /// only when the subscription ends, and the relay's loop waits for each answer in turn,
-    /// so one that reached it would stop the relay.
+    /// The SDK's own handler of <c>subscriptions/listen</c> answers only when the subscription ends, and
+    /// the relay's loop waits for each answer in turn, so one that reached it would stop the relay.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheServerForTheNewRevisionNeverSeesWhatTheRelayAnswersAndKeepsNothingOpen()
     {
@@ -457,8 +407,7 @@ internal sealed partial class RelayTests
         await Assert.That((int?)refused.Error?["code"]).IsEqualTo(-32602).Because(refused.Text);
     }
 
-    /// <summary>The census: every row of <see cref="RelayErrors"/> was provoked by an arm above.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The census: every row of <see cref="RelayErrors"/> was provoked by a test above.</summary>
     [Test]
     [DependsOn(nameof(AFrameThatIsNotJsonRpcIsAnsweredWithAParseError))]
     [DependsOn(nameof(AHeldCallIsAnsweredAtItsDeadlineWithWhatTheFinderSaysAndNotATickBefore))]
@@ -494,21 +443,11 @@ internal sealed partial class RelayTests
 
         await Assert.That(string.Join(Environment.NewLine, unprovoked)).IsEmpty();
 
-        // And the count, so a row deleted instead of provoked does not pass by
-        // shrinking the question. Eleven since 2026-10-10 (previously ten), when a
-        // refused root got its own row, RootRefused; twelve the same day, when a
-        // background that never opened its pipe got NoPipe (the texts review's #115);
-        // fifteen later that day, when an end this build cannot read got three rows,
-        // UnreadableEnd, UnreadableEndDuringTheCall and EndedByAnotherVersion (23.3 b);
-        // twenty since 2026-12-28, when every call came to be answered inside 45 s (250)
-        // and StillStarting, SlowToAnswer, NoReasonYet, UpdateBeingAgreed and Unanswered came.
+        // The count too, so that a row that is deleted because nothing provokes it does not go unseen.
         await Assert.That(rows.Count).IsEqualTo(20);
     }
 
     /// <summary>Holds that a row came out as the catalogue writes it, and counts it for the census.</summary>
-    /// <param name="observed">What the engine answered.</param>
-    /// <param name="row">The row's name.</param>
-    /// <param name="expected">The row, as the catalogue writes it for this case.</param>
     private static void Match(string observed, string row, string expected)
     {
         if (!string.Equals(observed, expected, StringComparison.Ordinal))
@@ -523,10 +462,10 @@ internal sealed partial class RelayTests
         }
     }
 
-    /// <summary>Reads the background's next frame, which must be an activity report carrying this countdown.</summary>
-    /// <param name="background">The background.</param>
-    /// <param name="idleAt">The countdown, as time since the clock's start.</param>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// Reads the background's next frame, which must be an activity report with this countdown, given
+    /// as time since the clock's start.
+    /// </summary>
     private static async Task ReportedAsync(FakeBackground background, TimeSpan idleAt)
     {
         var report = await background.NextAsync();

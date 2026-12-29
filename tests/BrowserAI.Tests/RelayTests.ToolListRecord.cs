@@ -11,31 +11,16 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The maintainer's 127 c: the record of the tool list a client was last answered, and the
-/// stale-list refusal narrowed to a client whose list differs from the relay's.
+/// The first call of a client that has not listed is refused once, because its tool list may be
+/// older than this server. The record of the list a client was last answered lets that call
+/// through when the list is the same.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>His words of 2026-10-12, verbatim: <i>"127 c"</i></b>, of the option <i>"Record which
-/// tool list each conversation last fetched, and refuse only when it differs."</i> Q261 b
-/// refuses, once, the first call of a connection that has not listed. Two rigs sharing one
-/// <see cref="FakeToolListRecord"/> stand for one client's relays one after another: the
-/// first answers the client's <c>tools/list</c> and ends, and the second is what the client
-/// starts next and calls before it lists, which is what a client that starts a dead server
-/// again does (measured 2026-09-24 and 2026-10-03, in <c>internals/kb/mcp/protocol.md</c>).
-/// </para>
-/// <para>
-/// <b>The refusal's words do not change</b>, at the same decision: every arm that meets it
-/// compares it with <see cref="SessionErrors.ToolListPredatesThisServer"/> whole.
-/// </para>
-/// <para>
-/// <b>His answers of 2026-10-13, verbatim: <i>"149 a"</i>, <i>"150 a"</i>, <i>"151 b"</i>
-/// and <i>"152 a"</i>.</b> A relay with no record refuses as Q261 b does (149 a), which the
-/// Q261 b arms with the rig's empty record hold; the record's key is the file's, held by
-/// <c>ToolListRecordTests</c> (150 a); and no arm drives a real Claude Code through this
-/// (151 b): with a real client, the same list let through is checked by hand, and
-/// re-verification row 149 says how.
-/// </para>
+/// Two rigs that share one <see cref="FakeToolListRecord"/> stand for one client's relays one after
+/// another: the first answers the client's <c>tools/list</c> and ends, and the second is what the
+/// client starts next and calls before it lists. That is what a client does when it starts a dead
+/// server again (<c>internals/kb/mcp/protocol.md</c>). With a real Claude Code this is checked by
+/// hand.
 /// </remarks>
 internal sealed partial class RelayTests
 {
@@ -49,17 +34,9 @@ internal sealed partial class RelayTests
     private const int RecordUnreadLine = 29;
 
     /// <summary>
-    /// A relay started again for a client that listed this same tool list through an earlier
-    /// relay passes its first call on, with no refusal and no notification, and does so again
-    /// after a second handshake.
+    /// A relay started again for a client that listed this same tool list through an earlier relay
+    /// passes its first call on, with no refusal and no notification, also after a second handshake.
     /// </summary>
-    /// <remarks>
-    /// <b>The arm that fails against Q261 b as it was built.</b> A re-dial with no update
-    /// between, or across an update that left the list as it was, met the refusal, whose
-    /// sentence then said the list came from a different BrowserAI; an engine that refuses
-    /// every first call before a list fails here at the first barrier.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatListedThisSameListThroughAnEarlierRelayHasItsFirstCallPassedOn()
     {
@@ -90,23 +67,16 @@ internal sealed partial class RelayTests
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(again);
 
-        // This relay read the record once, when it started, and wrote nothing, since its
-        // client listed nothing: the one write is the first relay's.
+        // This relay read the record once, when it started, and wrote nothing, since its client listed
+        // nothing: the one write is the first relay's.
         await Assert.That(record.Reads - readsBefore).IsEqualTo(1);
         await Assert.That(record.Writes).IsEqualTo(1);
     }
 
     /// <summary>
-    /// The same, with no background there yet: the first call is held for one and passed on
-    /// when it appears, never refused.
+    /// The same, with no background there yet, as right after an update that left the list as it was:
+    /// the first call is held and passed on when a background appears, never refused.
     /// </summary>
-    /// <remarks>
-    /// <b>The moment an update that left the list as it was produces</b>: the relay the client
-    /// starts again meets the background starting.
-    /// <see cref="AFirstCallWithNoToolListAndNoBackgroundIsRefusedAtOnceAndTheNextIsHeld"/> is
-    /// the same moment for a client that has no record, and stays as it is.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatListedThisSameListHasItsFirstCallHeldWhenThereIsNoBackgroundYet()
     {
@@ -137,15 +107,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A relay started again for a client that listed a different tool list is refused once,
-    /// with the notification first, exactly as Q261 b refuses, and its next call is passed on.
+    /// A relay started again for a client that listed a different tool list is refused once, with the
+    /// notification first, and its next call is passed on.
     /// </summary>
-    /// <remarks>
-    /// <b>The arm that keeps the refusal where the list really differs</b>: an update that
-    /// moved the list. It passes against Q261 b as built and after 127 c, and fails if the
-    /// narrowing ever lets a different list through.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatListedADifferentListIsRefusedOnceAsQ261BRefuses()
     {
@@ -175,15 +139,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The record names the bytes the client was answered, byte for byte, and the build and
-    /// the moment; only an answered <c>tools/list</c> writes it, and once in a relay's life.
+    /// The record names the bytes the client was answered, the build and the moment. Only an answered
+    /// <c>tools/list</c> writes it, and once in a relay's life.
     /// </summary>
     /// <remarks>
-    /// <b>The digest is computed here from the frame as it arrived</b>, sliced by
-    /// <see cref="JsonSpan"/>, which is a second reading of the bytes and not the product's,
-    /// so an engine that recorded a list other than the one it answered fails here.
+    /// The digest is computed here from the frame as it arrived, sliced by <see cref="JsonSpan"/> and
+    /// not by the product, so an engine that records another list than the one it answered fails.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRecordNamesTheBytesTheClientWasAnsweredAndOnlyAnAnsweredListWritesIt()
     {
@@ -221,15 +183,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A record that cannot be read is no record: the first call before a list is refused as
-    /// Q261 b refuses it, and the relay says in its log that it could not read the record.
+    /// A record that cannot be read is no record: the first call before a list is refused, and the
+    /// relay says in its log that it could not read the record. The record here names this relay's
+    /// list, so a relay that took a failed read for a match would pass the call on.
     /// </summary>
-    /// <remarks>
-    /// <b>The record here names this relay's list</b>, so a relay that took a failed read for
-    /// a matching one would pass the call on. It fails against Q261 b as built too, which
-    /// read no record and wrote no such line.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordThatCannotBeReadIsNoneAndTheFirstCallIsRefusedAsQ261BRefuses()
     {
@@ -260,10 +217,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A list whose record cannot be written is answered all the same, the failure is logged
-    /// by its type, and the relay goes on.
+    /// A list whose record cannot be written is answered all the same, the failure is logged by its
+    /// type, and the relay goes on.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AListWhoseRecordCannotBeWrittenIsAnsweredAllTheSameAndTheFailureIsLogged()
     {
@@ -288,11 +244,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A record a first relay wrote when it answered its client's <c>tools/list</c> with
-    /// <paramref name="toolList"/>, the relay ended since.
+    /// The record a first relay wrote when it answered its client's <c>tools/list</c> with
+    /// <paramref name="toolList"/>, with that relay ended.
     /// </summary>
-    /// <param name="toolList">The list the first relay answered.</param>
-    /// <returns>The record, holding that list.</returns>
     private static async Task<FakeToolListRecord> ListedThroughAnEarlierRelayAsync(Func<JsonObject> toolList)
     {
         var record = new FakeToolListRecord();
@@ -311,9 +265,8 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// The rig's list as a later build answers it: the same two tools, one of them described
-    /// differently, which is a list that differs and keeps every name.
+    /// differently.
     /// </summary>
-    /// <returns>A fresh copy.</returns>
     private static JsonObject AnUpdatedToolList()
     {
         var list = RelayRig.ToolList();

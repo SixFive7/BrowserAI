@@ -16,26 +16,14 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a session does once its browser has been closed, what a resume applies
-/// and when, and what a shutdown does to every browser at once.
+/// What a session does once its browser has been closed, what a resume applies and when, and what a
+/// shutdown does to every browser at once.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's decisions of 2026-10-03, verbatim: "p2 a / p3 b / p4 b",
-/// "Q324 your recommendation", and "p7 b + e and if e is impossible or
-/// difficult c".</b> After the idle close or the caller's own
-/// <c>browser_close</c>, every forwarded call is refused until
-/// <c>browserai_resume</c>, with a sentence that says what was kept and what was
-/// lost; a resume applies its per-run settings only when no browser is up; and a
-/// shutdown asks every open browser to close itself, all at once and bounded,
-/// before it ends the children.
-/// </para>
-/// <para>
-/// <b>The layer is the in-process rig</b> except where a real browser is the
-/// subject, and the rig answers <i>is a browser up</i> from the double's own
-/// state (<see cref="FakePlaywrightChild.BrowserIsOpen"/>), because a double has
-/// no job for the kernel to count. The real-browser arm says so.
-/// </para>
+/// After a close every browser call is refused until <c>browserai_resume</c>. Without that refusal
+/// Playwright would start a new browser on a blank page, and the AI would work on as though nothing
+/// had happened. Most tests use a double for Playwright, which says itself whether its browser is
+/// open (<see cref="FakePlaywrightChild.BrowserIsOpen"/>).
 /// </remarks>
 internal sealed class SessionCloseTests
 {
@@ -45,21 +33,14 @@ internal sealed class SessionCloseTests
     /// <summary>The page Chromium opens when it restores nothing.</summary>
     private const string NewTabPage = "chrome://new-tab-page/";
 
-    /// <summary>The nominal idle period of the arms that drive the timer; nothing waits for it.</summary>
+    /// <summary>The idle period of the test that drives the timer; nothing waits for it.</summary>
     private static readonly TimeSpan ShortPeriod = TimeSpan.FromMilliseconds(800);
 
     /// <summary>
     /// After the idle close, the next call is refused with a sentence that names
-    /// <c>browserai_resume</c> and the period, says nothing was run and says what
-    /// was kept and lost -- and the resume starts a new child that answers.
+    /// <c>browserai_resume</c> and the period, says nothing was run, and says what was kept and lost.
+    /// The resume then starts a new child that answers.
     /// </summary>
-    /// <remarks>
-    /// <b>What this replaces is a call that silently ran on a blank page.</b> A
-    /// field report of 2026-10-01 met it: after ten idle minutes the next call
-    /// relaunched a browser on <c>about:blank</c> and answered as though nothing
-    /// had happened.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AfterTheIdleCloseEveryCallIsRefusedUntilResumeAndTheResumeStartsANewChild()
     {
@@ -108,8 +89,7 @@ internal sealed class SessionCloseTests
         await Assert.That(text).Contains("Kept:");
         await Assert.That(text).Contains("Lost:");
 
-        // Nothing reached a child: the closed one is gone and no other was
-        // started, which is the difference between a refusal and a relaunch.
+        // Nothing reached a child: the closed one is gone and no other was started.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
         await Assert.That(first.ToolCallsReceived.Count(tool => tool == "browser_navigate")).IsEqualTo(1);
 
@@ -131,8 +111,7 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(resumed)).Contains("BrowserAI closed this session's browser at");
         await Assert.That(TextOf(resumed)).Contains(SessionManager.WhatTheFirstBrowserCallReopens);
 
-        // The connection made the session, and a resume that opened it again
-        // must not tell it otherwise.
+        // This connection made the session, and a resume that opens it again must not say otherwise.
         await Assert.That(TextOf(resumed)).DoesNotContain("this connection did not create");
 
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
@@ -144,25 +123,10 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// <c>browserai_close</c> ends the session's browser the way the idle close does
-    /// and keeps the session: BrowserAI's own clean close goes to the browser, the
-    /// child is ended, the answer says what was kept, and every later call is refused
-    /// until a resume, with the reason naming who closed it.
+    /// <c>browserai_close</c> ends the session's browser and keeps the session: the browser gets a
+    /// clean close, the child is ended, the answer says what was kept, and every later call is refused
+    /// until a resume, with a reason that names who closed it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>F1 a, decided 2026-10-08 by the maintainer</b>: one tool of BrowserAI's own,
-    /// <c>browserai_close</c>, and Playwright's <c>browser_close</c> denied. Until then
-    /// this arm drove <c>browser_close</c> itself (P3 b), whose name and description are
-    /// Playwright's and say it closes the page.
-    /// </para>
-    /// <para>
-    /// <b>Planted red on 2026-10-08</b> against the tree with <c>browserai_close</c>
-    /// listed and not answered: the call was refused as no BrowserAI session tool and
-    /// the double never received a close.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task BrowserAiCloseEndsTheBrowserKeepsTheSessionAndSaysWhoClosedIt()
     {
@@ -199,7 +163,7 @@ internal sealed class SessionCloseTests
             ["why"] = "the suite closing the browser it opened",
         });
 
-        // BrowserAI's own answer, and not upstream's: the close is BrowserAI's.
+        // BrowserAI's own answer, and not Playwright's.
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
         await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
 
@@ -208,7 +172,7 @@ internal sealed class SessionCloseTests
         await Assert.That(first.ToolCallsReceived.Count(tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
         await WaitUntilAsync(() => first.HasStopped, "browserai_close never ended the session's child");
 
-        // The row is the call's own, settled as answered.
+        // The close's own row is settled as answered.
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Any(row =>
             row.Tool == SessionToolSurface.Close && row.Outcome == SessionStore.Successful)).IsTrue();
 
@@ -219,8 +183,6 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(refused)).Contains(SessionToolSurface.Resume);
 
         // The timer's sentence belongs to the timer's close and to nothing else.
-        // Corrected 2026-10-08 (previously "no browser call had reached it"), with
-        // the idle close's own sentence, E2.
         await Assert.That(TextOf(refused)).DoesNotContain("because no call had named the session for");
 
         // Nothing reached a child.
@@ -246,18 +208,13 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A browser server that ends during the agent's close leaves nobody to say that the
-    /// browser finished, so the answer says what may be lost and never that all was kept; and
-    /// so does the note of a resume that closed the browser for other settings.
+    /// When the browser server ends during the close, nobody can say that the browser finished. So the
+    /// answer says what may be lost, also after a resume that closed the browser for other settings.
     /// </summary>
     /// <remarks>
-    /// <b>Found 2026-12-28 by a reading of the code</b>: a child that dies under a call is
-    /// handed back as an answer and not as an exception, and nothing read it, so the close
-    /// counted as answered. ⚠️ <b>Once for a run that captures the network too, since
-    /// 2026-12-28</b>: the browser writes that file as it closes, so the answer says that it is
-    /// lost, and one about a run that captures nothing does not speak of it.
+    /// It runs with and without network capture, because the browser writes the capture as it closes,
+    /// so then that file is lost too.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABrowserServerThatEndsDuringACloseIsNotAnsweredAsACleanClose()
     {
@@ -327,29 +284,9 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// <c>browserai_close</c> with no browser up closes the session all the same,
-    /// without starting a browser in order to close it.
+    /// <c>browserai_close</c> with no browser up closes the session all the same, and sends no
+    /// <c>browser_close</c>: Playwright would start a browser in order to close it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Forwarded, a close would start a browser in order to close it</b>: measured
-    /// 2026-10-03 at <c>@playwright/mcp</c> 0.0.82 and 0.0.83, 8 to 9 browser
-    /// processes, a capture rewritten empty and a descriptor nothing reaps. So no
-    /// <c>browser_close</c> reaches the child.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The session is closed, which the caller's own <c>browser_close</c> did not
-    /// do</b> (P3 b, previously "closes nothing and changes nothing"). A decision taken
-    /// 2026-10-08 for the maintainer's review: after <c>browserai_close</c> a session is
-    /// closed, whatever it held, so one sentence describes the tool and the child that
-    /// was waiting for a browser is ended too.
-    /// </para>
-    /// <para>
-    /// <b>Planted red on 2026-10-08</b> against the tree with <c>browserai_close</c>
-    /// listed and not answered.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task BrowserAiCloseWithNoBrowserUpClosesTheSessionWithoutStartingOne()
     {
@@ -388,7 +325,7 @@ internal sealed class SessionCloseTests
         await Assert.That(first.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
         await WaitUntilAsync(() => first.HasStopped, "browserai_close left the child of a session with no browser running");
 
-        // And it stops no reinstall (2026-12-28).
+        // And the closed session does not stop a reinstall of the browsers.
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
 
         // The row is written and settled like any call's.
@@ -405,22 +342,10 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// <c>browserai_close</c> with nothing to close is an answer and not a refusal:
-    /// a session closed already says why, one whose browser server has ended says
-    /// so, and one no BrowserAI holds says it is not open.
+    /// <c>browserai_close</c> with nothing to close is an answer and no error, because the caller has
+    /// what it asked for: a session that is closed already says why, one whose browser server has ended
+    /// says so, and one that no BrowserAI holds says that it is not open.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>F1 a, 2026-10-08.</b> The call asked for a closed session and has one, so
-    /// none of the three is an error, and none of them starts a browser or a browser
-    /// server. Each says the way back, which is <c>browserai_resume</c>.
-    /// </para>
-    /// <para>
-    /// <b>Planted red on 2026-10-08</b> against the tree with <c>browserai_close</c>
-    /// listed and not answered.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task BrowserAiCloseWithNothingToCloseSaysSoAndChangesNothing()
     {
@@ -467,8 +392,7 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(again)).EndsWith($"{SessionToolSurface.Resume} opens it again.");
         await Assert.That(sessions.SessionChildren[0].ToolCallsReceived.Count(tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
 
-        // A browser server that ended on its own: nothing to close, and resume says
-        // what it restarts.
+        // A browser server that ended on its own.
         var ended = Path.Combine(sessions.Root, "server-ended");
 
         _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
@@ -493,7 +417,7 @@ internal sealed class SessionCloseTests
         await Assert.That((bool?)nothingLeft["isError"]).IsNotEqualTo(true).Because(TextOf(nothingLeft));
         await Assert.That(TextOf(nothingLeft)).IsEqualTo(SessionManager.ServerHadAlreadyEnded);
 
-        // Closed as well, so neither session of this arm stops a reinstall (2026-12-28).
+        // Closed as well, so neither session stops a reinstall of the browsers.
         await Assert.That(await sessions.BrowsersAreFreeAsync()).IsTrue();
 
         // A session no BrowserAI holds: its record says it exists, and nothing is open.
@@ -520,80 +444,38 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A close that never answers -- the armed-close wedge -- still leaves a
-    /// session that refuses the next call with the way back, and the resume ends
-    /// the wedged child and starts one that answers.
+    /// A close that never answers still leaves a session that refuses the next call with the way back,
+    /// and the resume ends the stuck child and starts one that answers.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The wedge, measured 2026-10-03:</b> with a debugger pause armed, a
-    /// <c>browser_close</c> never answered (12 of 12 on <c>@playwright/mcp</c>
-    /// 0.0.82, 6 of 6 on 0.0.83), every page tool then failed at once with
-    /// <i>waitForInitialized</i>, and only upstream's <c>browser_resume</c> got
-    /// the session out -- the tool denied the same day. So the session is closed
-    /// BEFORE the close is forwarded, and the resume ends the child through its
-    /// stdin, which a paused child obeys.
+    /// This happens for real: with a debugger pause armed, <c>browser_close</c> of
+    /// <c>@playwright/mcp</c> 0.0.83 never answers, and every page tool fails after it. So the session is
+    /// marked closed before the close is sent.
     /// </para>
     /// <para>
-    /// <b>The double is not paused, and what it stands for is stated.</b> It holds
-    /// the close open, which is the one property of the wedge this layer can
-    /// reproduce; that a real paused child exits when its stdin closes was
-    /// measured by the research into debugger tools on 0.0.82 and is not asserted
-    /// here.
+    /// Nothing may cut a clean close short, so the resume waits for it up to
+    /// <see cref="SessionTimes.BrowserCloseCap"/>. Both calls say after
+    /// <see cref="RelayConstants.AnswerWithin"/> that they are still running, and their results are
+    /// fetched with <c>browserai_wait_for_result</c>.
     /// </para>
     /// <para>
-    /// ⚠️ <b>The resume waits for the close since 2026-10-04, and the cap is what lets
-    /// it go</b> (previously it ended the wedged child the moment it arrived). Nothing
-    /// may cut a clean close short, so the resume waits for the caller's close for
-    /// <see cref="SessionTimes.BrowserCloseCap"/> from when it was sent, on the
-    /// session's clock: one tick short of it the resume is still waiting, and at it the
-    /// resume ends the child and opens the session again. Planted red against the tree
-    /// as it stood, where the resume answered before the cap had moved at all.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Only the first child holds its close, and the hold is let go on every way
-    /// out.</b> The rig's teardown is a shutdown, and a shutdown sends every open
-    /// browser its close and waits for it up to the cap on this arm's own clock, which
-    /// nothing moves once the arm is over. A second child that held its close too
-    /// kept the teardown waiting for good: the first run of this arm on 2026-10-04 had
-    /// written every row of its session record and was still in its teardown ten
-    /// minutes later.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The close is <c>browserai_close</c> since 2026-10-08, F1 a</b> (previously
-    /// the caller's own <c>browser_close</c>, forwarded, which stayed unanswered until the
-    /// child ended under it). BrowserAI's close answers its caller at the cap itself,
-    /// saying the browser did not finish closing, so the caller is never left waiting on
-    /// a wedged browser. Planted red against the tree with the tool listed and not
-    /// answered.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Both calls say that they are still running before the cap comes, since
-    /// 2026-12-28, 250</b> (previously each was answered at the cap): every call has an
-    /// answer after <see cref="RelayConstants.AnswerWithin"/>, 45 s, and the cap is a
-    /// minute. Neither is cut short by that, and the result of each is fetched with
-    /// <c>browserai_wait_for_result</c>.
+    /// Only the first child holds its close, and the hold is always let go at the end. The rig's
+    /// teardown waits for open closes on this test's own clock, which nothing moves any more by then, so
+    /// a close that is still held would keep it waiting for ever.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public Task ACloseThatNeverAnswersLeavesASessionTheResumeRecovers() => ACloseThatNeverAnswersAsync(capture: false);
 
     /// <summary>
-    /// The same for a run that captures the network: the browser writes that file as it closes,
-    /// so the close's answer and the line in the log say that it is lost.
+    /// The same for a run that captures the network: the browser writes that file as it closes, so the
+    /// close's answer and the log say that it is lost.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, for a loss no answer spoke of. The arm above holds the other
-    /// side, an answer that says nothing of a capture the run did not make.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public Task ACloseThatNeverAnswersSaysThatTheRunsCaptureIsLost() => ACloseThatNeverAnswersAsync(capture: true);
 
-    /// <summary>The body of the two arms about a close that never answers.</summary>
-    /// <param name="capture">Whether the run captures the network.</param>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The body of the two tests about a close that never answers.</summary>
     private static async Task ACloseThatNeverAnswersAsync(bool capture)
     {
         var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -625,12 +507,7 @@ internal sealed class SessionCloseTests
         }
     }
 
-    /// <summary>What the two arms about a close that never answers do, with the first child's close held.</summary>
-    /// <param name="sessions">The rig's session environment.</param>
-    /// <param name="rig">The rig.</param>
-    /// <param name="clock">The session clock.</param>
-    /// <param name="capture">Whether the run captures the network.</param>
-    /// <returns>The assertion task.</returns>
+    /// <summary>What those two tests do while the first child's close is held.</summary>
     private static async Task TheResumeRecoversAWedgedSessionAsync(RigSessionEnvironment sessions, McpTestHarness rig, ManualClock clock, bool capture)
     {
         var directory = Path.Combine(sessions.Root, "wedged-close");
@@ -704,14 +581,14 @@ internal sealed class SessionCloseTests
 
         var resumeValue = StillRunningValueOf((await resuming).Result!, SessionToolSurface.Resume);
 
-        // Read off every frame the client has had: the resume's own round trip may already
-        // have read it past, because a round trip skips answers to anything else.
+        // Read off every frame the client has had: the resume's own round trip may already have read
+        // this answer, because a round trip skips answers to anything else.
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig, parked) is not null);
 
         var closeValue = StillRunningValueOf(AnswerTo(rig, parked)!["result"]!.AsObject(), SessionToolSurface.Close);
 
-        // The clock had not moved between the close and the resume, so the cap is this much
-        // away: one tick short of it, the child still has its time.
+        // The clock had not moved between the close and the resume, so the cap is this much away.
+        // One tick short of it, the child still has its time.
         clock.AdvanceTicks((SessionTimes.BrowserCloseCap - RelayConstants.AnswerWithin).Ticks - ManualClock.OneTick);
 
         await Assert.That(first.HasStopped).IsFalse();
@@ -728,8 +605,7 @@ internal sealed class SessionCloseTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await Assert.That(rig.Logs.Logged("did not answer the agent's close within")).IsTrue();
 
-        // The parked close has its result from the cap on, from BrowserAI itself, saying the
-        // browser did not finish closing, and is not left outstanding for ever.
+        // The close has its result too, from BrowserAI itself: the browser did not finish closing.
         var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = closeValue });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
@@ -743,29 +619,15 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A resume of a session whose browser is up that asks for other settings is held
-    /// back once and changes nothing, and one that asks for what the session runs with
-    /// is answered <i>the session is already live</i>.
+    /// A resume of a session whose browser is up that asks for other settings is held back once and
+    /// changes nothing, and one that asks for what the session runs with is answered that the session
+    /// is already live.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>F2 d and F1 a, decided 2026-10-08 by the maintainer.</b> A call that differs
-    /// from the last run is held back once, naming each difference, and the same call
-    /// sent again switches the browser itself; the switch is
-    /// <c>SettingsHoldBackTests</c>'. The texts are asserted as LITERALS as well as
-    /// against the method that writes them, because comparing a sentence to the method
-    /// that produces it cannot tell a true sentence from a false one.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Rewritten 2026-10-08 (previously
-    /// <c>AResumeWithTheBrowserUpAppliesNothingAndRefusesWhatItCannotApply</c>, over
-    /// Q324 a and the maintainer's rule of 2026-10-03, which refused such a resume by
-    /// name and told the caller to close the session first).</i> What carried over: a
-    /// call that is not done records no purpose and starts no child, and a resume that
-    /// asks for what is in use is no difference.
-    /// </para>
+    /// The switch itself, when the same call is sent again, is <c>SettingsHoldBackTests</c>' to prove.
+    /// The texts are also compared with literals: against the method that writes them alone, a wrong
+    /// sentence would pass.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeWithTheBrowserUpThatAsksForOtherSettingsIsHeldBackAndChangesNothing()
     {
@@ -815,10 +677,9 @@ internal sealed class SessionCloseTests
             lastRun with { Headed = true, Transcript = true, Run = RunOptions.Default with { Viewport = new ViewportSize(1280, 720) } },
             ResumeFinds.LiveWithItsBrowserUp));
 
-        // What the maintainer asked the text to say, each half on its own: that the
-        // call did not go through and nothing in it is wrong, every setting that
-        // differs with both values, what the same call does when it comes again, and
-        // the last run's settings as a call.
+        // What the text has to say, each part on its own: that the call did not go through and
+        // nothing in it is wrong, every setting that differs with both values, what the same call does
+        // when it comes again, and the last run's settings.
         var text = TextOf(held);
 
         await Assert.That(text).StartsWith("Held back once, and the call is valid:");
@@ -829,15 +690,13 @@ internal sealed class SessionCloseTests
         await Assert.That(text).EndsWith("If you meant it, send exactly the same call again and it will go through.");
         await Assert.That(text).Contains("To keep the last run's settings, send them instead: headed: false, transcript: false, captureNetwork: false, idleMinutes: 10.");
 
-        // Nothing changed: no new child, and the purpose the held call carried is not
-        // in the record.
+        // Nothing changed: no new child, and the purpose the held call carried is not in the record.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
         await Assert.That((await SessionLock.ReadRecordAsync(location))!.Purpose).IsEqualTo("the session whose browser is up when it is resumed");
 
-        // The positive control: the same session, resumed with what it runs with, is
-        // answered and still left alone -- and the answer leads with the maintainer's
-        // own words. A setting that names what is already in use is not a difference,
-        // and neither is an optional one left out at the value it runs with.
+        // Resumed with what it runs with, the same session is answered and left alone. A setting that
+        // names what is already in use is no difference, and neither is an optional one left out at its
+        // default.
         JsonObject[] cases =
         [
             [],
@@ -863,20 +722,10 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A resume that leaves out an optional setting its last run set is held back once,
-    /// because a left-out setting is its default, and starts nothing; the same resume
-    /// stating the setting is the no-op.
+    /// A resume that leaves out an optional setting its last run set is held back once and starts
+    /// nothing, because a setting that is left out means its default. The same resume with the setting
+    /// changes nothing and is answered.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>Reversed 2026-10-08 by F2 d and RESOLUTIONS 4</b> <i>(previously
-    /// <c>ABareResumeWithNoBrowserUpKeepsTheSettingsTheSessionHas</c>, over the
-    /// maintainer's rule of 2026-10-03 that a resume giving no settings is a no-op)</i>:
-    /// an optional setting a call leaves out counts as its default when compared, and
-    /// the hold-back says so, so a resume of a session started at another viewport says
-    /// what it would change instead of keeping a size the call never named. The four
-    /// settings every call states are stated here at what the session runs with.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeThatLeavesOutASettingItsLastRunSetIsHeldBackAndStartsNothing()
     {
@@ -912,8 +761,7 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(held)).Contains($"- viewport: the last run had '1280x720', this call asks for '{BrowserConfiguration.DefaultViewport}' (the default, because the call left it out)\n");
         await Assert.That(TextOf(held)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.");
 
-        // Nothing was started, and the one child there is keeps the config it was
-        // launched with: the viewport and the transcript the init asked for.
+        // Nothing was started, and the one child keeps the config it was launched with.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
 
         var config = await ConfigOfAsync(sessions.Launches[^1]);
@@ -921,7 +769,7 @@ internal sealed class SessionCloseTests
         await Assert.That((int?)config["browser"]?["contextOptions"]?["viewport"]?["width"]).IsEqualTo(1280);
         await Assert.That((bool?)config["saveSession"]).IsTrue();
 
-        // Stated, it is the no-op.
+        // With the setting stated there is nothing to change.
         var withTheViewport = (JsonObject)stated.DeepClone();
 
         withTheViewport["viewport"] = "1280x720";
@@ -935,23 +783,9 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A resume of a session with no browser up that asks for other settings is held
-    /// back once, and sent again applies them by starting a new child at them.
+    /// A resume of a session with no browser up that asks for other settings is held back once too, and
+    /// sent again it applies them by starting a new child.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Q324 c.</b> Nothing a new child can take away is up, so the settings go into
-    /// the new child's config; a resume that asked for what the session already has
-    /// starts nothing.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Held back once first since 2026-10-08, F2 d</b> <i>(previously applied at
-    /// once, a decision of 2026-10-04 kept for the maintainer's review; the arm was
-    /// <c>AResumeWithNoBrowserUpAppliesItsSettingsByStartingANewChild</c>)</i>: every
-    /// difference from the last run is held back once, with a browser up or not.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeWithNoBrowserUpAppliesItsSettingsByStartingANewChildWhenSentAgain()
     {
@@ -983,8 +817,7 @@ internal sealed class SessionCloseTests
         await Assert.That(TextOf(unchanged)).StartsWith("The session is already live");
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
 
-        // A window and a smaller viewport for a session created headless: the case
-        // the field report could not get.
+        // A window and a smaller viewport for a session created headless.
         var asked = new JsonObject
         {
             ["directory"] = directory,
@@ -1010,8 +843,7 @@ internal sealed class SessionCloseTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await WaitUntilAsync(() => sessions.SessionChildren[0].HasStopped, "the resume that applied its settings did not end the old child");
 
-        // The new child's config is the one with the window and the new viewport:
-        // what a browser launched from it gets.
+        // The new child's config has the window and the new viewport.
         var config = await ConfigOfAsync(sessions.Launches[^1]);
 
         await Assert.That((bool?)config["browser"]?["launchOptions"]?["headless"]).IsFalse();
@@ -1020,18 +852,10 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A capture taken across a close is given an archive of its own at the
-    /// resume, so the browser after the close cannot write over the one before.
+    /// A network capture gets a file of its own at the resume after a close. Playwright truncates the
+    /// file each time a browser context starts, so one name would lose the capture from before the
+    /// close.
     /// </summary>
-    /// <remarks>
-    /// <b>Measured 2026-10-03 at <c>@playwright/mcp</c> 0.0.82 and 0.0.83:</b>
-    /// <c>recordHar</c> truncates its file at every context creation and the name
-    /// was chosen once per child, so a browser started again inside one child
-    /// wrote over the capture taken before it. Every browser after a close is a
-    /// new child now, with a config and a name of its own; this holds that the
-    /// resume really does write a second name.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACaptureAcrossACloseIsGivenAnArchiveOfItsOwnAtTheResume()
     {
@@ -1075,8 +899,8 @@ internal sealed class SessionCloseTests
             ["idleMinutes"] = 10,
         });
 
-        // Read off each answer, which names the archive its launch writes: the
-        // config file has one name per session and the second launch rewrote it.
+        // Read off each answer, which names the file its launch writes: the config file has one name
+        // per session, and the second launch rewrote it.
         var before = ArchiveNamedIn(TextOf(opened));
         var after = ArchiveNamedIn(TextOf(resumed));
 
@@ -1086,9 +910,9 @@ internal sealed class SessionCloseTests
         await Assert.That(after).IsNotEqualTo(before);
     }
 
-    /// <summary>The archive an init or resume answer says this launch is writing.</summary>
-    /// <param name="answer">The answer's text.</param>
-    /// <returns>The path, or <see langword="null"/> when the answer names none.</returns>
+    /// <summary>
+    /// The capture file an init or resume answer names, or <see langword="null"/> when it names none.
+    /// </summary>
     private static string? ArchiveNamedIn(string answer)
     {
         const string Lead = "NETWORK CAPTURE IS ON for this run: '";
@@ -1107,32 +931,13 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A shutdown asks every open browser to close itself, all at once, and one
-    /// that never answers cannot hold it.
+    /// A shutdown asks every open browser to close itself, all at once, and one that never answers
+    /// holds it no longer than <see cref="SessionTimes.BrowserCloseCap"/>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>e2 of P7.</b> Claude Code kills a server's tree 0.53 to 1.15 s after it
-    /// closes the server's input, measured 2026-10-03, so sessions closed one
-    /// after another meant the second was never reached.
-    /// </para>
-    /// <para>
-    /// <b>All at once is asserted as an ordering and not a duration:</b> both
-    /// closes are outstanding at the same moment, which a shutdown that waited
-    /// for one session's teardown before the next session's close cannot
-    /// produce. The close that never answers is the wedge, and the bound is what
-    /// lets the shutdown end anyway.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The bound is the one-minute cap since 2026-10-04, D4.2</b>, the
-    /// maintainer's words verbatim: <i>"Same 1 min. under option d (lane c)"</i>
-    /// (previously one second, a client's kill window). It runs on the session's clock,
-    /// so this arm stops one tick short of it and the wedged close is still waited
-    /// for, and then lets it run out. Planted red against the one second that stood
-    /// until that day.
-    /// </para>
+    /// One after another, each stuck browser would cost the whole cap. "At once" is shown by both
+    /// closes being open at the same moment, not by a time.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AShutdownAsksEveryOpenBrowserToCloseAtOnceAndOneThatNeverAnswersCannotHoldIt()
     {
@@ -1146,8 +951,7 @@ internal sealed class SessionCloseTests
             {
                 child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult };
 
-                // The first session's close never answers; the second's answers
-                // when this test says so.
+                // The first session's close never answers. The second's answers when this test says so.
                 child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour
                 {
                     HoldUntil = Interlocked.Increment(ref opened) is 1 ? never.Task : release.Task,
@@ -1189,11 +993,10 @@ internal sealed class SessionCloseTests
                 () => children.All(child => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool)),
                 "a shutdown never asked every open browser to close");
 
-            // Both closes are outstanding at once: neither child has been ended.
+            // Both closes are open at once: neither child has been ended.
             await Assert.That(children.Any(child => child.HasStopped)).IsFalse();
 
-            // Both caps were armed together, as the shutdown began, and the clock has
-            // not moved since: each is the one-minute cap, to the tick.
+            // Both caps were armed together as the shutdown began, and the clock has not moved since.
             var left = clock.UntilTheNewestTimerFires();
 
             await Assert.That(left).IsEqualTo(SessionTimes.BrowserCloseCap);
@@ -1202,13 +1005,13 @@ internal sealed class SessionCloseTests
 
             await WaitUntilAsync(() => children.Count(child => child.HasStopped) is 1, "the shutdown did not end the child whose close was answered");
 
-            // One tick short of the cap, the wedged close is still waited for.
+            // One tick short of the cap, the stuck close is still waited for.
             clock.AdvanceTicks(left!.Value.Ticks - ManualClock.OneTick);
 
             await Assert.That(shuttingDown.IsCompleted).IsFalse();
             await Assert.That(children.Count(child => child.HasStopped)).IsEqualTo(1);
 
-            // And at it, the shutdown ends the wedged child too.
+            // And at it, the shutdown ends the stuck child too.
             clock.AdvanceTicks(ManualClock.OneTick);
 
             await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
@@ -1222,27 +1025,14 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// A session's child is given a visible temporary folder inside its own
-    /// session folder, and never the user's or the run's.
+    /// A session's child is given a visible temporary folder inside its own session folder, and never
+    /// the user's.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>P5 a.</b> Measured 2026-10-03: every browser launch a kill ends leaves
-    /// one empty <c>playwright-artifacts-*</c> in the temporary folder its child
-    /// was given, and with the user's <c>%TEMP%</c> nothing ever removed one.
-    /// </para>
-    /// <para>
-    /// <b>4.1 a, the maintainer's words of 2026-10-10, verbatim: "4.1 a - but why
-    /// hidden? Keep it visible. It is a legitimate parts of the session."</b> From
-    /// P5 a until that day the folder was the run's own, inside the instance
-    /// directory and outside every session, and the 2026-10-08 privacy census found
-    /// a picture a page served in it. In the session's folder it is named by
-    /// <c>browserai_catch_up</c> and removed by <c>browserai_destroy</c>.
-    /// <i>Renamed that day (previously
-    /// <c>ASessionChildsTemporaryFolderIsInsideTheRunsOwnDirectory</c>).</i>
-    /// </para>
+    /// A browser that is killed leaves a <c>playwright-artifacts-*</c> folder there, and it can hold a
+    /// picture from a page. In the user's <c>%TEMP%</c> nothing would ever remove it, and in the
+    /// session's folder <c>browserai_destroy</c> does.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionChildsTemporaryFolderIsAVisibleFolderOfItsSession()
     {
@@ -1251,8 +1041,7 @@ internal sealed class SessionCloseTests
 
         var launch = sessions.Launches[^1];
 
-        // The child is started in the session's output folder, so the session is
-        // the folder above it, spelled as the product spells it.
+        // The child is started in the session's output folder, so the session is the folder above it.
         var session = Path.GetDirectoryName(launch.WorkingDirectory)!;
         var expected = Path.Combine(session, SessionLayout.TemporaryFolderName);
 
@@ -1264,40 +1053,20 @@ internal sealed class SessionCloseTests
         // Visible: no hidden or system attribute on it.
         await Assert.That(new DirectoryInfo(expected).Attributes & (FileAttributes.Hidden | FileAttributes.System)).IsEqualTo((FileAttributes)0);
 
-        // The positive controls: the user's own TEMP and the run's old folder, which
-        // carried the same name inside the instance directory, are other folders,
-        // so the equality above is not satisfied by inheritance.
+        // It is not the user's own TEMP, or the equality above would hold by inheritance, and the run's
+        // instance directory has no such folder.
         await Assert.That(Environment.GetEnvironmentVariable("TEMP")).IsNotEqualTo(expected);
         await Assert.That(Directory.Exists(Path.Combine(sessions.Environment.InstanceDirectory, SessionLayout.TemporaryFolderName))).IsFalse();
     }
 
     /// <summary>
-    /// Against a <b>real</b> child: one that has opened no browser reads as having
-    /// none, and one with a page open reads as having one.
+    /// A real child that has opened no browser reads as having none, and one with a page open reads as
+    /// having one.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-03, when the question was found answering yes for every
-    /// real child.</b> It counted anything in the child's job beyond one process,
-    /// and Windows puts a console host in the job beside node: the job holds two
-    /// processes before any browser starts and two again after a
-    /// <c>browser_close</c>, measured the same day. Every arm above asks the
-    /// double, so none of them could see it, and in the product a close with
-    /// nothing up started a browser in order to close it.
-    /// </para>
-    /// <para>
-    /// <b>Both directions, through the agent's own close</b>, because it is the
-    /// one call whose answer differs: with nothing up no close is sent, and with a
-    /// page up BrowserAI's own close reaches the browser.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Through <c>browserai_close</c> since 2026-10-08, F1 a</b> (previously the
-    /// caller's own <c>browser_close</c>, which with nothing up left the session open).
-    /// A close with nothing up closes the session now, so the page is opened by a
-    /// resume in between.
-    /// </para>
+    /// Windows puts a console host in the child's job beside node, so a job with two processes does not
+    /// mean that a browser is up. The answer shows in the close: with nothing up none is sent.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARealChildWithNoBrowserReadsAsNoneAndOneWithAPageReadsAsOne()
     {
@@ -1365,29 +1134,12 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> browser: after the caller's own close, a resume
-    /// reopens the tabs that were open through the browser's own session
-    /// restore.
+    /// With a real browser, a resume after the caller's own close reopens the tabs that were open.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>P1, the maintainer's words of 2026-10-03, verbatim: "Restore as much as
-    /// possible without adding lot's of complexity. So basically, use whatever
-    /// playwright offers in capabilities."</b> The restore is a launch option and
-    /// nothing in BrowserAI drives it, so the only thing that can show it works
-    /// through this product is a real browser.
-    /// </para>
-    /// <para>
-    /// <b>Two tabs on two pages of a loopback site, both families.</b> A restore
-    /// that brought one tab back, or a blank one, would read as half a pass with a
-    /// single page. The agent's own close is used because it is a clean close the
-    /// test can wait for; the idle close is the same teardown and its arm is in
-    /// <see cref="BrowserIdleTimerTests"/>. <i>Corrected 2026-10-08 (previously "The
-    /// caller's close is used"): the close is <c>browserai_close</c> since F1 a.</i>
-    /// </para>
+    /// The restore is the browser's own, so only a real browser can show it. There are two tabs on two
+    /// pages, because one restored or blank tab would look right with a single page.
     /// </remarks>
-    /// <param name="browser">The family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -1434,14 +1186,11 @@ internal sealed class SessionCloseTests
 
         var before = TextOf(await TabsAsync(rig, directory));
 
-        // The precondition: both pages are open before anything is closed.
+        // Both pages are open before anything is closed.
         await Assert.That(before).Contains(site.Url("first"));
         await Assert.That(before).Contains(site.Url("second"));
 
-        // P5 a and 4.1 a, read off a real launch: the browser's own artifacts folder
-        // is in the temporary folder the child was given, inside the session's own
-        // folder, and not in the user's TEMP. Corrected 2026-10-10 (previously
-        // "inside the run's directory", the instance directory's own folder).
+        // The browser's own artifacts folder is in the temporary folder of the session.
         var temporary = Path.Combine(directory, SessionLayout.TemporaryFolderName);
 
         await Assert.That(Directory.EnumerateDirectories(temporary, "playwright-artifacts-*").Any()).IsTrue();
@@ -1466,10 +1215,8 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true);
 
-        // The first browser call starts the browser, and the restore attaches
-        // its tabs as they load -- the research waited 2 s before reading them.
-        // Asked again until both are there, bounded by the hang detector and by
-        // no number written here.
+        // The first browser call starts the browser, and the restored tabs come as they load, so it is
+        // asked again until both are there.
         var after = string.Empty;
         var waited = Stopwatch.StartNew();
 
@@ -1486,12 +1233,9 @@ internal sealed class SessionCloseTests
         await Assert.That(after).Contains(site.Url("first"));
         await Assert.That(after).Contains(site.Url("second"));
 
-        // ⚠️ AND NOTHING BESIDE THEM, ACROSS A SECOND CLOSE AND RESUME, since 2026-10-13, the
-        // maintainer's 161, in his words verbatim: "161 your recommendation". A Firefox launch
-        // keeps Playwright's blank page since that day and its resume closes it once a reopened
-        // tab is up, so a blank page left beside the two would be one more tab after every
-        // close; a Chromium launch still leaves the page out. Both families are held to the
-        // same count.
+        // And nothing beside them, also after a second close and resume. A Firefox launch keeps
+        // Playwright's blank page and the resume closes it once a reopened tab is up. A blank page that
+        // stayed would be one more tab after every close.
         await Assert.That(UpstreamTab.ParseList(after).Count).IsEqualTo(2).Because(after);
         await Assert.That(after).DoesNotContain(BrowserConfiguration.DefaultPageArgument);
 
@@ -1533,43 +1277,19 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>
-    /// Against a <b>real</b> Chromium: after the browser was killed and not closed, a
-    /// resume reopens the tabs it had on disk.
+    /// After a real Chromium was killed and not closed, a resume reopens the tabs it had on disk.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Q376, the maintainer's words of 2026-10-04, verbatim: "Q376 a".</b> A kill
-    /// leaves the profile marked as crashed, and Chromium does not restore on the
-    /// launch after an unclean exit: measured 2026-10-03 at <c>chromium-1247</c>, 0 of
-    /// 27 runs restored with <c>--restore-last-session</c> alone, 21 of them with the
-    /// tabs on disk, and 11 of 11 that had them on disk restored with
-    /// <c>--hide-crash-restore-bubble</c> added. A client's kill, the coordinator
-    /// ending and a close cut off at its cap all leave a browser in that state.
+    /// A kill leaves the profile marked as crashed, and then Chromium 1247 restores nothing with
+    /// <c>--restore-last-session</c> alone. It does with <c>--hide-crash-restore-bubble</c> added.
+    /// Firefox restores after a kill with no switch, so it is not tested here.
     /// </para>
     /// <para>
-    /// <b>The kill is the whole job, read off the session's own child</b>: every
-    /// process in it is terminated by its pid and creation time, the browser before
-    /// <c>node</c>, so nothing in it runs a graceful path. Once both pages are open it
-    /// opens a third tab and waits for a write to the session folder after that
-    /// instant, which Chromium makes 2.5 s after a change, because a kill before that
-    /// loses the tabs whatever the switch says, and for the profile's Preferences
-    /// file, without which the relaunch takes the profile for a new one and restores
-    /// nothing; and it reads the session files once the kill is over, because Chromium
-    /// holds them for exclusive reading while it runs, so both pages on disk at the
-    /// kill is established and not assumed.
-    /// </para>
-    /// <para>
-    /// <b>Planted red against the tree as it stood on 2026-10-04</b>, where the launch
-    /// carried no <c>--hide-crash-restore-bubble</c>: the relaunch opened its new tab
-    /// page and restored nothing.
-    /// </para>
-    /// <para>
-    /// <b>Chromium only.</b> Firefox restored whatever had reached disk after a kill in
-    /// 27 of 27 runs with no switch, and its session file is compressed and written on
-    /// a 15 s interval, so there is nothing of BrowserAI's to hold there.
+    /// The kill takes every process of the session's job, the browser before <c>node</c>, so nothing
+    /// closes the browser cleanly.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AResumeAfterTheBrowserWasKilledReopensTheTabsItHadOnDisk()
     {
@@ -1605,19 +1325,10 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true);
 
-        // ⚠️ THE SESSION FILE CANNOT BE READ WHILE THE BROWSER RUNS. Chromium opens
-        // it for exclusive reading and writing (command_storage_backend.cc:747-750 at
-        // 155.0.8059.12), so no share flag lets a reader in: the first run of this arm,
-        // on 2026-10-04, read it and waited out the hang detector with both pages in a
-        // file it could not open. Its write time can be read, and is what the
-        // measurement's own watcher read. A save writes everything changed before it,
-        // so a write after the instant both pages were open carries both; and a third
-        // tab opened after that instant is a change Chromium saves 2.5 s later, so the
-        // write comes whatever the machine's load. The second form of this arm waited
-        // for a write after the second tab's answer alone, and in a gate's PowerShell
-        // half on 2026-10-04 waited out the hang detector: a save that comes before the
-        // answer leaves nothing to wait for. The files are read once the kill is over,
-        // for the precondition the measurement had.
+        // Chromium holds its session file for exclusive reading while it runs, so only the file's write
+        // time can be read. A save writes everything changed before it, so a write after this moment
+        // holds both pages. The third tab is there to cause that write: Chromium saves 2.5 s after a
+        // change, and the save for the second tab may already have happened.
         var sessionFiles = Path.Combine(directory, SessionLayout.ProfileFolderName, "Default", "Sessions");
         var bothOpen = DateTime.UtcNow;
 
@@ -1635,14 +1346,9 @@ internal sealed class SessionCloseTests
             () => SessionFolderWrittenSince(sessionFiles, bothOpen),
             "the browser never wrote its session folder after both pages were open, so a kill now would test nothing");
 
-        // ⚠️ AND THE PROFILE'S PREFERENCES FILE. A relaunch that finds none takes the
-        // profile for a new one, and a new profile is not given the last session
-        // whatever --restore-last-session says (startup_browser_creator.cc:937-939 and
-        // profile_impl.cc:1657-1668 at 155.0.8059.12; Playwright launches with
-        // --no-first-run, so only the file decides). Chromium writes Preferences 10 s
-        // after a change, and the second run of this arm, on 2026-10-04, killed a fresh
-        // profile's first launch 3.1 s after the call that started it and restored
-        // nothing with the switch on.
+        // And the profile's Preferences file, which Chromium writes 10 s after a change. A relaunch
+        // that finds none takes the profile for a new one, and restores nothing whatever the switch
+        // says.
         var preferences = Path.Combine(directory, SessionLayout.ProfileFolderName, "Default", "Preferences");
 
         await WaitUntilAsync(
@@ -1670,7 +1376,7 @@ internal sealed class SessionCloseTests
             }
             catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
             {
-                // Gone already: a browser's helpers end with the browser.
+                // Gone already: a browser's child processes end with the browser.
             }
         }
 
@@ -1693,9 +1399,8 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
 
-        // The first browser call starts the browser. A relaunch that does not
-        // restore opens the new tab page and nothing else, which is the failure
-        // this arm exists for, so that page with neither of ours is the answer.
+        // The first browser call starts the browser. A relaunch that does not restore opens the new
+        // tab page and nothing else, so that page with neither of ours is the failure.
         var after = string.Empty;
         var waited = Stopwatch.StartNew();
 
@@ -1720,27 +1425,18 @@ internal sealed class SessionCloseTests
         await Assert.That(after).Contains(site.Url("second"));
     }
 
-    /// <summary>Whether any file in a Chromium profile's session folder was written at or after an instant.</summary>
-    /// <remarks>
-    /// Each write time is read through a <see cref="FileInfo"/> made from the file's
-    /// path, as the durability measurement's watcher read them while the browser held
-    /// the files open.
-    /// </remarks>
-    /// <param name="folder">The profile's <c>Sessions</c> folder.</param>
-    /// <param name="since">The instant, in UTC.</param>
-    /// <returns>Whether one of the files was written since.</returns>
+    /// <summary>
+    /// Whether any file in a Chromium profile's session folder was written at or after a moment. Each
+    /// time is read by the file's path, which works while the browser holds the file open.
+    /// </summary>
     private static bool SessionFolderWrittenSince(string folder, DateTime since) =>
         Directory.Exists(folder)
         && Directory.EnumerateFiles(folder).Any(file => new FileInfo(file).LastWriteTimeUtc >= since);
 
-    /// <summary>Whether any file in a Chromium profile's session folder carries an address.</summary>
-    /// <remarks>
-    /// Only for a browser that has gone: a running Chromium holds its session file for
-    /// exclusive reading, and a file that cannot be opened reads as naming nothing.
-    /// </remarks>
-    /// <param name="folder">The profile's <c>Sessions</c> folder.</param>
-    /// <param name="url">The address, looked for as UTF-8 and as UTF-16.</param>
-    /// <returns>Whether one of the files names it.</returns>
+    /// <summary>
+    /// Whether any file in a Chromium profile's session folder holds an address, as UTF-8 or as UTF-16.
+    /// Only for a browser that has gone: a running one lets nobody read the file, and that reads as no.
+    /// </summary>
     private static async Task<bool> SessionFilesNameAsync(string folder, string url)
     {
         if (!Directory.Exists(folder))
@@ -1778,8 +1474,6 @@ internal sealed class SessionCloseTests
     }
 
     /// <summary>A process's creation time, or <see langword="null"/> once it has gone.</summary>
-    /// <param name="processId">The pid.</param>
-    /// <returns>Its creation time.</returns>
     private static long? TryCreationTimeOf(int processId)
     {
         try
@@ -1792,10 +1486,9 @@ internal sealed class SessionCloseTests
         }
     }
 
-    /// <summary>The answer to one request among every frame the client has read, or <see langword="null"/>.</summary>
-    /// <param name="rig">The rig whose client sent it.</param>
-    /// <param name="id">The id the request went out with.</param>
-    /// <returns>The envelope.</returns>
+    /// <summary>
+    /// The answer to one request among every frame the client has read, or <see langword="null"/>.
+    /// </summary>
     private static JsonObject? AnswerTo(McpTestHarness rig, int id) =>
         rig.Client.FramesReceived
             .Where(frame => frame.Length is not 0)
@@ -1803,8 +1496,6 @@ internal sealed class SessionCloseTests
             .FirstOrDefault(envelope => envelope?["id"] is { } received && (int?)received == id);
 
     /// <summary>The generated config a launch was given, read back off disk.</summary>
-    /// <param name="launch">The launch, as the rig recorded it.</param>
-    /// <returns>The config.</returns>
     private static async Task<JsonObject> ConfigOfAsync(BrowserAI.Protocol.ChildProcessOptions launch)
     {
         var file = launch.Arguments[launch.Arguments.ToList().IndexOf("--config") + 1];
@@ -1844,13 +1535,9 @@ internal sealed class SessionCloseTests
         });
 
     /// <summary>
-    /// What a call ended with: its answer, or the result that a call which says it is still
-    /// running is asked for. A real browser on a busy machine can take longer than a call waits.
+    /// What a call ended with: its answer, or the result that is fetched when the call says it is still
+    /// running. A real browser on a busy machine can take longer than a call waits.
     /// </summary>
-    /// <param name="rig">The rig.</param>
-    /// <param name="tool">The tool.</param>
-    /// <param name="answer">What it answered.</param>
-    /// <returns>The result.</returns>
     private static async Task<JsonObject> ResultOfAsync(McpTestHarness rig, string tool, JsonObject answer)
     {
         while (TextOf(answer).StartsWith($$"""{"status":"{{StillRunningText.Status}}",""", StringComparison.Ordinal))
@@ -1861,10 +1548,7 @@ internal sealed class SessionCloseTests
         return answer;
     }
 
-    /// <summary>The value under which the result of a call that says it is still running is fetched.</summary>
-    /// <param name="result">The call's answer.</param>
-    /// <param name="tool">The tool it was.</param>
-    /// <returns>The value.</returns>
+    /// <summary>The value under which the result of a call that is still running is fetched.</summary>
     private static string StillRunningValueOf(JsonObject result, string tool)
     {
         var said = TextOf(result);
@@ -1878,10 +1562,7 @@ internal sealed class SessionCloseTests
         string.Concat((result["content"]?.AsArray() ?? [])
             .Select(block => (string?)block?["text"] ?? string.Empty));
 
-    /// <summary>Waits for an event, bounded by the suite's hang detector and by no number written here.</summary>
-    /// <param name="condition">The event.</param>
-    /// <param name="whatWentWrong">What it means when it never comes.</param>
-    /// <returns>A task that completes once the event has happened.</returns>
+    /// <summary>Waits for an event, bounded by the suite's hang detector.</summary>
     private static async Task WaitUntilAsync(Func<bool> condition, string whatWentWrong)
     {
         var waited = Stopwatch.StartNew();

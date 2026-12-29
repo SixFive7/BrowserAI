@@ -8,24 +8,14 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Every call has an answer 45 s after it reached the relay, or 5 s later when the
-/// background is alive: what the relay answers itself when the background does not, and
-/// what it tells the background about a call that had waited.
+/// Every call has an answer 45 s after it reached the relay, or 5 s later when the background is
+/// alive: what the relay answers itself when the background does not, and what it tells the
+/// background about a call that had waited.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>250, 2026-12-28.</b> DeepSeek Harness gives up on a call after 60 s, and a call that
-/// is given up is lost with its result. The background answers a slow call itself; these
-/// arms hold what happens when it cannot, which no background of the product's can be made
-/// to do on demand, so every background here is the suite's.
-/// </para>
-/// <para>
-/// <b>Each arm was seen red on 2026-12-28</b> against the engine as it was, which had no
-/// such bound: a call passed on had no answer before the background had been silent for
-/// 150 s, one an update agreement held had none at all, and no <c>browserai/waited</c> was
-/// sent. One arm was green from its first run and says in its own remarks how it was planted
-/// red.
-/// </para>
+/// DeepSeek Harness gives up on a call after 60 s, and a call that is given up is lost with its
+/// result. The background answers a slow call itself. These tests are about what happens when it
+/// cannot, which no real background does on demand, so every background here is the suite's.
 /// </remarks>
 internal sealed partial class RelayTests
 {
@@ -35,11 +25,10 @@ internal sealed partial class RelayTests
     private static readonly TimeSpan WithTheGrace = RelayConstants.AnswerWithin + RelayConstants.AnswerGrace;
 
     /// <summary>
-    /// A call passed on to a background that says nothing any more is answered at the bound
-    /// and not a tick before, with a sentence that says it may have run; its late answer is
-    /// dropped, nothing is cancelled, and a call its client cancelled is answered no more.
+    /// A call passed on to a background that says nothing any more is answered at the bound and not a
+    /// tick before, with a sentence that says it may have run. Its late answer is dropped, nothing is
+    /// cancelled, and a call its client cancelled is not answered.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallASilentBackgroundNeverAnswersIsAnsweredAtTheBound()
     {
@@ -68,7 +57,7 @@ internal sealed partial class RelayTests
             + "The call had already been passed on, so it may have run, in part or in full, and may still be running: read browserai_catch_up for its session before you repeat it.");
         Match(answered.ToolText, nameof(RelayErrors.Unanswered), RelayErrors.Unanswered("browser_navigate", RelayConstants.AnswerWithin));
 
-        // Nothing but probes reached the background since: the call was not cancelled in it.
+        // Nothing but probes has reached the background: the call was not cancelled in it.
         await Assert.That(string.Join(Environment.NewLine, await SaidButProbesAsync(background, "r1"))).IsEmpty();
 
         // Its answer comes after all, and the client has had one.
@@ -78,15 +67,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background that answers its probes has the grace to answer the call first: its
-    /// answer inside it goes to the client as it was written, and only past it does the
-    /// relay answer.
+    /// A background that answers its probes gets the extra time to answer the call first, and only
+    /// after that does the relay answer.
     /// </summary>
     /// <remarks>
-    /// Only the background can answer a slow call with the value its result is fetched by, so
-    /// its answer has to win from the relay's.
+    /// The background's answer has to win, because only the background can answer a slow call with the
+    /// value its result is fetched by.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABackgroundThatIsAliveHasTheGraceToAnswerFirst()
     {
@@ -122,10 +109,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background is silent when it has left two probes unanswered, counted from the last
-    /// one it answered.
+    /// A background is silent when it has left two probes unanswered, counted from the last one it
+    /// answered.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task SilenceIsCountedFromTheLastProbeTheBackgroundAnswered()
     {
@@ -152,10 +138,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The bound counts from the call's arrival at the relay and not from when it was passed
-    /// on, so a call that was held first has its answer no later than any other.
+    /// The bound counts from the call's arrival at the relay and not from when it was passed on, so a
+    /// call that was held first has its answer no later than any other.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBoundCountsFromTheCallsArrivalAndNotFromItsPassingOn()
     {
@@ -177,7 +162,7 @@ internal sealed partial class RelayTests
         _ = await background.GreetAsync();
         await PassedOnAfterWaitingAsync(background, call, held);
 
-        // Silent for 15 s at 45 s, which is short of silence, so the grace runs out first.
+        // Silent for 15 s at 45 s, which is short of silence, so the extra time runs out first.
         await rig.StepAsync(WithTheGrace - held - OneTick);
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
 
@@ -186,15 +171,13 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// After the relay has answered a call itself it goes on asking whether the background is
-    /// alive until one probe has been answered, and then stops; the next call is passed on.
+    /// After the relay has answered a call itself, it goes on asking whether the background is alive
+    /// until one probe has been answered, and then stops.
     /// </summary>
     /// <remarks>
-    /// Without it, a background that fell silent under one call would never be called hung:
-    /// nothing is outstanding once that call has been answered. That it is called hung is
-    /// <see cref="AHungBackgroundIsReportedAfterTheHangBoundAndAnsweringAProbeClearsIt"/>.
+    /// Without it, a background that fell silent under one call would never be called hung, because
+    /// nothing is outstanding once that call has been answered.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRelayGoesOnProbingAfterItsOwnAnswerUntilOneProbeIsAnswered()
     {
@@ -229,11 +212,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A wait for a result that the relay answers itself is cancelled in the background, so
-    /// that a background that comes back does not count the result as handed over; no other
-    /// call is cancelled, and the sentence says to call the wait again.
+    /// A wait for a result that the relay answers itself is cancelled in the background, so that a
+    /// background that comes back does not count the result as handed over. No other call is
+    /// cancelled, and the sentence says to call the wait again.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OnlyAWaitForAResultIsCancelledInTheBackgroundWhenTheRelayAnswersIt()
     {
@@ -271,10 +253,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A wait the background never answered because it hung is cancelled in it as well, and
-    /// its sentence says to call the wait again once the background answers.
+    /// A wait that the relay answers with the hang sentence is cancelled in the background as well,
+    /// and the sentence says to call the wait again once the background answers.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWaitTheHangSentenceAnswersIsCancelledInTheBackgroundToo()
     {
@@ -306,15 +287,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call the relay held is passed on right behind a message that says how long it had
-    /// waited, its id as the client wrote it; one that arrives while the relay is connected
-    /// is passed on alone.
+    /// A call the relay held is passed on right behind a message that says how long it had waited,
+    /// because the background's 45 s count from the call's arrival and only the relay knows when that
+    /// was. A call that arrives while the relay is connected is passed on alone.
     /// </summary>
-    /// <remarks>
-    /// The background's 45 s start when the call reached the relay, and only the relay knows
-    /// when that was.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallTheRelayHeldIsPassedOnBehindHowLongItHadWaited()
     {
@@ -347,10 +323,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call an update agreement held is passed on right behind how long it had waited, and
-    /// a notification held beside it is passed on alone.
+    /// A call an update agreement held is passed on right behind how long it had waited, and a
+    /// notification held beside it is passed on alone.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallAnUpdateAgreementHeldIsPassedOnBehindHowLongItHadWaited()
     {
@@ -373,10 +348,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call an update agreement holds is answered at the bound as not run, and is not
-    /// passed on when the update is called off after that.
+    /// A call an update agreement holds is answered at the bound as not run, and is not passed on when
+    /// the update is called off after that.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallAnUpdateAgreementHoldsIsAnsweredAtTheBoundAsNotRun()
     {
@@ -403,11 +377,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background that says nothing more once the relay has agreed to an update is probed
-    /// from the first call the relay had to answer for it, and called hung in the end: the
-    /// next call is told so at once and waits no 45 s.
+    /// A background that falls silent once the relay has agreed to an update is probed from the first
+    /// call the relay had to answer for it, and called hung in the end: the next call is told so at
+    /// once.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABackgroundThatFallsSilentInAnUpdateAgreementIsCalledHungInTheEnd()
     {
@@ -426,10 +399,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A held call whose reason has not been found out the grace after its deadline is
-    /// answered without it, as not run, and the reason that comes later changes nothing.
+    /// A held call whose reason is still not known 5 s after its deadline is answered without it, as
+    /// not run, and a reason that comes later changes nothing.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeldCallWhoseReasonIsNotThereInTimeIsAnsweredWithoutIt()
     {
@@ -444,8 +416,8 @@ internal sealed partial class RelayTests
         await Assert.That(await rig.BarrierAsync()).IsEmpty();
         await rig.StepAsync(RelayConstants.HoldBound - OneTick);
 
-        // The question asked at the deadline is not answered. The rig's own step waits for
-        // the finder, so the arm moves the clock itself, each time behind a barrier.
+        // The question asked at the deadline is not answered. The rig's own step waits for the finder,
+        // so the test moves the clock itself, each time behind a barrier.
         rig.Finder.HoldExplanations();
         rig.Clock.Advance(OneTick);
         await rig.Finder.ExplanationWaiting.WaitAsync(TestDefaults.InProcessHang);
@@ -469,10 +441,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call whose background ended while it ran is answered with the general sentence when
-    /// the reason has not been found out in time; the reason itself is the next call's.
+    /// A call whose background ended while it ran is answered with the general sentence when the
+    /// reason has not been found out in time. The next call gets the reason.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInterruptedCallWhoseReasonIsNotThereInTimeIsAnsweredWithoutIt()
     {
@@ -513,11 +484,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A background process that has not opened its pipe is a person's to end only once it is
-    /// as old as the hang bound; before that, and when its age is not known, the answer says
-    /// that it is still starting and sends nobody anywhere.
+    /// Only a background process that has gone without its pipe for the hang bound is a person's to
+    /// end. Before that, and when its age is not known, the answer says that it is still starting.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProcessWithNoPipeIsAPersonsToEndOnlyOnceItIsOldEnough()
     {
@@ -559,11 +528,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The bound's timer that fires a little before its moment is armed again, and the call is
-    /// answered when the moment comes.
+    /// The bound's timer that fires a little before its moment is armed again, and the call is answered
+    /// when the moment comes. Most real timers fire early by the clock the relay reads
+    /// (<see cref="ManualClock.FireEarly"/>).
     /// </summary>
-    /// <remarks>Most real timers fire early by the clock the relay reads (<see cref="ManualClock.FireEarly"/>).</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABoundWhoseTimerFiresEarlyIsArmedAgain()
     {
@@ -584,27 +552,18 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A relay that a background refuses for its build has sent that background its greeting
-    /// and nothing else: no call, no word about how long one waited, no handshake. What it
-    /// held is answered with the background's own sentence, here as version 2.0.0 writes it.
+    /// A relay that a background refuses for its build has sent that background its greeting and
+    /// nothing else. What it held is answered with the background's own sentence.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>A relay and a background of two versions can meet</b> while an update is installed or
-    /// taken back. Each version since 2.0.0 compares the two builds and serves only its own,
-    /// so no message one of them does not know ever reaches it from the other.
-    /// </para>
-    /// <para>
-    /// <b>Green from the start</b>, because this is what 2.0.0 does already. Planted red on
-    /// 2026-12-28 against an engine that sent its held calls right behind the greeting: the
-    /// background read one of them where the end of the pipe was due.
-    /// </para>
+    /// A relay and a background of two versions can meet while an update is installed or taken back.
+    /// Every version from 2.0.0 on serves only its own build, so neither ever gets a message it does
+    /// not know, as long as nothing is sent before the greeting is answered.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayRefusedForItsBuildHasSentNothingButItsGreeting()
     {
-        // BackgroundServer.Judge and its answer at the tag v2.0.0, with the two builds of this meeting.
+        // How version 2.0.0 writes its refusal, with the two builds of this meeting.
         const string Sentence = "This background is BrowserAI 2.0.0 and the client's BrowserAI is 9.9.9-relay-tests, and the two speak to each other only within one version.";
 
         await using var rig = RelayRig.Start();
@@ -649,9 +608,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>The one frame the client has been sent, which must answer this call.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <param name="id">The call's id.</param>
-    /// <returns>The answer.</returns>
     private static async Task<WireFrame> OnlyAnswerAsync(RelayRig rig, string id)
     {
         var said = await rig.BarrierAsync();
@@ -662,8 +618,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>The background's next frame that is neither a probe nor an activity report.</summary>
-    /// <param name="background">The background.</param>
-    /// <returns>The frame.</returns>
     private static async Task<WireFrame> NextAboutCallsAsync(FakeBackground background)
     {
         while (true)
@@ -678,12 +632,10 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Asks the relay something as the background, and reads up to the answer, which can only
-    /// come after everything the relay sent before it.
+    /// Asks the relay something as the background, and reads up to the answer, which can only come
+    /// after everything the relay sent before it. Returns those frames without the probes and the
+    /// activity reports.
     /// </summary>
-    /// <param name="background">The background.</param>
-    /// <param name="id">The question's id.</param>
-    /// <returns>Every frame before the answer but the probes and the activity reports.</returns>
     private static async Task<List<WireFrame>> SaidButProbesAsync(FakeBackground background, string id)
     {
         await background.SendAsync(Frames.ReadyToEnd(id));
@@ -704,10 +656,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>Reads the two frames a call that had waited is passed on as: how long it waited, and then the call.</summary>
-    /// <param name="background">The background.</param>
-    /// <param name="call">The call, as the client wrote it.</param>
-    /// <param name="waited">How long it had waited.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task PassedOnAfterWaitingAsync(FakeBackground background, string call, TimeSpan waited)
     {
         var said = await background.NextAsync();
@@ -720,8 +668,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>Connects a rig whose relay has said yes to ending for an update.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The background it said it to.</returns>
     private static async Task<FakeBackground> AgreedAsync(RelayRig rig)
     {
         var (background, _) = await rig.ConnectedAsync();

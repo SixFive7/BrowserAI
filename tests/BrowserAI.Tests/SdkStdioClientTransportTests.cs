@@ -8,23 +8,14 @@ using ModelContextProtocol.Client;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Whether the SDK's own stdio client transport still needs replacing.
+/// Whether the MCP SDK's own stdio client transport still puts <c>cmd.exe</c> between a client and
+/// its child.
 /// </summary>
 /// <remarks>
-/// <para>
-/// This is not a test of the SDK, and a failure here is not a bug. It answers
-/// <a href="../../internals/kb/re-verification.md">re-verification row
-/// 31</a> -- <i><c>StdioClientTransport</c> still wraps in <c>cmd.exe</c></i> --
-/// which was <i>manual</i> until the transport that replaces it existed to be
-/// compared against.
-/// </para>
-/// <para>
-/// If upstream drops the wrapping, this test goes red, and what is owed is a
-/// rewrite of the <b>reason</b> BrowserAI owns a client transport, not a
-/// rewrite of the transport: direct spawning stays correct either way, and the
-/// argument-fidelity failures the wrapping causes stop being the argument for
-/// it.
-/// </para>
+/// That is why BrowserAI has a client transport of its own: the shell in between breaks arguments
+/// and hides the child. A failure here means that the SDK has stopped doing it. It is no bug in
+/// BrowserAI, and the transport can stay. Correct the reason that is written down for it
+/// (<c>internals/kb/re-verification.md</c>).
 /// </remarks>
 internal sealed class SdkStdioClientTransportTests
 {
@@ -49,9 +40,8 @@ internal sealed class SdkStdioClientTransportTests
         {
             var childProcessId = await WaitForReportedProcessIdAsync(reportPath);
 
-            // The child is real, it started, and it answered. Everything a
-            // functional test would check passes -- and its parent is a shell
-            // that BrowserAI never asked for and cannot see.
+            // The child is real, it started, and it answered. Its parent is a shell that BrowserAI never
+            // asked for.
             await Assert.That(ParentProcess.IdOf(childProcessId)).IsNotEqualTo(Environment.ProcessId);
             await Assert.That(ParentProcess.ParentImageNameOf(childProcessId)).IsEqualTo("cmd");
         }

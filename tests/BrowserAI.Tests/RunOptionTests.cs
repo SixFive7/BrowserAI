@@ -10,25 +10,13 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The per-run arguments, and the four opinions that stopped being arguments.
+/// The arguments of one run, and the settings that are the same for every session, as they reach the
+/// config the child is started with.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Asserted on the generated config and not on the schema.</b> A
-/// parameter a model can see and the product ignores is the failure this file
-/// exists to catch, so every arm below reads the bytes the child is started
-/// with -- through <c>BrowserConfiguration.ForSession</c>, which is what
-/// <c>OpenAsync</c> calls, or through the front door where the value has to
-/// survive argument parsing as well.
-/// </para>
-/// <para>
-/// <b>That the child HONOURS them is a different test and it already exists.</b>
-/// <c>ConfigRoundTripTests.EveryGeneratedOpinionComesBackFromTheChild</c> reads
-/// every generated key back out of a live browser, and
-/// <c>BrowserConfiguration.RequiredSessionOpinions</c> names the ones whose
-/// disappearance is a red build -- so a key added here and dropped by upstream's
-/// own merge is caught there and not here.
-/// </para>
+/// The tests read the generated config and not the tool schema, because a parameter that a model
+/// sees and the product ignores is what they are for. That the child honours each key is
+/// <c>ConfigRoundTripTests</c>' to prove.
 /// </remarks>
 internal sealed partial class RunOptionTests
 {
@@ -40,16 +28,11 @@ internal sealed partial class RunOptionTests
         await Assert.That(opinions["browser.contextOptions.viewport.width"]).IsEqualTo("1920");
         await Assert.That(opinions["browser.contextOptions.viewport.height"]).IsEqualTo("1080");
 
-        // And the product's own constant agrees with the number above, so the
-        // description a model reads and the config a browser gets cannot drift.
+        // The product's own constant agrees, so the description a model reads and the config a browser
+        // gets cannot drift apart.
         await Assert.That(BrowserConfiguration.DefaultViewport.ToString()).IsEqualTo("1920x1080");
     }
 
-    /// <summary>A viewport a caller named reaches the config, and a bad one is refused.</summary>
-    /// <param name="written">The value as a caller writes it.</param>
-    /// <param name="width">The width it should become, or 0 when it must be refused.</param>
-    /// <param name="height">The height it should become, or 0 when it must be refused.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("1280x720", 1280, 720)]
     [Arguments("2560x1440", 2560, 1440)]
@@ -67,10 +50,8 @@ internal sealed partial class RunOptionTests
 
         if (width is 0)
         {
-            // ⚠️ REFUSED , NOT CLAMPED. A caller that wrote something
-            // meant something, and a server that silently substituted the
-            // default would answer every later question about the page at a size
-            // nobody chose.
+            // Refused and not clamped: a server that silently used the default would answer every later
+            // question about the page at a size nobody chose.
             await Assert.That(parsed).IsFalse();
             return;
         }
@@ -87,16 +68,12 @@ internal sealed partial class RunOptionTests
 
         await Assert.That(host["browser.contextOptions.locale"]).IsEqualTo($"\"{BrowserConfiguration.HostLocale}\"");
 
-        // The host locale is the machine's and not a literal, which is the
-        // whole claim -- asserted against the framework and not against a
-        // string this file also chose.
+        // The host's locale is the machine's own, so it is compared with the framework.
         await Assert.That(BrowserConfiguration.HostLocale)
             .IsEqualTo(System.Globalization.CultureInfo.CurrentCulture.Name);
 
-        // ⚠️ IANA , NOT WINDOWS, which is what Playwright accepts. On a
-        // host whose Windows identifier cannot be converted the key is absent --
-        // an absent key is upstream's default, where a Windows identifier would
-        // fail the launch.
+        // Playwright accepts IANA names only. On a host whose Windows name cannot be converted the
+        // key is left out: a Windows name would fail the launch.
         if (BrowserConfiguration.HostTimeZone is { } zone)
         {
             await Assert.That(host["browser.contextOptions.timezoneId"]).IsEqualTo($"\"{zone}\"");
@@ -124,19 +101,10 @@ internal sealed partial class RunOptionTests
     }
 
     /// <summary>
-    /// Network capture writes a HAR, blocks service workers, and names the file
-    /// after this launch.
+    /// Network capture writes a HAR and blocks service workers. The two belong together: a request
+    /// that a worker answers from its cache never reaches the layer the HAR is written from, so without
+    /// the block the capture is silently incomplete.
     /// </summary>
-    /// <remarks>
-    /// <b><c>serviceWorkers: "block"</c> is not optional beside <c>recordHar</c>
-    /// and this is the arm that says so.</b> A request served out of a worker's
-    /// cache never reaches the network layer the archive is written from, so
-    /// without the block the capture is silently incomplete -- incomplete in the
-    /// direction that matters, because the requests a worker serves are the
-    /// repeat ones a reader is looking for. The two are asserted together
-    /// because separating them is exactly the edit that would look harmless.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NetworkCaptureWritesAHarAndBlocksServiceWorkers()
     {
@@ -153,19 +121,10 @@ internal sealed partial class RunOptionTests
     }
 
     /// <summary>
-    /// The description of <c>captureNetwork</c> says that the archive is written only when
-    /// the browser closes properly, so a browser that is killed loses it.
+    /// The description of <c>captureNetwork</c> says that a browser that is killed loses the archive.
+    /// Playwright writes it only when the browser context closes
+    /// (<c>internals/kb/playwright/tools-and-artifacts.md</c>).
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-21, the build's choice, for his review.</b> Playwright writes the
-    /// archive when the browser context closes and at no other moment: a child ended by
-    /// its pid wrote none, measured 2026-11-18
-    /// (<c>internals/kb/playwright/tools-and-artifacts.md</c>, the isolated-context entry), and
-    /// <c>harRecorder.ts</c> is unchanged at <c>playwright-core</c>
-    /// 1.67.0-alpha-2026-12-17. A model that turned capture on is told before it relies
-    /// on the file.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheNetworkCaptureDescriptionSaysAKilledBrowserLosesTheArchive()
     {
@@ -181,31 +140,10 @@ internal sealed partial class RunOptionTests
     }
 
     /// <summary>
-    /// Every launch gets its own archive filename, at the output root, because
-    /// <c>recordHar</c> truncates whatever path it is given.
+    /// Every launch gets an archive file of its own at the root of the output folder. Playwright
+    /// truncates the path it is given, so a fixed name would destroy the previous run's capture when a
+    /// session is resumed. The timestamp in the name prevents that, so the name's form is asserted.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The timestamp IS the mechanism, so the format is what is asserted.</b>
-    /// A fixed name would destroy the previous run's capture the moment a
-    /// session was resumed -- an overwrite a caller would discover by looking for
-    /// evidence that had gone. Two configs generated in the same millisecond
-    /// would collide and a test cannot rule that out; what it can rule out is the
-    /// version with no timestamp at all, which is the one anybody would write.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>At the output root since 2026-08-26 (previously
-    /// <c>output\network\</c>, "which is already where BrowserAI's filename
-    /// routing files anything a <c>network-</c> prefixed tool produces").</b>
-    /// There is no filename routing and there are no typed folders, so the
-    /// folder that sentence pointed at does not exist -- and the HAR is the one
-    /// artifact whose directory BrowserAI still chooses, because it is a
-    /// launch-time config value and not something a tool names. It goes
-    /// where everything else the session writes goes: <c>output\</c>, flat, as
-    /// the child leaves it.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryLaunchGetsItsOwnArchiveFilenameAtTheOutputRoot()
     {
@@ -220,30 +158,21 @@ internal sealed partial class RunOptionTests
 
         await Assert.That(config.HarPath).IsNotNull();
 
-        // The output root itself, not a folder under it: one path segment before
-        // the file name, and that segment is `output`.
+        // The output folder itself, not a folder under it.
         await Assert.That(Path.GetDirectoryName(config.HarPath!))
             .IsEqualTo(Path.Combine(session.FullPath, SessionLayout.OutputFolderName));
 
         await Assert.That(TimestampedArchive().IsMatch(Path.GetFileName(config.HarPath!))).IsTrue();
 
-        // The folder is created with the rest of the config's directories, so a
-        // capture whose folder did not exist yet is not a launch failure.
+        // The folder is created with the rest of the config's directories, so a missing one cannot fail
+        // a launch.
         await Assert.That(config.Directories).Contains(Path.GetDirectoryName(config.HarPath!)!);
     }
 
     /// <summary>
-    /// The four opinions that stopped being arguments, and the one that is
-    /// family-scoped.
+    /// The settings no argument changes. Both browsers run headed and headless here, because a value
+    /// written on only one branch of the generator would look right on the other.
     /// </summary>
-    /// <remarks>
-    /// <b>Hard-coded is a claim about every session, so it is asserted over
-    /// both families and both headednesses.</b> A value written on one branch of
-    /// the generator and not the other reads as hard-coded and is not.
-    /// </remarks>
-    /// <param name="browser">The family.</param>
-    /// <param name="headed">Whether a window appears.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium, false)]
     [Arguments(ProvisionedBrowsers.Chromium, true)]
@@ -259,34 +188,23 @@ internal sealed partial class RunOptionTests
                 RunOptions.Default)
             .Opinions.ToDictionary(opinion => opinion.Path, opinion => opinion.Value.ToJsonString(), StringComparer.Ordinal);
 
-        // The console level: always `debug`, and there is no argument. Measured:
-        // `error` to `debug` costs +1 character on a navigation response and +5
-        // otherwise, because the events line is a POINTER and not the text.
+        // The console level is always `debug`. It costs a few characters an answer, because the answer
+        // carries a pointer to the events and not their text.
         await Assert.That(opinions["console.level"]).IsEqualTo("\"debug\"");
 
-        // Code generation: off. It strips a `### Ran Playwright code` block from
-        // every response for a feature this product does not have.
+        // Code generation is off: it adds a `### Ran Playwright code` block to every answer for a
+        // feature this product does not have.
         await Assert.That(opinions["codegen"]).IsEqualTo("\"none\"");
 
-        // Snapshot boxes: OFF, upstream's own default, written and not omitted --
-        // Q322 a, the maintainer's words verbatim: "Q322 a". A model that needs
-        // coordinates for a browser_mouse_*_xy tool asks browser_snapshot for
-        // `boxes: true` on that one call, and a note on each of those tools says so
-        // (corrected 2026-12-28, previously "the server instructions say so").
-        // Corrected 2026-10-03 (previously "Snapshot boxes: on. The cost is
-        // deferred -- a response carries a link and not the snapshot -- and
-        // every session is granted `vision`, whose six coordinate tools are
-        // unusable without them", asserting "true"). browser_snapshot returns
-        // the snapshot inline, so the cost was paid on every snapshot: 175,611
-        // tokens against 105,804 over nine pages, measured 2026-09-25.
+        // Snapshot boxes are off, which is also Playwright's default, written out all the same.
+        // browser_snapshot returns the snapshot inline, and with boxes nine pages cost 175,611 tokens
+        // against 105,804. A model that needs coordinates asks browser_snapshot for `boxes: true` on
+        // that one call, and a note on each browser_mouse_*_xy tool says so.
         await Assert.That(opinions["snapshot.boxes"]).IsEqualTo("false");
 
-        // ⚠️ AND THE ONE THAT IS NOT THE SAME FOR EVERY SESSION, measured
-        // 2026-08-20: Firefox fails at `initializeServer` with `Unknown
-        // permission: clipboard-read` and the browser exits, so writing it for
-        // both families makes every Firefox session unusable and not
-        // degraded. Family-scoped exactly as `channel` is. Its Playwright knows none of the
-        // seven that joined it on 2026-12-28 (247 a) but screen-wake-lock either.
+        // The one setting that differs per browser: a Firefox handed these exits at once with
+        // `Unknown permission: clipboard-read`. Of the others Playwright's Firefox knows only
+        // screen-wake-lock.
         if (BrowserConfiguration.IsFirefox(browser))
         {
             await Assert.That(opinions.ContainsKey("browser.contextOptions.permissions")).IsFalse();
@@ -299,10 +217,9 @@ internal sealed partial class RunOptionTests
     }
 
     /// <summary>
-    /// The arguments survive the front door, and a bad viewport is refused
-    /// there with a sentence naming the form.
+    /// The arguments survive the front door, and a bad viewport is refused there with a sentence that
+    /// names the form.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheArgumentsSurviveTheFrontDoorAndABadViewportIsRefused()
     {
@@ -329,14 +246,12 @@ internal sealed partial class RunOptionTests
 
         var text = TextOf(opened);
 
-        // The answer says what a screenshot will cost and that a plaintext
-        // credential file is being written, because both are consequences the
-        // caller has just chosen and neither is visible anywhere else.
+        // The answer says what a screenshot will cost and that a file with credentials in clear text
+        // is written. The caller has just chosen both, and sees them nowhere else.
         await Assert.That(text).Contains("viewport: 1280x720");
         await Assert.That(text).Contains("NETWORK CAPTURE IS ON");
 
-        // Added 2026-12-28 (previously "is being written there in clear text"): the browser
-        // writes the file as it closes.
+        // The browser writes the file as it closes.
         await Assert.That(text).Contains("that file is written in clear text when the browser closes properly");
         await Assert.That(text).Contains($"Close with {SessionToolSurface.Close} before you read it");
         await Assert.That(text).Contains("Service workers are BLOCKED");
@@ -349,7 +264,7 @@ internal sealed partial class RunOptionTests
         await Assert.That((bool?)config["browser"]?["contextOptions"]?["ignoreHTTPSErrors"]).IsTrue();
         await Assert.That((string?)config["browser"]?["contextOptions"]?["serviceWorkers"]).IsEqualTo("block");
 
-        // The refusal, from the front door, naming the form and the bounds.
+        // The refusal, from the front door, naming the form.
         var refused = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = Path.Combine(sessions.Root, "never-created"),
@@ -367,9 +282,7 @@ internal sealed partial class RunOptionTests
         await Assert.That(Directory.Exists(Path.Combine(sessions.Root, "never-created"))).IsFalse();
     }
 
-    /// <summary>The generated config for one set of run options, flattened.</summary>
-    /// <param name="run">What the launch was asked for.</param>
-    /// <returns>Dotted key to serialised value.</returns>
+    /// <summary>The generated config for one set of run options, as dotted key to serialised value.</summary>
     private static async Task<Dictionary<string, string>> OpinionsOfAsync(RunOptions run) =>
         BrowserConfiguration.ForSession(
                 SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), $"run-options-{Guid.NewGuid():N}")),
@@ -380,17 +293,9 @@ internal sealed partial class RunOptionTests
             .Opinions.ToDictionary(opinion => opinion.Path, opinion => opinion.Value.ToJsonString(), StringComparer.Ordinal);
 
     /// <summary>
-    /// The config file the rig generated for one session, read off disk.
+    /// The config file the rig generated for one session, read off disk: that file is what the child is
+    /// started with.
     /// </summary>
-    /// <remarks>
-    /// <b>Off disk and not out of the generator</b>, because what is being
-    /// asserted is that the argument survived parsing and reached the file the
-    /// child is started with -- a check against the generator would pass for a
-    /// front door that dropped the argument on the way in.
-    /// </remarks>
-    /// <param name="sessions">The rig.</param>
-    /// <param name="directory">The session directory.</param>
-    /// <returns>The parsed config.</returns>
     private static async Task<JsonObject> ConfigOfAsync(RigSessionEnvironment sessions, string directory)
     {
         var hash = SessionPath.For(directory).Hash[..16];

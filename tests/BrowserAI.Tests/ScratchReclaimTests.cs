@@ -9,44 +9,26 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The reclaim of the scratch root every worktree's runs share, driven from a second
-/// test host the way another worktree's run drives it.
+/// The reclaim of the scratch root that the runs of every worktree share, driven from a second test
+/// host as another worktree's run drives it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>5 a, the maintainer's words of 2026-10-10, verbatim: "5 a".</b> Until that day
-/// the reclaim deleted every folder under <c>%LOCALAPPDATA%\BrowserAI-test-scratch</c>
-/// with no owner check, and that root is shared by every checkout of this repository.
-/// It was proven to delete a live folder of another worktree's gate on 2026-10-08,
-/// whose orphaned install left a Settings entry, a Start Menu shortcut, a sign-in
-/// task and a user PATH entry behind; and it is the one mechanism found that leaves
-/// the end state of Playwright's installer dying with its own <c>__dirlock</c> gone
-/// the same afternoon (<c>internals/evidence/2026-10-08-pw-lock</c>).
-/// </para>
+/// A reclaim with no owner check deletes the live folder of another worktree's run. An installer
+/// test that loses its folder leaves its Settings entry, shortcut, sign-in task and PATH entry on
+/// the machine.
 /// </remarks>
 internal sealed partial class ScratchReclaimTests
 {
     /// <summary>
-    /// A second test host's reclaim takes the folders whose owners are gone, names
-    /// each with the time and itself, and leaves a live run's folder alone.
+    /// A second test host's reclaim takes the folders whose owners are gone, names each with the time
+    /// and itself, and leaves a live run's folder alone.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Two hosts, because one cannot show it.</b> The pass runs once per process,
-    /// before anything of that process exists, so a host's own pass can never meet
-    /// a folder of its own that is in use. Another worktree's run meets this run's
-    /// folders exactly that way, and the child started here is that run: the same
-    /// assembly, the same pass, over the same root, while this host holds a folder.
-    /// </para>
-    /// <para>
-    /// <b>Four folders, one for each answer.</b> This host's own, whose owner is
-    /// alive and which must survive; one whose owner record names this pid with a
-    /// creation time no process of it had, which is a run that is gone; one with no
-    /// record made a moment ago, which a harness older than the record may be using;
-    /// and one with no record made two days ago, which nothing still runs in.
-    /// </para>
+    /// It takes two hosts, because the pass runs once per process, before anything of that process
+    /// exists. There are folders for each answer: this host's own, which must survive; one whose owner
+    /// record names a run that is gone; and two with no record, of which only the two days old one may
+    /// go, because an older version of the harness may be using a young one.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnotherTestHostsReclaimTakesOnlyTheFoldersWhoseOwnersAreGone()
     {
@@ -74,10 +56,8 @@ internal sealed partial class ScratchReclaimTests
         var young = Path.Combine(root, $"reclaim-unowned-young-{Guid.NewGuid():N}");
         var old = Path.Combine(root, $"reclaim-unowned-old-{Guid.NewGuid():N}");
 
-        // ⚠️ A FIFTH, round 2 of the texts review, 2026-10-10, #230: a gone run's folder
-        // holding a file this host keeps open with no delete sharing, so the second host
-        // can take only part of it. Its line in the process log said "deleted" all the
-        // same; planted red against that.
+        // A gone run's folder with a file this host keeps open with no delete sharing, so the second
+        // host can take only part of it. The log must not say that it is deleted.
         var held = Path.Combine(root, $"reclaim-dead-owner-held-{Guid.NewGuid():N}");
         FileStream? holding = null;
 
@@ -99,10 +79,8 @@ internal sealed partial class ScratchReclaimTests
             using var probe = await ScratchDirectory.CreateAsync("reclaim-second-host");
             var report = Path.Combine(probe.Path, "reclaim.txt");
 
-            // Through the product's launcher since 2026-10-11, decision 54, whose pipes
-            // are read without parking a thread, both as UTF-8, as before. Started outside
-            // a job object, so the spawn record is the only thing that can name it if this
-            // run is killed while it is running, and the runner writes it.
+            // Started outside a job object, so the spawn record that the runner writes is the only thing
+            // that can name it if this run is killed meanwhile.
             var run = await ChildRunner.RunAsync(
                 host,
                 ["--disable-logo", "--treenode-filter", "/*/*/ScratchReclaimTests/" + nameof(AnotherTestHostsReclaimTakesOnlyTheFoldersWhoseOwnersAreGone)],
@@ -151,8 +129,8 @@ internal sealed partial class ScratchReclaimTests
             await Assert.That(records).Contains(dead);
             await Assert.That(records).Contains(old);
 
-            // The folder that would not go whole: the pass's own line and the process
-            // log's both say part of it went, and the file still open is still there.
+            // The folder that would not go whole: the pass's own line and the process log's both say that
+            // part of it went, and the file still open is still there.
             await Assert.That(said.Any(entry => entry.StartsWith($"deleted part of {held} ", StringComparison.Ordinal))).IsTrue().Because(everything);
             await Assert.That(File.Exists(Path.Combine(held, "still-open.txt"))).IsTrue();
             await Assert.That(records).Contains($"deleted part of {held} at ").Because(records);
@@ -174,10 +152,9 @@ internal sealed partial class ScratchReclaimTests
     }
 
     /// <summary>
-    /// A deletion as the reclaim names it: the folder, the UTC moment, and the host
-    /// that deleted it as <c>pid@createdFileTime</c>.
+    /// A deletion as the reclaim names it: the folder, the UTC moment, and the host that deleted it as
+    /// <c>pid@createdFileTime</c>.
     /// </summary>
-    /// <returns>The pattern.</returns>
     [GeneratedRegex(@"^deleted .+ at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z by \d+@\d+", RegexOptions.CultureInvariant)]
     private static partial Regex Deletion();
 }

@@ -6,29 +6,18 @@ using System.Text.Json;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What the build actually resolved, read from the committed records of it.
+/// The versions the build resolved, read from the records of them in the repository.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Every version in this project floats, and the resolved set is recorded
-/// and not declared. There are four records and they are written by four
-/// different steps: <c>build/payload/package-lock.json</c> by the payload
-/// build, <c>packages.lock.json</c> by NuGet restore,
-/// <c>upstream-snapshots/tools-list.json</c> by the snapshot generator, and
-/// <c>build/payload/registerai.json</c> by <c>build/Get-RegisterAi.ps1</c>.
-/// <i>Corrected 2026-10-03 (previously "There are three records and they are
-/// written by three different steps"), when RegisterAI joined the payload.</i>
-/// </para>
-/// <para>
-/// All three are committed on purpose, which is what lets the marker test run
-/// on a clean clone with no payload assembled. Reading the assembled payload
-/// instead would make the gate silently inert exactly when nobody has built
-/// one.
-/// </para>
+/// Four steps write four records: the payload build writes
+/// <c>build/payload/package-lock.json</c>, NuGet restore <c>packages.lock.json</c>, the snapshot
+/// generator <c>upstream-snapshots/tools-list.json</c>, and <c>build/Get-RegisterAi.ps1</c>
+/// <c>build/payload/registerai.json</c>. They are committed, so the tests also run on a clone where
+/// nobody has built a payload.
 /// </remarks>
 internal static class ResolvedVersions
 {
-    /// <summary>The npm half: what the last payload build resolved.</summary>
+    /// <summary>The version of an npm package that the last payload build resolved.</summary>
     public static async Task<string?> FromPayloadLockAsync(string package)
     {
         using var lockFile = JsonDocument.Parse(await File.ReadAllTextAsync(
@@ -40,10 +29,8 @@ internal static class ResolvedVersions
     }
 
     /// <summary>
-    /// The NuGet half. Returns <see langword="null"/> when no project
-    /// references the package yet, which is a real state and not a failure:
-    /// the marker test names which upstreams are in that state, so that adding
-    /// one to the build without wiring it here turns the suite red.
+    /// The version of a NuGet package, or <see langword="null"/> when no project references it. That is
+    /// an ordinary state: the marker test names the upstreams that are in it.
     /// </summary>
     public static async Task<string?> FromNuGetLocksAsync(string package)
     {
@@ -73,9 +60,8 @@ internal static class ResolvedVersions
     }
 
     /// <summary>
-    /// The RegisterAI half: the release the last payload build took, from the
-    /// stamp <c>build/Get-RegisterAi.ps1</c> writes beside the npm lock. Null
-    /// when the stamp names no version.
+    /// The RegisterAI release the last payload build took, or <see langword="null"/> when the stamp
+    /// names no version.
     /// </summary>
     public static async Task<string?> FromRegisterAiStampAsync()
     {
@@ -86,8 +72,8 @@ internal static class ResolvedVersions
     }
 
     /// <summary>
-    /// The runtime half: the node the snapshots were generated under, which
-    /// the generator refuses to run without being the payload's own.
+    /// A version the snapshot generator recorded, such as the node it ran under. The generator refuses
+    /// to run under another node than the payload's own.
     /// </summary>
     public static async Task<string?> FromSnapshotProvenanceAsync(string key)
     {

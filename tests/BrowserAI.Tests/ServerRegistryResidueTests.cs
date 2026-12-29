@@ -10,28 +10,20 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A descriptor an older BrowserAI left in Playwright's server registry is removed
-/// once its browser has gone, and nothing else in that directory is touched.
+/// A descriptor an older BrowserAI left in Playwright's server registry is removed once its browser
+/// has gone, and nothing else in that directory is touched.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Every arm plants its registry in scratch</b> and hands the directory to the
-/// class, so nothing here reads or writes the real
-/// <c>%LOCALAPPDATA%\ms-playwright\b</c>.
-/// </para>
-/// <para>
-/// <b>The pipes are real.</b> A live browser's is one this test serves itself under
-/// a name of its own, and a gone one's is a name nobody serves, so the arm reads the
-/// same listing of <c>\\.\pipe\</c> the product reads.
-/// </para>
+/// Every test plants its registry in scratch, so nothing here reads or writes the real
+/// <c>%LOCALAPPDATA%\ms-playwright\b</c>. The pipes are real: a live browser's is one this test serves
+/// itself, and a gone one's is a name nobody serves.
 /// </remarks>
 internal sealed class ServerRegistryResidueTests
 {
     /// <summary>
-    /// Of eight planted files, the three that are a BrowserAI's descriptor of a browser
-    /// that has gone are removed, and the other five stay.
+    /// Of eight planted files, the three that are a BrowserAI's descriptor of a browser that has gone
+    /// are removed, and the other five stay.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADescriptorAnOlderBrowserAiLeftGoesOnceItsBrowserHasGoneAndNothingElseIsTouched()
     {
@@ -47,16 +39,15 @@ internal sealed class ServerRegistryResidueTests
 
         var library = PayloadLibrary(scratch.Path);
 
-        // Gone, and a BrowserAI's: the shape every version up to 2.0.0 wrote, the
-        // second client's title upstream gives, and the library spelled with
-        // forward slashes and a trailing one.
+        // Gone, and a BrowserAI's: the shape versions up to 2.0.0 wrote, the title Playwright gives a
+        // second client, and the library spelled with forward slashes and a trailing one.
         var gone = await PlantAsync(registry, ServerRegistryResidue.ClientName, library, PipeNobodyServes());
         var goneSecond = await PlantAsync(registry, ServerRegistryResidue.ClientName + " (2)", library, PipeNobodyServes());
         var goneSlashes = await PlantAsync(registry, ServerRegistryResidue.ClientName, library.Replace('\\', '/') + "/", PipeNobodyServes());
 
-        // Kept: a browser that is still up, another program's descriptor of a gone
-        // browser, a BrowserAI title over a library that is no payload's, a
-        // WebSocket endpoint, and a file that is not a descriptor at all.
+        // Kept: a browser that is still up, another program's descriptor of a gone browser, a
+        // BrowserAI title over a library that is no payload's, a WebSocket endpoint, and a file that is
+        // not a descriptor at all.
         var live = await PlantAsync(registry, ServerRegistryResidue.ClientName, library, livePipe);
         var otherTitle = await PlantAsync(registry, "playwright-cli", library, PipeNobodyServes());
         var otherLibrary = await PlantAsync(registry, ServerRegistryResidue.ClientName, Path.Combine(scratch.Path, "elsewhere", "node_modules", "playwright-core"), PipeNobodyServes());
@@ -80,8 +71,6 @@ internal sealed class ServerRegistryResidueTests
         await Assert.That(records.Logged("Removed 3 of the 8 file(s)")).IsTrue();
     }
 
-    /// <summary>A registry directory that does not exist is no failure and removes nothing.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARegistryThatIsNotThereIsNoFailure()
     {
@@ -96,11 +85,6 @@ internal sealed class ServerRegistryResidueTests
         await Assert.That(records.Logged("Removed 0 of the 0 file(s)")).IsTrue();
     }
 
-    /// <summary>
-    /// A descriptor that cannot be removed is a warning naming it, and the others
-    /// still go.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ADescriptorThatCannotBeRemovedIsNamedAndTheOthersStillGo()
     {
@@ -117,8 +101,8 @@ internal sealed class ServerRegistryResidueTests
 
         ServerRegistryResidueResult result;
 
-        // Open for reading with no delete sharing, which lets the class read the
-        // file and refuses it the delete.
+        // Open for reading with no delete sharing, which lets the class read the file and refuses it
+        // the delete.
         await using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
             result = await new ServerRegistryResidue(registry, factory.CreateLogger<ServerRegistryResidueTests>()).RemoveAsync();
@@ -131,13 +115,8 @@ internal sealed class ServerRegistryResidueTests
     }
 
     /// <summary>
-    /// A descriptor in the shape <c>playwright-core</c> 1.66.0-alpha-2026-11-09 writes it,
-    /// with the fields it writes.
+    /// A descriptor with the fields <c>playwright-core</c> 1.66.0-alpha-2026-11-09 writes.
     /// </summary>
-    /// <param name="title">Its <c>title</c>.</param>
-    /// <param name="library">Its <c>playwrightLib</c>.</param>
-    /// <param name="endpoint">Its <c>endpoint</c>.</param>
-    /// <returns>The descriptor's text.</returns>
     internal static string Descriptor(string title, string library, string endpoint) =>
         new JsonObject
         {
@@ -155,22 +134,17 @@ internal sealed class ServerRegistryResidueTests
             ["workspaceDir"] = Path.GetTempPath(),
         }.ToJsonString();
 
-    /// <summary>The <c>playwright-core</c> of a payload under a scratch install.</summary>
-    /// <param name="root">The scratch directory.</param>
-    /// <returns>The library's path.</returns>
+    /// <summary>The path of the <c>playwright-core</c> of a payload under a scratch install.</summary>
     internal static string PayloadLibrary(string root) =>
         Path.Combine(root, "BrowserAI.app", "current", "payload", "mcp", "node_modules", "playwright-core");
 
-    /// <summary>A pipe name in the shape upstream gives a browser's server, which nobody serves.</summary>
-    /// <returns>The full pipe name.</returns>
+    /// <summary>A full pipe name in the shape Playwright gives a browser's server, which nobody serves.</summary>
     internal static string PipeNobodyServes() => $@"\\.\pipe\pw-residue-browser-{Guid.NewGuid():N}";
 
-    /// <summary>Writes one descriptor into a registry directory, under the name upstream gives the file.</summary>
-    /// <param name="registry">The registry directory.</param>
-    /// <param name="title">Its <c>title</c>.</param>
-    /// <param name="library">Its <c>playwrightLib</c>.</param>
-    /// <param name="endpoint">Its <c>endpoint</c>.</param>
-    /// <returns>The file's path.</returns>
+    /// <summary>
+    /// Writes one descriptor into a registry directory, under the kind of name Playwright gives the
+    /// file, and returns its path.
+    /// </summary>
     internal static async Task<string> PlantAsync(string registry, string title, string library, string endpoint)
     {
         var file = Path.Combine(registry, "browser@" + Guid.NewGuid().ToString("N"));

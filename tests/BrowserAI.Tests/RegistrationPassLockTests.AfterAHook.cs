@@ -13,29 +13,16 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <content>
-/// What a hook leaves for the pass that begins after it, and what a pass that died leaves for
-/// the one that takes over: neither starts a RegisterAI that Velopack would end, or one beside
+/// What a hook leaves for the pass that begins after it, and what a pass that died leaves for the
+/// one that takes over: neither starts a RegisterAI that Velopack would end, or one beside
 /// another.
 /// </content>
-/// <remarks>
-/// <b>Added 2026-12-26</b>, when a reading of the lock found that only a pass that had waited
-/// for a hook let Velopack's look through the processes go by, that the update hook took no
-/// lock, and that a RegisterAI outlives the BrowserAI that started it.
-/// </remarks>
 internal sealed partial class RegistrationPassLockTests
 {
     /// <summary>
-    /// A pass that finds the lock free a moment after a hook starts no RegisterAI before
-    /// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by since the hook ended, after an
-    /// install's and an update's alike.
+    /// A pass that finds the lock free a moment after a hook starts no RegisterAI until
+    /// <see cref="ProcessBounds.AfterAnotherPass"/> has gone by since the hook ended.
     /// </summary>
-    /// <remarks>
-    /// The hook is the product's; its file is then given the time of the arm's clock, which
-    /// stands still. Red against a pass that let the time go by only when it had waited, and
-    /// against hooks that left no file: RegisterAI ran with the clock standing still.
-    /// </remarks>
-    /// <param name="update">Whether the hook is the update's.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -80,11 +67,10 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// What is left of the time after a hook, for a hook that has just ended, for one at the end
-    /// of it, for a clock that was set back since, and for no hook at all; and an uninstall
-    /// leaves no file, because its marker stops every pass.
+    /// What is left of the time after a hook: for one that has just ended, for one at the end of it,
+    /// for a clock that was set back, and for no hook at all. An uninstall leaves no file, because its
+    /// marker stops every pass.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheTimeLeftAfterAHookIsNeverLongerThanTheWholeOfIt()
     {
@@ -117,11 +103,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// The update hook holds the lock while it does its steps, and lets it go with them, so that
-    /// a background a client starts meanwhile sets nothing up until the hook has ended.
+    /// The update hook holds the lock until its steps are done, so that a background a client starts
+    /// meanwhile sets nothing up before the hook has ended.
     /// </summary>
-    /// <remarks>Red against an update hook that took no lock: a pass beside it got it at once.</remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUpdateHookHoldsTheLockWhileItRuns()
     {
@@ -146,10 +130,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// An update hook that does not get the lock in time does its steps all the same, says that
-    /// it did not wait any longer, and leaves the time it ended.
+    /// An update hook that does not get the lock in time does its steps all the same, says so in the
+    /// log, and leaves the time it ended.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUpdateThatDoesNotGetTheLockDoesItsStepsAllTheSame()
     {
@@ -174,27 +157,14 @@ internal sealed partial class RegistrationPassLockTests
 
     /// <summary>
     /// A pass that takes over from a background that died while its RegisterAI ran waits for that
-    /// RegisterAI before it begins, and says which one it waits for, whether Windows reported the
-    /// death or not.
+    /// RegisterAI before it begins, and says which one it waits for.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The background is the suite's probe, ended while it holds the lock, and the RegisterAI it
-    /// leaves is a copy of <c>cmd.exe</c> at the place an install keeps its own, because the
-    /// real one is started outside every job for the same reason: it outlives its starter.
-    /// </para>
-    /// <para>
-    /// <b>Windows reports a holder's death to a process that had the mutex open at that moment</b>
-    /// and to no other, since a mutex nobody has open is gone. A background that is started again
-    /// after the crash is the second case.
-    /// </para>
-    /// <para>
-    /// Red against a lock that took a dead holder's place at once: with the death reported the
-    /// pass let only Velopack's time go by, and without it the pass ran at once.
-    /// </para>
+    /// Windows reports a holder's death only to a process that had the mutex open at that moment: a
+    /// mutex that nobody has open is gone. A background that starts again after a crash gets no
+    /// report, so both cases are here. The planted RegisterAI runs outside the background's job, as
+    /// the real one does, and so it outlives its starter.
     /// </remarks>
-    /// <param name="reported">Whether the mutex is open here when its holder dies.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -250,14 +220,9 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A RegisterAI that has run for longer than one may hangs, as one left suspended does, and
-    /// keeps no pass waiting; a moment before that it still does.
+    /// A RegisterAI that has run for longer than one may is taken to hang, as one left suspended
+    /// does, and keeps no pass waiting. A moment before that it still does.
     /// </summary>
-    /// <remarks>
-    /// The run's age is the arm's clock's to give. Red against a lock that waited for each
-    /// RegisterAI it met: every start and every change on the page waited for one that never ends.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARegisterAiThatHangsKeepsNoPassWaiting()
     {
@@ -289,15 +254,10 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A run of RegisterAI this process started itself keeps no pass of it waiting: the page
-    /// reads how each client stands while a pass runs.
+    /// A run of RegisterAI that this process started itself keeps no pass of it waiting, because the
+    /// page reads how each client stands while a pass runs.
     /// </summary>
-    /// <remarks>
-    /// Red against a lock that waited for every RegisterAI of the install: it met one and waited
-    /// for nothing it had to. The run is a copy of <c>ping.exe</c> asking this computer, because
-    /// it runs for a set time without a standard input.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <remarks>The run is a copy of <c>ping.exe</c>, which runs for a set time without a standard input.</remarks>
     [Test]
     public async Task ARunOfThisProcessKeepsNoPassWaiting()
     {
@@ -348,28 +308,15 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A run this process has started and not listed yet, and one that has just ended, are its own
-    /// to a pass that takes the lock at that moment.
+    /// A run this process has started and not listed yet, and one that has just ended, count as its
+    /// own for a pass that takes the lock at that moment.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> A run is another process's when its pid is not on the list of this
-    /// one's, and Windows shows it before the list can: a page that read the apps as a switch was
-    /// turned made the change wait 10 s for a BrowserAI that was not there. The arm holds one run
-    /// between its start and the list, takes the lock, and ends another run meanwhile.
-    /// </para>
-    /// <para>
-    /// <b>Red against a lock that looked without waiting for either</b>: it was taken while the run
-    /// was held, and had met another. And red against a run that left the list by itself: it ended
-    /// while the look could still find it. <b>The two seconds are what a lock or a run without the
-    /// wait gets to show itself in</b>, and none is asserted on.
-    /// </para>
-    /// <para>
-    /// <b>It runs beside nothing</b>, because for those two seconds no other RegisterAI of this test
-    /// host can start.
-    /// </para>
+    /// A run is another process's when its pid is not on this process's list, and Windows shows a new
+    /// process before the list can. The two seconds are the time in which a lock or a run that does
+    /// not wait would show itself. The test runs beside nothing, because no other RegisterAI of this
+    /// test host can start in those two seconds.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     [NotInParallel]
     public async Task ARunOfThisProcessThatIsStartingOrEndingKeepsNoPassWaiting()
@@ -421,7 +368,7 @@ internal sealed partial class RegistrationPassLockTests
 
             var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, TimeSpan.Zero, log.CreateLogger("lock"));
 
-            // Ended, and held by this arm no longer, so that nothing but its own run keeps it visible.
+            // Ended, and no longer held here, so that only its own run keeps it visible.
             ProcessIdentity.Terminate(first.ProcessId, first.CreatedFileTime);
             _ = held.Remove(first);
             first.Dispose();
@@ -467,10 +414,6 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>Holds every run of an executable that is not held yet, and says whether there are as many as asked.</summary>
-    /// <param name="executable">The executable, a copy in the arm's own folder.</param>
-    /// <param name="held">The runs held so far, which this adds to.</param>
-    /// <param name="wanted">How many there are to be.</param>
-    /// <returns>Whether there are.</returns>
     private static bool SeenOn(string executable, List<HeldProcess> held, int wanted)
     {
         foreach (var run in BrowserProcesses.HoldRunning(executable))
@@ -489,15 +432,13 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
-    /// A lock Windows does not let this process open is another pass's and is waited for, by
+    /// A lock Windows does not let this process open belongs to another pass and is waited for, by
     /// asking again until it is gone.
     /// </summary>
     /// <remarks>
-    /// The mutex here refuses this user, as one made by a hook of a Setup that ran with more
-    /// rights in another sign-in may. Red against a lock that took the refusal for one that
-    /// lasts: the start's pass ended, and nothing followed the settings until the next start.
+    /// The mutex here refuses this user, as one made by the hook of a Setup that ran with more rights
+    /// may.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALockThisProcessMayNotOpenIsWaitedFor()
     {
@@ -552,12 +493,10 @@ internal sealed partial class RegistrationPassLockTests
         }
     }
 
-    /// <summary>Whether a record says something.</summary>
     private static bool Says(CapturingLoggerProvider log, string what) =>
         log.Records.Any(record => record.Message.Contains(what, StringComparison.Ordinal));
 
     /// <summary>A scheduler that looks at something while the hook registers its task.</summary>
-    /// <param name="look">What it does first.</param>
     private sealed class TasksWithALook(Func<Task> look) : ILogonTasks
     {
         private readonly ScratchLogonTasks _tasks = new();
