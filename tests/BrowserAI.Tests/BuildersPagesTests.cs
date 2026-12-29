@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using BrowserAI.Proxy;
@@ -174,6 +175,39 @@ internal sealed partial class BuildersPagesTests
         await Assert.That(string.Join(", ", WrongPagesIn("$reason = @'\nRead src/BrowserAI.Core/Updates/AGENTS.md.\n'@\n"))).IsEqualTo("src/BrowserAI.Core/Updates/AGENTS.md");
         await Assert.That(WrongPagesIn("# The rules stand in AGENTS.md.\n$reason = @'\nRead src/BrowserAI/Interop/AGENTS.md.\n'@\n")).IsEmpty();
         await Assert.That(WrongPagesIn("$reason = 'nothing to read'\n")).IsNotEmpty();
+    }
+
+    /// <summary>
+    /// A hook waits for files with a certain name, and starts a script by its path. When no file has that name any
+    /// more, the hook stays silent and nothing turns red.
+    /// </summary>
+    [Test]
+    public async Task EveryFileThatAHookNamesIsThere()
+    {
+        var files = RepositoryLayout.AllFiles.Select(Relative).ToList();
+        var settings = FilesOfTheHooks().Matches(await PageAsync(".claude/settings.json")).Select(static match => match.Groups["file"].Value).ToList();
+        var offences = settings.Where(file => !IsThere(file, files)).Select(static file => $".claude/settings.json: {file}").ToList();
+        var named = 0;
+
+        foreach (var hook in files.Where(static file => file.StartsWith(".claude/hooks/", StringComparison.Ordinal)))
+        {
+            var names = NameOfAFile().Matches(await PageAsync(hook)).Select(static match => match.Value).ToList();
+
+            named += names.Count;
+            offences.AddRange(names.Where(file => !IsThere(file, files)).Select(file => $"{hook}: {file}"));
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offences.Distinct())).IsEmpty();
+        await Assert.That(settings.Count).IsGreaterThan(10);
+        await Assert.That(named).IsGreaterThan(10);
+
+        // A name alone, a name with any folder before it, a pattern with a folder, and each of them when nothing fits.
+        string[] some = ["one/review.json", "src/Sessions/Lock.cs"];
+        string[] fitting = ["review.json", "*review.json", "one/review.json", @"*\\Sessions\\\\*.cs"];
+        string[] strange = ["view.json", "*view.json", "two/review.json", @"*\\Interop\\\\*.cs"];
+
+        await Assert.That(fitting.All(file => IsThere(file, some))).IsTrue();
+        await Assert.That(strange.Any(file => IsThere(file, some))).IsFalse();
     }
 
     [Test]
@@ -423,6 +457,17 @@ internal sealed partial class BuildersPagesTests
         }
     }
 
+    /// <summary>
+    /// Whether one of the files has this name, or fits this pattern. A star at the front stands for the folders, so the name
+    /// behind it counts as a whole.
+    /// </summary>
+    private static bool IsThere(string file, IEnumerable<string> files)
+    {
+        var pattern = "*/" + Backslashes().Replace(file, "/").TrimStart('*', '/');
+
+        return files.Any(name => FileSystemName.MatchesSimpleExpression(pattern, "/" + name, ignoreCase: false));
+    }
+
     private static string Relative(FileInfo file) =>
         Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/');
 
@@ -441,6 +486,16 @@ internal sealed partial class BuildersPagesTests
 
     [GeneratedRegex(@"[\w./-]*\w\.md\b")]
     private static partial Regex PageName();
+
+    /// <summary>The files a hook waits for, as the settings write them, and the script it starts.</summary>
+    [GeneratedRegex(@"(?:""if"": ""\w+\(|-File )(?<file>[^\s"")]+)")]
+    private static partial Regex FilesOfTheHooks();
+
+    [GeneratedRegex(@"(?<![\w./\\*-])\w[\w./-]*\.(?:json|md|slnx|ps1|cs|txt)\b")]
+    private static partial Regex NameOfAFile();
+
+    [GeneratedRegex(@"\\+")]
+    private static partial Regex Backslashes();
 
     [GeneratedRegex(@"(?ms)^ *```.*?^ *```")]
     private static partial Regex CodeBlock();

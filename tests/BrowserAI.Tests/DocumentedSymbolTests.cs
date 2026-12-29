@@ -60,6 +60,52 @@ internal sealed partial class DocumentedSymbolTests
     }
 
     /// <summary>
+    /// A type that is gone looks like the type of another program, so the test above passes over it. Here every name with
+    /// small and capital letters has to be somewhere in the code. The pages with facts are about other programs, and only what
+    /// relies on a fact is ours.
+    /// </summary>
+    [Test]
+    public async Task EveryNameOfOurOwnOnAPageIsInTheCode()
+    {
+        var code = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var file in RepositoryLayout.SourceAndScriptFiles.Concat(RepositoryLayout.BuildFiles))
+        {
+            code.UnionWith(Name().Matches(await RepositoryLayout.ReadCodeAsync(file)).Select(static match => match.Value));
+
+            // A part of a class in a file of its own is called by the name of that file.
+            code.UnionWith(Path.GetFileNameWithoutExtension(file.Name).Split('.'));
+        }
+
+        var offences = new List<string>();
+        var named = 0;
+
+        foreach (var file in RepositoryLayout.AllFiles)
+        {
+            var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/');
+
+            if (!IsABuildersPage(name))
+            {
+                continue;
+            }
+
+            var names = OurNamesIn(name, await File.ReadAllTextAsync(file.FullName)).ToList();
+
+            named += names.Count;
+            offences.AddRange(names.Where(type => !code.Contains(type)).Select(type => $"{name}: `{type}` is nowhere in the code"));
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, offences.Distinct())).IsEmpty();
+        await Assert.That(named).IsGreaterThan(500);
+
+        const string Page = "Windows has `SetThreadDpiAwarenessContext`.\n- **Relied on by:** `NobodyWroteThis.Member`, `browser_tabs`\n";
+
+        await Assert.That(string.Join(", ", OurNamesIn("internals/facts/windows.md", Page))).IsEqualTo("NobodyWroteThis");
+        await Assert.That(string.Join(", ", OurNamesIn("internals/architecture.md", Page))).IsEqualTo("SetThreadDpiAwarenessContext, NobodyWroteThis");
+        await Assert.That(code.Contains("Nobody" + "WroteThisEither")).IsFalse();
+    }
+
+    /// <summary>
     /// A comment or a script that sends somebody to a page names one that is there, in the case it has. In a source
     /// file only the comments count, because a text in the code can be an example. The record of a release names the
     /// pages of its day.
@@ -128,6 +174,18 @@ internal sealed partial class DocumentedSymbolTests
     private static IEnumerable<string> SpansIn(string page) =>
         CodeSpan().Matches(FencedBlock().Replace(page, string.Empty)).Select(match => match.Groups["code"].Value.Trim());
 
+    /// <summary>The types and members that a page says are ours, without what stands behind the dot.</summary>
+    private static IEnumerable<string> OurNamesIn(string page, string text)
+    {
+        var isAboutAnotherProgram = page.StartsWith("internals/facts/", StringComparison.Ordinal);
+
+        return FencedBlock().Replace(text, string.Empty).Split('\n')
+            .Where(line => !isAboutAnotherProgram || line.Contains("**Relied on by:**", StringComparison.Ordinal))
+            .SelectMany(SpansIn)
+            .Select(static span => NameWithSmallLetters().Match(span).Groups["type"].Value)
+            .Where(static type => type.Length > 0);
+    }
+
     private static bool IsOurs(string span) =>
         RepositoryPath().IsMatch(span) || TestClass().IsMatch(span) || LongName().IsMatch(span)
         || (Member().Match(span) is { Success: true } member && OurTypes.Contains(member.Groups["type"].Value));
@@ -178,4 +236,11 @@ internal sealed partial class DocumentedSymbolTests
 
     [GeneratedRegex(@"^(?<type>[A-Z]\w*)\.(?<member>[A-Z]\w*)(?:\(\))?$")]
     private static partial Regex Member();
+
+    [GeneratedRegex(@"\b[A-Z]\w*")]
+    private static partial Regex Name();
+
+    /// <summary>A name in capitals only is one of Windows or of a variable.</summary>
+    [GeneratedRegex(@"^(?<type>[A-Z]\w*[a-z]\w*)(?:\.[A-Z]\w*)?(?:\(\))?$")]
+    private static partial Regex NameWithSmallLetters();
 }
