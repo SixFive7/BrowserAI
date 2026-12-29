@@ -69,6 +69,14 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
     /// <summary>The process that Windows itself runs in, which has files open for others.</summary>
     private const int SystemProcess = 4;
 
+    /// <summary>The files that show a session. Each of them counts by itself.</summary>
+    /// <remarks>
+    /// A session can be without its lock, when somebody copied only its record, and one of the old format has a
+    /// record of another name. The names are enough, because a folder that is no session only keeps the update waiting.
+    /// No file of an install has one of them: it would keep every update away.
+    /// </remarks>
+    private static readonly string[] FilesOfASession = [SessionLayout.LockFileName, SessionLayout.DataFileName, SessionLayout.LegacyRecordFileName];
+
     /// <inheritdoc />
     public Task<InstallFolderReading> LookForASessionAsync(CancellationToken cancellationToken) =>
         installRoot is null
@@ -108,7 +116,7 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
                 continue;
             }
 
-            if (entries.Any(static entry => entry is FileInfo && string.Equals(entry.Name, SessionLayout.LockFileName, StringComparison.OrdinalIgnoreCase)))
+            if (entries.Any(static entry => entry is FileInfo && FilesOfASession.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)))
             {
                 return new InstallFolderReading(Program: null, folder, Finished: false);
             }

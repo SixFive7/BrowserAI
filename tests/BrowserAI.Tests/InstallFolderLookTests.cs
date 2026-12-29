@@ -76,11 +76,14 @@ internal sealed class InstallFolderLookTests
     }
 
     /// <summary>
-    /// A session inside the program folder is found, however deep it is, because an update would delete it.
-    /// One beside the program folder is no matter of an update.
+    /// A session inside the program folder is found, however deep it is and whichever of its files it still has,
+    /// because an update would delete it. One beside the program folder is no matter of an update.
     /// </summary>
     [Test]
-    public async Task ASessionInsideTheProgramFolderIsFound()
+    [Arguments(SessionLayout.LockFileName)]
+    [Arguments(SessionLayout.DataFileName)]
+    [Arguments(SessionLayout.LegacyRecordFileName)]
+    public async Task ASessionInsideTheProgramFolderIsFound(string file)
     {
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-session");
         var install = await PlantAsync(scratch);
@@ -92,10 +95,10 @@ internal sealed class InstallFolderLookTests
             _ = Directory.CreateDirectory(Path.Combine(session, SessionLayout.ProfileFolderName));
         }
 
-        await File.WriteAllTextAsync(Path.Combine(beside, SessionLayout.LockFileName), "{}");
+        await File.WriteAllTextAsync(Path.Combine(beside, file), "{}");
         await Assert.That(await install.SessionAsync()).IsEqualTo(InstallFolderReading.Clear);
 
-        await File.WriteAllTextAsync(Path.Combine(inside, SessionLayout.LockFileName), "{}");
+        await File.WriteAllTextAsync(Path.Combine(inside, file), "{}");
         await Assert.That((await install.SessionAsync()).Session).IsEqualTo(inside);
         await Assert.That((await install.SessionAsync()).Program).IsNull();
         await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
