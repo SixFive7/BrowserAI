@@ -1,6 +1,6 @@
 AfterUpdateAskTests 4
 AfterUpdateTests 4
-AnswerBytesNotKeptTests 2
+AnswerBytesNotKeptTests 3
 AppBinaryTests 6
 AppServerDriverTests 3
 AppendOnlyRecordTests 3

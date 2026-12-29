@@ -336,7 +336,8 @@ puts each headline on the release page, with a link to its details.
   its place, and a result that came just after that was thrown away. BrowserAI now keeps a result
   until your AI app has it, so the next `browserai_wait_for_result` gets it, also from another
   conversation. A call that runs while your PC sleeps is no longer given up when the PC wakes. And a
-  call that is sent while the session's browser server ends is answered: it stayed `still_running` for ever and held updates back.
+  call that is sent while the session's browser server ends, or whose answer arrives damaged, gets an
+  answer: it stayed `still_running` for ever and held updates back.
 
 - 🐛 **A slow call that is sent again gets the right answer, also when another call is sent with it.**
   After `still_running`, an agent could send a navigation and a snapshot side by side and get the

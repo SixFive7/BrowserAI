@@ -9,7 +9,7 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// An answer of the browser server whose bytes BrowserAI could not keep still reaches the caller, and the
-/// log says that BrowserAI wrote it itself.
+/// log says that BrowserAI wrote it itself. One that it could not read at all ends its call with an error.
 /// </summary>
 /// <remarks>
 /// The bytes are taken from the first of <c>result</c> and <c>error</c> in the frame. JSON-RPC 1.0 writes
@@ -77,6 +77,43 @@ internal sealed class AnswerBytesNotKeptTests
         await Assert.That(LinesLogged(rig)).IsEqualTo(1);
         await Assert.That(rig.Logs.Records.Single(SaysWrittenAgain).Exception).IsAssignableTo<McpProtocolException>();
     }
+
+    /// <summary>
+    /// An answer that is no JSON-RPC message goes no further, because any part of it may be wrong. Its call ends with an
+    /// error all the same: the browser server has answered and will not do so again. The next call is not touched.
+    /// </summary>
+    [Test]
+    public async Task AnAnswerThatCannotBeReadEndsItsCallAndNoOther()
+    {
+        const string Page = "Page URL: data:text/html,<h1>ok</h1>";
+
+        // One closing brace too many.
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(static child =>
+            child.Tools["browser_navigate"] = new FakeToolBehaviour
+            {
+                RawMembers = $$$"""
+                    "result":{"content":[{"type":"text","text":"{{{Page}}}"}]}}
+                    """,
+            });
+
+        var answer = await rig.Client.SendAsync("tools/call", Navigate(rig));
+
+        await Assert.That(answer.Result).IsNull().Because(answer.Envelope.ToJsonString());
+        await Assert.That((int?)answer.Error?["code"]).IsEqualTo(-32700);
+        await Assert.That((string?)answer.Error?["message"]).IsEqualTo(Unreadable);
+        await Assert.That((await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate")).Failure).IsEqualTo(Unreadable);
+
+        rig.Child.Tools["browser_navigate"] = new FakeToolBehaviour
+        {
+            RawResult = $$"""{"content":[{"type":"text","text":"{{Page}}"}]}""",
+        };
+
+        await Assert.That(TextOf((await rig.Client.SendAsync("tools/call", Navigate(rig))).Result)).IsEqualTo(Page);
+    }
+
+    /// <summary>What a caller reads of an answer of the browser server that BrowserAI could not read.</summary>
+    private const string Unreadable =
+        "The session's browser server answered this call with something that BrowserAI could not read, so what the call did is not known. The session goes on. Look at the page before you make the call again.";
 
     private static int LinesLogged(McpTestHarness rig) => rig.Logs.Records.Count(SaysWrittenAgain);
 

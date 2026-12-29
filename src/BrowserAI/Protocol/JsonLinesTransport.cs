@@ -444,6 +444,7 @@ internal abstract class JsonLinesTransport : TransportBase
             TransportLog.FrameNotParsed(Log, Name, frame.Length, ex);
 
             await AnswerUnparseableFrameAsync(frame).ConfigureAwait(false);
+            await FailTheRequestItAnswersAsync(frame).ConfigureAwait(false);
             return;
         }
 
@@ -480,10 +481,38 @@ internal abstract class JsonLinesTransport : TransportBase
         }
     }
 
+    /// <summary>Ends the open request that an answer which failed to parse belongs to, so that its caller does not wait for ever.</summary>
+    /// <remarks>
+    /// Only on the child's side, and only for a request that the proxy waits for: the child has answered it and will not do
+    /// so again. The error is BrowserAI's own and stays inside; nothing of the answer goes further, because any part of it may be
+    /// wrong, and the child is told nothing.
+    /// </remarks>
+    private async ValueTask FailTheRequestItAnswersAsync(ReadOnlySequence<byte> frame)
+    {
+        if (_role is not JsonLinesRole.ChildFacing || !JsonLines.TryRecoverRequestId(frame, out var id) || !_watched.ContainsKey(id))
+        {
+            return;
+        }
+
+        TransportLog.AnswerNotRead(Log, Name, id.ToString());
+
+        await WriteMessageAsync(
+            new JsonRpcError
+            {
+                Id = id,
+                Error = new JsonRpcErrorDetail
+                {
+                    Code = (int)McpErrorCode.ParseError,
+                    Message = "The session's browser server answered this call with something that BrowserAI could not read, so what the call did is not known. The session goes on. Look at the page before you make the call again.",
+                },
+            },
+            _shutdown.Token).ConfigureAwait(false);
+    }
+
     /// <summary>Answers a frame that failed to parse, so that its sender does not wait for ever.</summary>
     /// <remarks>
     /// Only on the caller's side: the child sends responses, and those are not answered. Every other text for a model is in
-    /// <see cref="Sessions.SessionErrors"/>; this one is below the sessions and has none to name.
+    /// <see cref="Sessions.SessionErrors"/>; the two in this file are below the sessions and have none to name.
     /// </remarks>
     private async ValueTask AnswerUnparseableFrameAsync(ReadOnlySequence<byte> frame)
     {
@@ -627,6 +656,12 @@ internal static partial class TransportLog
         Level = LogLevel.Error,
         Message = "{Transport}: could not answer an unparseable frame, so its sender is left waiting.")]
     public static partial void ParseErrorNotAnswered(ILogger logger, string transport, Exception exception);
+
+    [LoggerMessage(
+        EventId = 17,
+        Level = LogLevel.Error,
+        Message = "{Transport}: the answer to request {RequestId} could not be read, so that request ends with an error.")]
+    public static partial void AnswerNotRead(ILogger logger, string transport, string requestId);
 
     /// <summary>The read loop was given up, because the peer is not this process's to close. The normal end of the caller's side.</summary>
     [LoggerMessage(
