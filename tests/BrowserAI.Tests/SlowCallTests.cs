@@ -672,8 +672,15 @@ internal sealed partial class SlowCallTests
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/waited","params":{"requestId":"held","milliseconds":30000}}""");
         await rig.SendSlowAsync(relay, "held", directory, Navigate);
 
-        // Another call beside it, which the relay did not hold, behind a message that no build has.
+        // Another call beside it, which the relay did not hold, behind a message that no build has and behind notices
+        // that hold no whole number of milliseconds.
         await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/of-another-build","params":{"requestId":"passed-on","milliseconds":30000}}""");
+
+        foreach (var odd in new[] { "\"30000\"", "30000.5", "-30000", "[30000]", "99999999999999999999" })
+        {
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"browserai/waited\",\"params\":{\"requestId\":\"passed-on\",\"milliseconds\":" + odd + "}}");
+        }
+
         await rig.SendSlowAsync(relay, "passed-on", directory, Snapshot);
 
         rig.Clock.Advance(TimeSpan.FromSeconds(15));

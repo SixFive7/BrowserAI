@@ -429,6 +429,109 @@ internal sealed class ConversationReaderTests
         await Assert.That(walks).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// The files are the AI apps' own, so a member can be missing or of another kind in any release. It then counts as
+    /// not there, and of a name twice the last one counts. Half of a surrogate pair is no JSON that fails to parse, so
+    /// it is not tried again as a file read half written is: it throws, and the app and its folder are the name.
+    /// </summary>
+    [Test]
+    public async Task AnOddMemberOfAnAppsOwnFileCountsAsNotThere()
+    {
+        const string Id = "\"sessionId\":\"" + Live + "\"";
+        const string Start = "\"procStart\":\"134360637732277608\"";
+        const string Broken = nameof(InvalidOperationException);
+
+        (string File, string Reads)[] ofTheProcess =
+        [
+            ($"{{{Start},{Id},\"cwd\":\"f\"}}", Live + " f"),
+            ($"{{\"procStart\":134360637732277608,{Id},\"cwd\":7}}", Live + " "),
+            ($"{{{Start},{Id},\"cwd\":null}}", Live + " "),
+            ($"{{{Start},\"sessionId\":7,{Id}}}", Live + " "),
+            ($"{{{Start},{Id},\"sessionId\":7}}", "(none)"),
+            ($"{{{Start},\"sessionId\":null}}", "(none)"),
+            ($"{{{Start}}}", "(none)"),
+            ($"{{{Start},\"sessionId\":\"\\ud83d\"}}", Broken),
+            ($"{{{Start},{Id},\"cwd\":\"\\ud83d\"}}", Broken),
+            ($"{{{Id}}}", "(none)"),
+            ($"{{\"procStart\":null,{Id}}}", "(none)"),
+            ($"{{\"procStart\":134360637732277608.5,{Id}}}", "(none)"),
+            ($"{{\"procStart\":1343606377322776080000,{Id}}}", "(none)"),
+            ($"{{\"procStart\":\"\\ud83d\",{Id}}}", Broken),
+            ("[]", "(none)"),
+        ];
+
+        foreach (var (file, reads) in ofTheProcess)
+        {
+            await Assert.That(await Json.ReadingAsync(async () => await ClaudeCodeRecords.FromProcessFileAsync("config", ClientPid, ClientStarted, holding(file)) is { } read
+                ? $"{read.SessionId} {read.Folder}"
+                : null)).IsEqualTo(reads).Because(file);
+        }
+
+        (string File, string Reads)[] ofTheRename =
+        [
+            ("""{"customTitle":"Plums"}""", "Plums"),
+            ("""{"customTitle":7,"customTitle":"Plums"}""", "Plums"),
+            ("""{"customTitle":"Plums","customTitle":7}""", "(none)"),
+            ("""{"customTitle":null}""", "(none)"),
+            ("""{"customTitle":["Plums"]}""", "(none)"),
+            ("""{"customTitle":" "}""", "(none)"),
+            ("""{"customTitle":"\ud83d"}""", Broken),
+            ("{}", "(none)"),
+            ("7", "(none)"),
+        ];
+
+        foreach (var (file, reads) in ofTheRename)
+        {
+            await Assert.That(await Json.ReadingAsync(() => ClaudeCodeRecords.TitleFileOfAsync(@"C:\projects\p\s.jsonl", holding(file)))).IsEqualTo(reads).Because(file);
+        }
+
+        const string Named = "{\"id\":\"" + Thread + "\",\"thread_name\":\"Plums\"}";
+
+        (string Line, string Reads)[] ofTheIndex =
+        [
+            ("{\"id\":\"" + Thread + "\",\"thread_name\":\"Pears\"}", "Pears"),
+            ("{\"id\":\"" + Thread.ToUpperInvariant() + "\",\"thread_name\":\"\"}", "(none)"),
+            ("{\"id\":\"" + Thread + "\",\"thread_name\":7}", "Plums"),
+            ("{\"id\":\"" + Thread + "\",\"thread_name\":null}", "Plums"),
+            ("{\"id\":\"" + Thread + "\"}", "Plums"),
+            ("{\"id\":7,\"thread_name\":\"Pears\"}", "Plums"),
+            ("{\"id\":null,\"thread_name\":\"Pears\"}", "Plums"),
+            ("{\"thread_name\":\"\\ud83d\"}", "Plums"),
+            ("{\"id\":\"\\ud83d\",\"thread_name\":\"Pears\"}", Broken),
+            ("{\"id\":\"" + Thread + "\",\"thread_name\":\"\\ud83d\"}", Broken),
+            ("[7]", "Plums"),
+        ];
+
+        foreach (var (line, reads) in ofTheIndex)
+        {
+            await Assert.That(await Json.ReadingAsync(() => CodexThreads.NameOfAsync("home", Thread, holding(Named + "\n" + line + "\n")))).IsEqualTo(reads).Because(line);
+        }
+
+        // One content of a person's message in a rollout.
+        (string Content, string Reads)[] ofTheRollout =
+        [
+            ("""[{"type":"text","text":"Pick"},{"type":"text","text":"plums"}]""", "Pick\nplums"),
+            ("""[{"type":7,"text":"Pick"},{"type":"text","text":7},{"type":"text"},7,{"type":"text","text":"plums"}]""", "plums"),
+            ("""[{"type":"text","text":null}]""", "(none)"),
+            ("\"plums\"", "(none)"),
+            ("""[{"type":"text","text":"\ud83d"}]""", Broken),
+        ];
+
+        foreach (var (content, reads) in ofTheRollout)
+        {
+            var record = """{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":""" + content + "}}}";
+
+            await Assert.That(await Json.ReadingAsync(() => CodexThreads.FirstMessage(record).Message)).IsEqualTo(reads).Because(record);
+        }
+
+        foreach (var other in new[] { "\"type\":7,\"payload\":{}", "\"type\":\"event_msg\",\"payload\":7", "\"type\":\"event_msg\",\"payload\":{\"type\":null}", "\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":7}}" })
+        {
+            await Assert.That(CodexThreads.FirstMessage("{\"UserMessage\":7," + other + "}")).IsEqualTo((null, false)).Because(other);
+        }
+
+        static Func<string, Task<string?>> holding(string text) => _ => Task.FromResult<string?>(text);
+    }
+
     /// <summary>The last prompt can be a title, and a prompt can hold line breaks that would break a toast's line.</summary>
     [Test]
     public async Task ATitleIsShownOnOneLine()

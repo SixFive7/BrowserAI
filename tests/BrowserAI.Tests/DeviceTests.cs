@@ -174,6 +174,34 @@ internal sealed partial class DeviceTests
     }
 
     /// <summary>
+    /// Whether the tabs of a phone's session are kept is read from Chromium's own settings, and anything else than the
+    /// number that says so means no.
+    /// </summary>
+    [Test]
+    [Arguments("""{"session":{"restore_on_startup":1}}""", "True")]
+    [Arguments("""{"session":{"restore_on_startup":5}}""", "False")]
+    [Arguments("""{"session":{"restore_on_startup":"1"}}""", "False")]
+    [Arguments("""{"session":{"restore_on_startup":1.5}}""", "False")]
+    [Arguments("""{"session":{"restore_on_startup":4294967297}}""", "False")]
+    [Arguments("""{"session":{"restore_on_startup":null}}""", "False")]
+    [Arguments("""{"session":{"restore_on_startup":[1]}}""", "False")]
+    [Arguments("""{"session":{}}""", "False")]
+    [Arguments("""{"session":7}""", "False")]
+    [Arguments("""{"session":null}""", "False")]
+    [Arguments("null", "False")]
+    [Arguments("cut {", "False")]
+    [Arguments("""{"session":{"restore_on_startup":1,"restore_on_startup":1}}""", nameof(ArgumentException))]
+    public async Task TheTabsOfAPhoneAreKeptOnlyWhereChromiumsSettingSaysSo(string settings, string reads)
+    {
+        using var profile = await ScratchDirectory.CreateAsync("device-kept-tabs");
+
+        _ = Directory.CreateDirectory(Path.Combine(profile.Path, "Default"));
+        await File.WriteAllTextAsync(Path.Combine(profile.Path, "Default", "Secure Preferences"), settings);
+
+        await Assert.That(await Json.ReadingAsync(async () => (await DeviceTabs.AreKeptAsync(profile.Path)).ToString())).IsEqualTo(reads);
+    }
+
+    /// <summary>
     /// The device of a run is in the record. A resume that leaves it out or names another says so once, and the size
     /// that comes with a device is not told as a second difference.
     /// </summary>

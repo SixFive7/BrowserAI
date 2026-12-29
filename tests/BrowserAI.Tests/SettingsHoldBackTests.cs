@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
@@ -761,6 +762,49 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(SessionRunSettings.Read(partial.ToJsonString())).IsNull();
         await Assert.That(SessionRunSettings.Read("not json")).IsNull();
         await Assert.That(SessionRunSettings.Read("[]")).IsNull();
+    }
+
+    /// <summary>
+    /// One setting of another kind makes the whole run unreadable, also the time zone and the device, which may be
+    /// missing or null. A name twice and half of a surrogate pair throw; no BrowserAI has written either.
+    /// </summary>
+    [Test]
+    [Arguments("headed", "\"true\"", "(none)")]
+    [Arguments("headed", "1", "(none)")]
+    [Arguments("headed", "null", "(none)")]
+    [Arguments("debug", "0", "(none)")]
+    [Arguments("locale", "7", "(none)")]
+    [Arguments("locale", "\"\\ud83d\"", nameof(InvalidOperationException))]
+    [Arguments("locale", "\"en-GB\",\"locale\":\"en-US\"", nameof(ArgumentException))]
+    [Arguments("viewport", "[1280,720]", "(none)")]
+    [Arguments("viewport", "\"wide\"", "(none)")]
+    [Arguments("timezone", "null", "null null 10")]
+    [Arguments("timezone", "\"Europe/Paris\"", "Europe/Paris null 10")]
+    [Arguments("timezone", "7", "(none)")]
+    [Arguments("timezone", "{}", "(none)")]
+    [Arguments("timezone", "\"\\ud83d\"", nameof(InvalidOperationException))]
+    [Arguments("timezone", "\"\\ud83d\",\"device\":7", "(none)")]
+    [Arguments("device", "null", "null null 10")]
+    [Arguments("device", "\"Pixel 7\"", "null Pixel 7 10")]
+    [Arguments("device", "true", "(none)")]
+    [Arguments("device", "[]", "(none)")]
+    [Arguments("idleMinutes", "0", "(none)")]
+    [Arguments("idleMinutes", "\"never\"", "null null null")]
+    [Arguments("idleMinutes", "\"10\"", "(none)")]
+    [Arguments("idleMinutes", "10.5", "(none)")]
+    [Arguments("idleMinutes", "5000000000", "(none)")]
+    [Arguments("idleMinutes", "null", "(none)")]
+    public async Task ASettingOfAnotherKindMakesAStoredRunUnreadable(string setting, string written, string reads)
+    {
+        var plain = JsonNode.Parse(new SessionRunSettings(false, false, false, RunOptions.Default with { TimeZone = null }, IdleSetting.Of(10)).Write())!.AsObject();
+
+        _ = plain.Remove(setting);
+
+        var stored = plain.ToJsonString()[..^1] + $",\"{setting}\":{written}}}";
+
+        await Assert.That(await Json.ReadingAsync(() => SessionRunSettings.Read(stored) is { } run
+            ? $"{run.Run.TimeZone ?? "null"} {run.Run.Device ?? "null"} {run.Idle.Minutes?.ToString(CultureInfo.InvariantCulture) ?? "null"}"
+            : null)).IsEqualTo(reads).Because(stored);
     }
 
     /// <summary>The settings that a test asks for, as the call writes them.</summary>

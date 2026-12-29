@@ -259,6 +259,46 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
+    /// Any program of this PC can post to the page's port. An action of another kind is none, and so is what it is about.
+    /// Half of a surrogate pair is a request that failed, and a list in place of the object names no action.
+    /// </summary>
+    [Test]
+    public async Task AnActionWithAnOddMemberDoesNothing()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        _ = await rig.HandOutAsync();
+
+        (string Body, int Status)[] table =
+        [
+            ("[]", 404),
+            ("7", 404),
+            ("null", 404),
+            ("""{"action":7}""", 404),
+            ("""{"action":null}""", 404),
+            ("""{"action":["open-folder"],"folder":"logs"}""", 404),
+            ("""{"action":"open-folder"}""", 404),
+            ("""{"action":"open-folder","folder":7}""", 404),
+            ("""{"action":"open-folder","folder":null}""", 404),
+            ("""{"action":"open-folder","folder":"logs","folder":7}""", 404),
+            ("""{"action":"open-session","session":["x"]}""", 404),
+            ("""{"action":"install-now","version":7}""", 404),
+            ("""{"action":"install-now"}""", 404),
+            ("""{"action":"own-code","on":true}""", 404),
+            ("""{"action":"\ud83d"}""", 500),
+            ("""{"action":"open-folder","folder":"\ud83d"}""", 500),
+            ("""{"action":7,"action":"open-folder","folder":7,"folder":"logs"}""", 204),
+        ];
+
+        foreach (var (body, status) in table)
+        {
+            await Assert.That((await rig.ActAsync(body)).Status).IsEqualTo(status).Because(body);
+        }
+
+        await Assert.That(rig.Host.Opened.ToArray()).IsEquivalentTo([rig.Facts.LogDirectory]);
+    }
+
+    /// <summary>
     /// A folder that Windows does not open is said to the tab that asked for it, for one of BrowserAI's own and
     /// for a session's.
     /// </summary>

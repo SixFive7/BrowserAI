@@ -151,6 +151,35 @@ internal sealed class ToolListRecordTests
         await Assert.That(await record.ReadAsync()).IsEqualTo(Listed);
     }
 
+    /// <summary>A member that is missing or of another kind makes a record none, and of a name twice the last one counts.</summary>
+    [Test]
+    public async Task AnOddMemberOfARecordMakesItNone()
+    {
+        const string Digest = "\"digest\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"";
+        const string At = "\"listedAt\":\"2026-10-13T09:30:00.0000000+00:00\"";
+
+        (string Members, string Reads)[] table =
+        [
+            (Digest + ",\"build\":\"b\"," + At, "b"),
+            (Digest + ",\"build\":\"b\",\"build\":\"c\"," + At, "c"),
+            (Digest + ",\"build\":\"b\",\"build\":7," + At, "(none)"),
+            (Digest + ",\"build\":\"\"," + At, ""),
+            (Digest + ",\"build\":null," + At, "(none)"),
+            (Digest + ",\"build\":7," + At, "(none)"),
+            (Digest + ",\"build\":[\"b\"]," + At, "(none)"),
+            (Digest + ",\"build\":\"\\ud83d\"," + At, nameof(InvalidOperationException)),
+            ("\"digest\":7,\"build\":\"b\"," + At, "(none)"),
+            ("\"digest\":null,\"build\":\"b\"," + At, "(none)"),
+            (Digest + ",\"build\":\"b\",\"listedAt\":null", "(none)"),
+            (Digest + ",\"build\":\"b\",\"listedAt\":\"\"", "(none)"),
+        ];
+
+        foreach (var (members, reads) in table)
+        {
+            await Assert.That(await Json.ReadingAsync(() => ToolListRecordFile.Parse(Encoding.UTF8.GetBytes("{" + members + "}"))?.Build)).IsEqualTo(reads).Because(members);
+        }
+    }
+
     /// <summary>
     /// A relay's first write removes the records of clients that have gone, with every file a write left beside one,
     /// and nothing else. Its next write removes nothing.

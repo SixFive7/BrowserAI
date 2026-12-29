@@ -477,6 +477,53 @@ internal sealed class RegisterAiTests
     }
 
     /// <summary>
+    /// A text of another kind counts as not there: an app without its name is an answer of an older RegisterAI, and
+    /// anything else of it is empty. Half of a surrogate pair makes the whole answer unreadable.
+    /// </summary>
+    [Test]
+    public async Task AnOddMemberOfARegisterAiDocumentCountsAsNotThereOrMakesItUnreadable()
+    {
+        const string App = "\"harness\":\"codex\",\"harnessName\":\"Codex\"";
+        const string Rest = "\"harnessPath\":\"p\",\"config\":\"c\",\"state\":\"ours\",\"command\":\"x\",\"resolvesTo\":\"y\",\"toolApproval\":\"approve\",\"enabled\":true,\"advice\":[],\"error\":null";
+
+        (string Envelope, string Result, string Reads)[] table =
+        [
+            ("\"error\":null,\"version\":\"1.0.0\"", $"{App},{Rest}", "1.0.0 codex Codex p c ours x y approve True"),
+            ("\"error\":7,\"version\":7", $"{App},{Rest},\"harnessPath\":7,\"config\":[],\"state\":null,\"command\":7,\"resolvesTo\":{{}},\"toolApproval\":true,\"enabled\":\"true\",\"error\":7", "codex Codex unknown"),
+            ("\"error\":\"first\",\"error\":\"last\"", $"{App},{Rest},\"error\":\"it failed\"", "last codex Codex p c ours x y approve True it failed"),
+            ("\"error\":null", $"{App},{Rest},\"advice\":[{{\"code\":7}},{{\"code\":\"a\",\"text\":null}}]", "codex Codex p c ours x y approve True [ ] [a ]"),
+            ("\"error\":null", $"\"harness\":7,\"harnessName\":\"Codex\",{Rest}", "whose answer carries no 'harness'"),
+            ("\"error\":null", $"\"harness\":\"codex\",\"harnessName\":\"\",{Rest}", "whose answer carries no 'harnessName'"),
+            ("\"error\":\"\\ud83d\"", $"{App},{Rest}", "printed no document BrowserAI could read"),
+            ("\"error\":null", $"{App},{Rest},\"command\":\"\\ud83d\"", "printed no document BrowserAI could read"),
+            ("\"error\":null", $"{App},{Rest},\"advice\":[{{\"code\":\"\\ud83d\"}}]", "printed no document BrowserAI could read"),
+        ];
+
+        foreach (var (envelope, result, reads) in table)
+        {
+            var output = "{\"tool\":\"registerai\",\"schema\":1,\"exitCode\":0," + envelope + ",\"results\":[{" + result + "}]}";
+
+            if (ToolDocuments.TryRead(new ToolRun(0, output, string.Empty, TimedOut: false, null), out var document, out var problem))
+            {
+                var only = document!.Results.Single();
+                object?[] read =
+                [
+                    document.Version, document.Error, only.App.Key, only.App.DisplayName, only.ClientPath, only.Config,
+                    only.Before.State, only.Before.Command, only.Before.ResolvesTo, only.Before.ToolApproval, only.Before.Enabled,
+                    .. only.Advice.Select(static advice => $"[{advice.Code} {advice.Text}]"),
+                    only.Error,
+                ];
+
+                await Assert.That(string.Join(' ', read.Where(static value => value is not null))).IsEqualTo(reads).Because(output);
+            }
+            else
+            {
+                await Assert.That(problem).Contains(reads).Because(output);
+            }
+        }
+    }
+
+    /// <summary>
     /// An image with no folder of its own gives a path that is not fully qualified, and that is refused
     /// before anything starts. So the tool is never looked for in a working directory, on PATH or beside the
     /// program that runs this code.

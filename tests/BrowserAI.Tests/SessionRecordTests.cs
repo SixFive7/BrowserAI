@@ -312,6 +312,49 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// What an older BrowserAI wrote about a close reads as it always did: a member that is missing or of another kind is
+    /// not there. A name twice and half of a surrogate pair throw; no BrowserAI has written either.
+    /// </summary>
+    [Test]
+    [Arguments("""{"cause":"Caller","by":"b","why":"w","exitCode":5,"detail":"d","unconfirmed":true}""", "Caller b w 5 d True")]
+    [Arguments("""{"cause":"Caller","by":7,"why":null,"exitCode":"5","openedAt":7,"detail":[],"unconfirmed":"true"}""", "Caller False")]
+    [Arguments("""{"cause":"Caller","exitCode":1.5,"unconfirmed":1}""", "Caller False")]
+    [Arguments("""{"cause":"Caller","exitCode":5000000000,"unconfirmed":null}""", "Caller False")]
+    [Arguments("""{"cause":"OfALaterBuild","exitCode":-5}""", "Unknown -5 OfALaterBuild False")]
+    [Arguments("""{"cause":7}""", "Unknown False")]
+    [Arguments("{}", "Unknown False")]
+    [Arguments("[7]", "Unknown [7] False")]
+    [Arguments("null", "Unknown null False")]
+    [Arguments("cut {", "Unknown cut { False")]
+    [Arguments("""{"cause":"Caller","openedAt":"no time"}""", "Caller 01/01/0001 00:00:00 +00:00 False")]
+    [Arguments("""{"cause":"Caller","by":"\ud83d"}""", nameof(InvalidOperationException))]
+    [Arguments("""{"cause":"Caller","by":"a","by":"b"}""", nameof(ArgumentException))]
+    public async Task ACloseReadsAsItWasWrittenAndAnOddMemberOfItIsNotThere(string value, string reads) =>
+        await Assert.That(await Json.ReadingAsync(() =>
+        {
+            var close = RecordedClose.Read(value);
+
+            return string.Join(' ', new[] { close.Cause.ToString(), close.By, close.Why, close.ExitCode?.ToString(CultureInfo.InvariantCulture), close.OpenedAt?.ToString(CultureInfo.InvariantCulture), close.Detail, close.Unconfirmed.ToString() }.Where(static part => part is not null));
+        })).IsEqualTo(reads);
+
+    /// <summary>A look that names nobody is none, and any other member that is missing or of another kind is not there.</summary>
+    [Test]
+    [Arguments("""{"by":"b","state":"AnotherChat","heldBy":"h","page":2,"from":41,"to":5000000000}""", "b AnotherChat h 2 41 5000000000")]
+    [Arguments("""{"by":"b","state":7,"heldBy":7,"page":"2","from":1.5,"to":null}""", "b Unknown")]
+    [Arguments("""{"by":"b","state":"OfALaterBuild","from":99999999999999999999}""", "b Unknown")]
+    [Arguments("""{"by":7}""", "(none)")]
+    [Arguments("""{"by":null}""", "(none)")]
+    [Arguments("{}", "(none)")]
+    [Arguments("[]", "(none)")]
+    [Arguments("cut {", "(none)")]
+    [Arguments("""{"by":"\ud83d"}""", nameof(InvalidOperationException))]
+    [Arguments("""{"by":"b","by":"c"}""", nameof(ArgumentException))]
+    public async Task ALookReadsAsItWasWrittenAndAnOddMemberOfItIsNotThere(string value, string reads) =>
+        await Assert.That(await Json.ReadingAsync(() => SessionLook.Read(value) is { } look
+            ? string.Join(' ', new object?[] { look.By, look.State, look.HeldBy, look.Page, look.From, look.To }.Where(static part => part is not null))
+            : null)).IsEqualTo(reads);
+
+    /// <summary>
     /// The Unicode category of a character outside the basic plane has to be asked for the whole pair, because each
     /// half answers <c>Surrogate</c>. Text can be hidden in the format characters there. Half a pair is no text, and
     /// is dropped too.

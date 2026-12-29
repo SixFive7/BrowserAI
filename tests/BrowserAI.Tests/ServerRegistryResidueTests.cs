@@ -115,6 +115,41 @@ internal sealed class ServerRegistryResidueTests
     }
 
     /// <summary>
+    /// A descriptor in which a member is missing or of another kind is not BrowserAI's to remove, and of a name twice the
+    /// last one counts.
+    /// </summary>
+    [Test]
+    public async Task ADescriptorWithAnOddMemberNamesNoPipe()
+    {
+        const string Pipe = @"\\.\pipe\pw-odd";
+        const string Title = "\"title\":\"BrowserAI\"";
+        const string Library = @"""playwrightLib"":""C:\\x\\payload\\mcp\\node_modules\\playwright-core""";
+        const string Endpoint = @"""endpoint"":""\\\\.\\pipe\\pw-odd""";
+
+        (string Descriptor, string Reads)[] table =
+        [
+            ($"{{{Title},{Library},{Endpoint}}}", Pipe),
+            ($"{{\"title\":7,{Title},{Library},{Endpoint}}}", Pipe),
+            ($"{{{Title},\"title\":7,{Library},{Endpoint}}}", "(none)"),
+            ($"{{\"title\":7,{Library},{Endpoint}}}", "(none)"),
+            ($"{{\"title\":null,{Library},{Endpoint}}}", "(none)"),
+            ($"{{{Library},{Endpoint}}}", "(none)"),
+            ($"{{\"title\":\"\\ud83d\",{Library},{Endpoint}}}", nameof(InvalidOperationException)),
+            ($"{{{Title},\"playwrightLib\":[1],{Endpoint}}}", "(none)"),
+            ($"{{{Title},{Library},\"endpoint\":7}}", "(none)"),
+            ($"{{{Title},{Library},\"endpoint\":null}}", "(none)"),
+            ($"{{{Title},{Library}}}", "(none)"),
+            ($"{{{Title},{Library},\"endpoint\":\"\\ud83d\"}}", nameof(InvalidOperationException)),
+            ($"[{Endpoint.Split(':')[0]}]", "(none)"),
+        ];
+
+        foreach (var (descriptor, reads) in table)
+        {
+            await Assert.That(await Json.ReadingAsync(() => ServerRegistryResidue.PipeOf(descriptor))).IsEqualTo(reads).Because(descriptor);
+        }
+    }
+
+    /// <summary>
     /// A descriptor with the fields <c>playwright-core</c> 1.66.0-alpha-2026-11-09 writes.
     /// </summary>
     internal static string Descriptor(string title, string library, string endpoint) =>

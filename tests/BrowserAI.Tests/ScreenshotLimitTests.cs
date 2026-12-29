@@ -79,6 +79,28 @@ internal sealed class ScreenshotLimitTests
         await Assert.That(ScreenshotLimit.SizeOf([])).IsNull();
     }
 
+    /// <summary>A block that is no image, or whose image is no text, is passed over.</summary>
+    [Test]
+    public async Task ABlockWithAnOddMemberIsNoImage()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("screenshot-odd-blocks");
+
+        var tall = $"{{\"type\":\"image\",\"data\":\"{Convert.ToBase64String(PngHead(100, ScreenshotLimit.LargestFaithfulSide + 1))}\"}}";
+
+        foreach (var odd in new[] { """{"type":7,"data":"x"}""", """{"type":null}""", "{}", "7", "null", """{"type":"image"}""", """{"type":"image","data":7}""", """{"type":"image","data":null}""", """{"type":"other","data":"\ud83d"}""" })
+        {
+            await Assert.That(await refusalOfAsync($"{odd},{tall}")).IsNotNull().Because(odd);
+            await Assert.That(await refusalOfAsync(odd)).IsNull().Because(odd);
+        }
+
+        // The first image counts, also when its data is no image.
+        await Assert.That(await refusalOfAsync("{\"type\":\"image\",\"data\":\"!\"}," + tall)).IsNull();
+        await Assert.That(await Json.ReadingAsync(() => refusalOfAsync("""{"type":"image","data":"\ud83d"}"""))).IsEqualTo(nameof(InvalidOperationException));
+
+        Task<string?> refusalOfAsync(string blocks) =>
+            ScreenshotLimit.RefusalAsync(JsonNode.Parse("{\"content\":[" + blocks + "]}"), scratch.Path);
+    }
+
     /// <summary>
     /// An inline image past the line, tall or wide, is refused with the bug's link and what to do
     /// instead, and recorded as a refused call. One at the line goes back as the browser server wrote

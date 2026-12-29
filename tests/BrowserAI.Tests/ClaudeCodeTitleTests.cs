@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Clients;
+using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
@@ -141,6 +142,22 @@ internal sealed class ClaudeCodeTitleTests
         await Assert.That(ClaudeCodeTitle.FirstPrompt(Lines(Prompt("Look at this\n\n<pasted_content id=\"1a2b\">\nthe log line\n</pasted_content id=\"1a2b\">\n"))))
             .IsEqualTo("Look at thisthe log line");
     }
+
+    /// <summary>A part of a record that is missing or of another kind is passed over, and half of a surrogate pair throws.</summary>
+    [Test]
+    [Arguments("""{"type":"user","message":{"content":7}}""", "(none)")]
+    [Arguments("""{"type":"user","message":{"content":null}}""", "(none)")]
+    [Arguments("""{"type":"user","message":{}}""", "(none)")]
+    [Arguments("""{"type":"user","message":"typed"}""", "(none)")]
+    [Arguments("""{"type":"user","type":7,"message":{"content":"typed"}}""", "(none)")]
+    [Arguments("""{"type":7,"type":"user","message":{"content":"typed"}}""", "typed")]
+    [Arguments("""{"type":"user","isMeta":"true","message":{"content":"typed"}}""", "typed")]
+    [Arguments("""{"type":"user","message":{"content":"\ud83d"}}""", nameof(InvalidOperationException))]
+    [Arguments("""{"type":"user","message":{"content":[7,{"type":7,"text":"a"},{"text":"b"},{"type":"text","text":7},{"type":"text"},{"type":"text","text":"typed"}]}}""", "typed")]
+    [Arguments("""{"type":"user","message":{"content":[{"type":"\ud83d"},{"type":"text","text":"typed"}]}}""", nameof(InvalidOperationException))]
+    [Arguments("""{"type":"user","message":{"content":[{"type":"text","text":"\ud83d"}]}}""", nameof(InvalidOperationException))]
+    public async Task AnOddPartOfARecordIsPassedOver(string record, string reads) =>
+        await Assert.That(await Json.ReadingAsync(() => ClaudeCodeTitle.FirstPrompt(record + "\n"))).IsEqualTo(reads);
 
     /// <summary>
     /// A field is found in either spacing with its escapes decoded, and the search reads on past an empty

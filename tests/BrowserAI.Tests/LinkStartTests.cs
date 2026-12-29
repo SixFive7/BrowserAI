@@ -45,6 +45,21 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Records[0].Message).DoesNotContain(token);
     }
 
+    /// <summary>A background of another build answers a person's start and a link's too, so a member of its answer can be missing or odd.</summary>
+    [Test]
+    [Arguments("""{"open":"C:\\x"}""", @"C:\x")]
+    [Arguments("""{"open":7,"open":"last"}""", "last")]
+    [Arguments("""{"open":7}""", "(none)")]
+    [Arguments("""{"open":null}""", "(none)")]
+    [Arguments("""{"open":["x"]}""", "(none)")]
+    [Arguments("{}", "(none)")]
+    [Arguments("\"open\"", "(none)")]
+    [Arguments("null", "(none)")]
+    [Arguments(null, "(none)")]
+    [Arguments("""{"open":"\ud83d"}""", nameof(InvalidOperationException))]
+    public async Task AnOddMemberOfTheBackgroundsAnswerIsNotThere(string? result, string reads) =>
+        await Assert.That(await Json.ReadingAsync(() => new BackgroundAnswer(BackgroundAnswerOutcome.Answered, result, null, null).ResultMember("open"))).IsEqualTo(reads);
+
     /// <summary>The link's token is worth something to whoever reads it, so another account's pipe is sent nothing.</summary>
     [Test]
     public async Task ALinkThatMeetsAnotherAccountsPipeAsksNothingAndSaysWhoseItIs()

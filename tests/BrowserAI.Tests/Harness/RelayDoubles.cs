@@ -763,4 +763,21 @@ internal static class Json
         node is JsonObject owner && owner[name] is JsonValue value && value.GetValueKind() is JsonValueKind.String
             ? value.GetValue<string>()
             : null;
+
+    /// <summary>What a reader makes of its text: what it read, <c>(none)</c> for nothing, or the name of what it threw.</summary>
+    /// <remarks>For the odd values another program can write, where nothing and an exception are two answers.</remarks>
+    public static async Task<string> ReadingAsync(Func<Task<string?>> read)
+    {
+        try
+        {
+            return await read() ?? "(none)";
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException)
+        {
+            return failure.GetType().Name;
+        }
+    }
+
+    /// <inheritdoc cref="ReadingAsync(Func{Task{string}})"/>
+    public static Task<string> ReadingAsync(Func<string?> read) => ReadingAsync(() => Task.FromResult(read()));
 }

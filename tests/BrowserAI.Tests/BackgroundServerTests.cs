@@ -580,6 +580,173 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// What a start or a relay says about itself is read member by member: one that is missing or of another kind is not
+    /// there. A first message that .NET cannot read, with half of a surrogate pair or a name twice, or whose parameters
+    /// are no object, costs its own connection, which is closed without an answer.
+    /// </summary>
+    [Test]
+    public async Task AnOddMemberOfAFirstMessageIsNotThereAndOneThatCannotBeReadEndsItsOwnConnection()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+
+        (string? Parameters, string Reads)[] shows =
+        [
+            ("""{"page":"sessions"}""", "sessions"),
+            (null, "(status)"),
+            ("null", "(status)"),
+            ("{}", "(status)"),
+            ("""{"page":7}""", "(status)"),
+            ("""{"page":null}""", "(status)"),
+            ("""{"page":["sessions"]}""", "(status)"),
+            ("""{"page":"\ud83d"}""", "(closed)"),
+            ("""{"page":"sessions","page":"status"}""", "(closed)"),
+            ("[]", "(closed)"),
+            ("7", "(closed)"),
+        ];
+
+        foreach (var (parameters, reads) in shows)
+        {
+            var before = rig.Verbs.Pages.Count;
+            var answer = await answerAsync(BackgroundPipe.Show, parameters);
+
+            await Assert.That(answer is null ? "(closed)" : rig.Verbs.Pages[before] ?? "(status)").IsEqualTo(reads).Because(parameters ?? "no parameters");
+            await Assert.That(rig.Verbs.Pages.Count).IsEqualTo(answer is null ? before : before + 1);
+        }
+
+        (string Parameters, string Reads)[] links =
+        [
+            ("""{"verb":"open-folder","token":"t","folder":"logs"}""", "OpenFolder t logs"),
+            ("""{"verb":"open-session","token":"t","session":"s","folder":7}""", "OpenSession t s"),
+            ("""{"verb":"open-folder","token":7,"folder":"logs"}""", "(refused)"),
+            ("""{"verb":"open-folder","token":"t","folder":""}""", "(refused)"),
+            ("""{"verb":"open-folder","token":"t","folder":null}""", "(refused)"),
+            ("""{"verb":7,"token":"t","folder":"logs"}""", "(refused)"),
+            ("{}", "(refused)"),
+            ("""{"verb":"open-folder","token":"t","folder":"\ud83d"}""", "(closed)"),
+            ("""{"verb":"open-session","token":"t","session":"s","folder":"\ud83d"}""", "OpenSession t s"),
+            ("[]", "(closed)"),
+        ];
+
+        foreach (var (parameters, reads) in links)
+        {
+            var before = rig.Verbs.Links.Count;
+            var answer = await answerAsync(BackgroundPipe.Link, parameters);
+            var asked = rig.Verbs.Links.Count > before ? rig.Verbs.Links[before] : null;
+
+            await Assert.That(answer is null ? "(closed)" : asked is null ? "(refused)" : $"{asked.Verb} {asked.Token} {asked.Folder}{asked.Session}").IsEqualTo(reads).Because(parameters);
+        }
+
+        // A greeting's odd members, behind the two it is judged on.
+        const string Uuid = "aaaaaaaa-1111-4111-8111-111111111111";
+
+        (string Members, string Reads)[] greetings =
+        [
+            ("""{"clientPid":7,"client":{"name":"n","version":"v"},"folder":"f","reconnect":"McpReconnect","window":"w"}""", "7 n v f McpReconnect w"),
+            ("""{"clientPid":"7","client":{"name":7,"version":null},"folder":7,"reconnect":7,"window":7}""", "Unknown"),
+            ("""{"clientPid":7.5,"client":null,"folder":null,"reconnect":null,"window":null}""", "Unknown"),
+            ("""{"clientPid":5000000000,"client":{},"idleAt":7}""", "Unknown"),
+            ("""{"clientPid":[7],"idleAt":"no time"}""", "Unknown"),
+            ("{}", "Unknown"),
+            ("""{"client":7}""", "(closed)"),
+            ("""{"client":{"name":"\ud83d"}}""", "(closed)"),
+            ("""{"client":{"name":"n","name":"n"}}""", "(closed)"),
+            ("""{"folder":"\ud83d"}""", "(closed)"),
+            ("""{"idleAt":"\ud83d"}""", "(closed)"),
+            ("""{"folder":"f","folder":"g"}""", "(closed)"),
+            ($$$"""{"conversation":{"claudeConfig":"c","clientStarted":"7","sessionId":"{{{Uuid}}}","commandLineSessionId":"{{{Uuid}}}","codexHome":"h"}}""", $"Unknown c 7 {Uuid} {Uuid} h"),
+            ("""{"conversation":{"claudeConfig":"c","clientStarted":7,"sessionId":7,"commandLineSessionId":null,"codexHome":""}}""", "Unknown c"),
+            ("""{"conversation":{"claudeConfig":"c","clientStarted":"-7","sessionId":"x"}}""", "Unknown c"),
+            ("""{"conversation":{"claudeConfig":7}}""", "Unknown"),
+            ("""{"conversation":["c"]}""", "Unknown"),
+            ("""{"conversation":{"claudeConfig":"\ud83d"}}""", "(closed)"),
+            ("""{"conversation":{"claudeConfig":"c","claudeConfig":"d"}}""", "(closed)"),
+        ];
+
+        foreach (var (members, reads) in greetings)
+        {
+            await Assert.That(await greetedAsAsync(members)).IsEqualTo(reads).Because(members);
+        }
+
+        async Task<WireFrame?> answerAsync(string method, string? parameters)
+        {
+            using var start = await rig.ConnectAsync();
+
+            return await firstAnswerAsync(start, method, parameters);
+        }
+
+        static async Task<WireFrame?> firstAnswerAsync(BackgroundPipeClient start, string method, string? parameters)
+        {
+            await start.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"" + BackgroundPipe.IdPrefix + "odd\",\"method\":\"" + method + "\"" + (parameters is null ? string.Empty : ",\"params\":" + parameters) + "}");
+
+            try
+            {
+                return await start.NextAsync();
+            }
+            catch (Exception closed) when (closed is InvalidOperationException or IOException)
+            {
+                return null;
+            }
+        }
+
+        async Task<string> greetedAsAsync(string members)
+        {
+            var judged = JsonNode.Parse(rig.Hello())!["params"]!.AsObject();
+            var both = new JsonObject { ["build"] = judged["build"]!.DeepClone(), ["dataRoot"] = judged["dataRoot"]!.DeepClone() }.ToJsonString();
+
+            using (var relay = await rig.ConnectAsync())
+            {
+                var answer = await firstAnswerAsync(relay, RelayProtocol.Hello, both[..^1] + (members is "{}" ? "}" : "," + members[1..]));
+
+                if (answer is null)
+                {
+                    return "(closed)";
+                }
+
+                await Assert.That(answer.Result).IsNotNull().Because(answer.Text);
+                await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 1, "a relay that was greeted never came into the roster");
+
+                var greeting = (await rig.Roster.NamedAsync()).Single().Greeting;
+                var facts = greeting.Conversation;
+
+                relay.Dispose();
+                await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "a relay that left stayed in the roster");
+
+                return string.Join(' ', new object?[]
+                {
+                    greeting.ClientPid, greeting.ClientName, greeting.ClientVersion, greeting.Folder, greeting.Reconnect, greeting.Window,
+                    facts?.ClaudeConfig, facts?.ClientStarted, facts?.SessionId, facts?.CommandLineSessionId, facts?.CodexHome,
+                }.Where(static value => value is not null));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The loop that reads a relay's connection also reads what the relay says of itself, so an odd notice ends no
+    /// connection. One without a time that can be read leaves the countdown as it is.
+    /// </summary>
+    [Test]
+    public async Task AnOddNoticeOfARelayEndsNoConnectionAndMovesNoCountdown()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+
+        var greeted = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
+        using var relay = await rig.ConnectARelayAsync(greeted);
+
+        foreach (var milliseconds in new[] { "\"30000\"", "1.5", "0", "-1", "null", "[1]", "99999999999999999999", "9223372036854775807", "\"\\ud83d\"", "1,\"milliseconds\":2" })
+        {
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"" + RelayProtocol.Waited + "\",\"params\":{\"requestId\":\"held\",\"milliseconds\":" + milliseconds + "}}");
+            await Assert.That((await relay.PingAsync()).Result).IsNotNull().Because(milliseconds);
+        }
+
+        foreach (var idleAt in new[] { "7", "null", "\"no time\"", "\"\\ud83d\"", "[1]", "\"" + RelayWire.Instant(greeted.AddHours(1)) + "\",\"idleAt\":7" })
+        {
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"" + RelayProtocol.Activity + "\",\"params\":{\"idleAt\":" + idleAt + "}}");
+            await Assert.That((await relay.PingAsync()).Result).IsNotNull().Because(idleAt);
+            await Assert.That(rig.OnlyRelay().IdleAt).IsEqualTo(greeted).Because(idleAt);
+        }
+    }
+
+    /// <summary>
     /// The constructor takes the name, so a second background fails before it has served anybody, and
     /// <c>Program.RunTheBackgroundAsync</c> reads this <c>HResult</c> to exit quietly.
     /// </summary>
@@ -743,6 +910,24 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(await asking).IsEqualTo(new RelayReadiness(Ready: false, greeted, CallInFlight: false));
 
+        // An answer in which a member is missing or of another kind says no, with the countdown the roster holds.
+        foreach (var odd in new[]
+        {
+            "{}",
+            """{"ready":"true","idleAt":7,"callInFlight":"true"}""",
+            """{"ready":1,"idleAt":"no time","callInFlight":1}""",
+            """{"ready":null,"idleAt":null,"callInFlight":null}""",
+            """{"ready":[true],"idleAt":["x"],"callInFlight":{}}""",
+        })
+        {
+            await Assert.That(await answeredWithAsync(odd)).IsEqualTo(new RelayReadiness(Ready: false, greeted, CallInFlight: false).ToString()).Because(odd);
+        }
+
+        // One that cannot be read is an ask that failed, which the update core counts as no answer.
+        await Assert.That(await answeredWithAsync("""{"ready":true,"idleAt":"\ud83d"}""")).IsEqualTo(nameof(InvalidOperationException));
+        await Assert.That(await answeredWithAsync("""{"ready":true,"ready":true}""")).IsEqualTo(nameof(ArgumentException));
+        await Assert.That(await answeredWithAsync("[]")).IsEqualTo(nameof(InvalidOperationException));
+
         // A relay the roster does not hold is a no at once, and nothing is sent.
         var unknown = await rig.Roster.AskReadyToEndAsync("no-such-relay", NextVersion, hang.Token);
 
@@ -752,6 +937,16 @@ internal sealed class BackgroundServerTests
         var ping = await relay.PingAsync();
 
         await Assert.That(ping.Result).IsNotNull().Because(ping.Text);
+
+        Task<string> answeredWithAsync(string result) => Json.ReadingAsync(async () =>
+        {
+            var asked = rig.Roster.AskReadyToEndAsync(id, NextVersion, hang.Token);
+            var asks = await relay.NextAsync();
+
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"" + asks.IdText + "\",\"result\":" + result + "}");
+
+            return (await asked).ToString();
+        });
     }
 
     /// <summary>

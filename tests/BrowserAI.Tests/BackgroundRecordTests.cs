@@ -266,6 +266,44 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
+    /// A member of another kind counts as not there, and of a name twice the last one counts. A member that is of its
+    /// kind and cannot be read makes the whole record unreadable: half of a surrogate pair, a text that is no time, and
+    /// a number that is no whole one or too large.
+    /// </summary>
+    [Test]
+    [Arguments(""" "ended":null,"endedAt":null,"exitCode":null,"exitedAt":null,"refused":null,"signedInAt":null """, "")]
+    [Arguments(""" "ended":7,"endedAt":7,"exitCode":"5","exitedAt":7,"refused":"data","signedInAt":"5" """, "")]
+    [Arguments(""" "ended":["Stopped"],"endedAt":{},"exitCode":[5],"exitedAt":[],"refused":[],"signedInAt":true """, "")]
+    [Arguments(""" "ended":"Update","ended":"Stopped" """, "Stopped")]
+    [Arguments(""" "ended":"Stopped","ended":7 """, "")]
+    [Arguments(""" "exitCode":-5,"signedInAt":5 """, "-5 5")]
+    [Arguments(""" "ended":"\ud83d" """, "(none)")]
+    [Arguments(""" "endedAt":"\ud83d" """, "(none)")]
+    [Arguments(""" "endedAt":"" """, "(none)")]
+    [Arguments(""" "exitedAt":"\ud83d" """, "(none)")]
+    [Arguments(""" "exitCode":1.5 """, "(none)")]
+    [Arguments(""" "exitCode":5000000000 """, "(none)")]
+    [Arguments(""" "signedInAt":1.5 """, "(none)")]
+    [Arguments(""" "refused":{"which":"data","root":"r","why":"w","remedy":"m"} """, "r")]
+    [Arguments(""" "refused":{"which":7,"root":"r","why":"w","remedy":"m"} """, "")]
+    [Arguments(""" "refused":{"which":"data","root":7,"why":"w","remedy":"m"} """, "")]
+    [Arguments(""" "refused":{"which":"data","root":"r","why":null,"remedy":"m"} """, "")]
+    [Arguments(""" "refused":{"which":"data","root":"r","why":"w","remedy":""} """, "")]
+    [Arguments(""" "refused":{"which":"data","root":"r","why":"w","remedy":"\ud83d"} """, "(none)")]
+    public async Task AnOddMemberOfARecordCountsAsNotThereOrMakesTheRecordUnreadable(string members, string reads)
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-record-odd");
+
+        var path = Path.Combine(data.Path, "odd.json");
+
+        await File.WriteAllTextAsync(path, """{"pid":7,"created":1,"startedAt":"2026-10-09T06:00:00.0000000+00:00","build":"9.9.9","image":"x",""" + members + "}");
+
+        await Assert.That(await Json.ReadingAsync(async () => await BackgroundRecord.ReadAsync(path) is { } state
+            ? string.Join(' ', new object?[] { state.Ended, state.EndedAt, state.ExitCode, state.ExitedAt, state.Refusal?.Root, state.SignedInAt }.Where(static value => value is not null))
+            : null)).IsEqualTo(reads);
+    }
+
+    /// <summary>
     /// An end this build does not know was written by a later one, and read as no end it would be a crash. A name
     /// is read exactly: <see cref="Enum.TryParse{TEnum}(string?, out TEnum)"/> would take a number or a list of
     /// names for a known end.

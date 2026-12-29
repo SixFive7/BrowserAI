@@ -250,6 +250,23 @@ internal sealed class PageToolTests
     }
 
     /// <summary>
+    /// The names in the list come from Playwright and the titles from the page. A tool whose name is missing or of
+    /// another kind is none of the page's, and a title of another kind is no title.
+    /// </summary>
+    [Test]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":"A"}}""", "webmcp_a A")]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":7}}""", "webmcp_a ")]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":null}}""", "webmcp_a ")]
+    [Arguments("""{"name":"webmcp_a","annotations":["A"]}""", "webmcp_a ")]
+    [Arguments("""{"name":"webmcp_a"}""", "webmcp_a ")]
+    [Arguments("""{"name":7},{"name":null},{"name":["webmcp_b"]},{},7,null,{"name":"browser_click"},{"name":"webmcp_a"}""", "webmcp_a ")]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":"cut \ud83d"}}""", nameof(InvalidOperationException))]
+    [Arguments("""{"name":"webmcp_\ud83d"}""", nameof(InvalidOperationException))]
+    public async Task APageToolIsListedByItsNameAndAnOddTitleIsNone(string tools, string reads) =>
+        await Assert.That(await Json.ReadingAsync(() => string.Join(", ", PageTools.In(JsonNode.Parse("{\"tools\":[" + tools + "]}")!.AsObject()).Select(static tool => $"{tool.WireName} {tool.Title}"))))
+            .IsEqualTo(reads);
+
+    /// <summary>
     /// The checkout's payload and the published one can be two versions of Playwright, so the limit is read out
     /// of the payload that the caller names. This one has a limit that no real payload has.
     /// </summary>
