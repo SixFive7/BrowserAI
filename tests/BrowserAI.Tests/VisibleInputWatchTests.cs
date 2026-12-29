@@ -572,7 +572,7 @@ internal sealed class VisibleInputWatchTests
     /// <summary>A visible session that counts how often it was told.</summary>
     private sealed class Session(int? browser) : IVisibleWindowOwner
     {
-        public int? WindowProcessId { get; } = browser;
+        public bool HasAWindowOf(int processId) => processId == browser;
 
         public int Told { get; private set; }
 
@@ -582,7 +582,7 @@ internal sealed class VisibleInputWatchTests
     /// <summary>A visible session that throws every time it is told.</summary>
     private sealed class FailingSession(int? browser) : IVisibleWindowOwner
     {
-        public int? WindowProcessId { get; } = browser;
+        public bool HasAWindowOf(int processId) => processId == browser;
 
         public int Told { get; private set; }
 

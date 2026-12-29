@@ -7,27 +7,35 @@ using BrowserAI.Proxy;
 namespace BrowserAI.Sessions;
 
 /// <summary>
-/// Waits on a session's browser's main process, so the session knows the moment the browser ends
-/// and with which exit code.
+/// Waits on the process whose end is the end of a session's browser, so the session knows that moment
+/// and the exit code, and tells which windows are the browser's.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Nothing on the child's wire says that a browser went: <c>@playwright/mcp</c> 0.0.83 drops its
 /// backend when the browser disconnects and starts a new one at the next call, without a
 /// notification. The exit code separates the ways out: Chromium and Firefox end with 0 when a
 /// person closes the window or Playwright closes the browser, and with the given code when they are
 /// killed.
+/// </para>
+/// <para>
+/// The process that is waited on need not own the browser's windows: Firefox 162 starts as a launcher,
+/// which starts the real browser from the same program and waits for it.
+/// </para>
 /// </remarks>
 internal sealed class BrowserExitWatch : IDisposable, IWatchedBrowser
 {
     private readonly HeldProcess _browser;
+    private readonly JobObject _job;
     private readonly RegisteredWaitHandle _registration;
     private readonly Action<int?> _ended;
     private int _fired;
     private int _disposed;
 
-    private BrowserExitWatch(HeldProcess browser, Action<int?> ended)
+    private BrowserExitWatch(HeldProcess browser, JobObject job, Action<int?> ended)
     {
         _browser = browser;
+        _job = job;
         _ended = ended;
 
         // Last, after every field the callback reads is set: for a browser that has already gone
@@ -40,11 +48,21 @@ internal sealed class BrowserExitWatch : IDisposable, IWatchedBrowser
             executeOnlyOnce: true);
     }
 
-    /// <summary>The browser's main process, by pid and creation time.</summary>
+    /// <summary>The process that is waited on, by pid and creation time.</summary>
     public (int ProcessId, long CreatedFileTime) Browser => (_browser.ProcessId, _browser.CreatedFileTime);
 
     /// <inheritdoc />
     int IWatchedBrowser.ProcessId => _browser.ProcessId;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Another process of the same program in this session's job is the same browser. The path is compared
+    /// with what Windows reported for the process that is held, so both are Windows' own spelling.
+    /// </remarks>
+    public bool HasAWindowOf(int processId) =>
+        Volatile.Read(ref _disposed) is 0
+        && (processId == _browser.ProcessId
+            || BrowserProcesses.RunsIn(_job, processId, _browser.ImagePath));
 
     /// <inheritdoc />
     /// <remarks>
@@ -72,29 +90,32 @@ internal sealed class BrowserExitWatch : IDisposable, IWatchedBrowser
     }
 
     /// <summary>
-    /// Starts watching the browser that runs <c>executable</c> in a session child's job, or answers
-    /// <c>null</c> when the job holds none. <c>ended</c> is called once, on a thread-pool thread,
-    /// when the browser ends.
+    /// Starts watching the browser that a session's child started from <c>executable</c>, or answers
+    /// <c>null</c> when there is none or when it is not certain which process that is. <c>ended</c> is
+    /// called once, on a thread-pool thread, when the browser ends.
     /// </summary>
     public static BrowserExitWatch? Start(ChildConnection child, string executable, Action<int?> ended)
     {
         ArgumentNullException.ThrowIfNull(child);
-        ArgumentNullException.ThrowIfNull(ended);
 
-        IReadOnlyList<int> members;
+        return child is { Job: { } job, ProcessId: { } node } ? Start(job, node, executable, ended) : null;
+    }
+
+    /// <summary>The same over a job, for the browser that one process in or outside it started.</summary>
+    internal static BrowserExitWatch? Start(JobObject job, int parent, string executable, Action<int?> ended)
+    {
+        ArgumentNullException.ThrowIfNull(ended);
 
         try
         {
-            members = child.JobProcessIds();
+            return BrowserProcesses.HoldStartedBy(job, parent, executable) is { } browser
+                ? new BrowserExitWatch(browser, job, ended)
+                : null;
         }
         catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or ObjectDisposedException)
         {
             return null;
         }
-
-        return BrowserProcesses.HoldTheEarliest(members, executable) is { } browser
-            ? new BrowserExitWatch(browser, ended)
-            : null;
     }
 
     /// <inheritdoc />
@@ -132,18 +153,21 @@ internal sealed class BrowserExitWatch : IDisposable, IWatchedBrowser
     }
 }
 
-/// <summary>
-/// A session's browser by its main process, which the visible-input check compares with the window
-/// in front.
-/// </summary>
+/// <summary>A session's browser: the process that is waited on, and whose windows are the browser's.</summary>
 /// <remarks>
 /// The pid is safe to compare because the implementation holds the process open: Windows gives the
 /// number to no other process while a handle is held.
 /// </remarks>
 internal interface IWatchedBrowser
 {
-    /// <summary>The browser's main process.</summary>
+    /// <summary>The process that is waited on. For a Chromium it is the main process.</summary>
     int ProcessId { get; }
+
+    /// <summary>
+    /// Whether a window of this process is a window of the browser. The process that owns the window need
+    /// not be the one that is waited on.
+    /// </summary>
+    bool HasAWindowOf(int processId);
 
     /// <summary>
     /// Whether the browser has ended, asked without waiting. The exit code is <c>null</c> while it

@@ -61,7 +61,7 @@ internal sealed class SafeModeKeyTests
 
         var child = sessions.RealSessionChildren.Single();
 
-        using var browser = BrowserProcesses.HoldTheEarliest(child.JobProcessIds(), BrowserAiPaths.FirefoxExecutable)
+        using var browser = BrowserProcesses.HoldStartedBy(child.Job!, child.ProcessId!.Value, BrowserAiPaths.FirefoxExecutable)
             ?? throw new InvalidOperationException($"No process in the session's job runs '{BrowserAiPaths.FirefoxExecutable}'.");
 
         var environment = ProcessEnvironment.Of(browser.ProcessId);

@@ -422,7 +422,7 @@ internal sealed class IdleCountdownTests
 
         // Input with the hidden browser in front counts for nothing: the hidden session closes at its ten
         // minutes all the same.
-        rig.Desktop.InFront(hiddenChild.BrowserProcessId);
+        rig.Desktop.InFront(hiddenChild.WindowProcessId);
         rig.Desktop.PersonTypes();
         rig.Desktop.Check();
 
@@ -437,7 +437,7 @@ internal sealed class IdleCountdownTests
 
         var hour = OneMinute * SessionTimes.VisibleIdleMinutes;
 
-        rig.Desktop.InFront(visibleChild.BrowserProcessId);
+        rig.Desktop.InFront(visibleChild.WindowProcessId);
 
         for (var typed = 1; typed <= 3; typed++)
         {
@@ -494,7 +494,7 @@ internal sealed class IdleCountdownTests
         var hour = OneMinute * SessionTimes.VisibleIdleMinutes;
 
         // The person types one tick before the hour runs out, and no check runs.
-        rig.Desktop.InFront(child.BrowserProcessId);
+        rig.Desktop.InFront(child.WindowProcessId);
         await NoCallHoldsTheCountdownAsync(harness, visible);
         clock.AdvanceTicks(hour.Ticks - ManualClock.OneTick);
         rig.Desktop.TimePasses();

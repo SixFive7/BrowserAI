@@ -850,11 +850,11 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <inheritdoc />
     /// <remarks>
-    /// The pid that <see cref="BrowserExitWatch"/> holds open, and <c>null</c> when the session is
-    /// closed or no browser is watched.
+    /// <see cref="BrowserExitWatch"/> answers it, and no window is a closed session's, or one of a session
+    /// whose browser is not watched.
     /// </remarks>
-    int? IVisibleWindowOwner.WindowProcessId =>
-        Closed is null && Volatile.Read(ref _browserWatch) is IWatchedBrowser watched ? watched.ProcessId : null;
+    bool IVisibleWindowOwner.HasAWindowOf(int processId) =>
+        Closed is null && Volatile.Read(ref _browserWatch) is IWatchedBrowser watched && watched.HasAWindowOf(processId);
 
     /// <inheritdoc />
     void IVisibleWindowOwner.PersonWasActive() => NoteActivity();
@@ -1396,7 +1396,8 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
     /// <summary>
     /// Starts watching the browser's main process once a call has left a browser up. Asked after
-    /// every forwarded call.
+    /// every forwarded call, so a browser that could not be told from its helpers is looked for again
+    /// at the next one.
     /// </summary>
     /// <remarks>
     /// Without it a person who closes the window goes unnoticed: <c>@playwright/mcp</c> starts a

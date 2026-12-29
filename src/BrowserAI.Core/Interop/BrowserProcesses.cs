@@ -289,11 +289,11 @@ internal static partial class BrowserProcesses
     }
 
     /// <summary>
-    /// Holds the process at the other end of a connected pipe, or <see langword="null"/> when it cannot
-    /// be opened.
+    /// Holds the process that has a pid now, or <see langword="null"/> when it cannot be opened. For the
+    /// process at the other end of a connected pipe, and for one that is checked once it is held.
     /// </summary>
     /// <remarks>
-    /// While the connection stands, the pid Windows names for it cannot have been reused, so the
+    /// While a connection stands, the pid Windows names for it cannot have been reused, so the
     /// creation time read here belongs to that process. The handle can wait and read the exit code, and
     /// cannot end anything.
     /// </remarks>
@@ -442,46 +442,72 @@ internal static partial class BrowserProcesses
         return new HeldProcess(processId, created, ImagePathOf(handle) ?? string.Empty, handle);
     }
 
-    /// <summary>
-    /// The process that started first among the given ones that run <paramref name="image"/>: in a job
-    /// that holds one browser, the browser's main process. <see langword="null"/> when none runs it.
-    /// </summary>
+    /// <summary>Whether a process is in a job and runs exactly one program.</summary>
+    /// <param name="job">The job.</param>
+    /// <param name="processId">The pid.</param>
+    /// <param name="image">The program's full path as Windows reported it, for another process of the same program.</param>
+    /// <returns><see langword="false"/> also when Windows would not say.</returns>
     /// <remarks>
-    /// The first, because a browser's main process starts every helper itself, in Chromium and in
-    /// Firefox.
+    /// The process is held open while it is asked about, so that its pid cannot go to another one in
+    /// between.
     /// </remarks>
-    public static HeldProcess? HoldTheEarliest(IReadOnlyCollection<int> processIds, string image)
+    public static bool RunsIn(JobObject job, int processId, string image)
     {
-        ArgumentNullException.ThrowIfNull(processIds);
+        ArgumentNullException.ThrowIfNull(job);
+
+        using var process = HoldConnected(processId);
+
+        return process is not null
+            && job.Holds(process.SafeWaitHandle)
+            && string.Equals(process.ImagePath, image, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The process in a job that runs <paramref name="image"/> and was started by <paramref name="parent"/>:
+    /// in a session's job, the browser that its Node started, whose end is the end of the browser.
+    /// <see langword="null"/> when there is none, and also when there are two, because nothing says then which
+    /// one it is.
+    /// </summary>
+    /// <param name="job">The job.</param>
+    /// <param name="parent">The pid of a process that runs, so that nobody else has the number.</param>
+    /// <param name="image">The program's full path.</param>
+    /// <remarks>
+    /// <para>
+    /// A browser's helpers run the same program and the browser starts them, so none of them is ever taken
+    /// for it, also not when Windows does not let the browser itself be read.
+    /// </para>
+    /// <para>
+    /// In Chromium it is the main process, which owns the windows. In Firefox it is the launcher, which starts
+    /// the main process from the same program, waits for it and ends with its exit code; the windows belong to
+    /// the main process.
+    /// </para>
+    /// </remarks>
+    public static HeldProcess? HoldStartedBy(JobObject job, int parent, string image)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(image);
 
         var wanted = ImageSpellings.Of([image]).Matched;
-        HeldProcess? earliest = null;
+        var found = new List<HeldProcess>();
 
-        foreach (var processId in processIds)
+        foreach (var member in HoldMembersOf(job))
         {
-            var handle = OpenProcessToWaitOn(ProcessQueryLimitedInformation | Synchronize, bInheritHandle: false, (uint)processId);
-
-            if (handle.IsInvalid)
+            if (wanted.Contains(member.ImagePath) && ProcessLiveness.ParentProcessIdOf(member.SafeWaitHandle.DangerousGetHandle()) == parent)
             {
-                handle.Dispose();
-                continue;
+                found.Add(member);
             }
-
-            if (!GetProcessTimes(handle, out var created, out _, out _, out _)
-                || ImagePathOf(handle) is not { } path
-                || !wanted.Contains(path)
-                || (earliest is not null && earliest.CreatedFileTime <= created))
+            else
             {
-                handle.Dispose();
-                continue;
+                member.Dispose();
             }
-
-            earliest?.Dispose();
-            earliest = new HeldProcess(processId, created, path, handle);
         }
 
-        return earliest;
+        if (found is [var only])
+        {
+            return only;
+        }
+
+        found.ForEach(static process => process.Dispose());
+        return null;
     }
 
     /// <summary>Every pid on the machine.</summary>

@@ -51,6 +51,14 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A folder of a browser is deleted only when it is certain that nothing runs from it.**
   A program that Windows does not let BrowserAI look at counted as not running.
 
+- 🐛 **Typing and clicking in a visible Firefox counts as use.**
+  Its window closed when the session's idle time was over, also while somebody was working in it. A
+  visible Chromium was never closed that way.
+
+- 🐛 **A session keeps running when a helper of its browser ends.**
+  When the first page was still opening, BrowserAI could take a helper program for the browser itself, and
+  closed the session when that ended.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

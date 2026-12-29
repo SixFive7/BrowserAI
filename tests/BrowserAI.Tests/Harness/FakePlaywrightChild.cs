@@ -317,16 +317,25 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     private static int _nextBrowserProcessId = 1_900_000_000;
 
     /// <summary>
-    /// The pid of the double's browser, a number no real process has, so that the rig's desktop can
-    /// put this browser's window in front and no other. A test about what a browser's own windows
-    /// say puts the pid of a stand-in process here.
+    /// The pid of the double's browser, a number no real process has. A test about what a browser's own
+    /// windows say puts the pid of a stand-in process here.
     /// </summary>
     public int BrowserProcessId { get; set; } = Interlocked.Increment(ref _nextBrowserProcessId);
+
+    /// <summary>
+    /// The pid that owns the windows of the double's browser, with which the rig's desktop puts this
+    /// browser's window in front and no other. It is another one than <see cref="BrowserProcessId"/>, as in
+    /// a Firefox.
+    /// </summary>
+    public int WindowProcessId { get; } = Interlocked.Increment(ref _nextBrowserProcessId);
 
     private sealed class Unwatch(FakePlaywrightChild child, Action<int?> ended) : IDisposable, BrowserAI.Sessions.IWatchedBrowser
     {
         /// <inheritdoc />
         public int ProcessId => child.BrowserProcessId;
+
+        /// <inheritdoc />
+        public bool HasAWindowOf(int processId) => processId == child.WindowProcessId;
 
         /// <inheritdoc />
         public bool HasEnded(out int? exitCode)

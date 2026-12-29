@@ -25,10 +25,12 @@ internal sealed class JobObjectScope : IDisposable
     /// </summary>
     private static readonly TimeSpan DrainPatience = TimeSpan.FromSeconds(10);
 
-    private readonly JobObject _job = JobObject.CreateKillOnClose();
     private readonly List<LaunchedProcess> _started = [];
     private readonly ConcurrentDictionary<int, StringBuilder> _said = [];
     private readonly ConcurrentDictionary<int, Task[]> _drains = [];
+
+    /// <summary>The job itself, for a test of what asks about one.</summary>
+    public JobObject Job { get; } = JobObject.CreateKillOnClose();
 
     /// <summary>Starts a process in this job. The scope owns it.</summary>
     public async Task<LaunchedProcess> LaunchAsync(string command, string workingDirectory, params string[] arguments) =>
@@ -40,7 +42,7 @@ internal sealed class JobObjectScope : IDisposable
     /// </summary>
     public async Task<LaunchedProcess> LaunchWithAsync(string command, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
-        var process = await JobLauncher.Start(_job, command, arguments, workingDirectory, environment);
+        var process = await JobLauncher.Start(Job, command, arguments, workingDirectory, environment);
         _started.Add(process);
 
         // If this run is killed, the next run finds this process by the record.
@@ -101,14 +103,14 @@ internal sealed class JobObjectScope : IDisposable
     }
 
     /// <summary>Every process that Windows says is in this job now.</summary>
-    public IReadOnlyList<int> ProcessIds() => _job.ProcessIds();
+    public IReadOnlyList<int> ProcessIds() => Job.ProcessIds();
 
     /// <inheritdoc />
     public void Dispose()
     {
         // The job first: its close is what ends the processes. Disposing the process objects only
         // closes handles.
-        _job.Dispose();
+        Job.Dispose();
 
         foreach (var process in _started)
         {

@@ -824,7 +824,7 @@ internal sealed class CloseReasonTests
         int processId;
         long created;
 
-        using (var browser = BrowserProcesses.HoldTheEarliest(child.JobProcessIds(), executable)
+        using (var browser = BrowserProcesses.HoldStartedBy(child.Job!, child.ProcessId!.Value, executable)
             ?? throw new InvalidOperationException($"No process in the session's job runs '{executable}'."))
         {
             (processId, created) = (browser.ProcessId, browser.CreatedFileTime);

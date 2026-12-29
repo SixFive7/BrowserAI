@@ -166,10 +166,14 @@ internal static partial class ProcessLiveness
     /// Open it and check the handle with <see cref="StartedNoLaterThanThisProcess"/> before acting on
     /// it.
     /// </remarks>
-    public static int ParentProcessId()
+    public static int ParentProcessId() => ParentProcessIdOf(GetCurrentProcess());
+
+    /// <summary>The pid of the process that started the one behind a handle, or <c>0</c> when it cannot be read.</summary>
+    /// <remarks>The remarks of <see cref="ParentProcessId"/> hold here too.</remarks>
+    internal static int ParentProcessIdOf(nint process)
     {
         var status = NtQueryInformationProcess(
-            GetCurrentProcess(),
+            process,
             ProcessBasicInformationClass,
             out var information,
             Marshal.SizeOf<ProcessBasicInformation>(),

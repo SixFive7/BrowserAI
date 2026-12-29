@@ -69,7 +69,7 @@ internal sealed class StackProfilerTests
         var child = sessions.RealSessionChildren.Single();
         var executable = Path.Combine(BrowserAiPaths.BrowsersDirectory, $"chromium-{BrowserAiPaths.ChromiumRevision}", ProvisionedBrowsers.ExecutableWithin(ProvisionedBrowsers.Chromium)!);
 
-        using var browser = BrowserProcesses.HoldTheEarliest(child.JobProcessIds(), executable)
+        using var browser = BrowserProcesses.HoldStartedBy(child.Job!, child.ProcessId!.Value, executable)
             ?? throw new InvalidOperationException($"No process in the session's job runs '{executable}'.");
 
         var threads = ThreadDescriptions.Of(browser.ProcessId);

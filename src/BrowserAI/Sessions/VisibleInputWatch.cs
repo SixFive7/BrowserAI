@@ -10,13 +10,12 @@ namespace BrowserAI.Sessions;
 /// <summary>A visible session as the input watch sees it.</summary>
 internal interface IVisibleWindowOwner
 {
-    /// <summary>The process id of the session's browser, or <see langword="null"/> while none is known, which matches no window.</summary>
+    /// <summary>Whether a window of this process is one of the session's browser. <see langword="false"/> while no browser is known.</summary>
     /// <remarks>
-    /// A bare process id is safe here only because the session holds that process open
-    /// (<see cref="BrowserExitWatch.Browser"/>), so Windows cannot reuse the number. It is read outside the
+    /// It is asked only when a person used the window in front since the previous check. It is asked outside the
     /// watch's lock and must not take a lock of its own.
     /// </remarks>
-    int? WindowProcessId { get; }
+    bool HasAWindowOf(int processId);
 
     /// <summary>A person used this session's window since the previous check.</summary>
     /// <remarks>Called outside the watch's lock, on the thread that ran the check. An exception is logged and goes no further.</remarks>
@@ -183,7 +182,7 @@ internal sealed class VisibleInputWatch : IDisposable
         {
             try
             {
-                if (owner.WindowProcessId == front)
+                if (owner.HasAWindowOf(front))
                 {
                     owner.PersonWasActive();
                 }
