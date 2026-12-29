@@ -20,6 +20,297 @@ internal sealed partial class BrowserProxy
     /// <remarks>Only met when the raw error frame was not captured.</remarks>
     private const string RemoteErrorPrefix = "Request failed (remote): ";
 
+    /// <summary>Passes a call that met every check on to its session's browser server, and answers it.</summary>
+    /// <param name="live">The session, which this caller drives.</param>
+    /// <param name="call">The call to answer.</param>
+    /// <param name="request">Its request, which is not changed.</param>
+    /// <param name="arguments">The arguments in it.</param>
+    /// <param name="tool">The tool it names.</param>
+    /// <param name="why">What the caller said it is for.</param>
+    /// <param name="behind">The person's switch that the tool waits for, or <see langword="null"/>.</param>
+    /// <param name="alsoNeeds">The program it needs besides the browser, or <see langword="null"/>.</param>
+    /// <param name="waitsForItsBrowser">Whether one of the two is still being installed.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>A task that completes once the call is answered and its row is settled.</returns>
+    private async Task ForwardAsync(
+        LiveSession live,
+        CallInHand call,
+        JsonRpcRequest request,
+        JsonObject? arguments,
+        string tool,
+        string why,
+        ToolSwitch? behind,
+        string? alsoNeeds,
+        bool waitsForItsBrowser,
+        CancellationToken cancellationToken)
+    {
+        // Logged before the call goes out, so that a call that never returns has left its reason.
+        SessionToolLog.Why(live.Logger, tool, why);
+
+        // The row is written before the call, and a call that cannot be recorded is not forwarded: a gap in the
+        // session's record that nobody is told about is worse than a refusal. From here until the row is
+        // settled the call counts as running on the session, also when its client has gone.
+        using var running = live.Running(onlyWaits: waitsForItsBrowser);
+        long row;
+
+        // The calls to one session go into its record and to its browser in the order they came. One that waits for a
+        // download takes its turn after that, so that the calls behind it can say what they wait for.
+        if (!waitsForItsBrowser)
+        {
+            await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            row = await live.Lock.AppendAsync(tool, why).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
+        {
+            ProxyLog.LogEntryRefused(live.Logger, tool, live.Location.FullPath, failure);
+
+            await RefuseAsync(live, call, SessionErrors.SessionLogCouldNotBeWritten(tool, live.Lock.Location.DataFile, failure.Message)).ConfigureAwait(false);
+            return;
+        }
+
+        var outcome = SessionStore.InFlight;
+        byte[]? payload = null;
+
+        // The row's outcome comes before the answer goes out, so that an answer that cannot be sent does not change it.
+        Task FailAsync(string refusal)
+        {
+            outcome = SessionStore.Failed;
+            payload = Encoding.UTF8.GetBytes(refusal);
+
+            return RefuseAsync(live, call, refusal);
+        }
+
+        // The arguments and the answer pass unchanged, apart from `session` and `why`, which BrowserAI added.
+        // They are removed from a clone, because the request object is the SDK's and may be read again. The
+        // child's allowUnrestrictedFileAccess is false, which is what keeps its files inside output\.
+        var isPageTool = string.Equals(tool, SessionToolSurface.PageTool, StringComparison.Ordinal);
+
+        var forwarded = request.Params?.DeepClone() as JsonObject;
+
+        if (forwarded?["arguments"] is JsonObject cloned)
+        {
+            _ = cloned.Remove(SessionToolSurface.SessionParameter);
+            _ = cloned.Remove(SessionToolSurface.WhyParameter);
+        }
+
+        WithoutTheCallersEnvelope(forwarded);
+
+        try
+        {
+            // Holds the session's countdown while the call runs, or a slow call would have its browser closed.
+            using var driving = live.Driving(tool, arguments);
+
+            // Released as soon as nobody can want the call any more; its client may go while it runs.
+            call.Drives(driving);
+
+            // A call whose browser is still being installed waits here and then runs. Its caller gets
+            // `still_running` meanwhile, with how far the download is.
+            if (waitsForItsBrowser)
+            {
+                if (await WaitForTheDownloadsAsync(call, live, tool, alsoNeeds, cancellationToken).ConfigureAwait(false) is { } whyNot)
+                {
+                    await FailAsync(whyNot).ConfigureAwait(false);
+                    return;
+                }
+
+                running.GoesOn();
+
+                await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Read again, because a call can wait minutes for its browser, and the person can have switched the
+            // tool off meanwhile. From here on the call runs, and is left to end.
+            if (behind is not null && await behind.RefusalAsync(tool, _host.OwnCode).ConfigureAwait(false) is { } offByNow)
+            {
+                ProxyLog.ToolSwitchedOff(live.Logger, tool, live.Location.FullPath);
+
+                await FailAsync(offByNow).ConfigureAwait(false);
+                return;
+            }
+
+            // From here on an earlier tab close no longer explains why the browser ends.
+            live.NoteTheCall();
+
+            // The name that goes out is upstream's own name for the page's tool. It is looked up in the live tab at
+            // every call, because after a navigation the same name is another page's code.
+            PageToolResolution? resolved = null;
+
+            if (isPageTool)
+            {
+                resolved = await PageTools.ResolvePageToolAsync(live, arguments, cancellationToken).ConfigureAwait(false);
+
+                if (resolved.Refusal is { } unresolved)
+                {
+                    await FailAsync(unresolved).ConfigureAwait(false);
+                    return;
+                }
+
+                forwarded = resolved.Call;
+            }
+
+            // A page's own tool can run for ever. Upstream ends it after 30 s (playwright-core 1.66), which cannot
+            // be set from here; this limit is shorter, so that the model gets BrowserAI's explanation. The other
+            // tools are left alone: browser_evaluate and browser_run_code_unsafe run as long as their script does.
+            using var budget = isPageTool ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+
+            budget?.CancelAfter(SessionToolSurface.PageToolBudget);
+
+            ChildAnswer answer;
+
+            try
+            {
+                answer = await live.Child.AskInTurnAsync(request.Method, forwarded, call.PassesItsTurn, budget?.Token ?? cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (budget is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
+            {
+                // BrowserAI's own limit and not the caller's cancellation, so the caller gets an answer. The child
+                // cannot stop the page's code, and the text says so.
+                var abandoned = SessionErrors.PageToolDidNotAnswer(
+                    resolved!.Name,
+                    resolved.WireName,
+                    SessionToolSurface.PageToolBudget);
+
+                ProxyLog.PageToolAbandoned(live.Logger, tool, live.Location.FullPath);
+
+                await FailAsync(abandoned).ConfigureAwait(false);
+                return;
+            }
+
+            if (answer.WasNotSent)
+            {
+                // The child ended after the check that asks for it. The answer is the same, because nothing reached it.
+                await live.RecordTheServerEndedAsync().ConfigureAwait(false);
+
+                var gone = SessionErrors.BrowserServerHasGone(tool, live.Location.FullPath);
+
+                ProxyLog.ChildHasGone(live.Logger, tool, live.Location.FullPath);
+
+                await FailAsync(gone).ConfigureAwait(false);
+                return;
+            }
+
+            (outcome, payload) = Judge(answer);
+
+            // Whether this call closed the last tab decides how the browser's end after it is described.
+            if (outcome is SessionStore.Successful)
+            {
+                live.NoteWhatATabCloseLeft(tool, arguments, answer.Response?.Result);
+            }
+
+            // Before the caller hears the answer: the browser can end right after it, and an end that nobody
+            // watched lets the next call start a new browser.
+            live.WatchTheBrowser();
+
+            // The answer comes from a page with other logins than the session's, so it is not handed over.
+            if (live.ProfileElsewhere() is { } elsewhere)
+            {
+                var other = SessionErrors.BrowserRunsOnAnotherProfile(tool, live.Location.FullPath, elsewhere, reached: true);
+
+                ProxyLog.BrowserRunsOnAnotherProfile(live.Logger, tool, live.Location.FullPath, elsewhere);
+
+                await FailAsync(other).ConfigureAwait(false);
+                return;
+            }
+
+            // The one successful answer BrowserAI reads: Chromium repeats a screenshot past 16,384 px on a side and
+            // still reports success. Firefox reports an error of its own past its limit. See ScreenshotLimit.
+            if (outcome is SessionStore.Successful
+                && string.Equals(tool, ScreenshotLimit.ScreenshotTool, StringComparison.Ordinal)
+                && !BrowserConfiguration.IsFirefox(live.Config.Browser)
+                && await ScreenshotLimit.RefusalAsync(answer.Response?.Result, Path.Combine(live.Location.FullPath, SessionLayout.OutputFolderName)).ConfigureAwait(false) is { } repeated)
+            {
+                ProxyLog.ScreenshotPastChromiumsLimit(live.Logger, tool, live.Location.FullPath);
+
+                await FailAsync(repeated).ConfigureAwait(false);
+                return;
+            }
+
+            if (answer.Response is { } response)
+            {
+                // The one answer BrowserAI rewrites: upstream's advice to install a browser with npx, which a model
+                // would run. It installs another browser in a folder BrowserAI never uses.
+                if (Remediate(response) is { } corrected)
+                {
+                    ProxyLog.RemediationRewritten(live.Logger, tool, live.Location.FullPath);
+
+                    await call.AnswerAsync(new CallAnswer { Result = corrected }).ConfigureAwait(false);
+                    return;
+                }
+
+                // While the session's window is on the person's screen, a line of BrowserAI's follows in a text block of
+                // its own. See VisibleWindowReminder.
+                await AnswerChildResultAsync(live, call, request.Id, response, answer.Payload).ConfigureAwait(false);
+                return;
+            }
+
+            // The caller and the session's record get a sentence; the exception goes to the log.
+            var ended = SessionErrors.BrowserServerEndedDuringTheCall(tool, live.Location.FullPath);
+
+            if (answer.ProtocolFailure is null)
+            {
+                payload = Encoding.UTF8.GetBytes(ended);
+            }
+
+            await AnswerFailureAsync(live.Logger, call, request, answer, ended).ConfigureAwait(false);
+        }
+        finally
+        {
+            // In a finally, so that every way out settles the row, a cancelled call too. A row that stays
+            // `in-flight` then means that the call really never came back.
+            await live.Lock.SettleAsync(
+                row,
+                outcome is SessionStore.InFlight ? SessionStore.Failed : outcome,
+                outcome is SessionStore.InFlight
+                    ? Encoding.UTF8.GetBytes("The call did not reach the child, or the caller cancelled it before an answer arrived. BrowserAI never saw a result.")
+                    : payload).ConfigureAwait(false);
+
+            // Watched above for an answered call; this is for every other way out.
+            live.WatchTheBrowser();
+        }
+    }
+
+    /// <summary>Waits until the session's browser is there, and after that until what this call alone needs beside it is.</summary>
+    /// <remarks>
+    /// The calls behind this one wait for the browser too, so it keeps its place for that. They do not need the recorder,
+    /// which can be minutes later, so for that one it steps aside.
+    /// </remarks>
+    /// <param name="call">The call.</param>
+    /// <param name="live">The session it named.</param>
+    /// <param name="tool">The tool it named.</param>
+    /// <param name="alsoNeeds">The shared component it needs beside the browser, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">The call's own token.</param>
+    /// <returns>Why the call cannot run after all, or <see langword="null"/> when it goes on in its turn.</returns>
+    private async Task<string?> WaitForTheDownloadsAsync(CallInHand call, LiveSession live, string tool, string? alsoNeeds, CancellationToken cancellationToken)
+    {
+        var theBrowserIsThere = alsoNeeds is not null
+            && await _sessions.Browsers.LookForTheBrowserAsync(tool, alsoNeeds: null, live).ConfigureAwait(false) is (null, null);
+
+        if (!theBrowserIsThere
+            && await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds: null, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } noBrowser)
+        {
+            return noBrowser;
+        }
+
+        if (alsoNeeds is null)
+        {
+            return null;
+        }
+
+        await call.StepsAsideAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await _sessions.Browsers.WaitForTheBrowserAsync(tool, alsoNeeds, live, Connection, call.WaitsFor, cancellationToken).ConfigureAwait(false) is { } incomplete)
+        {
+            return incomplete;
+        }
+
+        await call.StepsBackAsync(cancellationToken).ConfigureAwait(false);
+        return null;
+    }
+
     /// <summary>Takes off a call what it says of itself at revision <c>2026-07-28</c>, before it goes to a child.</summary>
     /// <remarks>
     /// Those keys name the caller's revision and client, and the child was opened by BrowserAI at another revision.
