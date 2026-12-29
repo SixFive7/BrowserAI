@@ -284,16 +284,22 @@ internal static partial class ReleaseLayout
     /// Whether this run removed an entry that a stopped run left. Done once, before the entry is
     /// judged, so that one this run leaves is still seen.
     /// </summary>
-    private static readonly Lazy<bool> StoppedRunsEntryRemoved = new(static () => RemoveAStoppedRunsEntry(TestUninstallKey, ScratchRoot.ProfileScratchAsComposed));
+    private static readonly Lazy<bool> StoppedRunsEntryRemoved = new(static () => RemoveAStoppedRunsEntry(TestUninstallKey, ScratchRoot.ProfileScratchAsComposed, InstallerLock.IsHeldForThisRun));
 
     /// <summary>
     /// Removes an uninstall entry whose install lay under the suite's scratch root and is gone,
     /// which a test host stopped between an install and its uninstall leaves. A folder that still
     /// exists can be an install under way, and an entry without a location can be anybody's, so
-    /// both stay.
+    /// both stay. So does every entry when this run does not hold the installer lock, because
+    /// another run is then at work under the same id.
     /// </summary>
-    internal static bool RemoveAStoppedRunsEntry(string keyPath, string scratchRoot)
+    internal static bool RemoveAStoppedRunsEntry(string keyPath, string scratchRoot, bool holdsTheLock)
     {
+        if (!holdsTheLock)
+        {
+            return false;
+        }
+
         using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath))
         {
             if (key?.GetValue("InstallLocation") is not string { Length: > 0 } location

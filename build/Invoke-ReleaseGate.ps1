@@ -13,8 +13,12 @@
       - BROWSERAI_RELEASE_RUN=1, which turns every test that would skip for a missing
         capability into a failure and refuses a filtered run.
 
-    It stops at the first difference in the clearance: a run that changed something of
-    this user's install leaves the next one a changed PC to test on.
+    It stops after the first run that fails, and at the first difference in the clearance:
+    a run that changed something of this user's install leaves the next one a changed PC
+    to test on.
+
+    Each green run gets a line in .work/suite/release-runs.txt, which
+    build/Test-ReleaseRuns.ps1 counts before a release is pushed.
 
     internals/RELEASING.md says when it runs and internals/TESTING.md how.
 
@@ -39,10 +43,11 @@ $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $forced = $root.Substring(0, 1).ToUpperInvariant() + $root.Substring(1)
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $root '.work' 'suite')
 $scratch = Join-Path $root '.work' 'test-scratch'
+$coverage = Join-Path $root '.work' 'suite-coverage.txt'
 
 # The run writes to a file and this script waits for the run's process, never for the
 # end of a pipe; see Invoke-OrdinaryGate.ps1.
-function Copy-Grown([string] $Path, [long] $From) {
+function Copy-Grown([string] $Path, [long] $From, [string] $To) {
     if (-not (Test-Path -LiteralPath $Path)) { return $From }
     $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
     try {
@@ -55,6 +60,8 @@ function Copy-Grown([string] $Path, [long] $From) {
         $out = [Console]::OpenStandardOutput()
         $out.Write($bytes, 0, $read)
         $out.Flush()
+        $log = [System.IO.File]::Open($To, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+        try { $log.Write($bytes, 0, $read) } finally { $log.Dispose() }
         return $From + $read
     }
     finally {
@@ -62,18 +69,18 @@ function Copy-Grown([string] $Path, [long] $From) {
     }
 }
 
-# Waits for the run's process and copies its log into this script's output as it grows.
-function Wait-Run([System.Diagnostics.Process] $Run, [string] $Log) {
+# Waits for the run's process and copies what it writes into its log and into this
+# script's output as it comes.
+function Wait-Run([System.Diagnostics.Process] $Run, [string] $Output, [string] $Log) {
     $copied = 0L
     while (-not $Run.HasExited) {
-        $copied = Copy-Grown -Path $Log -From $copied
+        $copied = Copy-Grown -Path $Output -From $copied -To $Log
         Start-Sleep -Milliseconds 500
     }
-    $null = Copy-Grown -Path $Log -From $copied
+    $null = Copy-Grown -Path $Output -From $copied -To $Log
 }
 
-# Appends a file to the run's log, which a process the run left behind may still hold
-# open, so it is shared for everything.
+# Appends a file to the run's log, which somebody may be reading.
 function Add-Shared([string] $Path, [string] $Source) {
     if (-not (Test-Path -LiteralPath $Source)) { return }
     $bytes = [System.IO.File]::ReadAllBytes($Source)
@@ -81,11 +88,13 @@ function Add-Shared([string] $Path, [string] $Source) {
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
 }
 
-# The run goes through cmd.exe, whose redirection hands the open log to it for both
-# output streams.
-function Start-Run([string] $Command, [string] $Log) {
+# The run goes through cmd.exe, whose redirection hands the open file to it for both
+# output streams. While any process holds that file, nobody else can write to it. So it
+# is not the run's log: this script adds to the log after the run, when a process the
+# run left behind may still be there.
+function Start-Run([string] $Command, [string] $Output) {
     $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $env:SystemRoot 'System32' 'cmd.exe'))
-    $start.Arguments = '/d /s /c "' + $Command + ' > "' + $Log + '" 2>&1"'
+    $start.Arguments = '/d /s /c "' + $Command + ' > "' + $Output + '" 2>&1"'
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     return [System.Diagnostics.Process]::Start($start)
@@ -128,6 +137,54 @@ function Copy-Kept([string] $Root, [string] $Tag, [string[]] $Before, [string] $
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
 }
 
+# Writes down a run that ended with 0, when its summary says too that nothing failed and
+# nothing was skipped. Of any other it says that it does not count.
+function Add-GreenRun([string] $Commit, [string] $Tag, [string] $Log) {
+    $counts = @{}
+    foreach ($line in Get-Content -LiteralPath $Log) {
+        if ($line -match '^\s+(total|failed|skipped): (\d+)\s*$') { $counts[$Matches[1]] = $Matches[2] }
+    }
+    $said = "total $($counts['total']) failed $($counts['failed']) skipped $($counts['skipped'])"
+    if ($counts['failed'] -ne '0' -or $counts['skipped'] -ne '0') {
+        Write-Host "run $Tag does not count for the release: $said"
+        return
+    }
+    $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    Add-Content -LiteralPath (Join-Path $root '.work' 'suite' 'release-runs.txt') -Value "$Commit PowerShell $Tag $at $said"
+}
+
+# The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.
+function Read-Clearance([string] $Tag) {
+    & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag $Tag | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    try { $text = [System.IO.File]::ReadAllText((Join-Path $root '.work' 'clearance' "$Tag.txt")) } catch { return $null }
+    if ($text.Trim().Length -eq 0) { return $null }
+    return $text
+}
+
+function Get-Refusal([string] $Tag, $Text) {
+    if ($null -eq $Text) { return "=== CLEARANCE BEFORE $Tag COULD NOT BE READ - NOTHING RUNS ===" }
+    $flagged = @($Text -split "`n" | Where-Object { $_ -match '<<< MUST BE ABSENT|^\s+remove with: ' })
+    if ($flagged.Count -gt 0) {
+        "=== CLEARANCE BEFORE $Tag FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
+        $flagged
+    }
+}
+
+function Get-Difference([string] $Tag, $Before, $After) {
+    if ($null -eq $After) { return "=== CLEARANCE AFTER $Tag COULD NOT BE READ - STOPPING ===" }
+    if ([string]::Equals($Before, $After, [System.StringComparison]::Ordinal)) { return }
+    "=== CLEARANCE DIFF ON $Tag - STOPPING ==="
+    $lines = @(Compare-Object ($Before -split "`n") ($After -split "`n") -CaseSensitive)
+    if ($lines.Count -eq 0) { $lines = @(Compare-Object ($Before -split "`n") ($After -split "`n") -CaseSensitive -SyncWindow 0) }
+    $lines | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject }
+}
+
+function Remove-Coverage {
+    try { [System.IO.File]::Delete($coverage) }
+    catch { "=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS: $($_.Exception.GetBaseException().Message) ===" }
+}
+
 # The installer lock, held across all runs so that nobody installs between two of them.
 $token = & (Join-Path $PSScriptRoot 'InstallerLock.ps1') -Take -HolderPid $PID
 if ($LASTEXITCODE -ne 0) {
@@ -137,13 +194,10 @@ if ($LASTEXITCODE -ne 0) {
 $env:BROWSERAI_INSTALLER_LOCK_HELD = $token
 Write-Host "installer lock held: $token"
 
-# A PC with something left on it runs nothing; see Invoke-OrdinaryGate.ps1. Each run
-# still takes its own snapshots.
-& (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag "$Prefix-before" | Out-Null
-$flagged = @(Get-Content -LiteralPath (Join-Path $root '.work' 'clearance' "$Prefix-before.txt") | Where-Object { $_ -match '<<< MUST BE ABSENT|^\s+remove with: ' })
-if ($flagged.Count -gt 0) {
-    Write-Host "=== CLEARANCE BEFORE $Prefix FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
-    $flagged | Write-Host
+# A PC with something left on it runs nothing. Each run still takes its own snapshots.
+$refusal = @(Get-Refusal $Prefix (Read-Clearance "$Prefix-before"))
+if ($refusal.Count -gt 0) {
+    $refusal | Write-Host
     & (Join-Path $PSScriptRoot 'InstallerLock.ps1') -Release -HolderPid $PID | Out-Null
     Write-Host 'RELEASE-PS-REFUSED-ON-CLEARANCE'
     exit 1
@@ -163,14 +217,21 @@ if ($LASTEXITCODE -ne 0) {
 }
 Get-Content -LiteralPath $packLog | Where-Object { $_ -match '^vpk pack of .* took' } | Write-Host
 
-$outcome = 'RELEASE-PS-DONE'
+$stopped = @()
+$ended = $false
 
 try {
     foreach ($n in 1..$Runs) {
         $tag = "$Prefix-$n"
         Write-Host "=== RELEASE RUN $tag starting $(Get-Date -Format HH:mm:ss) ==="
 
-        & (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag "$tag-before" | Out-Null
+        $before = Read-Clearance "$tag-before"
+        $refusal = @(Get-Refusal $tag $before)
+        if ($refusal.Count -gt 0) {
+            $refusal | Write-Host
+            $stopped += 'RELEASE-PS-REFUSED-ON-CLEARANCE'
+            break
+        }
 
         $waited = 0
         while ((Get-ChildItem $scratch -Force -ErrorAction SilentlyContinue).Count -gt 0 -and $waited -lt 120) {
@@ -184,32 +245,58 @@ try {
         $keptBefore = @(Get-Kept (Join-Path $root '.work' 'kept'))
         Remove-Item -LiteralPath (Join-Path $root '.work' 'suite' "$tag-kept") -Recurse -Force -ErrorAction SilentlyContinue
 
-        $log = Join-Path $root '.work' 'suite' "$tag.log"
-        $env:BROWSERAI_RELEASE_RUN = '1'
-        $env:BROWSERAI_DRIVE_CASE = 'upper'
-        Wait-Run -Run (Start-Run -Command ('dotnet test "' + (Join-Path $forced 'BrowserAI.slnx') + '"') -Log $log) -Log $log
-        Add-Shared -Path $log -Source (Join-Path $root '.work' 'suite-coverage.txt')
-        Copy-Kept -Root $root -Tag $tag -Before $keptBefore -Log $log
-
-        & (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag "$tag-after" | Out-Null
-
-        $difference = Compare-Object `
-            (Get-Content (Join-Path $root '.work' 'clearance' "$tag-before.txt")) `
-            (Get-Content (Join-Path $root '.work' 'clearance' "$tag-after.txt"))
-
-        if ($difference) {
-            Write-Host "=== CLEARANCE DIFF ON $tag - STOPPING ==="
-            $difference | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject } | Write-Host
-            $outcome = 'RELEASE-PS-ABORTED-ON-CLEARANCE'
+        $stale = @(Remove-Coverage)
+        if ($stale.Count -gt 0) {
+            $stale | Write-Host
+            $stopped += 'RELEASE-PS-ABORTED-ON-COVERAGE'
             break
         }
 
+        $commit = & git -C $root rev-parse HEAD
+        $log = Join-Path $root '.work' 'suite' "$tag.log"
+        $output = Join-Path $root '.work' 'suite' "$tag-output.txt"
+        $null = New-Item -ItemType File -Force -Path $log
+        # What an earlier run under this tag wrote would be copied before cmd.exe empties it.
+        [System.IO.File]::Delete($output)
+        $env:BROWSERAI_RELEASE_RUN = '1'
+        $env:BROWSERAI_DRIVE_CASE = 'upper'
+        $run = Start-Run -Command ('dotnet test "' + (Join-Path $forced 'BrowserAI.slnx') + '"') -Output $output
+        Wait-Run -Run $run -Output $output -Log $log
+        Add-Shared -Path $log -Source $coverage
+        Copy-Kept -Root $root -Tag $tag -Before $keptBefore -Log $log
+
+        # Whatever the run did, its records are kept and the PC is looked at first.
+        if ($run.ExitCode -ne 0) {
+            Write-Host "=== RELEASE RUN $tag FAILED: dotnet test ended with exit code $($run.ExitCode) ==="
+            $stopped += 'RELEASE-PS-FAILED'
+        }
+        elseif (-not (Test-Path -LiteralPath $coverage)) {
+            Write-Host "=== RELEASE RUN $tag FAILED: it wrote no coverage block ==="
+            $stopped += 'RELEASE-PS-FAILED'
+        }
+
+        $difference = @(Get-Difference $tag $before (Read-Clearance "$tag-after"))
+        if ($difference.Count -gt 0) {
+            $difference | Write-Host
+            $stopped += 'RELEASE-PS-ABORTED-ON-CLEARANCE'
+        }
+
+        if ($stopped.Count -gt 0) { break }
+
         Write-Host "=== RELEASE RUN $tag done $(Get-Date -Format HH:mm:ss), clearance clean ==="
+        Add-GreenRun -Commit $commit -Tag $tag -Log $log
     }
+    $ended = $true
 }
 finally {
     & (Join-Path $PSScriptRoot 'InstallerLock.ps1') -Release -HolderPid $PID | Out-Null
 }
 
-Write-Host $outcome
-if ($outcome -ne 'RELEASE-PS-DONE') { exit 1 }
+# An error in this script leaves the block above early, and this script goes on after it.
+if (-not $ended) { $stopped += 'RELEASE-PS-ABORTED-ON-ERROR' }
+
+if ($stopped.Count -gt 0) {
+    $stopped | Write-Host
+    exit 1
+}
+Write-Host 'RELEASE-PS-DONE'

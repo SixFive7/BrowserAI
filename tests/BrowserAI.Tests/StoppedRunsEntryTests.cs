@@ -29,12 +29,15 @@ internal sealed class StoppedRunsEntryTests
         await Assert.That(await IsRemovedAsync(string.Empty, scratch.Path)).IsFalse();
         await Assert.That(await IsRemovedAsync(null, scratch.Path)).IsFalse();
 
+        // Another run holds the installer lock, and the entry can be its own.
+        await Assert.That(await IsRemovedAsync(Path.Combine(scratch.Path, "went-away"), scratch.Path, holdsTheLock: false)).IsFalse();
+
         // No entry at all is a clean machine.
-        await Assert.That(ReleaseLayout.RemoveAStoppedRunsEntry($@"Software\BrowserAI.Tests\Uninstall-{Guid.NewGuid():N}", scratch.Path)).IsFalse();
+        await Assert.That(ReleaseLayout.RemoveAStoppedRunsEntry($@"Software\BrowserAI.Tests\Uninstall-{Guid.NewGuid():N}", scratch.Path, holdsTheLock: true)).IsFalse();
     }
 
     /// <summary>Writes an entry with one location, runs the removal over it, and says whether it went.</summary>
-    private static async Task<bool> IsRemovedAsync(string? installLocation, string scratchRoot)
+    private static async Task<bool> IsRemovedAsync(string? installLocation, string scratchRoot, bool holdsTheLock = true)
     {
         var path = $@"Software\BrowserAI.Tests\Uninstall-{Guid.NewGuid():N}";
 
@@ -50,7 +53,7 @@ internal sealed class StoppedRunsEntryTests
                 }
             }
 
-            var said = ReleaseLayout.RemoveAStoppedRunsEntry(path, scratchRoot);
+            var said = ReleaseLayout.RemoveAStoppedRunsEntry(path, scratchRoot, holdsTheLock);
 
             using var after = Registry.CurrentUser.OpenSubKey(path);
 

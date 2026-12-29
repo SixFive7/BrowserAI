@@ -9,8 +9,12 @@
 #   - BROWSERAI_RELEASE_RUN=1, which turns every test that would skip for a missing
 #     capability into a failure and refuses a filtered run.
 #
-# It stops at the first difference in the clearance: a run that changed something of
-# this user's install leaves the next one a changed PC to test on.
+# It stops after the first run that fails, and at the first difference in the clearance: a
+# run that changed something of this user's install leaves the next one a changed PC to
+# test on.
+#
+# Each green run gets a line in .work/suite/release-runs.txt, which
+# build/Test-ReleaseRuns.ps1 counts before a release is pushed.
 #
 # internals/RELEASING.md says when it runs and internals/TESTING.md how.
 #
@@ -54,6 +58,59 @@ copy_kept() {
   done <<< "$names"
 }
 
+# What the summary in a run's log says for one count, such as `failed`.
+count_of() { # <count> <log>
+  tr -d '\r' < "$2" | sed -n "s/^ *$1: \([0-9][0-9]*\) *\$/\1/p" | tail -n 1
+}
+
+# Writes down a run that ended with 0, when its summary says too that nothing failed and
+# nothing was skipped. Of any other it says that it does not count.
+add_green_run() { # <commit> <tag> <log>
+  local failed skipped said
+  failed=$(count_of failed "$3")
+  skipped=$(count_of skipped "$3")
+  said="total $(count_of total "$3") failed $failed skipped $skipped"
+  if [ "$failed" != 0 ] || [ "$skipped" != 0 ]; then
+    echo "run $2 does not count for the release: $said"
+    return
+  fi
+  echo "$1 GitBash $2 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said" >> .work/suite/release-runs.txt
+}
+
+# One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not
+# made.
+read_clearance() {
+  pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$1" >/dev/null && grep -q '[^[:space:]]' ".work/clearance/$1.txt"
+}
+
+# Takes a before snapshot and says why nothing may run after it. It succeeds when something
+# may.
+cleared() { # <tag>
+  local flagged
+  if ! read_clearance "$1-before"; then
+    echo "=== CLEARANCE BEFORE $1 COULD NOT BE READ - NOTHING RUNS ==="
+    return 1
+  fi
+  flagged=$(grep -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$1-before.txt")
+  # 1 is grep's answer for no such line; 2 is an error.
+  [ $? -eq 1 ] && return 0
+  echo "=== CLEARANCE BEFORE $1 FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
+  printf '%s\n' "$flagged"
+  return 1
+}
+
+# Takes the after snapshot and compares it. It succeeds when nothing changed.
+unchanged() { # <tag>
+  if ! read_clearance "$1-after"; then
+    echo "=== CLEARANCE AFTER $1 COULD NOT BE READ - STOPPING ==="
+    return 1
+  fi
+  diff -q ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt" >/dev/null && return 0
+  echo "=== CLEARANCE DIFF ON $1 - STOPPING ==="
+  diff ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt"
+  return 1
+}
+
 # The installer lock, held across all runs by this bash process under its Windows pid.
 # The trap lets it go on every way out.
 winpid=$(cat /proc/$$/winpid)
@@ -67,10 +124,7 @@ echo "installer lock held: $token"
 
 # A PC with something left on it runs nothing; see Invoke-OrdinaryGate.ps1. Each run
 # still takes its own snapshots.
-pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$prefix-before" >/dev/null
-if grep -q -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$prefix-before.txt"; then
-  echo "=== CLEARANCE BEFORE $prefix FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
-  grep -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$prefix-before.txt"
+if ! cleared "$prefix"; then
   echo 'RELEASE-BASH-REFUSED-ON-CLEARANCE'
   exit 1
 fi
@@ -89,7 +143,10 @@ while [ "$n" -le "$runs" ]; do
   tag="$prefix-$n"
   echo "=== RELEASE RUN $tag starting $(date +%H:%M:%S) ==="
 
-  pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$tag-before" >/dev/null
+  if ! cleared "$tag"; then
+    echo 'RELEASE-BASH-REFUSED-ON-CLEARANCE'
+    exit 1
+  fi
 
   waited=0
   while [ -d .work/test-scratch ] && [ -n "$(ls -A .work/test-scratch 2>/dev/null)" ] && [ "$waited" -lt 120 ]; do
@@ -103,6 +160,14 @@ while [ "$n" -le "$runs" ]; do
   kept_before=$(kept_names)
   rm -rf -- ".work/suite/$tag-kept"
 
+  # The coverage block of an earlier run would end up in the log of a run that wrote none.
+  if ! rm -f .work/suite-coverage.txt; then
+    echo '=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS ==='
+    echo 'RELEASE-BASH-ABORTED-ON-COVERAGE'
+    exit 1
+  fi
+
+  commit=$(git rev-parse HEAD)
   log=".work/suite/$tag.log"
   # The run writes to a file and this script waits for its process, never for the end of
   # a pipe; see Invoke-OrdinaryGate.ps1. `tail --pid` copies the log out and stops when
@@ -112,21 +177,30 @@ while [ "$n" -le "$runs" ]; do
   run=$!
   tail -n +1 -f --pid="$run" "$log"
   wait "$run"
+  ended=$?
+  stopped=()
   cat .work/suite-coverage.txt >> "$log" 2>/dev/null
   said=$(copy_kept "$tag" "$kept_before")
   printf '%s\n' "$said"
   printf '%s\n' "$said" >> "$log"
 
-  pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$tag-after" >/dev/null
+  # Whatever the run did, its records are kept and the PC is looked at first.
+  if [ "$ended" -ne 0 ]; then
+    echo "=== RELEASE RUN $tag FAILED: dotnet test ended with exit code $ended ==="
+    stopped+=('RELEASE-BASH-FAILED')
+  elif [ ! -f .work/suite-coverage.txt ]; then
+    echo "=== RELEASE RUN $tag FAILED: it wrote no coverage block ==="
+    stopped+=('RELEASE-BASH-FAILED')
+  fi
+  unchanged "$tag" || stopped+=('RELEASE-BASH-ABORTED-ON-CLEARANCE')
 
-  if ! diff -q ".work/clearance/$tag-before.txt" ".work/clearance/$tag-after.txt" >/dev/null; then
-    echo "=== CLEARANCE DIFF ON $tag - STOPPING ==="
-    diff ".work/clearance/$tag-before.txt" ".work/clearance/$tag-after.txt"
-    echo 'RELEASE-BASH-ABORTED-ON-CLEARANCE'
+  if [ "${#stopped[@]}" -gt 0 ]; then
+    printf '%s\n' "${stopped[@]}"
     exit 1
   fi
 
   echo "=== RELEASE RUN $tag done $(date +%H:%M:%S), clearance clean ==="
+  add_green_run "$commit" "$tag" "$log"
   n=$((n + 1))
 done
 

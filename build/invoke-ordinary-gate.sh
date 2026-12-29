@@ -51,6 +51,40 @@ copy_kept() {
   done <<< "$names"
 }
 
+# One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not
+# made.
+read_clearance() {
+  pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$1" >/dev/null && grep -q '[^[:space:]]' ".work/clearance/$1.txt"
+}
+
+# Takes a before snapshot and says why nothing may run after it. It succeeds when something
+# may.
+cleared() { # <tag>
+  local flagged
+  if ! read_clearance "$1-before"; then
+    echo "=== CLEARANCE BEFORE $1 COULD NOT BE READ - NOTHING RUNS ==="
+    return 1
+  fi
+  flagged=$(grep -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$1-before.txt")
+  # 1 is grep's answer for no such line; 2 is an error.
+  [ $? -eq 1 ] && return 0
+  echo "=== CLEARANCE BEFORE $1 FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
+  printf '%s\n' "$flagged"
+  return 1
+}
+
+# Takes the after snapshot and compares it. It succeeds when nothing changed.
+unchanged() { # <tag>
+  if ! read_clearance "$1-after"; then
+    echo "=== CLEARANCE AFTER $1 COULD NOT BE READ - STOPPING ==="
+    return 1
+  fi
+  diff -q ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt" >/dev/null && return 0
+  echo "=== CLEARANCE DIFF ON $1 - STOPPING ==="
+  diff ".work/clearance/$1-before.txt" ".work/clearance/$1-after.txt"
+  return 1
+}
+
 echo "=== ORDINARY RUN $tag starting $(date +%H:%M:%S) ==="
 
 # The installer lock, held for the whole gate by this bash process under its Windows
@@ -65,10 +99,7 @@ trap 'pwsh -NoProfile -File "$windows\\build\\InstallerLock.ps1" -Release -Holde
 echo "installer lock held: $token"
 
 # A PC with something left on it runs nothing; see Invoke-OrdinaryGate.ps1.
-pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$tag-before" >/dev/null
-if grep -q -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$tag-before.txt"; then
-  echo "=== CLEARANCE BEFORE $tag FLAGS WHAT MUST BE ABSENT - NOTHING RUNS ==="
-  grep -E '<<< MUST BE ABSENT|^[[:space:]]+remove with: ' ".work/clearance/$tag-before.txt"
+if ! cleared "$tag"; then
   echo 'ORDINARY-BASH-REFUSED-ON-CLEARANCE'
   exit 1
 fi
@@ -96,6 +127,13 @@ echo "scratch released after ${waited}s"
 kept_before=$(kept_names)
 rm -rf -- ".work/suite/$tag-kept"
 
+# The coverage block of an earlier run would end up in the log of a run that wrote none.
+if ! rm -f .work/suite-coverage.txt; then
+  echo '=== THE COVERAGE BLOCK OF AN EARLIER RUN COULD NOT BE REMOVED - NOTHING RUNS ==='
+  echo 'ORDINARY-BASH-ABORTED-ON-COVERAGE'
+  exit 1
+fi
+
 log=".work/suite/$tag.log"
 # The run writes to a file and this script waits for its process, never for the end of
 # a pipe; see Invoke-OrdinaryGate.ps1. `tail --pid` copies the log out and stops when
@@ -105,6 +143,8 @@ BROWSERAI_DRIVE_CASE=lower dotnet test "$forced/BrowserAI.slnx" > "$log" 2>&1 &
 run=$!
 tail -n +1 -f --pid="$run" "$log"
 wait "$run"
+ended=$?
+stopped=()
 
 # The coverage block never reaches the output of `dotnet test`, so it is appended.
 cat .work/suite-coverage.txt >> "$log" 2>/dev/null
@@ -112,12 +152,18 @@ said=$(copy_kept "$tag" "$kept_before")
 printf '%s\n' "$said"
 printf '%s\n' "$said" >> "$log"
 
-pwsh -NoProfile -File "$windows\\build\\Get-ClearanceSnapshot.ps1" -Tag "$tag-after" >/dev/null
+# Whatever the run did, its records are kept and the PC is looked at first.
+if [ "$ended" -ne 0 ]; then
+  echo "=== ORDINARY RUN $tag FAILED: dotnet test ended with exit code $ended ==="
+  stopped+=('ORDINARY-BASH-FAILED')
+elif [ ! -f .work/suite-coverage.txt ]; then
+  echo "=== ORDINARY RUN $tag FAILED: it wrote no coverage block ==="
+  stopped+=('ORDINARY-BASH-FAILED')
+fi
+unchanged "$tag" || stopped+=('ORDINARY-BASH-ABORTED-ON-CLEARANCE')
 
-if ! diff -q ".work/clearance/$tag-before.txt" ".work/clearance/$tag-after.txt" >/dev/null; then
-  echo "=== CLEARANCE DIFF ON $tag - STOPPING ==="
-  diff ".work/clearance/$tag-before.txt" ".work/clearance/$tag-after.txt"
-  echo 'ORDINARY-BASH-ABORTED-ON-CLEARANCE'
+if [ "${#stopped[@]}" -gt 0 ]; then
+  printf '%s\n' "${stopped[@]}"
   exit 1
 fi
 

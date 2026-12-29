@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -58,8 +59,8 @@ internal readonly record struct InstallerLockHolder(int ProcessId, long? Created
 /// </summary>
 /// <remarks>
 /// <para>
-/// A holder creates the file with <c>FileMode.CreateNew</c>, writes one line with its pid and
-/// creation time, and deletes the file when it is done. The file of a holder that is gone is taken
+/// A holder creates the file, writes one line with its pid and creation time, and deletes the
+/// file when it is done. The file of a holder that is gone is taken
 /// over. A live holder is waited for, for <see cref="TestDefaults.InstallerLockWait"/> at most, and
 /// after that the installer tests do not run in this session.
 /// </para>
@@ -190,9 +191,7 @@ internal static partial class InstallerLock
 
         if (Parse(fileText) is not { } holder)
         {
-            // A holder creates the file and then writes into it, so for a moment the file names
-            // nobody. Removing it then would take the lock away from a holder that thinks it has
-            // it.
+            // Somebody who makes the file by hand makes it first and writes into it after that.
             return age < UnreadableGrace ? InstallerLockStep.Wait : InstallerLockStep.Stale;
         }
 
@@ -221,62 +220,96 @@ internal static partial class InstallerLock
         }
 
         var me = new InstallerLockHolder(Environment.ProcessId, ProcessIdentity.CreationTimeOf(Environment.ProcessId));
-        var declared = Environment.GetEnvironmentVariable(DeclarationVariable);
-        var deadline = DateTime.UtcNow + TestDefaults.InstallerLockWait;
+        var (state, detail) = await AcquireAsync(await FilePathAsync(), me, Environment.GetEnvironmentVariable(DeclarationVariable), TestDefaults.InstallerLockWait);
+
+        if (state is InstallerLockState.Taken)
+        {
+            // For the test hosts this one starts. They would otherwise wait for it.
+            Environment.SetEnvironmentVariable(DeclarationVariable, TokenOf(me));
+        }
+
+        lock (Gate)
+        {
+            _state = state;
+            _mine = state is InstallerLockState.Taken ? me : null;
+            _detail = detail;
+        }
+    }
+
+    /// <summary>Takes one lock file, or waits for it for as long as it may.</summary>
+    /// <param name="path">The lock file.</param>
+    /// <param name="me">Who takes it.</param>
+    /// <param name="declared">The holder this process was told about, or <see langword="null"/>.</param>
+    /// <param name="patience">How long a live holder, or a file that cannot be read, removed or made, is waited out.</param>
+    /// <param name="beforeRemoval">For a test: runs between the decision that a file is stale and its removal.</param>
+    /// <returns>What became of it, and that in one clause.</returns>
+    /// <remarks>
+    /// Each look is made with <c>installer.lock.guard</c> open for nobody else. Without that, two looks can both find
+    /// one stale file, and the second then removes the file the first has just made, so both have the lock.
+    /// </remarks>
+    internal static async Task<(InstallerLockState State, string Detail)> AcquireAsync(
+        string path,
+        InstallerLockHolder me,
+        string? declared,
+        TimeSpan patience,
+        Func<Task>? beforeRemoval = null)
+    {
+        var clock = Stopwatch.StartNew();
         var waited = false;
 
         while (true)
         {
-            var (text, busy, age) = await TryReadAsync();
+            string why;
+            var pause = TimeSpan.FromMilliseconds(200);
 
-            if (busy)
+            try
             {
-                // Its holder has it open for writing right now.
-                await Task.Delay(TimeSpan.FromMilliseconds(200));
-                continue;
+                _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+                await using var guard = new FileStream(path + ".guard", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+
+                var (text, age) = await ReadAsync(path);
+
+                switch (Decide(text, declared, IsAlive, age))
+                {
+                    case InstallerLockStep.Covered:
+                        return (InstallerLockState.Declared, $"held by {declared}, alive, the holder named in {DeclarationVariable}: this run neither waited for it nor lets it go");
+
+                    case InstallerLockStep.Wait:
+                        why = $"'{text!.Trim()}' held {path}";
+                        pause = TimeSpan.FromSeconds(2);
+                        break;
+
+                    case var step:
+                        if (step is InstallerLockStep.Stale)
+                        {
+                            await (beforeRemoval?.Invoke() ?? Task.CompletedTask);
+                            File.Delete(path);
+                        }
+
+                        await CreateAsync(path, me);
+
+                        return (InstallerLockState.Taken, $"taken by this run ({TokenOf(me)}){(waited ? " after waiting for another holder" : string.Empty)}, and let go when the session ends: {path}");
+                }
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                // Another look has the guard, or the file cannot be read, removed or made.
+                why = $"{path} could not be taken ({failure.Message})";
             }
 
-            switch (Decide(text, declared, IsAlive, age))
+            if (clock.Elapsed >= patience)
             {
-                case InstallerLockStep.Covered:
-                    Settle(InstallerLockState.Declared, null, $"held by {declared}, alive, the holder named in {DeclarationVariable}: this run neither waited for it nor lets it go");
-                    return;
-
-                case InstallerLockStep.Create:
-                    if (await TryCreateAsync(me))
-                    {
-                        // For the test hosts this one starts. They would otherwise wait for it.
-                        Environment.SetEnvironmentVariable(DeclarationVariable, TokenOf(me));
-                        Settle(
-                            InstallerLockState.Taken,
-                            me,
-                            $"taken by this run ({TokenOf(me)}){(waited ? " after waiting for another holder" : string.Empty)}, and let go when the session ends: {await FilePathAsync()}");
-                        return;
-                    }
-
-                    continue;
-
-                case InstallerLockStep.Stale:
-                    await TryRemoveIfStillAsync(text!);
-                    continue;
-
-                default:
-                    if (DateTime.UtcNow >= deadline)
-                    {
-                        Settle(
-                            InstallerLockState.NotTaken,
-                            null,
-                            $"'{text!.Trim()}' held {await FilePathAsync()} for the whole of the suite's wait, so the installer arms do not run in this session");
-                        return;
-                    }
-
-                    waited = true;
-                    await Task.Delay(TimeSpan.FromSeconds(2));
-                    continue;
+                return (InstallerLockState.NotTaken, $"{why} for the whole of the suite's wait, so the installer arms do not run in this session");
             }
+
+            waited = true;
+            await Task.Delay(pause);
         }
     }
 
+    /// <summary>Lets go of the lock when this run took it.</summary>
+    /// <remarks>Without the guard: while this process lives, nobody else touches its file.</remarks>
     public static async Task ReleaseAsync()
     {
         InstallerLockHolder? mine;
@@ -291,10 +324,21 @@ internal static partial class InstallerLock
             return;
         }
 
-        // Only a file that still names this process: another holder's file must stay.
-        if (await TryReadAsync() is ({ } text, false, _) && Parse(text) == mine)
+        var path = await FilePathAsync();
+
+        try
         {
-            await TryRemoveIfStillAsync(text);
+            // Only a file that still names this process: another holder's file must stay.
+            if (Parse((await ReadAsync(path)).Text) == mine)
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -353,81 +397,30 @@ internal static partial class InstallerLock
         return Path.Combine(root, ".work");
     }
 
-    private static void Settle(InstallerLockState state, InstallerLockHolder? mine, string detail)
-    {
-        lock (Gate)
-        {
-            _state = state;
-            _mine = mine;
-            _detail = detail;
-        }
-    }
-
-    /// <summary>
-    /// The lock file's text and age. The text is <see langword="null"/> when there is no file, and
-    /// busy means that it could not be opened right now.
-    /// </summary>
-    private static async Task<(string? Text, bool Busy, TimeSpan Age)> TryReadAsync()
+    /// <summary>A lock file's text and age. The text is <see langword="null"/> when there is no file.</summary>
+    private static async Task<(string? Text, TimeSpan Age)> ReadAsync(string path)
     {
         try
         {
-            await using var stream = new FileStream(await FilePathAsync(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
             using var reader = new StreamReader(stream, Encoding.UTF8);
 
-            var text = await reader.ReadToEndAsync();
-
-            return (text, false, DateTime.UtcNow - File.GetLastWriteTimeUtc(await FilePathAsync()));
+            return (await reader.ReadToEndAsync(), DateTime.UtcNow - File.GetLastWriteTimeUtc(path));
         }
-        catch (FileNotFoundException)
+        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
         {
-            return (null, false, TimeSpan.Zero);
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return (null, false, TimeSpan.Zero);
-        }
-        catch (IOException)
-        {
-            return (null, true, TimeSpan.Zero);
+            return (null, TimeSpan.Zero);
         }
     }
 
-    private static async Task<bool> TryCreateAsync(InstallerLockHolder me)
+    /// <summary>Makes the lock file. It fails when there is one, which only somebody without the guard can have made.</summary>
+    private static async Task CreateAsync(string path, InstallerLockHolder me)
     {
-        try
-        {
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(await FilePathAsync())!);
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
 
-            await using var stream = new FileStream(await FilePathAsync(), FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-            var line = string.Create(
-                CultureInfo.InvariantCulture,
-                $"holder=suite {TokenOf(me)} at={DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}\n");
-
-            await stream.WriteAsync(Encoding.UTF8.GetBytes(line));
-            return true;
-        }
-        catch (IOException)
-        {
-            // Another process created it after the read.
-            return false;
-        }
-    }
-
-    private static async Task TryRemoveIfStillAsync(string text)
-    {
-        try
-        {
-            if (await TryReadAsync() is ({ } now, false, _) && now == text)
-            {
-                File.Delete(await FilePathAsync());
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(string.Create(
+            CultureInfo.InvariantCulture,
+            $"holder=suite {TokenOf(me)} at={DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}\n")));
     }
 
     [GeneratedRegex(@"\bpid(?:=|\s)(?<pid>\d+)", RegexOptions.CultureInvariant)]

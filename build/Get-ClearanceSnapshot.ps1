@@ -44,6 +44,10 @@
     one before its first run prints it and starts nothing. A reading that fails is
     flagged like something left behind, because it does not show that nothing is there.
 
+    An older snapshot under the same tag is removed before the first reading, and the exit
+    code is 1 when it cannot be removed or the new one cannot be written. So a gate never
+    reads another run's snapshot for its own.
+
     SuiteCoverageTests drives the readings against scratch keys and folders.
 
 .PARAMETER Tag
@@ -89,6 +93,16 @@ function Read-WhatMustBeAbsent([scriptblock] $Reading) {
 }
 
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$path = Join-Path $root '.work' 'clearance' "$Tag.txt"
+try {
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) -ErrorAction Stop
+    [System.IO.File]::Delete($path)
+}
+catch {
+    [Console]::Error.WriteLine("$path of an earlier run could not be removed, so nothing was read: $($_.Exception.GetBaseException().Message)")
+    exit 1
+}
+
 $out = @()
 
 $uninstall = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -505,9 +519,12 @@ foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
     }
 }
 
-$directory = Join-Path $root '.work' 'clearance'
-if (-not (Test-Path $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
-
-$path = Join-Path $directory "$Tag.txt"
-[System.IO.File]::WriteAllText($path, (($out -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
+try {
+    [System.IO.File]::WriteAllText($path, (($out -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
+}
+catch {
+    [Console]::Error.WriteLine("$path could not be written: $($_.Exception.GetBaseException().Message)")
+    exit 1
+}
 Write-Host "clearance snapshot -> $path"
+exit 0

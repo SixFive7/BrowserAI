@@ -17,8 +17,13 @@
       - the file is created with CreateNew and holds one line, the holder's pid and its
         creation time as a FILETIME;
       - a file whose holder is gone is taken over;
+      - one look, from reading the file to taking it, is made with `installer.lock.guard`
+        open for nobody else, or a second look could remove the file that the first one has
+        just made. The guard is let go before every wait and is never deleted;
       - a live holder is waited for, and after the wait this script exits 1 naming it;
-      - the holder deletes the file, and only a file that still names it.
+      - a look that fails is made again up to the same wait, and then it exits 1;
+      - the holder deletes the file, and only a file that still names it. That needs no
+        guard: while the holder lives, nobody else touches its file.
 
     `-Take` prints the token on stdout and nothing else. The holder is a pid the caller
     names, which has to live for the whole gate: `$PID` for a PowerShell driver, the
@@ -133,13 +138,35 @@ if (-not $Take) {
 }
 
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
-$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path)
 
 while ($true) {
-    $text = Read-Lock
+    $guard = $null
+    $taken = $false
+    $pause = 500
 
-    if ($null -eq $text) {
-        try {
+    try {
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path)
+        $guard = [System.IO.File]::Open("$Path.guard", [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+
+        $text = Read-Lock
+        $holder = if ($null -ne $text) { Read-Holder $text }
+
+        # A file without a holder is one that somebody writes by hand; after ten seconds it
+        # is left over. The suite's reader waits as long.
+        $free = if ($null -eq $text) { $true }
+        elseif ($holder) { -not (Test-Alive $holder) }
+        else { ((Get-Date).ToUniversalTime() - [System.IO.File]::GetLastWriteTimeUtc($Path)).TotalSeconds -ge 10 }
+
+        if ($holder -and $holder.Pid -eq $HolderPid -and $holder.Created -eq $created) {
+            # Taking it twice is taking it once.
+            $taken = $true
+        }
+        elseif ($free) {
+            if ($null -ne $text) {
+                [System.IO.File]::Delete($Path)
+                [Console]::Error.WriteLine("Removed a stale $Path ('$($text.Trim())'): its holder is gone.")
+            }
+
             $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read -bor [System.IO.FileShare]::Delete)
             try {
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes("holder=gate $token at=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))`n")
@@ -150,43 +177,31 @@ while ($true) {
             }
 
             [Console]::Error.WriteLine("Took $Path ($token).")
-            Write-Output $token
-            exit 0
+            $taken = $true
         }
-        catch [System.IO.IOException] {
-            continue
+        else {
+            $why = "'$($text.Trim())' held $Path"
+            $pause = 2000
         }
     }
+    catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+        # Another look has the guard, or the file cannot be read, removed or made, as on a
+        # full disk.
+        $why = "$Path could not be taken ($($_.Exception.GetBaseException().Message))"
+    }
+    finally {
+        if ($guard) { $guard.Dispose() }
+    }
 
-    $holder = Read-Holder $text
-
-    if ($holder -and $holder.Pid -eq $HolderPid -and $holder.Created -eq $created) {
-        # Taking it twice is taking it once.
+    if ($taken) {
         Write-Output $token
         exit 0
     }
 
-    # Gone since the read, so look again.
-    $item = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
-    if (-not $item) { continue }
-
-    # A file without a holder is one being written; after ten seconds it is left over. The
-    # suite's reader waits as long.
-    $age = (Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc
-    $stale = if ($holder) { -not (Test-Alive $holder) } else { $age.TotalSeconds -ge 10 }
-
-    if ($stale) {
-        if ((Read-Lock) -eq $text) {
-            Remove-Item -LiteralPath $Path -Force
-            [Console]::Error.WriteLine("Removed a stale $Path ('$($text.Trim())'): its holder is gone.")
-        }
-        continue
-    }
-
     if ((Get-Date) -ge $deadline) {
-        [Console]::Error.WriteLine("'$($text.Trim())' held $Path for the whole wait of $WaitSeconds s. Nothing was run.")
+        [Console]::Error.WriteLine("$why for the whole wait of $WaitSeconds s. Nothing was run.")
         exit 1
     }
 
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds $pause
 }

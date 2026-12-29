@@ -35,7 +35,7 @@ nohup bash build/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.log 2>&
 
 The folder `.work/suite` has to exist. Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
 
-- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`. That line says that the run ended, and not that it passed. A last line with `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. The lines above it say what.
+- **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`: the run ended without a failure and left nothing behind. `FAILED` means that a test failed or that the run wrote nothing about itself. `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. There can be more than one such line, and the lines above them say what happened.
 - **The run itself is in `.work/suite/<tag>.log`**, with the counts, every failure, and at the end what the run says about itself.
 - A run takes ten to twenty-five minutes, depending on what else the PC does.
 
@@ -51,10 +51,11 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 
 ### What the scripts do around the run
 
-1. They take the installer lock, `.work/installer.lock`, with `build/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes.
-2. They look at what the PC holds, with `build/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
+1. They take the installer lock, `.work/installer.lock`, with `build/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes. The empty file `.work/installer.lock.guard` beside it stays: it lets one of two runs at a time look at the lock and take it.
+2. They look at what the PC holds, with `build/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
 3. They pack the test copy of the installer from what you published.
-4. After the run they copy the folders of failed tests, look at the PC again and compare.
+4. They remove what the last run wrote about itself, so that it cannot be taken for this run's.
+5. After the run they copy the folders of failed tests, look at the PC again and compare. They do so after a red run as well.
 
 ### Two runs at the same time disturb each other
 

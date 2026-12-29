@@ -69,10 +69,11 @@ internal sealed class InstallerLockTests
 
         await Assert.That(InstallerLock.CoverageRow).Contains(InstallerLock.Title);
 
-        // Held means that the file is there and names a live holder.
+        // Held means that the file is there and names the holder this run counts on, alive.
         var text = await File.ReadAllTextAsync(await InstallerLock.FilePathAsync());
 
         await Assert.That(InstallerLock.Parse(text) is { } holder && InstallerLock.IsAlive(holder)).IsTrue().Because(text);
+        await Assert.That(InstallerLock.Parse(text)).IsEqualTo(InstallerLock.Parse(Environment.GetEnvironmentVariable(InstallerLock.DeclarationVariable)));
     }
 
     /// <summary>
@@ -126,6 +127,133 @@ internal sealed class InstallerLockTests
         _ = await RunAsync("-Release", "-HolderPid", me.ToString(CultureInfo.InvariantCulture), "-Path", lockFile);
     }
 
+    /// <summary>
+    /// A lock file that Windows will not make ends the drivers' half at its wait, with the reason. It is not
+    /// tried again for ever.
+    /// </summary>
+    /// <remarks>
+    /// A full disk is the ordinary cause. Here the folder of the lock is a junction to a folder that is gone,
+    /// which fails in the same place: there is no lock file, and none can be made.
+    /// </remarks>
+    [Test]
+    public async Task ALockThatCannotBeMadeEndsAtTheWait()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("installer-lock-unmakable");
+        var target = Directory.CreateDirectory(Path.Combine(scratch.Path, "target")).FullName;
+        var folder = Path.Combine(scratch.Path, "folder");
+
+        await PathAliases.JunctionAsync(folder, target);
+        Directory.Delete(target);
+
+        var run = await RunScriptAsync(
+            "-Take",
+            "-HolderPid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            "-Path", Path.Combine(folder, "installer.lock"),
+            "-WaitSeconds", "1");
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.StandardError);
+        await Assert.That(run.StandardError).Contains("could not be taken (");
+        await Assert.That(run.StandardError).Contains("for the whole wait of 1 s");
+        await Assert.That(run.StandardOutput.Trim()).IsEmpty();
+    }
+
+    /// <summary>
+    /// Two that find the same stale file never both have the lock: the second waits until the first look is over, and
+    /// then finds a live holder.
+    /// </summary>
+    /// <remarks>
+    /// The suite's half is held between its decision and the removal, and the drivers' half looks meanwhile. Without
+    /// the guard the drivers' half takes the lock there, and the suite's half then removes that file and takes it too.
+    /// </remarks>
+    [Test]
+    public async Task TwoThatFindOneStaleLockNeverBothHaveIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("installer-lock-race");
+
+        var lockFile = Path.Combine(scratch.Path, "installer.lock");
+        var me = new InstallerLockHolder(Environment.ProcessId, ProcessIdentity.CreationTimeOf(Environment.ProcessId));
+        var other = ParentProcess.IdOf(Environment.ProcessId).ToString(CultureInfo.InvariantCulture);
+        var stale = "holder=gate " + InstallerLock.TokenOf(await ExitedChildAsync()) + " at=2026-09-24T00:00:00Z\n";
+
+        await File.WriteAllTextAsync(lockFile, stale);
+
+        var removing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = InstallerLock.AcquireAsync(lockFile, me, declared: null, TestDefaults.ProcessHang, () =>
+        {
+            removing.SetResult();
+            return goOn.Task;
+        });
+
+        await removing.Task.WaitAsync(TestDefaults.ProcessHang);
+
+        var (second, _) = await RunAsync("-Take", "-HolderPid", other, "-Path", lockFile, "-WaitSeconds", "1");
+
+        goOn.SetResult();
+
+        await Assert.That((await first).State).IsEqualTo(InstallerLockState.Taken);
+        await Assert.That(second).IsEqualTo(1).Because("both halves took the lock that one dead holder had left");
+        await Assert.That(InstallerLock.Parse(await File.ReadAllTextAsync(lockFile))).IsEqualTo(me);
+
+        // The other way round: the drivers' half waits for the guard too.
+        await File.WriteAllTextAsync(lockFile, stale);
+
+        await using (new FileStream(lockFile + ".guard", FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            var (blocked, _) = await RunAsync("-Take", "-HolderPid", other, "-Path", lockFile, "-WaitSeconds", "1");
+
+            await Assert.That(blocked).IsEqualTo(1);
+            await Assert.That(await File.ReadAllTextAsync(lockFile)).IsEqualTo(stale);
+            await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.NotTaken);
+        }
+
+        await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.Taken);
+    }
+
+    /// <summary>The suite's half gives up at its wait too when the file cannot be read, removed or made.</summary>
+    [Test]
+    [Arguments("cannot be read")]
+    [Arguments("cannot be removed")]
+    [Arguments("cannot be made")]
+    public async Task ALockTheSuiteCannotTakeEndsAtTheWait(string how)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("installer-lock-suite");
+
+        var folder = Path.Combine(scratch.Path, "folder");
+        var lockFile = Path.Combine(folder, "installer.lock");
+        var me = new InstallerLockHolder(Environment.ProcessId, ProcessIdentity.CreationTimeOf(Environment.ProcessId));
+
+        if (how is "cannot be made")
+        {
+            var target = Directory.CreateDirectory(Path.Combine(scratch.Path, "target")).FullName;
+
+            await PathAliases.JunctionAsync(folder, target);
+            Directory.Delete(target);
+
+            await givesUpAsync();
+            return;
+        }
+
+        _ = Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(lockFile, "holder=gate " + InstallerLock.TokenOf(await ExitedChildAsync()) + " at=2026-09-24T00:00:00Z\n");
+
+        await using (new FileStream(lockFile, FileMode.Open, FileAccess.Read, how is "cannot be read" ? FileShare.None : FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            await givesUpAsync();
+        }
+
+        await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.Taken);
+
+        async Task givesUpAsync()
+        {
+            var (state, detail) = await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.FromMilliseconds(500)).WaitAsync(TestDefaults.ProcessHang);
+
+            await Assert.That(state).IsEqualTo(InstallerLockState.NotTaken);
+            await Assert.That(detail).Contains("could not be taken (");
+        }
+    }
+
     /// <summary>A process that has exited, as the pid and creation time it had.</summary>
     private static async Task<InstallerLockHolder> ExitedChildAsync()
     {
@@ -154,12 +282,15 @@ internal sealed class InstallerLockTests
     /// <summary>Runs the drivers' lock script and returns its exit code and stdout.</summary>
     private static async Task<(int Exit, string Output)> RunAsync(params string[] arguments)
     {
-        var run = await ChildRunner.RunAsync(
+        var run = await RunScriptAsync(arguments);
+
+        return (run.ExitCode ?? -1, run.StandardOutput.Trim());
+    }
+
+    private static Task<ChildRunner.Result> RunScriptAsync(params string[] arguments) =>
+        ChildRunner.RunAsync(
             "pwsh",
             ["-NoProfile", "-NonInteractive", "-File", Path.Combine(RepositoryLayout.Root.FullName, "build", "InstallerLock.ps1"), .. arguments],
             Environment.CurrentDirectory,
             TestDefaults.ProcessHang);
-
-        return (run.ExitCode ?? -1, run.StandardOutput.Trim());
-    }
 }

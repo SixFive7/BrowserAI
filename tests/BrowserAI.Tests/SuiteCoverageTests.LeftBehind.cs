@@ -101,6 +101,31 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// A snapshot that cannot take the place of an older one under the same tag is no snapshot: the script reads
+    /// nothing and ends with 1, and never leaves a driver the older one to go by.
+    /// </summary>
+    [Test]
+    public async Task ASnapshotThatCannotReplaceAnOlderOneEndsWithAnError()
+    {
+        using var sandbox = await ScratchDirectory.CreateAsync("clearance-held");
+
+        var build = Directory.CreateDirectory(Path.Combine(sandbox.Path, "build")).FullName;
+        var clearance = Directory.CreateDirectory(Path.Combine(sandbox.Path, ".work", "clearance")).FullName;
+        var script = Path.Combine(build, "Get-ClearanceSnapshot.ps1");
+
+        await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Get-ClearanceSnapshot.ps1"), script, overwrite: false);
+        await File.WriteAllTextAsync(Path.Combine(clearance, "held.txt"), "a clean machine\n");
+
+        await using (new FileStream(Path.Combine(clearance, "held.txt"), FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            var run = await ChildRunner.RunAsync("pwsh", ["-NoProfile", "-NonInteractive", "-File", script, "-Tag", "held"], sandbox.Path, TestDefaults.ProcessHang);
+
+            await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.StandardOutput + run.StandardError);
+            await Assert.That(run.StandardError).Contains("could not be removed, so nothing was read");
+        }
+    }
+
+    /// <summary>
     /// A reading that says whether something is left behind and cannot be taken is flagged the
     /// way a leftover is, so that a driver starts nothing on it.
     /// </summary>
