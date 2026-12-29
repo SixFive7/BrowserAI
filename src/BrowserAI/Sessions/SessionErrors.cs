@@ -1192,26 +1192,6 @@ internal static class SessionErrors
         $"'{path}' cannot be used for a moment. PID {processId.ToString(CultureInfo.InvariantCulture)}, which had this session and ran since {Stamp(since)}, has ended without closing it, and BrowserAI is now ending the browser it left behind. {Recorded(purpose)} "
         + $"Nothing was changed. Send the same call again in a few seconds. If it still gets this answer after {Duration(SessionTimes.ChildTreeEnd)}, another program has the session's '{SessionLayout.LockFileName}' open, and that program has to let go of it first.";
 
-    /// <summary>The holder is gone, so the lock is taken over. A note and not an error.</summary>
-    /// <param name="path">The session directory.</param>
-    /// <param name="processId">The previous holder.</param>
-    /// <param name="since">When it started.</param>
-    /// <param name="stillRunning">Whether that process is alive but let the folder go.</param>
-    /// <param name="purpose">What it said it was doing.</param>
-    public static string LockReclaimed(
-        string path,
-        int processId,
-        DateTimeOffset since,
-        bool stillRunning,
-        string purpose)
-    {
-        var fate = stillRunning
-            ? "which is still running but has let the directory go"
-            : "which is no longer running";
-
-        return $"'{path}' was locked by PID {processId.ToString(CultureInfo.InvariantCulture)} since {Stamp(since)}, {fate}. Reclaiming it. {Recorded(purpose)}";
-    }
-
     /// <summary>
     /// The Firefox profile is in use or could not be checked, so nothing was launched.
     /// </summary>

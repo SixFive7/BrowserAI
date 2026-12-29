@@ -97,7 +97,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <param name="location">The session directory.</param>
     /// <param name="request">Browser and purpose for the new record.</param>
     /// <param name="logger">Where the acquisition is recorded.</param>
-    /// <returns>The outcome, the lock when there is one, and a sentence for the caller.</returns>
+    /// <returns>The outcome, and the lock or a sentence for the caller.</returns>
     public static async Task<SessionLockResult> TryAcquireAsync(SessionPath location, SessionLockRequest request, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(location);
@@ -141,7 +141,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <param name="location">The session directory.</param>
     /// <param name="logger">Where the take is recorded.</param>
     /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the session the caller means, as in <see cref="SessionLockRequest.Origin"/>. Empty for a record in which nothing was recorded.</param>
-    /// <returns>The outcome, the lock when there is one, and a sentence for the caller.</returns>
+    /// <returns>The outcome, and the lock or a sentence for the caller.</returns>
     public static async Task<SessionLockResult> TryTakeWithoutWritingAsync(SessionPath location, ILogger logger, string? origin = null)
     {
         ArgumentNullException.ThrowIfNull(location);
@@ -1058,7 +1058,7 @@ internal sealed class SessionLock : IAsyncDisposable
             hold = null;
             store = null;
 
-            return new SessionLockResult(SessionLockOutcome.Reclaimed, $"'{location.FullPath}' is held as it stood, and nothing was written into it.", taken, holder: record);
+            return new SessionLockResult(SessionLockOutcome.Reclaimed, taken, record);
         }
         finally
         {
@@ -1109,7 +1109,7 @@ internal sealed class SessionLock : IAsyncDisposable
     private static SessionLockResult Fresh(SessionPath location, ILogger logger, SessionLock taken)
     {
         SessionLog.Acquired(logger, location.FullPath, location.MutexName);
-        return new SessionLockResult(SessionLockOutcome.Acquired, $"'{location.FullPath}' is now held by this session.", taken);
+        return new SessionLockResult(SessionLockOutcome.Acquired, taken);
     }
 
     /// <summary>The answer for a directory that already had a lock file, a record, or both.</summary>
@@ -1129,8 +1129,6 @@ internal sealed class SessionLock : IAsyncDisposable
         LockFileHolder holder)
     {
         var pid = previousHolder?.ProcessId ?? previous?.Holder?.ProcessId ?? 0;
-        var created = previousHolder?.ProcessCreatedFileTime ?? previous?.Holder?.ProcessCreatedFileTime ?? 0;
-        var since = created is 0 ? previous?.TakenAt ?? DateTimeOffset.Now : DateTimeOffset.FromFileTime(created);
 
         var ourOwn = previousHolder is not null
             && previousHolder.ProcessId == holder.ProcessId
@@ -1145,12 +1143,7 @@ internal sealed class SessionLock : IAsyncDisposable
             SessionLog.Reclaimed(logger, location.FullPath, pid, previousRunning);
         }
 
-        return new SessionLockResult(
-            SessionLockOutcome.Reclaimed,
-            SessionErrors.LockReclaimed(location.FullPath, pid, since, previousRunning, previous?.Purpose ?? string.Empty),
-            taken,
-            previous,
-            previousRunning);
+        return new SessionLockResult(SessionLockOutcome.Reclaimed, taken, previous);
     }
 
     private static async Task<SessionLockResult> ContendedAsync(SessionPath location, ILogger logger)
@@ -1188,11 +1181,10 @@ internal sealed class SessionLock : IAsyncDisposable
     private static SessionLockResult HeldBy(SessionPath location, LockFileHolder holder, string? purpose)
     {
         var since = DateTimeOffset.FromFileTime(holder.ProcessCreatedFileTime);
-        var running = holder.IsAlive();
 
         return new(
             SessionLockOutcome.Held,
-            running
+            holder.IsAlive()
                 ? SessionErrors.LockHeld(
                     location.FullPath,
                     holder.ProcessId,
@@ -1202,7 +1194,6 @@ internal sealed class SessionLock : IAsyncDisposable
                     TakenAt(location),
                     purpose ?? string.Empty)
                 : SessionErrors.LockHeldAfterItsHolderEnded(location.FullPath, holder.ProcessId, since, purpose ?? string.Empty),
-            holderRunning: running,
             guard: holder);
     }
 
@@ -1314,38 +1305,47 @@ internal enum SessionLockOutcome
     Refused,
 }
 
-/// <summary>The outcome of one attempt, with a sentence for the model that asked.</summary>
-/// <param name="outcome">What happened.</param>
-/// <param name="message">What to tell the caller.</param>
-/// <param name="acquired">The lock, when there is one.</param>
-/// <param name="holder">The record that was found, when one was read.</param>
-/// <param name="holderRunning">Whether the previous or current holder's process is still alive.</param>
-/// <param name="guard">Who the lock file names, when it could be read.</param>
-internal sealed class SessionLockResult(
-    SessionLockOutcome outcome,
-    string message,
-    SessionLock? acquired = null,
-    SessionRecord? holder = null,
-    bool holderRunning = false,
-    LockFileHolder? guard = null)
+/// <summary>The outcome of one attempt: the lock, or a sentence for the model that asked.</summary>
+internal sealed class SessionLockResult
 {
-    /// <summary>What happened.</summary>
-    public SessionLockOutcome Outcome { get; } = outcome;
+    /// <summary>An attempt that took nothing.</summary>
+    /// <param name="outcome">Why not.</param>
+    /// <param name="message">What to tell the caller. Every refusal names a way out.</param>
+    /// <param name="holder">The record that was found, when one was read.</param>
+    /// <param name="guard">Who the lock file names, when it could be read.</param>
+    public SessionLockResult(SessionLockOutcome outcome, string message, SessionRecord? holder = null, LockFileHolder? guard = null)
+    {
+        Outcome = outcome;
+        Message = message;
+        Holder = holder;
+        Guard = guard;
+    }
 
-    /// <summary>What to tell the caller. Every failure names a way out.</summary>
-    public string Message { get; } = message;
+    /// <summary>An attempt that took the directory.</summary>
+    /// <param name="outcome">Whether something was there before.</param>
+    /// <param name="acquired">The lock.</param>
+    /// <param name="holder">The record that was found, when there was one.</param>
+    public SessionLockResult(SessionLockOutcome outcome, SessionLock acquired, SessionRecord? holder = null)
+    {
+        Outcome = outcome;
+        Acquired = acquired;
+        Holder = holder;
+    }
+
+    /// <summary>What happened.</summary>
+    public SessionLockOutcome Outcome { get; }
+
+    /// <summary>What to tell the caller when nothing was taken. Empty otherwise: whom a lock was taken over from is for the log.</summary>
+    public string Message { get; } = string.Empty;
 
     /// <summary>The lock, when one was taken.</summary>
-    public SessionLock? Acquired { get; } = acquired;
+    public SessionLock? Acquired { get; }
 
     /// <summary>The record that was found, when one was.</summary>
-    public SessionRecord? Holder { get; } = holder;
-
-    /// <summary>Whether the previous or current holder's process is still running.</summary>
-    public bool HolderRunning { get; } = holderRunning;
+    public SessionRecord? Holder { get; }
 
     /// <summary>Who <c>browserai.lock</c> names, when it could be read. Not the same file as <see cref="Holder"/>, which a contended attempt may not be able to read.</summary>
-    public LockFileHolder? Guard { get; } = guard;
+    public LockFileHolder? Guard { get; }
 
     /// <summary>Whether the directory was taken.</summary>
     public bool Taken => Acquired is not null;

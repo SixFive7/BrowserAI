@@ -171,10 +171,9 @@ internal sealed class SessionLockTests
             await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Held);
             await Assert.That(refused.Taken).IsFalse();
             await Assert.That(refused.Guard?.ProcessId).IsEqualTo(holderPid);
-            await Assert.That(refused.HolderRunning).IsTrue();
 
             // The same sentence as a refusal from behind the gate: a model must not see which one answered.
-            await Assert.That(refused.Message).Contains($"PID {holderPid.ToString(CultureInfo.InvariantCulture)}");
+            await Assert.That(refused.Message).Contains($"is in use by PID {holderPid.ToString(CultureInfo.InvariantCulture)}");
             await Assert.That(refused.Message).Contains("reading the customer portal");
             await Assert.That(refused.Message).Contains("Nothing was changed.");
         }
@@ -511,7 +510,7 @@ internal sealed class SessionLockTests
     }
 
     [Test]
-    public async Task AKilledHolderIsReclaimedAndTheReasonNamesThePidAndWhen()
+    public async Task AKilledHolderIsReclaimedAndTheLogNamesItsPid()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-reclaim");
         var (directory, path) = NewSession(scratch, "reclaim");
@@ -551,19 +550,20 @@ internal sealed class SessionLockTests
 
         await WaitUntilGoneAsync(holderPid, holderCreated);
 
-        var reclaimed = await SessionLock.TryAcquireAsync(path, Request("taking over"), NullLogger.Instance);
+        using var logs = new CapturingLoggerProvider();
+
+        var reclaimed = await SessionLock.TryAcquireAsync(path, Request("taking over"), logs.CreateLogger("SessionLock"));
 
         try
         {
             await Assert.That(reclaimed.Outcome).IsEqualTo(SessionLockOutcome.Reclaimed);
             await Assert.That(reclaimed.Taken).IsTrue();
-            await Assert.That(reclaimed.HolderRunning).IsFalse();
-            await Assert.That(reclaimed.Message).Contains($"was locked by PID {holderPid.ToString(CultureInfo.InvariantCulture)} since ");
-            await Assert.That(reclaimed.Message).Contains("no longer running");
-            await Assert.That(reclaimed.Message).Contains("Reclaiming it.");
+            await Assert.That(reclaimed.Message).IsEmpty();
+            await Assert.That(logs.Logged($"previous holder was PID {holderPid.ToString(CultureInfo.InvariantCulture)}, still running: False")).IsTrue()
+                .Because(string.Join(Environment.NewLine, logs.Records.Select(static record => record.Message)));
 
             // The dead session's purpose is handed on, which is what a resume is for.
-            await Assert.That(reclaimed.Message).Contains("reading the customer portal");
+            await Assert.That(reclaimed.Holder?.Purpose).IsEqualTo("reading the customer portal");
             await Assert.That(reclaimed.Acquired!.Record.PurposeHistory.Count).IsEqualTo(2);
             await Assert.That(reclaimed.Acquired.Record.PurposeHistory[0].Value).IsEqualTo("reading the customer portal");
 
@@ -889,7 +889,6 @@ internal sealed class SessionLockTests
         try
         {
             await Assert.That(second.Outcome).IsEqualTo(SessionLockOutcome.Reclaimed);
-            await Assert.That(second.HolderRunning).IsTrue();
         }
         finally
         {
@@ -1815,7 +1814,7 @@ internal sealed class SessionLockTests
         {
             _ = lines.AppendLine().Append(CultureInfo.InvariantCulture,
                 $"  pid {report["pid"]} (created {report["createdFileTime"]}): outcome={report["outcome"]} taken={report["taken"]} "
-                + $"holderPid={report["holderPid"]} holderCreated={report["holderCreatedFileTime"]} holderRunning={report["holderRunning"]} "
+                + $"holderPid={report["holderPid"]} holderCreated={report["holderCreatedFileTime"]} "
                 + $"gateAbandoned={report["gateWasAbandoned"]} elapsed={report["elapsedMilliseconds"]}ms of a {report["gateTimeoutMilliseconds"]}ms gate");
 
             if (report["failure"] is not null)

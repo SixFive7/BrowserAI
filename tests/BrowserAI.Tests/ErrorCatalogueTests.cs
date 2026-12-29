@@ -619,19 +619,16 @@ internal sealed partial class ErrorCatalogueTests
             var ending = await SessionLock.TryAcquireAsync(location, request, logger);
 
             await Assert.That(ending.Acquired).IsNull();
-            await Assert.That(ending.HolderRunning).IsFalse();
             Match(
                 ending.Message,
                 nameof(SessionErrors.LockHeldAfterItsHolderEnded),
                 SessionErrors.LockHeldAfterItsHolderEnded(location.FullPath, GonePid, DateTimeOffset.FromFileTime(1), request.Purpose!));
         }
 
-        // The holder is gone, so the lock is taken over. This is a notice and no error.
+        // The holder is gone, so the lock is taken over.
         var reclaimed = await SessionLock.TryAcquireAsync(location, request, logger);
 
         await Assert.That(reclaimed.Acquired).IsNotNull();
-        await Assert.That(reclaimed.Message).Contains("Reclaiming it");
-        Record(nameof(SessionErrors.LockReclaimed));
         await reclaimed.Acquired!.DisposeAsync();
 
         // The lock file is there, nobody holds it, and this process may not open it. DirectoryDenial denies the
@@ -2825,7 +2822,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(69);
+        await Assert.That(rows.Count).IsEqualTo(68);
     }
 
     /// <summary>

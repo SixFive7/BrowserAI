@@ -119,7 +119,6 @@ internal static class SessionProbe
                 ["failure"] = failure,
                 ["holderPid"] = result?.Guard?.ProcessId,
                 ["holderCreatedFileTime"] = result?.Guard?.ProcessCreatedFileTime,
-                ["holderRunning"] = result?.HolderRunning ?? false,
                 ["gateWasAbandoned"] = result?.Acquired?.GateWasAbandoned ?? false,
                 ["elapsedMilliseconds"] = elapsed.TotalMilliseconds,
                 ["gateTimeoutMilliseconds"] = LockScopes.PerDirectoryGate.TotalMilliseconds,
