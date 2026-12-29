@@ -238,6 +238,9 @@ internal sealed class FakeFolders : IPageFolders
     /// <summary>When a measurement says it was taken.</summary>
     public DateTimeOffset At { get; set; } = DateTimeOffset.UnixEpoch;
 
+    /// <summary>What a measurement throws, or <see langword="null"/> for <see cref="Folders"/>.</summary>
+    public Exception? Failure { get; set; }
+
     /// <summary>While it is set, every measurement waits on it.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
@@ -259,7 +262,7 @@ internal sealed class FakeFolders : IPageFolders
             await hold.Task;
         }
 
-        return Latest = new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)]);
+        return Failure is { } failure ? throw failure : Latest = new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)]);
     }
 }
 

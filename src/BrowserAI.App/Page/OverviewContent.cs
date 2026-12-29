@@ -373,7 +373,7 @@ internal static class OverviewContent
 
         if (view.Folders is not { } measured)
         {
-            return html.Append("<p class=\"small\">Measuring the session folders.</p>\n</article>\n").ToString();
+            return html.Append("<p class=\"small\">").Append(view.FoldersUnmeasured ? "The session folders could not be measured." : "Measuring the session folders.").Append("</p>\n</article>\n").ToString();
         }
 
         if (measured.Folders.Count is 0)
@@ -385,17 +385,22 @@ internal static class OverviewContent
         var open = board.All.Select(session => session.Id).ToHashSet(StringComparer.Ordinal);
         var openFolders = measured.Folders.Where(folder => open.Contains(folder.Id)).ToList();
         var closedFolders = measured.Folders.Where(folder => !open.Contains(folder.Id)).ToList();
-        var total = measured.Folders.Sum(folder => folder.Bytes ?? 0);
-        var openBytes = openFolders.Sum(folder => folder.Bytes ?? 0);
-        var closedBytes = closedFolders.Sum(folder => folder.Bytes ?? 0);
-        var share = total > 0 ? (double)openBytes / total * 100 : 0;
 
-        _ = html.Append("<p class=\"big\">").Append(PageContent.Text(PageWords.Size(total))).Append("</p>\n")
-            .Append("<p class=\"caption\">").Append(PageContent.Text("in " + PageWords.Count(measured.Folders.Count, "session folder", "session folders") + " on this PC")).Append("</p>\n")
-            .Append(string.Create(CultureInfo.InvariantCulture, $"<svg class=\"bar\" viewBox=\"0 0 100 10\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"The folders open now and the folders not open now, as parts of the whole\"><rect class=\"seg-a\" x=\"0\" y=\"0\" width=\"{share:0.##}\" height=\"10\"/><rect class=\"seg-b\" x=\"{share:0.##}\" y=\"0\" width=\"{100 - share:0.##}\" height=\"10\"/></svg>\n"))
-            .Append("<div class=\"legend\">")
-            .Append("<div><span class=\"swatch a\"></span><span>").Append(PageContent.Text(PageWords.Count(openFolders.Count, "folder open now", "folders open now"))).Append("</span><b>").Append(PageContent.Text(PageWords.Size(openBytes))).Append("</b></div>")
-            .Append("<div><span class=\"swatch b\"></span><span>").Append(PageContent.Text(PageWords.Count(closedFolders.Count, "folder not open now", "folders not open now"))).Append("</span><b>").Append(PageContent.Text(PageWords.Size(closedBytes))).Append("</b></div>")
+        _ = html.Append("<p class=\"big\">").Append(PageContent.Text(StorageContent.SizeOf(measured.Folders))).Append("</p>\n")
+            .Append("<p class=\"caption\">").Append(PageContent.Text("in " + PageWords.Count(measured.Folders.Count, "session folder", "session folders") + " on this PC")).Append("</p>\n");
+
+        // Without the size of every folder there are no parts of a whole to draw.
+        if (measured.Folders.All(static folder => folder.Bytes is not null))
+        {
+            var total = measured.Folders.Sum(static folder => folder.Bytes!.Value);
+            var share = total > 0 ? (double)openFolders.Sum(static folder => folder.Bytes!.Value) / total * 100 : 0;
+
+            _ = html.Append(string.Create(CultureInfo.InvariantCulture, $"<svg class=\"bar\" viewBox=\"0 0 100 10\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"The folders open now and the folders not open now, as parts of the whole\"><rect class=\"seg-a\" x=\"0\" y=\"0\" width=\"{share:0.##}\" height=\"10\"/><rect class=\"seg-b\" x=\"{share:0.##}\" y=\"0\" width=\"{100 - share:0.##}\" height=\"10\"/></svg>\n"));
+        }
+
+        _ = html.Append("<div class=\"legend\">")
+            .Append("<div><span class=\"swatch a\"></span><span>").Append(PageContent.Text(PageWords.Count(openFolders.Count, "folder open now", "folders open now"))).Append("</span><b>").Append(PageContent.Text(StorageContent.SizeOf(openFolders))).Append("</b></div>")
+            .Append("<div><span class=\"swatch b\"></span><span>").Append(PageContent.Text(PageWords.Count(closedFolders.Count, "folder not open now", "folders not open now"))).Append("</span><b>").Append(PageContent.Text(StorageContent.SizeOf(closedFolders))).Append("</b></div>")
             .Append("</div>\n");
 
         return html.Append("</article>\n").ToString();

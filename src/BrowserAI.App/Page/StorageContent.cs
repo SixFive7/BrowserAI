@@ -39,14 +39,19 @@ internal static class StorageContent
 
         PageContent.AppendNote(html, view.Note);
 
-        if (view.Folders is not { } measured)
+        if (view.Folders is null && (view.Measuring || !view.FoldersUnmeasured))
         {
             return html.Append("<p class=\"small\">Measuring the session folders.</p>\n").ToString();
         }
 
         _ = html.Append("<p class=\"small read-at\">")
-            .Append(view.Measuring ? "Measuring again." : MeasuredAt(measured.MeasuredAt, view.Now))
+            .Append(view.Measuring ? "Measuring again." : view.Folders is { MeasuredAt: var at } ? MeasuredAt(at, view.Now) : "Not measured yet.")
             .Append(' ').Append(PageContent.Button("b-measure-sessions", "measure-sessions", "Measure again", "btn quiet", "refresh")).Append("</p>\n");
+
+        if (view.Folders is not { } measured)
+        {
+            return html.ToString();
+        }
 
         if (measured.Folders.Count is 0)
         {
@@ -59,9 +64,9 @@ internal static class StorageContent
         var closedFolders = measured.Folders.Where(folder => !open.Contains(folder.Id)).ToList();
 
         _ = html.Append("<div class=\"grid\">")
-            .Append(Summary("folder", "Session folders", measured.Folders.Sum(folder => folder.Bytes ?? 0), PageWords.Count(measured.Folders.Count, "folder, each where its agent put it", "folders, each where its agent put it")))
-            .Append(Summary("hidden", "Open now", openFolders.Sum(folder => folder.Bytes ?? 0), PageWords.Count(openFolders.Count, "session open now", "sessions open now")))
-            .Append(Summary("closed", "Not open now", closedFolders.Sum(folder => folder.Bytes ?? 0), PageWords.Count(closedFolders.Count, "session not open now", "sessions not open now")))
+            .Append(Summary("folder", "Session folders", measured.Folders, PageWords.Count(measured.Folders.Count, "folder, each where its agent put it", "folders, each where its agent put it")))
+            .Append(Summary("hidden", "Open now", openFolders, PageWords.Count(openFolders.Count, "session open now", "sessions open now")))
+            .Append(Summary("closed", "Not open now", closedFolders, PageWords.Count(closedFolders.Count, "session not open now", "sessions not open now")))
             .Append("</div>\n");
 
         _ = html.Append("<article class=\"card spaced\">").Append(PageContent.CardHead("list", "Every session folder"))
@@ -77,14 +82,28 @@ internal static class StorageContent
                 .Append(isOpen ? "<a id=\"l-folder-" + PageContent.Text(folder.Id) + "\" href=\"" + PageContent.SessionRoute(folder.Id, view.Tab) + "\">" + name + "</a>" : name)
                 .Append("<br><code class=\"small\">").Append(PageContent.Text(folder.Directory)).Append("</code></td>")
                 .Append("<td>").Append(isOpen ? "<span class=\"chip hidden\">Open now</span>" : "<span class=\"small\">Not open now. A conversation that names this session opens it again.</span>").Append("</td>")
-                .Append("<td class=\"num\">").Append(PageContent.Text(folder.Bytes is { } bytes ? PageWords.Size(bytes) : "Could not be measured")).Append("</td>")
+                .Append("<td class=\"num\">").Append(PageContent.Text(SizeOf([folder]))).Append("</td>")
                 .Append("<td>").Append(PageContent.Button("b-open-session-" + folder.Id, "open-session", "Open folder", "btn quiet", "folder", ("session", folder.Id))).Append("</td></tr>\n");
         }
 
         return html.Append("</tbody></table></article>\n").ToString();
     }
 
-    private static string Summary(string icon, string title, long bytes, string caption) =>
+    /// <summary>
+    /// What folders weigh together, in words. A folder that could not be measured makes the sum a lower bound,
+    /// and with no folder measured there is none.
+    /// </summary>
+    internal static string SizeOf(IReadOnlyCollection<SessionFolder> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        var known = folders.Where(static folder => folder.Bytes is not null).ToList();
+        var sum = PageWords.Size(known.Sum(static folder => folder.Bytes!.Value));
+
+        return known.Count == folders.Count ? sum : known.Count is 0 ? "Could not be measured" : "At least " + sum;
+    }
+
+    private static string Summary(string icon, string title, IReadOnlyCollection<SessionFolder> folders, string caption) =>
         "<article class=\"card span-4\">" + PageContent.CardHead(icon, title)
-        + "<p class=\"big\">" + PageContent.Text(PageWords.Size(bytes)) + "</p><p class=\"small\">" + PageContent.Text(caption) + "</p></article>";
+        + "<p class=\"big\">" + PageContent.Text(SizeOf(folders)) + "</p><p class=\"small\">" + PageContent.Text(caption) + "</p></article>";
 }

@@ -218,6 +218,9 @@ internal sealed record PageView(
 
     public FolderMeasure? Folders { get; init; }
 
+    /// <summary>Whether the last measurement of the folders failed. <see cref="Folders"/> is then the one before it.</summary>
+    public bool FoldersUnmeasured { get; init; }
+
     public bool Measuring { get; init; }
 
     public PageUsage? Usage { get; init; }

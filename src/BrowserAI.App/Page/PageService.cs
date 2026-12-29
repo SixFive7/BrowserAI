@@ -429,6 +429,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 Subject = subject,
                 Updates = updates,
                 Folders = _folders,
+                FoldersUnmeasured = _notes[PageKind.Storage] is not null,
                 Measuring = _measuring,
                 Now = _clock.GetUtcNow(),
                 Usage = _usage,
@@ -1306,6 +1307,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         while (true)
         {
             FolderMeasure? measured;
+            PageNote? note = null;
 
             try
             {
@@ -1317,6 +1319,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             {
                 PageServiceLog.FoldersUnmeasured(_logger, failure);
                 measured = null;
+                note = new PageNote("BrowserAI could not measure the session folders.", failure.Message);
             }
 
             bool changed;
@@ -1324,8 +1327,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             lock (_gate)
             {
-                changed = _measuring || (measured is not null && !SameFolders(_folders, measured));
+                changed = _measuring || note != _notes[PageKind.Storage] || (measured is not null && !SameFolders(_folders, measured));
                 _folders = measured ?? _folders;
+                _notes[PageKind.Storage] = note;
                 again = _measureAgain;
                 _measureAgain = false;
                 _measureRunning = again;
@@ -1361,8 +1365,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return;
             }
 
-            changed = !SameFolders(_folders, latest);
+            changed = _notes[PageKind.Storage] is not null || !SameFolders(_folders, latest);
             _folders = latest;
+            _notes[PageKind.Storage] = null;
         }
 
         PushMeasurement(changed);

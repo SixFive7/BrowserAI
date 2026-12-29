@@ -140,6 +140,10 @@ puts each headline on the release page, with a link to its details.
   When an agent asked for the list of sessions, BrowserAI measured their folders again, and an open page
   went on showing the sizes from before.
 
+- 🐛 **The storage page says so when BrowserAI could not measure your session folders.**
+  It said *Measuring the session folders* for good, without a button to try again. And a single folder
+  that BrowserAI could not read counted as empty in the sums. They now say *At least* before the size.
+
 - 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
   Every entry folded shut again when an agent opened or closed a browser.
 

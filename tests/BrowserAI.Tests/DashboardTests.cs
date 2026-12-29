@@ -215,6 +215,88 @@ internal sealed class DashboardTests
         await Assert.That(rig.Folders.Measured).IsEqualTo(measured);
     }
 
+    /// <summary>
+    /// A measurement that failed is said, with the button that measures again, also before the first one that
+    /// worked. The next that works takes the sentence away.
+    /// </summary>
+    [Test]
+    public async Task AMeasurementThatFailsIsSaidWithTheButtonThatMeasuresAgain()
+    {
+        const string Unmeasured = "BrowserAI could not measure the session folders.";
+        const string Again = "data-action=\"measure-sessions\"";
+
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Busy();
+        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Failure = new IOException("The disk did not answer.");
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
+
+        using (var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage"))
+        {
+            var failed = await StateContainingAsync(storage, Unmeasured);
+
+            await Assert.That(failed).IsNotNull();
+            await Assert.That(failed!).Contains(Again);
+            await Assert.That(failed).Contains("The disk did not answer.");
+            await Assert.That(failed).DoesNotContain("Measuring the session folders.");
+        }
+
+        await Assert.That((await PageRig.GetAsync(rig.Root + "?tab=1")).Body).Contains("The session folders could not be measured.");
+
+        rig.Folders.Failure = null;
+
+        using (var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage"))
+        {
+            await Assert.That((await rig.ActAsync("""{"action":"measure-sessions"}""")).Status).IsEqualTo(204);
+
+            var measured = await StateContainingAsync(storage, "1 MB");
+
+            await Assert.That(measured).IsNotNull();
+            await Assert.That(measured!).DoesNotContain(Unmeasured);
+        }
+    }
+
+    /// <summary>A folder that could not be measured is not counted as an empty one, on the home and on the storage page.</summary>
+    [Test]
+    public async Task AFolderThatCouldNotBeMeasuredMakesTheSumsLowerBounds()
+    {
+        const long MiB = 1024 * 1024;
+        const string Unknown = "Could not be measured";
+        const string Bar = "<svg class=\"bar\"";
+        const string Invoice = @"C:\Code\billing\.work\invoice-export";
+
+        var open = new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, null);
+        var closed = new SessionFolder(CensusPageSessions.IdOf(Invoice), Invoice, 96 * MiB);
+
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Busy();
+
+        static string big(string words) => $"<p class=\"big\">{words}</p>";
+
+        PageView view(params SessionFolder[] folders) => rig.Page.View(PageKind.Storage) with { Sessions = rig.Sessions.Snapshot, Folders = new FolderMeasure(Now, folders) };
+
+        string home(params SessionFolder[] folders) => PageContent.Fragment(view(folders), PageKind.Status, 1, Occasion.Ordinary, Now);
+
+        var alone = StorageContent.Render(view(open));
+
+        await Assert.That(alone).Contains(big(Unknown));
+        await Assert.That(home(open)).Contains(big(Unknown));
+        await Assert.That(home(open)).DoesNotContain(Bar);
+
+        var both = StorageContent.Render(view(closed, open));
+
+        await Assert.That(both).Contains(big("At least 96 MB"));
+        await Assert.That(both).Contains(big("96 MB"));
+        await Assert.That(both).Contains(big(Unknown));
+        await Assert.That(home(closed, open)).Contains(big("At least 96 MB"));
+        await Assert.That(home(closed, open)).DoesNotContain(Bar);
+        await Assert.That(home(closed)).Contains(Bar);
+        await Assert.That(home(closed)).Contains(big("96 MB"));
+    }
+
     [Test]
     public async Task TheHomeAndTheStoragePageSayEachSessionFoldersSizeAndWhichAreNotOpen()
     {
