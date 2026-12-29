@@ -103,7 +103,7 @@ internal static partial class VolumeIdentity
 
             // `subst X: \\server\share` makes a letter straight onto a share.
             return folder.StartsWith(SharePrefix, StringComparison.OrdinalIgnoreCase)
-                ? new VolumeReading(VolumeKind.Network, null)
+                ? new VolumeReading(VolumeKind.Network, string.Concat(@"\\", folder.AsSpan(SharePrefix.Length)))
                 : new VolumeReading(VolumeKind.Substituted, folder);
         }
 
@@ -382,8 +382,8 @@ internal static partial class VolumeIdentity
 /// <summary>What a drive letter names.</summary>
 /// <param name="Kind">What kind of volume it is.</param>
 /// <param name="SubstitutedFor">
-/// For <see cref="VolumeKind.Substituted"/> only: the DOS path the letter stands for, without the
-/// <c>\??\</c> prefix.
+/// The path that a <c>subst</c> letter stands for, without the <c>\??\</c> prefix. One on a share, which is
+/// <see cref="VolumeKind.Network"/>, has it as <c>\\host\share</c>. No other letter has one.
 /// </param>
 internal readonly record struct VolumeReading(VolumeKind Kind, string? SubstitutedFor);
 

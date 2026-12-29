@@ -147,7 +147,9 @@ internal static class CanonicalPath
                 return Refuse(SessionErrors.DirectoryOnANetworkPath(
                     argument,
                     value,
-                    $"drive '{full[..2]}' is a mapped network drive"));
+                    volume.SubstitutedFor is { } share
+                        ? $"drive '{full[..2]}' stands in for the network path '{share}'"
+                        : $"drive '{full[..2]}' is a mapped network drive"));
             }
 
             if (volume is { Kind: VolumeKind.Substituted, SubstitutedFor: { } target })

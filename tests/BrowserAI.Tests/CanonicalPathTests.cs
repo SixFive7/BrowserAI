@@ -196,7 +196,10 @@ internal sealed class CanonicalPathTests
         var spelling = share.PathTo("session");
 
         await Assert.That(VolumeIdentity.Of(spelling).Kind).IsEqualTo(VolumeKind.Network);
-        await Assert.That(CanonicalPath.Of(spelling, PathOrigin.Named, "directory").Refusal!).Contains("is on a network path");
+
+        var refusal = CanonicalPath.Of(spelling, PathOrigin.Named, "directory").Refusal!;
+
+        await Assert.That(refusal).Contains("is on a network path").And.Contains($@"drive '{share.Letter}' stands in for the network path '\\{UnreachableShare}'");
         await Assert.That(StraySweep.IsRootedLocalDriveLetterPath(spelling)).IsFalse();
         await Assert.That(VolumeIdentity.DosSpellingOf(spelling, CanonicalPath.AncestorWalkLimit).Why!).Contains("leads to a network drive");
     }
