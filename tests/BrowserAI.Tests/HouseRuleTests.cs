@@ -2200,7 +2200,7 @@ internal sealed partial class HouseRuleTests
 
             offenders.AddRange(FreeSpaceNeedles(code)
                 .Select(needle => $"{Relative(file)}: asks a volume for its free space ({needle}), "
-                    + "which BrowserAI never does -- see internals/DECISIONS.md"));
+                    + "which BrowserAI never does -- see internals/decisions/product.md"));
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();

@@ -138,7 +138,7 @@ internal sealed partial class ForbiddenDependencyTests
 
         await Assert.That(string.Join(Environment.NewLine, MissingNotices(references, metadata, notices)))
             .IsEmpty()
-            .Because("generated output from third-party metadata ships with that metadata's notice, as internals/DECISIONS.md says");
+            .Because("generated output from third-party metadata ships with that metadata's notice, as internals/decisions/product.md says");
 
         // An empty list would let every shipping reference pass.
         await Assert.That(metadata).Contains("Microsoft.Windows.SDK.Win32Metadata");

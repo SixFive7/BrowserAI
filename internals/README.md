@@ -12,7 +12,7 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 1. Read [the rules for working here](../AGENTS.md). Most of them are tests, and it names each one.
 2. Read [how the program is built up](architecture.md): which process does what, and which file to open first.
 3. Go [from a fresh clone to a running program](getting-started.md).
-4. Look in [the decisions](DECISIONS.md) and [the open risks](hazards.md) for the thing you want to change.
+4. Look in [the decisions](decisions/README.md) and [the open risks](hazards.md) for the thing you want to change.
 5. Write the test first, and see it fail. [Testing](testing.md) says how.
 
 ## The pages
@@ -21,7 +21,7 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 |---|---|
 | How the program works, and where to look for what | [`architecture.md`](architecture.md) |
 | What BrowserAI may do, and what it leaves to Playwright | [`scope.md`](scope.md) |
-| Why something is the way it is, and what was not chosen | [`DECISIONS.md`](DECISIONS.md) |
+| Why something is the way it is, and what was not chosen | [`decisions`](decisions/README.md), a page for each subject |
 | What can still go wrong, and what holds it back today | [`hazards.md`](hazards.md) |
 | How to build it | [`getting-started.md`](getting-started.md) |
 | How to run the tests and write one | [`testing.md`](testing.md) |

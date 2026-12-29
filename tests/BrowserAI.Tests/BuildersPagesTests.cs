@@ -76,7 +76,7 @@ internal sealed partial class BuildersPagesTests
     /// <summary>One limit for every text would have a refusal cut short that has to carry a tool's whole definition.</summary>
     [Test]
     [Arguments("AGENTS.md")]
-    [Arguments("internals/DECISIONS.md")]
+    [Arguments("internals/decisions/tools.md")]
     public async Task APageThatSaysHowLongATextForAnAiMayBeNamesBothLimits(string page)
     {
         var descriptions = ClientTruncationBudget.Characters.ToString("N0", CultureInfo.InvariantCulture);

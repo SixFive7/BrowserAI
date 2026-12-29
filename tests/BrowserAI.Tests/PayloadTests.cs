@@ -70,8 +70,8 @@ internal sealed partial class PayloadTests
             .Because(
                 "playwright-core ships as @playwright/mcp's own exact dependency and nothing else resolves it. "
                 + "A resolved version that is not the declared one means something in build/payload/package.json "
-                + "holds it somewhere else, which is a change to the versioning policy: see 'Making a release' in "
-                + "internals/DECISIONS.md.");
+                + "holds it somewhere else, which is a change to the versioning policy: see "
+                + "internals/decisions/updates.md.");
     }
 
     [Test]

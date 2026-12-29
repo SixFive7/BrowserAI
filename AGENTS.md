@@ -12,7 +12,7 @@ This page holds the rules for working here, for people and for AI agents. The re
 | What BrowserAI does for its users | [`docs/README.md`](docs/README.md) |
 | How the program is built up, and where to look for what | [`internals/architecture.md`](internals/architecture.md) |
 | From a fresh clone to a program, a test run and an installer | [`internals/getting-started.md`](internals/getting-started.md) |
-| Why something is the way it is | [`internals/DECISIONS.md`](internals/DECISIONS.md) |
+| Why something is the way it is | [`internals/decisions/`](internals/decisions/README.md) |
 | What can still go wrong | [`internals/hazards.md`](internals/hazards.md) |
 | Facts about Windows, the browsers, Playwright and the AI apps that the code relies on | [`internals/facts/README.md`](internals/facts/README.md) |
 | How the tests are run and written | [`internals/testing.md`](internals/testing.md) |

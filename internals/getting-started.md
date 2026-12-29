@@ -97,7 +97,7 @@ The packages float: every restore may take the newest release. The lock files ke
 dotnet restore BrowserAI.slnx --force-evaluate
 ```
 
-Do that after every update of the .NET SDK too, or the product and the tests end up on different versions of it. Every version is in `Directory.Packages.props`, and none of them is a number. [Decisions](DECISIONS.md) says why.
+Do that after every update of the .NET SDK too, or the product and the tests end up on different versions of it. Every version is in `Directory.Packages.props`, and none of them is a number. [The decisions](decisions/updates.md) say why.
 
 ## The MCP servers of this folder
 

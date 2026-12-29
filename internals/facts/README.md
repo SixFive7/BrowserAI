@@ -5,7 +5,7 @@
 
 This folder holds the facts about other people's programs that BrowserAI is built on, so that somebody can see what a new version of such a program may break.
 
-A fact is here because our code, a build script or a test relies on it. What BrowserAI itself does stands in the code and in [Architecture](../architecture.md), and why it does so in [Decisions](../DECISIONS.md).
+A fact is here because our code, a build script or a test relies on it. What BrowserAI itself does stands in the code and in [Architecture](../architecture.md), and why it does so in [the decisions](../decisions/README.md).
 
 ## Which page is about which program
 

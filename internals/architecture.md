@@ -7,7 +7,7 @@
 
 This page explains how the program is put together and where in the code each part is, for somebody who is going to change it.
 
-Why something was chosen is in [the decisions](DECISIONS.md). What BrowserAI may do and what it leaves to Playwright is in [the scope](scope.md). Every time and size it is tuned with is in [the numbers](facts/numbers.md).
+Why something was chosen is in [the decisions](decisions/README.md). What BrowserAI may do and what it leaves to Playwright is in [the scope](scope.md). Every time and size it is tuned with is in [the numbers](facts/numbers.md).
 
 - [Five ideas that explain most of the code](#five-ideas-that-explain-most-of-the-code)
 - [The processes](#the-processes)
