@@ -264,7 +264,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         return await RecordOnTheNamedSessionAsync(
             about,
             tool ?? Unreadable,
-            WireJson.Text(WireJson.Member(arguments, SessionToolSurface.WhyParameter)),
+            WireJson.Text(WireJson.Member(arguments, SessionToolSurface.ReasonParameterOf(tool))),
             refusal).ConfigureAwait(false);
     }
 
@@ -309,7 +309,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         {
             name = Text(parameters, "name");
             session = Text(arguments, SessionToolSurface.SessionParameter);
-            why = Text(arguments, SessionToolSurface.WhyParameter);
+            why = Text(arguments, SessionToolSurface.ReasonParameterOf(name));
         }
         catch (SessionToolException wrongKind)
         {

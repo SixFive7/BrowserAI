@@ -574,6 +574,46 @@ internal sealed class SessionHostTests
             .IsEqualTo((tool, string.Empty, SessionStore.Failed, TextOf(refused)));
     }
 
+    /// <summary>
+    /// An init has no reason of its own and says in its purpose what it is for. A refusal that comes before the call has
+    /// looked at the session logs that too.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnInitThatIsRefusedForItsArgumentsIsInTheLogWithItsPurpose(bool unknown)
+    {
+        const string Purpose = "the suite naming an open session in an init";
+
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync();
+        var directory = await OpenAsync(client, sessions, "init-with-wrong-arguments");
+        var rows = (await RecordedSession.LogOfAsync(directory)).Count;
+        var arguments = ResumeArguments(directory, "taken out below");
+
+        _ = arguments.Remove("why");
+        arguments["purpose"] = Purpose;
+
+        if (unknown)
+        {
+            arguments["colour"] = "an argument that no tool has";
+        }
+        else
+        {
+            _ = arguments.Remove(RunSettingNames.Headed);
+        }
+
+        var refused = await client.CallAsync(SessionToolSurface.Init, arguments);
+        var log = await RecordedSession.LogOfAsync(directory);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(log.Count).IsEqualTo(rows + 1);
+        await Assert.That((log[^1].Tool, log[^1].Why, log[^1].Outcome, log[^1].Failure))
+            .IsEqualTo((SessionToolSurface.Init, Purpose, SessionStore.Failed, TextOf(refused)));
+    }
+
     [Test]
     public async Task AChildsProgressReachesTheConnectionThatDrivesItsSessionNow()
     {

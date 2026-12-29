@@ -272,8 +272,7 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
     {
         if (NamedBy(arguments) is { } location && _live.TryGetValue(location.Key, out var open))
         {
-            // An init gives its reason as the session's purpose.
-            var why = Said(arguments, tool is SessionToolSurface.Init ? "purpose" : SessionToolSurface.WhyParameter) ?? string.Empty;
+            var why = Said(arguments, SessionToolSurface.ReasonParameterOf(tool)) ?? string.Empty;
 
             await RecordTheRefusalAsync(open.Lock, open.Logger, tool, why, refusal).ConfigureAwait(false);
         }

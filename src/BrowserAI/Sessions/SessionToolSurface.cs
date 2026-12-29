@@ -67,6 +67,9 @@ internal static class SessionToolSurface
     /// <summary>The argument that says why a call is made. Every tool that names a session has it, except <c>browserai_init</c>, whose purpose says it.</summary>
     public const string WhyParameter = "why";
 
+    /// <summary>The argument in which a call of this tool says what it is for, which its row in the session's log repeats.</summary>
+    public static string ReasonParameterOf(string? tool) => tool is Init ? "purpose" : WhyParameter;
+
     /// <summary>The argument that names the session directory. A path and not a token, because a model can always work a path out again.</summary>
     public const string SessionParameter = "session";
 
