@@ -121,7 +121,8 @@ internal sealed partial class BackgroundUpdates
 
     /// <summary>
     /// Begins an install that asks nobody, unless an app connected or is connecting since the relays were
-    /// read. Its relay's arrival brings the next look.
+    /// read, or a check found a newer version since, whose download deletes this package. The relay's arrival or
+    /// the end of that check brings the next look.
     /// </summary>
     private bool TakesTheInstall(UpdateCandidate candidate)
     {
@@ -136,7 +137,7 @@ internal sealed partial class BackgroundUpdates
 
         lock (_gate)
         {
-            begins = !_disposed && _phase is Phase.Held && ReferenceEquals(_held, candidate);
+            begins = !_disposed && _phase is Phase.Held && _downloading is null && ReferenceEquals(_held, candidate);
 
             if (begins)
             {

@@ -229,6 +229,9 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
     /// <summary>What happens while a check is made, if anything.</summary>
     public Action? DuringACheck { get; set; }
 
+    /// <summary>The answer of the next checks, for a test that gives it later, or <see langword="null"/>.</summary>
+    public TaskCompletionSource<UpdateCandidate?>? CheckWaits { get; set; }
+
     /// <inheritdoc />
     public Task<UpdateCandidate?> CheckAsync(CancellationToken cancellationToken)
     {
@@ -240,7 +243,7 @@ internal sealed class ScriptedBackgroundClient(ConcurrentQueue<string> events) :
             return Task.FromException<UpdateCandidate?>(failure);
         }
 
-        return CheckHangs ? new TaskCompletionSource<UpdateCandidate?>().Task : Task.FromResult(Offer);
+        return CheckHangs ? new TaskCompletionSource<UpdateCandidate?>().Task : CheckWaits?.Task ?? Task.FromResult(Offer);
     }
 
     /// <inheritdoc />
@@ -340,6 +343,9 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
 
     /// <summary>Whether a new relay is refused, because an update installs.</summary>
     public bool ClosedToNewcomers { get; private set; }
+
+    /// <summary>What happens right before new relays are refused, if anything.</summary>
+    public Action? BeforeItCloses { get; set; }
 
     /// <summary>Lists a relay as connected, in place of one with the same id.</summary>
     public void Connect(RelayState relay)
@@ -452,6 +458,8 @@ internal sealed class ScriptedRelays(ConcurrentQueue<string> events) : IUpdateRe
     /// <inheritdoc />
     public bool TryCloseToNewcomers(IReadOnlyCollection<string>? agreed)
     {
+        BeforeItCloses?.Invoke();
+
         lock (_gate)
         {
             if (agreed is not null && (Connecting || _listed.Any(relay => !agreed.Contains(relay.Id))))

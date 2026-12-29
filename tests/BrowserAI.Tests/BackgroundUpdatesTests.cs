@@ -23,6 +23,46 @@ internal sealed class BackgroundUpdatesTests
 {
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(ManualClock.OneTick);
 
+    /// <summary>
+    /// A newer version that a check finds right before an install that asks nobody begins comes first: the package that
+    /// was about to be handed over is deleted by that download. No app stays refused, and the newer one installs once it
+    /// is there.
+    /// </summary>
+    [Test]
+    public async Task AnInstallThatAsksNobodyDoesNotBeginWhileANewerVersionIsDownloaded()
+    {
+        using var rig = new BackgroundUpdateRig();
+        var check = new TaskCompletionSource<UpdateCandidate?>();
+        var look = new TaskCompletionSource<InstallFolderReading>();
+
+        rig.Client.StagedCandidate = BackgroundUpdateRig.Candidate("1.2.0");
+        rig.Client.CheckWaits = check;
+        rig.Client.DownloadWaits = true;
+        rig.Folder.Waits = look;
+
+        // The check answers at the moment at which nothing holds the older one any more.
+        rig.Relays.BeforeItCloses = () => _ = check.TrySetResult(BackgroundUpdateRig.Candidate("1.3.0"));
+
+        _ = await rig.StartAsync();
+        await WaitUntilAsync(() => rig.Client.Checks is 1, "nothing was checked");
+        look.SetResult(InstallFolderReading.Clear);
+        await WaitUntilAsync(() => settled(() => rig.Client.Downloads is 1 || rig.EventsStartingWith("apply").Count > 0), "nothing went on after the check answered");
+
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty().Because("a package was handed over that the download deletes");
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse().Because("no update installs, and an app that connects now would be refused");
+
+        rig.Client.FinishDownload();
+        await WaitUntilAsync(() => settled(() => rig.EventsStartingWith("apply").Count is 1), "the newer version was not installed");
+
+        await Assert.That(rig.EventsStartingWith("apply")[0]).StartsWith("apply 1.3.0 ");
+
+        bool settled(Func<bool> condition)
+        {
+            rig.Settle();
+            return condition();
+        }
+    }
+
     // The check, its interval and its record.
 
     /// <summary>The record is the real file, so this is the round trip a restart makes through the disk.</summary>
