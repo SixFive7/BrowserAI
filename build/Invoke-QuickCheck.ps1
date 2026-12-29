@@ -22,7 +22,7 @@
     two thirds of the time that all of them take. Every other build has them.
 
     Whatever it says, it proves only what it ran. A push and a release need the full run
-    from both shells; internals/TESTING.md has both.
+    from both shells; internals/testing.md has both.
 
 .PARAMETER Owed
     Runs the groups that the change asks for as well, and publishes the program first
@@ -154,7 +154,7 @@ function Write-End {
     if ($left) {
         Write-Host "Still owed by this change: $($left -join ', '). $(if ($Owed) { 'The full run has them.' } else { 'Run this script with -Owed, or the full run.' })"
     }
-    Write-Host 'This proves only what it ran. A push needs the full run from both shells: internals/TESTING.md.'
+    Write-Host 'This proves only what it ran. A push needs the full run from both shells: internals/testing.md.'
 }
 
 if ($Plan) {

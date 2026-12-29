@@ -7,7 +7,7 @@
 
 This page explains how the program is put together and where in the code each part is, for somebody who is going to change it.
 
-Why something was chosen is in [the decisions](DECISIONS.md). What BrowserAI may do and what it leaves to Playwright is in [the scope](scope.md). Every time and size it is tuned with is in [the numbers](kb/numbers.md).
+Why something was chosen is in [the decisions](DECISIONS.md). What BrowserAI may do and what it leaves to Playwright is in [the scope](scope.md). Every time and size it is tuned with is in [the numbers](facts/numbers.md).
 
 - [Five ideas that explain most of the code](#five-ideas-that-explain-most-of-the-code)
 - [The processes](#the-processes)
@@ -41,7 +41,7 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 |---|---|---|---|
 | `--mcp` | An AI app, for each connection it makes | The **relay**: speaks MCP over standard input and output and passes calls to the background | When the app closes its standard input or is gone, or for an update |
 | `--background` | The Task Scheduler: at sign-in, or when another start of BrowserAI runs the task | The **background**: holds the sessions, serves the page, installs updates | At sign-out, for an update, for an uninstall, or when the task is ended |
-| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first, and one that is not installed [writes in its log how to](build.md#start-what-you-built) | At once |
+| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first, and one that is not installed [writes in its log how to](getting-started.md#start-what-you-built) | At once |
 | `--link` | The person's browser, for a `browserai:` link on the page | Opens a session's folder | At once |
 | `--after-update` | Velopack, when it has replaced the program | Tells the person and starts the new background | At once |
 | `--veloapp-install` and its kin | Velopack | The hooks of an install, an update and an uninstall | At once |
@@ -371,7 +371,7 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 | A notification | [`UpdateToastContent.cs`](../src/BrowserAI.Core/Updates/UpdateToastContent.cs), [`UpdateToasts.cs`](../src/BrowserAI.Core/Updates/UpdateToasts.cs) | `UpdateToastContentTests`, `UpdateToastsTests` |
 | What an install or uninstall does | [`HookRegistration.cs`](../src/BrowserAI.Core/Registration/HookRegistration.cs), [`SignInTask.cs`](../src/BrowserAI.Core/Registration/SignInTask.cs) | `RegistrationTests`, `SignInTaskTests`, `RealInstallerTests` |
 | The set-up in the AI apps | [`McpRegistrar.cs`](../src/BrowserAI.Core/Registration/McpRegistrar.cs), [`SettingsFollower.cs`](../src/BrowserAI.Core/Registration/SettingsFollower.cs) | `RegisterAiTests`, `SettingsRegistrationTests` |
-| A time or a size | [The numbers](kb/numbers.md) name the member that holds it | `NumbersIndexTests` |
+| A time or a size | [The numbers](facts/numbers.md) name the member that holds it | `NumbersIndexTests` |
 | The log | [`RollingFileWriter.cs`](../src/BrowserAI.Core/Logging/RollingFileWriter.cs) | `ProcessLogTests` |
 
 ---

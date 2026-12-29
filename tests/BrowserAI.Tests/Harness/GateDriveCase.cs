@@ -85,7 +85,7 @@ internal static class GateDriveCase
         + $"AppContext.BaseDirectory is '{AppContext.BaseDirectory}'. "
         + "The forcing did not take, so this half of the release gate is not the instrument it claims to be, and running "
         + "the suite from two shells proves less than it looks like it proves. "
-        + "internals/TESTING.md, 'How to run the suite', has both commands: each passes dotnet test an absolute, "
+        + "internals/testing.md, 'How to run the suite', has both commands: each passes dotnet test an absolute, "
         + "explicitly-spelled path to the solution. A relative path, or a bare 'dotnet test', takes the spelling from "
         + "whatever started the shell instead.";
 

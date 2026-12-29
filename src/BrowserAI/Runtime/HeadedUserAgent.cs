@@ -25,7 +25,7 @@ namespace BrowserAI.Runtime;
 /// Playwright applies that page by page after a page exists, so the first request of each tab a session restore reopens, and
 /// a service worker's script fetch, still said <c>HeadlessChrome</c> at Chrome for Testing 155. The switch has a price: with
 /// it Chromium answers the high-entropy client hints, the full version list, platform version, architecture and bitness, with
-/// empty values. <c>internals/kb/chromium.md</c> says how to check it again.
+/// empty values. <c>internals/facts/chromium.md</c> says how to check it again.
 /// </para>
 /// <para>
 /// When the browser cannot be asked, the hidden one sends <see cref="Expected"/>. A failed ask is tried again by the next

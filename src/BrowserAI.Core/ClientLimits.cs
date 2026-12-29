@@ -7,7 +7,7 @@ namespace BrowserAI;
 /// <remarks>
 /// <para>
 /// None of these numbers is BrowserAI's. Each was read or measured in the client, which may change it in
-/// any release. <c>internals/kb/numbers.md</c> has a row for each, with where it comes from and how to
+/// any release. <c>internals/facts/numbers.md</c> has a row for each, with where it comes from and how to
 /// check it again, and <c>NumbersIndexTests</c> holds the rows to the members.
 /// </para>
 /// <para>

@@ -17,7 +17,7 @@
     BROWSERAI_RELEASE_RUN stays unset here: Invoke-ReleaseGate.ps1 is the release's.
 
     Start it detached with its output in a file, and read that file for the `starting`
-    line before waiting on it; internals/TESTING.md gives the command and the reason.
+    line before waiting on it; internals/testing.md gives the command and the reason.
     Publish the program first: this script packs and tests a publish and makes none.
 
 .PARAMETER Tag

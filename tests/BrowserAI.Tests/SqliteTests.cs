@@ -166,7 +166,7 @@ internal sealed partial class SqliteTests
     /// It also shows that the product calls <c>sqlite3_initialize</c> first. The flags have
     /// <c>SQLITE_OMIT_AUTOINIT</c>, so without that call the first <c>sqlite3_open_v2</c> ends the process with an
     /// access violation, exit code -1073741819, and no value is logged at all (checked at SQLite 3.53.4, see
-    /// <c>internals/kb/toolchain.md</c>). The library of the test host is built without that flag and cannot show
+    /// <c>internals/facts/toolchain.md</c>). The library of the test host is built without that flag and cannot show
     /// this.
     /// </remarks>
     [Test]

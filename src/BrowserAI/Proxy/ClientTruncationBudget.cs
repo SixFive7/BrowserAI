@@ -11,7 +11,7 @@ namespace BrowserAI.Proxy;
 /// </para>
 /// <para>
 /// Measured by reading what the client sends to the API. It counts characters and not bytes, for each string by itself:
-/// there is no limit for a whole tool or for all of them together. internals/kb/ai-apps.md says how to measure it again.
+/// there is no limit for a whole tool or for all of them together. internals/facts/ai-apps.md says how to measure it again.
 /// </para>
 /// </remarks>
 internal static class ClientTruncationBudget

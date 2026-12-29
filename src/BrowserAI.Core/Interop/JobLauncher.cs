@@ -25,7 +25,7 @@ namespace BrowserAI.Interop;
 /// An app execution alias, such as the Microsoft Store's PowerShell, is still started suspended,
 /// because Windows refuses the job list for a packaged program with <c>ERROR_ACCESS_DENIED</c>. It
 /// also gets the desktop-app policy, or everything it starts would leave the job
-/// (<c>internals/kb/windows.md</c>).
+/// (<c>internals/facts/windows.md</c>).
 /// </para>
 /// <para>
 /// Redirection needs <c>bInheritHandles=TRUE</c>, which passes on every inheritable handle of the
@@ -165,7 +165,7 @@ internal static partial class JobLauncher
             // CREATE_NO_WINDOW below covers a console only.
             // It reaches the program started here and no further. A session's browser is started by Node, which
             // asks Windows for an ordinary window, so a visible Chromium does come to the front
-            // (internals/HAZARDS.md). What the flag does to a browser is in internals/kb/windows.md.
+            // (internals/hazards.md). What the flag does to a browser is in internals/facts/windows.md.
             startupInfo.StartupInfo.ShowWindow = ShowNoActivate;
 
             // The one field without a flag: CreateProcessW reads it whenever it is not NULL, and NULL means
@@ -277,7 +277,7 @@ internal static partial class JobLauncher
     /// <para>
     /// Handed a text file named <c>.exe</c>, <c>CreateProcessW</c> shows Windows' dialog "Unsupported
     /// 16-Bit Application" to the person at the computer and returns only when it is closed
-    /// (<c>internals/kb/windows.md</c>). So the PE header is read first, and only the Windows
+    /// (<c>internals/facts/windows.md</c>). So the PE header is read first, and only the Windows
     /// subsystem (2) and the console subsystem (3) are started.
     /// </para>
     /// <para>

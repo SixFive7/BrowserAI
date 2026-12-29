@@ -49,7 +49,7 @@ Do not put a browser into the installer without settling these first: Google giv
 - the payload holds an npm package that its lock file does not name, or one without a licence file;
 - a licence file is not in the published folder or in the packed release.
 
-It does not read whether a licence named here is the one in the package. Whoever adds a library or takes a new version looks at that: [the upstream review](UPSTREAM-REVIEW.md).
+It does not read whether a licence named here is the one in the package. Whoever adds a library or takes a new version looks at that: [the upstream review](upstream-review.md).
 
 ## Our own licence in the source files
 

@@ -34,7 +34,7 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// It reads the desktop of this thread, which is the one a browser started by the suite inherits. A
 /// heap that has room again by then reads clean. How to check all this again is in
-/// <c>internals/kb/windows.md</c>.
+/// <c>internals/facts/windows.md</c>.
 /// </para>
 /// </remarks>
 internal static partial class DesktopHeapProbe

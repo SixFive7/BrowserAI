@@ -46,7 +46,7 @@ Use `dotnet tool update` in its place when you have another version.
    dotnet build BrowserAI.slnx
    ```
 
-   When the payload holds a newer Playwright than the files in `upstream-snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](UPSTREAM-REVIEW.md). To go on without one, put the payload together again with `-FromLock`.
+   When the payload holds a newer Playwright than the files in `upstream-snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](upstream-review.md). To go on without one, put the payload together again with `-FromLock`.
 
 3. **Publish the native program**, which most tests run against.
 
@@ -115,15 +115,15 @@ pwsh -File build/Invoke-OrdinaryGate.ps1
 bash build/invoke-ordinary-gate.sh
 ```
 
-While you work, `pwsh -File build/Invoke-QuickCheck.ps1` gives [a first answer within a few minutes](TESTING.md#while-you-work-the-quick-check).
+While you work, `pwsh -File build/Invoke-QuickCheck.ps1` gives [a first answer within a few minutes](testing.md#while-you-work-the-quick-check).
 
-Read [how the tests are run](TESTING.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
+Read [how the tests are run](testing.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
 
 There is no build server. This suite, on a developer's own PC, is all there is.
 
 ## Make an installer
 
-`build/New-Release.ps1` publishes and packs. A release has [a checklist of its own](RELEASING.md). With `-TestPackOnly` it packs the copy that the tests install, and nothing else.
+`build/New-Release.ps1` publishes and packs. A release has [a checklist of its own](releasing.md). With `-TestPackOnly` it packs the copy that the tests install, and nothing else.
 
 ### What the installer reads from the environment
 

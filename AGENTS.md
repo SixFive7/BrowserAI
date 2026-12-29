@@ -10,13 +10,13 @@ This page holds the rules for working here, for people and for AI agents. The re
 | You want | Go to |
 |---|---|
 | What BrowserAI does for its users | [`docs/README.md`](docs/README.md) |
-| How the program is built up, and where to look for what | [`internals/ARCHITECTURE.md`](internals/ARCHITECTURE.md) |
-| From a fresh clone to a program, a test run and an installer | [`internals/build.md`](internals/build.md) |
+| How the program is built up, and where to look for what | [`internals/architecture.md`](internals/architecture.md) |
+| From a fresh clone to a program, a test run and an installer | [`internals/getting-started.md`](internals/getting-started.md) |
 | Why something is the way it is | [`internals/DECISIONS.md`](internals/DECISIONS.md) |
-| What can still go wrong | [`internals/HAZARDS.md`](internals/HAZARDS.md) |
-| Facts about Windows, the browsers, Playwright and the AI apps that the code relies on | [`internals/kb/README.md`](internals/kb/README.md) |
-| How the tests are run and written | [`internals/TESTING.md`](internals/TESTING.md) |
-| Making a release | [`internals/RELEASING.md`](internals/RELEASING.md) |
+| What can still go wrong | [`internals/hazards.md`](internals/hazards.md) |
+| Facts about Windows, the browsers, Playwright and the AI apps that the code relies on | [`internals/facts/README.md`](internals/facts/README.md) |
+| How the tests are run and written | [`internals/testing.md`](internals/testing.md) |
+| Making a release | [`internals/releasing.md`](internals/releasing.md) |
 | Work that is decided and not done | [`TODO.md`](TODO.md) |
 
 Four folders have rules of their own, in an `AGENTS.md` beside the code: [`Interop`](src/BrowserAI/Interop/AGENTS.md), [`Runtime`](src/BrowserAI/Runtime/AGENTS.md), [`Sessions`](src/BrowserAI/Sessions/AGENTS.md) and [`Storage`](src/BrowserAI/Storage/AGENTS.md). They hold for the folders of the same name in `src/BrowserAI.Core` and `src/BrowserAI.App` too. Read the one you work in first.
@@ -27,7 +27,7 @@ Comments, documents and rules say what is true now, and why.
 
 - **No history.** No dates, no word on how it was before, no quotations, and not who decided. Git keeps the history. The tag `records-2026-12-29` holds the old records: reviews, raw measurements, drafts.
 - **A comment gives the reason.** It says what the code cannot say: why it is done this way, and what breaks otherwise. When the code changes, the comment changes with it.
-- **A fact about another program** names the version it was checked with (for an online service the month), what relies on it, and how to check it again. It stands on the page of that program in [`internals/kb/`](internals/kb/README.md).
+- **A fact about another program** names the version it was checked with (for an online service the month), what relies on it, and how to check it again. It stands on the page of that program in [`internals/facts/`](internals/facts/README.md).
 - **A decision** keeps its reason, and what was not chosen when somebody would propose that again.
 - **Plain words, short sentences.** Characters a person types: straight quotes, ordinary hyphens, three full stops. No stock phrases.
 - **`docs/` is for users, `internals/` for builders.** A page under `docs/` does not link to `internals/`.
@@ -54,7 +54,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | A record is replaced with `FileSystemThread.ReplaceFileAsync`, which waits for a reader that has the old file open. | `HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces` |
 | Every statement on a session's database runs on that database's thread, and no lock is held meanwhile. | `SqliteStorageTests`, `SessionLockTests` |
 | A raw handle that lives longer than one expression is reference counted, and every field of `STARTUPINFO` has its flag. | `HouseRuleTests` |
-| Every time that the program is tuned with stands in one of six classes and has a row in [`numbers.md`](internals/kb/numbers.md). A size or a count stays where it is used and gets a row too, but no test sees one that is missing. | `NumbersIndexTests` |
+| Every time that the program is tuned with stands in one of six classes and has a row in [`numbers.md`](internals/facts/numbers.md). A size or a count stays where it is used and gets a row too, but no test sees one that is missing. | `NumbersIndexTests` |
 | A running BrowserAI reads no `BROWSERAI_` variable: a setting is an argument. | `HouseRuleTests.NoRunningBrowserAiReadsABrowserAiVariable` |
 | Nothing asks how much room a disk has. | `HouseRuleTests.NothingAsksAVolumeHowMuchRoomItHas` |
 
@@ -72,7 +72,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | Rule | Held by |
 |---|---|
 | Every dependency floats to its newest version, and a lock file records what was built. Nothing is pinned to get around a problem. SQLite is the one exception, because nobody publishes it in the form this needs. | `BuildConfigurationTests`, `SqliteTests` |
-| A new version of an upstream is reviewed before it ships: [`UPSTREAM-REVIEW.md`](internals/UPSTREAM-REVIEW.md). Never edit [`upstream-review.json`](upstream-review.json) or a file in `upstream-snapshots/` to get a test green. | `UpstreamReviewTests`, `UpstreamSnapshotTests` |
+| A new version of an upstream is reviewed before it ships: [`upstream-review.md`](internals/upstream-review.md). Never edit [`upstream-review.json`](upstream-review.json) or a file in `upstream-snapshots/` to get a test green. | `UpstreamReviewTests`, `UpstreamSnapshotTests` |
 | Warnings are errors, in every project. | `BuildConfigurationTests` |
 
 **The tests themselves**
@@ -106,9 +106,9 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Running the tests
 
-[`TESTING.md`](internals/TESTING.md) has the commands. What goes wrong most often:
+[`testing.md`](internals/testing.md) has the commands. What goes wrong most often:
 
-- **Publish first, also after a commit.** Many tests drive the published program, and refuse one that does not belong to the files here. [When to publish again](internals/build.md#when-to-publish-again) lists what makes it too old.
+- **Publish first, also after a commit.** Many tests drive the published program, and refuse one that does not belong to the files here. [When to publish again](internals/getting-started.md#when-to-publish-again) lists what makes it too old.
 - **One full run from PowerShell and one from Git Bash** before a change counts as tested. The two spell the drive letter differently, and that has been a source of faults. A release takes three of each.
 - **Part of the tests is for working, not for proof.** A run with a filter can leave out tests that you meant to include, and still say that all passed.
 - **One run at a time on a PC.** The browsers, the session list and the log belong to the user account and not to the checkout, so two runs disturb each other.
@@ -116,10 +116,10 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Scratch files
 
-Everything you make while working goes into `.work/` at the root, which git ignores, and nowhere else on the PC. The one exception is the data folder of a BrowserAI that you start yourself, which [has to lie in the user profile](internals/build.md#start-what-you-built).
+Everything you make while working goes into `.work/` at the root, which git ignores, and nowhere else on the PC. The one exception is the data folder of a BrowserAI that you start yourself, which [has to lie in the user profile](internals/getting-started.md#start-what-you-built).
 
 ## Once a day: is there something newer?
 
 Before the first work of a day, look at `lastChecked` in [`drift-check.json`](drift-check.json). When it is not today, look up the newest version of everything listed there, in the way its `how` says, and write down what you found. Set the date only after the lookups gave an answer.
 
-Something newer is information, not an order: report it, offer [the review](internals/UPSTREAM-REVIEW.md), and go on with the work. There is one exception. **When Playwright brings a newer Chromium than the last release has, review it and propose a small release to the owner within a week**, because users get a newer browser only with a newer BrowserAI, and an AI visits sites with it that nobody chose.
+Something newer is information, not an order: report it, offer [the review](internals/upstream-review.md), and go on with the work. There is one exception. **When Playwright brings a newer Chromium than the last release has, review it and propose a small release to the owner within a week**, because users get a newer browser only with a newer BrowserAI, and an AI visits sites with it that nobody chose.

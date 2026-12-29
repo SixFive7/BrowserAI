@@ -112,7 +112,7 @@ internal sealed class ReleaseCutTests
 
         await Assert.That(string.Join(Environment.NewLine, ReleaseCut.Problems(live)))
             .IsEmpty()
-            .Because("a release run gates the cut it ships, which the steps of internals/RELEASING.md stamp, seal and tag before the publishes and the six runs");
+            .Because("a release run gates the cut it ships, which the steps of internals/releasing.md stamp, seal and tag before the publishes and the six runs");
     }
 
     /// <summary>

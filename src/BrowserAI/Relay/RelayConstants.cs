@@ -5,7 +5,7 @@ namespace BrowserAI.Relay;
 
 /// <summary>Every time the relay waits on, each with where it comes from.</summary>
 /// <remarks>
-/// Each one has a row in the numbers index (<c>internals/kb/numbers.md</c>). There is one set for all
+/// Each one has a row in the numbers index (<c>internals/facts/numbers.md</c>). There is one set for all
 /// clients, derived from the strictest limit each bound has to stay inside, in <see cref="ClientLimits"/>.
 /// </remarks>
 internal static class RelayConstants

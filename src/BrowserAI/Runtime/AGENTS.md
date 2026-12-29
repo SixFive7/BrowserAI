@@ -19,7 +19,7 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 - **A browser's revision, folder name and download come from the payload's `browsers.json`**, through `BrowsersManifest` and `ProvisionedBrowsers`. A revision typed by hand is right until the next version of Playwright. `RevisionPruneTests.TheDirectoryNameIsSpelledTheWayUpstreamSpellsIt` and `StraySweepTests.TheProvisionedExecutablesAreComposedFromTheResolvedRevisionRatherThanSpelled` hold the composed names; nothing searches for a typed one.
 - **`BrowserProvisioner` lets one process at a time install into a browsers folder** and says what it is waiting for. A browser without upstream's own marker file counts as not installed. `ProvisioningTests`.
 - **`RevisionPrune` keeps what the installed BrowserAI uses, what something runs from, and any newer revision.** `RevisionPruneTests`. It exists because `ChildEnvironment` switches Playwright's own cleaning off.
-- **A size told to a person or an AI is measured**, from the disk or in [the numbers index](../../../internals/kb/numbers.md).
+- **A size told to a person or an AI is measured**, from the disk or in [the numbers index](../../../internals/facts/numbers.md).
 
 ## The configuration of a session
 
@@ -38,4 +38,4 @@ What a child inherits from BrowserAI's own environment is a list of allowed name
 
 ## Numbers
 
-A time stands in one of six classes, such as `SessionTimes` or `ProcessBounds`, and `NumbersIndexTests` refuses one that is written anywhere else. A size or a count stays where it is used. Both have a row in [the numbers index](../../../internals/kb/numbers.md); no test sees a size that is missing there.
+A time stands in one of six classes, such as `SessionTimes` or `ProcessBounds`, and `NumbersIndexTests` refuses one that is written anywhere else. A size or a count stays where it is used. Both have a row in [the numbers index](../../../internals/facts/numbers.md); no test sees a size that is missing there.

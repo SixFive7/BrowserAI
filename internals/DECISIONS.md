@@ -9,7 +9,7 @@ This page says what BrowserAI does and does not do by decision, and why, so that
 
 The sentence in bold is the decision, and what follows it is why. *Not taken* names a way that somebody is likely to propose again, with what speaks against it.
 
-How the parts work together is in [the architecture](ARCHITECTURE.md), the line between BrowserAI and Playwright in [the scope](scope.md), the open risks in [the hazards](HAZARDS.md), every number with its reason in [the numbers](kb/numbers.md), and what is decided and not built yet in [the to-do list](../TODO.md).
+How the parts work together is in [the architecture](architecture.md), the line between BrowserAI and Playwright in [the scope](scope.md), the open risks in [the hazards](hazards.md), every number with its reason in [the numbers](facts/numbers.md), and what is decided and not built yet in [the to-do list](../TODO.md).
 
 | Subject | |
 |---|---|
@@ -30,7 +30,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 - **C# compiled with NativeAOT, and nothing needed on the PC.** No Node, .NET or Chrome has to be installed. BrowserAI must end exactly the processes it started, and Windows gives job objects and named mutexes for that, which Node offers no way to.
 - **One windowless `BrowserAI.exe`, and its arguments choose the job.** The installer starts the program after an install, where a console program would show a console window, and an AI app always gives a server its pipes. One file also means that no part can be of another version than the rest.
 - **The AI does not work in a browser that the person has open.** Whoever wants an AI to go on where they are signed in asks for a session with a visible window and signs in there, which works in both browsers. *Not taken:* Playwright's extension, an add-on of our own, and a Firefox restarted in remote mode. Each hands an AI the logins of the person's whole browser or needs code in it that we would have to maintain.
-- **Playwright's dashboard is not offered.** It reaches every browser on the PC, past BrowserAI's lock, reasons and records, and it can stop a browser that an agent is using. It does not see BrowserAI's browsers when a person starts it from a Playwright of their own, because BrowserAI does not ask Playwright to [list them](kb/playwright.md#a-browser-is-listed-for-other-programs-only-on-request). A picture of a hidden session on BrowserAI's own page is not offered either: a picture taken through the session's browser server uses up events that belong in the agent's next answer.
+- **Playwright's dashboard is not offered.** It reaches every browser on the PC, past BrowserAI's lock, reasons and records, and it can stop a browser that an agent is using. It does not see BrowserAI's browsers when a person starts it from a Playwright of their own, because BrowserAI does not ask Playwright to [list them](facts/playwright.md#a-browser-is-listed-for-other-programs-only-on-request). A picture of a hidden session on BrowserAI's own page is not offered either: a picture taken through the session's browser server uses up events that belong in the agent's next answer.
 - **Saving tokens is no reason for a design.** An app that loads tool descriptions on demand gains next to nothing from a shorter list.
 - **Not offered, each looked at and turned down:**
 
@@ -64,7 +64,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 
 - **Every session gets every capability Playwright has**, and there are no kinds of sessions with fewer tools. An agent can open the files of a session itself, so a missing tool protected nothing and only stood in the way. `browser_run_code_unsafe` stays for the same reason.
 - **A default of Playwright's is changed only by a decision about that one default.** There is no rule for all of them. Element boxes in snapshots are off, because they cost much and are asked for with `boxes: true`. The wait after an action is Playwright's own.
-- **An answer passes unchanged**, with the few exceptions that [the architecture](ARCHITECTURE.md#in-the-background) lists. Text of BrowserAI's own that has to go with an answer is a block of its own at the end.
+- **An answer passes unchanged**, with the few exceptions that [the architecture](architecture.md#in-the-background) lists. Text of BrowserAI's own that has to go with an answer is a block of its own at the end.
 
 ### What BrowserAI adds
 
@@ -285,7 +285,7 @@ These two rules are shared word for word with another program that serves the sa
 - **A session folder holds logins, and is treated as a password would be.** The texts of `browserai_init`, `browserai_catch_up` and the tools that save logins say so, because the text a model reads is the only place where a warning reaches it.
 - **BrowserAI itself sends nothing to anybody.** It goes out only to ask for an update, and to download one or a browser.
 - **There is one log for the program, in the data folder, kept 30 days**, and none for each session. Without `debug` it has only a session's warnings. A page's address is cut down to the site, and typed text, headers and the value of a slow call never come into it.
-- **What a new Playwright changes in the tools is read by a person before it ships.** The tests compare it with a snapshot of the tool list, the configuration, the command line and the browsers, and each difference needs a verdict or a review ([how](UPSTREAM-REVIEW.md)).
+- **What a new Playwright changes in the tools is read by a person before it ships.** The tests compare it with a snapshot of the tool list, the configuration, the command line and the browsers, and each difference needs a verdict or a review ([how](upstream-review.md)).
 
 ## The code and its tests
 
@@ -298,7 +298,7 @@ These two rules are shared word for word with another program that serves the sa
 - **TUnit, with a test bench of our own.** The MCP library's test classes know a client and a server, and not a program in between.
 - **A switch that only a test or a builder uses is an exception, and is named here**: the other desktop of `JobLauncher.Start`, which keeps the tests' windows off the person's screen, and the arguments `--pipe`, `--write-address`, `--harness-home`, `--report` and `--sweep`. The installed BrowserAI ignores `--harness-home`.
 - **The tests install the real installer under another name**, `BrowserAI.app.test`, so that the installed BrowserAI of whoever runs them stays as it is. They show no notification.
-- **Every number that somebody chose has a line in [the numbers](kb/numbers.md)**, with its reason and how to check it. A number without one cannot be judged again. Every time stands in one of six classes; a size or a count stays where it is used.
+- **Every number that somebody chose has a line in [the numbers](facts/numbers.md)**, with its reason and how to check it. A number without one cannot be judged again. Every time stands in one of six classes; a size or a count stays where it is used.
 - **The way to the browser server and to the app is our own code** and not the MCP library's. The library starts a server through `cmd.exe`, which spoils arguments and stands between BrowserAI and the process it has to own, and its typed answers drop what they do not know.
 - **The newest .NET that is released, also one with short support.** The program carries its .NET with it, so its support ends with our next release and not with Microsoft's date.
 - **`docs/` is for whoever uses BrowserAI, and `internals/` for whoever builds it.** A page for users says what is so and links to nothing in `internals/`.

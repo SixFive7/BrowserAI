@@ -14,7 +14,7 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>internals/kb/numbers.md</c> and the code say the same: every number in a named class has a row
+/// <c>internals/facts/numbers.md</c> and the code say the same: every number in a named class has a row
 /// with its value, every row names a number that exists and holds that value, and no time is written
 /// as a number anywhere else in the product.
 /// </summary>
@@ -39,7 +39,7 @@ internal sealed partial class NumbersIndexTests
     /// <summary>The parts a row falls into: five cells, and nothing before the first pipe and behind the last.</summary>
     private const int Cells = 7;
 
-    private static string IndexPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "internals", "kb", "numbers.md");
+    private static string IndexPath { get; } = Path.Combine(RepositoryLayout.Root.FullName, "internals", "facts", "numbers.md");
 
     /// <summary>The three assemblies the product is built from, which a row may name a member of.</summary>
     private static Assembly[] ProductAssemblies { get; } =
@@ -52,7 +52,7 @@ internal sealed partial class NumbersIndexTests
         var named = NamedNumbers();
 
         await Assert.That(string.Join(Environment.NewLine, MissingOrWrong(named, rows))).IsEmpty()
-            .Because("every number in a named class is a row of internals/kb/numbers.md with the value the code holds: add the row, or correct its value from the code, in the same change");
+            .Because("every number in a named class is a row of internals/facts/numbers.md with the value the code holds: add the row, or correct its value from the code, in the same change");
 
         foreach (var type in NamedClasses)
         {
@@ -67,7 +67,7 @@ internal sealed partial class NumbersIndexTests
         var (rows, unreadable) = Read(await File.ReadAllLinesAsync(IndexPath));
 
         await Assert.That(string.Join(Environment.NewLine, unreadable)).IsEmpty()
-            .Because("every line of a table in internals/kb/numbers.md is a header, a separator or a row of five cells whose first is a `Type.Member` code span; a row that cannot be read is in no check");
+            .Because("every line of a table in internals/facts/numbers.md is a header, a separator or a row of five cells whose first is a `Type.Member` code span; a row that cannot be read is in no check");
         await Assert.That(string.Join(Environment.NewLine, Unresolvable(rows))).IsEmpty();
 
         var twice = rows.GroupBy(row => row.Symbol, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key);
@@ -202,7 +202,7 @@ internal sealed partial class NumbersIndexTests
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty()
-            .Because("a duration the product tunes is declared in a named class and has a row in internals/kb/numbers.md; the owner keeps a member whose value is the named one");
+            .Because("a duration the product tunes is declared in a named class and has a row in internals/facts/numbers.md; the owner keeps a member whose value is the named one");
         await Assert.That(scanned).IsGreaterThan(100);
 
         // The named classes are full of times, so the search has to find some in each of them.
@@ -303,7 +303,7 @@ internal sealed partial class NumbersIndexTests
 
             if (cells.Length is not Cells || SymbolCell().Match(cells[1].Trim()) is not { Success: true } symbol)
             {
-                unreadable.Add($"internals/kb/numbers.md:{index + 1}: {cells.Length} cells where a row has {Cells}, or a first cell that is not a `Type.Member` code span: {line}");
+                unreadable.Add($"internals/facts/numbers.md:{index + 1}: {cells.Length} cells where a row has {Cells}, or a first cell that is not a `Type.Member` code span: {line}");
                 continue;
             }
 
@@ -342,7 +342,7 @@ internal sealed partial class NumbersIndexTests
 
             if (row is null)
             {
-                found.Add($"{symbol} holds {Spell(value)} and has no row in internals/kb/numbers.md");
+                found.Add($"{symbol} holds {Spell(value)} and has no row in internals/facts/numbers.md");
             }
             else if (ParseValue(row.Value) is not { } said || !said.Equals(value))
             {

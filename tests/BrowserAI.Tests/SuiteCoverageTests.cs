@@ -695,7 +695,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(new CommitChargeReading(1, 0).Answered).IsFalse();
 
         // The two loud bands say why they are loud.
-        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("internals/TESTING.md");
+        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("internals/testing.md");
         await Assert.That(CommitCharge.RowFor(at(0.80), at(0.80))).Contains("quieter machine");
 
         // This run's own row: that it is there, and never what it says.

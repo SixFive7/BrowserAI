@@ -157,7 +157,7 @@ internal sealed class BackgroundProcessTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The three ends are what the clients do (<c>internals/kb/ai-apps.md</c>). Claude Code closes the
+    /// The three ends are what the clients do (<c>internals/facts/ai-apps.md</c>). Claude Code closes the
     /// server's input, and kills the tree of a server that is still there by parent links; Codex terminates the
     /// job it holds the server in. The tree kill runs here with the input still open, as Claude Code before
     /// 2.1.296 did it, which is the harsher order.

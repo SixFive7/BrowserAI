@@ -16,7 +16,7 @@ namespace BrowserAI.Sessions;
 /// </para>
 /// <para>
 /// The file is the server's own answer with an indent of two; without the indent it is the server's own
-/// bytes (<c>internals/kb/playwright.md</c>; <c>BuiltInToolListTests</c> holds it).
+/// bytes (<c>internals/facts/playwright.md</c>; <c>BuiltInToolListTests</c> holds it).
 /// So the check compares bytes. Any difference is a broken install, and the session does not open.
 /// </para>
 /// </remarks>

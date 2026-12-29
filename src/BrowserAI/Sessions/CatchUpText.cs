@@ -24,7 +24,7 @@ internal static class CatchUpText
     /// <remarks>
     /// Codex cuts a tool result from 12,000 characters on, some thirty of its own included, and
     /// takes out the middle, where page 1 names the files with credentials. Claude Code hands over
-    /// up to 50,000. See internals/kb/ai-apps.md.
+    /// up to 50,000. See internals/facts/ai-apps.md.
     /// </remarks>
     internal const int PageOneLength = 11_900;
 
@@ -581,7 +581,7 @@ internal static class CatchUpText
     /// PLAINTEXT CREDENTIALS is for a kind that holds what the session typed or sent, such as a
     /// password, a cookie or an authorisation header. SENSITIVE is for one that holds what a page
     /// showed, logged or served, which carries a credential only where a page put one there. What
-    /// each kind holds is in internals/kb/playwright.md.
+    /// each kind holds is in internals/facts/playwright.md.
     /// </para>
     /// <para>
     /// A file under a name that a call or a page chose is SENSITIVE, because its name cannot say

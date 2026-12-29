@@ -100,7 +100,7 @@ internal sealed partial class PageService
     /// It is a WebSocket and not an event stream over HTTP, because a browser opens only six connections to
     /// one address over all its tabs, and six open tabs would leave none for a button. WebSockets are
     /// counted apart: 255 to one address in Chromium and 200 in all in Firefox. The files of both browsers
-    /// that say so are in <c>internals/kb/numbers.md</c>.
+    /// that say so are in <c>internals/facts/numbers.md</c>.
     /// </para>
     /// <para>
     /// A request without the upgrade is answered with 426. The page's script asks that way before it opens

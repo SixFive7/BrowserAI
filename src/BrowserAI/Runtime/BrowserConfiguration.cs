@@ -412,7 +412,7 @@ internal static class BrowserConfiguration
     /// A Firefox with a window gets none, because it then answers with the monitor itself and takes the
     /// taskbar off, as the person's own Firefox does. A hidden Firefox always gets one: without it, it
     /// answers 1366x768 under a page of 1920x1080, whatever the monitor is
-    /// (internals/kb/firefox.md).
+    /// (internals/facts/firefox.md).
     /// </para>
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
@@ -484,7 +484,7 @@ internal static class BrowserConfiguration
                 // Playwright hands these preferences over once the browser has started, and writes no user.js. One
                 // that Firefox reads at run time, as this one, holds before the first page. One that it reads only
                 // at its start holds from the profile's second launch, from what the first left in prefs.js
-                // (internals/kb/firefox.md).
+                // (internals/facts/firefox.md).
                 writer.WriteStartObject("firefoxUserPrefs");
                 writer.WriteBoolean(FirefoxProfile.RestartRegistrationPreference, false);
 

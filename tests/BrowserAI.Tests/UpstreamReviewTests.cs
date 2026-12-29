@@ -12,7 +12,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// A red test here is never repaired by editing that file. It means that a version nobody reviewed
-/// came in, and the repair is <c>internals/UPSTREAM-REVIEW.md</c>. The golden snapshots catch a
+/// came in, and the repair is <c>internals/upstream-review.md</c>. The golden snapshots catch a
 /// surface that moved; this catches a version that moved behind the same surface.
 /// </remarks>
 internal sealed class UpstreamReviewTests

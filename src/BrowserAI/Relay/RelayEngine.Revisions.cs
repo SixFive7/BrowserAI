@@ -305,7 +305,7 @@ internal sealed partial class RelayEngine
     /// <remarks>
     /// Keep that order. Claude Code 2.1.358 takes the pair for a graceful end in this order; in the other one it
     /// records an error, because the cancellation has already ended the subscription the answer is for. The
-    /// revision itself says nothing of the order. <c>internals/kb/ai-apps.md</c> says how to check it again.
+    /// revision itself says nothing of the order. <c>internals/facts/ai-apps.md</c> says how to check it again.
     /// </remarks>
     private async Task CloseTheSubscriptionsAsync()
     {

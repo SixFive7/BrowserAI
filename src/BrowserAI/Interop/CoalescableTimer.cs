@@ -20,7 +20,7 @@ namespace BrowserAI.Interop;
 /// The timer is made without <c>CREATE_WAITABLE_TIMER_MANUAL_RESET</c>, because a manual-reset timer stays
 /// signalled after its first tick and the registered wait then fires without pause. It has no completion
 /// routine, because Windows cancels a timer with one when the thread that set it ends, and pool threads come
-/// and go. Microsoft's page contradicts itself on that; <c>internals/kb/windows.md</c> has what Windows does.
+/// and go. Microsoft's page contradicts itself on that; <c>internals/facts/windows.md</c> has what Windows does.
 /// </para>
 /// </remarks>
 internal sealed partial class CoalescableTimer : IDisposable

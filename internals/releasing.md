@@ -31,7 +31,7 @@ Do nothing else on this PC while the tests run.
 A release contains the newest version of everything. `build/New-Release.ps1` refuses to pack when [`drift-check.json`](../drift-check.json) does not carry today's date or says of any row that there is something newer. It also refuses a row whose two versions differ, whatever the row says.
 
 - [ ] **Look up every row** of `drift-check.json`, those under `resolved` and the one under `vendored`, in the way its `how` says. Write down what you found, and set `lastChecked` to today. The scripts believe that date: they cannot see whether anybody looked.
-- [ ] **Take what is newer**, through [the review](UPSTREAM-REVIEW.md). SQLite is not an upstream that floats: follow the `how` of its own row. Leaving a dependency behind is for the owner to decide, never for an agent.
+- [ ] **Take what is newer**, through [the review](upstream-review.md). SQLite is not an upstream that floats: follow the `how` of its own row. Leaving a dependency behind is for the owner to decide, never for an agent.
 - [ ] **Resolve everything once more.**
 
   ```powershell
@@ -129,11 +129,11 @@ An update is always the full package. There is no package with differences only:
   nohup bash build/invoke-release-gate.sh > .work/suite/rel-bash-driver.log 2>&1 </dev/null &
   ```
 
-- [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that something is wrong, and [the lines above it](TESTING.md#how-to-run-the-suite) say what. A red run ends the three.
+- [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that something is wrong, and [the lines above it](testing.md#how-to-run-the-suite) say what. A red run ends the three.
 - [ ] In each of the six logs, `.work/suite/rel-ps-1.log` and so on, **nothing failed and nothing was skipped**.
 - [ ] In each of them the row `release cut` says `THE CUT`, with the same tag and commit in all six, and the row `drive letter` says `UPPER` three times and `LOWER` three times.
 
-[How to read a run](TESTING.md#what-a-run-says-about-itself) explains those rows. Three runs of a kind find a fault that shows up once in a few runs.
+[How to read a run](testing.md#what-a-run-says-about-itself) explains those rows. Three runs of a kind find a fault that shows up once in a few runs.
 
 A release run is stricter than an ordinary one. Anything that would be skipped fails, a run with a filter is refused, and `ReleaseCutTests` fails unless all of this is so:
 
@@ -189,8 +189,8 @@ From here nothing can be taken back.
 
   Twelve files. The text of the release stays out: GitHub shows it, and the changelog holds it. The commit is pushed without a new tag.
 - [ ] **Keep `Releases/archive`.** Git ignores it.
-- [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads go with [the review](UPSTREAM-REVIEW.md) that brings the new browsers.
-- [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](HAZARDS.md), and correct this page where it was wrong.
+- [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads go with [the review](upstream-review.md) that brings the new browsers.
+- [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](hazards.md), and correct this page where it was wrong.
 
 ## When something is red
 

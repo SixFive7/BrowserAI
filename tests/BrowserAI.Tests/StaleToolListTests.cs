@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 /// Claude Code 2.1.353 starts a server that has exited again at the next tool call, and sends
 /// <c>initialize</c> and <c>tools/call</c> without a <c>tools/list</c>. After the refusal and the notification
 /// it asks for the list. Codex, checked at codex-cli 0.155.0-alpha.9.2, takes the list once for each thread and
-/// ignores the notification. How to check both is in <c>internals/kb/ai-apps.md</c>.
+/// ignores the notification. How to check both is in <c>internals/facts/ai-apps.md</c>.
 /// </para>
 /// <para>
 /// The client here is a stand-in, so this shows what BrowserAI sends. What a real client does with it is in

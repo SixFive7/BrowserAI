@@ -14,7 +14,7 @@ namespace BrowserAI.Tests;
 /// BrowserAI does nothing for this itself. <c>playwright-core</c> passes <c>--disable-stack-profiler</c> since
 /// 1.66.0-alpha-2026-11-09 (microsoft/playwright#43364), and Chrome for Testing 158 starts no such profiler of
 /// its own (Chromium CL 8573923). A new version that loses both gives no error, so the test looks for the
-/// profiler's thread and not for the switch. See <c>internals/kb/chromium.md</c>.
+/// profiler's thread and not for the switch. See <c>internals/facts/chromium.md</c>.
 /// </para>
 /// <para>
 /// Chromium starts that thread as soon as its thread pool exists, so it is there before the first page loads.

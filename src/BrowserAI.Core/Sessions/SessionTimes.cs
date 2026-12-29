@@ -35,7 +35,7 @@ internal static class SessionTimes
     /// Chromium 160.0.8195.19 lost a cookie when it was killed up to 29.7 s after the write, and kept it
     /// from 30.6 s. The interval is a constant in Chromium's
     /// <c>net/extras/sqlite/sqlite_persistent_cookie_store.cc</c>. How to check it again is in
-    /// <c>internals/kb/chromium.md</c>.
+    /// <c>internals/facts/chromium.md</c>.
     /// </remarks>
     public static TimeSpan ChromiumCookieCommitInterval { get; } = TimeSpan.FromSeconds(30);
 
@@ -125,7 +125,7 @@ internal static class SessionTimes
     /// </summary>
     /// <remarks>
     /// What passes is a deletion beside the open, which holds a file for an instant
-    /// (<c>internals/kb/windows.md</c>). What does not is a directory this process may not write into,
+    /// (<c>internals/facts/windows.md</c>). What does not is a directory this process may not write into,
     /// whose refusal comes this much later. Counted from the first refusal, so there is always one
     /// more try: SQLite waits about 1.4 s of its own on a <c>browserai.data</c> another program keeps
     /// to itself.

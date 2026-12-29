@@ -42,7 +42,7 @@ internal sealed record PageLinkContext(string Scheme, string Token);
 /// which starts <see cref="LinkStart"/>; that asks the background whether the token is this page's,
 /// and opens the folder. A build that registered no scheme draws buttons: the background then opens
 /// the folder itself. Whether that folder comes to the front or stays behind the browser is not known
-/// (<c>internals/kb/windows.md</c>).
+/// (<c>internals/facts/windows.md</c>).
 /// </para>
 /// <para>
 /// A link names what to open by the page's own names, and never by a path.

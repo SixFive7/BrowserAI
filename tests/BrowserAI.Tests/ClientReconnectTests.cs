@@ -49,7 +49,7 @@ internal sealed class ClientReconnectTests
     /// when <c>MCP_PROTOCOL_NEGOTIATION=legacy</c> says so. It also falls back to <c>initialize</c> when the first
     /// answer takes 3 s, so a slow machine can move one connection to the older revision, and the test allows
     /// that. It lists the tools after <c>notifications/tools/list_changed</c>, which older versions did not.
-    /// <c>internals/kb/ai-apps.md</c> says how to check this again.
+    /// <c>internals/facts/ai-apps.md</c> says how to check this again.
     ///
     /// <c>MCP_TIMEOUT</c> is raised because a headless Claude Code goes on without the server's tools after its own
     /// 30 s, and then no call reaches BrowserAI at all.
@@ -748,7 +748,7 @@ internal sealed class ClientReconnectTests
 
         await Assert.That(requests.Count).IsGreaterThan(0);
         await Assert.That(requests[0].Method).IsEqualTo(opening)
-            .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the kb's section on both revisions says how to measure again");
+            .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the facts about the AI apps say how to measure again");
 
         var stopped = StoppedWaitingAt(connection, others);
         var revision = opening == NewOpening && stopped is null ? NewRevision : null;

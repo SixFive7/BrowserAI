@@ -22,7 +22,7 @@ namespace BrowserAI.Tests;
 /// </para>
 /// <para>
 /// The kinds, by the versions they were read from. How to read them again is in
-/// <c>internals/kb/ai-apps.md</c>:
+/// <c>internals/facts/ai-apps.md</c>:
 /// </para>
 /// <list type="bullet">
 /// <item>Claude Code 2.1.296: the client end of a libuv named pipe, both ways.</item>

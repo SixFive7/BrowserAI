@@ -5,7 +5,7 @@
 
 This page lists the work that is decided and not done, so that nobody has to remember it.
 
-Each item says what has to be done, why, and what it waits for. When an item is done, delete it here in the same change. When you decide to do something later, add it here and not in a comment in the code. A risk that nobody is going to work on belongs on [the page of risks](internals/HAZARDS.md).
+Each item says what has to be done, why, and what it waits for. When an item is done, delete it here in the same change. When you decide to do something later, add it here and not in a comment in the code. A risk that nobody is going to work on belongs on [the page of risks](internals/hazards.md).
 
 | What | Waits for |
 |---|---|
@@ -22,7 +22,7 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 ## Take the Velopack that no longer loses an install
 
-**What:** move to the first stable Velopack that has the repair, the tool `vpk` and the library together. Then repeat the test that showed the fault: install the test pack, let another process hold a file of the new version open while an update puts it in place, and see that the old version is back in `current\` afterwards. When it is, take [the risk](internals/HAZARDS.md#a-failed-update-can-delete-browserai) and [the text for users](docs/guide/troubleshooting.md#browserai-is-gone) out.
+**What:** move to the first stable Velopack that has the repair, the tool `vpk` and the library together. Then repeat the test that showed the fault: install the test pack, let another process hold a file of the new version open while an update puts it in place, and see that the old version is back in `current\` afterwards. When it is, take [the risk](internals/hazards.md#a-failed-update-can-delete-browserai) and [the text for users](docs/guide/troubleshooting.md#browserai-is-gone) out.
 
 **Why:** with Velopack 1.2.161 an update that is blocked at the wrong moment deletes BrowserAI.
 
@@ -30,11 +30,11 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 ## Change the words for Codex after an update
 
-**What:** when a Codex release starts a server again in the same conversation, try it: open a conversation in Codex, end its BrowserAI relay, and call a tool. When the call works, change what BrowserAI tells a Codex user after an update (`RelayReconnect.NewConversation`, the texts in `RelayErrors`, and [the guide](docs/guide/updates.md#after-an-update)), and take [the risk](internals/HAZARDS.md#codex-does-not-start-browserai-again-after-an-update-or-a-crash) out.
+**What:** when a Codex release starts a server again in the same conversation, try it: open a conversation in Codex, end its BrowserAI relay, and call a tool. When the call works, change what BrowserAI tells a Codex user after an update (`RelayReconnect.NewConversation`, the texts in `RelayErrors`, and [the guide](docs/guide/updates.md#after-an-update)), and take [the risk](internals/hazards.md#codex-does-not-start-browserai-again-after-an-update-or-a-crash) out.
 
 **Why:** a Codex conversation loses BrowserAI for good when its relay ends, so BrowserAI tells the user to begin a new one.
 
-**Waits for:** [openai/codex#11489](https://github.com/openai/codex/issues/11489) and [#16899](https://github.com/openai/codex/issues/16899). A command to restart one server, [#4955](https://github.com/openai/codex/issues/4955), or the open change [#30083](https://github.com/openai/codex/pull/30083) would help as well. In the release notes, look for MCP servers over *stdio* that reconnect. [What Codex does now](internals/kb/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) names the version it was last tried with.
+**Waits for:** [openai/codex#11489](https://github.com/openai/codex/issues/11489) and [#16899](https://github.com/openai/codex/issues/16899). A command to restart one server, [#4955](https://github.com/openai/codex/issues/4955), or the open change [#30083](https://github.com/openai/codex/pull/30083) would help as well. In the release notes, look for MCP servers over *stdio* that reconnect. [What Codex does now](internals/facts/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) names the version it was last tried with.
 
 ## See whether Codex gives a server time to end
 
@@ -50,7 +50,7 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 **Why:** the capture now has one file for the whole browser. A tab with its own cookies would write over the capture of the others, so BrowserAI refuses such a tab while capture is on.
 
-**Waits for:** a tool or an option in `@playwright/mcp` that starts and stops an HTTP Archive. There is no issue for it. Playwright's own people named the idea in the review of [microsoft/playwright#44212](https://github.com/microsoft/playwright/pull/44212). Look at the tool list and the options of each new version, in [the review](internals/UPSTREAM-REVIEW.md).
+**Waits for:** a tool or an option in `@playwright/mcp` that starts and stops an HTTP Archive. There is no issue for it. Playwright's own people named the idea in the review of [microsoft/playwright#44212](https://github.com/microsoft/playwright/pull/44212). Look at the tool list and the options of each new version, in [the review](internals/upstream-review.md).
 
 ## Take out the limit on tall screenshots
 

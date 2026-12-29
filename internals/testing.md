@@ -13,9 +13,9 @@ Why so much of it uses the real thing: Playwright's server can look healthy when
 
 ## How to run the suite
 
-The clone has to lie [outside your user profile](build.md#what-you-need).
+The clone has to lie [outside your user profile](getting-started.md#what-you-need).
 
-**Publish first**, also after a commit. [When to publish again](build.md#when-to-publish-again) lists what makes the published program too old:
+**Publish first**, also after a commit. [When to publish again](getting-started.md#when-to-publish-again) lists what makes the published program too old:
 
 ```powershell
 dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-contained
@@ -39,7 +39,7 @@ The folder `.work/suite` has to exist. Both take a tag to name their logs with: 
 - **The run itself is in `.work/suite/<tag>.log`**, with the counts, every failure, and at the end what the run says about itself.
 - A run takes ten to twenty-five minutes, depending on what else the PC does.
 
-One run from each shell is enough for ordinary work. A release takes three from each, with the two scripts that [Making a release](RELEASING.md#5-test-six-times) names.
+One run from each shell is enough for ordinary work. A release takes three from each, with the two scripts that [Making a release](releasing.md#5-test-six-times) names.
 
 ### Why it runs apart from you and into a file
 
@@ -145,7 +145,7 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 | `filter` | `FULL RUN` | `FILTERED`: only a part ran. `UNREAD`, `DISAGREED`: the run cannot tell |
 | `drive letter` | `UPPER` or `LOWER` | The spelling that the run got. When it is not the one its script declared, the run is red |
 | `first-run bytes` | `CDN` or `CACHED` | Whether the test of a first start really downloaded a browser. It does so at most once an hour, and always in a release run |
-| `foreground lock` | `CAN SEE` | `BLIND`, `IF IDLE`: a setting of this Windows keeps the run from seeing a browser that takes the keyboard. See [What can still go wrong](HAZARDS.md#building-and-testing) |
+| `foreground lock` | `CAN SEE` | `BLIND`, `IF IDLE`: a setting of this Windows keeps the run from seeing a browser that takes the keyboard. See [What can still go wrong](hazards.md#building-and-testing) |
 | `commit charge` | `HEALTHY` | `TIGHT`, `CRITICAL`: Windows was almost out of memory. Repeat a failure about time on a quiet PC before you believe it |
 | `windows` | `CLEAN` | `SHOWN`: a test put a window on the screen. `UNWATCH`: nobody could look. Both fail the run, with exit code 10 |
 | `firefox safe mode` | `CLEAN` | `SAFE`: a Firefox started in safe mode, which stalls it for minutes. That fails the run |
@@ -274,7 +274,7 @@ The tests add three things:
 | `UpstreamSnapshotTests` | A snapshot does not match, or is not explained in that file |
 | `ToolVerdictTests` | Playwright has a tool for which `tool-verdicts.json` has no verdict, or the other way round |
 
-None of them can see whether somebody really read it. So such a red is a review that still has to be done, and [Taking a new version of an upstream](UPSTREAM-REVIEW.md) is how. Do not edit the files to get a green run. Claude Code is reminded of that by a hook, `.claude/hooks/upstream-review-gate.ps1`. The other hook there, `process-identity-reminder.ps1`, points it to the rules for finding a process when it edits a C# file in a folder `Interop` or `Sessions`.
+None of them can see whether somebody really read it. So such a red is a review that still has to be done, and [Taking a new version of an upstream](upstream-review.md) is how. Do not edit the files to get a green run. Claude Code is reminded of that by a hook, `.claude/hooks/upstream-review-gate.ps1`. The other hook there, `process-identity-reminder.ps1`, points it to the rules for finding a process when it edits a C# file in a folder `Interop` or `Sessions`.
 
 ## The rules that `HouseRuleTests` holds
 

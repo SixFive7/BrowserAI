@@ -15,7 +15,7 @@
         browsers.json        another browser revision
 
     A difference exits non-zero and prints the diff. Accepting one is taking a new
-    upstream version, for which internals/UPSTREAM-REVIEW.md is the procedure.
+    upstream version, for which internals/upstream-review.md is the procedure.
 
     upstream-snapshots.mjs says what upstream says, and this script says whether it is
     what was committed. One program for both could only agree with itself.
@@ -157,7 +157,7 @@ if ($Accept) {
     }
     else {
         Write-Host "Accepted $($differences.Count) changed snapshot(s): $($differences.Name -join ', ')"
-        Write-Host 'This is an adoption. internals/UPSTREAM-REVIEW.md governs what has to be recorded in upstream-review.json.'
+        Write-Host 'This is an adoption. internals/upstream-review.md governs what has to be recorded in upstream-review.json.'
     }
     exit 0
 }
@@ -170,7 +170,7 @@ if ($differences.Count -eq 0 -and $unexpected.Count -eq 0) {
 $report = [System.Text.StringBuilder]::new()
 [void]$report.AppendLine('UPSTREAM SNAPSHOT MISMATCH. What the resolved payload produces is not what is committed.')
 [void]$report.AppendLine('')
-[void]$report.AppendLine('This is an upstream change, not a stale file to overwrite. Read internals/UPSTREAM-REVIEW.md,')
+[void]$report.AppendLine('This is an upstream change, not a stale file to overwrite. Read internals/upstream-review.md,')
 [void]$report.AppendLine('adjudicate what moved, then: pwsh -File build/Update-UpstreamSnapshots.ps1 -Accept')
 [void]$report.AppendLine('')
 

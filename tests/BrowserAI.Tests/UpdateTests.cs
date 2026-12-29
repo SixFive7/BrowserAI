@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// The test host is no Velopack install, so what only an install has is checked in the source.
-/// <c>RealInstallerTests.Update.cs</c> installs a real update, and <c>internals/kb/installer.md</c> says what one
+/// <c>RealInstallerTests.Update.cs</c> installs a real update, and <c>internals/facts/installer.md</c> says what one
 /// does. The markers are files that builds before 2.0.0 make, and hold open while they run.
 /// </remarks>
 internal sealed class UpdateTests

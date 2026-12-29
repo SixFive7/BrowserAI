@@ -8,7 +8,7 @@ namespace BrowserAI.Sessions;
 /// <c>browserai_catch_up</c> names them.
 /// </summary>
 /// <remarks>
-/// Every kind that BrowserAI and Playwright's server write; <c>internals/kb/playwright.md</c> lists
+/// Every kind that BrowserAI and Playwright's server write; <c>internals/facts/playwright.md</c> lists
 /// them with the version that was checked. The browser profile is named whole and is no kind here.
 /// </remarks>
 internal enum SensitiveKind

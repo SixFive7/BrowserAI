@@ -16,7 +16,7 @@
       * names in each of those rows the version upstream is at and the one the tree
         has, `reviewed` or `pinned`, and the two are the same.
 
-    A drift is taken through internals/UPSTREAM-REVIEW.md, or for the vendored SQLite
+    A drift is taken through internals/upstream-review.md, or for the vendored SQLite
     through the steps in the row's own `how`, and the check is then taken again.
 
 .PARAMETER DriftCheck
@@ -104,7 +104,7 @@ foreach ($section in $ownVersion.Keys) {
 
         if ($row.Value.drift) {
             $said = if ($known.Count -gt 0) { ": " + ($known -join ', ') } else { ', and names neither the version upstream is at nor the one the tree has' }
-            $reasons.Add("The $section row '$($row.Name)' records a drift$said. Adopt it first: internals/UPSTREAM-REVIEW.md for an upstream, the row's own 'how' for the vendored source.")
+            $reasons.Add("The $section row '$($row.Name)' records a drift$said. Adopt it first: internals/upstream-review.md for an upstream, the row's own 'how' for the vendored source.")
         }
         elseif (-not $upstream -or -not $tree) {
             $reasons.Add("The $section row '$($row.Name)' says it did not drift and leaves out a version: it needs 'resolved' and '$own'.")

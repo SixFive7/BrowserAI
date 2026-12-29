@@ -8,7 +8,7 @@ namespace BrowserAI;
 /// the process log is kept.
 /// </summary>
 /// <remarks>
-/// Every number has a row in <c>internals/kb/numbers.md</c> with what it governs, where it comes
+/// Every number has a row in <c>internals/facts/numbers.md</c> with what it governs, where it comes
 /// from and how to check it again. <c>NumbersIndexTests</c> holds the two against each other, and
 /// refuses a duration written as a number anywhere else in the product. The code that uses a value
 /// reads it through a member of its own.

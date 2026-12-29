@@ -14,7 +14,7 @@ namespace BrowserAI.Registration;
 /// <para>
 /// A folder button on the page is such a link, because Windows lets the process it starts for a
 /// link bring its own window to the front, and does not let the background do that
-/// (<c>internals/kb/windows.md</c>).
+/// (<c>internals/facts/windows.md</c>).
 /// </para>
 /// <para>
 /// Only the shipping pack uses <see cref="ShippingScheme"/>. A test install that wrote or removed

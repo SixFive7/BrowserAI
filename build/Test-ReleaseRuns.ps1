@@ -12,7 +12,7 @@
     and the counts. This script counts the lines of one commit. A run of another commit
     says nothing about this one.
 
-    It stands in front of the push in internals/RELEASING.md, because no run can count
+    It stands in front of the push in internals/releasing.md, because no run can count
     itself: the last of the six ends after its own tests.
 
 .PARAMETER Commit
@@ -57,7 +57,7 @@ foreach ($shell in 'PowerShell', 'GitBash') {
 }
 
 if ($short.Count -gt 0) {
-    Write-Error "Commit $Commit does not have its six green test runs: $($short -join ', '), by '$Record'. Push nothing before it has them: step 5 of internals/RELEASING.md says how they are made."
+    Write-Error "Commit $Commit does not have its six green test runs: $($short -join ', '), by '$Record'. Push nothing before it has them: step 5 of internals/releasing.md says how they are made."
     exit 1
 }
 

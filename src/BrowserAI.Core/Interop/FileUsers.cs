@@ -12,7 +12,7 @@ namespace BrowserAI.Interop;
 /// Windows refuses to rename a folder while any process has something inside it open, and says
 /// neither what nor who. <see cref="Of"/> names the processes and is slow, about 0.25 s per path on
 /// a computer with 600,000 open handles; <see cref="IsOpenElsewhere"/> takes 0.2 ms and says only
-/// whether somebody has it open (<c>internals/kb/windows.md</c>).
+/// whether somebody has it open (<c>internals/facts/windows.md</c>).
 /// </remarks>
 internal static partial class FileUsers
 {

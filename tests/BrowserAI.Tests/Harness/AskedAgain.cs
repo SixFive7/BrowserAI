@@ -16,7 +16,7 @@ namespace BrowserAI.Tests.Harness;
 /// Upstream gives a screenshot 5 seconds, which BrowserAI does not set and a busy machine can use
 /// up. The answer is then upstream's <c>TimeoutError</c>, and the next screenshot is whole. Any
 /// other error counts on the first ask. How to check it again is in
-/// <c>internals/kb/playwright.md</c>.
+/// <c>internals/facts/playwright.md</c>.
 /// </remarks>
 /// <param name="Envelope">The last answer, which is the one that counts.</param>
 /// <param name="Said">What every answer said, in order, for a failure message.</param>

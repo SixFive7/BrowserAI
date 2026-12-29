@@ -2207,7 +2207,7 @@ internal sealed class ReleaseScriptTests
             .IsEqualTo(string.Join("\n", new[] { "release", "create", $"v{Version}", "--verify-tag", "--title", Version, "--notes-file", notes }.Concat(files).Select(part => $"[{part}]")));
 
         // The checklist's own line asks for the same, and names the files from the root of the repository.
-        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "RELEASING.md"));
+        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "releasing.md"));
 
         await Assert.That(page).Contains("gh release create v2.2.0 --verify-tag --title 2.2.0 `");
 

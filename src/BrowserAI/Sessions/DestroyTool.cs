@@ -348,7 +348,7 @@ internal sealed class DestroyTool(
     /// sharing their deletion. While somebody reads the record, which takes milliseconds, Windows
     /// refuses to delete the three. A look that writes while the record is being deleted also makes
     /// the two files again, and SQLite removes them when that look closes. See
-    /// internals/kb/windows.md.
+    /// internals/facts/windows.md.
     /// </para>
     /// <para>
     /// Only BrowserAI's own files are waited for. Nothing says when a browser lets go of its

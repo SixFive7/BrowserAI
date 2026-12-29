@@ -20,7 +20,7 @@ namespace BrowserAI.Registration;
 /// </para>
 /// <para>
 /// No Velopack call here: those throw under <c>dotnet run</c> and in a test host. How to check
-/// the stub again: <c>internals/kb/installer.md</c>.
+/// the stub again: <c>internals/facts/installer.md</c>.
 /// </para>
 /// </remarks>
 internal sealed record RegistrationTarget

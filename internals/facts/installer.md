@@ -5,7 +5,7 @@
 
 This page says what BrowserAI relies on in Velopack, the program that packs, installs, updates and removes it.
 
-Read it before you change a hook, the release script, the update code or where a file is kept. Each heading is a fact or a decision. Under a fact stand the version it was last checked with, what relies on it, and how to check it again. What BrowserAI relies on in Windows itself is in [windows.md](windows.md), and the steps of a release are in [RELEASING.md](../RELEASING.md).
+Read it before you change a hook, the release script, the update code or where a file is kept. Each heading is a fact or a decision. Under a fact stand the version it was last checked with, what relies on it, and how to check it again. What BrowserAI relies on in Windows itself is in [windows.md](windows.md), and the steps of a release are in [releasing.md](../releasing.md).
 
 The words that come back:
 

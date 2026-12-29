@@ -56,7 +56,7 @@ internal static class SuiteRings
 
         return allowed.Count is 0 || (ring is not null && allowed.Contains(ring, StringComparer.Ordinal))
             ? null
-            : $"{test} needs {needs}, and {(ring is null ? "carries no mark, so the quick check would run it" : $"its mark is \"{ring}\"")}. Write [Property(\"{Property}\", \"{allowed[0]}\")] under its [Test]{(allowed.Count is 1 ? string.Empty : $", or one of {string.Join(", ", allowed.Skip(1))}")}. internals/TESTING.md says what each group is.";
+            : $"{test} needs {needs}, and {(ring is null ? "carries no mark, so the quick check would run it" : $"its mark is \"{ring}\"")}. Write [Property(\"{Property}\", \"{allowed[0]}\")] under its [Test]{(allowed.Count is 1 ? string.Empty : $", or one of {string.Join(", ", allowed.Skip(1))}")}. internals/testing.md says what each group is.";
     }
 
     /// <summary>Fails the running test when its mark does not allow what it asks for.</summary>

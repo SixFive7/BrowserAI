@@ -74,7 +74,7 @@ The five that can cost a user the most:
 - **You notice:** a PC that looks for an update finds none, or a check of the release passes on the feed of the version before.
 - **When:** in the first minutes after publishing. The answer has status 200, so only its content tells the two apart.
 - **Why it stays:** it is GitHub's cache.
-- **What softens it:** every PC looks again ten minutes later. The release check reads the feed until it names the new version, as [the release page](RELEASING.md) says.
+- **What softens it:** every PC looks again ten minutes later. The release check reads the feed until it names the new version, as [the release page](releasing.md) says.
 
 ## AI apps
 
@@ -82,7 +82,7 @@ The five that can cost a user the most:
 
 - **You notice:** in a Codex conversation that was open, every call to BrowserAI answers `Transport closed`, for the rest of that conversation.
 - **When:** the relay of that conversation ends: at an update, or when it is ended from outside.
-- **Why it stays:** Codex [starts a server again](kb/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) only at a reload or in a new conversation. BrowserAI cannot reach a conversation whose relay is gone.
+- **Why it stays:** Codex [starts a server again](facts/ai-apps.md#it-does-not-start-an-ended-server-again-in-the-same-thread) only at a reload or in a new conversation. BrowserAI cannot reach a conversation whose relay is gone.
 - **What softens it:** an update waits until a conversation has been quiet for ten minutes. The page and the message after an update say to start a new conversation (`RelayReconnect.NewConversation`). The session is not lost: the new conversation resumes it.
 
 ### A project's own file that names BrowserAI can start nothing
@@ -192,7 +192,7 @@ The five that can cost a user the most:
 - **You notice:** nothing. A fault in Chromium's network code would reach further than it could with that sandbox.
 - **When:** always. Playwright starts Chromium with `--disable-field-trial-config`, which leaves this one sandbox off. An ordinary Chrome has it off as well by default.
 - **Why it stays:** accepted. If Playwright drops the switch, or Chromium turns the sandbox on by default, act: the browser's folder then needs read rights for the two groups *All application packages* and *All restricted application packages*. Without them Chromium goes on without the sandbox and says nothing.
-- **What softens it:** the sandbox around the pages themselves is on. [The page on Chromium](kb/chromium.md) has what is known about it.
+- **What softens it:** the sandbox around the pages themselves is on. [The page on Chromium](facts/chromium.md) has what is known about it.
 
 ## Files
 
@@ -326,7 +326,7 @@ The five that can cost a user the most:
 - **You notice:** nothing, until a changed tool does harm that somebody was meant to see.
 - **When:** somebody fills in `upstream-review.json` without reading what changed.
 - **Why it stays:** accepted. `UpstreamReviewTests` and `UpstreamSnapshotTests` fail on a change that nobody wrote about. No test can see whether a person meant it.
-- **What softens it:** [the review page](UPSTREAM-REVIEW.md) says what to look at and what to write down.
+- **What softens it:** [the review page](upstream-review.md) says what to look at and what to write down.
 
 ### A note of ours can contradict a text of Playwright
 

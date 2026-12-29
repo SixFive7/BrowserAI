@@ -92,7 +92,7 @@ internal sealed partial class UserPagesTests
         await Assert.That(Offences("docs/guide/planted.md", string.Concat(Enumerable.Repeat("a line\n", PageLines + 1)))).IsNotEmpty();
         await Assert.That(Offences("README.md", string.Concat(Enumerable.Repeat("a line\n", FrontPageLines + 1)))).IsNotEmpty();
         await Assert.That(Offences("docs/guide/planted.md", "It takes a minute. *Corrected 2026-12-28 (previously \"an hour\").*\n")).IsNotEmpty();
-        await Assert.That(Offences("docs/guide/planted.md", $"See [the hazards{To}../../internals/HAZARDS.md).\n")).IsNotEmpty();
+        await Assert.That(Offences("docs/guide/planted.md", $"See [the hazards{To}../../internals/hazards.md).\n")).IsNotEmpty();
         await Assert.That(Offences("docs/guide/planted.md", $"See [the index{To}../../{BuildersIndex}).\n")).IsNotEmpty();
         await Assert.That(Offences("docs/guide/planted.md", $"See [limits{To}../reference/limits.md#times), [the licence{To}../../LICENSE) and [a site{To}https://example.invalid/).\n")).IsEmpty();
     }

@@ -83,7 +83,7 @@ internal sealed record PageRequest(
 /// <para>
 /// The other rules hold for the token in the path and in the cookie alike. The exact <c>Host</c> stops
 /// DNS rebinding, also when the token has leaked; Kestrel does not check it itself
-/// (<c>internals/kb/windows.md</c>). A POST needs our <c>Origin</c>, JSON and a declared length. A
+/// (<c>internals/facts/windows.md</c>). A POST needs our <c>Origin</c>, JSON and a declared length. A
 /// WebSocket needs our <c>Origin</c> too: a browser lets any page open one here and read what comes
 /// back, and a page on another port of this PC is the same site, so our cookie goes along.
 /// </para>
@@ -169,7 +169,7 @@ internal sealed class PageGate
     /// Another site gains nothing by <c>cross-site</c>: it has no token, and no browser sends it a
     /// <c>SameSite=Strict</c> cookie. A frame is kept out by the answer's <c>X-Frame-Options</c> and
     /// <c>frame-ancestors</c>. How to check the browsers again is in
-    /// <c>internals/kb/playwright.md</c>.
+    /// <c>internals/facts/playwright.md</c>.
     /// </para>
     /// </remarks>
     public bool OpensFromAnotherPort { get; init; }

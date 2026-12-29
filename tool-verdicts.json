@@ -1,6 +1,6 @@
 {
   "_what_this_is": "Every tool BrowserAI knows, and what happens to a call that names one. A name that is not in this file is refused and never reaches Playwright, so a new Playwright tool stays closed until somebody has judged it here. The file is compiled into the program.",
-  "_stop_before_you_edit_this_file": "Read internals/UPSTREAM-REVIEW.md first. A new row opens a tool to every AI, and a row taken out closes one.",
+  "_stop_before_you_edit_this_file": "Read internals/upstream-review.md first. A new row opens a tool to every AI, and a row taken out closes one.",
   "_the_three_verdicts": "allow: the call goes to the browser server of the session it names, and the answer comes back unchanged. deny: the call is answered like a call to a tool that does not exist, and tools/list does not name the tool; why and since are required. answer: a tool of BrowserAI's own.",
   "_the_answer_rows": "Nothing reads the rows under authored while a call runs: BrowserAI's own tools are the names in SessionToolSurface.Names. ToolVerdictTests holds the two lists the same, and the release manifest carries this file.",
   "_why_and_since": "Why a person judged the tool so, and on which day. Only a builder reads them. An allow row may leave both out.",

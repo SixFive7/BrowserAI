@@ -97,7 +97,7 @@ internal sealed class ForegroundLockTests
         // looks like a clean one.
         await Assert.That(blind).Contains("ancestor of the launching process");
 
-        await Assert.That(blind).Contains("internals/HAZARDS.md");
+        await Assert.That(blind).Contains("internals/hazards.md");
 
         // A machine whose lock is off does not get the warning.
         var seeing = ForegroundLock.RowFor(new ForegroundLockReading(TimeSpan.Zero, 0));

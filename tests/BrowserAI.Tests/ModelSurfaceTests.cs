@@ -242,7 +242,7 @@ internal sealed class ModelSurfaceTests
     public async Task TheInstructionsStringFitsTheClientsSilentTruncationBudget()
     {
         // In characters, because that is what the client counts: Claude Code up to 2.1.295 cuts at 2,048
-        // UTF-16 characters and says nothing (internals/kb/ai-apps.md).
+        // UTF-16 characters and says nothing (internals/facts/ai-apps.md).
         await Assert.That(ServerInstructions.CharacterCount).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
 
         // Not empty, and really sent.
@@ -395,7 +395,7 @@ internal sealed class ModelSurfaceTests
     /// </summary>
     /// <remarks>
     /// Nothing scales a picture down on the way back, so a model receives, and pays for, all the page
-    /// renders (internals/kb/playwright.md). Upstream's own text does not say that. The
+    /// renders (internals/facts/playwright.md). Upstream's own text does not say that. The
     /// phrases are held and not the sentence.
     /// </remarks>
     [Test]

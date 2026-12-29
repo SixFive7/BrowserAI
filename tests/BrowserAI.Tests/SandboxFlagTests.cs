@@ -21,7 +21,7 @@ namespace BrowserAI.Tests;
 /// <para>
 /// Not looked for: a process that Chromium itself leaves outside the sandbox. On Windows its network
 /// service is one, with <c>--service-sandbox-type=none</c> on its command line. See
-/// <c>internals/kb/chromium.md</c>.
+/// <c>internals/facts/chromium.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class SandboxFlagTests
@@ -158,7 +158,7 @@ internal sealed class SandboxFlagTests
             .Count(processId => ProcessCommandLine.Of(processId)?.Contains(NoSandbox, StringComparison.Ordinal) is true);
 
         // Red here means that Playwright ignores the key. BrowserAI's sessions are safe then, because of
-        // the flag. internals/kb/playwright.md has to follow.
+        // the flag. internals/facts/playwright.md has to follow.
         await Assert.That(unsandboxed).IsEqualTo(0);
     }
 

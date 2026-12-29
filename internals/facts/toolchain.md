@@ -3,7 +3,7 @@
 
 # The tools the build and the suite run on
 
-This page holds what BrowserAI relies on about the .NET SDK, NuGet, npm, the native build, SQLite, TUnit, PowerShell, git and GitHub. [The page about this folder](README.md) says how a fact is written. [How BrowserAI is built](../build.md) says what to run; this page says why the build scripts and project files are written the way they are.
+This page holds what BrowserAI relies on about the .NET SDK, NuGet, npm, the native build, SQLite, TUnit, PowerShell, git and GitHub. [The page about this folder](README.md) says how a fact is written. [How BrowserAI is built](../getting-started.md) says what to run; this page says why the build scripts and project files are written the way they are.
 
 Nothing pins the SDK or a package, so every fact here can change on a day on which nobody here changed anything.
 

@@ -5,7 +5,7 @@
 
 This folder holds the facts about other people's programs that BrowserAI is built on, so that somebody can see what a new version of such a program may break.
 
-A fact is here because our code, a build script or a test relies on it. What BrowserAI itself does stands in the code and in [Architecture](../ARCHITECTURE.md), and why it does so in [Decisions](../DECISIONS.md).
+A fact is here because our code, a build script or a test relies on it. What BrowserAI itself does stands in the code and in [Architecture](../architecture.md), and why it does so in [Decisions](../DECISIONS.md).
 
 ## Which page is about which program
 
@@ -44,7 +44,7 @@ One or two sentences on what follows from it, where the heading does not say it 
 3. When the fact still holds, write the new version in *Holds for*.
 4. When it does not, correct the fact and the code that relies on it in one commit.
 
-Leave the old version standing for what you did not check, so that the page stays honest. [The upstream review](../UPSTREAM-REVIEW.md) says when a new version is taken and what else it needs.
+Leave the old version standing for what you did not check, so that the page stays honest. [The upstream review](../upstream-review.md) says when a new version is taken and what else it needs.
 
 ## Rules
 

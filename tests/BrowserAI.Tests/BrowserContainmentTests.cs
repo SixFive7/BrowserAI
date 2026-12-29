@@ -280,7 +280,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(fromOurRoot.All(process => process.ImagePath.StartsWith(BrowserAiPaths.BrowsersDirectory, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
         // Windows restarts a registered process after a reboot or an update, with no session and no lock, so the
-        // registration is asked of the live processes (internals/kb/chromium.md).
+        // registration is asked of the live processes (internals/facts/chromium.md).
         var registered = fromOurRoot
             .Select(process => (process.ProcessId, process.ImagePath, Result: RestartRegistration.Of(process.ProcessId)))
 
@@ -325,7 +325,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(profile)).IsFalse();
 
-        // The run's own numbers, for a person who checks internals/kb/windows.md again. The assertions
+        // The run's own numbers, for a person who checks internals/facts/windows.md again. The assertions
         // above are the gate.
         await RecordAsync(
             browser,

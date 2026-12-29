@@ -31,7 +31,7 @@ internal sealed partial class BuildersPagesTests
     [Test]
     public async Task ThePageAboutBuildingNamesEverythingThatMakesAPublishOld()
     {
-        var section = SectionOf(await PageAsync("internals/build.md"), "### When to publish again");
+        var section = SectionOf(await PageAsync("internals/getting-started.md"), "### When to publish again");
 
         // The version counts the commits, so a commit makes a publish old without a file that changed.
         var makesItOld = PublishedSlice.FreshnessInputs.Select(file => HowThePageNames(Relative(file)))
@@ -51,7 +51,7 @@ internal sealed partial class BuildersPagesTests
     [Test]
     public async Task ThePageAboutBuildingStartsTheProgramThatIsPublished()
     {
-        var page = await PageAsync("internals/build.md");
+        var page = await PageAsync("internals/getting-started.md");
         var published = Path.GetRelativePath(RepositoryLayout.Root.FullName, PublishedSlice.Executable).Replace('\\', '/');
 
         await Assert.That(Unnamed([PublishedSlice.PublishCommand, published], page)).IsEmpty();
@@ -63,7 +63,7 @@ internal sealed partial class BuildersPagesTests
     [Test]
     public async Task TheListOfFoldersThatThePageAboutBuildingShowsIsOneThatTheInstallerTakes()
     {
-        var page = await PageAsync("internals/build.md");
+        var page = await PageAsync("internals/getting-started.md");
         var shown = page.Split('\n').SingleOrDefault(static line => line.StartsWith($"{HarnessVariables.ClaudeConfigDir}=", StringComparison.Ordinal)) ?? string.Empty;
         var homes = HarnessHomes.InInstallerValue(shown);
 
@@ -91,7 +91,7 @@ internal sealed partial class BuildersPagesTests
     [Test]
     public async Task NoCommandOfAReleaseSendsAnythingBeforeTheOwnersGo()
     {
-        var page = await PageAsync("internals/RELEASING.md");
+        var page = await PageAsync("internals/releasing.md");
         var go = page.IndexOf("\n## 6. ", StringComparison.Ordinal);
 
         await Assert.That(go).IsGreaterThan(0);
@@ -111,7 +111,7 @@ internal sealed partial class BuildersPagesTests
             declared.UnionWith(ArgumentConstant().Matches(await File.ReadAllTextAsync(file.FullName)).Select(static match => $"`{match.Groups["name"].Value}`"));
         }
 
-        var page = await PageAsync("internals/ARCHITECTURE.md");
+        var page = await PageAsync("internals/architecture.md");
 
         await Assert.That(Unnamed(declared, page)).IsEmpty();
         await Assert.That(Unnamed(["`--mcp`", "`--nobody-has-this`"], page)).IsEqualTo("`--nobody-has-this`");
@@ -120,7 +120,7 @@ internal sealed partial class BuildersPagesTests
 
     /// <summary>A model that reads one of these as an error goes another way, so whoever works on them has to know all of them.</summary>
     [Test]
-    [Arguments("internals/ARCHITECTURE.md")]
+    [Arguments("internals/architecture.md")]
     [Arguments("src/BrowserAI/Sessions/AGENTS.md")]
     public async Task APageThatSaysWhichCallsAreHeldBackNamesAllOfThem(string page)
     {

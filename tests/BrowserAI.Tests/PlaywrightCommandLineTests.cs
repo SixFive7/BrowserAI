@@ -17,7 +17,7 @@ internal sealed partial class PlaywrightCommandLineTests
     /// The verb deletes every browser in the folder it is pointed at, whatever the environment says:
     /// the variable that switches Playwright's own clean-up off is read by an install and not by a
     /// removal. The folder is shared by every BrowserAI of the user, so one call takes the installed
-    /// BrowserAI's browsers as well. See <c>internals/kb/playwright.md</c>.
+    /// BrowserAI's browsers as well. See <c>internals/facts/playwright.md</c>.
     /// </para>
     /// <para>
     /// Two readings: a string that is that one word, in <c>src</c> and <c>build</c>, and in a script the

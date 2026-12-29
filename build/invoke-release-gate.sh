@@ -16,7 +16,7 @@
 # Each green run gets a line in .work/suite/release-runs.txt, which
 # build/Test-ReleaseRuns.ps1 counts before a release is pushed.
 #
-# internals/RELEASING.md says when it runs and internals/TESTING.md how.
+# internals/releasing.md says when it runs and internals/testing.md how.
 #
 # Usage: build/invoke-release-gate.sh [runs] [prefix]
 set -u

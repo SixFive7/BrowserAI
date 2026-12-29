@@ -39,7 +39,7 @@ catch {
     exit 0
 }
 
-# A reminder and the place to read on. The steps stand in internals/UPSTREAM-REVIEW.md,
+# A reminder and the place to read on. The steps stand in internals/upstream-review.md,
 # so that there is no second copy to keep up to date.
 $reason = @'
 This edits upstream-review.json, the marker that gates adoption of a new upstream
@@ -49,14 +49,14 @@ A red marker test is NOT a stale file to fix. It means the review has not happen
 and editing this file to make the test pass defeats the only mechanism that catches what
 a green suite cannot: upstream changing its behaviour and not its surface.
 
-There is a written procedure for that review, and it is not optional: internals/UPSTREAM-REVIEW.md
+There is a written procedure for that review, and it is not optional: internals/upstream-review.md
 in the repository root. Read it now and follow it there. It is the single source of truth
 for what a review consists of and for what the entry has to record, and it is deliberately
 not restated here, because a copy of it would drift.
 
 Nothing here blocks this edit. The gate is the RELEASE, and it is mechanical: a build of
 BrowserAI.slnx compares the snapshots with the payload, and the tests fail while this file
-does not explain what moved. See internals/TESTING.md, "The upstream-review gate".
+does not explain what moved. See internals/testing.md, "The upstream-review gate".
 '@
 
 # No permissionDecision, so it asks and blocks nothing. With permission prompts

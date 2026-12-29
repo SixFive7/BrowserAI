@@ -162,11 +162,11 @@ $declaredCore = if ($mcpEntry.ContainsKey('dependencies')) { $mcpEntry['dependen
 # playwright-core comes from @playwright/mcp's own exact pin and is never resolved by
 # itself. The two versions are compared as text, for being equal and never for order.
 if ($declaredCore -ne $coreVersion) {
-    throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see internals/UPSTREAM-REVIEW.md before proceeding."
+    throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see internals/upstream-review.md before proceeding."
 }
 
 # No install script ran, because of --ignore-scripts, so a package that has one may miss what
-# the script makes. A tree that brings one is a decision for internals/UPSTREAM-REVIEW.md. The
+# the script makes. A tree that brings one is a decision for internals/upstream-review.md. The
 # lock also names the optional packages for other systems, which npm did not put on the disk.
 $scripted = @($packages.GetEnumerator() |
     Where-Object {
@@ -178,7 +178,7 @@ $scripted = @($packages.GetEnumerator() |
     ForEach-Object { $_.Key })
 
 if ($scripted.Count -gt 0) {
-    throw "The resolved tree declares install scripts in: $($scripted -join ', '). Adjudicate that in internals/UPSTREAM-REVIEW.md before vendoring it."
+    throw "The resolved tree declares install scripts in: $($scripted -join ', '). Adjudicate that in internals/upstream-review.md before vendoring it."
 }
 
 Write-Host "@playwright/mcp: $mcpVersion"

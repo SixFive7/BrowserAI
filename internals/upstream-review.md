@@ -37,7 +37,7 @@ A newer version is information and not an order. The one exception is a newer Ch
    | `tools-list.json` | A tool or an argument that came, went or is described anew. BrowserAI hands all of this to an AI |
    | `cli-help.txt` | A switch of the command line that came or went |
    | `config-schema.d.ts` | A setting that was renamed or removed. **Read this one first**: Playwright's server reads its settings without checking them, so an old name is dropped without a word |
-   | `browsers.json` | Another Chromium or Firefox. Every user downloads it, and going back downloads the old one again. Measure [the downloads](kb/playwright.md#the-first-download-of-each-browser) again and correct the totals there. Then `ProvisioningTests` and `UserPagesTests` name the code and the pages for users that still have the old size |
+   | `browsers.json` | Another Chromium or Firefox. Every user downloads it, and going back downloads the old one again. Measure [the downloads](facts/playwright.md#the-first-download-of-each-browser) again and correct the totals there. Then `ProvisioningTests` and `UserPagesTests` name the code and the pages for users that still have the old size |
 
 3. **Read what upstream says about it.** In this order, from the reviewed version to the new one:
    - the difference in their tests, which say what they now promise;
@@ -60,7 +60,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 
    `ModelSurfaceTests.EveryLoadBearingUpstreamPhraseSurvivesOurRewrite` is red when a sentence of upstream that an AI needs has gone from a description.
 
-6. **Go through the facts.** Search [`internals/kb/`](kb/README.md) for every fact whose *Holds for* names the program, and do what its *Check again* says. [The index there](kb/README.md#when-a-program-gets-a-new-version) says which page is about which program, and what to do when a fact no longer holds. Do not change a fact by reasoning: check it, or leave the old version standing in it.
+6. **Go through the facts.** Search [`internals/facts/`](facts/README.md) for every fact whose *Holds for* names the program, and do what its *Check again* says. [The index there](facts/README.md#when-a-program-gets-a-new-version) says which page is about which program, and what to do when a fact no longer holds. Do not change a fact by reasoning: check it, or leave the old version standing in it.
 
 7. **Repair what broke**, in our code. A version is never held back to get round a problem: that is how a project comes to be years behind. When something cannot be repaired, the owner decides.
 
@@ -68,7 +68,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 
 9. **Write the review down**, as the next section says.
 
-10. **Publish and run all tests** from both shells: [Testing](TESTING.md#how-to-run-the-suite).
+10. **Publish and run all tests** from both shells: [Testing](testing.md#how-to-run-the-suite).
 
 ## What to write in `upstream-review.json`
 
@@ -88,7 +88,7 @@ The points in `notes` are of four kinds:
 
 Rewrite a point when it changes, and take it out when it no longer holds. Do not put the story of this review below the last one: git has that.
 
-What you decided to do and did not do goes in [`TODO.md`](../TODO.md). A new thing that can go wrong goes on [the page of hazards](HAZARDS.md). What users notice goes in the changelog.
+What you decided to do and did not do goes in [`TODO.md`](../TODO.md). A new thing that can go wrong goes on [the page of hazards](hazards.md). What users notice goes in the changelog.
 
 ## When the step is large
 

@@ -52,7 +52,7 @@ internal sealed class ToolVerdictTests
 
         await Assert.That(unjudged.Count).IsEqualTo(1);
         await Assert.That(unjudged[0]).Contains(judged);
-        await Assert.That(unjudged[0]).Contains("internals/UPSTREAM-REVIEW.md");
+        await Assert.That(unjudged[0]).Contains("internals/upstream-review.md");
 
         // A verdict about a tool that is not there, as after an update that removes one.
         var document = await RepositoryVerdicts.DocumentAsync();
@@ -62,7 +62,7 @@ internal sealed class ToolVerdictTests
 
         await Assert.That(stale.Count).IsEqualTo(1);
         await Assert.That(stale[0]).Contains(NeverATool);
-        await Assert.That(stale[0]).Contains("internals/UPSTREAM-REVIEW.md");
+        await Assert.That(stale[0]).Contains("internals/upstream-review.md");
     }
 
     /// <summary>
@@ -431,7 +431,7 @@ internal sealed class ToolVerdictTests
             {
                 faults.Add(
                     $"tool-verdicts.json says the verdicts were judged against {package.Key} {package.Value}, and the committed payload lock resolves {resolved ?? "nothing"}. "
-                    + "The verdicts describe a tool set that is no longer the one shipping. internals/UPSTREAM-REVIEW.md governs what has to be re-read before the stamp is moved.");
+                    + "The verdicts describe a tool set that is no longer the one shipping. internals/upstream-review.md governs what has to be re-read before the stamp is moved.");
             }
         }
 
@@ -525,7 +525,7 @@ internal sealed class ToolVerdictTests
             .Select(tool =>
                 $"'{tool}' is in upstream-snapshots/tools-list.json and has no row in {ToolVerdicts.FileName}. "
                 + "A tool arrives unadjudicated when a Playwright bump adds one: nobody has decided whether BrowserAI forwards it, so it is denied at the door until somebody does. "
-                + "Follow internals/UPSTREAM-REVIEW.md, then add a row -- 'allow', or 'deny' with the reason and the date."));
+                + "Follow internals/upstream-review.md, then add a row -- 'allow', or 'deny' with the reason and the date."));
 
         disagreements.AddRange(judged
             .Except(snapshot, StringComparer.Ordinal)
@@ -533,7 +533,7 @@ internal sealed class ToolVerdictTests
             .Select(tool =>
                 $"'{tool}' has a row in {ToolVerdicts.FileName} and is in no upstream-snapshots/tools-list.json. "
                 + "Upstream removed it, or it was never spelled the way upstream spells it: either way the row is a judgement about nothing and the capability it describes is gone. "
-                + "Follow internals/UPSTREAM-REVIEW.md and delete the row, recording what went and why, or correct the spelling."));
+                + "Follow internals/upstream-review.md and delete the row, recording what went and why, or correct the spelling."));
 
         return disagreements;
     }

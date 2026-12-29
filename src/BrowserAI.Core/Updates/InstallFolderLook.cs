@@ -52,7 +52,7 @@ internal interface IInstallFolderLook
 /// Asking Windows who has a path open takes about 0.25 s, so each entry is first opened with no
 /// sharing, and the question is asked only where that is refused. A program's own file is asked
 /// about straight away: opened that way it cannot be started in that instant, and a chat may be
-/// starting BrowserAI. More in <c>internals/kb/windows.md</c>.
+/// starting BrowserAI. More in <c>internals/facts/windows.md</c>.
 /// </para>
 /// </remarks>
 /// <param name="installRoot">The folder that holds <c>current\</c>, or <see langword="null"/> when this BrowserAI is not installed.</param>

@@ -19,7 +19,7 @@
 *.md      text
 
 # The four upstream snapshots are compared byte for byte with what the payload
-# gives at every build (internals/TESTING.md), so git changes nothing in them. Were
+# gives at every build (internals/testing.md), so git changes nothing in them. Were
 # one of them normalised here, a file that upstream writes with CRLF would differ
 # for ever. `-text` and not `binary`, so that git still shows a readable diff.
 upstream-snapshots/** -text

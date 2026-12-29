@@ -30,7 +30,7 @@
      10. The files a release uploads are named, and Get-PublishCommand.ps1 gives the
          `gh release create` line that publishes them.
 
-    It does not push, tag or publish. internals/RELEASING.md is the order around it.
+    It does not push, tag or publish. internals/releasing.md is the order around it.
 
 .PARAMETER Channel
     The Velopack channel, in lower case: `vpk pack` writes the manifest's name in
@@ -165,7 +165,7 @@ else {
             Write-Error "$driftRefusal`nNo release was cut."
         }
         else {
-            Write-Error "No release was cut. Take the daily drift check AGENTS.md describes, adopt every drift it finds through internals/UPSTREAM-REVIEW.md, and cut again."
+            Write-Error "No release was cut. Take the daily drift check AGENTS.md describes, adopt every drift it finds through internals/upstream-review.md, and cut again."
         }
         exit 1
     }

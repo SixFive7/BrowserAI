@@ -16,7 +16,7 @@ namespace BrowserAI.Updates;
 /// the class, and <c>CLSID\{class}\LocalServer32</c> the program COM starts, to which it adds
 /// <c>-Embedding</c>. Nothing is needed on Velopack's shortcut. The class is derived from the
 /// application id, so a test pack and a real install do not overwrite each other's. More in
-/// <c>internals/kb/windows.md</c>.
+/// <c>internals/facts/windows.md</c>.
 /// </remarks>
 internal static class ToastActivatorRegistration
 {

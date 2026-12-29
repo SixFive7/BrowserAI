@@ -183,7 +183,7 @@ internal static class SuiteFilter
                 + "      block is character-for-character the shape a full run's is. --treenode-filter\n"
                 + "      also reads '|' as an OR INSIDE one path segment and never between whole path\n"
                 + "      patterns, so a filter can select far more or far less than it looks like it\n"
-                + $"      selects -- see internals/kb/toolchain.md. {SuiteEnvironment.ReleaseRunVariable}=1 makes this state a failure.",
+                + $"      selects -- see internals/facts/toolchain.md. {SuiteEnvironment.ReleaseRunVariable}=1 makes this state a failure.",
 
             SuiteFilterVerdict.Unread => row + "\n"
                 + "      ⚠️  THIS RUN DID NOT ANSWER whether it was filtered, and 'FULL RUN' is therefore\n"

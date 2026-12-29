@@ -72,7 +72,7 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Redirecting the streams does not suppress the window (internals/kb/windows.md). A run from
+    /// Redirecting the streams does not suppress the window (internals/facts/windows.md). A run from
     /// a terminal does not show that, because the child joins the terminal's own console. Started by a
     /// program without a console, each such launch puts a terminal window on the screen.
     /// </para>
@@ -2304,22 +2304,22 @@ internal sealed partial class HouseRuleTests
         await Assert.That(Voiced("X.txt", $"Symbol; error; use the other one {Frame} this")).IsNotEmpty();
 
         // One control for each kind.
-        await Assert.That(TellOffences("internals/TESTING.md", $"the suite is a gate {Frame} a suggestion")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"{Lead} the order, because it matters")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"{Marker}, the gate is still the gate")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"the run is {Stock} instantaneous")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"the suite is a gate {Frame} a suggestion")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"{Lead} the order, because it matters")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"{Marker}, the gate is still the gate")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"the run is {Stock} instantaneous")).IsNotEmpty();
 
         // And what is ordinary English.
-        await Assert.That(TellOffences("internals/TESTING.md", "the suite is a gate, not a suggestion")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", "a comment that said the peer wakes a blocked read")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", "a second user can additionally enumerate the root")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", "the suite is a gate, not a suggestion")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", "a comment that said the peer wakes a blocked read")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", "a second user can additionally enumerate the root")).IsEmpty();
 
         // What is left out, over the same reader.
-        await Assert.That(TellOffences("internals/TESTING.md", $"the note said \"{Frame}\" and meant it")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"a wrapped quotation \"one half\nand {Frame} the other\" ends here")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"a code span `{Frame}` is a name")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"> a blockquote {Frame} a sentence")).IsEmpty();
-        await Assert.That(TellOffences("internals/TESTING.md", $"```\n{Frame}\n```")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"the note said \"{Frame}\" and meant it")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"a wrapped quotation \"one half\nand {Frame} the other\" ends here")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"a code span `{Frame}` is a name")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"> a blockquote {Frame} a sentence")).IsEmpty();
+        await Assert.That(TellOffences("internals/testing.md", $"```\n{Frame}\n```")).IsEmpty();
         await Assert.That(TellOffences("X.cs", $"/// a doc element <c>{Frame}</c> names it")).IsEmpty();
 
         // Code files are read for their comments, and a URL in a literal is no comment.
@@ -2341,23 +2341,23 @@ internal sealed partial class HouseRuleTests
         await Assert.That(TellOffences(named, $"// the {word} of browsers")).IsNotEmpty();
 
         // The words of a build's own workflow, one control for each, in a comment and in a literal.
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"found by {WorkUnit} SESS on the day")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"the {WorkUnit}'s own run went red")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"read by {Reviewer} T1")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"settled by the {Coordinator}")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"measured inside a {Delegate}'s shell")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"a conversation's {DelegateJoined}s share it")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"found by {WorkUnit} SESS on the day")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"the {WorkUnit}'s own run went red")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"read by {Reviewer} T1")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"settled by the {Coordinator}")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"measured inside a {Delegate}'s shell")).IsNotEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"a conversation's {DelegateJoined}s share it")).IsNotEmpty();
         await Assert.That(TellOffences("X.cs", $"// found by {WorkUnit} FINAL")).IsNotEmpty();
         await Assert.That(Voiced("X.cs", $"var s = \"found by {WorkUnit} FINAL\";")).IsNotEmpty();
 
         // The same nouns as this tree's own terms, or as ordinary English.
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"the update {WorkUnit} defers, the server's {WorkUnit} too, and the delta {WorkUnit} works")).IsEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"the update\n{WorkUnit} wrapped, and the pre-release {WorkUnit} spends")).IsEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"the update {WorkUnit} defers, the server's {WorkUnit} too, and the delta {WorkUnit} works")).IsEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"the update\n{WorkUnit} wrapped, and the pre-release {WorkUnit} spends")).IsEmpty();
         await Assert.That(TellOffences("X.cs", $"/// it opened the update\n/// {WorkUnit} as well")).IsEmpty();
         await Assert.That(TellOffences("X.cs", $"/// found by the {Reviewer}\n/// T1 reading the code")).IsNotEmpty();
         await Assert.That(TellOffences("X.cs", $"/// settled by the root\n/// session that day")).IsNotEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"a {Reviewer} method reads the record and the {Reviewer} returns")).IsEmpty();
-        await Assert.That(TellOffences("internals/HAZARDS.md", $"the page says \"under option d ({WorkUnit} c)\" and meant it")).IsEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"a {Reviewer} method reads the record and the {Reviewer} returns")).IsEmpty();
+        await Assert.That(TellOffences("internals/hazards.md", $"the page says \"under option d ({WorkUnit} c)\" and meant it")).IsEmpty();
 
         // Which files speak for the product: the suite does not.
         await Assert.That(IsProductVoice("src/BrowserAI/Proxy/ServerInstructions.cs")).IsTrue();
@@ -2666,12 +2666,12 @@ internal sealed partial class HouseRuleTests
         // The control, one for each character.
         foreach (var character in new[] { EmDash, EnDash, CurlyOpenSingle, CurlyCloseSingle, CurlyOpenDouble, CurlyCloseDouble, Ellipsis, NoBreakSpace })
         {
-            await Assert.That(TypedCharacterOffences("internals/TESTING.md", $"a sentence {character} with one in it"))
+            await Assert.That(TypedCharacterOffences("internals/testing.md", $"a sentence {character} with one in it"))
                 .IsNotEmpty()
                 .Because($"U+{((int)character).ToString("X4", CultureInfo.InvariantCulture)} is one of the five classes and must be found");
         }
 
-        await Assert.That(TypedCharacterOffences("internals/TESTING.md", "a sentence -- with two hyphens, \"straight quotes\", an apostrophe's and three full stops...")).IsEmpty();
+        await Assert.That(TypedCharacterOffences("internals/testing.md", "a sentence -- with two hyphens, \"straight quotes\", an apostrophe's and three full stops...")).IsEmpty();
 
         // Text of somebody else is not read.
         await Assert.That(IsSwept("third-party/sqlite/sqlite3.c")).IsFalse();

@@ -11,7 +11,7 @@ namespace BrowserAI.Runtime;
 /// Chromium does not say in words that it cannot use a profile folder. When the folder cannot be made it puts a box on the
 /// desktop and waits, so the call runs into Playwright's three-minute timeout. When the folder refuses the account it ends
 /// with exit code 21, which Playwright reports as "Browser is already in use". And a Windows policy named
-/// <c>UserDataDir</c> replaces the folder on the command line without a word. <c>internals/kb/chromium.md</c> says
+/// <c>UserDataDir</c> replaces the folder on the command line without a word. <c>internals/facts/chromium.md</c> says
 /// how to check each again.
 /// </remarks>
 internal static class ProfileFolder

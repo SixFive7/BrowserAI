@@ -194,7 +194,7 @@ internal sealed class StraySweep
     /// <para>
     /// A drive letter can be mapped to a dead share as well, directly or through <c>subst</c>, and costs the same.
     /// <see cref="VolumeIdentity.Through"/> finds that out without opening anything, in about a millisecond (see
-    /// <c>internals/kb/windows.md</c>). Only network drives are refused: refusing more would leave
+    /// <c>internals/facts/windows.md</c>). Only network drives are refused: refusing more would leave
     /// strays running.
     /// </para>
     /// </remarks>
