@@ -354,7 +354,7 @@ internal sealed partial class RelayTests
             await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
             await rig.StepAsync(RelayConstants.HoldBound);
 
-            await answersAsync(rig, "1", RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.Facts.LogPath, RelayConstants.HoldBound));
+            await answersAsync(rig, "1", RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.LogPath, RelayConstants.HoldBound));
 
             // The same, for a process that is still young.
             rig.Finder.Absence = new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch);
@@ -450,7 +450,7 @@ internal sealed partial class RelayTests
             await rig.SendAsync(NewCall("3"));
             await Assert.That(await NewBarrierAsync(rig)).IsEmpty();
             await rig.StepAsync(OneTick);
-            await answersAsync(rig, "3", RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.Facts.LogPath));
+            await answersAsync(rig, "3", RelayErrors.Hung("browser_navigate", wasPassedOn: true, RelayRig.LogPath));
         }
 
         // Cut off by an update a person chose to install now.
@@ -618,7 +618,7 @@ internal sealed partial class RelayTests
 
             await Assert.That(unsupported.IdText).IsEqualTo($"{id}");
             await Assert.That((int?)unsupported.Error?["code"]).IsEqualTo(-32022).Because(unsupported.Text);
-            await Assert.That(unsupported.Error!["data"]!.ToJsonString()).IsEqualTo(BothRevisionsFor("2027-01-01"));
+            await Assert.That(unsupported.Error!["data"]!.ToJsonString()).IsEqualTo(EveryRevisionFor("2027-01-01"));
 
             string[] malformed =
             [

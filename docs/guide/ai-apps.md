@@ -98,6 +98,8 @@ Many apps keep this in a JSON file, in this shape. Mind the two backslashes:
 }
 ```
 
+BrowserAI speaks MCP at the versions `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` and `2026-07-28`, and answers an app at the one it asks for. It does not read several requests in one message, which only `2025-03-26` allows.
+
 ## Where BrowserAI looks for the apps
 
 If your app is not found, compare where it is with this list.

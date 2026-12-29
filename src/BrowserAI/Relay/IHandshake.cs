@@ -14,7 +14,10 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal interface IHandshake
 {
-    /// <summary>Answers a client frame at MCP revision <c>2025-11-25</c>, or one that comes before any revision is chosen.</summary>
+    /// <summary>
+    /// Answers a client frame at the MCP revision its <c>initialize</c> asked for, or one that comes before any revision is
+    /// chosen.
+    /// </summary>
     /// <param name="frame">The frame as the client sent it, without its newline.</param>
     /// <param name="cancellationToken">Ends the wait when the relay ends.</param>
     /// <returns>The answer's frame, without a newline; or <see langword="null"/> for a notification.</returns>

@@ -165,9 +165,11 @@ internal sealed partial class RelayEngine
         // Whatever came before it, a probe at the later revision included.
         _opening = Opening.Handshake;
         _subscriptions.Clear();
-        RelayLog.Opened(_logger, BrowserProxy.CallerProtocolVersion);
+        var parameters = RelayFrame.Node(frame.Params);
+        var revision = BrowserProxy.RevisionFor(parameters);
+        RelayLog.Opened(_logger, revision);
 
-        var client = Member(RelayFrame.Node(frame.Params), "clientInfo");
+        var client = Member(parameters, "clientInfo");
         _clientName = Text(Member(client, "name"));
         _clientVersion = Text(Member(client, "version"));
 

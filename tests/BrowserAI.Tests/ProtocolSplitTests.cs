@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The MCP revisions: two offered to the caller, and one fixed for the child.</summary>
+/// <summary>The MCP revisions: the caller's own choice among those BrowserAI has, and one fixed for the child.</summary>
 /// <remarks>
 /// <para>
 /// The child never refuses a revision: it lowers a newer one and repeats an older one, both without
@@ -25,7 +25,7 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class ProtocolSplitTests
 {
-    /// <summary>A revision older than any BrowserAI offers.</summary>
+    /// <summary>A revision older than the one the background and the child speak.</summary>
     private const string OlderRevision = "2025-06-18";
 
     /// <summary>The revision whose clients open with <c>server/discover</c>, as Claude Code and Codex do.</summary>
@@ -115,7 +115,7 @@ internal sealed class ProtocolSplitTests
             var unknown = await client.EnvelopeAsync("tools/list", AtTheNewRevision(revision: "2027-01-01"));
 
             await Assert.That(ErrorCode(unknown)).IsEqualTo(UnsupportedProtocolVersion);
-            await Assert.That(unknown["error"]?["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewOpeningRevision}\",\"{TestDefaults.CallerProtocolVersion}\"]");
+            await Assert.That(unknown["error"]?["data"]?["supported"]?.ToJsonString()).IsEqualTo($"[\"{NewOpeningRevision}\",\"{TestDefaults.CallerProtocolVersion}\",\"{OlderRevision}\",\"2025-03-26\",\"2024-11-05\"]");
         }
 
         async Task<RawStdioClient> startAsync() => await RawStdioClient.StartAsync(
@@ -187,12 +187,12 @@ internal sealed class ProtocolSplitTests
         return child.NegotiatedProtocolVersion;
     }
 
-    /// <remarks>
-    /// The SDK answers <c>initialize</c> with the configured revision and repeats the caller's only when
-    /// none is configured. Codex offers <c>2025-06-18</c> and accepts the answer.
-    /// </remarks>
+    /// <summary>
+    /// A caller whose library knows only an older revision ends the connection when it is answered with a newer one.
+    /// It is answered at its own, and its calls reach the background, which speaks the newer one.
+    /// </summary>
     [Test]
-    public async Task ACallerOfferingAnOlderRevisionIsAnsweredWithTheOneBrowserAiOffers()
+    public async Task ACallerThatAsksForAnOlderRevisionIsServedAtThatRevision()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
@@ -208,8 +208,16 @@ internal sealed class ProtocolSplitTests
 
         var initialize = await client.InitializeAsync(OlderRevision);
 
-        await Assert.That((string?)initialize["protocolVersion"]).IsEqualTo(BrowserProxy.CallerProtocolVersion);
+        await Assert.That((string?)initialize["protocolVersion"]).IsEqualTo(OlderRevision);
         await Assert.That(OlderRevision).IsNotEqualTo(BrowserProxy.CallerProtocolVersion);
+
+        var answer = await client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.List,
+            ["arguments"] = new JsonObject { ["directory"] = scratch.Path },
+        });
+
+        await Assert.That((bool?)answer["isError"] ?? false).IsFalse().Because(answer.ToJsonString());
     }
 
     /// <summary>

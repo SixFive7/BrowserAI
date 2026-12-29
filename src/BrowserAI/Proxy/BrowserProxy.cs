@@ -41,13 +41,29 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <summary>The protocol revision BrowserAI speaks to a child.</summary>
     public const string ChildProtocolVersion = ChildConnection.ChildProtocolVersion;
 
-    /// <summary>The protocol revision for a caller that opens with <c>initialize</c>.</summary>
+    /// <summary>The newest protocol revision for a caller that opens with <c>initialize</c>, and the one the background speaks.</summary>
     /// <remarks>
     /// It has to be set: without it the SDK offers every revision it knows, also one that BrowserAI does not write its
     /// answers for, and a client then rejects the tool list (internals/kb/ai-apps.md). The SDK offers one revision or all of
-    /// them, so the relay keeps a server for each of these two (<see cref="Relay.SdkHandshake"/>).
+    /// them, so the relay keeps a server for each one that a client asks for (<see cref="Relay.SdkHandshake"/>).
     /// </remarks>
     public const string CallerProtocolVersion = "2025-11-25";
+
+    /// <summary>Every protocol revision a caller may open at with <c>initialize</c>, the newest first.</summary>
+    /// <remarks>
+    /// The answers are the same at each of them: what a later one added is a member that an earlier one ignores, and
+    /// BrowserAI needs none of it. A client whose library knows only an older one ends the connection when it is answered
+    /// with a newer one. The one thing missing is the batch of requests that <c>2025-03-26</c>, and no other, asks a server
+    /// to take: the relay does not read one.
+    /// </remarks>
+    public static IReadOnlyList<string> HandshakeProtocolVersions { get; } = [CallerProtocolVersion, "2025-06-18", "2025-03-26", "2024-11-05"];
+
+    /// <summary>The revision a caller's <c>initialize</c> is answered at: the one it asked for, or the newest when BrowserAI does not have that one.</summary>
+    /// <param name="initialize">The parameters of the <c>initialize</c>.</param>
+    public static string RevisionFor(JsonNode? initialize) =>
+        WireJson.Text(WireJson.Member(initialize, "protocolVersion")) is { } asked && HandshakeProtocolVersions.Contains(asked, StringComparer.Ordinal)
+            ? asked
+            : CallerProtocolVersion;
 
     /// <summary>The protocol revision for a caller that opens without <c>initialize</c> and names a revision in each request.</summary>
     /// <remarks>
@@ -149,7 +165,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
     }
 
     /// <summary>What every server of BrowserAI says at <c>initialize</c>: name, version, instructions, revision and capability.</summary>
-    /// <param name="revision">The revision to offer: one of the two above.</param>
+    /// <param name="revision">The revision to offer: one of those above.</param>
     /// <returns>Options with no incoming filter yet.</returns>
     internal static McpServerOptions CallerFacingOptions(string revision = CallerProtocolVersion)
     {
@@ -167,7 +183,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
             Capabilities = new ServerCapabilities
             {
                 // Without this `initialize` advertises no tools. At 2026-07-28 it also offers the list-changed
-                // notification, because there Claude Code only subscribes to what is offered; at 2025-11-25 the
+                // notification, because there Claude Code only subscribes to what is offered; before it the
                 // notification needs no offer.
                 Tools = new ToolsCapability { ListChanged = revision is ModernCallerProtocolVersion ? true : null },
             },

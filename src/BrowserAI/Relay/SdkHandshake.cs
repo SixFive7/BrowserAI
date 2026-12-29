@@ -16,8 +16,8 @@ namespace BrowserAI.Relay;
 /// <remarks>
 /// <para>
 /// The SDK's server is built from <see cref="BrowserProxy.CallerFacingOptions"/>, so nothing about the protocol is
-/// written twice. There are two servers, one for each revision a client may open at, because the SDK offers either
-/// one revision or every revision it implements, and BrowserAI offers two.
+/// written twice. There is a server for each revision a client may open at, because the SDK offers either one revision
+/// or every revision it implements, and a later SDK would then offer one that BrowserAI writes no answers for.
 /// </para>
 /// <para>
 /// The servers have no tool handlers. The engine serves <c>tools/list</c>, <c>tools/call</c> and
@@ -32,8 +32,15 @@ namespace BrowserAI.Relay;
 /// </remarks>
 internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
 {
-    private readonly Lazy<InMemoryServer> _handshake = new(static () => new(BrowserProxy.CallerFacingOptions()));
+    private readonly Dictionary<string, Lazy<InMemoryServer>> _handshakes = BrowserProxy.HandshakeProtocolVersions.ToDictionary(
+        static revision => revision,
+        static revision => new Lazy<InMemoryServer>(() => new(BrowserProxy.CallerFacingOptions(revision))),
+        StringComparer.Ordinal);
+
     private readonly Lazy<InMemoryServer> _modern = new(static () => new(ModernOptions()));
+
+    /// <summary>The revision of the last <c>initialize</c>, whose server answers what comes after it.</summary>
+    private string _revision = BrowserProxy.CallerProtocolVersion;
 
     private int _disposed;
 
@@ -43,21 +50,31 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
 
     /// <summary>
     /// Makes the handshake. Each server starts with the first frame that is its own, because most connections need one
-    /// of the two and the client waits for whatever is started before its first answer.
+    /// of them and the client waits for whatever is started before its first answer.
     /// </summary>
     public static SdkHandshake Start() => new();
 
     /// <inheritdoc />
-    public Task<byte[]?> AnswerAsync(byte[] frame, CancellationToken cancellationToken) =>
-        AskAsync(_handshake, frame, IsAToolMethod, cancellationToken);
+    /// <remarks>The engine asks one frame at a time, so the revision an <c>initialize</c> chose stands before the next one.</remarks>
+    public Task<byte[]?> AnswerAsync(byte[] frame, CancellationToken cancellationToken)
+    {
+        var message = MessageOf(frame);
+
+        if (message is JsonRpcRequest { Method: RequestMethods.Initialize } opening)
+        {
+            _revision = BrowserProxy.RevisionFor(opening.Params);
+        }
+
+        return AskAsync(_handshakes[_revision], message, IsAToolMethod, cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<byte[]?> AnswerModernAsync(byte[] frame, CancellationToken cancellationToken) =>
-        AskAsync(_modern, frame, static request => IsAToolMethod(request) || request.Method is RequestMethods.SubscriptionsListen, cancellationToken);
+        AskAsync(_modern, MessageOf(frame), static request => IsAToolMethod(request) || request.Method is RequestMethods.SubscriptionsListen, cancellationToken);
 
     /// <inheritdoc />
     public async Task<byte[]> RefuseAsync(byte[] frame, CancellationToken cancellationToken) =>
-        await AskAsync(_modern, frame, static _ => false, cancellationToken).ConfigureAwait(false)
+        await AskAsync(_modern, MessageOf(frame), static _ => false, cancellationToken).ConfigureAwait(false)
             ?? throw new ArgumentException("Only a request can be refused.", nameof(frame));
 
     /// <inheritdoc />
@@ -68,7 +85,7 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
             return;
         }
 
-        foreach (var server in new[] { _handshake, _modern })
+        foreach (var server in _handshakes.Values.Append(_modern))
         {
             if (server.IsValueCreated)
             {
@@ -80,13 +97,16 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
     private static bool IsAToolMethod(JsonRpcRequest request) =>
         request.Method is RequestMethods.ToolsList or RequestMethods.ToolsCall;
 
-    private static async Task<byte[]?> AskAsync(Lazy<InMemoryServer> server, byte[] frame, Func<JsonRpcRequest, bool> isRoutedElsewhere, CancellationToken cancellationToken)
+    private static JsonRpcMessage MessageOf(byte[] frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        var message = JsonLines.Parse(new ReadOnlySequence<byte>(frame))
+        return JsonLines.Parse(new ReadOnlySequence<byte>(frame))
             ?? throw new ArgumentException("The frame is JSON null, not a message.", nameof(frame));
+    }
 
+    private static async Task<byte[]?> AskAsync(Lazy<InMemoryServer> server, JsonRpcMessage message, Func<JsonRpcRequest, bool> isRoutedElsewhere, CancellationToken cancellationToken)
+    {
         if (message is JsonRpcRequest routed && isRoutedElsewhere(routed))
         {
             throw new InvalidOperationException(

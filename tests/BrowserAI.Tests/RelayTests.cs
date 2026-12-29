@@ -30,6 +30,48 @@ internal sealed partial class RelayTests
     private static readonly Lock CensusGate = new();
 
     /// <summary>
+    /// <c>initialize</c> is answered at the revision the client asked for, and at the newest that has an
+    /// <c>initialize</c> when BrowserAI does not have that one. A client whose library knows only an older revision
+    /// ends the connection when it gets another.
+    /// </summary>
+    /// <remarks>
+    /// All on one connection, because a client may open again, and each answer goes by the last <c>initialize</c>.
+    /// <c>2026-07-28</c> has none: a client that asks for it with <c>initialize</c> is told of the newest that has.
+    /// </remarks>
+    [Test]
+    public async Task InitializeIsAnsweredAtTheRevisionTheClientAskedFor()
+    {
+        await using var rig = RelayRig.Start();
+
+        (string Asked, string Answered)[] revisions =
+        [
+            ("\"2025-06-18\"", "2025-06-18"),
+            ("\"2024-11-05\"", "2024-11-05"),
+            ("\"2025-03-26\"", "2025-03-26"),
+            ("\"2025-11-25\"", "2025-11-25"),
+            ("\"2026-07-28\"", "2025-11-25"),
+            ("\"1900-01-01\"", "2025-11-25"),
+        ];
+
+        foreach (var (asked, answered) in revisions)
+        {
+            await rig.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":" + asked
+                + ",\"capabilities\":{},\"clientInfo\":{\"name\":\"an-older-app\",\"version\":\"1\"}}}");
+
+            var answer = await rig.NextAsync();
+
+            await Assert.That(Json.Text(answer.Result, "protocolVersion")).IsEqualTo(answered).Because(asked);
+            await Assert.That(Json.Text(answer.Result, "instructions")).IsEqualTo(ServerInstructions.Text).Because(asked);
+
+            await rig.SendAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            await rig.SendAsync("""{"jsonrpc":"2.0","id":"p1","method":"ping"}""");
+            await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("p1").Because(asked);
+
+            await Assert.That((await rig.ListAsync()).Result!["tools"]).IsNotNull().Because(asked);
+        }
+    }
+
+    /// <summary>
     /// <c>initialize</c>, <c>tools/list</c>, <c>ping</c> and the rest of what needs no background are
     /// answered at once with no background at all, so a client's first turn has the tools.
     /// </summary>

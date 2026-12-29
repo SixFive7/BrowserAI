@@ -185,8 +185,8 @@ internal sealed partial class RelayEngine
     /// <remarks>
     /// SDK 2.5.0 answers metadata it fails to read, half of a surrogate pair for one, with an internal error and
     /// no reason, so there the relay says itself what is wrong. Where the SDK names the revisions it knows, the
-    /// relay names both: each SDK server here knows only its own, and a client that is told of the other can open
-    /// with <c>initialize</c> where it would have given up.
+    /// relay names all of BrowserAI's: each SDK server here knows only its own, and a client that is told of the others
+    /// can open with <c>initialize</c> where it would have given up.
     /// </remarks>
     /// <param name="frame">The request.</param>
     /// <param name="id">Its id.</param>
@@ -214,7 +214,7 @@ internal sealed partial class RelayEngine
                 break;
 
             case (int)McpErrorCode.UnsupportedProtocolVersion when Member(error, "data") is JsonObject data:
-                data["supported"] = new JsonArray(BrowserProxy.ModernCallerProtocolVersion, BrowserProxy.CallerProtocolVersion);
+                data["supported"] = new JsonArray([BrowserProxy.ModernCallerProtocolVersion, .. BrowserProxy.HandshakeProtocolVersions]);
                 answer = RelayFrame.Read(answer.WithPayload(RelayWire.Json(error!)));
                 break;
 

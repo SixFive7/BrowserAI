@@ -24,14 +24,14 @@ What the app did stands in the file of the stand-in server. What the model was g
 
 ## MCP
 
-### There are two revisions, and a client opens each in its own way
+### There are two ways to open, and the revision goes with it
 
-At `2025-11-25` a client opens with `initialize`. At `2026-07-28` there is no `initialize` and no `ping`: a client opens with `server/discover`, every request carries the revision, the client and its capabilities in `_meta`, every result needs a `resultType`, and a server may announce a change only on a subscription the client opened with `subscriptions/listen`. The relay serves both, one for each connection. The background and the child stay at `2025-11-25`.
+Up to `2025-11-25` a client opens with `initialize` and names the newest revision it knows. The server answers with that one or with another, and a client that does not know the other ends the connection. At `2026-07-28` there is no `initialize` and no `ping`: a client opens with `server/discover`, every request carries the revision, the client and its capabilities in `_meta`, every result needs a `resultType`, and a server may announce a change only on a subscription the client opened with `subscriptions/listen`. The relay serves both ways, one for each connection, and answers `initialize` at `2024-11-05`, `2025-03-26`, `2025-06-18` or `2025-11-25`. The background and the child stay at `2025-11-25`.
 
-A server that does not know a revision answers with error `-32022` and the revisions it does know in `data.supported`.
+A server that does not know the revision in a request answers with error `-32022` and the revisions it does know in `data.supported`.
 
 - **Holds for:** Claude Code 2.1.358, Codex 0.180.0-alpha.5.1, ModelContextProtocol 2.5.0
-- **Relied on by:** `RelayEngine`, `RequestEnvelope`, `ModernResult`, `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered`
+- **Relied on by:** `RelayEngine`, `RequestEnvelope`, `ModernResult`, `BrowserProxy.HandshakeProtocolVersions`, `ProtocolSplitTests.BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered`, `ProtocolSplitTests.ACallerThatAsksForAnOlderRevisionIsServedAtThatRevision`
 - **Check again:** connect a client of the .NET library to BrowserAI once with each revision, list the tools and make a call. The test does this in every run.
 
 ### Playwright's server speaks 2025-11-25 and never refuses another revision
@@ -69,6 +69,14 @@ A content block drops a member it does not know and throws on a kind of content 
 - **Holds for:** ModelContextProtocol 2.5.0
 - **Relied on by:** `VerbatimPayload`, `LosslessPassthroughTests.AResultArrivesAtTheCallerAsTheExactBytesTheChildWrote`, `LosslessPassthroughTests.ThereIsNoTypedToolHandlerLeftToFallBackTo`
 - **Check again:** read a result with an unknown member into `CallToolResult` and write it out again. The member is gone.
+
+### Its server offers one revision or all of them
+
+`McpServerOptions.ProtocolVersion` names one, and the server then answers every `initialize` with that one. Without it the server answers with the revision the client asked for, and serves every other one the library knows as well, `2026-07-28` among them and any that a later library adds. So the relay keeps a server for each revision it offers.
+
+- **Holds for:** ModelContextProtocol 2.5.0
+- **Relied on by:** `SdkHandshake`, `BrowserProxy.CallerProtocolVersion`, `RelayTests.InitializeIsAnsweredAtTheRevisionTheClientAskedFor`
+- **Check again:** start a server without `ProtocolVersion`, send it an `initialize` at `2025-06-18` and at `2025-11-25`, and compare the revisions in the answers. Then set one and send the other.
 
 ### Its list of tools leaves tools out without an error
 
