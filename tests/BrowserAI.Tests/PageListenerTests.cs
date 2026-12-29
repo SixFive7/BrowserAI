@@ -44,6 +44,9 @@ internal sealed class PageListenerTests
         var write = new PageRequest("POST", page + "action", ["127.0.0.1:54321"], ["http://127.0.0.1:54321"], ["same-origin"], ["application/json"], 2, false);
         var cookie = $"browserai-54321={token}";
         var plain = read with { RawTarget = $"/{name}/", Cookie = [cookie] };
+
+        // Its first character is another one whose lowest eight bits are those of the token's.
+        var beyondAscii = (char)(token[0] + 0x100) + token[1..];
         var stream = plain with { RawTarget = $"/{name}/events?tab=3", Origin = ["http://127.0.0.1:54321"], FetchSite = ["same-origin"], Upgrade = ["websocket"] };
 
         (string Shape, PageRequest Request, PageRefusal Expected)[] table =
@@ -64,6 +67,7 @@ internal sealed class PageListenerTests
             ("no token", read with { RawTarget = "/" }, PageRefusal.Token),
             ("the name with no token", read with { RawTarget = $"/{name}/" }, PageRefusal.Token),
             ("a wrong token of the right length", read with { RawTarget = $"/{new string('A', token.Length)}/{name}/" }, PageRefusal.Token),
+            ("the token with a character that only its lowest bits make ours", read with { RawTarget = $"/{beyondAscii}/{name}/" }, PageRefusal.Token),
             ("the token with no closing slash", read with { RawTarget = $"/{token}" }, PageRefusal.Token),
             ("the token without the name", read with { RawTarget = $"/{token}/" }, PageRefusal.Token),
             ("the token with a wrong name", read with { RawTarget = $"/{token}/{PageGate.NewName()}/" }, PageRefusal.Token),
@@ -104,6 +108,9 @@ internal sealed class PageListenerTests
             ("another port's cookie", plain with { Cookie = [$"browserai-54322={token}"] }, PageRefusal.Token),
             ("the cookie with a wrong token of the right length", plain with { Cookie = [$"browserai-54321={new string('A', token.Length)}"] }, PageRefusal.Token),
             ("the cookie with the token and more", plain with { Cookie = [$"browserai-54321={token}A"] }, PageRefusal.Token),
+            ("the cookie with a character that only its lowest bits make ours", plain with { Cookie = [$"browserai-54321={beyondAscii}"] }, PageRefusal.Token),
+            ("the cookie with no value", plain with { Cookie = ["browserai-54321="] }, PageRefusal.Token),
+            ("the cookie twice, with the token in the first", plain with { Cookie = [$"{cookie}; browserai-54321=A"] }, PageRefusal.None),
             ("the cookie with half the token", plain with { Cookie = [$"browserai-54321={token[..20]}"] }, PageRefusal.Token),
             ("the cookie on an absolute target", plain with { RawTarget = $"http://127.0.0.1:54321/{name}/" }, PageRefusal.Token),
             ("the cookie from a rebound name", plain with { Host = ["attacker.example:54321"] }, PageRefusal.Host),
@@ -151,6 +158,9 @@ internal sealed class PageListenerTests
         await Assert.That(gate.IsToken(token)).IsTrue();
         await Assert.That(gate.IsToken(token + "A")).IsFalse();
         await Assert.That(gate.IsToken(new string('A', token.Length))).IsFalse();
+        await Assert.That(gate.IsToken(token[..20])).IsFalse();
+        await Assert.That(gate.IsToken(beyondAscii)).IsFalse();
+        await Assert.That(gate.IsToken(string.Empty)).IsFalse();
         await Assert.That(gate.IsToken(null)).IsFalse();
         await Assert.That(PageGate.QueryOf(page + "events?tab=3&page=sessions")).IsEqualTo("tab=3&page=sessions");
         await Assert.That(PageGate.QueryValue("tab=3&page=sessions", "page")).IsEqualTo("sessions");
