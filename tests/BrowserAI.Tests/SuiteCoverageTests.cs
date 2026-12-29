@@ -1424,6 +1424,16 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(string.Join("\n", claudeMoved)).IsNotEqualTo(string.Join("\n", codexMoved));
         await Assert.That(claudeMoved.Count(line => line.Contains(Moved, StringComparison.Ordinal))).IsEqualTo(2);
 
+        // Codex reads a name between quotes as the same name, in each shape that the entry can have.
+        await File.WriteAllTextAsync(
+            codex,
+            "\"mcp_servers\".browserai.first = 1\n['mcp_servers'.browserai]\nsecond = 2\n[\"mcp_servers\".other]\nthird = 3\n[\"mcp_servers\"]\nbrowserai.fourth = 4\n");
+
+        var quoted = string.Join("\n", await RegistrationReadingsAsync(profile.Path));
+
+        await Assert.That(quoted).Contains("first = 1").And.Contains("second = 2").And.Contains("fourth = 4");
+        await Assert.That(quoted).DoesNotContain("third = 3");
+
         // An entry that is not there says so, for each client.
         await File.WriteAllTextAsync(claude, """{ "mcpServers": { "other": { "command": "c:/other.exe" } } }""");
         await File.WriteAllTextAsync(codex, "[mcp_servers.other]\ncommand = 'c:/other.exe'\n");

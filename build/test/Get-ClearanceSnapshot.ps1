@@ -214,6 +214,7 @@ $out += Read-WhatMustBeAbsent {
 #   - a `[mcp_servers.browserai]` table with its sub-tables, which `codex mcp add` writes;
 #   - a `browserai` key in a `[mcp_servers]` table, or a top-level `mcp_servers.browserai`
 #     key, which a person may write.
+# Each of the two names may stand between quotes, which means the same.
 # A value over several lines is followed until its brackets close.
 $codex = Join-Path $env:USERPROFILE '.codex\config.toml'
 $out += '--- ~/.codex/config.toml [mcp_servers.browserai], read as text ---'
@@ -229,11 +230,12 @@ if (Test-Path -LiteralPath $codex) {
         }
 
         $name = '(?:browserai|"browserai"|''browserai'')'
-        $entryTable = "^\s*\[\s*mcp_servers\s*\.\s*$name\s*(?:\.[^\]]*)?\]\s*(?:#.*)?$"
-        $serversTable = '^\s*\[\s*mcp_servers\s*\]\s*(?:#.*)?$'
+        $servers = '(?:mcp_servers|"mcp_servers"|''mcp_servers'')'
+        $entryTable = "^\s*\[\s*$servers\s*\.\s*$name\s*(?:\.[^\]]*)?\]\s*(?:#.*)?$"
+        $serversTable = "^\s*\[\s*$servers\s*\]\s*(?:#.*)?$"
         $anyTable = '^\s*\['
         $keyInServers = "^\s*$name\s*[.=]"
-        $keyAtTop = "^\s*mcp_servers\s*\.\s*$name\s*[.=]"
+        $keyAtTop = "^\s*$servers\s*\.\s*$name\s*[.=]"
 
         $table = ''
         $open = 0
