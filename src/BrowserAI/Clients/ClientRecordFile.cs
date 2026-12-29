@@ -18,29 +18,7 @@ internal static class ClientRecordFile
     public static ClientRecordAccess Files { get; } = new(ReadAllAsync, ReadEndsAsync, FoldersIn, ReadHeadAsync, FilesUnder, CodexState.TitleOfAsync);
 
     /// <summary>The first bytes of a file, as UTF-8 text, or <see langword="null"/> when it is empty or cannot be read.</summary>
-    public static async Task<string?> ReadHeadAsync(string path, int bytes)
-    {
-        try
-        {
-            var stream = Open(path);
-
-            await using var opened = stream.ConfigureAwait(false);
-            var buffer = new byte[(int)Math.Min(bytes, stream.Length)];
-
-            if (buffer.Length is 0)
-            {
-                return null;
-            }
-
-            var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false).ConfigureAwait(false);
-
-            return read is 0 ? null : Encoding.UTF8.GetString(buffer, 0, read);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return null;
-        }
-    }
+    public static async Task<string?> ReadHeadAsync(string path, int bytes) => (await ReadAsync(path, bytes, tailToo: false).ConfigureAwait(false))?.Head;
 
     /// <summary>The files in a folder and up to three folders deep whose names match a pattern, in ordinal order; none when it cannot be read.</summary>
     /// <remarks>
@@ -98,47 +76,7 @@ internal static class ClientRecordFile
     /// Both ends; the same text twice when the file is no longer than the window; <see langword="null"/> when it is
     /// empty or cannot be read.
     /// </returns>
-    public static async Task<(string Head, string Tail)?> ReadEndsAsync(string path, int window)
-    {
-        try
-        {
-            var stream = Open(path);
-
-            await using var opened = stream.ConfigureAwait(false);
-            var length = stream.Length;
-
-            if (length is 0)
-            {
-                return null;
-            }
-
-            var buffer = new byte[(int)Math.Min(window, length)];
-            var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false).ConfigureAwait(false);
-
-            if (read is 0)
-            {
-                return null;
-            }
-
-            var head = Encoding.UTF8.GetString(buffer, 0, read);
-            var tail = head;
-
-            if (length > window)
-            {
-                stream.Position = length - window;
-
-                var tailRead = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false).ConfigureAwait(false);
-
-                tail = Encoding.UTF8.GetString(buffer, 0, tailRead);
-            }
-
-            return (head, tail);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return null;
-        }
-    }
+    public static Task<(string Head, string Tail)?> ReadEndsAsync(string path, int window) => ReadAsync(path, window, tailToo: true);
 
     /// <summary>The folders directly inside a folder, or none when it cannot be read.</summary>
     public static IReadOnlyList<string> FoldersIn(string path)
@@ -150,6 +88,49 @@ internal static class ClientRecordFile
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return [];
+        }
+    }
+
+    /// <summary>The first bytes of a file and, when they are asked for and the file is longer, its last.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="window">How many bytes of each end.</param>
+    /// <param name="tailToo">
+    /// Whether the last bytes are read. A reader that needs only the first asks for no more, because a second read can fail
+    /// on a file that is being cut short, and take the first with it.
+    /// </param>
+    /// <returns>Both ends, the first twice when that is all; <see langword="null"/> when the file is empty or cannot be read.</returns>
+    private static async Task<(string Head, string Tail)?> ReadAsync(string path, int window, bool tailToo)
+    {
+        try
+        {
+            var stream = Open(path);
+
+            await using var opened = stream.ConfigureAwait(false);
+            var length = stream.Length;
+            var buffer = new byte[(int)Math.Min(window, length)];
+            var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false).ConfigureAwait(false);
+
+            if (read is 0)
+            {
+                return null;
+            }
+
+            var head = Encoding.UTF8.GetString(buffer, 0, read);
+
+            if (!tailToo || length <= window)
+            {
+                return (head, head);
+            }
+
+            stream.Position = length - window;
+
+            var tailRead = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false).ConfigureAwait(false);
+
+            return (head, Encoding.UTF8.GetString(buffer, 0, tailRead));
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
         }
     }
 
