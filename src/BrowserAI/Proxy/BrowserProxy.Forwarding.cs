@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;

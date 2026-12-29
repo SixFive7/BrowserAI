@@ -579,10 +579,6 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
         var proxy = _host.Accept(connection);
 
-        // The relay answers its client's tool list from the binary, and refuses a client with an old list
-        // itself.
-        proxy.ListsThroughTheRelay();
-
         try
         {
             var server = McpServer.Create(link, proxy.ServerOptions(), _loggerFactory);

@@ -14,8 +14,8 @@ using ModelContextProtocol.Server;
 namespace BrowserAI.Proxy;
 
 /// <summary>
-/// The MCP server a caller talks to: BrowserAI's own tools, every <c>@playwright/mcp</c> tool behind them, and the
-/// routing that decides which child a call goes to.
+/// The MCP server behind a relay: it answers a call to one of BrowserAI's own tools, and decides which child gets a call to
+/// one of <c>@playwright/mcp</c>'s.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,12 +25,12 @@ namespace BrowserAI.Proxy;
 /// answer comes back as the exact bytes the child wrote.
 /// </para>
 /// <para>
-/// <c>tools/list</c> is the exception: BrowserAI puts its own tools in front and adds <c>session</c> to every upstream
-/// schema. It rewrites the <see cref="JsonNode"/>, so unknown members survive, and never changes a tool's name.
+/// The relay answers <c>tools/list</c> itself and refuses the call of a client that never asked for one, so neither is done
+/// here.
 /// </para>
 /// <para>
-/// The options carry no <c>ListToolsHandler</c> and no <c>CallToolHandler</c> on purpose. If the filter below ever let a
-/// call through, the caller gets <c>-32601</c>, which is noticed, and not an answer with something missing.
+/// The options carry no <c>CallToolHandler</c> on purpose. If the filter below ever let a call through, the caller gets
+/// an error, which is noticed, and not an answer with something missing.
 /// </para>
 /// </remarks>
 internal sealed partial class BrowserProxy : IAsyncDisposable
@@ -74,7 +74,6 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
     private const string Unreadable = "<unreadable>";
 
     private readonly SessionHost _host;
-    private readonly bool _ownsHost;
     private readonly SessionManager _sessions;
     private readonly ToolVerdicts _verdicts;
     private readonly UpstreamToolList _upstream;
@@ -82,73 +81,29 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
 
     private int _disposed;
 
-    /// <summary>What every tool takes, read off the list this server answers with, or <see langword="null"/> before the first reading.</summary>
+    /// <summary>What every tool takes, or <see langword="null"/> before the first call.</summary>
     private ToolSignatures? _signatures;
 
-    /// <summary>Whether this connection has asked for a tool list since its handshake.</summary>
-    /// <remarks>Set when the request arrives and not when it is answered: the question is whether the client asked.</remarks>
-    private int _toolsListed;
-
-    /// <summary>Whether a relay answers this client's <c>tools/list</c>, and so makes the stale-list refusal itself.</summary>
-    private int _listedByTheRelay;
-
-    /// <summary>Whether the one stale-list refusal has been made. The next call is forwarded: refusing them all would stop a working session.</summary>
-    private int _staleListRefused;
-
-    private BrowserProxy(SessionHost host, CallerConnection connection, bool ownsHost, ILogger logger)
+    /// <summary>A proxy for one connection over a host's sessions. Disposing it lets go of what the connection drove.</summary>
+    /// <param name="host">The host, which goes on without it.</param>
+    /// <param name="connection">The connection.</param>
+    public BrowserProxy(SessionHost host, CallerConnection connection)
     {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(connection);
+
         _host = host;
         Connection = connection;
-        _ownsHost = ownsHost;
         _sessions = host.Sessions;
         _verdicts = host.Verdicts;
         _upstream = host.UpstreamTools;
-        _logger = logger;
+        _logger = host.LoggerFactory.CreateLogger<BrowserProxy>();
     }
 
     /// <summary>The connection this proxy answers.</summary>
     public CallerConnection Connection { get; }
 
-    /// <summary>A proxy for one connection over a host's sessions.</summary>
-    /// <param name="host">The host.</param>
-    /// <param name="connection">The connection.</param>
-    /// <param name="ownsHost">
-    /// Whether disposing the proxy disposes the host, which ends every session. Otherwise it only lets go of what its
-    /// connection drove.
-    /// </param>
-    /// <returns>The proxy.</returns>
-    internal static BrowserProxy For(SessionHost host, CallerConnection connection, bool ownsHost)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(connection);
-
-        return new BrowserProxy(host, connection, ownsHost, host.LoggerFactory.CreateLogger<BrowserProxy>());
-    }
-
-    /// <summary>Every open session's idle countdown, for the update and the dashboard.</summary>
-    public IReadOnlyList<SessionCountdown> SessionCountdowns() => _sessions.Countdowns();
-
-    /// <summary>A proxy with one connection and a host of its own, as the in-process tests use it.</summary>
-    /// <param name="loggerFactory">Where the proxy and the sessions log.</param>
-    /// <param name="environment">Where sessions keep their index, payload and configs, and the list and verdicts.</param>
-    /// <returns>The proxy.</returns>
-    public static BrowserProxy Create(ILoggerFactory loggerFactory, SessionEnvironment environment)
-    {
-        ArgumentNullException.ThrowIfNull(loggerFactory);
-        ArgumentNullException.ThrowIfNull(environment);
-
-#pragma warning disable CA2000 // Ownership moves into the proxy, which disposes the host.
-        return For(SessionHost.Create(loggerFactory, environment), new CallerConnection(), ownsHost: true);
-#pragma warning restore CA2000
-    }
-
-    /// <summary>
-    /// Marks this connection as a relay's. The relay answers its client's <c>tools/list</c> itself, so this proxy never sees
-    /// one and must not refuse the first call for that.
-    /// </summary>
-    public void ListsThroughTheRelay() => Volatile.Write(ref _listedByTheRelay, 1);
-
-    /// <summary>The options the MCP server is built from. A message filter answers the tool methods before any handler.</summary>
+    /// <summary>The options the MCP server is built from. A message filter answers every <c>tools/call</c> before any handler.</summary>
     public McpServerOptions ServerOptions()
     {
         var options = CallerFacingOptions();
@@ -220,13 +175,6 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             return;
         }
 
-        // The owner of the host ends every session. Any other proxy lets its connection's sessions live on.
-        if (_ownsHost)
-        {
-            await _host.DisposeAsync().ConfigureAwait(false);
-            return;
-        }
-
         await _host.EndAsync(Connection).ConfigureAwait(false);
     }
 
@@ -243,40 +191,17 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         // For every message: a child may report progress on the very first call.
         Connection.AnsweredThrough(context.Server);
 
-        if (context.JsonRpcMessage is JsonRpcRequest request)
+        if (context.JsonRpcMessage is JsonRpcRequest { Method: RequestMethods.ToolsCall } request)
         {
-            switch (request.Method)
-            {
-                case RequestMethods.Initialize:
-                    // Not a return: the SDK answers the handshake.
-                    Volatile.Write(ref _toolsListed, 0);
-                    Volatile.Write(ref _staleListRefused, 0);
-                    break;
-
-                case RequestMethods.ToolsList:
-                    Volatile.Write(ref _toolsListed, 1);
-                    await AnswerToolsListAsync(context.Server, request, cancellationToken).ConfigureAwait(false);
-                    return;
-
-                case RequestMethods.ToolsCall:
-                    if (await RefuseAToolListThatPredatesThisServerAsync(context.Server, request, cancellationToken).ConfigureAwait(false))
-                    {
-                        return;
-                    }
-
-                    // Every call is answered in time: with its own answer, or with `still_running` before the client
-                    // gives up. Nothing a call waits for below needs a limit of its own.
-                    await _host.SlowCalls.ServeAsync(
-                        Connection,
-                        context.Server,
-                        request,
-                        (call, work) => AnswerToolsCallAsync(call, request, work),
-                        cancellationToken).ConfigureAwait(false);
-                    return;
-
-                default:
-                    break;
-            }
+            // Every call is answered in time: with its own answer, or with `still_running` before the client
+            // gives up. Nothing a call waits for below needs a limit of its own.
+            await _host.SlowCalls.ServeAsync(
+                Connection,
+                context.Server,
+                request,
+                (call, work) => AnswerToolsCallAsync(call, request, work),
+                cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         await next(context, cancellationToken).ConfigureAwait(false);
@@ -289,95 +214,11 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         }
     }
 
-    /// <summary>Refuses the first call of a connection that has not asked for a tool list, and tells the client that the list changed.</summary>
-    /// <remarks>
-    /// <para>
-    /// Claude Code (2.1.353) starts a server that has exited again at the next tool call, and calls a tool before it asks for
-    /// the list. After an update the model would go on with the tools of the old version and read every error as its own
-    /// mistake.
-    /// </para>
-    /// <para>
-    /// The notification goes first, so that a client that acts on it has it before the refusal. The refusal is what reaches the
-    /// model; Codex ignores the notification. The tool's name is read without checking its type, because the call's own
-    /// refusal for a wrong type comes later.
-    /// </para>
-    /// </remarks>
-    /// <param name="caller">The connection to answer.</param>
-    /// <param name="request">The <c>tools/call</c> that arrived.</param>
-    /// <param name="cancellationToken">The caller's token.</param>
-    /// <returns><see langword="true"/> when the call was refused and must not be forwarded.</returns>
-    private async Task<bool> RefuseAToolListThatPredatesThisServerAsync(
-        McpServer caller,
-        JsonRpcRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (Volatile.Read(ref _toolsListed) is not 0 || Volatile.Read(ref _listedByTheRelay) is not 0)
-        {
-            return false;
-        }
-
-        if (Interlocked.Exchange(ref _staleListRefused, 1) is not 0)
-        {
-            return false;
-        }
-
-        var name = ToolNameOf(request);
-
-        var client = caller.ClientInfo?.Name;
-
-        // A shared host outlives the client's connection, so the client's list may still be the right one.
-        var throughTheHost = !_ownsHost;
-
-        if (throughTheHost)
-        {
-            ProxyLog.ToolListMayPredateTheSessionHost(_logger, name, client ?? "<unnamed>", BuildVersion.Current);
-        }
-        else
-        {
-            ProxyLog.ToolListPredatesThisServer(_logger, name, client ?? "<unnamed>", BuildVersion.Current);
-        }
-
-        var signatures = Signatures();
-
-        await caller.SendMessageAsync(
-            new JsonRpcNotification { Method = NotificationMethods.ToolListChangedNotification },
-            cancellationToken).ConfigureAwait(false);
-
-        // Sent past the place that answers every other call: nothing runs for it.
-        await caller.SendMessageAsync(
-            new JsonRpcResponse
-            {
-                Id = request.Id,
-                Result = TextResult(SessionErrors.ToolListPredatesThisServer(name, BuildVersion.Current, client, signatures), isError: true),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return true;
-    }
-
     /// <summary>The tool a <c>tools/call</c> names; a name that is not a string is <c>&lt;none&gt;</c>.</summary>
     internal static string ToolNameOf(JsonRpcRequest request) =>
         WireJson.Text(WireJson.Member(request.Params, "name")) ?? "<none>";
 
-    /// <summary>Answers <c>tools/list</c> from the list compiled into this binary, rewritten.</summary>
-    /// <remarks>
-    /// MCP does not let the list differ per connection, so it holds the tools of every capability. A session without one of
-    /// them forwards the call, and upstream answers that the tool does not exist.
-    /// </remarks>
-    private async Task AnswerToolsListAsync(McpServer caller, JsonRpcRequest request, CancellationToken cancellationToken)
-    {
-        // A fresh copy each time: the rewrite changes the object it is handed.
-        var rewritten = SessionToolSurface.Rewrite(_upstream.Result(), _verdicts);
-
-        // A call is checked against the list its caller was given.
-        Volatile.Write(ref _signatures, ToolSignatures.From(rewritten));
-
-        await caller.SendMessageAsync(
-            new JsonRpcResponse { Id = request.Id, Result = rewritten },
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>What every tool takes. When a call comes before any list, it is read from the same compiled list.</summary>
+    /// <summary>What every tool takes, read from the list compiled into this binary.</summary>
     private ToolSignatures Signatures()
     {
         if (Volatile.Read(ref _signatures) is { } known)

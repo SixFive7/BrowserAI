@@ -53,12 +53,7 @@ internal sealed class SessionHost : IAsyncDisposable
     }
 
     /// <summary>A proxy for one more connection. Disposing it leaves the host and its sessions running.</summary>
-    public BrowserProxy Accept(CallerConnection connection)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-
-        return BrowserProxy.For(this, connection, ownsHost: false);
-    }
+    public BrowserProxy Accept(CallerConnection connection) => new(this, connection);
 
     /// <summary>Lets go of what a connection drove, once it has ended.</summary>
     public Task EndAsync(CallerConnection connection) => Sessions.DetachAsync(connection);

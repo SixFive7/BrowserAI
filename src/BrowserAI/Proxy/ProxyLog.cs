@@ -52,13 +52,6 @@ internal static partial class ProxyLog
         Message = "'{Tool}' named session '{Session}', which is not open in this process; the caller was told to resume it.")]
     public static partial void UnknownSession(ILogger logger, string tool, string session);
 
-    /// <summary>A connection called a tool before it listed them, and the host cannot tell whether its list was this version's.</summary>
-    [LoggerMessage(
-        EventId = 24,
-        Level = LogLevel.Information,
-        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection to the session host, BrowserAI {Version}, which cannot tell whether the client's list was its own. Held back once, and notifications/tools/list_changed was sent with the answer.")]
-    public static partial void ToolListMayPredateTheSessionHost(ILogger logger, string tool, string client, string version);
-
     [LoggerMessage(
         EventId = 23,
         Level = LogLevel.Information,
@@ -125,13 +118,6 @@ internal static partial class ProxyLog
         Message = "'{Tool}' on the session at {Session} waits for the session's resume to finish starting its browser before it goes on.")]
     public static partial void WaitsForTheBrowserStart(ILogger logger, string tool, string session);
 
-    /// <summary>A connection called a tool before it asked for a list, so its list came from another BrowserAI. Normal after an update.</summary>
-    [LoggerMessage(
-        EventId = 18,
-        Level = LogLevel.Information,
-        Message = "'{Tool}' arrived from client '{Client}' before any tools/list on this connection, so its tool list predates BrowserAI {Version}. Held back once, and notifications/tools/list_changed was sent with the answer.")]
-    public static partial void ToolListPredatesThisServer(ILogger logger, string tool, string client, string version);
-
     [LoggerMessage(
         EventId = 26,
         Level = LogLevel.Information,
@@ -171,5 +157,5 @@ internal static partial class ProxyLog
 
     // Published versions wrote these ids for other events, so nothing may take them. ProxyLogTests reads
     // the next line.
-    // RETIRED-EVENT-IDS: 10, 11, 12, 19, 20, 21
+    // RETIRED-EVENT-IDS: 10, 11, 12, 18, 19, 20, 21, 24
 }
