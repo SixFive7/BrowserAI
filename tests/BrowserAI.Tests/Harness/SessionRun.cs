@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
@@ -476,22 +475,6 @@ internal sealed record SessionRun
         foreach (var child in Directory.EnumerateDirectories(source))
         {
             await CopyTreeAsync(child, Path.Combine(destination, Path.GetFileName(child)));
-        }
-    }
-
-    /// <summary>Reads a file that another process has open for writing.</summary>
-    private static async Task<string> ReadSharingAsync(string path)
-    {
-        try
-        {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-
-            return await reader.ReadToEndAsync();
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return $"<could not be read: {failure.Message}>";
         }
     }
 }

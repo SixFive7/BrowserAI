@@ -331,7 +331,7 @@ internal sealed class SessionHostTests
         }
 
         await Assert.That(rig.Host.Sessions.Find(directory)).IsNotNull()
-            .Because("a headed session is not closed for idleness, and its window is still open");
+            .Because("its window is still open, and these looks take far less time than a visible session may stand idle");
         await Assert.That(child.HasStopped).IsFalse();
 
         child.CloseTheWindow();

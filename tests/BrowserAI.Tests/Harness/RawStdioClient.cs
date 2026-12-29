@@ -157,7 +157,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                 pipe = PublishedBackground.NewPipeName();
 
                 (background, backgroundPump) = await PublishedBackground.StartAsync(job, workingDirectory, environment, pipe, arguments, backgroundError);
-                record = PublishedBackground.RecordFor(environment, arguments, pipe);
+                record = PublishedBackground.RecordFor(arguments, pipe);
                 relayArguments = [.. arguments, BrowserAI.Coordination.BackgroundPipe.PipeArgument, pipe];
             }
 

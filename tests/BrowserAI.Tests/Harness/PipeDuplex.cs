@@ -52,6 +52,12 @@ internal sealed class PipeDuplex
         await _serverToClient.Writer.CompleteAsync();
     }
 
+    /// <summary>
+    /// Ends what the server writes with a failure. The client's next read throws it, where
+    /// <see cref="CompleteWritersAsync"/> gives it the end of the stream.
+    /// </summary>
+    public async Task BreakWhatTheClientReadsAsync(IOException failure) => await _serverToClient.Writer.CompleteAsync(failure);
+
     /// <summary>Describes what is still open on this hop, or <see langword="null"/>.</summary>
     public string? WhatIsStillLive()
     {
@@ -83,6 +89,10 @@ internal sealed class PipeDuplex
             catch (InvalidOperationException)
             {
                 // The reader has been completed, so this direction is closed.
+            }
+            catch (IOException)
+            {
+                // The writer was ended with a failure, so this direction is closed too.
             }
         }
     }

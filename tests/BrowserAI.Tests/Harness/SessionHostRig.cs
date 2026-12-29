@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 
@@ -42,7 +43,12 @@ internal sealed class SessionHostRig : IAsyncDisposable
     public CapturingLoggerProvider Logs { get; }
 
     /// <summary>Starts a host over a rig's sessions, which the caller owns and disposes after this.</summary>
-    public static Task<SessionHostRig> StartAsync(RigSessionEnvironment sessions)
+    /// <param name="sessions">The rig's sessions.</param>
+    /// <param name="change">
+    /// Changes the environment the host gets, for a test that needs a member the rig does not set, or
+    /// <see langword="null"/> for the rig's own.
+    /// </param>
+    public static Task<SessionHostRig> StartAsync(RigSessionEnvironment sessions, Func<SessionEnvironment, SessionEnvironment>? change = null)
     {
         ArgumentNullException.ThrowIfNull(sessions);
 
@@ -56,7 +62,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
 
         sessions.CaptureSessionRecordsInto(logs);
 
-        return Task.FromResult(new SessionHostRig(SessionHost.Create(loggerFactory, sessions.Environment), sessions, loggerFactory, logs));
+        return Task.FromResult(new SessionHostRig(SessionHost.Create(loggerFactory, change?.Invoke(sessions.Environment) ?? sessions.Environment), sessions, loggerFactory, logs));
     }
 
     /// <summary>

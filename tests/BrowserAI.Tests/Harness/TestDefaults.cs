@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Registration;
 using ModelContextProtocol.Client;
 
 namespace BrowserAI.Tests.Harness;
@@ -27,6 +28,21 @@ internal static class TestDefaults
     /// processes is what a busy Windows machine is slowest at.
     /// </summary>
     public static TimeSpan ProcessHang { get; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The <c>--timeout</c> a test gives the real RegisterAI in place of the product's 30 seconds, through
+    /// <see cref="PatientRegisterAi"/>. RegisterAI starts the real AI apps, and a busy machine makes each of those
+    /// starts slow.
+    /// </summary>
+    public static TimeSpan RegisterAiTimeout { get; } = ProcessHang;
+
+    /// <summary>
+    /// How long a test waits for such a run: its own limit and one more <see cref="McpRegistrar.ToolTimeout"/>,
+    /// so that RegisterAI's limit ends the run first. A RegisterAI ended from outside while it starts an app
+    /// leaves that app suspended for good. RegisterAI 0.3.0 waits up to five seconds past its limit for the
+    /// app's output.
+    /// </summary>
+    public static TimeSpan RegisterAiWait { get; } = RegisterAiTimeout + McpRegistrar.ToolTimeout;
 
     /// <summary>
     /// For a real browser, or a whole conversation with one. It has to be longer than Playwright's

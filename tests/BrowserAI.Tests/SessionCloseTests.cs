@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -1118,11 +1117,11 @@ internal sealed class SessionCloseTests
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         // A page is up: BrowserAI's own close goes to the browser, and it closes the session.
-        var closed = await ResultOfAsync(rig, SessionToolSurface.Close, await CallAsync(rig, SessionToolSurface.Close, new JsonObject
+        var closed = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
         {
             ["session"] = directory,
             ["why"] = "the suite closing the browser it opened",
-        }));
+        });
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
         await Assert.That(TextOf(closed)).IsEqualTo(SessionManager.ClosedByTheAgent);
@@ -1533,20 +1532,6 @@ internal sealed class SessionCloseTests
             ["name"] = tool,
             ["arguments"] = arguments,
         });
-
-    /// <summary>
-    /// What a call ended with: its answer, or the result that is fetched when the call says it is still
-    /// running. A real browser on a busy machine can take longer than a call waits.
-    /// </summary>
-    private static async Task<JsonObject> ResultOfAsync(McpTestHarness rig, string tool, JsonObject answer)
-    {
-        while (TextOf(answer).StartsWith($$"""{"status":"{{StillRunningText.Status}}",""", StringComparison.Ordinal))
-        {
-            answer = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = StillRunningValueOf(answer, tool) });
-        }
-
-        return answer;
-    }
 
     /// <summary>The value under which the result of a call that is still running is fetched.</summary>
     private static string StillRunningValueOf(JsonObject result, string tool)

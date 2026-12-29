@@ -641,7 +641,7 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(held).IsNotNull();
 
         var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser, ["arguments"] = Chromium });
-        var still = JsonNode.Parse(TextOf(await AnswerAsync(rig, clock, asked)))!;
+        var still = JsonNode.Parse(TextOf(await AnswerAsync(clock, rig.Client.AwaitAsync(asked, "tools/call"))))!;
 
         await Assert.That((string?)still["status"]).IsEqualTo(StillRunningText.Status);
         await Assert.That(still["waitingFor"]).IsNull().Because("nobody knows what this waits for");
@@ -1352,13 +1352,12 @@ internal sealed class ReinstallBrowserTests
         return ((string)still["call"]!, (string)still["waitingFor"]!);
     }
 
-    /// <summary>Reads the answer to a call while the clock goes on, one look of the waiting call at a time.</summary>
-    private static async Task<JsonObject> AnswerAsync(McpTestHarness rig, ManualClock clock, int asked)
+    /// <summary>Awaits an answer while the clock goes on, one look of the waiting call at a time.</summary>
+    private static async Task<JsonObject> AnswerAsync(ManualClock clock, Task<RawResponse> answering)
     {
-        var answering = rig.Client.AwaitAsync(asked, "tools/call");
         var waited = System.Diagnostics.Stopwatch.StartNew();
 
-        while (!answering.IsCompleted && waited.Elapsed < TestDefaults.InProcessHang)
+        while (!answering.IsCompleted && waited.Elapsed < TestDefaults.ProcessHang)
         {
             clock.Advance(SessionTimes.ProvisioningPoll);
             await Task.Delay(TimeSpan.FromMilliseconds(20));
@@ -1367,31 +1366,16 @@ internal sealed class ReinstallBrowserTests
         return (await answering).Result!;
     }
 
-    /// <summary>Fetches the result of a call that waited, asking again for as long as it is still running.</summary>
+    /// <summary>Fetches the result of a call that waited, while the clock goes on. The client asks again for as long as it is still running.</summary>
     private static async Task<(string Text, bool IsError)> ResultAsync(McpTestHarness rig, ManualClock clock, string value)
     {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-
-        while (true)
+        var answer = await AnswerAsync(clock, rig.Client.SendAsync("tools/call", new JsonObject
         {
-            var asked = await rig.Client.BeginAsync("tools/call", new JsonObject
-            {
-                ["name"] = SessionToolSurface.WaitForResult,
-                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = value },
-            });
-            var answer = await AnswerAsync(rig, clock, asked);
-            var text = TextOf(answer);
+            ["name"] = SessionToolSurface.WaitForResult,
+            ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = value },
+        }));
 
-            if (!text.StartsWith("{\"status\":\"" + StillRunningText.Status + "\"", StringComparison.Ordinal))
-            {
-                return (text, (bool?)answer["isError"] is true);
-            }
-
-            if (waited.Elapsed > TestDefaults.ProcessHang)
-            {
-                throw new TimeoutException($"The call was still running after {waited.Elapsed.TotalSeconds:F0} s: {text}");
-            }
-        }
+        return (TextOf(answer), (bool?)answer["isError"] is true);
     }
 
     /// <summary>Waits for a probe's ready file, with a hang detector and not a budget.</summary>
