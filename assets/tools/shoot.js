@@ -26,6 +26,10 @@ async (page) => {
     taken.push(name + ' ' + clip.width + 'x' + clip.height);
   }
 
+  // No BrowserAI is behind these files. The page's WebSocket opens here and stays silent, because
+  // the page says across its top that BrowserAI does not answer, three seconds after it failed.
+  await page.routeWebSocket(/\/events\?/, () => {});
+
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1240, height: 1300 });
@@ -41,12 +45,14 @@ async (page) => {
     const bottom = await page.evaluate(() => Math.ceil(Math.max(document.querySelector('.map-layout').getBoundingClientRect().bottom, document.querySelector('.inspector').getBoundingClientRect().bottom)));
     await shot('conversations-' + scheme, { x: 0, y: 0, width: 1240, height: bottom + 24 });
 
-    // The heights end each picture between two cards; look at them again when the page changes.
-    for (const [file, name, width, height] of [['home', 'home', 1180, 1521], ['setup', 'apps', 1040, 831], ['storage', 'storage', 1040, 1207]]) {
+    // Each picture ends under the card named here. `under` is less than the 16 pixels between two
+    // cards where another card follows, so that no piece of that one is in the picture.
+    for (const [file, name, width, last, under] of [['home', 'home', 1180, '#card-install', 24], ['setup', 'apps', 1040, '#client-claude-code', 12], ['storage', 'storage', 1040, '.card.spaced', 24]]) {
       await page.setViewportSize({ width, height: 1300 });
       await page.goto(base + file + '.html', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(600);
-      await shot(name + '-' + scheme, { x: 0, y: 0, width, height });
+      const end = await page.evaluate((card) => Math.ceil(document.querySelector(card).getBoundingClientRect().bottom), last);
+      await shot(name + '-' + scheme, { x: 0, y: 0, width, height: end + under });
     }
   }
 

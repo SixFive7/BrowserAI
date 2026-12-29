@@ -31,13 +31,18 @@ Nothing notices that a picture is out of date. Take all ten again, light and dar
 tools write the page with a made-up state, so no name or path of a real PC gets into a picture.
 
 1. Build `tests/BrowserAI.Tests`. Its output folder has the three libraries the next step needs.
-2. `pwsh -File assets/tools/render.ps1 -Libraries <that folder> -Out <a folder in .work>`. When a
-   method of the page has changed its arguments, this step fails, and `Render.cs` has to follow.
-3. Serve that folder on `127.0.0.1`: `uv run --no-project python -m http.server <port> --bind 127.0.0.1`.
-4. Open a hidden BrowserAI session. Copy `shoot.js` into its `output` folder, fill in the port and a
+2. Give `Render.cs` the version that the pictures ship with, and a value for whatever is new in
+   `PageView`: a card whose value is not given is left out of the picture, and nothing says so.
+3. `pwsh -File assets/tools/render.ps1 -Libraries <that folder> -Out <a folder in .work>`. When a
+   method of the page has changed its arguments, this step fails, and `Render.cs` has to follow. The
+   page counts down from the moment this step ran, so do it once more right before step 5: after ten
+   minutes every hidden browser *closes in 0:00*.
+4. Serve that folder on `127.0.0.1`: `uv run --no-project python -m http.server <port> --bind 127.0.0.1`.
+5. Open a hidden BrowserAI session. Copy `shoot.js` into its `output` folder, fill in the port and a
    folder for the pictures, and run it with `browser_run_code_unsafe` and its `filename`. That tool is
    refused until *Let agents run their own code on this PC* is on, on BrowserAI's page under *Your AI
    apps*.
-5. `uv run --no-project --with pillow --with imagequant python assets/tools/palette.py <pictures> assets/page`
+6. `uv run --no-project --with pillow --with imagequant python assets/tools/palette.py <pictures> assets/page`
    brings them down to 256 colours, about a third of the size.
-6. Look at all ten. The heights in `shoot.js` are fixed, so a page that grew is cut off.
+7. Look at all ten. `shoot.js` names the card that each picture ends under. A card that has to be in
+   the picture and stands below that one is not in it.

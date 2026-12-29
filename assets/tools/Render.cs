@@ -16,6 +16,7 @@ using BrowserAI.App.Page;
 using BrowserAI.Coordination;
 using BrowserAI.Proxy;
 using BrowserAI.Registration;
+using BrowserAI.Sessions;
 using BrowserAI.Updates;
 
 public static class Render
@@ -59,7 +60,7 @@ public static class Render
         };
         return new AppState
         {
-            Version = "2.1.0", InstallRoot = @"C:\Users\sam\AppData\Local\BrowserAI.app", DataRoot = @"C:\Users\sam\AppData\Local\BrowserAI", ServerCommand = Exe, ServerRefusal = null,
+            Version = "2.2.0", InstallRoot = @"C:\Users\sam\AppData\Local\BrowserAI.app", DataRoot = @"C:\Users\sam\AppData\Local\BrowserAI", ServerCommand = Exe, ServerRefusal = null,
             Clients = new[]
             {
                 One("claude-code", "Claude Code", @"C:\Users\sam\.local\bin\claude.exe", @"C:\Users\sam\.claude.json"),
@@ -96,7 +97,7 @@ public static class Render
         var now = DateTimeOffset.Now;
         var facts = new PageFacts
         {
-            Version = "2.1.0", InstallRoot = @"C:\Users\sam\AppData\Local\BrowserAI.app", DataRoot = @"C:\Users\sam\AppData\Local\BrowserAI", LogDirectory = @"C:\Users\sam\AppData\Local\BrowserAI\logs",
+            Version = "2.2.0", InstallRoot = @"C:\Users\sam\AppData\Local\BrowserAI.app", DataRoot = @"C:\Users\sam\AppData\Local\BrowserAI", LogDirectory = @"C:\Users\sam\AppData\Local\BrowserAI\logs",
             ServerCommand = @"C:\Users\sam\AppData\Local\BrowserAI.app\current\BrowserAI.exe", ServerRefusal = null,
             StartedAt = now.AddHours(-3).AddMinutes(-12), StartedHow = BackgroundStart.SignIn, RelayHold = TimeSpan.FromMinutes(10),
         };
@@ -109,6 +110,7 @@ public static class Render
             Updates = new UpdateWatch(UpdateChecks.Checking, UpdateSourceKind.GitHubReleases, null, null, now.AddMinutes(-7)),
             Usage = Usage(now, sessions),
             Holds = UpdateHoldSnapshot.Nothing(now),
+            OwnCode = new OwnCodeReading(On: false, Unread: null),
         };
         File.WriteAllText(Path.Combine(outDir, "page.css"), PageAssets.Css);
         File.WriteAllText(Path.Combine(outDir, "page.js"), PageAssets.Script);
