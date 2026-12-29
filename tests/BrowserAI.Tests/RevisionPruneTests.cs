@@ -743,6 +743,51 @@ internal sealed class RevisionPruneTests
     }
 
     /// <summary>
+    /// A pass at a background's start that fails throws nothing, so the background serves. It deletes
+    /// nothing, the log has the failure, and the pass of the next start does the work.
+    /// </summary>
+    /// <remarks>
+    /// The provisioning lock of Firefox cannot be made here, because its name belongs to another kind of
+    /// kernel object. That lock is the second one the pass asks for, so the next pass also shows that
+    /// the first one was let go.
+    /// </remarks>
+    [Test]
+    public async Task APassAtABackgroundsStartThatFailsDeletesNothingAndTheNextOneDoesTheWork()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var log = new CapturingLoggerProvider();
+        using var scratch = await ScratchDirectory.CreateAsync("prune-at-start-fails");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var installRoot = Path.Combine(scratch.Path, NoInstall);
+        var logger = log.CreateLogger("the prune");
+        var superseded = await PlantAsync(root, SupersededChromium, bytes: 1024);
+
+        await Assert.That(ProvisionedBrowsers.Families[0]).IsEqualTo(ProvisionedBrowsers.Chromium);
+
+        using (new EventWaitHandle(initialState: false, EventResetMode.ManualReset, BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Firefox)))
+        {
+            var failed = await RevisionPrune.AtStartAsync(root, RepositoryPayload.Layout, installRoot, logger);
+
+            await Assert.That(failed).IsNull();
+        }
+
+        await Assert.That(Directory.Exists(superseded)).IsTrue();
+
+        var logged = log.Records.Where(static record => record.Message.StartsWith("The prune a background makes as it starts failed", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(logged.Count).IsEqualTo(1);
+        await Assert.That(logged[0].Exception).IsTypeOf<WaitHandleCannotBeOpenedException>();
+
+        var next = await RevisionPrune.AtStartAsync(root, RepositoryPayload.Layout, installRoot, logger);
+
+        await Assert.That(next).IsNotNull();
+        await Assert.That(next!.Removed).IsEquivalentTo([superseded]);
+        await Assert.That(Directory.Exists(superseded)).IsFalse();
+    }
+
+    /// <summary>
     /// A published background really prunes its own browsers root as it starts.
     /// </summary>
     /// <remarks>

@@ -223,15 +223,7 @@ internal static partial class ToastActivation
 
             try
             {
-                var click = await clicked.Task.WaitAsync(ActivationBound).ConfigureAwait(false);
-
-                ToastActivationLog.Clicked(logger, click.Action, click.Version ?? "none");
-                return click;
-            }
-            catch (TimeoutException)
-            {
-                ToastActivationLog.NoClick(logger, ActivationBound.TotalSeconds);
-                return null;
+                return await ClickAsync(clicked.Task, TimeProvider.System, logger).ConfigureAwait(false);
             }
             finally
             {
@@ -242,6 +234,27 @@ internal static partial class ToastActivation
         {
             _ = Marshal.Release(factory);
             _ = ToastInterop.CoDecrementMTAUsage(usage);
+        }
+    }
+
+    /// <summary>
+    /// The click, or <see langword="null"/> when none came within <see cref="ActivationBound"/>. The log
+    /// has a line either way. Apart from <see cref="ReceiveAsync"/>, so that a test can have the wait
+    /// without a class registered with COM.
+    /// </summary>
+    internal static async Task<ToastClick?> ClickAsync(Task<ToastClick> clicked, TimeProvider clock, ILogger logger)
+    {
+        try
+        {
+            var click = await clicked.WaitAsync(ActivationBound, clock).ConfigureAwait(false);
+
+            ToastActivationLog.Clicked(logger, click.Action, click.Version ?? "none");
+            return click;
+        }
+        catch (TimeoutException)
+        {
+            ToastActivationLog.NoClick(logger, ActivationBound.TotalSeconds);
+            return null;
         }
     }
 

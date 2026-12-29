@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using BrowserAI.Interop;
+using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 using Microsoft.Win32;
 
@@ -255,6 +256,37 @@ internal sealed class ToastActivationTests
 
         await Assert.That(clicked.Task.IsCompleted).IsTrue();
         await Assert.That(await clicked.Task).IsEqualTo(new ToastClick(ToastAction.Wait, "1.2.0"));
+    }
+
+    /// <summary>
+    /// A start for a click that COM never hands over ends once its bound has gone by, and the log says that
+    /// no click came. A click that comes is what the wait returns.
+    /// </summary>
+    [Test]
+    public async Task AStartWhoseClickNeverComesEndsAtItsBoundAndSaysSo()
+    {
+        var clock = new ManualClock();
+        var never = new TaskCompletionSource<ToastClick>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var logs = new CapturingLoggerProvider();
+
+        var logger = logs.CreateLogger("the activator");
+        var waiting = ToastActivation.ClickAsync(never.Task, clock, logger);
+
+        // The bound is armed on the clock before the call returns its task.
+        clock.Advance(ToastActivation.ActivationBound - TimeSpan.FromTicks(ManualClock.OneTick));
+
+        await Assert.That(waiting.IsCompleted).IsFalse();
+
+        clock.Advance(TimeSpan.FromTicks(ManualClock.OneTick));
+
+        await Assert.That(await waiting.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        await Assert.That(logs.Logged("Started for a toast click, and no click arrived within")).IsTrue();
+
+        var click = new ToastClick(ToastAction.UpdatePage, "1.2.0");
+
+        await Assert.That(await ToastActivation.ClickAsync(Task.FromResult(click), clock, logger)).IsEqualTo(click);
+        await Assert.That(logs.Logged($"A toast click asked for {ToastAction.UpdatePage} (version 1.2.0).")).IsTrue();
     }
 
     /// <summary>Only a start with the activator's argument, in any case, is COM's start for a click.</summary>

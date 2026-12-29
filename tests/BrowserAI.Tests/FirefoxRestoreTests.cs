@@ -19,7 +19,7 @@ namespace BrowserAI.Tests;
 /// The rig's double answers <c>browser_tabs</c> as upstream does (<see cref="FakeFirefoxTabs"/>).
 /// One test runs a real Firefox, because only that can show a launch that stalls.
 /// </remarks>
-internal sealed class FirefoxRestoreTests
+internal sealed partial class FirefoxRestoreTests
 {
     /// <summary>A page a restore reopens, as the double lists it.</summary>
     private static readonly (string Title, string Url) Reopened = ("Reopened page", "http://127.0.0.1:54321/reopened?tab=1");
