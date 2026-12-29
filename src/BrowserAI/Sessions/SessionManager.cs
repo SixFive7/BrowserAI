@@ -842,7 +842,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             // A Firefox, and a Chromium that acts as a phone or a tablet, start on a blank page
             // beside the session's tabs, so the resume starts the browser itself and says what came
-            // back. See FirefoxRestore and DeviceTabs.
+            // back. See TabRestore and DeviceTabs.
             var startTheBrowser = BrowserConfiguration.IsFirefox(record.Browser) || DeviceTabs.Concern(record.Browser, requested.Run);
 
             if (!startTheBrowser)

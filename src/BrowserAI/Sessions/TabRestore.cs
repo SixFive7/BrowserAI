@@ -13,17 +13,18 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Sessions;
 
 /// <summary>
-/// The start of a resumed Firefox session's browser, made by the resume itself. The browser comes
-/// up on Playwright's blank page, Firefox reopens the session's tabs beside it, the blank page is
-/// closed, and the resume's answer says what came back.
+/// The start of a resumed session's browser, made by the resume itself, for Firefox and for a
+/// Chromium that acts as a phone or a tablet. The browser comes up on Playwright's blank page,
+/// reopens the session's tabs beside it, the blank page is closed, and the resume's answer says what
+/// came back.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The blank page has to be there. Playwright's launch waits for the <c>load</c> of its first page,
-/// and Firefox reports none for its error page (<c>firefox-1553</c>, <c>playwright-core</c>
-/// 1.64.0-alpha, microsoft/playwright#43341). With a reopened tab as the first page, a tab that
-/// cannot load holds the launch for Playwright's whole 180 seconds. Once upstream fixes that, the
-/// blank page and this start can go.
+/// In Firefox the blank page has to be there. Playwright's launch waits for the <c>load</c> of its
+/// first page, and Firefox reports none for its error page (<c>firefox-1553</c>,
+/// <c>playwright-core</c> 1.64.0-alpha, microsoft/playwright#43341). With a reopened tab as the first
+/// page, a tab that cannot load holds the launch for Playwright's whole 180 seconds. Once upstream
+/// fixes that, the blank page and this start can go for Firefox.
 /// </para>
 /// <para>
 /// The resume starts the browser because the blank page is then Playwright's current tab: a first
@@ -31,27 +32,33 @@ namespace BrowserAI.Sessions;
 /// to end, through <see cref="LiveSession.BrowserStartSettled"/>.
 /// </para>
 /// </remarks>
-internal static partial class FirefoxRestore
+internal static class TabRestore
 {
     /// <summary>Playwright's tab tool.</summary>
     public const string TabsTool = "browser_tabs";
 
     /// <summary>
+    /// Playwright's tool that runs a snippet. A start sends it one of two and nothing else:
+    /// <see cref="FirefoxErrorPages.ErrorPageRead"/>, or the one of <see cref="DeviceTabs"/>.
+    /// </summary>
+    public const string RunCodeTool = "browser_run_code_unsafe";
+
+    /// <summary>
     /// The files Firefox restores a session from, relative to the profile, in the order it reads
     /// them. With none of them there is nothing to wait for.
     /// </summary>
-    public static IReadOnlyList<string> SessionFiles { get; } =
+    public static IReadOnlyList<string> FirefoxSessionFiles { get; } =
     [
         "sessionstore.jsonlz4",
         Path.Combine("sessionstore-backups", "recovery.jsonlz4"),
     ];
 
     /// <summary>Whether a profile holds a session that Firefox would restore.</summary>
-    public static bool HoldsASession(string profileDirectory)
+    public static bool HoldsAFirefoxSession(string profileDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profileDirectory);
 
-        return SessionFiles.Any(file => File.Exists(Path.Combine(profileDirectory, file)));
+        return FirefoxSessionFiles.Any(file => File.Exists(Path.Combine(profileDirectory, file)));
     }
 
     /// <summary>Starts the browser of a resumed Firefox session and says what came back.</summary>
@@ -59,11 +66,11 @@ internal static partial class FirefoxRestore
     /// The token is never the resume's caller's: a caller that stops waiting would leave a browser
     /// that nobody watches, with the blank page in front.
     /// </remarks>
-    public static Task<FirefoxStart> StartAsync(LiveSession live, TimeProvider clock, CancellationToken cancellationToken)
+    public static Task<BrowserStart> StartFirefoxAsync(LiveSession live, TimeProvider clock, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(live);
 
-        return ReopenAsync(live, HoldsASession(live.Config.ProfileDirectory), readsErrorPages: true, clock, cancellationToken);
+        return ReopenAsync(live, HoldsAFirefoxSession(live.Config.ProfileDirectory), readsErrorPages: true, clock, cancellationToken);
     }
 
     /// <summary>
@@ -79,7 +86,7 @@ internal static partial class FirefoxRestore
     /// </param>
     /// <param name="clock">The session's clock, which the waits run on.</param>
     /// <param name="cancellationToken">Ends the start.</param>
-    public static async Task<FirefoxStart> ReopenAsync(LiveSession live, bool mayReopen, bool readsErrorPages, TimeProvider clock, CancellationToken cancellationToken)
+    public static async Task<BrowserStart> ReopenAsync(LiveSession live, bool mayReopen, bool readsErrorPages, TimeProvider clock, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(clock);
@@ -92,9 +99,9 @@ internal static partial class FirefoxRestore
 
         if (first.Failure is { } failure)
         {
-            FirefoxRestoreLog.DidNotStart(live.Logger, live.Location.FullPath, failure);
+            TabRestoreLog.DidNotStart(live.Logger, live.Location.FullPath, failure);
 
-            return new FirefoxStart(FirefoxStartOutcome.DidNotStart, [], ClosedTheBlankPage: false, Unreachable: [], failure, live.Child.ChildHasGone);
+            return new BrowserStart(BrowserStartOutcome.DidNotStart, [], ClosedTheBlankPage: false, Unreachable: [], failure, live.Child.ChildHasGone);
         }
 
         // A browser is up now, so its end is watched.
@@ -110,7 +117,7 @@ internal static partial class FirefoxRestore
         {
             Say(live, clock.GetElapsedTime(began), tabs.Count, closed: false);
 
-            return new FirefoxStart(FirefoxStartOutcome.NothingToReopen, tabs, ClosedTheBlankPage: false, Unreachable: [], Failure: null, ServerEnded: false);
+            return new BrowserStart(BrowserStartOutcome.NothingToReopen, tabs, ClosedTheBlankPage: false, Unreachable: [], Failure: null, ServerEnded: false);
         }
 
         var closed = false;
@@ -175,15 +182,15 @@ internal static partial class FirefoxRestore
             tabs = listed.Tabs;
         }
 
-        var outcome = closed || AReopenedTabIsUp(tabs) ? FirefoxStartOutcome.Reopened : FirefoxStartOutcome.NothingCameUp;
+        var outcome = closed || AReopenedTabIsUp(tabs) ? BrowserStartOutcome.Reopened : BrowserStartOutcome.NothingCameUp;
 
-        var unreachable = readsErrorPages && outcome is FirefoxStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
-            ? await ErrorPagesAsync(live, tabs, clock, cancellationToken).ConfigureAwait(false)
+        var unreachable = readsErrorPages && outcome is BrowserStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
+            ? await FirefoxErrorPages.ReadAsync(live, tabs, clock, cancellationToken).ConfigureAwait(false)
             : [];
 
         Say(live, clock.GetElapsedTime(began), tabs.Count, closed);
 
-        return new FirefoxStart(outcome, tabs, closed, unreachable, Failure: null, ServerEnded: false);
+        return new BrowserStart(outcome, tabs, closed, unreachable, Failure: null, ServerEnded: false);
     }
 
     /// <summary>
@@ -234,13 +241,13 @@ internal static partial class FirefoxRestore
     /// What a resume says about the start of the browser, without the <c>NOTE: </c> prefix. Each
     /// tab is written as <c>browser_tabs</c> lists it, so that a caller can match the two.
     /// </summary>
-    public static string Note(FirefoxStart start, string browser = "Firefox")
+    public static string Note(BrowserStart start, string browser = "Firefox")
     {
         ArgumentNullException.ThrowIfNull(start);
 
         switch (start.Outcome)
         {
-            case FirefoxStartOutcome.DidNotStart:
+            case BrowserStartOutcome.DidNotStart:
                 return $"this resume started a new browser server, and its browser did not start: {start.Failure}. "
                     + (start.ServerEnded
                         ? $"The browser server ended with it, so call {SessionToolSurface.Resume} again to start a new one."
@@ -249,10 +256,10 @@ internal static partial class FirefoxRestore
                         : "The next browser call starts it again and acts on the blank page it starts on. "
                             + $"A tab {browser} reopens appears in browser_tabs once it is up, with the blank page beside it.");
 
-            case FirefoxStartOutcome.NothingToReopen:
+            case BrowserStartOutcome.NothingToReopen:
                 return $"this resume started the browser. {browser} had no tabs of this session to reopen, so the browser shows one blank page.";
 
-            case FirefoxStartOutcome.NothingCameUp:
+            case BrowserStartOutcome.NothingCameUp:
                 return $"this resume started the browser, and no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}, so the browser shows the blank page it starts on. "
                     + $"A tab {browser} reopens later appears in browser_tabs once it is up, with the blank page beside it.";
 
@@ -301,7 +308,7 @@ internal static partial class FirefoxRestore
     {
         if (live.Logger.IsEnabled(LogLevel.Information))
         {
-            FirefoxRestoreLog.Started(live.Logger, live.Location.FullPath, elapsed, tabs, closed);
+            TabRestoreLog.Started(live.Logger, live.Location.FullPath, elapsed, tabs, closed);
         }
     }
 
@@ -393,7 +400,7 @@ internal static partial class FirefoxRestore
 /// <summary>
 /// Log messages for the start of a session's browser by its resume. Event ids start at 7301.
 /// </summary>
-internal static partial class FirefoxRestoreLog
+internal static partial class TabRestoreLog
 {
     [LoggerMessage(
         EventId = 7301,

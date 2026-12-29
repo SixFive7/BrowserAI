@@ -11,14 +11,8 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Sessions;
 
 /// <summary>Which reopened tabs show Firefox's error page, asked of the browser and read from its answer.</summary>
-internal static partial class FirefoxRestore
+internal static class FirefoxErrorPages
 {
-    /// <summary>
-    /// Playwright's tool that runs a snippet. Called once per start, with
-    /// <see cref="ErrorPageRead"/> and nothing else.
-    /// </summary>
-    public const string RunCodeTool = "browser_run_code_unsafe";
-
     /// <summary>
     /// What a tab's <c>document.documentURI</c> starts with while it shows Firefox's network error
     /// page.
@@ -156,7 +150,7 @@ internal static partial class FirefoxRestore
     /// Reads which tabs show Firefox's error page. A read that fails marks none, and the session's
     /// log says why.
     /// </summary>
-    private static async Task<IReadOnlyList<int>> ErrorPagesAsync(LiveSession live, IReadOnlyList<UpstreamTab> tabs, TimeProvider clock, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<int>> ReadAsync(LiveSession live, IReadOnlyList<UpstreamTab> tabs, TimeProvider clock, CancellationToken cancellationToken)
     {
         using var bound = new CancellationTokenSource(SessionTimes.FirefoxRestoreWait, clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(bound.Token, cancellationToken);
@@ -169,20 +163,20 @@ internal static partial class FirefoxRestore
                 RequestMethods.ToolsCall,
                 new JsonObject
                 {
-                    ["name"] = RunCodeTool,
+                    ["name"] = TabRestore.RunCodeTool,
                     ["arguments"] = new JsonObject { ["code"] = ErrorPageRead },
                 },
                 either.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (bound.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            FirefoxRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}");
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within {SessionErrors.Duration(SessionTimes.FirefoxRestoreWait)}");
             return [];
         }
 
         if (answer.Response?.Result is not JsonObject result)
         {
-            FirefoxRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, TabRestore.FirstLine(answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer"));
             return [];
         }
 
@@ -190,7 +184,7 @@ internal static partial class FirefoxRestore
 
         if (result["isError"] is JsonValue flag && flag.GetValueKind() is JsonValueKind.True)
         {
-            FirefoxRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, FirstLine(text));
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, TabRestore.FirstLine(text));
             return [];
         }
 

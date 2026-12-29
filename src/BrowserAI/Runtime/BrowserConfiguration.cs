@@ -120,7 +120,7 @@ internal static class BrowserConfiguration
     /// <remarks>
     /// With it, every close and resume would add a blank tab. A Firefox launch keeps it: Playwright waits
     /// for the first page to load, and a restored Firefox tab that cannot load would hold the launch for
-    /// its whole 180 seconds. <see cref="Sessions.FirefoxRestore"/> closes that page.
+    /// its whole 180 seconds. <see cref="Sessions.TabRestore"/> closes that page.
     /// </remarks>
     public const string DefaultPageArgument = "about:blank";
 

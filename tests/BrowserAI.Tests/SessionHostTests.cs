@@ -397,8 +397,8 @@ internal sealed class SessionHostTests
 
         await using var sessions = await NewSessionsAsync(child =>
         {
-            child.Tools[FirefoxRestore.TabsTool] = tabs.Behaviour();
-            child.Tools[FirefoxRestore.RunCodeTool] = tabs.DocumentRead();
+            child.Tools[TabRestore.TabsTool] = tabs.Behaviour();
+            child.Tools[TabRestore.RunCodeTool] = tabs.DocumentRead();
         });
 
         // Marked as installed, so that the resume starts the browser.

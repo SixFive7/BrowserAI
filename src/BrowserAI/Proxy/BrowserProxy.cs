@@ -719,7 +719,7 @@ internal sealed class BrowserProxy : IAsyncDisposable
         }
 
         // A resumed Firefox session opens its tabs again and then closes Playwright's blank page. A call that
-        // came through before that would run on the blank page, so it waits here (see FirefoxRestore).
+        // came through before that would run on the blank page, so it waits here (see TabRestore).
         if (!live.BrowserStartSettled.IsCompleted)
         {
             ProxyLog.WaitsForTheBrowserStart(live.Logger, tool, live.Location.FullPath);

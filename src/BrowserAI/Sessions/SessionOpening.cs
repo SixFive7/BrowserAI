@@ -233,7 +233,7 @@ internal sealed class SessionOpening(
 
             // The resume starts the browser itself and says what it reopened. A browser that is not
             // installed cannot be started, and then the first browser call starts it. See
-            // FirefoxRestore.
+            // TabRestore.
             (string Note, SessionClosure? Closed)? started = null;
 
             if (startTheBrowser)
@@ -261,7 +261,7 @@ internal sealed class SessionOpening(
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    FirefoxRestoreLog.CallerLeftTheStart(session.Logger, location.FullPath);
+                    TabRestoreLog.CallerLeftTheStart(session.Logger, location.FullPath);
                     throw;
                 }
             }
@@ -393,16 +393,16 @@ internal sealed class SessionOpening(
             var note = !await browsers.TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
                 ? WhatTheFirstBrowserCallReopens
                 : BrowserConfiguration.IsFirefox(browser)
-                    ? FirefoxRestore.Note(await FirefoxRestore.StartAsync(session, _environment.Clock, limit.Token).ConfigureAwait(false))
-                    : FirefoxRestore.Note(await FirefoxRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, limit.Token).ConfigureAwait(false), "Chromium");
+                    ? TabRestore.Note(await TabRestore.StartFirefoxAsync(session, _environment.Clock, limit.Token).ConfigureAwait(false))
+                    : TabRestore.Note(await TabRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, limit.Token).ConfigureAwait(false), "Chromium");
 
             return (note, session.Closed);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
-            FirefoxRestoreLog.NoAnswer(session.Logger, session.Location.FullPath, SessionTimes.BrowserStartCap);
+            TabRestoreLog.NoAnswer(session.Logger, session.Location.FullPath, SessionTimes.BrowserStartCap);
 
-            return (FirefoxRestore.NoAnswer, session.Closed);
+            return (TabRestore.NoAnswer, session.Closed);
         }
         finally
         {

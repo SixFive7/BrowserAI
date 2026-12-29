@@ -8,7 +8,7 @@ using BrowserAI.Storage;
 
 namespace BrowserAI.Sessions;
 
-/// <summary>Reads and writes the shapes above against a <see cref="SessionStore"/>. Every time in the store goes through <see cref="Stamp"/> and <see cref="Moment"/>, or it would sort wrongly.</summary>
+/// <summary>Reads a <see cref="SessionRecord"/> and its log out of a <see cref="SessionStore"/>, and writes the values that go into one. Every time in the store goes through <see cref="Stamp"/> and <see cref="Moment"/>, or it would sort wrongly.</summary>
 internal static class SessionRecordReader
 {
     private const string StampFormat = "O";

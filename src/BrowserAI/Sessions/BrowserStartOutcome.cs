@@ -4,7 +4,7 @@
 namespace BrowserAI.Sessions;
 
 /// <summary>How a resume's start of the browser ended.</summary>
-internal enum FirefoxStartOutcome
+internal enum BrowserStartOutcome
 {
     /// <summary>Tabs of the session's last run came up.</summary>
     Reopened,

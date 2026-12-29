@@ -39,7 +39,7 @@ internal sealed partial class FirefoxRestoreTests
         var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
 
         var asked = WaitUntilAsync(
-            () => sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.RunCodeTool),
+            () => sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.RunCodeTool),
             "the resume never asked its new child which tabs show an error page");
 
         await AnsweredByTheClockAsync(clock, asked, "the resume never came to the read of the error pages, however far the clock was moved");

@@ -76,22 +76,22 @@ internal sealed partial class FirefoxRestoreTests
         static List<UpstreamTab> listing(params string[] urls) =>
             [.. urls.Select((url, index) => new UpstreamTab(index, index is 0, string.Empty, url, Crashed: false))];
 
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank"), out _)).IsFalse();
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("http://127.0.0.1:1/", "about:blank"), out _)).IsFalse();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank"), out _)).IsFalse();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("http://127.0.0.1:1/", "about:blank"), out _)).IsFalse();
 
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "http://127.0.0.1:1/"), out var one)).IsTrue();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank", "http://127.0.0.1:1/"), out var one)).IsTrue();
         await Assert.That(one).IsEqualTo(1);
 
         // A blank tab the last run left open is reopened too, and is passed over for a page.
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "about:blank", "http://127.0.0.1:1/"), out var two)).IsTrue();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank", "about:blank", "http://127.0.0.1:1/"), out var two)).IsTrue();
         await Assert.That(two).IsEqualTo(2);
 
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "about:blank"), out var blank)).IsTrue();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank", "about:blank"), out var blank)).IsTrue();
         await Assert.That(blank).IsEqualTo(1);
 
         // A tab without an address is still being made, so nothing goes before it has one.
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", string.Empty), out _)).IsFalse();
-        await Assert.That(FirefoxRestore.TheBlankPageCanGo(listing("about:blank", "http://127.0.0.1:1/", string.Empty), out _)).IsFalse();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank", string.Empty), out _)).IsFalse();
+        await Assert.That(TabRestore.TheBlankPageCanGo(listing("about:blank", "http://127.0.0.1:1/", string.Empty), out _)).IsFalse();
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ internal sealed partial class FirefoxRestoreTests
     {
         var surface = await UpstreamSurface.DefaultSurfaceAsync();
 
-        foreach (var tool in new[] { FirefoxRestore.TabsTool, FirefoxRestore.RunCodeTool })
+        foreach (var tool in new[] { TabRestore.TabsTool, TabRestore.RunCodeTool })
         {
             await Assert.That(surface).Contains(tool);
             await Assert.That(RepositoryVerdicts.Committed.Decide(tool).IsAllowed).IsTrue().Because(tool);
@@ -170,7 +170,7 @@ internal sealed partial class FirefoxRestoreTests
     {
         static UpstreamTab tabAt(int index, string url) => new(index, index is 0, "a title in any language", url, Crashed: false);
 
-        var pages = FirefoxRestore.ParsePages(
+        var pages = FirefoxErrorPages.ParsePages(
             "### Result\n"
             + "[{\"url\":\"http://127.0.0.1:1/\",\"documentURI\":\"about:neterror?e=connectionFailure\"},"
             + "{\"url\":\"http://127.0.0.1:2/\",\"documentURI\":\"http://127.0.0.1:2/\"},"
@@ -180,16 +180,16 @@ internal sealed partial class FirefoxRestoreTests
         await Assert.That(pages.Count).IsEqualTo(3);
 
         // In the same order: by position.
-        await Assert.That(FirefoxRestore.Match([tabAt(0, "http://127.0.0.1:1/"), tabAt(1, "http://127.0.0.1:2/"), tabAt(2, "http://127.0.0.1:3/")], pages))
+        await Assert.That(FirefoxErrorPages.Match([tabAt(0, "http://127.0.0.1:1/"), tabAt(1, "http://127.0.0.1:2/"), tabAt(2, "http://127.0.0.1:3/")], pages))
             .IsEquivalentTo([0]);
 
         // In another order, or with a tab the read did not see: by address.
-        await Assert.That(FirefoxRestore.Match([tabAt(0, "http://127.0.0.1:2/"), tabAt(1, "http://127.0.0.1:1/")], pages))
+        await Assert.That(FirefoxErrorPages.Match([tabAt(0, "http://127.0.0.1:2/"), tabAt(1, "http://127.0.0.1:1/")], pages))
             .IsEquivalentTo([1]);
-        await Assert.That(FirefoxRestore.Match([tabAt(0, "http://127.0.0.1:9/")], pages).Count).IsEqualTo(0);
+        await Assert.That(FirefoxErrorPages.Match([tabAt(0, "http://127.0.0.1:9/")], pages).Count).IsEqualTo(0);
 
         // An answer that holds no list marks nothing.
-        await Assert.That(FirefoxRestore.ParsePages("### Error\nTimeoutError: something").Count).IsEqualTo(0);
+        await Assert.That(FirefoxErrorPages.ParsePages("### Error\nTimeoutError: something").Count).IsEqualTo(0);
     }
 
     [Test]
@@ -293,7 +293,7 @@ internal sealed partial class FirefoxRestoreTests
         await Assert.That(text).Contains(
             "its browser did not start: TimeoutError: async initializeServer: Timeout 180000ms exceeded. The next browser call starts it again and acts on the blank page it starts on. "
             + "A tab Firefox reopens appears in browser_tabs once it is up, with the blank page beside it.");
-        await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived.Count(tool => tool == FirefoxRestore.TabsTool)).IsEqualTo(1);
+        await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived.Count(tool => tool == TabRestore.TabsTool)).IsEqualTo(1);
     }
 
     [Test]
@@ -312,7 +312,7 @@ internal sealed partial class FirefoxRestoreTests
 
         // The resume's first list is held inside the new child, so the start is running.
         await WaitUntilAsync(
-            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
             "the resume never asked its new child for the tabs");
 
         var child = sessions.SessionChildren[^1];
@@ -345,7 +345,7 @@ internal sealed partial class FirefoxRestoreTests
 
         var calls = child.ToolCallsReceived.ToList();
 
-        await Assert.That(calls.IndexOf("browser_navigate")).IsGreaterThan(calls.LastIndexOf(FirefoxRestore.TabsTool));
+        await Assert.That(calls.IndexOf("browser_navigate")).IsGreaterThan(calls.LastIndexOf(TabRestore.TabsTool));
         await Assert.That(tabs.Actions).Contains("close 0");
     }
 
@@ -365,7 +365,7 @@ internal sealed partial class FirefoxRestoreTests
         var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
 
         await WaitUntilAsync(
-            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
             "the resume never asked its new child for the tabs");
 
         var child = sessions.SessionChildren[^1];
@@ -396,7 +396,7 @@ internal sealed partial class FirefoxRestoreTests
 
         var calls = child.ToolCallsReceived.ToList();
 
-        await Assert.That(calls.IndexOf(LiveSession.BrowserCloseTool)).IsGreaterThan(calls.LastIndexOf(FirefoxRestore.TabsTool));
+        await Assert.That(calls.IndexOf(LiveSession.BrowserCloseTool)).IsGreaterThan(calls.LastIndexOf(TabRestore.TabsTool));
         await Assert.That(tabs.Actions).Contains("close 0");
     }
 
@@ -422,7 +422,7 @@ internal sealed partial class FirefoxRestoreTests
             var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
 
             await WaitUntilAsync(
-                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
                 "the resume never asked its new child for the tabs");
 
             var closeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject
@@ -446,7 +446,7 @@ internal sealed partial class FirefoxRestoreTests
             var resumed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(resumeId) });
             var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(closeId) });
 
-            await Assert.That(TextOf(resumed)).Contains(FirefoxRestore.NoAnswer);
+            await Assert.That(TextOf(resumed)).Contains(TabRestore.NoAnswer);
             await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
             await Assert.That(tabs.Actions).DoesNotContain("close 0");
         }
@@ -477,7 +477,7 @@ internal sealed partial class FirefoxRestoreTests
         var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
 
         await WaitUntilAsync(
-            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
             "the resume never asked its new child for the tabs");
 
         var child = sessions.SessionChildren[^1];
@@ -592,11 +592,11 @@ internal sealed partial class FirefoxRestoreTests
         List<(string Url, string? DocumentUri)> pages =
             [.. codes.Select((code, index) => ($"http://127.0.0.1:{index + 1}/", $"about:neterror?e={code}&u=http%3A//127.0.0.1%3A{index + 1}/&c=UTF-8"))];
 
-        await Assert.That(FirefoxRestore.Match(tabs, pages)).IsEquivalentTo([0, 1, 2, 3, 4]);
+        await Assert.That(FirefoxErrorPages.Match(tabs, pages)).IsEquivalentTo([0, 1, 2, 3, 4]);
 
         // An error page that names no code marks nothing, and nor does a certificate error.
-        await Assert.That(FirefoxRestore.Match([tabAt(0)], [("http://127.0.0.1:1/", "about:neterror?u=http%3A//127.0.0.1%3A1/")])).IsEmpty();
-        await Assert.That(FirefoxRestore.Match([tabAt(0)], [("http://127.0.0.1:1/", "about:certerror?e=nssBadCert&u=http%3A//127.0.0.1%3A1/")])).IsEmpty();
+        await Assert.That(FirefoxErrorPages.Match([tabAt(0)], [("http://127.0.0.1:1/", "about:neterror?u=http%3A//127.0.0.1%3A1/")])).IsEmpty();
+        await Assert.That(FirefoxErrorPages.Match([tabAt(0)], [("http://127.0.0.1:1/", "about:certerror?e=nssBadCert&u=http%3A//127.0.0.1%3A1/")])).IsEmpty();
     }
 
     [Test]
@@ -644,7 +644,7 @@ internal sealed partial class FirefoxRestoreTests
         var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
 
         await WaitUntilAsync(
-            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(FirefoxRestore.TabsTool),
+            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
             "the resume never asked its new child for the tabs");
 
         // The launch: the first list, held while the session's clock moves past the whole wait.
@@ -760,7 +760,7 @@ internal sealed partial class FirefoxRestoreTests
                 ["function"] = "() => document.documentURI",
             });
 
-            await Assert.That(TextOf(read)).Contains($"{FirefoxRestore.ErrorPagePrefix}?e=connectionFailure");
+            await Assert.That(TextOf(read)).Contains($"{FirefoxErrorPages.ErrorPagePrefix}?e=connectionFailure");
 
             // A browser call is answered, on the reopened tab.
             var snapshot = await CallAsync(rig, "browser_snapshot", new JsonObject
@@ -782,7 +782,7 @@ internal sealed partial class FirefoxRestoreTests
         var sessions = await RigSessionEnvironment.CreateAsync(
             child =>
             {
-                child.Tools[FirefoxRestore.TabsTool] = tabs;
+                child.Tools[TabRestore.TabsTool] = tabs;
                 child.Tools[LiveSession.BrowserCloseTool] = new FakeToolBehaviour();
 
                 // A browser call a test makes once the start has ended.
@@ -790,7 +790,7 @@ internal sealed partial class FirefoxRestoreTests
 
                 if (documents is not null)
                 {
-                    child.Tools[FirefoxRestore.RunCodeTool] = documents;
+                    child.Tools[TabRestore.RunCodeTool] = documents;
                 }
             },
             opensDefaultSession: false,
@@ -834,7 +834,7 @@ internal sealed partial class FirefoxRestoreTests
         if (holdsASession)
         {
             // The double has no Firefox, and the resume asks only whether the file exists.
-            await File.WriteAllBytesAsync(Path.Combine(directory, SessionLayout.ProfileFolderName, FirefoxRestore.SessionFiles[0]), "mozLz40\0"u8.ToArray());
+            await File.WriteAllBytesAsync(Path.Combine(directory, SessionLayout.ProfileFolderName, TabRestore.FirefoxSessionFiles[0]), "mozLz40\0"u8.ToArray());
         }
 
         return directory;

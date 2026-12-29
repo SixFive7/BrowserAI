@@ -52,7 +52,7 @@ internal static class SessionAnswers
     /// </summary>
     /// <remarks>
     /// A resumed Firefox session gets this only when its browser is not installed yet. Otherwise
-    /// the resume starts the browser itself, and <see cref="FirefoxRestore.Note"/> says what came
+    /// the resume starts the browser itself, and <see cref="TabRestore.Note"/> says what came
     /// back.
     /// </remarks>
     public const string WhatTheFirstBrowserCallReopens =

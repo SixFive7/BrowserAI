@@ -135,7 +135,7 @@ internal static class DeviceTabs
 
             await using (child.ConfigureAwait(false))
             {
-                said = Said(await child.AskAsync(RequestMethods.ToolsCall, Call(FirefoxRestore.RunCodeTool, new JsonObject { ["code"] = SetIt }), cancellationToken).ConfigureAwait(false));
+                said = Said(await child.AskAsync(RequestMethods.ToolsCall, Call(TabRestore.RunCodeTool, new JsonObject { ["code"] = SetIt }), cancellationToken).ConfigureAwait(false));
 
                 // The clean close is what writes the setting to disk.
                 using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, environment.Clock);
@@ -174,7 +174,7 @@ internal static class DeviceTabs
     /// What a call answered, on one line, for the refusal of a resume that would lose tabs.
     /// </summary>
     private static string Said(ChildAnswer answer) =>
-        FirefoxRestore.FirstLine(
+        TabRestore.FirstLine(
             answer.Response?.Result is JsonObject result
                 ? WireJson.TextOf(result)
                 : answer.ProtocolFailure?.Message ?? answer.TransportFailure?.Message ?? "the browser server gave no answer");
