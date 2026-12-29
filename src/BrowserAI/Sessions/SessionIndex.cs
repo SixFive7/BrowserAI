@@ -338,7 +338,7 @@ internal sealed class SessionIndex
             return null;
         }
 
-        return await LocateAsync(file, key, pointer, session, depth, patience).ConfigureAwait(false);
+        return await LocateAsync(new Resolved(key, file, pointer, session), depth, patience).ConfigureAwait(false);
     }
 
     /// <summary>What is left of <see cref="SessionTimes.IndexRecordPatience"/> for all the records of one walk together.</summary>
@@ -397,49 +397,57 @@ internal sealed class SessionIndex
         return null;
     }
 
-    private static async Task<SessionIndexEntry> LocateAsync(string file, string key, string pointer, SessionPath session, SessionIndexDepth depth, SharedPatience patience)
+    /// <summary>An entry whose path names a folder. What was found there is then said in one place, <see cref="As"/>.</summary>
+    /// <param name="Key">The entry's file name.</param>
+    /// <param name="EntryFile">The entry file's own path.</param>
+    /// <param name="Pointer">The text the entry holds, trimmed.</param>
+    /// <param name="Session">The folder it names.</param>
+    private readonly record struct Resolved(string Key, string EntryFile, string Pointer, SessionPath Session)
     {
+        /// <summary>The entry, with what was found in its folder.</summary>
+        public SessionIndexEntry As(SessionIndexEntryState state, string? problem = null, SessionRecord? record = null) =>
+            new()
+            {
+                Key = Key,
+                EntryFile = EntryFile,
+                Pointer = Pointer,
+                Session = Session,
+                State = state,
+                Problem = problem,
+                Record = record,
+            };
+    }
+
+    private static async Task<SessionIndexEntry> LocateAsync(Resolved entry, SessionIndexDepth depth, SharedPatience patience)
+    {
+        var session = entry.Session;
+
         if (!Directory.Exists(session.FullPath))
         {
             // A volume that is not mounted is not a destroyed session.
             return await VolumeThatIsAwayAsync(session.FullPath).ConfigureAwait(false) is { } volume
-                ? new SessionIndexEntry
-                {
-                    Key = key,
-                    EntryFile = file,
-                    Pointer = pointer,
-                    Session = session,
-                    State = SessionIndexEntryState.VolumeMissing,
-                    Problem = $"'{volume}' is not mounted, so whether the session still exists cannot be known",
-                }
-                : new SessionIndexEntry
-                {
-                    Key = key,
-                    EntryFile = file,
-                    Pointer = pointer,
-                    Session = session,
-                    State = SessionIndexEntryState.DirectoryMissing,
-                    Problem = "the directory it names no longer exists",
-                };
+                ? entry.As(SessionIndexEntryState.VolumeMissing, $"'{volume}' is not mounted, so whether the session still exists cannot be known")
+                : entry.As(SessionIndexEntryState.DirectoryMissing, "the directory it names no longer exists");
         }
 
         if (depth is SessionIndexDepth.Guard)
         {
-            return await AtTheGuardAsync(file, key, pointer, session).ConfigureAwait(false);
+            if (SessionLock.ProbeLiveness(session).State is SessionLiveness.Held)
+            {
+                return entry.As(SessionIndexEntryState.Session);
+            }
+
+            // Without this a session of the old format would count as no session, and its entry would be removed.
+            if (SessionLayout.OldFormatRefusal(session) is { } notThisFormat)
+            {
+                return entry.As(SessionIndexEntryState.LockUnreadable, notThisFormat);
+            }
         }
 
-        if (depth is SessionIndexDepth.Presence)
+        if (depth is not SessionIndexDepth.Record)
         {
-            return File.Exists(session.DataFile)
-                ? new SessionIndexEntry
-                {
-                    Key = key,
-                    EntryFile = file,
-                    Pointer = pointer,
-                    Session = session,
-                    State = SessionIndexEntryState.Session,
-                }
-                : await AbsentAsync(file, key, pointer, session).ConfigureAwait(false);
+            // A record that is there and cannot be read counts as a session here. Its entry is kept either way.
+            return File.Exists(session.DataFile) ? entry.As(SessionIndexEntryState.Session) : await AbsentAsync(entry).ConfigureAwait(false);
         }
 
         var reading = Stopwatch.StartNew();
@@ -448,32 +456,14 @@ internal sealed class SessionIndex
         {
             var record = await SessionLock.ReadRecordAsync(session, patience.Left).ConfigureAwait(false);
 
-            return record is null
-                ? await AbsentAsync(file, key, pointer, session).ConfigureAwait(false)
-                : new SessionIndexEntry
-                {
-                    Key = key,
-                    EntryFile = file,
-                    Pointer = pointer,
-                    Session = session,
-                    State = SessionIndexEntryState.Session,
-                    Record = record,
-                };
+            return record is null ? await AbsentAsync(entry).ConfigureAwait(false) : entry.As(SessionIndexEntryState.Session, record: record);
         }
         catch (Exception failure) when (failure is SessionRecordException or IOException or UnauthorizedAccessException)
         {
             patience.Spend(reading.Elapsed);
 
             // There is a record and it cannot be used. This entry is the only thing that can lead anyone to it.
-            return new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.LockUnreadable,
-                Problem = failure.Message,
-            };
+            return entry.As(SessionIndexEntryState.LockUnreadable, failure.Message);
         }
     }
 
@@ -483,22 +473,17 @@ internal sealed class SessionIndex
     /// lock file in the directory before anything else, so such a file means that one is under way. One left by a
     /// process that died only keeps an entry too long.
     /// </remarks>
-    private static async Task<SessionIndexEntry> AbsentAsync(string file, string key, string pointer, SessionPath session)
+    private static async Task<SessionIndexEntry> AbsentAsync(Resolved entry)
     {
+        var session = entry.Session;
         IReadOnlyList<string> inFlight;
 
         // Made and not yet written: an acquisition under way, or one that was cut off. The two look the same.
         if (File.Exists(session.DataFile))
         {
-            return new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.RecordInFlight,
-                Problem = $"'{session.DataFile}' is there and nothing is recorded in it, so another BrowserAI is making this session right now, or was stopped while it did",
-            };
+            return entry.As(
+                SessionIndexEntryState.RecordInFlight,
+                $"'{session.DataFile}' is there and nothing is recorded in it, so another BrowserAI is making this session right now, or was stopped while it did");
         }
 
         try
@@ -508,80 +493,18 @@ internal sealed class SessionIndex
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             // The directory was there a moment ago and cannot be listed now. Keeping the entry is always safe.
-            return new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.RecordInFlight,
-                Problem = $"'{session.FullPath}' has no '{SessionLayout.DataFileName}' and could not be listed to find out why ({failure.Message})",
-            };
+            return entry.As(
+                SessionIndexEntryState.RecordInFlight,
+                $"'{session.FullPath}' has no '{SessionLayout.DataFileName}' and could not be listed to find out why ({failure.Message})");
         }
 
         return inFlight.Count is 0
-            ? new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.NotASession,
-                Problem = $"'{session.FullPath}' exists but has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session",
-            }
-            : new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.RecordInFlight,
-                Problem = $"'{session.FullPath}' holds no '{SessionLayout.DataFileName}' at this instant and '{Path.GetFileName(inFlight[0])}' is beside it, so another BrowserAI is inside create-or-take on it right now",
-            };
-    }
-
-    /// <summary>Follows an entry without opening the store. It finds the same removable entries as the full read.</summary>
-    /// <remarks>
-    /// A record that exists and cannot be read counts as a session here; both are kept. The check for the old
-    /// record format has to stay, or a session of that format would count as no session and be removed.
-    /// </remarks>
-    private static async Task<SessionIndexEntry> AtTheGuardAsync(string file, string key, string pointer, SessionPath session)
-    {
-        if (SessionLock.ProbeLiveness(session).State is SessionLiveness.Held)
-        {
-            return new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.Session,
-            };
-        }
-
-        if (SessionLayout.OldFormatRefusal(session) is { } notThisFormat)
-        {
-            return new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.LockUnreadable,
-                Problem = notThisFormat,
-            };
-        }
-
-        return File.Exists(session.DataFile)
-            ? new SessionIndexEntry
-            {
-                Key = key,
-                EntryFile = file,
-                Pointer = pointer,
-                Session = session,
-                State = SessionIndexEntryState.Session,
-            }
-            : await AbsentAsync(file, key, pointer, session).ConfigureAwait(false);
+            ? entry.As(
+                SessionIndexEntryState.NotASession,
+                $"'{session.FullPath}' exists but has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session")
+            : entry.As(
+                SessionIndexEntryState.RecordInFlight,
+                $"'{session.FullPath}' holds no '{SessionLayout.DataFileName}' at this instant and '{Path.GetFileName(inFlight[0])}' is beside it, so another BrowserAI is inside create-or-take on it right now");
     }
 
     private static SessionIndexEntry Unusable(string file, string key, string pointer, string why) =>
