@@ -928,6 +928,8 @@ internal sealed class DownloadWaitTests
         /// <summary>The download was not stopped by what ended the wait: it lands, and it was the only one.</summary>
         public async Task TheDownloadWentOnAsync()
         {
+            // On a busy PC a call can wait before the installer has started.
+            await WaitUntilAsync(() => Installs.Count is 1, "the download never started");
             await Assert.That(Installs.Single().WasStopped).IsFalse();
             TheBrowserLands();
 

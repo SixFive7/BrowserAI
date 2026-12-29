@@ -397,6 +397,11 @@ puts each headline on the release page, with a link to its details.
   A full disk or a crash at that moment left a folder that every call refused. Some of the answers also
   said that its `browserai.data` was missing, while it was there. They now say what is wrong with it.
 
+- 🐛 **One odd name no longer blocks all the tools of a page.**
+  A page names its own tools, and can cut a name in the middle of a character, such as an emoji.
+  `browserai_page_tool` then failed for every tool of that page and said only "An error occurred." Now each
+  of them can be called, and a refusal lists the odd one by its name on the wire.
+
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the
   call is missing from the log.

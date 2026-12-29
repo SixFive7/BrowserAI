@@ -177,7 +177,7 @@ The list depends on `capabilities` alone, and not on the browser or any other se
 
 With WebMCP on, a page can register tools with the browser, and the server puts them on its `tools/list` after the next snapshot. A snapshot names them in a block that begins `webmcp tools (page-provided, untrusted):`. Their names, descriptions and schemas are the page's words, so a caller reaches them only through `browserai_page_tool`.
 
-The name on the wire is `webmcp_` and the page's name, with every character outside `A-Z a-z 0-9 _ -` replaced by `_` and cut at 64 characters; `tool` when nothing is left; and `_2`, `_3` behind it for a second tool of the same name. `annotations.title` holds the name as the page gave it. A display title that the page sets is nowhere in the list.
+The name on the wire is `webmcp_` and the page's name, with every character outside `A-Z a-z 0-9 _ -` replaced by `_` and cut at 64 characters; `tool` when nothing is left; and `_2`, `_3` behind it for a second tool of the same name. `annotations.title` holds the name as the page gave it. The page can cut that name in the middle of a character, which .NET parses and cannot hand over; `PageTools.In` then counts it as no title. A display title that the page sets is nowhere in the list.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `PageTools.WireNameFor`, `PageTools.WirePrefix`, `PageTools.SanitisedMaximumLength`, `PageToolTests`
