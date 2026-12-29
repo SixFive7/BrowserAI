@@ -96,14 +96,14 @@ internal sealed partial class PageRegistrationTests
             await Assert.That(apps.Count(each => label.Contains(each.DisplayName, StringComparison.Ordinal))).IsEqualTo(1);
         }
 
-        // Every app's switch names that app, and the one for asking names none.
+        // Every app's switch names that app. The two that are for every app name none.
         var switches = Switches(html).ToList();
 
-        await Assert.That(switches.Count).IsEqualTo(apps.Count + 1);
+        await Assert.That(switches.Count).IsEqualTo(apps.Count + 2);
 
         foreach (var (action, client, label) in switches)
         {
-            if (action is "tools-without-asking")
+            if (action is "tools-without-asking" or OwnCodeContent.Action)
             {
                 await Assert.That(client).IsEmpty();
                 await Assert.That(apps.Count(each => label.Contains(each.DisplayName, StringComparison.Ordinal))).IsEqualTo(0);
