@@ -2014,7 +2014,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <remarks>
     /// Codex cuts a tool result from 12,000 characters on, some thirty of its own included, and
     /// takes out the middle, where page 1 names the files with credentials. Claude Code hands over
-    /// up to 50,000. See internals/kb/mcp/protocol.md.
+    /// up to 50,000. See internals/kb/ai-apps.md.
     /// </remarks>
     internal const int PageOneLength = 11_900;
 
@@ -2316,7 +2316,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// PLAINTEXT CREDENTIALS is for a kind that holds what the session typed or sent, such as a
     /// password, a cookie or an authorisation header. SENSITIVE is for one that holds what a page
     /// showed, logged or served, which carries a credential only where a page put one there. What
-    /// each kind holds is in internals/kb/playwright/tools-and-artifacts.md.
+    /// each kind holds is in internals/kb/playwright.md.
     /// </para>
     /// <para>
     /// A file under a name that a call or a page chose is SENSITIVE, because its name cannot say
@@ -3055,7 +3055,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// sharing their deletion. While somebody reads the record, which takes milliseconds, Windows
     /// refuses to delete the three. A look that writes while the record is being deleted also makes
     /// the two files again, and SQLite removes them when that look closes. See
-    /// internals/kb/windows/processes.md.
+    /// internals/kb/windows.md.
     /// </para>
     /// <para>
     /// Only BrowserAI's own files are waited for. Nothing says when a browser lets go of its

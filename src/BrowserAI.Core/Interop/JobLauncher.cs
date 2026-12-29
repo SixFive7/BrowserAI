@@ -24,7 +24,7 @@ namespace BrowserAI.Interop;
 /// An app execution alias, such as the Microsoft Store's PowerShell, is still started suspended,
 /// because Windows refuses the job list for a packaged program with <c>ERROR_ACCESS_DENIED</c>. It
 /// also gets the desktop-app policy, or everything it starts would leave the job
-/// (<c>internals/kb/windows/processes.md</c>).
+/// (<c>internals/kb/windows.md</c>).
 /// </para>
 /// <para>
 /// Redirection needs <c>bInheritHandles=TRUE</c>, which passes on every inheritable handle of the
@@ -163,7 +163,7 @@ internal static partial class JobLauncher
             // Keeps a headed Chromium from taking the focus from the person at the computer. CREATE_NO_WINDOW
             // below covers a console only.
             // Chromium 1247 stays in the background with this flag and takes the foreground without it; Firefox
-            // 1553 takes it either way (internals/kb/windows/processes.md). To check that again, the foreground
+            // 1553 takes it either way (internals/kb/windows.md). To check that again, the foreground
             // window must belong to an ancestor of the launching process: Windows otherwise refuses every
             // change of foreground, and both cases look the same.
             // A private desktop is no way out, because the stray sweep would no longer find any browser's
@@ -279,7 +279,7 @@ internal static partial class JobLauncher
     /// <para>
     /// Handed a text file named <c>.exe</c>, <c>CreateProcessW</c> shows Windows' dialog "Unsupported
     /// 16-Bit Application" to the person at the computer and returns only when it is closed
-    /// (<c>internals/kb/windows/processes.md</c>). So the PE header is read first, and only the Windows
+    /// (<c>internals/kb/windows.md</c>). So the PE header is read first, and only the Windows
     /// subsystem (2) and the console subsystem (3) are started.
     /// </para>
     /// <para>

@@ -54,7 +54,7 @@ internal sealed class SessionListTests
         await PlantAsync(index, free, "a session whose process exited");
         await PlantAsync(index, unreadable, "a session whose lock file cannot be examined");
 
-        // The peer's handle, opened the way SessionLock.OpenHeld does it.
+        // The peer's handle, opened the way LockFile.Hold does it.
         var peer = new FileStream(
             SessionPath.For(peerHeld).LockFile,
             FileMode.Open,

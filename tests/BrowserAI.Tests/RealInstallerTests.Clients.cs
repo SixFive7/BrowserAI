@@ -428,7 +428,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(await WaitForAsync(async () => went.IsMatch(await BackgroundSaidAsync(install, background)))).IsTrue()
             .Because($"the background records the going of every client. {await install.EvidenceAsync()}");
         await Assert.That(went.Match(await BackgroundSaidAsync(install, background)).Value).Contains("0 relay(s) and 1 session(s) are left")
-            .Because($"the session of {client} is kept with its browser up (S a)");
+            .Because($"the session of {client} is kept with its browser up");
 
         var said = await ProcessLogRecords.InAsync(new LocalAppDataPaths(install.DataRoot).LogDirectory, server.ProcessId, server.Created);
 

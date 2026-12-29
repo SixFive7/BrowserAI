@@ -17,7 +17,7 @@ namespace BrowserAI.Tests.Harness;
 /// at most <see cref="LinePixels"/> wide, and every text that was cut or moved on is at least 337
 /// px wide. <see cref="ShownWhole"/>, <see cref="DidNotFit"/>, <see cref="Wrapped"/> and
 /// <see cref="WrappedExactly"/> are lines from those crops, so a test that uses this measures them
-/// first. How to check it again is in <c>internals/kb/windows/notifications.md</c>.
+/// first. How to check it again is in <c>internals/kb/windows.md</c>.
 /// </para>
 /// <para>
 /// The banner breaks a line at a space, which goes, and after a slash or a hyphen that a letter

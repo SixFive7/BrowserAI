@@ -150,8 +150,8 @@ internal sealed class SandboxFlagTests
         var unsandboxed = browserProcesses
             .Count(processId => ProcessCommandLine.Of(processId)?.Contains(NoSandbox, StringComparison.Ordinal) is true);
 
-        // Red here means that Playwright ignores the key again, as it did before. BrowserAI's sessions
-        // are safe then, because of the flag. internals/kb/playwright/configuration.md has to follow.
+        // Red here means that Playwright ignores the key. BrowserAI's sessions are safe then, because of
+        // the flag. internals/kb/playwright.md has to follow.
         await Assert.That(unsandboxed).IsEqualTo(0);
     }
 

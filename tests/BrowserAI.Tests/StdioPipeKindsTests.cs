@@ -21,8 +21,8 @@ namespace BrowserAI.Tests;
 /// Otherwise this could be a pipe that no client uses. Older clients stay in use, so the older kinds stay too.
 /// </para>
 /// <para>
-/// The kinds, by the versions they were read from, and how to read them again are in
-/// <c>internals/kb/windows/processes.md</c>:
+/// The kinds, by the versions they were read from. How to read them again is in
+/// <c>internals/kb/ai-apps.md</c>:
 /// </para>
 /// <list type="bullet">
 /// <item>Claude Code 2.1.296: the client end of a libuv named pipe, both ways.</item>
@@ -128,7 +128,7 @@ internal sealed partial class StdioPipeKindsTests
     /// <summary>The failure message for a kind that Windows no longer refuses in the same way.</summary>
     private static string Changed(string kind, int answered) =>
         $"{kind} no longer answers a reopen with FILE_FLAG_OVERLAPPED by ERROR_PIPE_BUSY but by {answered.ToString(CultureInfo.InvariantCulture)}, 0 being a reopen. If it reopened, the relay's standard input and output "
-        + "could be read and written overlapped, and Protocol/StdioChannel's two kept threads are worth looking at again (the maintainer's 78 a and c)";
+        + "could be read and written overlapped, and Protocol/StdioChannel's two threads may no longer be needed";
 
     /// <summary>The error that the reopen answers, or zero when it worked.</summary>
     private static int RefusalOf(SafeFileHandle handle, uint access)

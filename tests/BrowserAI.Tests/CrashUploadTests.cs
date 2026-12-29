@@ -17,7 +17,7 @@ namespace BrowserAI.Tests;
 /// Crashpad uploads only for a handler that was started with <c>--url</c>, and only while bit 0 of the options
 /// in <c>Crashpad\settings.dat</c> is set. In Chrome for Testing 160.0.8195.19 neither is the case. A later
 /// Chromium could change one of them without an error anywhere, so both are read from the started browser and
-/// its profile. How to check the traffic is in <c>internals/kb/chromium/profiles.md</c>.
+/// its profile. How to make a real crash is in <c>internals/kb/chromium.md</c>.
 /// </remarks>
 internal sealed class CrashUploadTests
 {

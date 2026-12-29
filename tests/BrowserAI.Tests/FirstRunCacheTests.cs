@@ -187,7 +187,7 @@ internal sealed class FirstRunCacheTests
         // And no typed figure: a new measurement does not correct a literal.
         await Assert.That(sentence.Contains("203.8", StringComparison.Ordinal))
             .IsFalse()
-            .Because("that figure was chromium 1237's and has been stale since 2026-09-16; a literal here cannot be corrected by a re-measurement");
+            .Because("that is the figure of chromium 1237, and a literal here does not follow a new measurement");
     }
 
     /// <summary>

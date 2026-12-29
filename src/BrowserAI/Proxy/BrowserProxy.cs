@@ -44,8 +44,8 @@ internal sealed class BrowserProxy : IAsyncDisposable
     /// <summary>The protocol revision for a caller that opens with <c>initialize</c>.</summary>
     /// <remarks>
     /// It has to be set: without it the SDK offers every revision it knows, also one that BrowserAI does not write its
-    /// answers for, and a client then rejects the tool list. The SDK offers one revision or all of them, so the relay keeps a
-    /// server for each of these two (<see cref="Relay.SdkHandshake"/>). internals/kb/mcp/protocol.md says how to check it.
+    /// answers for, and a client then rejects the tool list (internals/kb/ai-apps.md). The SDK offers one revision or all of
+    /// them, so the relay keeps a server for each of these two (<see cref="Relay.SdkHandshake"/>).
     /// </remarks>
     public const string CallerProtocolVersion = "2025-11-25";
 

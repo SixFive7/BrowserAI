@@ -27,7 +27,7 @@ internal sealed record UpdateBudgets
     /// <summary>
     /// How long the download may make no progress at all before it is abandoned. The only such bound
     /// there is: Velopack's own <c>HttpClient.Timeout</c> ends at the response headers
-    /// (<c>internals/kb/packaging/velopack.md</c>).
+    /// (<c>internals/kb/installer.md</c>).
     /// </summary>
     public static TimeSpan StallBudget => TimeSpan.FromSeconds(60);
 

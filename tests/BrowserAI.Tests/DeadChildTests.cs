@@ -266,7 +266,7 @@ internal sealed class DeadChildTests
         // Not "killed": a child that ends by itself loses the same stores.
         await Assert.That(note)
             .DoesNotContain("was killed")
-            .Because("Q223 c measured a child that ended itself and it lost the same stores; scoping the warning to a kill would understate it");
+            .Because("a child that ends by itself loses the same stores; scoping the warning to a kill would understate it");
     }
 
     private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>

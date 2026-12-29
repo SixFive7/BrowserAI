@@ -49,8 +49,8 @@ internal sealed record ForegroundLockReading(TimeSpan? Timeout, int Error);
 /// <para>
 /// With a long lock timeout Windows refuses a change of the foreground. A change that made the
 /// browser take the focus would then pass on this machine and fail on a user's, so the run has to
-/// say that it did not answer the question. <c>internals/kb/windows/detection.md</c> has the
-/// measurement and how to do it again.
+/// say that it did not answer the question. <c>internals/kb/windows.md</c> says how to try it so that
+/// the lock does not hide the answer.
 /// </para>
 /// <para>
 /// It only reads. The timeout is a setting of the whole machine, and a test must not change the
@@ -132,8 +132,8 @@ internal static partial class ForegroundLock
                 + "      A focus experiment answers 'no steal' on BOTH arms here unless the foreground\n"
                 + "      window belongs to an ancestor of the launching process, so a change that stole\n"
                 + "      focus on a default install would read as clean on this machine. It is a blind\n"
-                + "      spot in the checking rather than a defect to repair, and nothing here may\n"
-                + "      change the setting: see internals/HAZARDS.md and internals/kb/windows/detection.md.";
+                + "      spot in the checking and not a defect to repair, and nothing here may\n"
+                + "      change the setting: see internals/HAZARDS.md and internals/kb/windows.md.";
     }
 
     /// <summary>The state word, padded to the width of the other rows.</summary>

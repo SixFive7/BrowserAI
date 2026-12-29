@@ -156,7 +156,7 @@ internal sealed class BackgroundProcessTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The three ends are what the clients do (<c>internals/kb/mcp/protocol.md</c>). Claude Code closes the
+    /// The three ends are what the clients do (<c>internals/kb/ai-apps.md</c>). Claude Code closes the
     /// server's input, and kills the tree of a server that is still there by parent links; Codex terminates the
     /// job it holds the server in. The tree kill runs here with the input still open, as Claude Code before
     /// 2.1.296 did it, which is the harsher order.
@@ -255,7 +255,7 @@ internal sealed class BackgroundProcessTests
         var judged = await background.WaitForLineAsync($"Relay {relay.ToString(CultureInfo.InvariantCulture)}-", " disconnected; ");
 
         await Assert.That(judged).Contains("1 session(s) are left")
-            .Because("a session whose client went with its browser up is kept (S a)");
+            .Because("a session whose client went with its browser up is kept");
 
         // The next client: the same browser and the same page.
         await using var second = await background.StartRelayAsync(scratch.Path);

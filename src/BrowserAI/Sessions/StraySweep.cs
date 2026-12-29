@@ -202,13 +202,13 @@ internal sealed class StraySweep
     /// <summary>Whether a window title may be handed to the file system at all: only a path that begins with a local drive letter.</summary>
     /// <remarks>
     /// <para>
-    /// Any process can publish such a title, and <c>File.Exists</c> on a dead network share takes about 22 seconds,
+    /// Any process can publish such a title, and <c>File.Exists</c> on a dead network share takes about 21 seconds,
     /// which stalls the whole pass. So this runs before every file system call, and before <c>Path.GetFullPath</c>.
     /// </para>
     /// <para>
     /// A drive letter can be mapped to a dead share as well, directly or through <c>subst</c>, and costs the same.
-    /// <see cref="VolumeIdentity.Through"/> finds that out without opening anything (measured 0.9 ms, see
-    /// <c>internals/kb/windows/detection.md</c>). Only network drives are refused: refusing more would leave
+    /// <see cref="VolumeIdentity.Through"/> finds that out without opening anything, in about a millisecond (see
+    /// <c>internals/kb/windows.md</c>). Only network drives are refused: refusing more would leave
     /// strays running.
     /// </para>
     /// </remarks>

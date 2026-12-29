@@ -1396,8 +1396,8 @@ internal sealed partial class SuiteCoverageTests
 
         return (release, fromRelease) switch
         {
-            (true, false) => [$"is a release half and packs the suite's installer from the dev publishes, so the arms install bytes the release does not ship: pass -{FromReleasePublish} (Q305 a)"],
-            (false, true) => [$"is an ordinary half and packs the suite's installer from the release publish, which an ordinary gate did not make: drop -{FromReleasePublish} (Q305 a)"],
+            (true, false) => [$"is a release half and packs the suite's installer from the dev publishes, so the arms install bytes the release does not ship: pass -{FromReleasePublish}"],
+            (false, true) => [$"is an ordinary half and packs the suite's installer from the release publish, which an ordinary gate did not make: drop -{FromReleasePublish}"],
             _ => [],
         };
     }
@@ -1470,7 +1470,7 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(string.Join("\n", around))
             .IsEqualTo(string.Join("\n", before))
-            .Because("a client rewriting its own file around the BrowserAI entry is not a change a run made -- Q292 a");
+            .Because("a client rewriting its own file around the BrowserAI entry is not a change a run made");
 
         // A change in the entry itself is a difference, for both clients.
         await File.WriteAllTextAsync(codex, CodexConfiguration(Moved, other: "two", model: "b", appended: true));
@@ -2016,12 +2016,12 @@ internal sealed partial class SuiteCoverageTests
 
         if (ClientInvocation().IsMatch(code))
         {
-            offences.Add("it starts the client to read the registration, and the client can write ~/.claude.json while it answers -- Q281 a");
+            offences.Add("it starts the client to read the registration, and the client can write ~/.claude.json while it answers");
         }
 
         if (!code.Contains(".claude.json", StringComparison.Ordinal) || !code.Contains("ConvertFrom-Json", StringComparison.OrdinalIgnoreCase))
         {
-            offences.Add("it does not read the browserai entry out of ~/.claude.json with a parse, which is the reading Q281 a made permanent");
+            offences.Add("it does not read the browserai entry out of ~/.claude.json with a parse");
         }
 
         return offences;

@@ -798,7 +798,7 @@ internal sealed partial class BrowserIdleTimerTests
         var went = await WaitForRecordAsync(background, backgroundCreated, RelayWent(relay), TeardownPatience);
 
         await Assert.That(went).Contains(OneSessionLeft)
-            .Because("a session whose relay went with its browser up is kept in the background (S a)");
+            .Because("a session whose relay went with its browser up is kept in the background");
 
         await Assert.That(ProcessIdentity.IsAlive(background, backgroundCreated)).IsTrue();
         await Assert.That(string.Join(", ", tree.Where(member => !ProcessIdentity.IsAlive(member.Pid, member.Created)).Select(member => member.Pid))).IsEmpty()
@@ -903,7 +903,7 @@ internal sealed partial class BrowserIdleTimerTests
                 var went = await WaitForRecordAsync(background.Id, backgroundCreated, RelayWent(relay), TeardownPatience);
 
                 await Assert.That(went).Contains(OneSessionLeft)
-                    .Because("a session whose relay went with its browser up is kept in the background (S a)");
+                    .Because("a session whose relay went with its browser up is kept in the background");
 
                 await Assert.That(ProcessIdentity.IsAlive(background.Id, backgroundCreated)).IsTrue();
                 await Assert.That(string.Join(", ", tree.Where(member => !ProcessIdentity.IsAlive(member.Pid, member.Created)).Select(member => member.Pid))).IsEmpty()

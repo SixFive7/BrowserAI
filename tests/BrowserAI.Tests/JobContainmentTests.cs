@@ -239,7 +239,7 @@ internal sealed class JobContainmentTests
     /// The Store's PowerShell 7.7 is an app execution alias, for which Windows refuses the job list. So
     /// <c>JobLauncher</c> starts it suspended, with the desktop-app policy that keeps its descendants in
     /// its package's environment, assigns it and resumes it. Without the policy the process PowerShell
-    /// starts is created outside the job and outlives it; internals/kb/windows/processes.md says how to
+    /// starts is created outside the job and outlives it; internals/kb/windows.md says how to
     /// check it again.
     /// </para>
     /// <para>

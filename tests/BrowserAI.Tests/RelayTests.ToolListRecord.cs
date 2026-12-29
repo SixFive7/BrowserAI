@@ -19,8 +19,8 @@ namespace BrowserAI.Tests;
 /// Two rigs that share one <see cref="FakeToolListRecord"/> stand for one client's relays one after
 /// another: the first answers the client's <c>tools/list</c> and ends, and the second is what the
 /// client starts next and calls before it lists. That is what a client does when it starts a dead
-/// server again (<c>internals/kb/mcp/protocol.md</c>). With a real Claude Code this is checked by
-/// hand.
+/// server again (<c>internals/kb/ai-apps.md</c>). <c>ClientReconnectTests</c> checks it with a real
+/// Claude Code.
 /// </remarks>
 internal sealed partial class RelayTests
 {

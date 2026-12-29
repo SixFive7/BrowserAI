@@ -224,7 +224,7 @@ internal sealed class SessionLockTests
             var blocked = await FirstOfAsync(call);
 
             await Assert.That(blocked).IsNotEqualTo((Task)call).Because(
-                "the per-directory gate is held by another process, so a TryAcquire that reached it cannot have returned; "
+                "the per-directory gate is held by another process, so a TryAcquireAsync that reached it cannot have returned; "
                 + "one that returned took the probe's 'looks free' as an answer and skipped the gate, which is how two "
                 + "processes end up owning one directory");
         }

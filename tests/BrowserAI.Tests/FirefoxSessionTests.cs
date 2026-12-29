@@ -352,7 +352,7 @@ internal sealed partial class FirefoxSessionTests
 
         await Assert.That(string.Join(", ", unmeasured))
             .IsEmpty()
-            .Because("a family with no measured download size quotes another browser's number in the refusal a caller reads. Measure it -- internals/kb/playwright/provisioning-and-timings.md says how -- and never estimate it.");
+            .Because("a family with no measured download size quotes another browser's number in the refusal a caller reads. Measure it as internals/kb/playwright.md says, and never estimate it.");
 
         // The other direction: a figure for a family that is not provisioned.
         var orphaned = BrowserProvisioner.FirstRunDownloadSizes.Keys

@@ -23,7 +23,7 @@ namespace BrowserAI.Tests;
 /// A test that no window opened also passes when no browser started. So a control child without the
 /// switches runs beside the product's child and has to show the window, and the product's child is
 /// read only after that. Chromium 154 opens the window headless too, so nothing shows on the
-/// screen. See <c>internals/kb/playwright/configuration.md</c>.
+/// screen. See <c>internals/kb/chromium.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class PasswordPromptTests

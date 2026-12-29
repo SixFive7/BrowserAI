@@ -74,7 +74,7 @@ internal sealed class NoAppIsNamedTests
         foreach (var code in new[]
         {
             "// Claude Code and Codex were named here.",
-            "/// <summary>Previously <c>RegistrationClient.Codex</c>.</summary>\nvar app = result.App.DisplayName;",
+            "/// <summary>Stands for <c>RegistrationClient.Codex</c>.</summary>\nvar app = result.App.DisplayName;",
             "/* deepseek-harness */ var one = 1;",
             "var client = document.Results[0];",
         })

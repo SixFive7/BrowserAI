@@ -20,7 +20,7 @@ namespace BrowserAI.Updates;
 /// <para>
 /// A 404 does not say which it is: an empty channel answers the same. So
 /// <see cref="BackgroundUpdates"/> writes a warning at every failed check, the only sign that the
-/// updates of an install have stopped. More in <c>internals/kb/packaging/velopack.md</c>.
+/// updates of an install have stopped. More in <c>internals/kb/installer.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class UpdateFeed

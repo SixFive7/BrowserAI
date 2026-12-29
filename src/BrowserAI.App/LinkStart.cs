@@ -24,8 +24,8 @@ internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder)
 /// <remarks>
 /// <para>
 /// This process opens the folder because Windows lets a process that a person's click started bring
-/// a window to the front, and not the background, which the Task Scheduler started. Measured in
-/// Firefox 157.0.1; how to check it again is in <c>internals/kb/windows/loopback-page.md</c>.
+/// a window to the front, and not the background, which the Task Scheduler started. Checked with
+/// Firefox 162.0.2; <c>internals/kb/windows.md</c> says how to check it again.
 /// </para>
 /// <para>
 /// Any web page can show a link of this scheme. So the link has to carry the token of the page the

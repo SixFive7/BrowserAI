@@ -299,7 +299,7 @@ internal sealed class CatchUpTests
 
     /// <summary>
     /// The answer has to stay below what Codex hands its model of one tool result, about 12,000 characters
-    /// (<c>internals/kb/mcp/protocol.md</c>), with a page of the log beside these lines. Only saved logins are named, up
+    /// (<c>internals/kb/ai-apps.md</c>), with a page of the log beside these lines. Only saved logins are named, up
     /// to a bound of their own.
     /// </summary>
     [Test]
@@ -792,7 +792,7 @@ internal sealed class CatchUpTests
         "It holds every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text.";
 
     /// <summary>
-    /// About how many characters of one tool result Codex hands its model (<c>internals/kb/mcp/protocol.md</c>).
+    /// About how many characters of one tool result Codex hands its model (<c>internals/kb/ai-apps.md</c>).
     /// </summary>
     private const int CodexPassesOn = 12_000;
 

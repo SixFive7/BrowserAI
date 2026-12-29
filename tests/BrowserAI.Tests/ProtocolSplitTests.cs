@@ -44,7 +44,7 @@ internal sealed class ProtocolSplitTests
     /// Every answer after the opening counts. A server that accepts <c>2026-07-28</c> and answers
     /// <c>tools/list</c> without the <c>resultType</c> that revision requires gives Claude Code no tools
     /// at all, so a revision may be offered only when every answer is written for it. See
-    /// <c>internals/kb/mcp/protocol.md</c>.
+    /// <c>internals/kb/ai-apps.md</c>.
     /// </remarks>
     [Test]
     public async Task BothOpeningsAreServedAndEachListsEveryToolAndHasACallAnswered()

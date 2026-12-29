@@ -16,7 +16,7 @@ namespace BrowserAI.Clients;
 /// <para>
 /// All of it is undocumented and may change in any release, so a read that fails answers
 /// <see langword="null"/> and the caller falls back. Checked with Claude Code 2.1.288 to 2.1.358;
-/// internals/kb/mcp/protocol.md says how to check it again.
+/// internals/kb/ai-apps.md says how to check it again.
 /// </para>
 /// <list type="bullet">
 /// <item><c>&lt;config&gt;\sessions\&lt;pid&gt;.json</c>: every mode of Claude Code writes it and deletes it

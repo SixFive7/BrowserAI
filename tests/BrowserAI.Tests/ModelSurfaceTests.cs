@@ -152,7 +152,7 @@ internal sealed class ModelSurfaceTests
 
         missing.AddRange(TheTestHelpersDropped
             .Where(advertised.ContainsKey)
-            .Select(tool => $"'{tool}' was dropped by Q365.2 a and is still in the advertised surface"));
+            .Select(tool => $"'{tool}' is denied and is still in the advertised surface"));
 
         // 3. Each exists in a child that is launched with the granted capabilities. A tool in `tools/list`
         // whose capability the session's config does not name is answered with "unknown tool".
@@ -245,8 +245,8 @@ internal sealed class ModelSurfaceTests
     [Test]
     public async Task TheInstructionsStringFitsTheClientsSilentTruncationBudget()
     {
-        // In characters, because that is what the client counts: Claude Code 2.1.234 cuts at 2,048 UTF-16
-        // characters and says nothing (internals/kb/mcp/protocol.md).
+        // In characters, because that is what the client counts: Claude Code up to 2.1.295 cuts at 2,048
+        // UTF-16 characters and says nothing (internals/kb/ai-apps.md).
         await Assert.That(ServerInstructions.CharacterCount).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
 
         // Not empty, and really sent.
@@ -382,7 +382,7 @@ internal sealed class ModelSurfaceTests
     /// </summary>
     /// <remarks>
     /// Nothing scales a picture down on the way back, so a model receives, and pays for, all the page
-    /// renders (internals/kb/playwright/tools-and-artifacts.md). Upstream's own text does not say that. The
+    /// renders (internals/kb/playwright.md). Upstream's own text does not say that. The
     /// phrases are held and not the sentence.
     /// </remarks>
     [Test]
@@ -579,7 +579,7 @@ internal sealed class ModelSurfaceTests
             || ServerInstructions.Text.Contains("transcript", StringComparison.Ordinal)
             || ServerInstructions.Text.Contains("session.md", StringComparison.Ordinal))
         {
-            missing.Add("the server instructions still carry a clause about the transcript, which Q371 c dropped");
+            missing.Add("the server instructions still carry a clause about the transcript, which belongs in the description of the argument");
         }
 
         var session = SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), "generator-transcript"));
@@ -1028,7 +1028,7 @@ internal sealed class ModelSurfaceTests
         var report = new StringBuilder();
 
         _ = report.AppendLine("Model-facing string budget, measured off the published binary's own wire.");
-        _ = report.AppendLine(CultureInfo.InvariantCulture, $"Per-string budget: {ServerInstructions.MaximumCharacters} UTF-16 characters, cut at > {ServerInstructions.MaximumCharacters} (measured 2026-08-18 @ Claude Code 2.1.234).");
+        _ = report.AppendLine(CultureInfo.InvariantCulture, $"Per-string budget: {ServerInstructions.MaximumCharacters} UTF-16 characters, cut at > {ServerInstructions.MaximumCharacters} (Claude Code up to 2.1.295).");
         _ = report.AppendLine("The client does NOT cap parameter descriptions at all; that column is a house limit. Bytes are printed and never gated.");
 
         foreach (var surface in new[] { "instructions", "tool", "parameter" })
@@ -1047,7 +1047,7 @@ internal sealed class ModelSurfaceTests
         }
 
         _ = report.AppendLine();
-        _ = report.AppendLine("--- UNASSERTED: each tool's WHOLE tools/list entry. Measured 2026-08-18 @ 2.1.234 there is NO per-tool bucket, so these are re-check data rather than a budget ---");
+        _ = report.AppendLine("--- UNASSERTED: each tool's WHOLE tools/list entry. Claude Code has no limit for a whole tool, so these are for a person to read and are no budget ---");
 
         foreach (var (tool, characters, bytes) in entryTotals.OrderByDescending(entry => entry.Bytes))
         {

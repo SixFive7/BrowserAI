@@ -24,7 +24,7 @@ namespace BrowserAI.Tests;
 /// The sweep is built for about a hundred BrowserAI processes at once. Two rules carry most of
 /// it. A browser is ended only while the sweep itself holds its session's
 /// <c>browserai.lock</c>, taken with <see cref="SessionLock.TryHoldUnownedAsync"/> and never
-/// with <c>TryAcquire</c>, which would overwrite the record of the session that crashed. And
+/// with <c>TryAcquireAsync</c>, which would overwrite the record of the session that crashed. And
 /// one machine-wide mutex lets one sweep run at a time; a second one skips.
 /// </para>
 /// <para>

@@ -56,7 +56,7 @@ internal sealed class ClientRecognitionTests
     [Test]
     public async Task WithTheParentUnreadEveryClaudeCodeSessionIsUnknownAndCodexIsNot()
     {
-        await Assert.That(ClientRecognition.ReadsTheParent).IsTrue().Because("the product runs option d until the maintainer says otherwise");
+        await Assert.That(ClientRecognition.ReadsTheParent).IsTrue().Because("the product reads the parent's command line");
 
         (string Parent, string Entrypoint)[] sessions =
         [

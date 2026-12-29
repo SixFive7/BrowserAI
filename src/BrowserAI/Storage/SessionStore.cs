@@ -658,7 +658,7 @@ internal sealed class SessionStoreConnection
 
     private static InvalidOperationException OffItsThread() =>
         new("A statement on a session's store was made off that store's own thread, the one thread its statements run on. "
-            + "Hand it to SessionStore.RunAsync (the maintainer's 82 b).");
+            + "Hand it to SessionStore.RunAsync.");
 
     /// <summary>Refuses a caller on any thread but the store's own.</summary>
     private void Require()

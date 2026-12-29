@@ -17,7 +17,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// What a page in a session with a window reads is not tested, because it would put a window on the user's screen.
-/// <c>internals/kb/chromium/fingerprinting.md</c> has it as measured.
+/// <c>internals/kb/playwright.md</c> and <c>internals/kb/firefox.md</c> say how to look at it by hand.
 /// </remarks>
 internal sealed partial class WindowsLookTests
 {

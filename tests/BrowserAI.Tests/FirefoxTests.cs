@@ -573,7 +573,7 @@ internal sealed class FirefoxTests
 
     /// <summary>
     /// Writes the run's own numbers where a person who checks
-    /// <c>internals/kb/re-verification.md</c> again can read them.
+    /// <c>internals/kb/firefox.md</c> again can read them.
     /// </summary>
     private static async Task RecordAsync(string label, JsonObject summary)
     {

@@ -20,8 +20,8 @@ internal enum UpdateHoldState
 /// <remarks>
 /// Measured at Claude Code 2.1.358: VS Code's extension and <c>claude -p</c> start a dead stdio
 /// server again at their next call. The one in a terminal starts it again only within the turn it
-/// ended in, and refuses its tools from the next turn on. Codex does not start it again. How that
-/// was measured is in <c>internals/kb/mcp/protocol.md</c>.
+/// ended in, and refuses its tools from the next turn on. Codex does not start it again. How to
+/// check it again is in <c>internals/kb/ai-apps.md</c>.
 /// </remarks>
 internal enum RelayReconnect
 {

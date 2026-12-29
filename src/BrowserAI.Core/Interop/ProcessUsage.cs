@@ -33,9 +33,9 @@ internal readonly record struct JobMemberUse(int ProcessId, long CreatedFileTime
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>PROCESS_MEMORY_COUNTERS_EX2</c> needs Windows 10 22H2 or Windows 11 22H2 with the updates of
-/// September 2023. An older Windows refuses it, a read then answers nothing, and the page says that
-/// it could not measure.
+/// <c>PROCESS_MEMORY_COUNTERS_EX2</c> needs Windows 10 22H2 or Windows 11 22H2, each with its later
+/// updates. An older Windows refuses it, a read then answers nothing, and the page says that it could
+/// not measure.
 /// </para>
 /// <para>
 /// These calls have no asynchronous form, so the caller runs them on a thread of its own.

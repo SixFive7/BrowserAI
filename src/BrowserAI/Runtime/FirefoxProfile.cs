@@ -28,8 +28,8 @@ internal static class FirefoxProfile
     /// <remarks>
     /// Without it Windows starts Firefox again with the original command line, the session's profile included. Firefox 153.0
     /// reads the preference while it runs and unregisters. Chromium needs nothing like it: Playwright's command line is longer
-    /// than the 1,023 characters Windows accepts, so its registration fails. <c>internals/kb/chromium/resurrection.md</c> says
-    /// how to check both again.
+    /// than the 1,023 characters Windows accepts, so its registration fails. <c>internals/kb/firefox.md</c> and
+    /// <c>internals/kb/chromium.md</c> say how to check them again.
     /// </remarks>
     public const string RestartRegistrationPreference = "toolkit.winRegisterApplicationRestart";
 

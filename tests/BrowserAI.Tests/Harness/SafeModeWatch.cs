@@ -355,7 +355,7 @@ internal static class SafeModeWatch
         if (verdict is SafeModeVerdict.SafeMode)
         {
             _ = row.Append('\n')
-                .Append("      ⚠️  A FIREFOX THIS RUN STARTED WAS IN SAFE MODE, and the run fails for it (Q312 b).\n")
+                .Append("      ⚠️  A FIREFOX THIS RUN STARTED WAS IN SAFE MODE, and the run fails for it.\n")
                 .Append("      A held Shift key is switched off by MOZ_DISABLE_SAFE_MODE_KEY, which Playwright sets (SafeModeKeyTests);\n")
                 .Append("      MOZ_SAFE_MODE_RESTART and a -safe-mode argument are not, so look for those first.");
         }
@@ -377,7 +377,7 @@ internal static class SafeModeWatch
 
         if (verdict is SafeModeVerdict.Unwatched)
         {
-            return $"The safe-mode watch completed no scan ({reading.Failure ?? "never started"}), so this run cannot say whether a Firefox it started was in safe mode (Q312 b).";
+            return $"The safe-mode watch completed no scan ({reading.Failure ?? "never started"}), so this run cannot say whether a Firefox it started was in safe mode.";
         }
 
         var offences = string.Join(
@@ -389,7 +389,7 @@ internal static class SafeModeWatch
         return $"This run started a Firefox in safe mode: {offences}. "
             + RefusalMarker
             + " A Firefox in safe mode opens a modal window before any browser window and never answers Playwright, so its launch waits out the 180 s timeout. "
-            + $"Q312 b, the maintainer's words verbatim: \"Q312 b\". The coverage block's {Title} row names each process.";
+            + $"The coverage block's {Title} row names each process.";
     }
 
     /// <summary>One process, as the row prints it.</summary>

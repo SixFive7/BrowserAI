@@ -66,15 +66,15 @@ internal sealed class ProxyLogTests
         // The control: a marker that cannot be read would leave this empty, and every reuse would pass.
         await Assert.That(retired.ContainsKey("ProxyLog"))
             .IsTrue()
-            .Because("ProxyLog retired ids 10, 11 and 12 on 2026-08-26 and must carry the marker line this test reads them from");
+            .Because("ProxyLog has the retired ids 10, 11 and 12 and must carry the marker line this test reads them from");
 
         await Assert.That(retired.ContainsKey("ClientLivenessLog"))
             .IsTrue()
-            .Because("ClientLivenessLog retired id 76 on 2026-09-22 under Q226 c and must carry the marker line this test reads it from");
+            .Because("ClientLivenessLog has the retired id 76 and must carry the marker line this test reads it from");
 
         await Assert.That(retired.TryGetValue("StartupLog", out var startup) && startup.Contains(8))
             .IsTrue()
-            .Because("StartupLog retired id 8, the installer exit, on 2026-09-24 under Q276 a and must carry the marker line this test reads it from");
+            .Because("StartupLog has the retired id 8, the installer exit, and must carry the marker line this test reads it from");
 
         var reused = events
             .Where(e => retired.TryGetValue(e.Class, out var ids) && ids.Contains(e.Id))

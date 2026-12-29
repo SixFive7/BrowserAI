@@ -236,8 +236,8 @@ internal sealed class BrowserContainmentTests
 
             // A row that had gone by its query counts neither way. Chromium ends helpers while the walk runs, and one
             // that was born after the first job list and gone before the second is in neither, because the job's list
-            // leaves out an exited member even while a handle holds it (internals/kb/windows/job-objects.md). The
-            // teardown below still asks that it is not alive. JobContainmentTests has a static tree and is stricter.
+            // leaves out an exited member even while a handle holds it. The teardown below still asks that it is not
+            // alive. JobContainmentTests has a static tree and is stricter.
             if (verdict is nameof(ProcessQueryVerdict.Verdict.Exited))
             {
                 await Assert.That((string)row["note"]!).Contains("between the walk and the query").Because(said);
@@ -278,7 +278,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(fromOurRoot.All(process => process.ImagePath.StartsWith(BrowserAiPaths.BrowsersDirectory, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
         // Windows restarts a registered process after a reboot or an update, with no session and no lock, so the
-        // registration is asked of the live processes (internals/kb/chromium/resurrection.md).
+        // registration is asked of the live processes (internals/kb/chromium.md).
         var registered = fromOurRoot
             .Select(process => (process.ProcessId, process.ImagePath, Result: RestartRegistration.Of(process.ProcessId)))
 
@@ -323,7 +323,7 @@ internal sealed class BrowserContainmentTests
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(profile)).IsFalse();
 
-        // The run's own numbers, for a person who checks internals/kb/windows/job-objects.md again. The assertions
+        // The run's own numbers, for a person who checks internals/kb/windows.md again. The assertions
         // above are the gate.
         await RecordAsync(
             browser,
@@ -404,28 +404,17 @@ internal sealed class BrowserContainmentTests
 
         const [readyFile, cli, configFile, browsersRoot] = process.argv.slice(2);
 
-        // Beside the ready file, which is the scratch directory the host's
-        // failure dump walks -- so this needs no wiring on the C# side at all.
-        // `dirname(readyFile)` rather than `process.cwd()`: the working
-        // directory is the launcher's choice and this is the host's.
+        // Beside the ready file, because the host's failure dump walks that folder.
+        // The working directory is the launcher's choice and can be another one.
         const stderrLog = fs.openSync(path.join(path.dirname(readyFile), 'cli-stderr.log'), 'a');
 
-        // Closing is NOT about flushing -- writeSync below already put every
-        // chunk in the OS, which is what makes them another process's to read.
-        // What it buys is the handle going away, so the directory entry carries
-        // the true size and nothing is holding a file in a tree somebody is
-        // about to delete.
+        // This is not to flush: writeSync below has given Windows every chunk.
+        // It lets the handle go, so that the folder entry has the true size and
+        // nothing holds a file in a folder that is about to be deleted.
         //
-        // ⚠️ It cannot cover the path this test is actually about, and that is
-        // stated here because it is where the decision was made. The launcher
-        // kills this process with TerminateProcess from outside -- that is the
-        // event the whole test is about -- and no 'exit' handler, no finally and
-        // no signal handler runs then; a browser that stalls and never comes up
-        // reaches none of these events either. So on the failure worth
-        // diagnosing this file IS still open when the host reads it, which is
-        // why LauncherWait.Evidence has to be able to open a file somebody is
-        // holding, and why THAT half is the load-bearing one and this is the
-        // tidy-up.
+        // When the launcher is killed, or a browser never comes up, none of this
+        // runs, and the file is still open when the host reads it. So
+        // LauncherWait.Evidence has to open a file that somebody holds.
         let teeOpen = true;
         function closeTee() {
           if (!teeOpen) return;
@@ -438,32 +427,23 @@ internal sealed class BrowserContainmentTests
           env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersRoot, PLAYWRIGHT_SKIP_BROWSER_GC: '1' },
         });
 
-        // writeSync per chunk, deliberately, and not a WriteStream. This process
-        // is killed by TerminateProcess from outside -- that is the event the
-        // whole test is about -- and a stream's buffered tail dies with it,
-        // which would lose exactly the last thing upstream said before it
-        // stopped saying anything. A synchronous write is in the OS by the time
-        // it returns.
+        // writeSync and no WriteStream. This process is ended by TerminateProcess,
+        // and what a stream has not written yet is lost with it: the last thing
+        // that upstream said.
         child.stderr.on('data', (chunk) => {
-          // The flag is not belt and braces: a closed fd number is handed
-          // straight to the next open, so a late chunk would be written into
-          // whatever file inherited it.
+          // The next open can get the number of a closed fd, and a late chunk
+          // would then go into that other file.
           if (!teeOpen) return;
           try { fs.writeSync(stderrLog, chunk); } catch { /* the dump is diagnostics; losing it must never fail the run */ }
         });
 
-        // ⚠️ 'close' and not 'exit'. 'exit' fires while stderr may still have
-        // buffered chunks to deliver; 'close' fires once the child is gone AND
-        // its stdio streams are done. Closing on 'exit' would drop the last
-        // thing upstream said into an EBADF in the catch above -- the one line
-        // worth having, lost by the tidy-up meant to preserve it.
+        // 'close' and not 'exit'. At 'exit' stderr can still have chunks to
+        // deliver, and the last thing upstream said would be lost. At 'close'
+        // the child is gone and its streams are done.
         child.on('close', closeTee);
 
-        // Re-thrown rather than swallowed. With no listener at all this event
-        // crashes the driver, which is the honest fast failure: the launcher
-        // sees the driver gone and says so. A listener that merely returned
-        // would trade a loud death for a quiet hang, so this one adds the close
-        // and leaves the death exactly where it was.
+        // Thrown again, so that the driver ends and the launcher says so. A
+        // listener that only returned would leave the driver hanging.
         child.on('error', (failure) => { closeTee(); throw failure; });
 
         let buffer = '';
@@ -510,11 +490,8 @@ internal sealed class BrowserContainmentTests
           const text = JSON.stringify(answer);
           const navigated = !!answer.result && answer.result.isError !== true && text.includes('data:text/html');
 
-          // The driver reports what it did and nothing about the process table.
-          // Whether a browser out of BrowserAI's own root is in this job is the
-          // HOST's question, answered with the product's own image-path
-          // enumeration -- which is also the only version of that question this
-          // repository permits.
+          // Only what the driver did. Whether a browser of BrowserAI's own root is
+          // in this job is asked by the host, by the path of each program.
           fs.writeFileSync(readyFile, JSON.stringify({ navigated, answer: text.slice(0, 400), childPid: child.pid }));
           setInterval(() => {}, 1e9);
         })();

@@ -123,7 +123,7 @@ internal sealed partial class RunOptionTests
     /// <summary>
     /// The description of <c>captureNetwork</c> says that a browser that is killed loses the archive.
     /// Playwright writes it only when the browser context closes
-    /// (<c>internals/kb/playwright/tools-and-artifacts.md</c>).
+    /// (<c>internals/kb/playwright.md</c>).
     /// </summary>
     [Test]
     public async Task TheNetworkCaptureDescriptionSaysAKilledBrowserLosesTheArchive()

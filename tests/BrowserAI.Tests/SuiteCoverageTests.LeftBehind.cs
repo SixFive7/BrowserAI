@@ -248,7 +248,7 @@ internal sealed partial class SuiteCoverageTests
         var environment = new Dictionary<string, string?> { ["APPDATA"] = roaming.Path };
         var label = $"StartMenu {ReleaseLayout.TestPackTitle}.lnk: ";
 
-        await File.WriteAllTextAsync(Path.Combine(programs, "BrowserAI.lnk"), "the maintainer's own");
+        await File.WriteAllTextAsync(Path.Combine(programs, "BrowserAI.lnk"), "the user's own");
         await File.WriteAllTextAsync(suites, "the suite's");
 
         var left = await SnapshotAsync("suite-shortcut", environment);

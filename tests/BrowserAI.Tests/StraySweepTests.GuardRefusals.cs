@@ -23,8 +23,7 @@ namespace BrowserAI.Tests;
 /// <remarks>
 /// A pass decides with one open of <c>browserai.lock</c>. Windows refuses that open while any
 /// process holds a handle with write or delete access, or one that does not share read and
-/// write, so a program that only passes through the file spares the probe for one pass. How to
-/// check it again: internals/kb/windows/detection.md.
+/// write, so a program that only passes through the file spares the probe for one pass.
 /// </remarks>
 internal sealed partial class StraySweepTests
 {

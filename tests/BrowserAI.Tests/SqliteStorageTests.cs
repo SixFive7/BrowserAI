@@ -119,7 +119,7 @@ internal sealed class SqliteStorageTests
         {
             var refused = Assert.Throws<InvalidOperationException>(make);
 
-            await Assert.That(refused?.Message).Contains("82 b").Because($"{statement} ran on a thread that is not its store's");
+            await Assert.That(refused?.Message).Contains("SessionStore.RunAsync").Because($"{statement} ran on a thread that is not its store's");
         }
 
         // Nothing that the refused statements were given reached the file, and the same statement goes through on

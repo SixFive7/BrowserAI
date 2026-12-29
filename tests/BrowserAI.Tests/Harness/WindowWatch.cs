@@ -472,13 +472,13 @@ internal static partial class WindowWatch
 
                 _ = row.Append('\n')
                     .Append("      ⚠️  THIS RUN PUT A WINDOW ON THE SCREEN OR TOOK THE FOREGROUND, and it fails for it.\n")
-                    .Append("      The maintainer, 2026-09-24: \"make sure this focus stealing is not something that\n")
-                    .Append("      ends up in the testbed.\" Start a Windows-subsystem child on a PrivateDesktop.");
+                    .Append("      A test may not take the person's screen or keyboard. Start a Windows-subsystem\n")
+                    .Append("      child on a PrivateDesktop.");
                 break;
 
             default:
                 _ = row.Append(reading.Failure ?? "the watch was never started")
-                    .Append(", so this run cannot say whether it showed a window, and it fails for it (Q290 a)");
+                    .Append(", so this run cannot say whether it showed a window, and it fails for it");
                 break;
         }
 
@@ -499,7 +499,7 @@ internal static partial class WindowWatch
 
         if (verdict is WindowWatchVerdict.Unwatched)
         {
-            return $"The window watch did not run ({reading.Failure ?? "never started"}), and no run may claim a screen it never watched (Q290 a). "
+            return $"The window watch did not run ({reading.Failure ?? "never started"}), and no run may claim a screen it never watched. "
                 + "Run where SetWinEventHook answers: an interactive session, on the desktop the run is started from.";
         }
 
@@ -510,7 +510,7 @@ internal static partial class WindowWatch
 
         return $"This run showed {reading.Offences.Count} window event(s) from its own processes on desktop '{reading.Desktop}': {shown}. "
             + RefusalMarker
-            + " The maintainer, 2026-09-24: \"make sure this focus stealing is not something that ends up in the testbed.\" "
+            + " A test may not take the person's screen or keyboard. "
             + $"The coverage block's {Title} row names each one with its pid and time; start the child on a PrivateDesktop, or stop it showing.";
     }
 

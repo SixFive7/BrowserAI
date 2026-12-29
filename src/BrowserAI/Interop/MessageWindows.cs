@@ -19,7 +19,7 @@ namespace BrowserAI.Interop;
 /// <c>GetWindowTextW</c> returns nothing for them. In fact it reads the name the kernel keeps and sends no
 /// message, so a hung or suspended owner cannot block it. <see cref="InternalWindowText"/> is the documented
 /// way to the same name and the fallback for the day <c>GetWindowTextW</c> follows its documentation.
-/// internals/kb/windows/detection.md says how to check it.
+/// internals/kb/windows.md says how to check it.
 /// </para>
 /// <para>
 /// Never use <c>SendMessageTimeoutW(WM_GETTEXT)</c> here: a hung browser, which is what the sweep looks for,

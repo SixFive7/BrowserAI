@@ -180,7 +180,7 @@ internal sealed partial class JobObjectTests
 
         if (assignments.Count is not 1 || body is null || !assignments.All(at => at > body.Value.Start && at < body.Value.End))
         {
-            wrong.Add($"JobLauncher.cs calls AssignProcessToJobObject {assignments.Count} time(s); 188 a decided exactly one call, inside JoinAndResume");
+            wrong.Add($"JobLauncher.cs calls AssignProcessToJobObject {assignments.Count} time(s); exactly one call is allowed, inside JoinAndResume");
         }
 
         if (CallSites(code, "JoinAndResume(", "private static void JoinAndResume(").Count is not 1

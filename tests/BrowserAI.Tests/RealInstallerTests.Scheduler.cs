@@ -208,7 +208,7 @@ internal sealed partial class RealInstallerTests
 
         await Assert.That(still.Status).IsEqualTo(200).Because(still.Raw);
         await Assert.That(ProcessIdentity.IsAlive(background.ProcessId, background.CreatedFileTime)).IsTrue()
-            .Because("the background is resident (S a), and its tab's listener with it (69 d)");
+            .Because("the background is resident, and its tab's listener with it");
         await Assert.That(NamedPipes.HasFreeInstanceNow(install.Pipe)).IsTrue();
 
         // Stopped through its pipe, never through the task's End.
@@ -436,7 +436,7 @@ internal sealed partial class RealInstallerTests
                 await Assert.That(text).Contains(refusal.Refusal.Root);
                 await Assert.That(text).DoesNotContain(RelayErrors.IssuesUrl);
                 await Assert.That(took).IsLessThan(RelayConstants.HoldBound)
-                    .Because("a recorded refusal is answered at once; holding cannot change it (9 a)");
+                    .Because("a recorded refusal is answered at once; holding cannot change it");
             }
 
             await Assert.That(relay.JobProcessIds()).IsEquivalentTo([relay.ProcessId]);

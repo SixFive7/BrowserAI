@@ -60,8 +60,7 @@ internal readonly record struct CountdownTrack(DateTimeOffset? Ends, TimeSpan Le
 /// <para>
 /// Each toast has a tag of its own, and raising one removes the others first. That put a banner on
 /// screen 85 times of 86. Replacing a toast under one tag did so 58 times of 77, and no event says
-/// when the banner is missing. The measurements are in
-/// <c>internals/kb/windows/notifications.md</c>.
+/// when the banner is missing. How to check it again is in <c>internals/kb/windows.md</c>.
 /// </para>
 /// </remarks>
 internal static class UpdateToastContent
@@ -93,7 +92,7 @@ internal static class UpdateToastContent
     /// </summary>
     /// <remarks>
     /// Measured in a banner of 362 px, which cut the line inside its 55th character
-    /// (<c>internals/kb/windows/notifications.md</c>). A count of characters stands in for a width only
+    /// (<c>internals/kb/numbers.md</c>). A count of characters stands in for a width only
     /// for a line like this one: digits, small letters, commas and spaces.
     /// </remarks>
     public const int HoldersLineCharacters = 54;

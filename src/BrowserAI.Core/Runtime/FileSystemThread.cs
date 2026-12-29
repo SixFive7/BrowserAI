@@ -250,7 +250,7 @@ internal static class FileSystemThread
             {
                 throw new InvalidOperationException(
                     "A listing, creation, deletion or rename was called off the file-system thread, the one thread the product makes these calls on. "
-                    + "Hand it to FileSystemThread.RunAsync (the maintainer's 80 b and 81 c).");
+                    + "Hand it to FileSystemThread.RunAsync.");
             }
         }
     }

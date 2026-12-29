@@ -455,7 +455,7 @@ internal sealed record SessionContents
 /// </summary>
 /// <remarks>
 /// Every kind that BrowserAI and <c>@playwright/mcp</c> 0.0.83 write. The browser profile is named
-/// whole and is no kind here. See <c>internals/kb/playwright/tools-and-artifacts.md</c>.
+/// whole and is no kind here. See <c>internals/kb/playwright.md</c>.
 /// </remarks>
 internal enum SensitiveKind
 {

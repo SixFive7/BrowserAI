@@ -682,9 +682,9 @@ internal static class PageAssets
             while (into.firstChild) { into.removeChild(into.firstChild); }
             const hub = map.querySelector('.hub-cell');
             if (!hub) { return; }
-            // 2026-10-13: a map taller than the room the inspector keeps below the page's top
-            // bar, calc(100vh - 96px), takes BrowserAI's card from the middle of its column to
-            // the top, where the stylesheet keeps it in view as the page scrolls.
+            // A map taller than the room the inspector keeps below the page's top bar,
+            // calc(100vh - 96px), takes BrowserAI's card from the middle of its column to the
+            // top, where the stylesheet keeps it in view as the page scrolls.
             map.classList.toggle('tall', hub.offsetHeight > window.innerHeight - 96);
             const box = map.getBoundingClientRect();
             if (box.width === 0) { return; }
@@ -751,7 +751,7 @@ internal static class PageAssets
           const middleOf = (node) => { const b = node.getBoundingClientRect(); return b.top + b.height / 2; };
           const rowOf = (node) => { const cell = node.closest('[data-row]'); return cell ? cell.dataset.row : null; };
           // The card the arrow keys last left for BrowserAI's, whose column runs the map's
-          // whole height: a step on from BrowserAI starts from that card's row (2026-10-13).
+          // whole height: a step on from BrowserAI starts from that card's row.
           let cameFrom = '';
           const toward = (from, key) => {
             const back = from.classList.contains('hub') && cameFrom ? document.getElementById(cameFrom) : null;
@@ -778,7 +778,7 @@ internal static class PageAssets
           };
 
           // What a person has selected, as the steps down to each of its ends from the nearest
-          // element with an id, which finds the same place in a new state (2026-12-28).
+          // element with an id, which finds the same place in a new state.
           const placeOf = (node) => {
             const steps = [];
             for (; !node.id; node = node.parentNode) { steps.unshift([...node.parentNode.childNodes].indexOf(node)); }
@@ -802,9 +802,9 @@ internal static class PageAssets
           };
 
           // A state that differs from the one drawn in its countdowns' ends alone moves those ends
-          // and leaves the page as it stands (2026-12-28): while a call runs, the end of its
-          // session's countdown moves every second. One that says exactly the same is drawn, which
-          // puts back what the page itself had changed.
+          // and leaves the page as it stands: while a call runs, the end of its session's
+          // countdown moves every second. One that says exactly the same is drawn, which puts back
+          // what the page itself had changed.
           const still = (html) => html.replace(/(data-ends-at=")-?\d+(">)[^<]*/g, '$1$2');
           const moveEnds = (html) => {
             if (html === drawn || still(html) !== still(drawn)) { return false; }
@@ -838,12 +838,12 @@ internal static class PageAssets
             }
             tick();
             samples();
-            // The lines before the choice since 2026-10-13: drawing them marks a tall map, which
-            // moves BrowserAI's card, and the inspector points at a card where it is.
+            // The lines before the choice: drawing them marks a tall map, which moves BrowserAI's
+            // card, and the inspector points at a card where it is.
             wires();
             inspect(chosen);
             // The inspector is a new element with every state, so it is put back where it was
-            // scrolled to (2026-12-28).
+            // scrolled to.
             const box = document.getElementById('inspector');
             if (box) { box.scrollTop = scrolled; }
             hint();
@@ -853,7 +853,7 @@ internal static class PageAssets
             }
             if (kept) { select(kept); }
             // A new state keeps the row the arrow keys came into BrowserAI's column from, as it
-            // keeps the focus (2026-10-13).
+            // keeps the focus.
             cameFrom = came;
           };
 
@@ -871,11 +871,11 @@ internal static class PageAssets
             release();
           };
 
-          // 2026-12-28: a click counts only where the press and the release meet the same
-          // element, and a state replaces them all, so a button pressed on one state and let go
-          // on the next did nothing. The click follows the release within the same task, so the
-          // state waits for the task after it. A release this page is not told of ends with the
-          // next move of a pointer that holds nothing, or when the window loses the keyboard.
+          // A click counts only where the press and the release meet the same element, and a
+          // state replaces them all, so a state waits while something is pressed. The click
+          // follows the release within the same task, so the state waits for the task after it.
+          // A release this page is not told of ends with the next move of a pointer that holds
+          // nothing, or when the window loses the keyboard.
           const press = () => {
             clearTimeout(lifted);
             lifted = 0;
@@ -936,8 +936,8 @@ internal static class PageAssets
             say(last.sentence);
           };
 
-          // The stream is a WebSocket since 2026-12-28: a browser gives every tab one of its own,
-          // where it opened six event streams to one address over all its tabs.
+          // The stream is a WebSocket: a browser gives every tab one of its own, and opens only
+          // six event streams to one address over all its tabs.
           let tried = Date.now();
           const connect = (answered) => {
             const address = new URL(stream);

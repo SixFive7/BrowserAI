@@ -10,7 +10,7 @@ namespace BrowserAI.Hosting;
 /// <para>
 /// One folder, so that a project's registration finds BrowserAI on every developer's PC. Velopack's
 /// Setup offers no way to switch <c>--installto</c> off, and a hook that fails does not undo an
-/// install (Velopack 1.2.161, <c>internals/kb/packaging/velopack.md</c>), so all a hook can do is
+/// install (Velopack 1.2.161, <c>internals/kb/installer.md</c>), so all a hook can do is
 /// set nothing up; every later start of that copy refuses too.
 /// </para>
 /// <para>

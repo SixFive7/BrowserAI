@@ -11,7 +11,7 @@ namespace BrowserAI.Interop;
 /// <c>GetSystemMetrics(SM_CXSCREEN)</c> does not serve here: it answers the scaled size to a process that is not
 /// aware of display scaling, and the background is not. <c>EnumDisplaySettingsW</c> answers every process the
 /// same. With no device named it answers for the display the calling thread runs on, which was the main
-/// monitor on a PC with three (internals/kb/chromium/fingerprinting.md).
+/// monitor on a PC with three.
 /// </remarks>
 internal static partial class MainMonitor
 {

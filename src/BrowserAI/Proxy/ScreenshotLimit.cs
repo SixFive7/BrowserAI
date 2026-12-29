@@ -18,7 +18,7 @@ namespace BrowserAI.Proxy;
 /// </para>
 /// <para>
 /// Delete this check once a Chromium with <see cref="ChromiumIssue"/> fixed ships.
-/// internals/kb/playwright/tools-and-artifacts.md says how to measure it.
+/// internals/kb/chromium.md says how to measure it.
 /// </para>
 /// </remarks>
 internal static class ScreenshotLimit

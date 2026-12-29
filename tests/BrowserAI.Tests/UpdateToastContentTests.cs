@@ -459,7 +459,7 @@ internal sealed partial class UpdateToastContentTests
         // First the measure itself: the lines a real banner made of these texts.
         foreach (var (text, lines) in BannerText.WrappedExactly)
         {
-            await Assert.That(Joined(BannerText.Lines(text))).IsEqualTo(Joined(lines)).Because($"the banner gave '{text}' these lines on 2026-10-10");
+            await Assert.That(Joined(BannerText.Lines(text))).IsEqualTo(Joined(lines)).Because($"the banner gave '{text}' these lines");
         }
 
         // Three breaks that a real banner made, which the check below has to see.

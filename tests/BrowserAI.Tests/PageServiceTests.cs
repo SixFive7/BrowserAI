@@ -49,7 +49,7 @@ internal sealed class PageServiceTests
 
         await Assert.That(trouble).Contains(PageContent.Text(rig.Facts.ServerCommand));
         await Assert.That(install.Body.IndexOf(PageContent.Text(rig.Facts.ServerCommand), StringComparison.Ordinal))
-            .IsGreaterThan(install.Body.IndexOf("<details class=\"trouble\"", StringComparison.Ordinal)).Because("the command a client starts is folded (45 a)");
+            .IsGreaterThan(install.Body.IndexOf("<details class=\"trouble\"", StringComparison.Ordinal)).Because("the command a client starts is folded");
 
         await Assert.That(page.Body).Contains($"href=\"{PageContent.GuideUrl}\" target=\"_blank\" rel=\"noopener noreferrer\"");
         await Assert.That(page.Body).Contains("<script src=\"page.js\" defer></script>");

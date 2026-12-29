@@ -57,7 +57,7 @@ internal sealed class ReinstallBrowserTests
         _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
         // And then for the mutex, which WaitAsync does not answer for (see
-        // WaitUntilNoInstallIsInFlight): a reinstall waits while an install holds it.
+        // WaitUntilNoInstallIsInFlightAsync): a reinstall waits while an install holds it.
         await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
 
         // A complete tree with a file in it that must not survive, so "the directory exists

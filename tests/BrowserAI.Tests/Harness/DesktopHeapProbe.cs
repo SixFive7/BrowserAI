@@ -34,7 +34,7 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// It reads the desktop of this thread, which is the one a browser started by the suite inherits. A
 /// heap that has room again by then reads clean. How to check all this again is in
-/// <c>internals/kb/windows/processes.md</c>.
+/// <c>internals/kb/windows.md</c>.
 /// </para>
 /// </remarks>
 internal static partial class DesktopHeapProbe
@@ -155,13 +155,12 @@ internal static partial class DesktopHeapProbe
     {
         0 => (
             ExhaustedSilentlyVerdict,
-            "CreateWindowExW was refused and set no last error at all (GetLastError = 0). READ THAT AS THE DIAGNOSIS "
-            + "RATHER THAN AS A GAP: measured 2026-08-27 on the desktop-heap rig, a refusal for want of desktop heap "
-            + $"does not reliably set one, and with a {TitleLength.ToString(CultureInfo.InvariantCulture)}-character title it reported 0 on both a 512 KB heap and a "
-            + "20,480 KB one, where one-character titles reported ERROR_NOT_ENOUGH_MEMORY -- and the long-title regime is "
-            + "the one that reproduces the shape seen in the wild. The zero is this call's own answer rather than a "
-            + "stale one: on .NET the error is cleared before a SetLastError import is invoked. This is also the branch "
-            + "Chromium crashes on rather than reports, which is why the browser said nothing."),
+            "CreateWindowExW was refused and set no last error at all (GetLastError = 0). THAT IS THE DIAGNOSIS: "
+            + "a refusal for want of desktop heap does not always set an error. "
+            + $"With a {TitleLength.ToString(CultureInfo.InvariantCulture)}-character title it reports 0 on both a 512 KB heap and a "
+            + "20,480 KB one, where a one-character title reports ERROR_NOT_ENOUGH_MEMORY. "
+            + "The zero is this call's own answer and not an old one: .NET clears the error before it calls the function. "
+            + "Chromium crashes here and reports nothing, which is why the browser said nothing."),
         ErrorNotEnoughMemory => (
             ExhaustedVerdict,
             $"CreateWindowExW was refused with ERROR_NOT_ENOUGH_MEMORY ({ErrorNotEnoughMemory.ToString(CultureInfo.InvariantCulture)}) on this desktop. "
@@ -170,13 +169,12 @@ internal static partial class DesktopHeapProbe
         ErrorNoMoreUserHandles => (
             ExhaustedVerdict,
             $"CreateWindowExW was refused with ERROR_NO_MORE_USER_HANDLES ({ErrorNoMoreUserHandles.ToString(CultureInfo.InvariantCulture)}) on this desktop. "
-            + "This desktop is out of USER handles rather than out of heap bytes, which the rig produced by filling with "
-            + "many small windows instead of few large ones -- 23,718 against 4,637 -- and it kills a browser earlier still, "
-            + "with no log file at all. Same subsystem, same outcome for the browser, different number."),
+            + "This desktop is out of USER handles and not out of heap bytes. Many small windows do that, 23,718 of them, "
+            + "where 4,637 large ones fill the heap. It kills a browser earlier still, with no log file at all."),
         _ => (
             RefusedElsewhereVerdict,
             $"CreateWindowExW was refused with {error.ToString(CultureInfo.InvariantCulture)} on this desktop, which is none of the three "
-            + $"signatures measured on 2026-08-27: exhaustion by large allocations reports 0, by small ones ERROR_NOT_ENOUGH_MEMORY ({ErrorNotEnoughMemory.ToString(CultureInfo.InvariantCulture)}), "
+            + $"known answers: exhaustion by large allocations reports 0, by small ones ERROR_NOT_ENOUGH_MEMORY ({ErrorNotEnoughMemory.ToString(CultureInfo.InvariantCulture)}), "
             + $"and a desktop out of USER handles ERROR_NO_MORE_USER_HANDLES ({ErrorNoMoreUserHandles.ToString(CultureInfo.InvariantCulture)}). "
             + "Something is wrong with this desktop and it is not the shape this probe was written for; read the number."),
     };

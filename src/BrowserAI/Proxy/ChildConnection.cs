@@ -103,7 +103,7 @@ internal sealed class ChildConnection : IAsyncDisposable
     /// <summary>Whether the job holds more than the child's own processes: a browser, or what is left of one.</summary>
     /// <remarks>
     /// Compared with the count at the handshake and not with one, because Windows puts a console host in the job beside node
-    /// (see internals/kb/windows/job-objects.md). Compared with one, every child would seem to have a browser, and the
+    /// (see internals/kb/windows.md). Compared with one, every child would seem to have a browser, and the
     /// <c>browser_close</c> sent for it would start one.
     /// </remarks>
     public bool HoldsMoreThanItsOwnProcesses() => JobProcessIds().Count > _ownProcesses;

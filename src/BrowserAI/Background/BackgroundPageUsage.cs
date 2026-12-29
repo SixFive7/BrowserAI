@@ -15,7 +15,7 @@ namespace BrowserAI.Background;
 /// <remarks>
 /// A browser is told from its server by its full image path, under the browsers root, and never by an
 /// image name. The readings run on a thread of their own, because none of the calls has an
-/// asynchronous form. What one costs is in <c>internals/kb/windows/processes.md</c>.
+/// asynchronous form. What one costs is in <c>internals/kb/numbers.md</c>.
 /// </remarks>
 internal sealed class BackgroundPageUsage : IPageUsage, IDisposable
 {

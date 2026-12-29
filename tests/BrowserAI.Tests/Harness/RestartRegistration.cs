@@ -11,7 +11,7 @@ namespace BrowserAI.Tests.Harness;
 /// Playwright's browser command line is longer than the 1,023 characters
 /// <c>RegisterApplicationRestart</c> takes, so the registration fails and Windows brings no
 /// session's browser back. A shorter command line would change that, so the running process
-/// is asked. See <c>internals/kb/chromium/resurrection.md</c>.
+/// is asked. See <c>internals/kb/chromium.md</c>.
 /// </summary>
 internal static partial class RestartRegistration
 {

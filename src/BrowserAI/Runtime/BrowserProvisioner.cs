@@ -93,7 +93,7 @@ internal sealed record ProvisioningTimers
     /// It must stay above 470 seconds: an install that is queued behind another one waits that long for
     /// upstream's lock on the browsers root, and writes nothing while it waits. The download is counted
     /// too, because it goes into <see cref="BrowserProvisioner.DownloadDirectoryName"/> inside the root
-    /// (internals/kb/playwright/provisioning-and-timings.md).
+    /// (internals/kb/playwright.md).
     /// </para>
     /// </remarks>
     public TimeSpan StallCap { get; init; } = SessionTimes.ProvisioningStallCap;
@@ -189,7 +189,7 @@ internal sealed partial class BrowserProvisioner : IDisposable
         {
             // The sum of the content-length of three archives: the browser, ffmpeg and winldd. Measured at
             // chromium 1259 (160.0.8195.19) and firefox 1588 (162.0); a new Playwright changes them. How to
-            // measure them again is in internals/kb/playwright/provisioning-and-timings.md, and
+            // measure them again is in internals/kb/playwright.md, and
             // ProvisioningTests compares the two.
             [ProvisionedBrowsers.Chromium] = 331_064_119,
             [ProvisionedBrowsers.Firefox] = 136_410_539,
