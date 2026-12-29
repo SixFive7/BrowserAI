@@ -49,6 +49,10 @@ puts each headline on the release page, with a link to its details.
   another Windows user runs. Open the page from the Start Menu once. The new address stays the same
   after a restart of BrowserAI, as the old one did.
 
+- 🔒 **The BrowserAI that you download takes its updates from GitHub and from nowhere else.**
+  At an install you could name another place, with `BROWSERAI_UPDATE_FEED`. A program that sets such a
+  variable for you could have done that too. Only BrowserAI's own test copy still listens to it.
+
 ### Fixed
 
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**
@@ -196,6 +200,59 @@ puts each headline on the release page, with a link to its details.
   administrators only. What the session writes for the agent, such as screenshots and downloads, keeps
   the permissions of the folder around it. A session you already have stays as it is: to protect its
   logins, copy its folder into your own user folder and delete the old one.
+
+- 🐛 **An update leaves BrowserAI's task in the Task Scheduler as you set it.**
+  It switched a task on again that you had switched off, and made one again that you had deleted. Without
+  that task BrowserAI does not come back by itself after an update. Open it from the Start Menu, and enable
+  the task first when you had switched it off.
+
+- 🐛 **BrowserAI notices more programs that would make an update fail, before it closes anything.**
+  A virus scanner or a backup service that had one of its files open counted as nobody. Your browsers were
+  then closed for an update that failed. The **Update** page now names such a program, and *Install now*
+  looks for it too. When BrowserAI cannot look at its whole folder it waits as well, and goes on after the
+  third time.
+
+- 🐛 **An update waits for a session that was made inside BrowserAI's own program folder.**
+  An install empties that folder, `%LocalAppData%\BrowserAI.app`, and the logins of such a session went
+  with it. The **Update** page now names the session's folder. Move that folder to another place or let an
+  agent destroy the session, and the update goes on.
+
+- 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
+  With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts
+  the folder aside in one step before it deletes it. When something stays behind, a box names it, and a
+  later install deletes the rest. The question itself waits about half a minute, and without an answer
+  everything stays.
+
+- 🐛 **BrowserAI ends when another program asks it to, and a sign-out meanwhile still closes every browser.**
+  It wrote down that it had ended and ran on, so a crash after that had no explanation. And at a sign-out
+  during a stop, Windows did not wait for the browsers that were being closed.
+
+- 🐛 **An update that installs by itself does not cut off an AI app that has just connected.**
+  An app that connected in the last moment before the install lost its first call.
+
+- 🐛 **What you change on BrowserAI's page while it is being installed stays.**
+  When the installer had to wait too long for the page, it wrote back the settings it had read before.
+
+- 🐛 **BrowserAI no longer undoes a change that another program makes to your PATH at the same moment.**
+  That could happen at an install and at an uninstall, which add its folder and take it out.
+
+- 🐛 **Removing BrowserAI leaves `browserai:` links alone when they belong to another program by then.**
+  It took parts of that program's registration away. The same goes for the clicks on notifications.
+
+- 🐛 **Install now installs the version that you see, also when a newer one has just been downloaded.**
+  The older package was gone by then, and the install failed.
+
+- 🐛 **A notification of BrowserAI no longer stays or comes back after it stopped being true.**
+  *Ready to install* could take the place of the one that says that the install failed. The one that asks
+  you to install BrowserAI again stayed after you had done so. And when Windows did not answer for a while,
+  one that BrowserAI had removed could still appear.
+
+- 🐛 **BrowserAI goes on looking for updates after your PC's clock was set back.**
+  The next look moved as far away as the clock went back.
+
+- 🐛 **After a crash, BrowserAI opens at your first click in the Start Menu.**
+  When an AI app was just reading why BrowserAI was gone, that click ended without a page and without a
+  word.
 
 ## [2.1.0] - 2026-12-29
 
