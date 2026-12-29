@@ -103,6 +103,13 @@ internal static class SessionTimes
     /// <summary>The longest pause between two tries of that rename, in milliseconds.</summary>
     public const int IndexMoveRetryLongestDelayMilliseconds = 50;
 
+    /// <summary>
+    /// How long a walk over the session index waits for records that cannot be read just now, all of
+    /// them together. A holder that is just ending lets go within it, and a full volume refuses every
+    /// record until somebody makes room.
+    /// </summary>
+    public static TimeSpan IndexRecordPatience { get; } = TimeSpan.FromSeconds(2);
+
     /// <summary>How old the session index's own rename litter must be before a sweep clears it.</summary>
     public static TimeSpan IndexLitterAge { get; } = TimeSpan.FromHours(1);
 

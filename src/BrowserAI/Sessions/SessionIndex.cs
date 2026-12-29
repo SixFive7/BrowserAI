@@ -117,9 +117,29 @@ internal sealed class SessionIndex
     }
 
     /// <summary>Every folder in the index that holds a <c>browserai.data</c> now, ordered by key. It opens no store and probes no lock, so it does not touch a session in use.</summary>
-    public async Task<IReadOnlyList<SessionPath>> PresentAsync() =>
+    public Task<IReadOnlyList<SessionPath>> PresentAsync() => PresentAsync(under: null);
+
+    /// <summary>The same for the folders under one subtree only, and that folder itself.</summary>
+    /// <param name="prefix">An upper-case, full path that ends in a separator, as <c>CanonicalPath.PrefixOf</c> makes it.</param>
+    /// <returns>The folders under that subtree.</returns>
+    public Task<IReadOnlyList<SessionPath>> PresentUnderAsync(string prefix)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(prefix);
+
+        return PresentAsync(prefix);
+    }
+
+    /// <summary>Whether this install has an entry for a folder: one of its own <c>init</c> or <c>resume</c> calls went through there.</summary>
+    public bool Knows(SessionPath session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        return File.Exists(Path.Combine(Root, session.IndexKey));
+    }
+
+    private async Task<IReadOnlyList<SessionPath>> PresentAsync(string? under) =>
     [
-        .. (await WalkAsync(under: null, SessionIndexDepth.Presence).ConfigureAwait(false))
+        .. (await WalkAsync(under, SessionIndexDepth.Presence).ConfigureAwait(false))
             .Where(static entry => entry.State is SessionIndexEntryState.Session)
             .Select(static entry => entry.Session)
             .OfType<SessionPath>(),
@@ -148,20 +168,22 @@ internal sealed class SessionIndex
             }
 
             // Looked at again just before the delete, because an init may have created the directory meanwhile.
+            var written = File.GetLastWriteTimeUtc(entry.EntryFile);
+
             if (!(await ReFollowAsync(entry).ConfigureAwait(false)).IsRemovable)
             {
                 kept.Add(entry);
                 continue;
             }
 
-            if (await TryDeleteAsync(entry.EntryFile).ConfigureAwait(false))
+            if (await RemoveAsync(entry, written).ConfigureAwait(false))
             {
                 SessionIndexLog.Removed(_logger, entry.Key, entry.Pointer, entry.State, entry.Problem);
                 removed.Add(entry);
             }
             else
             {
-                // Could not be deleted now. The next sweep meets it again.
+                // Written again, or it could not be deleted now, and then the next sweep meets it again.
                 kept.Add(entry);
             }
         }
@@ -181,7 +203,22 @@ internal sealed class SessionIndex
         ArgumentNullException.ThrowIfNull(entry);
 
         // With the record this time. A removable entry has no browserai.data, so this opens no store either.
-        return (await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record).ConfigureAwait(false))!;
+        return (await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record, new SharedPatience()).ConfigureAwait(false))!;
+    }
+
+    /// <summary>Deletes an entry that <see cref="SweepAsync"/> judged, unless it was written again since. Separate, so that a test can reach it.</summary>
+    /// <remarks>
+    /// The question and the delete are one work item on the file-system thread, where every entry is also moved
+    /// into place. So an entry that an init publishes after the last look is either seen here or written after it.
+    /// </remarks>
+    /// <param name="entry">The entry.</param>
+    /// <param name="written">When its file was last written, read before the last look at it.</param>
+    /// <returns>Whether it is gone.</returns>
+    internal static Task<bool> RemoveAsync(SessionIndexEntry entry, DateTime written)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        return FileSystemThread.RunAsync(() => File.GetLastWriteTimeUtc(entry.EntryFile) == written && TryDeleteHere(entry.EntryFile));
     }
 
     /// <summary>The one walk behind every read.</summary>
@@ -196,6 +233,7 @@ internal sealed class SessionIndex
         }
 
         var entries = new List<SessionIndexEntry>();
+        var patience = new SharedPatience();
 
         var listed = await FileSystemThread.RunAsync(() => FileSystemThread.Here.Files(Root)).ConfigureAwait(false);
 
@@ -209,7 +247,7 @@ internal sealed class SessionIndex
                 continue;
             }
 
-            if (await FollowOneAsync(file, key, under, depth).ConfigureAwait(false) is { } followed)
+            if (await FollowOneAsync(file, key, under, depth, patience).ConfigureAwait(false) is { } followed)
             {
                 entries.Add(followed);
             }
@@ -222,7 +260,7 @@ internal sealed class SessionIndex
     private static bool IsUnder(SessionPath candidate, string prefix) =>
         (candidate.Key + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);
 
-    private static async Task<SessionIndexEntry?> FollowOneAsync(string file, string key, string? under, SessionIndexDepth depth)
+    private static async Task<SessionIndexEntry?> FollowOneAsync(string file, string key, string? under, SessionIndexDepth depth, SharedPatience patience)
     {
         string pointer;
 
@@ -300,17 +338,71 @@ internal sealed class SessionIndex
             return null;
         }
 
-        return await LocateAsync(file, key, pointer, session, depth).ConfigureAwait(false);
+        return await LocateAsync(file, key, pointer, session, depth, patience).ConfigureAwait(false);
     }
 
-    private static async Task<SessionIndexEntry> LocateAsync(string file, string key, string pointer, SessionPath session, SessionIndexDepth depth)
+    /// <summary>What is left of <see cref="SessionTimes.IndexRecordPatience"/> for all the records of one walk together.</summary>
+    /// <remarks>On a full volume every record is refused with the code of a holder that is just ending. A wait for each would make the list, which finds what to delete, take minutes.</remarks>
+    private sealed class SharedPatience
+    {
+        public TimeSpan Left { get; private set; } = SessionTimes.IndexRecordPatience;
+
+        public void Spend(TimeSpan waited) => Left = waited < Left ? Left - waited : TimeSpan.Zero;
+    }
+
+    /// <summary>The volume a folder that is not there lay on, when that volume is away, or <see langword="null"/> when it is there.</summary>
+    /// <remarks>
+    /// A volume is a drive letter or a folder it is mounted at. That folder stays when the volume goes, and then
+    /// nothing can be listed through it. A link to a folder that is gone reads the same; keeping its entry is
+    /// safe.
+    /// </remarks>
+    internal static async Task<string?> VolumeThatIsAwayAsync(string directory)
+    {
+        for (var above = Path.GetDirectoryName(directory); above is not null; above = Path.GetDirectoryName(above))
+        {
+            if (Path.GetDirectoryName(above) is null)
+            {
+                return Directory.Exists(above) ? null : above;
+            }
+
+            bool isALink;
+
+            try
+            {
+                isALink = File.GetAttributes(above).HasFlag(FileAttributes.ReparsePoint);
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                // Not there either, so the answer is further up.
+                continue;
+            }
+
+            // The first folder that is there settles it: everything above it is there too.
+            if (!isALink)
+            {
+                return null;
+            }
+
+            try
+            {
+                _ = await FileSystemThread.RunAsync(() => FileSystemThread.Here.Entries(above, 1)).ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return above;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<SessionIndexEntry> LocateAsync(string file, string key, string pointer, SessionPath session, SessionIndexDepth depth, SharedPatience patience)
     {
         if (!Directory.Exists(session.FullPath))
         {
             // A volume that is not mounted is not a destroyed session.
-            var root = Path.GetPathRoot(session.FullPath);
-
-            return root is { Length: > 0 } && !Directory.Exists(root)
+            return await VolumeThatIsAwayAsync(session.FullPath).ConfigureAwait(false) is { } volume
                 ? new SessionIndexEntry
                 {
                     Key = key,
@@ -318,7 +410,7 @@ internal sealed class SessionIndex
                     Pointer = pointer,
                     Session = session,
                     State = SessionIndexEntryState.VolumeMissing,
-                    Problem = $"'{root}' is not mounted, so whether the session still exists cannot be known",
+                    Problem = $"'{volume}' is not mounted, so whether the session still exists cannot be known",
                 }
                 : new SessionIndexEntry
                 {
@@ -350,9 +442,11 @@ internal sealed class SessionIndex
                 : await AbsentAsync(file, key, pointer, session).ConfigureAwait(false);
         }
 
+        var reading = Stopwatch.StartNew();
+
         try
         {
-            var record = await SessionLock.ReadRecordAsync(session).ConfigureAwait(false);
+            var record = await SessionLock.ReadRecordAsync(session, patience.Left).ConfigureAwait(false);
 
             return record is null
                 ? await AbsentAsync(file, key, pointer, session).ConfigureAwait(false)
@@ -368,6 +462,8 @@ internal sealed class SessionIndex
         }
         catch (Exception failure) when (failure is SessionRecordException or IOException or UnauthorizedAccessException)
         {
+            patience.Spend(reading.Elapsed);
+
             // There is a record and it cannot be used. This entry is the only thing that can lead anyone to it.
             return new SessionIndexEntry
             {
@@ -381,7 +477,7 @@ internal sealed class SessionIndex
         }
     }
 
-    /// <summary>What an absent <c>browserai.data</c> means: the directory is not a session, or another BrowserAI is taking it right now.</summary>
+    /// <summary>What a directory without a record means: it is not a session, or another BrowserAI is taking it right now.</summary>
     /// <remarks>
     /// The first may be removed from the index and the second must be kept. An acquisition writes a temporary
     /// lock file in the directory before anything else, so such a file means that one is under way. One left by a
@@ -390,6 +486,20 @@ internal sealed class SessionIndex
     private static async Task<SessionIndexEntry> AbsentAsync(string file, string key, string pointer, SessionPath session)
     {
         IReadOnlyList<string> inFlight;
+
+        // Made and not yet written: an acquisition under way, or one that was cut off. The two look the same.
+        if (File.Exists(session.DataFile))
+        {
+            return new SessionIndexEntry
+            {
+                Key = key,
+                EntryFile = file,
+                Pointer = pointer,
+                Session = session,
+                State = SessionIndexEntryState.RecordInFlight,
+                Problem = $"'{session.DataFile}' is there and nothing is recorded in it, so another BrowserAI is making this session right now, or was stopped while it did",
+            };
+        }
 
         try
         {

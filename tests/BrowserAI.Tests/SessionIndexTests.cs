@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -8,6 +9,7 @@ using System.Text;
 using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -107,6 +109,121 @@ internal sealed class SessionIndexTests
         var again = await index.SweepAsync();
         await Assert.That(again.Followed).IsEqualTo(0);
         await Assert.That(again.Removed.Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// The sweep looks at an entry and deletes it a moment later. A session that is made in that folder in
+    /// between has written the entry again, and it is then the only way to the session.
+    /// </summary>
+    [Test]
+    public async Task AnEntryThatWasWrittenAgainSinceTheSweepsLastLookIsNotDeleted()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-written-again");
+        var (index, path) = NewIndex(scratch, "session");
+
+        await index.RecordAsync(path);
+        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(path.FullPath))).IsEmpty();
+
+        var entry = (await index.FollowAsync()).Single();
+        var written = File.GetLastWriteTimeUtc(entry.EntryFile);
+
+        await Assert.That(entry.IsRemovable).IsTrue();
+
+        // The init's own write, a clock tick later at the least.
+        SessionFolders.Create(path);
+        await index.RecordAsync(path);
+        File.SetLastWriteTimeUtc(entry.EntryFile, written.AddTicks(1));
+
+        await Assert.That(await SessionIndex.RemoveAsync(entry, written)).IsFalse();
+        await Assert.That(index.Knows(path)).IsTrue();
+
+        // The control: an entry nobody wrote again goes.
+        await Assert.That(await SessionIndex.RemoveAsync(entry, written.AddTicks(1))).IsTrue();
+        await Assert.That(index.Knows(path)).IsFalse();
+    }
+
+    /// <summary>
+    /// On a full volume every record is refused with the code that a dying holder also causes, and that one is
+    /// waited out. The wait is for the whole walk together, because the list is how a person finds what to delete.
+    /// </summary>
+    [Test]
+    public async Task RecordsThatCannotBeReadShareOneWaitBetweenThem()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-shared-wait");
+        var index = NewIndex(scratch);
+        var kept = new List<SqliteDatabase>();
+
+        try
+        {
+            foreach (var name in new[] { "one", "two", "three" })
+            {
+                var path = SessionPath.For(Path.Combine(scratch.Path, name));
+
+                SessionFolders.Create(path);
+                await (await SessionLock.TryAcquireAsync(path, Request(name), NullLogger.Instance)).Acquired!.DisposeAsync();
+                await index.RecordAsync(path);
+
+                // Another connection has the whole file, which SQLite answers with "database is locked".
+                var whole = SqliteDatabase.OpenForWriting(path.DataFile);
+
+                kept.Add(whole);
+                _ = whole.Query("PRAGMA locking_mode=EXCLUSIVE;");
+                whole.Execute("BEGIN IMMEDIATE; INSERT INTO statements VALUES ('purpose', '2026-12-29T10:00:00.0000000Z', 'whoever has the file'); COMMIT;");
+            }
+
+            var clock = Stopwatch.StartNew();
+            var followed = await index.FollowAsync();
+
+            await Assert.That(string.Join(", ", followed.Select(static entry => entry.State))).IsEqualTo(
+                $"{SessionIndexEntryState.LockUnreadable}, {SessionIndexEntryState.LockUnreadable}, {SessionIndexEntryState.LockUnreadable}");
+
+            // Less than what one of them may take when somebody asks for it by name.
+            await Assert.That(clock.Elapsed).IsLessThan(SessionTimes.RenameBudget);
+        }
+        finally
+        {
+            kept.ForEach(static whole => whole.Dispose());
+        }
+
+        // The control: they are ordinary sessions once the files are free.
+        await Assert.That((await index.FollowAsync()).All(static entry => entry.State is SessionIndexEntryState.Session)).IsTrue();
+    }
+
+    /// <summary>
+    /// A volume can be mounted at a folder and not at a drive letter. When it is away that folder is still
+    /// there, and nothing can be listed through it, which is what a link to a folder that is gone does as well.
+    /// </summary>
+    [Test]
+    public async Task AnEntryBehindAFolderWhoseVolumeIsAwayIsKept()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-mounted-folder");
+        var index = NewIndex(scratch);
+        var volume = Path.Combine(scratch.Path, "volume");
+        var mounted = Path.Combine(scratch.Path, "mounted-here");
+
+        _ = Directory.CreateDirectory(Path.Combine(volume, "sessions", "research"));
+        await PathAliases.JunctionAsync(mounted, volume);
+
+        // Spelled through the mount point, as Windows spells a path on such a volume.
+        var path = SessionPath.For(Path.Combine(mounted, "sessions", "research"));
+
+        await index.RecordAsync(path);
+        await Assert.That((await index.FollowAsync()).Single().State).IsEqualTo(SessionIndexEntryState.NotASession);
+
+        Directory.Move(volume, $"{volume}-unplugged");
+
+        var followed = (await index.FollowAsync()).Single();
+
+        await Assert.That(followed.State).IsEqualTo(SessionIndexEntryState.VolumeMissing);
+        await Assert.That(followed.Problem).Contains(mounted);
+        await Assert.That((await index.SweepAsync()).Removed.Count).IsEqualTo(0);
+        await Assert.That(index.Knows(path)).IsTrue();
+
+        // The control: with the volume back and the folder gone from it, the entry goes.
+        Directory.Move($"{volume}-unplugged", volume);
+        Directory.Delete(Path.Combine(volume, "sessions", "research"));
+
+        await Assert.That((await index.SweepAsync()).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
     }
 
     [Test]

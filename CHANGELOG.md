@@ -303,6 +303,9 @@ puts each headline on the release page, with a link to its details.
   you already have stays as it is: to protect its logins, copy its folder into your own user folder
   and delete the old one.
 
+- 🐛 **A session on a drive that is not connected stays in the list.**
+  And records that cannot be read hold a list up for two seconds together, no longer each for itself.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.
