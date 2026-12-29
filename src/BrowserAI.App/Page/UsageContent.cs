@@ -9,8 +9,8 @@ using System.Text.Json;
 namespace BrowserAI.App.Page;
 
 /// <summary>
-/// The page's CPU and memory figures: the overview's card, one session's lines in the map's inspector,
-/// and the words every figure is written in.
+/// The page's CPU and memory figures: the overview's card, one session's lines in the map's inspector and
+/// in the list, and the words every figure is written in.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -57,10 +57,11 @@ internal static class UsageContent
     private static readonly int[] CpuTops = [1, 2, 5, 10, 20, 25, 50, 100];
 
     /// <summary>
-    /// One session's CPU, own memory and shared memory, as three <c>dt</c> and <c>dd</c> pairs for the
-    /// inspector's <c>dl</c>.
+    /// One session's CPU, own memory and shared memory, as three <c>dt</c> and <c>dd</c> pairs for a
+    /// <c>dl</c>. The page draws a session twice, in the inspector and in the list, so the id of the link
+    /// starts with <paramref name="prefix"/>.
     /// </summary>
-    public static string SessionLines(PageView view, SessionEntry session)
+    public static string SessionLines(PageView view, SessionEntry session, string prefix)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(session);
@@ -72,7 +73,7 @@ internal static class UsageContent
         return new StringBuilder()
             .Append("<dt>CPU</dt><dd data-usage=\"").Append(SessionKey(session.Id, "cpu")).Append("\">").Append(PageContent.Text(figures.GetValueOrDefault(SessionKey(session.Id, "cpu"), notInTheReading))).Append("</dd>")
             .Append("<dt>Own memory</dt><dd data-usage=\"").Append(SessionKey(session.Id, "own")).Append("\">").Append(PageContent.Text(figures.GetValueOrDefault(SessionKey(session.Id, "own"), notInTheReading))).Append("</dd>")
-            .Append("<dt>Shared memory</dt><dd><a id=\"l-shared-").Append(id).Append("\" href=\"").Append(PageContent.Home(view.Tab)).Append('#').Append(CardId).Append("\" data-usage=\"shared-all\">")
+            .Append("<dt>Shared memory</dt><dd><a id=\"").Append(prefix).Append(id).Append("\" href=\"").Append(PageContent.Home(view.Tab)).Append('#').Append(CardId).Append("\" data-usage=\"shared-all\">")
             .Append(PageContent.Text(figures["shared-all"])).Append("</a></dd>")
             .ToString();
     }

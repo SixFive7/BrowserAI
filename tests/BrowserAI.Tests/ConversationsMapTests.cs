@@ -249,7 +249,7 @@ internal sealed class ConversationsMapTests
         var pricing = CensusPageSessions.IdOf(Pricing);
 
         await Assert.That(list).Contains($"<div class=\"sess\" id=\"sess-{pricing}\">");
-        await Assert.That(list).Contains($"<details class=\"sess-more\" id=\"d-sess-{pricing}\"><summary id=\"d-sess-{pricing}-s\">Folder, size and traces</summary>");
+        await Assert.That(list).Contains($"<details class=\"sess-more\" id=\"d-sess-{pricing}\"><summary id=\"d-sess-{pricing}-s\">CPU, memory, folder, size and traces</summary>");
         await Assert.That(list).Contains("<dt>Size</dt><dd>188 MB</dd>");
         await Assert.That(list).Contains("Recordings Playwright can replay, in the session's output folder.");
         await Assert.That(list).DoesNotContain("ll-session-");
@@ -297,7 +297,7 @@ internal sealed class ConversationsMapTests
             await Assert.That(fold[..fold.IndexOf("</details>", StringComparison.Ordinal)]).Contains(row);
 
             // The fold says it is in there, to somebody who has not opened it.
-            await Assert.That(fold).Contains($"<summary id=\"d-sess-{id}-s\">Last used, folder and size</summary>");
+            await Assert.That(fold).Contains($"<summary id=\"d-sess-{id}-s\">CPU, memory, last used, folder and size</summary>");
         }
 
         await Assert.That(ConversationsContent.Signature(usedAt(Now), Now)).IsNotEqualTo(ConversationsContent.Signature(usedAt(recent), Now));
@@ -418,10 +418,11 @@ internal sealed class ConversationsMapTests
     }
 
     /// <summary>
-    /// The shared memory is one figure for all of BrowserAI, so the panel links to where the home says it.
+    /// The shared memory is one figure for all of BrowserAI, so a session links to where the home says it. The
+    /// list says the same as the panel, because a narrow window shows the list alone.
     /// </summary>
     [Test]
-    public async Task ASessionsPanelSaysItsCpuAndOwnMemoryAndPointsItsSharedMemoryAtTheOneTotal()
+    public async Task ASessionSaysItsCpuAndOwnMemoryAndPointsItsSharedMemoryAtTheOneTotal()
     {
         const long MiB = 1024 * 1024;
         var pricing = CensusPageSessions.IdOf(Pricing);
@@ -451,6 +452,15 @@ internal sealed class ConversationsMapTests
         var none = PanelOf(ConversationsContent.Render(new PageView(Facts(), Mixed(), null) { Tab = 1, Now = Now }), "s-" + pricing);
 
         await Assert.That(none).Contains($"<dt>CPU</dt><dd data-usage=\"s:{pricing}:cpu\">Measuring</dd>");
+
+        var fold = html[html.IndexOf($"<details class=\"sess-more\" id=\"d-sess-{pricing}\">", StringComparison.Ordinal)..];
+
+        fold = fold[..fold.IndexOf("</details>", StringComparison.Ordinal)];
+
+        await Assert.That(fold).Contains($"<dt>CPU</dt><dd data-usage=\"s:{pricing}:cpu\">2.6%</dd>");
+        await Assert.That(fold).Contains($"<dt>Own memory</dt><dd data-usage=\"s:{pricing}:own\">538 MB</dd>");
+        await Assert.That(fold).Contains($"<dt>Shared memory</dt><dd><a id=\"ll-shared-{pricing}\" href=\"./?tab=1#card-usage\" data-usage=\"shared-all\">About 141 MB for all of BrowserAI</a></dd>")
+            .Because("both are in the page at once, so the link needs an id of its own");
     }
 
     [Test]

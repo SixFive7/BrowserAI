@@ -214,7 +214,7 @@ internal sealed partial class UsageTests
     {
         var session = Session("0123456789abcdef");
 
-        var before = UsageContent.SessionLines(View(null), session);
+        var before = UsageContent.SessionLines(View(null), session, "l-shared-");
 
         await Assert.That(before).Contains("<dt>CPU</dt><dd data-usage=\"s:0123456789abcdef:cpu\">Measuring</dd>");
         await Assert.That(before).Contains("<dt>Own memory</dt><dd data-usage=\"s:0123456789abcdef:own\">Measuring</dd>");
@@ -223,7 +223,7 @@ internal sealed partial class UsageTests
         var first = PageUsage.Next(null, Reading(sessions: [new SessionReading(session.Id, 0, 250 * Megabyte, 62 * Megabyte, 268 * Megabyte)], processors: 8), Start, Window);
         var second = PageUsage.Next(first, Reading(sessions: [new SessionReading(session.Id, 8_000_000, 250 * Megabyte, 62 * Megabyte, 268 * Megabyte)], processors: 8), Start.AddSeconds(2), Window);
 
-        var lines = UsageContent.SessionLines(View(second), session);
+        var lines = UsageContent.SessionLines(View(second), session, "l-shared-");
 
         // 0.8 s of CPU in 2 s on 8 processors is 5 %.
         await Assert.That(lines).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">5.0%</dd>");
@@ -231,14 +231,14 @@ internal sealed partial class UsageTests
         await Assert.That(lines).Contains("data-usage=\"shared-all\">About 268 MB for all of BrowserAI</a>");
 
         // In its first reading a session's memory is known and its CPU is not yet.
-        var firstLines = UsageContent.SessionLines(View(first), session);
+        var firstLines = UsageContent.SessionLines(View(first), session, "l-shared-");
 
         await Assert.That(firstLines).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">Measuring</dd>");
         await Assert.That(firstLines).Contains("<dd data-usage=\"s:0123456789abcdef:own\">312 MB</dd>");
 
         // A session that a reading does not have runs nothing, and says so. "Measuring" is only for the time before the
         // first reading.
-        var other = UsageContent.SessionLines(View(second), Session("fedcba9876543210"));
+        var other = UsageContent.SessionLines(View(second), Session("fedcba9876543210"), "l-shared-");
 
         await Assert.That(other).Contains("<dt>CPU</dt><dd data-usage=\"s:fedcba9876543210:cpu\">Not running</dd>");
         await Assert.That(other).Contains("<dt>Own memory</dt><dd data-usage=\"s:fedcba9876543210:own\">Not running</dd>");
@@ -250,7 +250,7 @@ internal sealed partial class UsageTests
     {
         var session = Session("0123456789abcdef");
         var usage = PageUsage.Next(null, Reading(sessions: [new SessionReading(session.Id, 0, 1, 1, 1)]), Start, Window);
-        var keys = UsageKey().Matches(UsageContent.SessionLines(View(usage), session)).Select(static match => match.Groups[1].Value).ToList();
+        var keys = UsageKey().Matches(UsageContent.SessionLines(View(usage), session, "l-shared-")).Select(static match => match.Groups[1].Value).ToList();
         var sent = UsageContent.Figures(usage);
 
         await Assert.That(keys.Count).IsEqualTo(3);
@@ -325,7 +325,7 @@ internal sealed partial class UsageTests
         await Assert.That(usage.Unreadable).IsTrue();
         await Assert.That(figures.Values.Distinct().ToList()).IsEquivalentTo(NotMeasuredOnly);
         await Assert.That(UsageContent.Card(View(usage), Window)).Contains("Windows on this PC does not say what each process uses, so BrowserAI cannot show it.");
-        await Assert.That(UsageContent.SessionLines(View(usage), Session("0123456789abcdef"))).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">Not measured</dd>");
+        await Assert.That(UsageContent.SessionLines(View(usage), Session("0123456789abcdef"), "l-shared-")).Contains("<dd data-usage=\"s:0123456789abcdef:cpu\">Not measured</dd>");
         await Assert.That(usage.History.Count).IsEqualTo(0);
     }
 

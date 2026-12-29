@@ -433,7 +433,7 @@ internal static class ConversationsContent
             .Append(PageParts.Line(session, user?.Working ?? false, view.Now)).Append("</dd></dl>")
             // The session's own processes. Shared memory cannot be split by session, so the home shows it
             // once for all of BrowserAI.
-            .Append("<section class=\"use\" aria-label=\"What it uses now\"><p class=\"kind\">What it uses now</p><dl>").Append(UsageContent.SessionLines(view, session)).Append("</dl></section>")
+            .Append("<section class=\"use\" aria-label=\"What it uses now\"><p class=\"kind\">What it uses now</p><dl>").Append(UsageContent.SessionLines(view, session, "l-shared-")).Append("</dl></section>")
             .Append("<dl>")
             .Append("<dt>For</dt><dd>").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</dd>")
             .Append("<dt>Used by</dt><dd>")
@@ -569,7 +569,7 @@ internal static class ConversationsContent
     }
 
     private static string FoldLabel(SessionEntry session) =>
-        (session.LastUsedAt is null ? "Folder" : "Last used, folder") + (session.Traces.Count > 0 ? ", size and traces" : " and size");
+        "CPU, memory, " + (session.LastUsedAt is null ? string.Empty : "last used, ") + "folder" + (session.Traces.Count > 0 ? ", size and traces" : " and size");
 
     private static string SessionRow(PageView view, SessionEntry session, bool working, DateTimeOffset now, string? chosen)
     {
@@ -580,7 +580,9 @@ internal static class ConversationsContent
             .Append("<p class=\"sess-purpose\">").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</p>")
             .Append("<p class=\"sess-line\">").Append(PageParts.Line(session, working, now)).Append("</p>")
             .Append("<details class=\"sess-more\" id=\"").Append(PageContent.Text(fold)).Append("\"><summary id=\"").Append(PageContent.Text(fold)).Append("-s\">")
-            .Append(FoldLabel(session)).Append("</summary><dl>");
+            .Append(FoldLabel(session)).Append("</summary><dl>")
+            // The overview's link to the figures of each session leads here in a narrow window.
+            .Append(UsageContent.SessionLines(view, session, "ll-shared-"));
 
         AppendLastUsed(html, view, session);
 

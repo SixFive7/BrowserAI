@@ -150,6 +150,10 @@ puts each headline on the release page, with a link to its details.
   That could happen when an AI app had just lost its connection to BrowserAI and made a new one: the
   figures and charts then stood still until BrowserAI started again. A page that you open after a while
   no longer starts with old figures either, and the CPU chart shows no peak that was never there.
+- 🐛 **In a narrow window, BrowserAI's page shows the CPU and memory of each session too.**
+  *Per session* on the home leads to a list when the window is narrower than 1,200 pixels, and the list
+  did not have them. They stand with the folder and the size now: open the line under a session.
+
 
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.

@@ -45,7 +45,7 @@ The map has your AI apps' conversations on the left and their browser sessions o
 | *No browser* | The session is open and its browser is not |
 | *Kept* | Its conversation has ended, and the session waits for the next one |
 
-Choose a card to read more: what the session is for, when it was last used, when its browser closes, its folder and its size. A trace that an agent recorded is a link there. It opens in Playwright's trace viewer and shows each action with the page as it was.
+Choose a card to read more: what the session is for, the CPU and memory it uses now, when it was last used, when its browser closes, its folder and its size. In the list, open the line that begins with *CPU, memory* under a session. A trace that an agent recorded is a link there. It opens in Playwright's trace viewer and shows each action with the page as it was.
 
 A Codex conversation has its title here only when Codex keeps its files in the folder `.codex` of your user folder, as it does by itself. With another `CODEX_HOME` the page shows the conversation's folder in place of the title: Codex does not tell BrowserAI where its files are.
 
