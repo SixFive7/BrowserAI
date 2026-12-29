@@ -104,7 +104,7 @@ internal sealed class RegisterAiTests
         await Assert.That(nothing.IsWhatWasAskedFor).IsTrue();
 
         // Ours and stale: the entry of an older install, whose server executable no longer exists. Repaired.
-        tool.Register("claude-code", Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName));
+        tool.Register("claude-code", Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, InstalledLayout.RetiredServerFileName));
 
         await Assert.That((await TestApps.ApplyAsync(TestApps.ClaudeCode, RegistrationIntent.Update, image, tool, logger)).Status)
             .IsEqualTo(RegistrationStatus.Registered);
@@ -317,7 +317,7 @@ internal sealed class RegisterAiTests
         tool.Register("claude-code", InstalledLayout.ServerIn(install.Path));
 
         // The answer to a change that failed, with this row's state as what the app reads afterwards.
-        var answered = await tool.RunAsync(McpRegistrar.Arguments(asked is RegistrationIntent.Uninstall ? "unregister" : "register", apps: null, install.Path, replace: true, InstalledLayout.ServerIn(install.Path)), McpRegistrar.ToolBudget);
+        var answered = await tool.RunAsync(McpRegistrar.Arguments(asked is RegistrationIntent.Uninstall ? "unregister" : "register", apps: null, install.Path, replace: true, InstalledLayout.ServerIn(install.Path)), ProcessBounds.RegisterAiBudget);
         var document = JsonNode.Parse(answered.Output)!;
         var result = document["results"]![0]!;
 
@@ -387,23 +387,19 @@ internal sealed class RegisterAiTests
     /// still holds its output open.
     /// </summary>
     /// <remarks>
-    /// So the end of a pipe is not waited for: what was read until the drain bound counts. The stand-in is
-    /// the suite's probe, which writes a document, leaves a copy of itself holding the pipe for twice that
-    /// bound, and exits.
+    /// So the end of a pipe is not waited for: what was read until the drain bound counts. The process left
+    /// behind has to be there still when the answer comes, or its end could have been what gave the answer.
     /// </remarks>
     [Test]
     public async Task ADocumentRegisterAiWroteBeforeItExitedIsReadWhileAProcessItLeftHoldsItsOutput()
     {
         using var scratch = await ScratchDirectory.CreateAsync("registerai-lingering");
 
-        var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","version":"1.0.0","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        await using var holder = await OutputHolder.InAsync(scratch.Path, """{"tool":"registerai","version":"1.0.0","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
-        var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
-        var hold = (ProcessBounds.RegisterAiOutputDrain * 2).TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var run = await new RegisterAiTool(OutputHolder.Program).RunAsync(holder.Arguments, TestDefaults.ProcessHang).WaitAsync(TestDefaults.ProcessHang);
 
-        var run = await new RegisterAiTool(probe).RunAsync(["registerai-lingering", documentPath, hold], McpRegistrar.ToolBudget);
-
+        await Assert.That(await holder.HoldsAsync()).IsTrue();
         await Assert.That(run.TimedOut).IsFalse();
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(ToolDocuments.TryRead(run, out var document, out var problem)).IsTrue().Because(problem);
@@ -495,7 +491,7 @@ internal sealed class RegisterAiTests
 
             await Assert.That(Path.IsPathFullyQualified(tool.Executable)).IsFalse().Because(tool.Executable);
 
-            var run = await tool.RunAsync(VersionOnly, McpRegistrar.ToolBudget);
+            var run = await tool.RunAsync(VersionOnly, ProcessBounds.RegisterAiBudget);
 
             await Assert.That(run.Failure).IsNotNull();
             await Assert.That(run.Failure!).Contains("is not there");

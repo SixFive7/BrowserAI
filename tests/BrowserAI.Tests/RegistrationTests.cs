@@ -23,11 +23,10 @@ namespace BrowserAI.Tests;
 /// configuration does not name the path they registered.
 /// </para>
 /// <para>
-/// The class runs beside nothing, because the test over the real clients gives RegisterAI the
-/// product's own budget, and a run of the real Codex under the full suite's load can outlast it.
+/// The test over the real clients runs beside nothing, because it starts the real Claude Code and
+/// Codex many times. Every other test works in scratch folders of its own and shares nothing.
 /// </para>
 /// </remarks>
-[NotInParallel]
 internal sealed class RegistrationTests
 {
     /// <summary>
@@ -328,7 +327,8 @@ internal sealed class RegistrationTests
         }
 
         // RegisterAI is run once for all of them, names no app and gives none a time limit. This
-        // install's root is what makes an entry ours.
+        // install's root is what makes an entry ours. The run gets the install hook's budget: the number
+        // is written out as well, because it has to fit inside Velopack's limit.
         var call = tool.Calls.Single();
 
         await Assert.That(call[0]).IsEqualTo("register");
@@ -337,6 +337,8 @@ internal sealed class RegistrationTests
         await Assert.That(FakeRegisterAi.Option(call, "--tool-timeout")).IsNull();
         await Assert.That(FakeRegisterAi.Option(call, "--owned-root")).IsEqualTo(install.Path);
         await Assert.That(FakeRegisterAi.Option(call, "--timeout")).IsEqualTo("20");
+        await Assert.That(ProcessBounds.RegisterAiInstallTimeout).IsEqualTo(TimeSpan.FromSeconds(20));
+        await Assert.That(tool.Waits.Single()).IsEqualTo(ProcessBounds.RegisterAiInstallBudget);
         await Assert.That(FakeRegisterAi.Command(call)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
 
         // The one value for the whole pass: several outcomes cannot be summarised by one word.
@@ -808,9 +810,11 @@ internal sealed class RegistrationTests
     /// </summary>
     /// <remarks>
     /// Claude Code and Codex have to be on this machine, and any other app RegisterAI finds is held to
-    /// the same. What RegisterAI does inside each app is its own suite's to prove.
+    /// the same. What RegisterAI does inside each app is its own suite's to prove. A run gets the suite's
+    /// limits and not the product's, because how fast the apps start is not what this test asks.
     /// </remarks>
     [Test]
+    [NotInParallel]
     public async Task ThePayloadsRegisterAiRegistersBrowserAiWithEveryRealAppItFinds()
     {
         _ = await SuiteEnvironment.RequireClientCommandLineAsync();
@@ -830,7 +834,10 @@ internal sealed class RegistrationTests
         var claudeFile = homes.ClaudeFile;
         var claudeSettings = Path.Combine(homes.ClaudeConfig, "settings.json");
         var codexFile = Path.Combine(homes.CodexHome, "config.toml");
-        var tool = homes.Tool(RepositoryPayload.RegisterAi);
+        var tool = new PatientRegisterAi(homes.Tool(RepositoryPayload.RegisterAi));
+
+        // What Claude Code reads as "onboarding is finished" is there before anything starts it.
+        await Assert.That(await File.ReadAllTextAsync(claudeFile)).Contains($"\"{OnboardedClientConfig.Marker}\":true");
 
         // The homes are proven before anything is written: RegisterAI names each app's file.
         var before = await RegistrationReader.ReadAsync(tool, install.Path, server);
@@ -839,7 +846,7 @@ internal sealed class RegistrationTests
 
         // Every app this RegisterAI says it knows, and not only those a run would name. Without this a
         // run that names only Claude Code and Codex would pass.
-        using (var described = JsonDocument.Parse((await tool.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output))
+        using (var described = JsonDocument.Parse((await tool.RunAsync(["describe"], ProcessBounds.RegisterAiBudget)).Output))
         {
             await Assert.That(string.Join(", ", before.Clients.Select(static app => $"{app.Client.Key} {app.Client.DisplayName}")))
                 .IsEqualTo(string.Join(", ", described.RootElement.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}")));
@@ -974,7 +981,7 @@ internal sealed class RegistrationTests
 
         // An entry of ours that names the older file and cannot be written again: it stands, and the
         // line that adds one is not offered.
-        await File.WriteAllTextAsync(codexFile, $"[mcp_servers.browserai]\ncommand = '{Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName)}'\n");
+        await File.WriteAllTextAsync(codexFile, $"[mcp_servers.browserai]\ncommand = '{Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, InstalledLayout.RetiredServerFileName)}'\n");
         File.SetAttributes(codexFile, FileAttributes.ReadOnly);
 
         try
@@ -984,7 +991,7 @@ internal sealed class RegistrationTests
             await Assert.That(standing.For(TestApps.Codex).Status).IsEqualTo(RegistrationStatus.Failed).Because(standing.For(TestApps.Codex).Detail);
             await Assert.That(standing.For(TestApps.Codex).Manual).IsNull();
             await Assert.That(standing.For(TestApps.Codex).Detail).DoesNotContain("mcp add");
-            await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains(RegistrationTarget.RetiredServerFileName);
+            await Assert.That(await File.ReadAllTextAsync(codexFile)).Contains(InstalledLayout.RetiredServerFileName);
         }
         finally
         {
@@ -1019,7 +1026,7 @@ internal sealed class RegistrationTests
             await Assert.That(await File.ReadAllTextAsync(mine)).DoesNotContain(install.Path.Replace(@"\", @"\\", StringComparison.Ordinal));
         }
 
-        await Assert.That(await TheMaintainersOwnCodexConfigurationAsync()).DoesNotContain(install.Path);
+        await Assert.That(await TheUsersOwnCodexConfigurationAsync()).DoesNotContain(install.Path);
 
         Task<RegistrationPass> followedAsync(RegistrationSettings settings, RegistrationIntent intent) =>
             RegistrationRuns.RegisterAsync(settings, intent, image, tool, [Program.McpArgument], logger);
@@ -1055,7 +1062,7 @@ internal sealed class RegistrationTests
         // A fresh scratch directory is empty, which to the client is a machine nobody ever signed in on.
         await Assert.That(Directory.EnumerateFileSystemEntries(config.Path)).IsEmpty();
 
-        var homes = await ScratchHomes.CreateAsync(config.Path);
+        var homes = await ScratchHomes.CreateWithoutAskingAsync(config.Path);
 
         await Assert.That(homes.ClaudeConfig).StartsWith(config.Path);
 
@@ -1073,6 +1080,9 @@ internal sealed class RegistrationTests
 
         // The variable really names that directory in what a child is handed.
         await Assert.That(homes.Environment[HarnessVariables.ClaudeConfigDir]).IsEqualTo(homes.ClaudeConfig);
+
+        // RegisterAI was not asked which apps it knows, so these folders are not handed to one.
+        await Assert.That(() => homes.Tool(RepositoryPayload.RegisterAi)).Throws<InvalidOperationException>();
     }
 
     /// <summary>
@@ -1080,7 +1090,7 @@ internal sealed class RegistrationTests
     /// an absence. The path comes from the profile and not from <c>CODEX_HOME</c>, which these tests
     /// move.
     /// </summary>
-    private static async Task<string> TheMaintainersOwnCodexConfigurationAsync()
+    private static async Task<string> TheUsersOwnCodexConfigurationAsync()
     {
         var file = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify),

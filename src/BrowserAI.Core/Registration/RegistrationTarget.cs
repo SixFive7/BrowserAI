@@ -31,12 +31,6 @@ internal sealed record RegistrationTarget
     /// <summary>The one executable: what the Start Menu points at, what every Velopack hook runs as, and what a client is given.</summary>
     public const string AppFileName = "BrowserAI.exe";
 
-    /// <summary>
-    /// The MCP server's file name in older builds. No build ships it, but registrations still name
-    /// it; RegisterAI replaces such an entry of ours at the next register.
-    /// </summary>
-    public const string RetiredServerFileName = "BrowserAI.Server.exe";
-
     /// <summary>The argument that makes the executable serve a client over stdio. A start without it is a person's.</summary>
     public const string McpArgument = "--mcp";
 

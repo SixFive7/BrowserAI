@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using BrowserAI.Interop;
@@ -69,6 +70,12 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
     /// <summary>For the test suite: runs between a start and the moment the run is on the list.</summary>
     internal Func<Task>? BeforeListed { get; init; }
+
+    /// <summary>
+    /// What measures how much of a run's budget is left for reading its output. The test suite gives a
+    /// clock that it moves itself.
+    /// </summary>
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <summary>The tool an install ships, beside the image that is running.</summary>
     /// <remarks>
@@ -159,7 +166,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
 
         LaunchedProcess? process = null;
-        var clock = new System.Diagnostics.Stopwatch();
+        var started = new StrongBox<long>();
 
         try
         {
@@ -168,7 +175,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // Outside any job, because what an AI app starts during the run, such as its own updater, has to
                 // keep running after RegisterAI has gone. Not through Process.Start, whose pipes are synchronous,
                 // so that each read would hold a thread for the whole run.
-                process = await StartListedAsync(arguments, block, clock).ConfigureAwait(false);
+                process = await StartListedAsync(arguments, block, started).ConfigureAwait(false);
             }
             catch (System.ComponentModel.Win32Exception failure)
             {
@@ -193,7 +200,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
             // The wait for the pipes is bounded for the same reason, for both together, and by what is left of
             // the budget: a hook has no time beyond it.
-            using var drain = new CancellationTokenSource(DrainFor(budget, clock.Elapsed));
+            using var drain = new CancellationTokenSource(DrainFor(budget, Clock.GetElapsedTime(started.Value)), Clock);
             var said = await output.WithinAsync(drain.Token).ConfigureAwait(false);
             var complained = await error.WithinAsync(drain.Token).ConfigureAwait(false);
 
@@ -233,14 +240,14 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// </summary>
     /// <param name="arguments">The command line.</param>
     /// <param name="block">The run's environment.</param>
-    /// <param name="clock">
-    /// Started here once the run may start: a wait for another run's start is not part of this run's
-    /// time.
+    /// <param name="started">
+    /// Gets what <see cref="Clock"/> reads once the run may start: a wait for another run's start is not
+    /// part of this run's time.
     /// </param>
-    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, System.Diagnostics.Stopwatch clock)
+    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, StrongBox<long> started)
     {
         await Listing.WaitAsync().ConfigureAwait(false);
-        clock.Start();
+        started.Value = Clock.GetTimestamp();
 
         try
         {

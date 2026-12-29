@@ -15,7 +15,8 @@ namespace BrowserAI.Tests;
 /// What each place that runs RegisterAI gives it, and that every Velopack hook's longest path
 /// ends before Velopack kills it. Velopack 1.2 kills <c>--veloapp-install</c> after 30 s,
 /// <c>--veloapp-updated</c> after 15 s and <c>--veloapp-uninstall</c> after 60 s, and has no
-/// option to change that.
+/// option to change that. What the install hook gives is asserted by
+/// <see cref="RegistrationTests.OneHookRegistersEveryClientAndTheRecordCarriesAnEntryForEach"/>.
 /// </summary>
 internal sealed class RegistrationBudgetTests
 {
@@ -100,29 +101,6 @@ internal sealed class RegistrationBudgetTests
                 && line.Contains("start after this update", StringComparison.Ordinal)
                 && line.Contains("follow BrowserAI's settings", StringComparison.Ordinal)))
             .IsTrue().Because(string.Join(Environment.NewLine, lines));
-    }
-
-    [Test]
-    public async Task TheInstallHookGivesRegisterAiTheInstallsBudget()
-    {
-        using var install = await ScratchDirectory.CreateAsync("budget-install-hook");
-        using var data = await ScratchDirectory.CreateAsync("budget-install-hook-data");
-
-        var image = await InstalledLayout.CreateAsync(install.Path);
-        var tool = new FakeRegisterAi();
-
-        _ = await HookRegistration.RunAsync(
-            RegistrationIntent.Install,
-            "9.9.9",
-            image,
-            tool,
-            new LocalAppDataPaths(data.Path),
-            new ScratchUserPath(),
-            new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId);
-
-        await Assert.That(FakeRegisterAi.Option(tool.Calls.Single(), "--timeout")).IsEqualTo(Seconds(ProcessBounds.RegisterAiInstallTimeout));
-        await Assert.That(tool.Waits.Single()).IsEqualTo(ProcessBounds.RegisterAiInstallBudget);
     }
 
     /// <summary>
@@ -272,18 +250,11 @@ internal sealed class RegistrationBudgetTests
     }
 
     /// <summary>
-    /// The drain of RegisterAI's output after a run takes what is left of the run's budget, never
-    /// the full drain on top of it.
+    /// The drain of RegisterAI's output is as long as what is left of the run's budget, and never longer
+    /// than its own bound.
     /// </summary>
-    /// <remarks>
-    /// The probe's <c>registerai-lingering</c> shape writes a document, starts a copy of itself that
-    /// holds the output open for twice the drain, and exits. The test runs beside nothing, because a
-    /// run of this process waits for the start of another before its own budget begins, and the
-    /// stopwatch here would count that wait.
-    /// </remarks>
     [Test]
-    [NotInParallel]
-    public async Task TheDrainTakesWhatIsLeftOfTheRunsBudget()
+    public async Task TheDrainIsWhatIsLeftOfTheBudgetAndNeverMoreThanItsOwnBound()
     {
         var drain = ProcessBounds.RegisterAiOutputDrain;
         var budget = ProcessBounds.RegisterAiBudget;
@@ -292,21 +263,61 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(RegisterAiTool.DrainFor(budget, budget - (drain / 2))).IsEqualTo(drain / 2);
         await Assert.That(RegisterAiTool.DrainFor(budget, budget)).IsEqualTo(TimeSpan.Zero);
         await Assert.That(RegisterAiTool.DrainFor(budget, budget + drain)).IsEqualTo(TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// A run whose output is still held open after its exit ends when what is left of its budget is over,
+    /// and not after the full drain on top of it.
+    /// </summary>
+    /// <param name="drainsLeft">How many times the drain's own bound was left of the budget when the run exited.</param>
+    /// <remarks>
+    /// The budget is counted on a clock the test moves, from the moment the run may start, so nothing here
+    /// depends on how fast a process starts. The clock is moved to the run's exit while the run is not on the
+    /// list yet, which is before anything reads it again.
+    /// </remarks>
+    [Test]
+    [Arguments(2.0)]
+    [Arguments(0.5)]
+    [Arguments(0.0)]
+    public async Task TheDrainTakesWhatIsLeftOfTheRunsBudget(double drainsLeft)
+    {
+        var drain = ProcessBounds.RegisterAiOutputDrain;
+        var budget = TestDefaults.ProcessHang;
+        var expected = drain * Math.Min(drainsLeft, 1);
+        var clock = new ManualClock();
 
         using var scratch = await ScratchDirectory.CreateAsync("budget-drain");
+        await using var holder = await OutputHolder.InAsync(scratch.Path, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
-        var documentPath = Path.Combine(scratch.Path, "document.json");
-        await File.WriteAllTextAsync(documentPath, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
+        var running = new RegisterAiTool(OutputHolder.Program)
+        {
+            Clock = clock,
+            BeforeListed = () =>
+            {
+                clock.Advance(budget - (drain * drainsLeft));
+                return Task.CompletedTask;
+            },
+        }.RunAsync(holder.Arguments, budget);
 
-        var probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
-        var hold = (drain * 2).TotalSeconds.ToString(CultureInfo.InvariantCulture);
-        var clock = Stopwatch.StartNew();
+        // The one timer on this clock is the drain's. A drain with no time left makes none and ends the run.
+        await BackgroundServerRig.WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || running.IsCompleted, "the run neither ended nor began its drain");
+        await Assert.That(clock.UntilTheNewestTimerFires() ?? TimeSpan.Zero).IsEqualTo(expected).Because("what is left of the budget is all the drain may take");
 
-        _ = await new RegisterAiTool(probe).RunAsync(["registerai-lingering", documentPath, hold], drain / 2);
+        if (expected > TimeSpan.Zero)
+        {
+            clock.AdvanceTicks(expected.Ticks - ManualClock.OneTick);
+            await Assert.That(running.IsCompleted).IsFalse().Because("the output is held open and the drain is not over");
 
-        clock.Stop();
+            clock.AdvanceTicks(ManualClock.OneTick);
+        }
 
-        await Assert.That(clock.Elapsed).IsLessThan(drain).Because("a run given half the drain as its budget took the whole drain after it");
+        var run = await running.WaitAsync(TestDefaults.ProcessHang);
+
+        // The probe really ran, and what it left behind still holds the output, so the clock ended the run.
+        await Assert.That(run.Failure).IsNull();
+        await Assert.That(run.TimedOut).IsFalse();
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(await holder.HoldsAsync()).IsTrue();
     }
 
     /// <summary>A duration as RegisterAI's <c>--timeout</c> spells it.</summary>

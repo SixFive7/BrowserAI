@@ -199,16 +199,18 @@ internal sealed partial class RegistrationPassLockTests
         var pass = follower.FollowAsync(RegistrationIntent.Start);
         var waited = string.Create(CultureInfo.InvariantCulture, $"still runs (pid {run.Id}, started {DateTimeOffset.FromFileTime(ProcessIdentity.CreationTimeOf(run.Id)):o})");
 
-        await BackgroundServerRig.WaitUntilAsync(() => Says(log, waited) || clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
+        // The wait's own bound is the first timer on this clock.
+        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
 
         await Assert.That(Says(log, waited)).IsTrue().Because(string.Join("\n", log.Records.Select(record => record.Message)));
         await Assert.That(pass.IsCompleted).IsFalse();
-        await Assert.That(clock.TimersCreated).IsEqualTo(0).Because("the RegisterAI has not ended yet");
+        await Assert.That(clock.TimersCreated).IsEqualTo(1).Because("the RegisterAI has not ended yet");
+        await Assert.That(Says(log, "goes on without waiting any longer")).IsFalse().Because("the wait ran out although the clock stood still");
         await Assert.That(tool.Calls.Count).IsEqualTo(0);
         await Assert.That(Says(log, "ended before it had finished")).IsEqualTo(reported);
 
         await Assert.That(run.TryTerminate()).IsTrue();
-        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || pass.IsCompleted, "the pass did not go on once the RegisterAI had ended");
+        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 1 || pass.IsCompleted, "the pass did not go on once the RegisterAI had ended");
         await Assert.That(tool.Calls.Count).IsEqualTo(0);
 
         clock.Advance(ProcessBounds.AfterAnotherPass);
@@ -250,6 +252,40 @@ internal sealed partial class RegistrationPassLockTests
         await Assert.That(taken.MetAnother).IsFalse();
         await Assert.That(taken.Waited).IsEqualTo(TimeSpan.Zero);
         await Assert.That(Says(log, "so it hangs")).IsTrue();
+        await Assert.That(run.HasExited).IsFalse();
+    }
+
+    /// <summary>
+    /// A RegisterAI that still runs when the wait for it is over is left alone: the pass says so and
+    /// begins.
+    /// </summary>
+    [Test]
+    public async Task ARegisterAiThatOutlastsTheWaitIsLeftAlone()
+    {
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-outlasts");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-outlasts-data");
+        using var log = new CapturingLoggerProvider();
+        using var scope = new JobObjectScope();
+
+        var run = await PlantedProcess.StartAtAsync(scope, RegisterAiTool.In(install.Path));
+        var clock = new ManualClock();
+
+        // As long after the run began as it is, so that the run has all of its time left.
+        clock.Advance(DateTimeOffset.FromFileTime(ProcessIdentity.CreationTimeOf(run.Id)) - clock.GetUtcNow());
+
+        var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, RegistrationPassLock.BackgroundWait, log.CreateLogger("lock"), clock: clock);
+
+        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass did not wait for the RegisterAI");
+        await Assert.That(taking.IsCompleted).IsFalse();
+
+        clock.Advance(ProcessBounds.RegisterAiBudget);
+
+        await using var taken = await taking.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(taken.Held).IsTrue();
+        await Assert.That(taken.MetAnother).IsTrue();
+        await Assert.That(Says(log, string.Create(CultureInfo.InvariantCulture, $"The RegisterAI with pid {run.Id} still runs, and this set-up (Start) goes on without waiting any longer"))).IsTrue()
+            .Because(string.Join("\n", log.Records.Select(record => record.Message)));
         await Assert.That(run.HasExited).IsFalse();
     }
 

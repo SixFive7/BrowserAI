@@ -52,7 +52,7 @@ internal sealed class FakeRegisterAiTests
                 foreach (var verb in new[] { "status", "register", "register", "status", "unregister", "unregister" })
                 {
                     await heldAsync(
-                        await tool.RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: verb is "register" ? approval : null), McpRegistrar.ToolBudget),
+                        await tool.RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: verb is "register" ? approval : null), ProcessBounds.RegisterAiBudget),
                         $"{verb} over {what} with {approval ?? "no word"}");
                 }
 
@@ -63,25 +63,25 @@ internal sealed class FakeRegisterAiTests
                     tool.Knows.Add(TestApps.UnheardHarness);
 
                     await heldAsync(
-                        await tool.RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: approval, leftOut: leftOut), McpRegistrar.ToolBudget),
+                        await tool.RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, ["--mcp"], toolApproval: approval, leftOut: leftOut), ProcessBounds.RegisterAiBudget),
                         $"register without {string.Join(" ", leftOut)} over {what} with {approval ?? "no word"}");
                 }
             }
         }
 
         // One app by name, and a usage error, which has no result.
-        await heldAsync(await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", ["codex"], install.Path, replace: true, server), McpRegistrar.ToolBudget), "register --harness codex --replace");
-        await heldAsync(await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", ["cursor"], install.Path, replace: false, server), McpRegistrar.ToolBudget), "a usage error");
+        await heldAsync(await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", ["codex"], install.Path, replace: true, server), ProcessBounds.RegisterAiBudget), "register --harness codex --replace");
+        await heldAsync(await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", ["cursor"], install.Path, replace: false, server), ProcessBounds.RegisterAiBudget), "a usage error");
 
         foreach (var verb in new[] { "status", "register", "status", "unregister", "unregister" })
         {
-            await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server), McpRegistrar.ToolBudget), $"the second process's {verb}");
+            await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(verb, apps: null, install.Path, replace: false, server), ProcessBounds.RegisterAiBudget), $"the second process's {verb}");
         }
 
         foreach (var before in new[] { "register", "unregister" })
         {
-            _ = await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(before, apps: null, install.Path, replace: false, server), McpRegistrar.ToolBudget);
-            await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, leftOut: [TestApps.Codex.Key]), McpRegistrar.ToolBudget), $"the second process's register without an app, after its {before}");
+            _ = await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments(before, apps: null, install.Path, replace: false, server), ProcessBounds.RegisterAiBudget);
+            await heldAsync(await new SharedRegisterAi(shared.Path, "suite").RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, server, leftOut: [TestApps.Codex.Key]), ProcessBounds.RegisterAiBudget), $"the second process's register without an app, after its {before}");
         }
 
         await Assert.That(string.Join(Environment.NewLine, faults)).IsEmpty();
@@ -134,7 +134,7 @@ internal sealed class FakeRegisterAiTests
         })
         {
             var arguments = McpRegistrar.Arguments(verb, apps, install.Path, replace: false, server, leftOut: leftOut);
-            var (theirs, ours) = (await real.RunAsync(arguments, McpRegistrar.ToolBudget), await fake.RunAsync(arguments, McpRegistrar.ToolBudget));
+            var (theirs, ours) = (await real.RunAsync(arguments, ProcessBounds.RegisterAiBudget), await fake.RunAsync(arguments, ProcessBounds.RegisterAiBudget));
             var what = string.Join(" ", arguments);
 
             using var refused = JsonDocument.Parse(theirs.Output);
@@ -150,8 +150,8 @@ internal sealed class FakeRegisterAiTests
             }
         }
 
-        using var published = JsonDocument.Parse((await real.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output);
-        using var described = JsonDocument.Parse((await fake.RunAsync(["describe"], McpRegistrar.ToolBudget)).Output);
+        using var published = JsonDocument.Parse((await real.RunAsync(["describe"], ProcessBounds.RegisterAiBudget)).Output);
+        using var described = JsonDocument.Parse((await fake.RunAsync(["describe"], ProcessBounds.RegisterAiBudget)).Output);
 
         await Assert.That(harnesses(described)).IsEqualTo(harnesses(published));
         await Assert.That(described.RootElement.GetProperty("schema").GetInt32()).IsEqualTo(published.RootElement.GetProperty("schema").GetInt32());
@@ -174,7 +174,7 @@ internal sealed class FakeRegisterAiTests
         using var describe = await DescribeAsync(install.Path);
 
         var schema = PublishedSchema.Of(describe.RootElement);
-        var run = await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, @"C:\x\BrowserAI.exe"), McpRegistrar.ToolBudget);
+        var run = await new FakeRegisterAi().RunAsync(McpRegistrar.Arguments("register", apps: null, install.Path, replace: false, @"C:\x\BrowserAI.exe"), ProcessBounds.RegisterAiBudget);
 
         foreach (var (what, doctor) in new (string What, Action<JsonNode> Doctor)[]
         {
@@ -273,7 +273,7 @@ internal sealed class FakeRegisterAiTests
     private static async Task<JsonDocument> DescribeAsync(string directory)
     {
         var homes = await ScratchHomes.CreateAsync(Path.Combine(directory, "homes"));
-        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], McpRegistrar.ToolBudget);
+        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], ProcessBounds.RegisterAiBudget);
 
         await Assert.That(run.Failure).IsNull();
         return JsonDocument.Parse(run.Output);

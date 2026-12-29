@@ -117,8 +117,12 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// </param>
     /// <param name="logger">Where a wait is logged, before it begins.</param>
     /// <param name="clock">
-    /// What says how long a RegisterAI left behind has run, or <see langword="null"/> for the system's
-    /// clock. Every wait here is a real one.
+    /// What says how long a RegisterAI left behind has run and bounds the wait for it, or
+    /// <see langword="null"/> for the system's clock. The wait for another pass is a real one.
+    /// </param>
+    /// <param name="runsOfOthers">
+    /// What lists the RegisterAI processes that others started, or <see langword="null"/> for Windows'
+    /// own list. Only a test hands one in, because Windows' own cannot be made to fail.
     /// </param>
     /// <param name="stopping">Ends the wait, for a background that stops.</param>
     /// <remarks>
@@ -132,6 +136,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
         TimeSpan bound,
         ILogger logger,
         TimeProvider? clock = null,
+        Func<string, CancellationToken, Task<IReadOnlyList<HeldProcess>>>? runsOfOthers = null,
         CancellationToken stopping = default)
     {
         ArgumentNullException.ThrowIfNull(logger);
@@ -143,7 +148,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
             if (await taking.OpenAsync(NameFor(installRoot, dataRoot)).ConfigureAwait(false)
                 && await taking.TakeOrSayWhyAsync().ConfigureAwait(false))
             {
-                await taking.LetTheRunsLeftBehindEndAsync(installRoot).ConfigureAwait(false);
+                await taking.LetTheRunsLeftBehindEndAsync(installRoot, runsOfOthers ?? RegisterAiTool.HoldRunsOfOthersAsync).ConfigureAwait(false);
             }
         }
 #pragma warning disable CA1031 // A lock that cannot be made or waited for is an answer: neither a hook nor a start may fail for it.
@@ -261,13 +266,13 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     /// longer than a run may take hangs, as one does whose starter was ended inside its start: it stays
     /// suspended for good, and waiting for it would hold up every pass.
     /// </remarks>
-    private async Task LetTheRunsLeftBehindEndAsync(string installRoot)
+    private async Task LetTheRunsLeftBehindEndAsync(string installRoot, Func<string, CancellationToken, Task<IReadOnlyList<HeldProcess>>> runsOfOthers)
     {
         var left = new List<HeldProcess>();
 
         try
         {
-            left.AddRange(await RegisterAiTool.HoldRunsOfOthersAsync(installRoot, _stopping).ConfigureAwait(false));
+            left.AddRange(await runsOfOthers(installRoot, _stopping).ConfigureAwait(false));
 
             foreach (var run in left)
             {
@@ -285,7 +290,7 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
                 MetAnother = true;
                 RegistrationLog.RunLeftBehind(_logger, run.ProcessId, started, _intent, wait.TotalSeconds);
 
-                if (!await HandleWaits.WhenSignaledAsync(run, wait, _stopping).ConfigureAwait(false))
+                if (!await HandleWaits.WhenSignaledAsync(run, wait, _clock, _stopping).ConfigureAwait(false))
                 {
                     RegistrationLog.RunOutlastsTheWait(_logger, run.ProcessId, _intent);
                 }

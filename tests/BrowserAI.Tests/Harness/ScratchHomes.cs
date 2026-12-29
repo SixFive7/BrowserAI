@@ -14,7 +14,13 @@ namespace BrowserAI.Tests.Harness;
 /// </summary>
 internal sealed class ScratchHomes
 {
-    private ScratchHomes(HarnessHomes homes) => Homes = homes;
+    private readonly bool _registerAiWasAsked;
+
+    private ScratchHomes(HarnessHomes homes, bool registerAiWasAsked)
+    {
+        Homes = homes;
+        _registerAiWasAsked = registerAiWasAsked;
+    }
 
     /// <summary>The folders, as the product takes them.</summary>
     public HarnessHomes Homes { get; }
@@ -32,11 +38,27 @@ internal sealed class ScratchHomes
 
     public string DeepSeekHome => Homes.Folders[HarnessVariables.DeepSeekHome];
 
-    /// <summary>Makes the folders below a scratch directory.</summary>
-    public static async Task<ScratchHomes> CreateAsync(string directory)
+    /// <summary>
+    /// Makes the folders below a scratch directory, for every app the payload's RegisterAI says it knows.
+    /// </summary>
+    public static async Task<ScratchHomes> CreateAsync(string directory) =>
+        await CreateAsync(directory, await HarnessVariables.AllAsync(), registerAiWasAsked: true);
+
+    /// <summary>
+    /// The same folders for the apps the suite knows without asking, for a test that starts no
+    /// RegisterAI and no app. It needs no payload.
+    /// </summary>
+    /// <remarks>
+    /// A RegisterAI that knows one more app would write into that app's real settings with this set, so
+    /// <see cref="Tool"/> refuses it.
+    /// </remarks>
+    public static Task<ScratchHomes> CreateWithoutAskingAsync(string directory) =>
+        CreateAsync(directory, HarnessVariables.KnownToday, registerAiWasAsked: false);
+
+    private static async Task<ScratchHomes> CreateAsync(string directory, IReadOnlyList<string> variables, bool registerAiWasAsked)
     {
-        var folders = HarnessVariables.FoldersIn(Path.GetFullPath(directory), await HarnessVariables.AllAsync());
-        var homes = new ScratchHomes(HarnessHomes.Of(folders.Select(pair => $"{pair.Key}={pair.Value}")));
+        var folders = HarnessVariables.FoldersIn(Path.GetFullPath(directory), variables);
+        var homes = new ScratchHomes(HarnessHomes.Of(folders.Select(pair => $"{pair.Key}={pair.Value}")), registerAiWasAsked);
 
         if (homes.Homes.Problem is { } problem)
         {
@@ -49,7 +71,16 @@ internal sealed class ScratchHomes
     }
 
     /// <summary>A RegisterAI that is started with these folders.</summary>
-    public RegisterAiTool Tool(string executable) => new(executable, Environment);
+    public RegisterAiTool Tool(string executable)
+    {
+        if (!_registerAiWasAsked)
+        {
+            throw new InvalidOperationException(
+                $"These folders were made without asking RegisterAI which apps it knows, so '{executable}' could reach an app's real settings. Make them with {nameof(CreateAsync)}.");
+        }
+
+        return new(executable, Environment);
+    }
 
     /// <summary>Puts every folder into a child's environment block and returns the block.</summary>
     public Dictionary<string, string> In(Dictionary<string, string> block)

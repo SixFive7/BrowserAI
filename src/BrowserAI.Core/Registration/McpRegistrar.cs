@@ -301,12 +301,6 @@ internal static class McpRegistrar
     /// <summary>RegisterAI's <c>--timeout</c> where nothing outside BrowserAI limits the wait.</summary>
     public static TimeSpan ToolTimeout { get; } = ProcessBounds.RegisterAiTimeout;
 
-    /// <summary>
-    /// How long BrowserAI waits for such a run: RegisterAI's own budget and a margin to stop its
-    /// clients.
-    /// </summary>
-    public static TimeSpan ToolBudget { get; } = ProcessBounds.RegisterAiBudget;
-
     /// <summary>Runs RegisterAI once, for every app it knows or for the ones named. It never throws.</summary>
     /// <param name="apps">
     /// The ids of the apps to name, or <see langword="null"/> for every app RegisterAI knows. An empty

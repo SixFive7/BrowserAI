@@ -44,7 +44,7 @@ internal sealed class HarnessHomesTests
         await Assert.That(tried.Failure).IsNull();
         await Assert.That(tried.Output.Trim()).IsEqualTo("started");
 
-        var whole = (await ScratchHomes.CreateAsync(folders.Path)).Homes;
+        var whole = (await ScratchHomes.CreateWithoutAskingAsync(folders.Path)).Homes;
 
         foreach (var handed in new[]
         {
@@ -187,7 +187,7 @@ internal sealed class HarnessHomesTests
         const string Shipping = StandardLocation.ShippingPackId;
 
         var image = await InstalledLayout.CreateAsync(install.Path);
-        var handed = (await ScratchHomes.CreateAsync(folders.Path)).Homes;
+        var handed = (await ScratchHomes.CreateWithoutAskingAsync(folders.Path)).Homes;
 
         await Assert.That(HarnessHomes.For(Shipping, handed)).IsEqualTo(HarnessHomes.None);
         await Assert.That(await HarnessHomes.ForStartAsync(handed, install.Path, Shipping)).IsEqualTo(HarnessHomes.None);
@@ -321,7 +321,7 @@ internal sealed class HarnessHomesTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("homes-nine");
 
-        var homes = await ScratchHomes.CreateAsync(scratch.Path);
+        var homes = await ScratchHomes.CreateWithoutAskingAsync(scratch.Path);
         var every = HarnessVariables.KnownToday.Concat(HarnessHomes.ProfileVariables).ToList();
 
         await Assert.That(every.Count).IsEqualTo(9);
@@ -500,7 +500,7 @@ internal sealed class HarnessHomesTests
     /// <summary>What the payload's RegisterAI says about itself.</summary>
     private static async Task<string> DescribedAsync(ScratchHomes homes)
     {
-        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], McpRegistrar.ToolBudget);
+        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], ProcessBounds.RegisterAiBudget);
 
         await Assert.That(run.Failure).IsNull();
 
