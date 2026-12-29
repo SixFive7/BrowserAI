@@ -2796,6 +2796,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheFirefoxProfileLockRowIsEmittedByAProfileSomethingElseHasOpen))]
     [DependsOn(nameof(AnInitThatCannotOpenTheBrowsersClaimIsNotToldAReinstallIsRunning))]
     [DependsOn(nameof(ThePageToolRowsAreEmittedByACallAgainstATabThatReallyOffersPageTools))]
+    [DependsOn(nameof(EveryToolOfAPageCanBeCalledWhateverATitleAmongThemHolds))]
     [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead))]
     [DependsOn(nameof(ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers))]
     [DependsOn(nameof(TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic))]
