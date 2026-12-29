@@ -342,6 +342,10 @@ internal sealed class RelayFrame
             return;
         }
 
+        // Throws at anything behind the object but white space. A line holds one message, and a second one on it would
+        // be dropped without a word.
+        _ = reader.Read();
+
         Kind = Method is not null
             ? Id is null ? FrameKind.Notification : FrameKind.Request
             : hasResult || hasError ? FrameKind.Response : FrameKind.Unreadable;

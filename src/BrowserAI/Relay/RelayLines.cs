@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.IO.Pipelines;
+using BrowserAI.Protocol;
 
 namespace BrowserAI.Relay;
 
@@ -23,7 +24,8 @@ internal static class RelayLines
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(deliver);
 
-        var reader = PipeReader.Create(source, new StreamPipeReaderOptions(leaveOpen: true));
+        var reader = PipeReader.Create(source, LineCutter.ReaderOptions);
+        var lines = new LineCutter();
 
         try
         {
@@ -32,10 +34,9 @@ internal static class RelayLines
                 var result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
-                while (buffer.PositionOf((byte)'\n') is { } newline)
+                while (lines.TryCut(ref buffer, out var line))
                 {
-                    Deliver(buffer.Slice(0, newline), deliver);
-                    buffer = buffer.Slice(buffer.GetPosition(1, newline));
+                    Deliver(line, deliver);
                 }
 
                 if (result.IsCompleted)

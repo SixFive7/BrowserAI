@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,6 +22,33 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class JsonLinesTransportTests
 {
+    /// <summary>MCP has one message to a line, so a line with anything behind its message is refused whole.</summary>
+    [Test]
+    public async Task AFrameWithAnythingBehindItsMessageIsNoMessage()
+    {
+        const string Message = """{"jsonrpc":"2.0","id":1,"method":"ping"}""";
+
+        await Assert.That(isRead(Message)).IsTrue();
+        await Assert.That(isRead(Message + " \t\r")).IsTrue();
+
+        foreach (var behind in new[] { "x", "}", ",", "{}", " " + Message })
+        {
+            await Assert.That(isRead(Message + behind)).IsFalse().Because(behind);
+        }
+
+        static bool isRead(string frame)
+        {
+            try
+            {
+                return JsonLines.Parse(new ReadOnlySequence<byte>(Encoding.UTF8.GetBytes(frame))) is JsonRpcRequest;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>
     /// Far more than a pipe buffers, so its write is still under way while the peer has read one byte of
     /// it.

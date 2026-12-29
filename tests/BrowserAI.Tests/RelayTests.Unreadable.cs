@@ -112,6 +112,50 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// MCP has one message to a line. With anything behind it a line is refused whole: what is behind it may be a
+    /// second message, and nobody would hear that it was dropped.
+    /// </summary>
+    [Test]
+    public async Task ALineWithAnythingBehindItsMessageIsRefusedWhole()
+    {
+        string[] behind = ["x", "}", ",", "{}", " {\"jsonrpc\":\"2.0\",\"id\":\"second\",\"method\":\"ping\"}"];
+
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+
+        foreach (var rest in behind)
+        {
+            await rig.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"list\",\"method\":\"tools/list\"}" + rest);
+            await isRefusedAsync("list", rest);
+        }
+
+        await rig.SettledAsync();
+        await Assert.That(rig.Record.Writes).IsEqualTo(0).Because("a list that was refused was recorded as answered");
+
+        _ = await rig.ListAsync();
+
+        foreach (var rest in behind)
+        {
+            await rig.SendAsync(RelayRig.CallFrame("\"call\"") + rest);
+            await isRefusedAsync("call", rest);
+        }
+
+        // White space is nothing, and the next line is served.
+        var call = RelayRig.CallFrame("1") + " \t";
+        await rig.SendAsync(call);
+        await Assert.That((await background.NextAsync()).Text).IsEqualTo(call).Because("a call that was refused was passed on");
+
+        async Task isRefusedAsync(string id, string rest)
+        {
+            var answers = await rig.BarrierAsync();
+
+            await Assert.That(answers.Count).IsEqualTo(1).Because(rest);
+            await Assert.That(answers[0].IdText).IsEqualTo(id);
+            await Assert.That((int?)answers[0].Error?["code"]).IsEqualTo(-32700).Because(answers[0].Text);
+        }
+    }
+
+    /// <summary>
     /// An <c>initialize</c> whose client is no text, or that carries anything else that cannot be read,
     /// is answered and ends no relay.
     /// </summary>
@@ -269,7 +313,7 @@ internal sealed partial class RelayTests
             var unknown = await rig.NextAsync();
 
             await Assert.That((int?)unknown.Error?["code"]).IsEqualTo(-32022).Because(unknown.Text);
-            await Assert.That(unknown.Error!["data"]!.ToJsonString()).IsEqualTo(BothRevisionsFor("1900-01-01"));
+            await Assert.That(unknown.Error!["data"]!.ToJsonString()).IsEqualTo(EveryRevisionFor("1900-01-01"));
 
             foreach (var meta in new[] { $"\"{CapabilitiesKey}\":{{}}", $"\"{ClientKey}\":{ClaudeCode}", $"\"{LevelKey}\":\"info\"", $"\"{RevisionKey}\":7", $"\"{RevisionKey}\":null", $"\"{RevisionKey}\":\"\\ud83d\"" })
             {
@@ -340,6 +384,6 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>The <c>data</c> of the error a request gets at a revision BrowserAI does not have: the ones it does.</summary>
-    private static string BothRevisionsFor(string requested) =>
-        $$"""{"supported":["{{NewRevision}}","{{TestDefaults.CallerProtocolVersion}}"],"requested":"{{requested}}"}""";
+    private static string EveryRevisionFor(string requested) =>
+        $$"""{"supported":["{{NewRevision}}","2025-11-25","2025-06-18","2025-03-26","2024-11-05"],"requested":"{{requested}}"}""";
 }

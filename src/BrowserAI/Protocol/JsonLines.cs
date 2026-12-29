@@ -73,11 +73,16 @@ internal static class JsonLines
     /// <summary>Decodes one frame.</summary>
     /// <param name="frame">The frame's bytes, without its newline.</param>
     /// <returns>The message, or <see langword="null"/> if the frame was JSON <c>null</c>.</returns>
-    /// <exception cref="JsonException">The frame is not a JSON-RPC message.</exception>
+    /// <exception cref="JsonException">The frame is not a JSON-RPC message, or not one alone.</exception>
     public static JsonRpcMessage? Parse(in ReadOnlySequence<byte> frame)
     {
         var reader = new Utf8JsonReader(frame);
-        return JsonSerializer.Deserialize(ref reader, MessageTypeInfo);
+        var message = JsonSerializer.Deserialize(ref reader, MessageTypeInfo);
+
+        // Throws at anything behind the message but white space.
+        _ = reader.Read();
+
+        return message;
     }
 
     /// <summary>Takes a response frame's <c>result</c> or <c>error</c> value out as the exact bytes the peer wrote.</summary>

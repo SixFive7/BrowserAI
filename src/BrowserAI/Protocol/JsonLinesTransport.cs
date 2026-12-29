@@ -367,25 +367,11 @@ internal abstract class JsonLinesTransport : TransportBase
             ? frame.Slice(0, frame.Length - 1)
             : frame;
 
-    private static bool TrySliceFrame(ref ReadOnlySequence<byte> buffer, out ReadOnlySequence<byte> frame)
-    {
-        var newline = buffer.PositionOf((byte)'\n');
-
-        if (newline is null)
-        {
-            frame = default;
-            return false;
-        }
-
-        frame = buffer.Slice(0, newline.Value);
-        buffer = buffer.Slice(buffer.GetPosition(1, newline.Value));
-        return true;
-    }
-
     private async Task ReadLoopAsync(Stream source)
     {
-        // leaveOpen: the subclass closes the stream in ShutdownPeerAsync, which also ends this loop.
-        var reader = PipeReader.Create(source, new StreamPipeReaderOptions(leaveOpen: true));
+        // The subclass closes the stream in ShutdownPeerAsync, which also ends this loop.
+        var reader = PipeReader.Create(source, LineCutter.ReaderOptions);
+        var lines = new LineCutter();
         Exception? error = null;
 
         try
@@ -395,7 +381,7 @@ internal abstract class JsonLinesTransport : TransportBase
                 var result = await reader.ReadAsync(_shutdown.Token).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
-                while (TrySliceFrame(ref buffer, out var frame))
+                while (lines.TryCut(ref buffer, out var frame))
                 {
                     await DispatchAsync(frame).ConfigureAwait(false);
                 }

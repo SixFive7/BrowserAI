@@ -207,6 +207,7 @@ These stay in the type that uses them.
 | `ClientTruncationBudget.ErrorResultCharacters` | `10,000` | The longest refusal that BrowserAI writes | **Chosen** | Answer a call with errors of growing length: 11,000 characters pass whole in Claude Code and Codex, and 12,000 are cut. |
 | `ScreenshotLimit.LargestFaithfulSide` | `16,384` | The largest side in pixels of a screenshot that Chromium takes whole; a larger one is refused | **Measured** | Take a full-page screenshot of a page 16,384 pixels high and one of 16,385, and look at the lowest line. |
 | `ScreenshotLimit.HeadBytes` | `64 KiB` | How much of a picture is read to find its size | **Chosen** | Never measured. A PNG needs 24 bytes, and a JPEG of Chromium a few hundred. |
+| `LineCutter.ReadSize` | `16 KiB` | How much is read at a time from an app, a background or Playwright's server | **Chosen** | Time a line of 50 MiB from memory through `LineCutter`: 1.1 to 1.6 s in pieces of 4 KiB, 0.05 to 0.07 s in these, and 0.02 to 0.04 s in pieces of 64 KiB. |
 | `ViewportSize.Smallest` | `200` | The smallest side of a viewport, in pixels | **Chosen** | Never measured. In a few pixels a page has no layout. |
 | `ViewportSize.Largest` | `4,096` | The largest side of a viewport, in pixels | **Chosen** | Never measured. A screenshot is not made smaller, and a model refuses one that is too large. |
 | `CanonicalPath.AncestorWalkLimit` | `64` | How many folders up BrowserAI looks for one that exists, to find the real name of a path | **Chosen** | Never measured. Past it the path is used as it is. |
