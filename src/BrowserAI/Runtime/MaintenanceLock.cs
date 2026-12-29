@@ -211,7 +211,7 @@ internal sealed partial class MaintenanceLock : IDisposable
             var elapsed = DateTime.UtcNow - claimed;
 
             return new MaintenanceProgress(
-                FolderWeight.OfWhatCanBeReadHere(Path.Combine(browsersDirectory, BrowserProvisioner.DownloadDirectoryName)) ?? 0,
+                FolderWeight.WithoutSessionsHere(Path.Combine(browsersDirectory, BrowserProvisioner.DownloadDirectoryName)) ?? 0,
                 elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed);
         }
 #pragma warning disable CA1031 // The clause only decorates a refusal, and may not make it fail.

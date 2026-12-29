@@ -607,7 +607,10 @@ internal sealed partial class BrowserProvisioner
     private Task<long> WeighOwnAsync(string browser, string directory, long previous) =>
         FileSystemThread.RunAsync(() => ObservedBytes([DownloadDirectoryOf(BrowsersDirectory, browser), directory], previous));
 
-    /// <summary>Every byte under the given folders, or the last number when one cannot be read, so that a failure does not count as progress.</summary>
+    /// <summary>
+    /// Every byte under the given folders that is no session's, or the last number when one cannot be read, so that
+    /// neither counts as progress.
+    /// </summary>
     private static long ObservedBytes(IReadOnlyList<string> folders, long previous) =>
-        folders.Aggregate((long?)0, static (sum, folder) => sum + FolderWeight.OfWhatCanBeReadHere(folder)) ?? previous;
+        folders.Aggregate((long?)0, static (sum, folder) => sum + FolderWeight.WithoutSessionsHere(folder)) ?? previous;
 }

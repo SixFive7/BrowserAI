@@ -107,6 +107,9 @@ internal static class SessionLayout
     /// </summary>
     public const string TemporaryFolderName = "temp";
 
+    /// <summary>The folders at a session's root that the session and its browser write into.</summary>
+    public static IReadOnlyList<string> OwnFolderNames { get; } = [ProfileFolderName, OutputFolderName, DownloadsFolderName, TemporaryFolderName];
+
     /// <summary>Where upstream writes a trace, under <see cref="OutputFolderName"/>.</summary>
     public const string TracesFolderName = "traces";
 
@@ -123,16 +126,10 @@ internal static class SessionLayout
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        string[] own =
-        [
-            ProfileFolderName,
-            OutputFolderName,
-            Path.Combine(OutputFolderName, TracesFolderName),
-            DownloadsFolderName,
-            TemporaryFolderName,
-        ];
-
-        return own.Select(name => Path.Combine(path.FullPath, name)).FirstOrDefault(isALink);
+        return OwnFolderNames
+            .Append(Path.Combine(OutputFolderName, TracesFolderName))
+            .Select(name => Path.Combine(path.FullPath, name))
+            .FirstOrDefault(isALink);
 
         static bool isALink(string folder)
         {

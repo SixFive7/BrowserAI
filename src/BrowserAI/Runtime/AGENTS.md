@@ -12,7 +12,7 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 - **No delete takes a session along.** `RemoveAsync`, `RemoveHere` and `RemoveMarkedHere` keep a folder with a file in it whose name begins with `browserai.`, and one whose files cannot be listed, and name it with what stayed. So no file in a browser's folder may get such a name. Only `browserai_destroy` and an uninstall with all data use the two calls that can delete a session: `HouseRuleTests.OnlyADestroyAndAnUninstallMayDeleteASession`.
 - **A folder for logins is made with `CreatePrivateDirectory`**, which leaves other accounts out. It changes no folder that is there. `ProfileFolderTests`.
 - **A file that replaces an older one is moved there with `FileSystemThread.ReplaceFileAsync`**, which waits while a reader has the old one open. `HouseRuleTests.EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces`.
-- **A folder is weighed through `FolderWeight`**, and whether somebody holds a file is asked with `IOException.IsSharingViolation`.
+- **A folder is weighed through `FolderWeight`**, without the sessions in it when the question is whether an install gets on. And whether somebody holds a file is asked with `IOException.IsSharingViolation`.
 - **Files are read and written asynchronously.** `HouseRuleTests.EveryFileStreamInTheTreeIsOpenedForAsynchronousIo`.
 
 ## The payload and the browsers

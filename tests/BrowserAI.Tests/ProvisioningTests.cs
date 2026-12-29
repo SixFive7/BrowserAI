@@ -703,6 +703,78 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// A session in BrowserAI's own folder that goes on writing does not make a download that stands still look busy, and
+    /// what the installer writes counts, also when it works in the session's folder.
+    /// </summary>
+    /// <param name="session">Where the session lies in the folder for downloads. Nothing for that folder itself.</param>
+    /// <param name="theSessionWrites">Whether the files come from the session. Else they are the installer's.</param>
+    [Test]
+    [Arguments("mine", true)]
+    [Arguments("mine", false)]
+    [Arguments("", true)]
+    [Arguments("", false)]
+    public async Task WhatASessionWritesIsNoProgressOfADownload(string session, bool theSessionWrites)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-session-writes");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var downloads = BrowserProvisioner.DownloadDirectoryOf(root, ProvisionedBrowsers.Chromium);
+        var folder = (await MovedSession.LayDownAsync(Path.Combine(downloads, session))).Folder;
+        var grows = theSessionWrites ? Path.Combine(folder, SessionLayout.OutputFolderName) : Path.Combine(downloads, "playwright-download-1");
+        var clock = new ManualClock();
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looks = 0;
+        FakeInstaller? started = null;
+
+        _ = Directory.CreateDirectory(grows);
+
+        // The product's own way to weigh, which the test only adds to.
+        using var measuring = new BrowserProvisioner(RepositoryPayload.Layout, root, log);
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), StallCap = TimeSpan.FromMinutes(10), ExtractionCap = TimeSpan.FromDays(3_650), Clock = clock })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(
+                started = FakeInstaller.SucceedingWhenReleased(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), ended.Task)),
+            PruneRevisions = static _ => Task.CompletedTask,
+            WeighBrowsersRoot = (weighed, previous) =>
+            {
+                var look = Interlocked.Increment(ref looks);
+
+                using (var file = new FileStream(Path.Combine(grows, $"{look}.bin"), FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+                {
+                    file.SetLength(1_000);
+                }
+
+                clock.Advance(TimeSpan.FromMinutes(1));
+
+                // Long past the time in which a download has to write something. Without this one that is never stopped
+                // would go on for ever.
+                if (look is 40)
+                {
+                    ended.SetResult();
+                }
+
+                return measuring.WeighBrowsersRoot(weighed, previous);
+            },
+        };
+
+        var status = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(started!.WasStopped).IsEqualTo(theSessionWrites).Because(status.Detail);
+        await Assert.That(status.State).IsEqualTo(theSessionWrites ? ProvisioningState.Failed : ProvisioningState.Installed).Because(status.Detail);
+
+        if (theSessionWrites)
+        {
+            await Assert.That(status.Detail).Contains("wrote nothing at all under");
+            await Assert.That(Volatile.Read(ref looks)).IsLessThan(15);
+        }
+    }
+
+    /// <summary>
     /// The folder that a broken install left does not start the time for unpacking, whether it goes
     /// before the next download or only after it.
     /// </summary>
