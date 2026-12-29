@@ -2214,12 +2214,12 @@ internal sealed partial class ErrorCatalogueTests
 
         var root = sessions.Environment.Paths.BrowsersDirectory;
 
-        // The line of a reinstall that has ended, of a process that still runs.
+        // A reinstall that has ended, in a process that still runs. What has the file after it lets it be read.
         using ((await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock)
         {
         }
 
-        await using var stranger = new FileStream(MaintenanceLock.PathIn(root), FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+        await using var stranger = new FileStream(MaintenanceLock.PathIn(root), FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
 
         var directory = Path.Combine(sessions.Root, "refused-because-a-stranger-has-the-claim");
         var answering = CallAsync(rig, SessionToolSurface.Init, new JsonObject

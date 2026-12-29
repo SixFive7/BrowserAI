@@ -746,14 +746,16 @@ internal sealed class ReinstallBrowserTests
     /// A reinstall waits for a program that shares the claim's file with nobody no longer than for any
     /// holder nobody knows, and does not say that it waits for another reinstall.
     /// </summary>
-    /// <param name="readable">
-    /// Whether the program lets the file be read. Then the line in it names a process that has gone,
-    /// which was no reinstall either.
+    /// <param name="readable">Whether the program lets the file be read.</param>
+    /// <param name="crashed">
+    /// Whether the last reinstall crashed, so that its line is still there and names a process that has gone. One that
+    /// ended by itself was made by this process, which still runs.
     /// </param>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task AReinstallIsRefusedAfterAMinuteForAHolderThatSharesTheClaimWithNobody(bool readable)
+    [Arguments(false, false)]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    public async Task AReinstallIsRefusedAfterAMinuteForAHolderThatSharesTheClaimWithNobody(bool readable, bool crashed)
     {
         var clock = new ManualClock();
 
@@ -762,12 +764,12 @@ internal sealed class ReinstallBrowserTests
 
         var root = sessions.Environment.Paths.BrowsersDirectory;
 
-        // What a reinstall wrote before: here by this process, which still runs, or by one that has gone.
+        // A reinstall that has ended.
         using ((await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock)
         {
         }
 
-        if (readable)
+        if (crashed)
         {
             await File.WriteAllTextAsync(MaintenanceLock.PathIn(root), "PID 2147483644, started 2026-01-01T00:00:00.0000000Z, is reinstalling 'chromium'; it took this claim at 2026-01-01T00:00:01.0000000+00:00");
         }

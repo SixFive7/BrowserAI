@@ -85,7 +85,7 @@ internal sealed partial class MaintenanceLock : IDisposable
         {
             // A sharing violation is a holder, and anything else is a file that cannot be reached: the caller
             // waits out the first and has to fix the second. The file's own text cannot tell them apart,
-            // because it stays there after a reinstall has ended.
+            // because a reinstall that crashed leaves it there.
             var denial = failure is IOException io && io.IsSharingViolation
                 ? MaintenanceDenial.Contended
                 : MaintenanceDenial.Unreachable;
@@ -145,7 +145,7 @@ internal sealed partial class MaintenanceLock : IDisposable
 
     /// <summary>What the last holder of the exclusive claim wrote about itself, or a sentence saying why that could not be read.</summary>
     /// <remarks>
-    /// Nothing empties the file when a reinstall ends, so quote this only when the claim is known to be held and no session is open.
+    /// A reinstall that crashed leaves its line behind, so quote this only when the claim is known to be held and no session is open.
     /// </remarks>
     public static Task<string> DescribeAsync(string browsersDirectory)
     {
@@ -225,6 +225,20 @@ internal sealed partial class MaintenanceLock : IDisposable
             return;
         }
 
+        // Only a reinstall can write. Its line goes with it: while this process lives, a program that has the file
+        // open would be taken for a reinstall that never ends.
+        if (_held.CanWrite)
+        {
+            try
+            {
+                _held.SetLength(0);
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                // The claim is given up all the same, or no session could open.
+            }
+        }
+
         _held.Dispose();
     }
 
@@ -255,7 +269,7 @@ internal sealed partial class MaintenanceLock : IDisposable
             var said = (await reader.ReadToEndAsync().ConfigureAwait(false)).Trim();
 
             return said.Length is 0
-                ? $"nothing has ever written a record into '{path}'"
+                ? $"'{path}' is empty, so its holder has not said what it is"
                 : said;
         }
         catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
