@@ -913,6 +913,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             await SendFirstStateAsync(stream).ConfigureAwait(false);
             await SendUntilItGoesAsync(socket, stream, context.RequestAborted).ConfigureAwait(false);
+
+            if (stream.FellBehind.IsCompleted)
+            {
+                // The tab reads nothing, so what was written to it would keep the connection open.
+                context.Abort();
+            }
         }
         finally
         {
@@ -926,12 +932,15 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    /// <summary>Sends a tab its events until the tab goes or the last one is sent, and then closes. A tab that went is no failure.</summary>
+    /// <summary>
+    /// Sends a tab its events until the tab goes, falls behind or has had the last one, and then closes. A tab
+    /// that went is no failure.
+    /// </summary>
     private static async Task SendUntilItGoesAsync(WebSocket socket, TabStream stream, CancellationToken aborted)
     {
         using var gone = CancellationTokenSource.CreateLinkedTokenSource(aborted);
 
-        var reading = ReadUntilItGoesAsync(socket, gone.CancelAsync, gone.Token);
+        var going = CancelWhenItGoesAsync(socket, stream, gone.CancelAsync, gone.Token);
 
         try
         {
@@ -944,7 +953,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             // thing the tab was told is lost with it. A tab that never answers holds BrowserAI's end up no
             // longer than ProcessBounds.PageListenerStopBound.
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, gone.Token).ConfigureAwait(false);
-            await reading.ConfigureAwait(false);
+            await going.ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is OperationCanceledException or WebSocketException)
         {
@@ -953,17 +962,28 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         finally
         {
             await gone.CancelAsync().ConfigureAwait(false);
-            await reading.ConfigureAwait(false);
+            await going.ConfigureAwait(false);
         }
     }
 
-    /// <summary>Reads what a tab sends, and drops it, until the tab closes its end or is gone. It never faults.</summary>
+    /// <summary>Calls <paramref name="gone"/> once the tab has gone or has fallen behind, also in the middle of a send. It never faults.</summary>
     /// <remarks>
-    /// A tab that is there and takes nothing in is Kestrel's to notice: it cuts a connection that goes slower
-    /// than its lowest rate, a WebSocket's too. Kestrel's stop ends no read of a WebSocket, so what a tab is
+    /// Kestrel does not notice a tab that takes nothing in. It cuts a connection that goes slower than its
+    /// lowest rate, but every write adds to the time it allows, and time that was not needed stays: a tab
+    /// that worked for a day would have days. Kestrel's stop ends no read of a WebSocket, so what a tab is
     /// told last still goes out. Both are in the source of ASP.NET Core 11.0.1.
     /// </remarks>
-    private static async Task ReadUntilItGoesAsync(WebSocket socket, Func<Task> gone, CancellationToken ended)
+    private static async Task CancelWhenItGoesAsync(WebSocket socket, TabStream stream, Func<Task> gone, CancellationToken ended)
+    {
+        var reading = ReadUntilItGoesAsync(socket, ended);
+
+        _ = await Task.WhenAny(reading, stream.FellBehind).ConfigureAwait(false);
+        await gone().ConfigureAwait(false);
+        await reading.ConfigureAwait(false);
+    }
+
+    /// <summary>Reads what a tab sends, and drops it, until the tab closes its end or is gone. It never faults.</summary>
+    private static async Task ReadUntilItGoesAsync(WebSocket socket, CancellationToken ended)
     {
         var dropped = new byte[128];
 
@@ -977,8 +997,6 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             // Gone without a word, or this stream has ended already.
         }
-
-        await gone().ConfigureAwait(false);
     }
 
     /// <summary>

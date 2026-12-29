@@ -329,6 +329,47 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
+    /// A tab whose browser stands still is let go of after so many events, also in the middle of a send.
+    /// A tab beside it that reads gets every event and stays.
+    /// </summary>
+    [Test]
+    public async Task ATabThatReadsNothingIsLetGoOfAndATabThatReadsStays()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        _ = await rig.HandOutAsync();
+
+        using var still = await rig.StreamAsync(rig.Gate.Root, 1);
+        using var reads = await rig.StreamAsync(rig.Gate.Root, 1);
+
+        await Assert.That(await reads.NextNamedAsync(PageEvents.State)).IsNotNull();
+        await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(2);
+
+        // Large enough to fill what Windows and Kestrel keep between the two ends.
+        var large = new PageEvent("large", $"\"{new string('x', 256 * 1024)}\"");
+        var sent = 0;
+
+        while (rig.Page.Tabs!.Connected is 2 && sent < TabStream.MaximumWaitingEvents * 4)
+        {
+            rig.Page.Tabs.Broadcast(_ => large);
+            sent++;
+
+            // The tab that reads sets the pace, so nothing waits for that one.
+            await Assert.That(await reads.NextNamedAsync("large")).IsNotNull();
+        }
+
+        await Assert.That(await WaitForAsync(() => rig.Page.Tabs.Connected is 1)).IsTrue()
+            .Because($"a tab that read nothing was sent {sent} events of 256 KB");
+        await Assert.That(sent).IsGreaterThan(TabStream.MaximumWaitingEvents);
+        await Assert.That(await still.EndAsync()).IsTrue();
+        await Assert.That(still.Farewell).IsNull();
+
+        rig.Page.Tabs.Broadcast(_ => large);
+
+        await Assert.That(await reads.NextNamedAsync("large")).IsNotNull();
+    }
+
+    /// <summary>
     /// The listener stays up while the background runs, however long after its last tab. A background
     /// that starts again over the same data root takes the same port and goes on numbering tabs, and
     /// takes a port Windows picks where another program holds that one.

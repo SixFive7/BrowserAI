@@ -82,10 +82,18 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
     /// <summary>The session the conversations page has chosen, or the release the changelog page shows, or <see langword="null"/>.</summary>
     public string? Subject { get; } = subject;
 
-    private readonly Channel<PageEvent> _events = Channel.CreateUnbounded<PageEvent>(new UnboundedChannelOptions
+    /// <summary>
+    /// How many events may wait for a tab. A browser that stands still keeps its connection open and reads
+    /// nothing, so without a bound its tab's events would fill the background's memory.
+    /// </summary>
+    public const int MaximumWaitingEvents = 32;
+
+    private readonly Channel<PageEvent> _events = Channel.CreateBounded<PageEvent>(new BoundedChannelOptions(MaximumWaitingEvents)
     {
         SingleReader = true,
     });
+
+    private readonly TaskCompletionSource _fellBehind = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>The tab's number, or zero for an address that carried none.</summary>
     public int Tab { get; } = tab;
@@ -98,7 +106,20 @@ internal sealed class TabStream(int tab, PageKind page, string? subject = null)
     /// <summary>What the listener writes to the tab, in order.</summary>
     public ChannelReader<PageEvent> Events => _events.Reader;
 
-    public void Send(PageEvent @event) => _ = _events.Writer.TryWrite(@event);
+    /// <summary>
+    /// Completes when an event found <see cref="MaximumWaitingEvents"/> before it. The tab's connection is
+    /// then ended, and a tab that wakes up connects again and gets the state of that moment.
+    /// </summary>
+    public Task FellBehind => _fellBehind.Task;
+
+    public void Send(PageEvent @event)
+    {
+        // A stream that has ended takes no event either, and that is no tab that fell behind.
+        if (!_events.Writer.TryWrite(@event) && _events.Writer.TryComplete())
+        {
+            _fellBehind.SetResult();
+        }
+    }
 
     /// <summary>Tells the tab it was replaced, and ends its stream after that.</summary>
     internal void Supersede()

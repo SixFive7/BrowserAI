@@ -125,6 +125,10 @@ puts each headline on the release page, with a link to its details.
   are not lost when something else writes too much. A program on your PC that keeps sending wrong
   requests to BrowserAI's page gets one line a minute.
 
+- 🐛 **A browser that stands still no longer makes BrowserAI use more and more memory.**
+  When a tab with BrowserAI's page takes nothing in for about a minute, BrowserAI ends the
+  connection. The tab connects again by itself once its browser wakes up, and shows how things are then.
+
 - 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
   lost before. A BrowserAI process that stands still while it writes no longer holds up the others.
