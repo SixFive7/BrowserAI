@@ -166,4 +166,47 @@ internal sealed class TreeDeleteTests
         await Assert.That(failures.Any(line => line.Contains("held.bin", StringComparison.Ordinal))).IsTrue();
         await Assert.That(failures.Count).IsEqualTo(2);
     }
+
+    /// <summary>A browser that is ending removes its own temporary folders, also between the listing and the delete.</summary>
+    [Test]
+    public async Task AFileWhoseFolderWentAfterTheListingIsNoFailure()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("tree-delete-gone");
+
+        var tree = Path.Combine(scratch.Path, "tree");
+        var going = Path.Combine(tree, "scoped_dir");
+
+        _ = Directory.CreateDirectory(going);
+        await File.WriteAllTextAsync(Path.Combine(going, "one.tmp"), "goes with its folder");
+        await File.WriteAllTextAsync(Path.Combine(going, "two.tmp"), "goes with its folder");
+
+        var failures = new List<string>();
+
+        TreeDelete.Walk(tree, failures, new SomebodyElseDeletes(going));
+
+        await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
+        await Assert.That(Directory.Exists(tree)).IsFalse();
+    }
+
+    /// <summary>The ordinary calls, and a folder that somebody else removes as soon as its files are listed.</summary>
+    private sealed class SomebodyElseDeletes(string going) : ITreeCalls
+    {
+        public IReadOnlyList<string> Files(string directory)
+        {
+            var files = SuiteTreeCalls.Instance.Files(directory);
+
+            if (directory == going)
+            {
+                TreeDelete.Walk(directory, [], SuiteTreeCalls.Instance);
+            }
+
+            return files;
+        }
+
+        public IReadOnlyList<string> Directories(string directory) => SuiteTreeCalls.Instance.Directories(directory);
+
+        public void DeleteFile(string path) => SuiteTreeCalls.Instance.DeleteFile(path);
+
+        public void DeleteEmptyDirectory(string path) => SuiteTreeCalls.Instance.DeleteEmptyDirectory(path);
+    }
 }

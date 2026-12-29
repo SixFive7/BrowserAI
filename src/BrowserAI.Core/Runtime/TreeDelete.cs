@@ -205,6 +205,10 @@ internal static class TreeDelete
         {
             calls.DeleteFile(file);
         }
+        catch (DirectoryNotFoundException)
+        {
+            // Its folder went after the listing, and the file with it.
+        }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             var second = RetryWithoutTheReadOnlyAttribute(file, failure, calls);
