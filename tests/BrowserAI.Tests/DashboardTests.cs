@@ -560,6 +560,40 @@ internal sealed class DashboardTests
     }
 
     /// <summary>
+    /// A conversation that gets another name in its app has it on an open page within the minute, also when it does
+    /// nothing. The watch's second does not read the names, and nothing else tells BrowserAI of a new one.
+    /// </summary>
+    [Test]
+    public async Task ANewNameOfAnIdleConversationReachesAnOpenPage()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Busy();
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        using var conversations = await rig.StreamAsync(rig.Gate.Root, 1, "sessions");
+
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        var reads = rig.Sessions.Reads;
+
+        rig.Sessions.Snapshot = rig.Sessions.Snapshot with
+        {
+            Servers = [.. rig.Sessions.Snapshot.Servers.Select(server => server.Description.ProcessId is 301 ? server with { Conversation = new ConversationName("Round the total once", IsTitle: true) } : server)],
+        };
+
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(rig.Sessions.Reads).IsEqualTo(reads).Because("the names are read from the apps' own records, which is too much for every second");
+
+        rig.Clock.Advance(ProcessBounds.PageNamesInterval);
+
+        await Assert.That(rig.Sessions.Reads).IsEqualTo(reads + 1);
+        await Assert.That(await StateContainingAsync(conversations, "Round the total once")).IsNotNull();
+    }
+
+    /// <summary>
     /// A call that runs only while a page is loaded, between two looks of the watch, does not stay on the page
     /// as one that runs.
     /// </summary>

@@ -87,7 +87,7 @@ internal static class ConversationsContent
             {
                 _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
                     .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds()).Append(';').Append(session.NeverCloses)
-                    .Append(';').Append(session.Traces.Count).Append(';').Append(LastUsed(session, now));
+                    .Append(';').AppendJoin('/', session.Traces.Select(static trace => trace.Name)).Append(';').Append(LastUsed(session, now));
             }
         }
 

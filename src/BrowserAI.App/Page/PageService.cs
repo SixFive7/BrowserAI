@@ -131,6 +131,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>The read of the sessions that runs now, awaited by everyone who asks while it does, or <see langword="null"/>.</summary>
     private TaskCompletionSource? _sessionsRead;
 
+    /// <summary>When the last read of the sessions with their conversations' names began, on the page's clock.</summary>
+    private long _namesReadAt;
+
     /// <summary>Whether the sessions were asked for again while a read of them ran.</summary>
     private bool _sessionsAgain;
 
@@ -1186,7 +1189,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>
     /// One second of the watch: a new state for every tab when what it shows has changed, and a new
     /// measurement when other sessions are held. The sessions are compared without their conversations'
-    /// names, so that a second does not read any app's records for them. It never faults.
+    /// names, so that a second does not read any app's records for them. The names are read again every
+    /// <see cref="ProcessBounds.PageNamesInterval"/>, because nothing tells BrowserAI of a new one. It never
+    /// faults.
     /// </summary>
     private async Task WatchAsync()
     {
@@ -1230,6 +1235,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         bool holdsChanged;
         bool wordsChanged;
         bool sessionsChanged;
+        bool namesDue;
         bool heldChanged;
 
         lock (_gate)
@@ -1240,6 +1246,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             _agingWords = aging;
             sessionsChanged = sessions is not null && !string.Equals(sessions, _sessionsSignature, StringComparison.Ordinal);
             _sessionsSignature = sessions ?? _sessionsSignature;
+            namesDue = _clock.GetElapsedTime(_namesReadAt) >= ProcessBounds.PageNamesInterval;
             heldChanged = held is not null && !string.Equals(held, _heldFolders, StringComparison.Ordinal);
             _heldFolders = held ?? _heldFolders;
         }
@@ -1251,7 +1258,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         ShowTheLatestMeasurement();
 
-        if (sessionsChanged)
+        if (sessionsChanged || namesDue)
         {
             // The read pushes when it is in, and whatever else changed goes along.
             _ = RefreshSessionsAsync();
@@ -2135,6 +2142,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             SessionsSnapshot? read = null;
             PageNote? note = null;
+
+            lock (_gate)
+            {
+                _namesReadAt = _clock.GetTimestamp();
+            }
 
             try
             {

@@ -147,6 +147,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
   Every entry folded shut again when an agent opened or closed a browser.
 
+- 🐛 **An open tab of BrowserAI's page follows a conversation that you rename.**
+  The new name is there within a minute. Before, it came when you loaded the page again or an agent used
+  BrowserAI.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

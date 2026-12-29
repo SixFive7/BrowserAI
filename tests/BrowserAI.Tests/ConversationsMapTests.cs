@@ -305,6 +305,30 @@ internal sealed class ConversationsMapTests
     }
 
     /// <summary>
+    /// A trace that takes the place of another is something new to the watch, which compares once a second: the
+    /// page's link names the trace.
+    /// </summary>
+    [Test]
+    public async Task ATraceInThePlaceOfAnotherIsSomethingNewToTheWatch()
+    {
+        var before = Mixed(traces: true);
+        var after = before with
+        {
+            Servers =
+            [
+                .. before.Servers.Select(static server => server with
+                {
+                    Sessions = [.. server.Sessions.Select(static session => session with { Traces = [.. session.Traces.Select(static trace => trace with { Id = "t-2", Name = "checkout-again.zip" })] })],
+                }),
+            ],
+        };
+
+        await Assert.That(before.TraceById("t-1")).IsNotNull();
+        await Assert.That(after.TraceById("t-2")).IsNotNull();
+        await Assert.That(ConversationsContent.Signature(after, Now)).IsNotEqualTo(ConversationsContent.Signature(before, Now));
+    }
+
+    /// <summary>
     /// The countdown is empty as well while the idle close runs, which can take the best part of a minute, so an
     /// empty one does not mean that the browser never closes.
     /// </summary>

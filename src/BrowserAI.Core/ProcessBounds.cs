@@ -176,6 +176,12 @@ internal static class ProcessBounds
     public static TimeSpan PageHoldsWatchPeriod { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// How often an open tab has the conversations' names read again from the apps' own records, where nothing else
+    /// asks for them.
+    /// </summary>
+    public static TimeSpan PageNamesInterval { get; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// How long a draw of the page, or the address handed to a click on BrowserAI, waits for work it
     /// can do without: a read of the sessions, or the write of the page's own record.
     /// </summary>
