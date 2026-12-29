@@ -85,9 +85,6 @@ internal sealed class LaunchedProcess(
             return true;
         }
 
-        // A thread-pool wait registration, so that no thread is blocked for the length of the wait.
-        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
         // The wait below is built over the raw handle value, and Dispose may close the handle during the
         // wait. Windows reuses handle values, so without this reference the wait could report the end of
         // some other object as this child's.
@@ -104,22 +101,7 @@ internal sealed class LaunchedProcess(
             signal.SafeWaitHandle = new SafeWaitHandle(handle.DangerousGetHandle(), ownsHandle: false);
             placeholder.Dispose();
 
-            var registration = ThreadPool.RegisterWaitForSingleObject(
-                signal,
-                static (state, timedOut) => ((TaskCompletionSource<bool>)state!).TrySetResult(!timedOut),
-                completion,
-                timeout,
-                executeOnlyOnce: true);
-
-            try
-            {
-                return await completion.Task.ConfigureAwait(false);
-            }
-            finally
-            {
-                // Before the ManualResetEvent above is disposed, which is why this is a finally.
-                _ = registration.Unregister(null);
-            }
+            return await HandleWaits.WhenSignaledAsync(signal, timeout).ConfigureAwait(false);
         }
         finally
         {
