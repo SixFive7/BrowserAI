@@ -106,6 +106,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A session opens also when Windows does not say whether its theme is dark.**
   Some companies close that setting. The browser is then light.
 
+- 🐛 **At a sign-out every browser is asked to close at once.**
+  They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
+  that is not closed by then can lose the last half minute of its logins.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

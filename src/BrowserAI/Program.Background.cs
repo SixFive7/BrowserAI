@@ -174,6 +174,32 @@ internal static partial class Program
         _ => SessionCloseCause.Failed,
     };
 
+    /// <summary>What a background does when Windows says that it ends it: closes its sessions at a sign-out, and records its end as a clean one.</summary>
+    /// <remarks>
+    /// Windows ends the process five seconds after a sign-out's notice, and about one second after the Task
+    /// Scheduler's End, too short to close anything. A browser that is not closed by then is killed with this
+    /// process and can lose up to 30 s of cookies. So the sessions are asked at once and not after the record:
+    /// a write of a file waits for the file system's one thread, which can be in the middle of a long delete.
+    /// </remarks>
+    /// <param name="notice">What Windows said.</param>
+    /// <param name="closeEverySession">Asks every session to close, and ends when they have.</param>
+    /// <param name="record">Writes how this background ends into its record.</param>
+    /// <param name="logger">The background's own log.</param>
+    internal static async Task WhenWindowsEndsItAsync(SessionEndNotice notice, Func<Task> closeEverySession, Func<BackgroundEnd, Task> record, ILogger logger)
+    {
+        var how = notice is SessionEndNotice.SessionEnding ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand;
+        var closing = how is BackgroundEnd.SessionEnding ? closeEverySession() : Task.CompletedTask;
+        var recording = record(how);
+
+        BackgroundLog.EndingBecause(
+            logger,
+            how is BackgroundEnd.SessionEnding
+                ? "the session is ending, for a sign-out or a shutdown"
+                : "the Task Scheduler's End command, or schtasks /end, closed its window");
+
+        await Task.WhenAll(closing, recording).ConfigureAwait(false);
+    }
+
     /// <summary>Records that this start was refused, why, and the remedy. Never faults when the record cannot be written.</summary>
     /// <remarks>A record that names another live process belongs to that background and stays as it is.</remarks>
     private static async Task RecordTheRefusalAsync(string recordPath, RootRefusal refusal, TimeProvider clock, ILogger logger)
@@ -233,27 +259,11 @@ internal static partial class Program
 
         BackgroundLog.Started(backgroundLogger, server.Name, how, recordPath);
 
-        var window = await SessionEndWindow.CreateAsync(async notice =>
-        {
-            // Mark the record first: Windows waits for this, and ends the process either way. The Task
-            // Scheduler leaves about a second.
-            var how = notice is SessionEndNotice.SessionEnding ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand;
-            _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, how, clock.GetUtcNow()).ConfigureAwait(false);
-
-            BackgroundLog.EndingBecause(
-                backgroundLogger,
-                how is BackgroundEnd.SessionEnding
-                    ? "the session is ending, for a sign-out or a shutdown"
-                    : "the Task Scheduler's End command, or schtasks /end, closed its window");
-
-            // Close every browser before this returns, or the kill-on-close jobs kill them with this process,
-            // which can lose up to 30 s of cookies. Windows allows 5 s. The Task Scheduler's End leaves only
-            // one second, too short to close anything.
-            if (how is BackgroundEnd.SessionEnding)
-            {
-                await host.Sessions.CloseEverySessionAsync(SessionCloseCause.SignOut).ConfigureAwait(false);
-            }
-        }).ConfigureAwait(false);
+        var window = await SessionEndWindow.CreateAsync(notice => WhenWindowsEndsItAsync(
+            notice,
+            () => host.Sessions.CloseEverySessionAsync(SessionCloseCause.SignOut),
+            how => BackgroundRecord.EndedCleanlyAsync(recordPath, how, clock.GetUtcNow()),
+            backgroundLogger)).ConfigureAwait(false);
 
         await using var windowScope = window.ConfigureAwait(false);
 
