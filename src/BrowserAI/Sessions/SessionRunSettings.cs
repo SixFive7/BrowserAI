@@ -89,6 +89,8 @@ internal sealed record SessionRunSettings(bool Headed, bool Transcript, bool Deb
                 || WireJson.TextMember(read, RunSettingNames.Viewport) is not { } viewport
                 || !ViewportSize.TryParse(viewport, out var size)
                 || idle(read) is not { } setting
+                // Before the device, whose text throws on half a character.
+                || read[RunSettingNames.TimeZone] is not (null or JsonValue)
                 || (read[RunSettingNames.Device] is not null && WireJson.TextMember(read, RunSettingNames.Device) is null)
                 || (read[RunSettingNames.TimeZone] is not null && WireJson.TextMember(read, RunSettingNames.TimeZone) is null))
             {

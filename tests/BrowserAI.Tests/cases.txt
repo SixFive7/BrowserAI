@@ -173,7 +173,7 @@ SessionPolicyTests 12
 SessionRecordTests 34
 SessionTimeZoneTests 16
 SessionToolTests 10
-SettingsHoldBackTests 43
+SettingsHoldBackTests 44
 SettingsRegistrationTests 45
 SignInTaskTests 20
 SlowCallTests 23

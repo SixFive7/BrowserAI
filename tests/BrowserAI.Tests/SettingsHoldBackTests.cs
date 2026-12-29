@@ -783,6 +783,7 @@ internal sealed class SettingsHoldBackTests
     [Arguments("timezone", "7", "(none)")]
     [Arguments("timezone", "{}", "(none)")]
     [Arguments("timezone", "\"\\ud83d\"", nameof(InvalidOperationException))]
+    [Arguments("timezone", "{},\"device\":\"\\ud83d\"", "(none)")]
     [Arguments("timezone", "\"\\ud83d\",\"device\":7", "(none)")]
     [Arguments("device", "null", "null null 10")]
     [Arguments("device", "\"Pixel 7\"", "null Pixel 7 10")]
