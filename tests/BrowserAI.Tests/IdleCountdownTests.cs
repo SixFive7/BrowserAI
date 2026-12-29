@@ -470,6 +470,43 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
+    /// A visible session that is torn down while its first call starts to watch the browser leaves nothing behind.
+    /// The teardown lets go of the watches it finds and comes by only once, so the call lets go of its own.
+    /// Otherwise the check of the desktop would go on until BrowserAI ends, for a session that is gone.
+    /// </summary>
+    [Test]
+    public async Task ASessionTornDownWhileItsBrowserIsFirstWatchedLeavesNoCheckRunning()
+    {
+        await using var rig = await SessionsAsync(new ManualClock());
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
+
+        var visible = Path.Combine(rig.Root, "torn-down-at-its-first-call");
+
+        await InitAsync(harness, visible, headed: true);
+
+        var live = harness.Host.Sessions.Find(visible)!;
+        var child = rig.SessionChildren[^1];
+        var watchedMeanwhile = false;
+        Task? tornDown = null;
+
+        // On the call's own thread: the teardown runs until it waits for the browser server, and it has looked for
+        // both watches before that.
+        child.WhileTheWatchStarts = () =>
+        {
+            watchedMeanwhile = child.IsWatched;
+            tornDown = live.TearDownAsync().AsTask();
+        };
+
+        await NavigateAsync(harness, visible, "the call that starts the browser");
+        await Assert.That(tornDown).IsNotNull();
+        await tornDown!.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(watchedMeanwhile).IsTrue();
+        await Assert.That(rig.Desktop.CheckIsRunning).IsFalse();
+        await Assert.That(child.IsWatched).IsFalse();
+    }
+
+    /// <summary>
     /// The check runs every two seconds, so a person can type into the window after the last check and
     /// before the hour. The countdown therefore makes the check once more before it decides, or the window
     /// would close under their hands.

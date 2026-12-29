@@ -160,7 +160,21 @@ internal sealed partial class LiveSession
                 registration.Dispose();
             }
         }
+
+        // A close or a teardown can have come by since the question at the top. It let go of the watches that were
+        // there and does not come back, so these would stay until BrowserAI ends.
+        if (Closed is not null || Volatile.Read(ref _disposed) is not 0)
+        {
+            StopWatchingInput();
+        }
+
+        if (Volatile.Read(ref _disposed) is not 0)
+        {
+            StopWatchingTheBrowser();
+        }
     }
+
+    private void StopWatchingTheBrowser() => Interlocked.Exchange(ref _browserWatch, null)?.Dispose();
 
     /// <summary>Whether the session's browser is watched and up, asked without waiting.</summary>
     private bool TheWatchedBrowserIsUp() =>

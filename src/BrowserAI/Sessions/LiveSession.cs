@@ -264,7 +264,7 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         StopWatchingInput();
 
         // So that a browser this teardown ends is not taken for one that ended on its own.
-        Interlocked.Exchange(ref _browserWatch, null)?.Dispose();
+        StopWatchingTheBrowser();
 
         // The agent's own close or the shutdown's, which the timer does not know about.
         await WaitForTheCloseInFlightAsync().ConfigureAwait(false);

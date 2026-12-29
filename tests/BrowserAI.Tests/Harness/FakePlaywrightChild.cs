@@ -323,7 +323,24 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
             _watches.Add(ended);
         }
 
+        WhileTheWatchStarts?.Invoke();
+
         return new Unwatch(this, ended);
+    }
+
+    /// <summary>What happens after the watch on the browser has begun and before the session has it in hand.</summary>
+    public Action? WhileTheWatchStarts { get; set; }
+
+    /// <summary>Whether a session watches the double's browser.</summary>
+    public bool IsWatched
+    {
+        get
+        {
+            lock (_watches)
+            {
+                return _watches.Count is not 0;
+            }
+        }
     }
 
     private readonly List<Action<int?>> _watches = [];
