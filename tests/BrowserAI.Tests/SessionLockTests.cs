@@ -1311,6 +1311,38 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
+    /// A stray sweep holds a session's directory only through its named lock. When Windows gives none, the
+    /// directory is not held, and the reason names the lock and what Windows said.
+    /// </summary>
+    [Test]
+    public async Task ADirectoryWhoseNamedLockCannotBeMadeIsNotHeldAndTheReasonNamesIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-hold-without-a-gate");
+        var (_, path) = NewSession(scratch, "no-gate-to-be-had");
+        var made = await SessionLock.TryAcquireAsync(path, Request("a session whose lock another kind of object takes"), NullLogger.Instance);
+
+        await made.Acquired!.DisposeAsync();
+
+        // The name belongs to an event, and Windows then refuses a mutex of that name.
+        using (new EventWaitHandle(initialState: false, EventResetMode.ManualReset, path.MutexName))
+        {
+            var (refusal, held) = await SessionLock.TryHoldUnownedAsync(path);
+
+            await Assert.That(held).IsNull();
+            await Assert.That(refusal).StartsWith($"the machine-wide lock '{path.MutexName}' could not be created (");
+        }
+
+        // The control: once the name is free, the same directory is held.
+        var (none, again) = await SessionLock.TryHoldUnownedAsync(path);
+
+        using (again)
+        {
+            await Assert.That(none).IsNull();
+            await Assert.That(again).IsNotNull();
+        }
+    }
+
+    /// <summary>
     /// Whoever has the gate may be taking the directory this very moment, so a release that cannot have it
     /// deletes nothing. The directory is let go all the same, so that another destroy can finish it.
     /// </summary>

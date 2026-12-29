@@ -384,6 +384,35 @@ internal sealed class UpdateTests
     }
 
     /// <summary>
+    /// When Windows gives no lock for the removal of old markers, the pass is not run, nothing is thrown and no
+    /// marker goes: a marker that stays is the worst that comes of it.
+    /// </summary>
+    [Test]
+    public async Task AReclaimWhoseGateCannotBeMadeRemovesNothingAndNamesTheGate()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("update-live-no-gate");
+        var paths = new LocalAppDataPaths(scratch.Path);
+        var gate = LiveInstances.MutexNameFor(paths.RootAppDir);
+
+        _ = Directory.CreateDirectory(LiveInstances.DirectoryUnder(paths.RootAppDir));
+        var stale = Path.Combine(LiveInstances.DirectoryUnder(paths.RootAppDir), "4242-nobody-is-there.live");
+        await File.WriteAllTextAsync(stale, string.Empty);
+
+        // The name belongs to an event, and Windows then refuses a mutex of that name.
+        using (new EventWaitHandle(initialState: false, EventResetMode.ManualReset, gate))
+        {
+            var refused = await LiveInstances.ReclaimStaleMarkersAsync(paths.RootAppDir, NullLogger.Instance);
+
+            await Assert.That(refused.Outcome).IsEqualTo(LiveMarkerReclaimOutcome.NoLock);
+            await Assert.That(refused.Why).StartsWith($"the gate '{gate}' could not be created (");
+            await Assert.That(File.Exists(stale)).IsTrue();
+        }
+
+        // The control: once the name is free, the same call removes the marker.
+        await Assert.That((await LiveInstances.ReclaimStaleMarkersAsync(paths.RootAppDir, NullLogger.Instance)).Reclaimed).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// The three budgets of a download are in order, and the last one is longer than the other two together.
     /// </summary>
     /// <remarks>
