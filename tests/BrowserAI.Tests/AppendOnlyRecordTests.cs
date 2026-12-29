@@ -294,6 +294,7 @@ internal sealed partial class AppendOnlyRecordTests
         new("CHANGELOG.md#1.0.0", 343098, "ac1750b1787ebcf2a968a4b61610c6dced13c83545b93f075f6af5f533ac2756", "4cbdcb02e277a083fc853b0869fe387cc810ec525d4e6e54bcf98d39fd7938f3"),
         new("CHANGELOG.md#1.1.0", 65625, "8c3bb1bf45ac1e1244ad4c45cd4fa09a6b7110d3b0aee3dd1717e738abe25cbe", "e913688090a3efac0df1fc39bc63f65eb60596f7a354ee68316da92c8b75f97b"),
         new("CHANGELOG.md#2.0.0", 24577, "e06c930eb015f7de4471e2f41382cf7d4a96d6c4fd8739e8067fcabf0dfc3949", "00a356103c38c7282b5db136373ba9974b9088652d9f71eab959e0cff442ac2e"),
+        new("CHANGELOG.md#2.1.0", 35601, "f42af0773ee70e3173ecb3f2d46d83e77710a57fb25b9c10c272f9c86c019f25", "123ad7f86471348b0bf32d6bdf77d8bc890c3f378e1fe0820515c225c241c830"),
         new("internals/reviews/2026-08-18-adversarial-locking.md", 39697, "0b7cdccb8d7784118eabe52b86894d10b292c078ed75545ca1adec10d5a0d43b", "9bf8d7cae9df67b961bb7079d327e573c0c8ad994646e7406c1cd604323cfe81"),
         new("internals/reviews/2026-08-18-adversarial-processes.md", 28565, "19a20cc649fe8bbe28099c206bcfe2736838e8abbeef1b50ce6ec5cd1398b995", "b37235076bc2c506e539a41bc0c43e703ad58b57d637b63b22ad7727bcd28cd1"),
         new("internals/reviews/2026-08-18-truncation-findings.md", 14201, "105a41196d5102bd833bd6c7d583d32255d0881b2cc3ca212d7d8c83f1efbe2d", "b9ad4feaaeb10544d3d9c7f4ab8d0f57396963655c50982f600070b81981aee1"),

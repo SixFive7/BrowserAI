@@ -38,6 +38,8 @@ more* link to its detail; nothing else depends on it.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
 This version does a few things on your PC without your doing anything.
 
 **It sets itself up in your AI apps**, DeepSeek Harness now among them, and those apps may use its
