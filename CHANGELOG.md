@@ -136,6 +136,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.
 
+- 🐛 **The storage page shows the same folder sizes as an agent is told.**
+  When an agent asked for the list of sessions, BrowserAI measured their folders again, and an open page
+  went on showing the sizes from before.
+
 - 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
   Every entry folded shut again when an agent opened or closed a browser.
 

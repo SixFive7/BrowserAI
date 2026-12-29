@@ -37,6 +37,12 @@ internal interface IPageSessions
 /// <summary>What the page reads of the session folders BrowserAI knows of.</summary>
 internal interface IPageFolders
 {
+    /// <summary>
+    /// The newest measurement that ended, or <see langword="null"/> before the first. <c>browserai_list</c> has the
+    /// folders measured as well, so it can be newer than the page's own last one.
+    /// </summary>
+    FolderMeasure? Latest { get; }
+
     /// <summary>Finds every session folder and measures its size. This walks every folder, so it can take minutes.</summary>
     Task<FolderMeasure> MeasureAsync();
 }
@@ -1242,6 +1248,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             StartMeasure(asked: false);
         }
 
+        ShowTheLatestMeasurement();
+
         if (sessionsChanged)
         {
             // The read pushes when it is in, and whatever else changed goes along.
@@ -1324,14 +1332,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 _measuring &= again;
             }
 
-            if (changed)
+            if (changed || measured is not null)
             {
-                Push();
-            }
-            else if (measured is not null)
-            {
-                // The same sizes, measured later: only the storage page says when.
-                Push(static stream => stream.Page is PageKind.Storage);
+                PushMeasurement(changed);
             }
 
             if (!again)
@@ -1340,6 +1343,33 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Shows a measurement that the page did not ask for, so that it says no other sizes than an agent is told.</summary>
+    private void ShowTheLatestMeasurement()
+    {
+        if (Folders.Latest is not { } latest)
+        {
+            return;
+        }
+
+        bool changed;
+
+        lock (_gate)
+        {
+            if (ReferenceEquals(_folders, latest))
+            {
+                return;
+            }
+
+            changed = !SameFolders(_folders, latest);
+            _folders = latest;
+        }
+
+        PushMeasurement(changed);
+    }
+
+    /// <summary>Sends every tab a new measurement, or only the storage page, which says when it was, where the sizes are the same.</summary>
+    private void PushMeasurement(bool changed) => Push(changed ? null : static stream => stream.Page is PageKind.Storage);
 
     private static bool SameFolders(FolderMeasure? before, FolderMeasure after) =>
         before is not null

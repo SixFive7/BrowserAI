@@ -241,6 +241,10 @@ internal sealed class FakeFolders : IPageFolders
     /// <summary>While it is set, every measurement waits on it.</summary>
     public TaskCompletionSource? Hold { get; set; }
 
+    /// <inheritdoc />
+    /// <remarks>A test sets it to stand for a measurement that somebody else asked for.</remarks>
+    public FolderMeasure? Latest { get; set; }
+
     /// <summary>How many measurements were asked for.</summary>
     public int Measured => Volatile.Read(ref _measured);
 
@@ -255,7 +259,7 @@ internal sealed class FakeFolders : IPageFolders
             await hold.Task;
         }
 
-        return new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)]);
+        return Latest = new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)]);
     }
 }
 

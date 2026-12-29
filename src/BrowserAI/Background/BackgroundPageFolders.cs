@@ -33,7 +33,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     private TaskCompletionSource<FolderMeasure>? _running;
     private FolderMeasure? _latest;
 
-    /// <summary>The newest measurement that finished, or <see langword="null"/> before the first.</summary>
+    /// <inheritdoc />
     public FolderMeasure? Latest => Volatile.Read(ref _latest);
 
     /// <summary>Measures every folder, or joins the measurement already running.</summary>

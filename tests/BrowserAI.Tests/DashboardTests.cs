@@ -169,6 +169,52 @@ internal sealed class DashboardTests
         await Assert.That(fresh!).DoesNotContain("min ago");
     }
 
+    /// <summary>
+    /// A measurement that <c>browserai_list</c> asked for is on an open storage page a second later, and so is its
+    /// time where the sizes are the same. The page measures nothing for it.
+    /// </summary>
+    [Test]
+    public async Task AnOpenStoragePageShowsAMeasurementThatAnAgentAskedFor()
+    {
+        const long MiB = 1024 * 1024;
+
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Busy();
+        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 96 * MiB)];
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
+
+        using var storage = await rig.StreamAsync(rig.Gate.Root, 1, "storage");
+
+        await Assert.That(await StateContainingAsync(storage, "96 MB")).IsNotNull();
+
+        // The first look of the watch asks for one more, because it sees which sessions are held.
+        var at = DateTimeOffset.UnixEpoch.AddMinutes(1);
+
+        rig.Folders.At = at;
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(await StateContainingAsync(storage, $"Measured at {PageWords.ClockToTheSecond(at)}")).IsNotNull();
+
+        var measured = rig.Folders.Measured;
+
+        at = at.AddMinutes(1);
+
+        rig.Folders.Latest = new FolderMeasure(at, [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 377 * MiB)]);
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(rig.Page.View(PageKind.Storage).Folders).IsSameReferenceAs(rig.Folders.Latest);
+        await Assert.That(await StateContainingAsync(storage, "377 MB")).Contains($"Measured at {PageWords.ClockToTheSecond(at)}");
+
+        rig.Folders.Latest = rig.Folders.Latest with { MeasuredAt = at.AddMinutes(1) };
+        rig.Clock.Advance(PageService.HoldsWatchPeriod);
+
+        await Assert.That(rig.Page.View(PageKind.Storage).Folders).IsSameReferenceAs(rig.Folders.Latest);
+        await Assert.That(await StateContainingAsync(storage, $"Measured at {PageWords.ClockToTheSecond(at.AddMinutes(1))}")).IsNotNull();
+        await Assert.That(rig.Folders.Measured).IsEqualTo(measured);
+    }
+
     [Test]
     public async Task TheHomeAndTheStoragePageSayEachSessionFoldersSizeAndWhichAreNotOpen()
     {
