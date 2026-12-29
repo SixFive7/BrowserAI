@@ -32,7 +32,7 @@ internal sealed partial class RelayEngine
     /// <summary>Where the relay stands with its background.</summary>
     private enum LinkPhase
     {
-        /// <summary>No <c>initialize</c> yet, so no greeting to replay: the relay does not look.</summary>
+        /// <summary>No <c>initialize</c> yet, so there is no greeting to replay and the relay does not look.</summary>
         NotLooking,
 
         /// <summary>No background; the next look is armed.</summary>
@@ -41,10 +41,10 @@ internal sealed partial class RelayEngine
         /// <summary>The finder is trying the pipe.</summary>
         Connecting,
 
-        /// <summary>The pipe is open and the greeting is sent and not yet answered.</summary>
+        /// <summary>The pipe is open and the greeting is not yet answered.</summary>
         Greeting,
 
-        /// <summary>The greeting was accepted and the client's <c>initialize</c> is replayed and not yet answered.</summary>
+        /// <summary>The greeting was accepted, and the client's replayed <c>initialize</c> is not yet answered.</summary>
         Replaying,
 
         /// <summary>Calls are passed on.</summary>
@@ -52,11 +52,7 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Whether the background is to be asked whether it is alive.</summary>
-    /// <remarks>
-    /// While a call it was given is outstanding, while it has not finished its
-    /// greeting, and while it is reported hung, so that the first answer clears that
-    /// (D10, R).
-    /// </remarks>
+    /// <remarks>It is also asked while it is reported hung or in doubt, so that its first answer clears that.</remarks>
     private bool WantsProbes =>
         _link is not null && (_hung || _doubted || _forwarded.Count > 0 || _phase is LinkPhase.Greeting or LinkPhase.Replaying);
 
@@ -82,7 +78,7 @@ internal sealed partial class RelayEngine
             TaskScheduler.Default);
     }
 
-    /// <summary>Arms the next look at the pace item 6 sets: faster while a call is held.</summary>
+    /// <summary>Arms the next look, sooner while a call is held.</summary>
     private void ScheduleLook()
     {
         _phase = LinkPhase.Looking;
@@ -102,28 +98,11 @@ internal sealed partial class RelayEngine
 
     /// <summary>The look's moment has come: the relay looks, or arms the timer again for a moment that has not.</summary>
     /// <remarks>
-    /// ⚠️ <b>A timer fires before its moment by the clock read here, and most of the
-    /// time</b>, found 2026-10-09 by the real-scheduler arm of <c>RealInstallerTests</c>:
-    /// a relay started before its background answered every call after the background
-    /// had started with the hang sentence, its process log naming no connection in
-    /// 150 s while the pipe had a free instance. Measured the same day on .NET
-    /// 10.0.12 and Windows 10.0.26300, with timers armed the way <see cref="Arm"/>
-    /// arms them on <see cref="TimeProvider.System"/>: 146 of 200 two-second timers and
-    /// 136 of 200 half-second timers ran their callback while
-    /// <see cref="TimeProvider.GetUtcNow"/> was still before the moment, by at most
-    /// 1.847 ms. <i>Corrected 2026-10-09 (previously the timer looked only when
-    /// <c>Now &gt;= _lookAt</c> and was otherwise left unarmed)</i>, so the first early
-    /// fire stopped every look for the rest of the relay's life, and
-    /// <see cref="LookSooner"/> could not bring one back, because the moment it
-    /// compares against was already past. Every other timer of the engine arms itself
-    /// again when it finds its moment not yet come. Re-established by arming a few
-    /// hundred one-shot timers through <see cref="TimeProvider.System"/> for a moment
-    /// read off <see cref="TimeProvider.GetUtcNow"/>, and counting the callbacks that
-    /// read the clock before it. Since 2026-12-28 the clock read here is
-    /// <see cref="TimeProvider.GetTimestamp"/>, against which nothing was counted, so the
-    /// moment is still checked.
+    /// A timer often fires before its moment by the clock read here: on .NET 10.0.12 and Windows
+    /// 10.0.26300, 146 of 200 two-second timers did, by at most 1.8 ms. An early fire that did nothing
+    /// would leave the timer unarmed, and the relay would never look again. Every timer of the engine arms
+    /// itself again for that reason.
     /// </remarks>
-    /// <returns>A completed task.</returns>
     private Task OnLookTimer()
     {
         if (_phase is not LinkPhase.Looking)
@@ -173,22 +152,10 @@ internal sealed partial class RelayEngine
         Greet(pipe);
     }
 
-    /// <summary>
-    /// Opens a connection over a pipe the finder found and sends the relay's greeting.
-    /// </summary>
+    /// <summary>Opens a connection over a pipe the finder found and sends the relay's greeting.</summary>
     /// <remarks>
-    /// <b>The greeting carries every fact about the client</b>, because the background
-    /// never sees the client's environment: the build, the relay's and the client's
-    /// process ids, the client's name and version, what the client needs once an
-    /// update has ended its relay, its folder, the data root and the moment the
-    /// relay's activity countdown runs out. Nothing in it is read from this process's
-    /// environment. ⚠️ <i>Corrected 2026-10-10 by addition:</i> two values are, since
-    /// the conversation is named (1.1 c): Claude Code's configuration folder, from
-    /// <c>CLAUDE_CONFIG_DIR</c> or the profile, and its session id from
-    /// <c>CLAUDE_CODE_SESSION_ID</c>, each read by name in
-    /// <see cref="ClientRecognition.Read(string?, Interop.ParentReading?, Func{string, string?})"/> and sent under
-    /// <see cref="ConversationFacts.Member"/>; and a VS Code tab's window, read from its
-    /// parent, under <see cref="ConversationFacts.WindowMember"/>.
+    /// The greeting carries every fact about the client, because the background never sees the client's
+    /// environment. <see cref="RelayProtocol"/> has its shape.
     /// </remarks>
     /// <param name="pipe">The connected pipe.</param>
     private void Greet(Stream pipe)
@@ -214,9 +181,7 @@ internal sealed partial class RelayEngine
             ["idleAt"] = RelayWire.Instant(_idleAt),
         };
 
-        // Added 2026-10-10: where the client keeps the conversation, and its VS Code
-        // window, each only when the classifier read one, so a client BrowserAI does not
-        // read records of is greeted exactly as before.
+        // Only when they were read: a client BrowserAI reads no records of has neither.
         if (_conversation?.ToJson() is { Count: > 0 } conversation)
         {
             greeting[ConversationFacts.Member] = conversation;
@@ -229,8 +194,7 @@ internal sealed partial class RelayEngine
 
         _link.Send(RelayWire.Request(Hello, RelayProtocol.Hello, greeting));
 
-        // The greeting tells the background the countdown, so it is the report the
-        // next activity report is spaced from.
+        // The greeting tells the background the countdown, so the next activity report is spaced from it.
         _reportedIdleAt = _idleAt;
         _lastReportAt = Now;
 
@@ -259,8 +223,7 @@ internal sealed partial class RelayEngine
                 break;
 
             case FrameKind.Request or FrameKind.Notification:
-                // Progress, a request the background makes of the client, anything
-                // of the protocol's own: the client's, byte for byte.
+                // Progress, or a request the background makes of the client: the client's, byte for byte.
                 await WriteToClientAsync(frame.Bytes).ConfigureAwait(false);
                 break;
 
@@ -274,10 +237,8 @@ internal sealed partial class RelayEngine
     {
         if (frame.Id is not { } id)
         {
-            // 47 b, 2026-10-11: the one answer the background sends with no id is its
-            // refusal of a connection whose first message did not come in time, and the
-            // close follows it. Named by its kind and its sentence, which are BrowserAI's
-            // own words; the close that follows is handled as every close is.
+            // The one answer the background sends with no id refuses a connection whose first message did
+            // not come in time. The close that follows it is handled as every close is.
             if (frame.IsError
                 && RelayFrame.Node(frame.Payload) is { } error
                 && Text(Member(Member(error, "data"), "refusal")) is RelayProtocol.RefusedForNoFirstMessage)
@@ -310,8 +271,7 @@ internal sealed partial class RelayEngine
 
         if (RelayWire.IsRelays(id))
         {
-            // An answer to something of the relay's own that nobody waits for any
-            // more. Never the client's.
+            // An answer to something of the relay's own that nobody waits for any more. Never the client's.
             return;
         }
 
@@ -343,11 +303,9 @@ internal sealed partial class RelayEngine
         _backgroundPid = Number(Member(RelayFrame.Node(frame.Payload), "pid"));
         RelayLog.Connected(_logger, _backgroundPid);
 
-        // The client's own handshake, under an id of the relay's, so the background
-        // meets the client exactly as the client introduced itself; its answer is
-        // the relay's and never reaches the client, which has had one already. A client
-        // at the revision with no handshake is introduced by the one the relay wrote for
-        // it (Introduce).
+        // The client's own handshake under an id of the relay's, so the background meets the client as the
+        // client introduced itself. The answer never reaches the client, which has had one already. For a
+        // client at the revision with no handshake, the relay wrote one (Introduce).
         _phase = LinkPhase.Replaying;
         var replay = RelayWire.IdPrefix + "initialize-" + _epoch.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _replayId = new RequestId(replay);
@@ -383,9 +341,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// The background refused the greeting: every held call is answered with its
-    /// sentence, or with the update sentence when it is installing one, and the relay
-    /// looks again.
+    /// The background refused the greeting: every held call is answered with its sentence, or with the
+    /// update sentence when it is installing one, and the relay looks again.
     /// </summary>
     /// <param name="error">The refusal's <c>error</c> member.</param>
     /// <returns>A task that completes once every held call is answered.</returns>
@@ -420,15 +377,10 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Passes a call to the background as the client wrote it, and remembers it until it is
-    /// answered; for one that had waited in the relay, right behind a message that says how
-    /// long.
+    /// Passes a call to the background as the client wrote it and remembers it until it is answered. Right
+    /// before a call that had waited in the relay goes <see cref="RelayProtocol.Waited"/>, because the
+    /// background counts its time to answer from when the call reached the relay.
     /// </summary>
-    /// <remarks>
-    /// <see cref="RelayProtocol.Waited"/>, since 2026-12-28, 250: the background answers a
-    /// slow call <see cref="RelayConstants.AnswerWithin"/> after it reached the relay, and a
-    /// call that went on at once needs no word about it.
-    /// </remarks>
     /// <param name="frame">The call.</param>
     /// <param name="id">Its id.</param>
     /// <param name="tool">The tool it named.</param>
@@ -485,10 +437,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// The pipe closed under the relay: every call it was carrying is answered, once
-    /// the finder has said whether the background crashed.
+    /// The pipe closed under the relay: every call it was carrying is answered, once the finder has said
+    /// whether the background crashed.
     /// </summary>
-    /// <returns>A task that completes once the relay is looking again.</returns>
     private async Task OnBackgroundEndedAsync()
     {
         var interrupted = _forwarded.Values.ToList();
@@ -501,8 +452,8 @@ internal sealed partial class RelayEngine
             _awaitingExplanation[call.Id] = call;
         }
 
-        // What the relay held for an update agreement is the client's still, and goes
-        // the way any message goes when there is no background.
+        // What the relay held for an update agreement is still the client's, and goes the way any message
+        // goes when there is no background.
         var deferred = _deferred.ToList();
         _deferred.Clear();
         _agreed = false;
@@ -526,7 +477,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Closes the connection, if there is one, and forgets what was outstanding on it.</summary>
-    /// <returns>A task that completes once the pipe is closed.</returns>
     private async Task DropTheLinkAsync()
     {
         if (_link is not { } link)
@@ -595,11 +545,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// The background has answered nothing the relay asked for the hang bound: every
-    /// call it was carrying is answered with the hang sentence, and it is reported hung
-    /// until it answers again. Nothing is ended.
+    /// The background has answered no probe for the hang bound: every call it was carrying is answered with
+    /// the hang sentence, and it is reported hung until it answers again. Nothing is ended.
     /// </summary>
-    /// <returns>A task that completes once every call is answered.</returns>
     private async Task OnHangTimerAsync()
     {
         if (!_probing || _hung)
@@ -615,8 +563,8 @@ internal sealed partial class RelayEngine
 
         _hung = true;
 
-        // Since 250, 2026-12-28, these are the calls of the last AnswerWithin alone: an older
-        // one has had the relay's own answer (OnAnswerTimerAsync).
+        // Only the calls of the last AnswerWithin are left: an older one has had the relay's own answer
+        // (OnAnswerTimerAsync).
         var calls = _forwarded.Values.ToList();
 
         foreach (var call in calls)
@@ -660,26 +608,21 @@ internal sealed partial class RelayEngine
     /// <summary>A call passed on to the background and not yet answered.</summary>
     /// <param name="Id">Its id.</param>
     /// <param name="Tool">The tool it named.</param>
-    /// <param name="ArrivedAt">When it reached the relay, which is where its bound counts from.</param>
+    /// <param name="ArrivedAt">When it reached the relay, from which its bound counts.</param>
     private sealed record Forwarded(RequestId Id, string Tool, DateTimeOffset ArrivedAt);
 
-    /// <summary>
-    /// One connection to the background: a task that reads its frames into the loop,
-    /// and a task that writes what the loop queues.
-    /// </summary>
+    /// <summary>One connection to the background: a task that reads its frames into the loop, and a task that writes what the loop queues.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The writer is a task of its own so the loop never waits on the
-    /// background.</b> A background that has stopped reading lets its pipe fill, and a
-    /// loop that wrote into it would stop answering the client's handshake as well.
+    /// The writer is a task of its own, so that the loop never waits on the background. A background that
+    /// has stopped reading lets its pipe fill, and a loop that wrote into it would stop answering the
+    /// client as well.
     /// </para>
     /// <para>
-    /// <b>Closing the pipe is what ends the reader</b>, so the finder hands over a
-    /// stream whose disposal ends a read in progress, as a
-    /// <see cref="System.IO.Pipes.NamedPipeClientStream"/> opened with
-    /// <see cref="System.IO.Pipes.PipeOptions.Asynchronous"/> does. A reader that
-    /// outlives its connection does no harm: what it reads carries a connection the
-    /// loop has already left, and is dropped.
+    /// Closing the pipe is what ends the reader, so the finder has to hand over a stream whose disposal ends
+    /// a read in progress, as a <see cref="System.IO.Pipes.NamedPipeClientStream"/> opened with
+    /// <see cref="System.IO.Pipes.PipeOptions.Asynchronous"/> does. A reader that outlives its connection
+    /// does no harm: the loop drops what carries the number of a connection it has left.
     /// </para>
     /// </remarks>
     private sealed class BackgroundLink
@@ -700,8 +643,7 @@ internal sealed partial class RelayEngine
             _ = Task.Run(WriteAsync, CancellationToken.None);
         }
 
-        /// <summary>Queues one frame for the background.</summary>
-        /// <param name="frame">The frame, without its newline.</param>
+        /// <summary>Queues one frame, without its newline, for the background.</summary>
         public void Send(byte[] frame)
         {
             _engine.Enter();
@@ -712,8 +654,7 @@ internal sealed partial class RelayEngine
             }
         }
 
-        /// <summary>Closes the pipe: the reader stops, and nothing queued after this is written.</summary>
-        /// <returns>A task that completes once the pipe is closed.</returns>
+        /// <summary>Closes the pipe: the reader stops, and nothing still queued is written.</summary>
         public async Task CloseAsync()
         {
             _ = _outbox.Writer.TryComplete();
@@ -724,8 +665,7 @@ internal sealed partial class RelayEngine
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException or InvalidOperationException)
             {
-                // A pipe that fails to close is closed as far as this relay is
-                // concerned: nothing is written to it or read from it again.
+                // A pipe that fails to close is closed for this relay: nothing uses it again.
             }
         }
 
@@ -737,8 +677,7 @@ internal sealed partial class RelayEngine
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
             {
-                // A pipe that broke ended the connection as surely as one that
-                // closed: the event below says so either way.
+                // A pipe that broke ended the connection as surely as one that closed.
             }
             finally
             {

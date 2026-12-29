@@ -6,50 +6,34 @@ using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
 
-/// <summary>
-/// The guard over every open call: one timer, and the answer the relay gives itself when
-/// the background has not given one in time.
-/// </summary>
+/// <summary>The guard over every open call: one timer, and the answer the relay gives itself when the background has not given one in time.</summary>
 /// <remarks>
 /// <para>
-/// <b>250, decided 2026-12-28.</b> The shortest limit of the three clients is DeepSeek
-/// Harness's 60 s, and a call that a client gives up on is lost with its result. So every
-/// call has an answer <see cref="RelayConstants.AnswerWithin"/> after it reached the relay.
-/// The background gives it: the call's own result, or <c>still_running</c> with the value
-/// its result is fetched by. This is for the call it gives none for.
+/// A call that its client gives up on is lost with its result, so every call has an answer
+/// <see cref="RelayConstants.AnswerWithin"/> after it reached the relay. The background gives it: the
+/// call's own result, or <c>still_running</c>. This is for the call it gives none for: one passed on, one
+/// held for an update agreement, and one whose background ended while it ran. A call held for a background
+/// has a deadline of its own (<see cref="OnHoldTimerAsync"/>).
 /// </para>
 /// <para>
-/// <b>Three kinds of open call are judged here</b>: one passed on, one an update agreement
-/// holds, and one whose background ended while it ran and whose reason is being asked for. A
-/// call held for a background has a deadline of its own (<see cref="OnHoldTimerAsync"/>).
-/// </para>
-/// <para>
-/// <b>Nothing is ended and nobody is sent anywhere</b> by an answer given here. A background
-/// that stays silent is called hung at <see cref="RelayConstants.HangBound"/>, as before, and
-/// that is what sends a person to the log.
+/// An answer given here ends nothing and sends nobody anywhere. That is for
+/// <see cref="RelayConstants.HangBound"/>.
 /// </para>
 /// </remarks>
 internal sealed partial class RelayEngine
 {
     /// <summary>
-    /// Whether the relay has answered a call in the background's place and the background has
-    /// answered no probe since. The relay goes on probing while it is set, so that a
-    /// background that fell silent under one call is still called hung when nothing is
-    /// outstanding any more.
+    /// Whether the relay has answered a call in the background's place and the background has answered no
+    /// probe since. The relay goes on probing while it is set, so that a background that fell silent is still
+    /// called hung when nothing is outstanding any more.
     /// </summary>
     private bool _doubted;
 
     /// <summary>How long after its arrival an open call is answered by the relay at the latest.</summary>
     private static TimeSpan LastAnswer => RelayConstants.AnswerWithin + RelayConstants.AnswerGrace;
 
-    /// <summary>
-    /// Arms the guard for the next moment an open call has to be judged: the bound every call
-    /// has, or the end of the grace once that has passed.
-    /// </summary>
-    /// <remarks>
-    /// Called when a call becomes open and after each judgement, and not when one is answered:
-    /// a timer that finds nothing due arms itself for what is still open, or not at all.
-    /// </remarks>
+    /// <summary>Arms the guard for the next moment an open call has to be judged: its bound, or the end of the grace once that has passed.</summary>
+    /// <remarks>It is not called when a call is answered: a timer that finds nothing due arms itself for what is still open.</remarks>
     private void ArmAnswerTimer()
     {
         var now = Now;
@@ -83,7 +67,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Answers every open call whose moment has come, and arms the guard for the rest.</summary>
-    /// <returns>A task that completes once they are answered.</returns>
     private async Task OnAnswerTimerAsync()
     {
         var now = Now;
@@ -93,8 +76,8 @@ internal sealed partial class RelayEngine
         {
             var since = now - call.ArrivedAt;
 
-            // A background that answers its probes is left the grace: `still_running` can come
-            // from it alone, and has to win from this.
+            // A background that answers its probes is left the grace: `still_running` can come from it alone,
+            // and has to win from this.
             if (since >= LastAnswer || (silent && since >= RelayConstants.AnswerWithin))
             {
                 _doubted = true;
@@ -128,14 +111,13 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Answers a call that was passed on, in the background's place: the answer that may
-    /// still come is dropped, and a wait for a result is cancelled in the background.
+    /// Answers a call that was passed on, in the background's place. The answer that may still come is
+    /// dropped, and a wait for a result is cancelled in the background.
     /// </summary>
     /// <remarks>
-    /// <b>The wait and nothing else is cancelled.</b> The background releases a result once it
-    /// has answered a wait with it, so a background that comes back to a wait nobody hears the
-    /// answer of any more would lose it. Any other call goes on: it may be at work, and its
-    /// reader is told so.
+    /// Only a wait is cancelled. The background lets go of a result once it has answered a wait with it, so
+    /// without the cancellation the result would be lost to a wait nobody hears any more. Any other call may
+    /// be at work, and its reader is told so.
     /// </remarks>
     /// <param name="call">The call.</param>
     /// <param name="sentence">The sentence.</param>

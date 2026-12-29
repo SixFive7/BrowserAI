@@ -6,30 +6,16 @@ using BrowserAI.Registration;
 
 namespace BrowserAI.Runtime;
 
-/// <summary>
-/// The browser directories the installed BrowserAI's own payload names, which no prune
-/// deletes, whichever BrowserAI makes the pass.
-/// </summary>
+/// <summary>The browser directories the installed BrowserAI's own payload names, which no prune deletes, whichever BrowserAI makes the pass.</summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>Added 2026-12-21 with the maintainer's 218 a</b>, in his words verbatim:
-/// <i>"218 *"</i>. A browsers root is shared by every BrowserAI of the user: the installed
-/// one, a build of the repository and the suite's own runs all keep their browsers in
-/// <c>%LOCALAPPDATA%\BrowserAI\browsers</c>, and each names the revisions of its own
-/// payload. A pass that judged by its own manifest alone would let a build of the
-/// repository one Playwright ahead remove the browser the installed BrowserAI serves its
-/// sessions from, so the installed one's manifest is read beside the pass's own and what
-/// it names is kept.
+/// Every BrowserAI of the user shares one browsers root: the installed one, a build of the repository and the test suite.
+/// Without this, a build one Playwright ahead would remove the browser the installed one serves its sessions from.
 /// </para>
 /// <para>
-/// <b>The installed BrowserAI is the one in the standard folder</b>
-/// (<c>Hosting.StandardLocation.InstallRoot</c>), the only folder the shipping install
-/// may be in, and it is read where it runs from: <c>current\payload</c>, beside the
-/// executable every client is registered with. An install root with no <c>current</c>
-/// folder holds no installed BrowserAI, and nothing is kept for it. One whose
-/// <c>current</c> folder has no manifest this build can read is a BrowserAI whose needs are
-/// unknown, and a pass prunes nothing at all while that is so, because the safe answer to
-/// <i>which browsers does it need</i> is then <i>any of them</i>.
+/// The installed BrowserAI is the one in <c>Hosting.StandardLocation.InstallRoot</c>, read at <c>current\payload</c>. With
+/// no <c>current</c> folder there is none and nothing is kept for it. When its manifest cannot be read, its needs are
+/// unknown and a pass prunes nothing.
 /// </para>
 /// </remarks>
 internal sealed class InstalledRevisions
@@ -41,37 +27,23 @@ internal sealed class InstalledRevisions
         Unreadable = unreadable;
     }
 
-    /// <summary>
-    /// No installed BrowserAI, so nothing is kept for one: what a pass over a scratch
-    /// browsers root is handed.
-    /// </summary>
+    /// <summary>No installed BrowserAI, so nothing is kept for one: for a pass over a scratch browsers root.</summary>
     public static InstalledRevisions None { get; } = new(null, new HashSet<string>(StringComparer.OrdinalIgnoreCase), null);
 
     /// <summary>The install root that was read, or <see langword="null"/> for <see cref="None"/>.</summary>
     public string? Root { get; }
 
-    /// <summary>
-    /// Every directory the installed BrowserAI's manifest names, as upstream spells it
-    /// (<see cref="BrowserRevision.DirectoryName"/>), compared without regard to case.
-    /// </summary>
+    /// <summary>Every directory the installed BrowserAI's manifest names, as upstream spells it, compared without regard to case.</summary>
     public IReadOnlySet<string> DirectoryNames { get; }
 
     /// <summary>
-    /// Why the installed BrowserAI's needs could not be read, as a clause a report can
-    /// carry, or <see langword="null"/> when they could or there is no installed BrowserAI.
+    /// Why the installed BrowserAI's needs could not be read, as a clause for a report, or <see langword="null"/> when they
+    /// could or there is no installed BrowserAI.
     /// </summary>
     public string? Unreadable { get; }
 
-    /// <summary>Reads what the BrowserAI installed in <paramref name="installRoot"/> needs.</summary>
-    /// <param name="installRoot">The install root, the folder that holds <c>current</c>.</param>
-    /// <returns>What it names, nothing when there is no install, or why it could not be read.</returns>
-    /// <remarks>
-    /// <b>It never throws for a manifest it cannot read</b>: a missing file, one that will
-    /// not open and one that does not parse all come back as <see cref="Unreadable"/>, which
-    /// a pass answers by pruning nothing. The read is the file's asynchronous read, and the
-    /// check for <c>current</c> is the metadata query the file-system rule leaves where it
-    /// is.
-    /// </remarks>
+    /// <summary>Reads what the BrowserAI installed in <paramref name="installRoot"/>, the folder that holds <c>current</c>, needs.</summary>
+    /// <remarks>It does not throw for a manifest it cannot read: that comes back as <see cref="Unreadable"/>.</remarks>
     public static async Task<InstalledRevisions> ReadAsync(string installRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);

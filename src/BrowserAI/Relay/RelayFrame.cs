@@ -25,24 +25,11 @@ internal enum FrameKind
     Unreadable,
 }
 
-/// <summary>
-/// One frame's bytes, with what the relay routes on read off them and nothing
-/// decoded that it does not need.
-/// </summary>
+/// <summary>One frame's bytes, with what the relay routes on read off them.</summary>
 /// <remarks>
-/// <para>
-/// <b>The bytes are the frame, and they are what goes on the wire.</b> A forwarded
-/// call leaves exactly as the client wrote it and an answer comes back exactly as
-/// the background wrote it; the relay reads the method, the id and the slices of
-/// <c>params</c>, <c>result</c> and <c>error</c> by token offset, as
-/// <see cref="Protocol.JsonLines.TryReadPayload"/> does, and never re-serialises a
-/// frame it passes on.
-/// </para>
-/// <para>
-/// <b>Reading validates the whole frame</b>, because the reader has to walk every
-/// value it skips: a frame that is not JSON is <see cref="FrameKind.Unreadable"/> as
-/// a whole, never half read.
-/// </para>
+/// The relay never serialises a frame it passes on: a call leaves as the client wrote it and an answer as the
+/// background wrote it. Parts are slices of those bytes. Reading walks the whole frame, so one that is not JSON is
+/// <see cref="FrameKind.Unreadable"/> as a whole and never half read.
 /// </remarks>
 internal sealed class RelayFrame
 {
@@ -52,13 +39,11 @@ internal sealed class RelayFrame
 
     private RelayFrame(byte[] bytes) => Bytes = bytes;
 
-    /// <summary>The frame exactly as it arrived, without its newline.</summary>
+    /// <summary>The frame as it arrived, without its newline.</summary>
     public byte[] Bytes { get; }
 
-    /// <summary>What the frame is.</summary>
     public FrameKind Kind { get; private set; } = FrameKind.Unreadable;
 
-    /// <summary>The method of a request or a notification.</summary>
     public string? Method { get; private set; }
 
     /// <summary>The id of a request or a response, when it is a string or an integer.</summary>
@@ -73,9 +58,6 @@ internal sealed class RelayFrame
     /// <summary>A response's <c>result</c> or <c>error</c> value's bytes.</summary>
     public ReadOnlySpan<byte> Payload => Slice(_payload);
 
-    /// <summary>Reads a frame.</summary>
-    /// <param name="bytes">The frame, without its newline.</param>
-    /// <returns>What it is; <see cref="FrameKind.Unreadable"/> when it is no JSON-RPC message.</returns>
     public static RelayFrame Read(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -88,18 +70,15 @@ internal sealed class RelayFrame
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
-            // Not JSON, or a method or an id that is no text: half of a surrogate pair,
-            // which the reader accepts and no string can hold.
+            // Not JSON, or a method or an id with half of a surrogate pair, which the reader accepts and no
+            // string can hold.
             frame.Kind = FrameKind.Unreadable;
         }
 
         return frame;
     }
 
-    /// <summary>A string member of a JSON object's top level.</summary>
-    /// <param name="json">The object's bytes.</param>
-    /// <param name="name">The member's name.</param>
-    /// <returns>Its value, or <see langword="null"/> when it is absent or not a string.</returns>
+    /// <summary>A string member of a JSON object's top level, or <see langword="null"/> when it is absent or not a string.</summary>
     public static string? StringMember(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
         if (json.IsEmpty)
@@ -141,10 +120,7 @@ internal sealed class RelayFrame
         return null;
     }
 
-    /// <summary>The bytes of a member of a JSON object's top level, whatever its value is.</summary>
-    /// <param name="json">The object's bytes.</param>
-    /// <param name="name">The member's name.</param>
-    /// <returns>The value's bytes, a slice of <paramref name="json"/>, or nothing when it is absent.</returns>
+    /// <summary>The bytes of a member of a JSON object's top level, whatever its value is, or nothing when it is absent.</summary>
     public static ReadOnlySpan<byte> ValueOf(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
         if (json.IsEmpty)
@@ -187,10 +163,7 @@ internal sealed class RelayFrame
         return [];
     }
 
-    /// <summary>A request id held in a JSON object's top-level member.</summary>
-    /// <param name="json">The object's bytes.</param>
-    /// <param name="name">The member's name.</param>
-    /// <returns>The id, or <see langword="null"/> when it is absent or neither a string nor an integer.</returns>
+    /// <summary>A request id held in a JSON object's top-level member, or <see langword="null"/> when it is absent or neither a string nor an integer.</summary>
     public static RequestId? IdMember(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
         if (json.IsEmpty)
@@ -232,9 +205,7 @@ internal sealed class RelayFrame
         return null;
     }
 
-    /// <summary>Decodes a slice of the frame, for the few small values the relay reads in full.</summary>
-    /// <param name="json">The slice.</param>
-    /// <returns>The node, or <see langword="null"/> when the slice is empty or not JSON.</returns>
+    /// <summary>Decodes a slice of the frame, or gives <see langword="null"/> when it is empty or not JSON.</summary>
     public static JsonNode? Node(ReadOnlySpan<byte> json)
     {
         if (json.IsEmpty)
@@ -252,15 +223,7 @@ internal sealed class RelayFrame
         }
     }
 
-    /// <summary>
-    /// The same frame with its <c>id</c> replaced, every other byte as it was.
-    /// </summary>
-    /// <remarks>
-    /// What replays a client's <c>initialize</c> to a background under an id of the
-    /// relay's own: the background sees the client's own parameters, byte for byte.
-    /// </remarks>
-    /// <param name="id">The new id, a string.</param>
-    /// <returns>The frame; or <see langword="null"/> when this frame has no id to replace.</returns>
+    /// <summary>The same frame with its <c>id</c> replaced and every other byte as it was, or <see langword="null"/> when it has none.</summary>
     public byte[]? WithId(string id)
     {
         if (_id is not { } at)
@@ -282,9 +245,7 @@ internal sealed class RelayFrame
         return replaced;
     }
 
-    /// <summary>The same answer with its <c>result</c> or <c>error</c> replaced, every other byte as it was.</summary>
-    /// <param name="payload">The new value's bytes.</param>
-    /// <returns>The frame; the same bytes when this frame has neither.</returns>
+    /// <summary>The same answer with its <c>result</c> or <c>error</c> replaced and every other byte as it was.</summary>
     public byte[] WithPayload(ReadOnlySpan<byte> payload)
     {
         if (_payload is not { } at)
@@ -302,8 +263,6 @@ internal sealed class RelayFrame
     }
 
     /// <summary>The id at the reader's current value, if it is one an answer can carry.</summary>
-    /// <param name="reader">A reader positioned on the value.</param>
-    /// <returns>The id, or <see langword="null"/>.</returns>
     private static RequestId? IdAt(ref Utf8JsonReader reader) => reader.TokenType switch
     {
         JsonTokenType.String when reader.GetString() is { } text => new RequestId(text),

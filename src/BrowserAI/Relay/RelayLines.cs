@@ -6,27 +6,18 @@ using System.IO.Pipelines;
 
 namespace BrowserAI.Relay;
 
-/// <summary>
-/// Newline-delimited framing for the relay's two streams: one frame per line,
-/// handed on as the bytes that arrived.
-/// </summary>
+/// <summary>Newline-delimited framing for the relay's two streams: one frame per line, handed on as the bytes that arrived.</summary>
 /// <remarks>
-/// <b>On <see cref="PipeReader"/>, never a <see cref="StreamReader"/></b>, for the
-/// reason <c>JsonLinesTransport</c> gives: a text reader would decode every frame to
-/// a string, and a frame the relay passes on has to leave as the bytes it came in
-/// as. A trailing carriage return is tolerated on the way in and an empty line is
-/// skipped; a last frame with no newline is still delivered.
+/// Read with a <see cref="PipeReader"/> and never a <see cref="StreamReader"/>: a text reader decodes a
+/// frame to a string, and a frame the relay passes on has to leave as the bytes it came in as. A
+/// trailing carriage return is dropped, an empty line is skipped, and a last frame without a newline is
+/// delivered.
 /// </remarks>
 internal static class RelayLines
 {
-    /// <summary>The terminator every frame the relay writes ends with.</summary>
     public static ReadOnlyMemory<byte> Newline { get; } = "\n"u8.ToArray();
 
-    /// <summary>Reads frames until the stream ends, the token fires or a read fails.</summary>
-    /// <param name="source">The stream. It is not disposed here.</param>
-    /// <param name="deliver">What each frame is handed to, in order.</param>
-    /// <param name="cancellationToken">Ends the read.</param>
-    /// <returns>A task that completes when the stream has ended; a failed read faults it.</returns>
+    /// <summary>Reads frames until the stream ends, the token fires or a read fails. The stream is not disposed here.</summary>
     public static async Task ReadAsync(Stream source, Action<byte[]> deliver, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -64,10 +55,6 @@ internal static class RelayLines
     }
 
     /// <summary>Writes one frame and its newline, and flushes.</summary>
-    /// <param name="destination">The stream.</param>
-    /// <param name="frame">The frame, which carries no newline.</param>
-    /// <param name="cancellationToken">Ends the write.</param>
-    /// <returns>A task that completes once the frame is on the wire.</returns>
     public static async Task WriteAsync(Stream destination, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);

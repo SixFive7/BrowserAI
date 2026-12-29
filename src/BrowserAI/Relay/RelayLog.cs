@@ -8,16 +8,10 @@ namespace BrowserAI.Relay;
 
 /// <summary>Source-generated log messages for the relay.</summary>
 /// <remarks>
-/// <b>A record names a frame by its method and its id and by nothing else.</b> A
-/// frame's <c>params</c>, <c>result</c> and <c>error</c> are the client's data or the
-/// background's, and none of them is ever written here; neither is any environment
-/// variable, since a Claude Code server's environment carries a messaging socket's
-/// secret token (a measurement of 2026-10-08). Counts, ids, methods, the
-/// relay's own reasons and the exceptions of its own calls are what remains.
-/// ⚠️ <i>Added 2026-10-11 by addition, 47 b:</i> one error is quoted, the background's
-/// refusal of a connection whose first message did not come in time, by its kind and its
-/// sentence. Both are BrowserAI's own words, a fixed sentence with a number in it, and
-/// they are the reason the close that follows it happened.
+/// A record names a frame by its method and its id, and never carries its <c>params</c>, <c>result</c> or
+/// <c>error</c> or any environment variable: those are the client's data, and a Claude Code server's environment
+/// holds the secret token of a messaging socket. The one error that is quoted is the background's refusal of a
+/// connection without a first message, which is a fixed sentence of BrowserAI's own.
 /// </remarks>
 internal static partial class RelayLog
 {
@@ -147,87 +141,48 @@ internal static partial class RelayLog
         Message = "Relay: ended ({Reason}); the background's pipe is closed.")]
     public static partial void Ended(ILogger logger, RelayEnding reason);
 
-    /// <summary>The classifier failed, logged by its exception's type and code and never its message.</summary>
-    /// <remarks>
-    /// The classifier reads the client's command line and environment, so a message it
-    /// put in an exception could carry either; the type and the code say what failed
-    /// without repeating what it read.
-    /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="exceptionType">The exception's type name.</param>
-    /// <param name="hresult">The exception's code.</param>
+    /// <summary>The classifier failed, logged by its exception's type and code.</summary>
+    /// <remarks>Never its message: the classifier reads the client's command line and environment, and a message could carry either.</remarks>
     [LoggerMessage(
         EventId = 22,
         Level = LogLevel.Warning,
         Message = "Relay: telling what this client needs after an update failed ({ExceptionType}, {HResult}), so its greeting says Unknown.")]
     public static partial void ClassifyFailed(ILogger logger, string exceptionType, int hresult);
 
-    /// <summary>The background refused this connection because its first message did not come in time (47 b, 2026-10-11).</summary>
+    /// <summary>The background refused this connection because its first message did not come in time.</summary>
     /// <remarks>
-    /// <b>26, and not the next number of this class</b>: 23 and 24 are <c>FinderLog</c>'s and 25 is
-    /// <c>RelayModeLog</c>'s, which write under the same category, and <c>ProcessLogTests</c> holds every line of the
-    /// relay's category to an id of its own. The gate of 2026-10-11 found the 23 this line first took.
+    /// 23 to 25 are taken: <c>FinderLog</c> and <c>RelayModeLog</c> write under the same category, and
+    /// <c>ProcessLogTests</c> wants every line of a category to have an id of its own.
     /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="refusal">The refusal's kind, <see cref="RelayProtocol.RefusedForNoFirstMessage"/>.</param>
-    /// <param name="sentence">The background's sentence.</param>
     [LoggerMessage(
         EventId = 26,
         Level = LogLevel.Warning,
         Message = "Relay: the background refused this connection, for the reason it calls {Refusal}: {Sentence}")]
     public static partial void ClosedForNoFirstMessage(ILogger logger, string refusal, string sentence);
 
-    /// <summary>
-    /// The relay's client holds this relay's own list, by the record, so its first call
-    /// before a list was not refused (127 c, 2026-10-12).
-    /// </summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="build">The version of the relay that answered the client the list.</param>
-    /// <param name="listedAt">When it did.</param>
+    /// <summary>The relay's client holds this relay's own list, by the record, so its first call before a list was not refused.</summary>
     [LoggerMessage(
         EventId = 27,
         Level = LogLevel.Information,
         Message = "Relay: the client was answered this same tool list by build {Build} at {ListedAt}, so its first call before a list is not refused.")]
     public static partial void ListedTheSameToolList(ILogger logger, string build, DateTimeOffset listedAt);
 
-    /// <summary>
-    /// The record of the tool list this relay's client was answered could not be written
-    /// (127 c, 2026-10-12), logged by the exception's type and code, as
-    /// <see cref="ClassifyFailed"/> is.
-    /// </summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="exceptionType">The exception's type name.</param>
-    /// <param name="hresult">The exception's code.</param>
+    /// <summary>The record of the list this client was answered could not be written; logged like <see cref="ClassifyFailed"/>.</summary>
     [LoggerMessage(
         EventId = 28,
         Level = LogLevel.Warning,
         Message = "Relay: the record of the tool list this client was answered could not be written ({ExceptionType}, {HResult}); the relay it starts next reads the record as it was before.")]
     public static partial void ToolListNotRecorded(ILogger logger, string exceptionType, int hresult);
 
-    /// <summary>
-    /// The record of the tool list this relay's client was last answered could not be read
-    /// (127 c, 2026-10-12), so it counts as none, logged by the exception's type and code.
-    /// </summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="exceptionType">The exception's type name.</param>
-    /// <param name="hresult">The exception's code.</param>
+    /// <summary>The record of the list this client was last answered could not be read, so it counts as none; logged like <see cref="ClassifyFailed"/>.</summary>
     [LoggerMessage(
         EventId = 29,
         Level = LogLevel.Warning,
         Message = "Relay: the record of the tool list this client was last answered could not be read ({ExceptionType}, {HResult}), so it counts as none.")]
     public static partial void ToolListRecordUnread(ILogger logger, string exceptionType, int hresult);
 
-    /// <summary>
-    /// The client chose the MCP revision of this connection: by <c>initialize</c>, or by its
-    /// first request that carries its own metadata.
-    /// </summary>
-    /// <remarks>
-    /// <b>One line per connection, so that which revision real clients open at can be counted
-    /// from BrowserAI's own log.</b> In 2026-10 that count could be taken from a client's log
-    /// alone, and 145 connections had listed no tool before anybody took it.
-    /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="revision">The revision.</param>
+    /// <summary>The client chose the MCP revision of this connection: by <c>initialize</c>, or by its first request that carries its own metadata.</summary>
+    /// <remarks>One line per connection, so that BrowserAI's own log says at which revision real clients open.</remarks>
     [LoggerMessage(
         EventId = 30,
         Level = LogLevel.Information,
@@ -235,9 +190,6 @@ internal static partial class RelayLog
     public static partial void Opened(ILogger logger, string revision);
 
     /// <summary>The background sent the client something its MCP revision has no place for, so it was not passed on.</summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="revision">The client's revision.</param>
     [LoggerMessage(
         EventId = 31,
         Level = LogLevel.Warning,
@@ -245,8 +197,6 @@ internal static partial class RelayLog
     public static partial void NoPlaceAtTheRevision(ILogger logger, string method, string revision);
 
     /// <summary>The background answered a call its client had cancelled, at a revision that forbids an answer then.</summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="id">The call.</param>
     [LoggerMessage(
         EventId = 32,
         Level = LogLevel.Debug,
@@ -254,22 +204,13 @@ internal static partial class RelayLog
     public static partial void AnswerToACancelledCall(ILogger logger, RequestId id);
 
     /// <summary>The relay is at Below Normal processor and Low disk priority from here on.</summary>
-    /// <remarks>
-    /// <b>The first record of a relay says the priorities its client gave it</b>, because it
-    /// is written before this, so without this line the log would name priorities the relay
-    /// has for a moment alone.
-    /// </remarks>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="because">Why now.</param>
+    /// <remarks>The relay's first record gives the priorities it was started with, which without this line would look like the ones it keeps.</remarks>
     [LoggerMessage(
         EventId = 33,
         Level = LogLevel.Information,
         Message = "Relay: at low processor and disk priority from here on, because {Because}.")]
     public static partial void GaveWay(ILogger logger, string because);
 
-    /// <summary>Windows would not lower the relay's processor or disk priority.</summary>
-    /// <param name="logger">Where to log.</param>
-    /// <param name="status">What Windows answered.</param>
     [LoggerMessage(
         EventId = 34,
         Level = LogLevel.Warning,

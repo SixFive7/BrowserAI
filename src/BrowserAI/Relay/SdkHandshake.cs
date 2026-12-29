@@ -12,43 +12,22 @@ using ModelContextProtocol.Server;
 
 namespace BrowserAI.Relay;
 
-/// <summary>
-/// The relay's handshake, answered by the MCP SDK's own server in memory, built
-/// from the options every caller-facing server of this product is built from.
-/// </summary>
+/// <summary>The relay's handshake, answered by the MCP SDK's own server in memory.</summary>
 /// <remarks>
 /// <para>
-/// <b>The SDK answers, so nothing about the protocol is written twice.</b> The
-/// revision negotiated at <c>initialize</c>, the answer to <c>server/discover</c>,
-/// <c>ping</c>, the <c>-32601</c> for a method nobody serves and the removal of the
-/// logging capability the SDK would otherwise advertise all come from
-/// <see cref="BrowserProxy.CallerFacingOptions"/> and the SDK behind it, so a pin
-/// added there applies to the relay by construction and the relay can never
-/// introduce itself differently from the server it replaced.
+/// The SDK's server is built from <see cref="BrowserProxy.CallerFacingOptions"/>, so nothing about the protocol is
+/// written twice. There are two servers, one for each revision a client may open at, because the SDK offers either
+/// one revision or every revision it implements, and BrowserAI offers two.
 /// </para>
 /// <para>
-/// ⚠️ <b>Two servers since 2026-12-25, one for each revision a client may open at</b>
-/// (previously one, pinned to <c>2025-11-25</c>). The SDK offers one revision or every
-/// revision it implements, and BrowserAI offers two, so each server is pinned to its own
-/// and the engine says which one a frame is for. The one of <c>2025-11-25</c> is the
-/// server that answered before, built from the same options and handed the same frames, so
-/// a client at that revision reads what it read.
+/// The servers have no tool handlers. The engine serves <c>tools/list</c>, <c>tools/call</c> and
+/// <c>subscriptions/listen</c>, and any of them that gets here throws: the SDK would answer a tool call with a quiet
+/// <c>-32601</c>, and would hold a subscription open and stop the engine's loop at it. Only
+/// <see cref="RefuseAsync"/> takes any method, because the SDK refuses wrong metadata before it looks at the method.
 /// </para>
 /// <para>
-/// <b>It has no tool handlers, deliberately.</b> <c>tools/list</c> is answered by the
-/// engine from the list built into the binary and <c>tools/call</c> goes to the
-/// background; handed either, this refuses with an exception, so a routing mistake
-/// cannot turn into a quiet <c>-32601</c>. <i>Added 2026-12-25 by addition:</i>
-/// <c>subscriptions/listen</c> is the engine's as well, and the SDK's own handler for it
-/// would hold the request open for as long as the client does, which would stop the
-/// engine's loop at it. A request whose metadata is wrong is the exception to all three:
-/// the SDK refuses it before it looks at the method (<see cref="RefuseAsync"/>).
-/// </para>
-/// <para>
-/// <b>The SDK is given no logger, on purpose.</b> At its finer levels it writes whole
-/// messages, <c>params</c> and all, and the relay's rule is that no record carries a
-/// frame's contents. What this server answers is the protocol's own bookkeeping, and
-/// a frame it cannot read is logged by the engine, by its length.
+/// The SDK gets no logger, because at its finer levels it writes whole messages and the relay logs no frame's
+/// contents.
 /// </para>
 /// </remarks>
 internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
@@ -62,13 +41,10 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
     {
     }
 
-    /// <summary>Makes the handshake, whose servers each start with the first frame that is theirs.</summary>
-    /// <remarks>
-    /// <b>Most connections need one of the two</b>, and a client that waits three seconds for
-    /// its first answer waits for whatever is started before it. <i>Added 2026-12-26
-    /// (previously both were started here).</i>
-    /// </remarks>
-    /// <returns>The handshake, serving.</returns>
+    /// <summary>
+    /// Makes the handshake. Each server starts with the first frame that is its own, because most connections need one
+    /// of the two and the client waits for whatever is started before its first answer.
+    /// </summary>
     public static SdkHandshake Start() => new();
 
     /// <inheritdoc />
@@ -120,14 +96,11 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
         return await server.Value.AskAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The options of the server for the later revision, whose subscriptions nobody opens here.</summary>
+    /// <summary>The options of the server for the later revision.</summary>
     /// <remarks>
-    /// <b>A handler that refuses, in the place of the SDK's own</b>, which keeps the request
-    /// open: a subscription reaches this server only when the engine could not read its
-    /// metadata, and the SDK refuses that before it comes here, unless the two ever differ
-    /// over what is readable.
+    /// Its subscription handler refuses. A subscription gets here only when the engine could not read its metadata; the
+    /// SDK normally refuses that first, and its own handler would keep the request open if the two ever differ.
     /// </remarks>
-    /// <returns>The options.</returns>
     private static McpServerOptions ModernOptions()
     {
         var options = BrowserProxy.CallerFacingOptions(BrowserProxy.ModernCallerProtocolVersion);
@@ -152,10 +125,7 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
             _running = _server.RunAsync(_stopping.Token);
         }
 
-        /// <summary>Hands the server one message and waits for its answer, when it is a request.</summary>
-        /// <param name="message">The message.</param>
-        /// <param name="cancellationToken">Ends the wait.</param>
-        /// <returns>The answer's frame, or <see langword="null"/> for a message nobody answers.</returns>
+        /// <summary>Hands the server one message and waits for its answer when it is a request; gives <see langword="null"/> for any other.</summary>
         public async Task<byte[]?> AskAsync(JsonRpcMessage message, CancellationToken cancellationToken)
         {
             if (message is not JsonRpcRequest request)
@@ -182,8 +152,8 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
         {
             await _stopping.CancelAsync().ConfigureAwait(false);
 
-            // Completing the channel is what ends the server's read loop; the token
-            // alone ends a read only between messages.
+            // Completing the channel is what ends the server's read loop; the token alone ends a read only
+            // between messages.
             await _transport.DisposeAsync().ConfigureAwait(false);
 
             try
@@ -200,10 +170,7 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// A transport with no wire: the engine's frames go in through its channel, and the
-    /// server's answers come out to whoever is waiting for that id.
-    /// </summary>
+    /// <summary>A transport with no wire: the engine's frames go in through its channel, and the server's answers come out to whoever waits for that id.</summary>
     private sealed class HandshakeTransport : TransportBase
     {
         private readonly ConcurrentDictionary<RequestId, TaskCompletionSource<JsonRpcMessage>> _waiting = new();
@@ -214,9 +181,7 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
             SetConnected();
         }
 
-        /// <summary>Registers interest in the answer to one request, before it is delivered.</summary>
-        /// <param name="id">The request's id.</param>
-        /// <returns>The answer, when the server sends it.</returns>
+        /// <summary>Registers interest in the answer to one request. Call it before the request is delivered, or the answer can come first.</summary>
         public Task<JsonRpcMessage> Expect(RequestId id)
         {
             var answer = new TaskCompletionSource<JsonRpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -226,14 +191,8 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
                 : throw new InvalidOperationException($"A request with the id {id} is already waiting for the handshake's answer.");
         }
 
-        /// <summary>Stops waiting for one request's answer.</summary>
-        /// <param name="id">The request's id.</param>
         public void Forget(RequestId id) => _waiting.TryRemove(id, out _);
 
-        /// <summary>Hands one client message to the server.</summary>
-        /// <param name="message">The message.</param>
-        /// <param name="cancellationToken">Ends the hand-over.</param>
-        /// <returns>The hand-over.</returns>
         public async Task DeliverAsync(JsonRpcMessage message, CancellationToken cancellationToken) =>
             await WriteMessageAsync(message, cancellationToken).ConfigureAwait(false);
 
@@ -248,8 +207,8 @@ internal sealed class SdkHandshake : IHandshake, IAsyncDisposable
                 _ = waiting.TrySetResult(message);
             }
 
-            // Anything else the server sends of its own accord has nobody to go to:
-            // the relay's client hears only answers to what it asked.
+            // Anything else the server sends of its own accord has nobody to go to: the relay's client hears
+            // only answers to what it asked.
             return Task.CompletedTask;
         }
 

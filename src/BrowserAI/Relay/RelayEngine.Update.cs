@@ -6,25 +6,18 @@ using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Relay;
 
-/// <summary>
-/// The relay's side of an update: its activity countdown, and the two-phase
-/// agreement through which an update ends it.
-/// </summary>
+/// <summary>The relay's side of an update: its activity countdown, and the agreement in two steps through which an update ends it.</summary>
 /// <remarks>
 /// <para>
-/// <b>H1, as the maintainer adjusted it on 2026-10-08:</b> a relay holds an update for
-/// ten minutes after its client's last message other than <c>ping</c>, and when that
-/// runs out nothing happens to it, in his words <i>"the relay is NOT terminated"</i>.
-/// An update ends relays only through an agreement: the background asks every relay
-/// whether it is ready to end, a relay says yes only with its countdown run out and
-/// nothing in flight, and from then on it holds what its client sends. Any message
-/// it holds calls the update off for everyone (RESOLUTIONS 13), and only when every
-/// relay has agreed does the background tell each one to end.
+/// A relay holds an update until its countdown after the client's last message has run out; that by itself does
+/// nothing to the relay. The background asks every relay whether it is ready to end. A relay says yes only with
+/// its countdown run out and nothing in flight, and from then on it holds what its client sends. A message it
+/// holds calls the update off for everyone, and only when every relay has agreed does the background tell each
+/// one to end.
 /// </para>
 /// <para>
-/// <b>The countdown is a moment, never a remaining time</b>, so the background and
-/// the dashboard compute what is left on their own clocks and a report read a second
-/// ago is still right.
+/// The countdown is reported as a moment and never as a remaining time, so a report read a second late is still
+/// right.
 /// </para>
 /// </remarks>
 internal sealed partial class RelayEngine
@@ -44,7 +37,7 @@ internal sealed partial class RelayEngine
     /// <summary>Whether the relay has said yes to ending for an update and has not been released.</summary>
     private bool _agreed;
 
-    /// <summary>Whether a message arrived since the yes, and the withdrawal went out.</summary>
+    /// <summary>Whether a message arrived after the yes and the withdrawal went out.</summary>
     private bool _withdrawn;
 
     /// <summary>Whether the background has committed the update and told the relay to end.</summary>
@@ -53,10 +46,7 @@ internal sealed partial class RelayEngine
     /// <summary>The version the background named when it committed.</summary>
     private string? _endVersion;
 
-    /// <summary>
-    /// The client did something other than <c>ping</c>: the countdown starts again,
-    /// and the background hears of it.
-    /// </summary>
+    /// <summary>The client did something other than <c>ping</c>: the countdown starts again, and the background hears of it.</summary>
     private void Activity()
     {
         _idleAt = WallNow + RelayConstants.IdleCountdown;
@@ -67,9 +57,8 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        // ⚠️ THE FIRST MESSAGE AFTER A YES CALLS THE UPDATE OFF FOR EVERYONE, and the
-        // message itself is held: it is activity, so this relay no longer meets the
-        // condition it agreed under (RESOLUTIONS 13).
+        // The first message after a yes calls the update off for everyone, and is held itself: this relay
+        // no longer meets the condition it agreed under.
         if (!_withdrawn)
         {
             _withdrawn = true;
@@ -81,9 +70,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Tells the background the countdown moved, at most once per
-    /// <see cref="RelayConstants.ActivityReportGap"/>, and never leaves the last move
-    /// untold.
+    /// Tells the background that the countdown moved, at most once per
+    /// <see cref="RelayConstants.ActivityReportGap"/>, and never leaves the last move untold.
     /// </summary>
     private void ReportActivity()
     {
@@ -96,7 +84,7 @@ internal sealed partial class RelayEngine
 
         if (_lastReportAt is { } last && now - last < RelayConstants.ActivityReportGap)
         {
-            // The trailing report: whatever the countdown is when the gap has passed.
+            // The last report: whatever the countdown is when the gap has passed.
             Arm(RelayTimer.Report, last + RelayConstants.ActivityReportGap);
             return;
         }
@@ -113,11 +101,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Answers the background's question: yes only with the countdown run out and
-    /// nothing in flight or held; and a yes holds everything the client sends from
-    /// here on.
+    /// Answers the background's question: yes only with the countdown run out and nothing in flight or held. A yes
+    /// holds everything the client sends from here on.
     /// </summary>
-    /// <param name="id">The question's id.</param>
     private void AnswerReadyToEnd(RequestId id)
     {
         var callInFlight = _forwarded.Count > 0
@@ -147,11 +133,7 @@ internal sealed partial class RelayEngine
         _link?.Send(RelayWire.Result(id, answer));
     }
 
-    /// <summary>
-    /// The update was called off: the agreement ends, and what the relay held goes
-    /// on, in the order it arrived.
-    /// </summary>
-    /// <returns>A task that completes once every held message has gone its way.</returns>
+    /// <summary>The update was called off: the agreement ends, and what the relay held goes on, in the order it arrived.</summary>
     private async Task OnCalledOffAsync()
     {
         if (!_agreed)
@@ -176,9 +158,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// The background committed the update: every call the relay holds is answered
-    /// with the update sentence, every call in flight with its in-flight form, and the
-    /// relay ends.
+    /// The background committed the update: every held call is answered with the update sentence, every call in
+    /// flight with its own form of it, and the relay ends.
     /// </summary>
     /// <param name="parameters">The commit's <c>params</c>: <c>now</c>, and the <c>version</c> being installed.</param>
     /// <returns>A task that completes once every call is answered and the pipe is closed.</returns>
@@ -213,9 +194,8 @@ internal sealed partial class RelayEngine
 
         _held.Clear();
 
-        // ⚠️ With `now` unset the agreement means there are none: a relay says yes
-        // only with nothing in flight and holds everything after. With `now` set, a
-        // person chose Install now, and a call still running is cut off and told so.
+        // Without `now` there are none, because a relay says yes only with nothing in flight and holds
+        // everything after. With `now` a person chose Install now, and a running call is cut off.
         foreach (var call in _forwarded.Values.Concat(_awaitingExplanation.Values).ToList())
         {
             await AnswerInPlaceAsync(call.Id, RelayErrors.UpdateInstallingDuringTheCall(call.Tool, version, _clientName), "an update is installing").ConfigureAwait(false);
@@ -225,8 +205,8 @@ internal sealed partial class RelayEngine
         _forwarded.Clear();
         _awaitingExplanation.Clear();
 
-        // Last, so that a client that opens a subscription again on hearing of its end
-        // has had every answer it waits for.
+        // Last, so that a client that opens a subscription again on hearing of its end has had every
+        // answer it waits for.
         await CloseTheSubscriptionsAsync().ConfigureAwait(false);
 
         RelayLog.EndingForAnUpdate(_logger, now, answered);
@@ -235,11 +215,7 @@ internal sealed partial class RelayEngine
         await DropTheLinkAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Answers what the client sent after the commit and before the relay stops
-    /// reading: the frames already queued when the end was handled.
-    /// </summary>
-    /// <returns>A task that completes once each is answered.</returns>
+    /// <summary>Answers the client's frames that were already queued when the end was handled.</summary>
     private async Task AnswerWhatArrivedAfterTheEndAsync()
     {
         while (_events.Reader.TryRead(out var happened))
@@ -259,11 +235,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// A client frame after the commit: a call gets the update sentence; anything
-    /// the binary answers by itself is answered as always; a notification is dropped.
+    /// A client frame after the commit: a call gets the update sentence, what the relay answers by itself is
+    /// answered as always, and a notification is dropped.
     /// </summary>
-    /// <param name="frame">The frame.</param>
-    /// <returns>A task that completes once it is answered.</returns>
     private async Task AnswerAfterTheEndAsync(RelayFrame frame)
     {
         if (frame.Kind is not FrameKind.Request || frame.Id is not { } id)

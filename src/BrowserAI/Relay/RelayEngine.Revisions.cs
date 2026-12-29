@@ -10,30 +10,21 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Relay;
 
 /// <summary>
-/// The two MCP revisions a client may open at: <c>2025-11-25</c>, which <c>initialize</c>
-/// chooses for the whole connection, and <c>2026-07-28</c>, which has no handshake and
-/// whose every request says at which revision it is and who sent it.
+/// The two MCP revisions a client may open at: <c>2025-11-25</c>, which <c>initialize</c> chooses for the
+/// whole connection, and <c>2026-07-28</c>, which has no handshake and whose every request says at which
+/// revision it is and who sent it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The relay is the only part of BrowserAI that knows of the second.</b> The background
-/// and every child speak <c>2025-11-25</c>, so a call goes to the background as the client
-/// wrote it and its answer gains what the later revision requires on the way out
-/// (<see cref="AnswerClientAsync"/>, <see cref="ModernResult"/>). A client that opens with
-/// <c>initialize</c> meets none of this file.
+/// Only the relay knows of the second. The background and every child speak <c>2025-11-25</c>, so a call
+/// goes on as the client wrote it and its answer gains what the later revision requires on the way out.
+/// The revision of a request is settled when it arrives and kept by its id, so every answer, whoever gives
+/// it, is dressed at one point (<see cref="AnswerClientAsync"/>).
 /// </para>
 /// <para>
-/// <b>The revision of a request is settled when it arrives and kept by its id</b>, until
-/// its answer goes out, so every way an answer can be given, the background's own, a
-/// sentence in its place, the one an update writes, is dressed at one point and none can
-/// forget to be.
-/// </para>
-/// <para>
-/// <b>What hung on <c>initialize</c> hangs on the first request that commits the client</b>,
-/// which is any but <c>server/discover</c>: who the client is, the look for a background and
-/// the greeting, and the first call before a list, which counts from the relay's start.
-/// <c>server/discover</c> is a probe: a client whose wait for its answer ran out sends
-/// <c>initialize</c> next, and has chosen nothing before it.
+/// At the later revision the first request other than <c>server/discover</c> does what <c>initialize</c>
+/// does at the older one. <c>server/discover</c> is a probe: a client that got no answer to it in time
+/// sends <c>initialize</c> next, and has chosen nothing before that.
 /// </para>
 /// </remarks>
 internal sealed partial class RelayEngine
@@ -44,7 +35,6 @@ internal sealed partial class RelayEngine
     /// <summary>The open subscriptions, by the id of the request that opened each, with whether it hears of a changed tool list.</summary>
     private readonly Dictionary<RequestId, bool> _subscriptions = [];
 
-    /// <summary>How the client opened this connection.</summary>
     private Opening _opening = Opening.None;
 
     /// <summary>How a client opened its connection.</summary>
@@ -60,10 +50,7 @@ internal sealed partial class RelayEngine
         PerRequest,
     }
 
-    /// <summary>
-    /// Settles the revision of a request that has just arrived, and for one at the later
-    /// revision whether it is well formed and who sent it.
-    /// </summary>
+    /// <summary>Settles the revision of a request that has just arrived, and for the later revision whether it is well formed and who sent it.</summary>
     /// <param name="frame">The client's frame, of whatever kind.</param>
     /// <returns><see langword="false"/> when it was refused and must not go further.</returns>
     private async Task<bool> AdmitAsync(RelayFrame frame)
@@ -75,7 +62,7 @@ internal sealed partial class RelayEngine
 
         if (!IsAtTheLaterRevision(frame))
         {
-            // An id a cancelled request at the later revision had is this request's now.
+            // The id may still belong to a cancelled request at the later revision; it is this request's now.
             _ = _modern.Remove(id);
             return true;
         }
@@ -103,19 +90,15 @@ internal sealed partial class RelayEngine
         };
 
     /// <summary>
-    /// Keeps who the client says it is, and at the first request that commits it writes the
+    /// Keeps who the client says it is. At the first request that commits the client, it writes the
     /// <c>initialize</c> every background is greeted with and starts looking for one.
     /// </summary>
     /// <remarks>
-    /// <b>The background is introduced at the revision it speaks</b>, with the client's own
-    /// <c>clientInfo</c> and no capabilities: the later revision has no request from a server
-    /// to a client, so there is nothing the background may ask of this one. A client that
-    /// sends no <c>clientInfo</c>, which the revision allows, is introduced with an empty
-    /// name, because <c>initialize</c> requires one and an empty name is what BrowserAI reads
-    /// as no name. One that names itself later, or differently, is introduced to the next
-    /// background, as one that sends a second <c>initialize</c> is; when it does so in a
-    /// probe, the request after it is what introduces it, so the greeting and the
-    /// <c>initialize</c> behind it never name two clients.
+    /// The background is introduced at the revision it speaks, with the client's own <c>clientInfo</c> and no
+    /// capabilities, because the later revision has no request from a server to a client. A client that sends no
+    /// <c>clientInfo</c>, which the revision allows, gets an empty name, because <c>initialize</c> requires one.
+    /// One that names itself differently later is introduced again; when it does so in a probe, only the request
+    /// after it does that, so the greeting and the <c>initialize</c> behind it never name two clients.
     /// </remarks>
     /// <param name="envelope">What the request says of itself.</param>
     /// <param name="isProbe">Whether it is <c>server/discover</c>, which commits nobody.</param>
@@ -158,8 +141,6 @@ internal sealed partial class RelayEngine
     private JsonObject? _said;
 
     /// <summary>The <c>initialize</c> a background is greeted with for a client that sent none.</summary>
-    /// <param name="said">The client's <c>clientInfo</c>, if it sent one.</param>
-    /// <returns>The frame.</returns>
     private static RelayFrame Introduction(JsonObject? said) => RelayFrame.Read(RelayWire.Encode(new JsonRpcRequest
     {
         Id = new RequestId(0),
@@ -172,14 +153,10 @@ internal sealed partial class RelayEngine
         },
     }));
 
-    /// <summary>
-    /// Writes the answer to a request, at the revision the request was at: the one way an
-    /// answer reaches the client.
-    /// </summary>
+    /// <summary>Writes the answer to a request, at the revision the request was at: the one way an answer reaches the client.</summary>
     /// <remarks>
-    /// <b>A request at the later revision that its client cancelled is answered no more</b>:
-    /// that revision's stdio transport forbids any further message for it, where the older
-    /// one has the client ignore a late answer.
+    /// A cancelled request at the later revision is not answered: that revision's stdio transport forbids any
+    /// further message for it, where the older one has the client ignore a late answer.
     /// </remarks>
     /// <param name="id">The request.</param>
     /// <param name="answer">The answer, as it is written at <c>2025-11-25</c>.</param>
@@ -202,19 +179,14 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Has the SDK refuse a request at the later revision that is not what that revision
-    /// requires: another revision, or metadata that is missing or misshapen.
+    /// Has the SDK refuse a request at the later revision that is not what that revision requires: another
+    /// revision, or metadata that is missing or misshapen.
     /// </summary>
     /// <remarks>
-    /// <b>The SDK's own words where it has any.</b> Metadata it fails to read it answers with an
-    /// internal error and no reason, half of a surrogate pair in the client's name for one
-    /// (2.5.0, measured 2026-12-25), and there the relay says what is wrong itself, as it does
-    /// should the SDK ever take a request the relay could not.
-    /// <para>
-    /// <b>And both revisions where the SDK names one</b>, since 2026-12-26: each of its
-    /// servers here knows its own revision alone, while a client that is told of the other
-    /// can open with <c>initialize</c> where the list would have had it give up.
-    /// </para>
+    /// SDK 2.5.0 answers metadata it fails to read, half of a surrogate pair for one, with an internal error and
+    /// no reason, so there the relay says itself what is wrong. Where the SDK names the revisions it knows, the
+    /// relay names both: each SDK server here knows only its own, and a client that is told of the other can open
+    /// with <c>initialize</c> where it would have given up.
     /// </remarks>
     /// <param name="frame">The request.</param>
     /// <param name="id">Its id.</param>
@@ -258,14 +230,12 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Opens a subscription: says first what BrowserAI honours of it, and keeps the request
-    /// open until the client cancels it or the relay ends for an update.
+    /// Opens a subscription: says first what BrowserAI honours of it, and keeps the request open until the client
+    /// cancels it or the relay ends for an update.
     /// </summary>
     /// <remarks>
-    /// <b>One kind of change is honoured, a changed tool list</b>, because it is the only one
-    /// the relay ever tells of. The subscription is the relay's own: the background hears
-    /// nothing of it, and it is no call in flight, so it never keeps the relay from agreeing
-    /// to an update.
+    /// Only a changed tool list is honoured, because the relay tells of nothing else. The background hears nothing
+    /// of the subscription, and it is no call in flight, so it never keeps the relay from agreeing to an update.
     /// </remarks>
     /// <param name="frame">The <c>subscriptions/listen</c>.</param>
     /// <param name="id">Its id, which names the subscription from here on.</param>
@@ -274,8 +244,8 @@ internal sealed partial class RelayEngine
     {
         if (RequestEnvelope.Subscriptions(frame.Params) is not { } asked)
         {
-            // The relay's own words: the SDK answers a request it cannot read with an
-            // internal error and no reason (2.5.0, seen 2026-12-25).
+            // The relay's own words: SDK 2.5.0 answers a request it cannot read with an internal error and no
+            // reason.
             await AnswerClientAsync(id, RelayFrame.Read(RelayWire.Error(
                 id,
                 (int)McpErrorCode.InvalidParams,
@@ -300,8 +270,8 @@ internal sealed partial class RelayEngine
 
     /// <summary>Tells the client that the tool list may have changed, where it takes such a notification.</summary>
     /// <remarks>
-    /// At <c>2025-11-25</c> a server sends it to every client. At <c>2026-07-28</c> it goes
-    /// out on each subscription that asked for it and to nobody else.
+    /// At <c>2025-11-25</c> a server sends it to every client. At <c>2026-07-28</c> it goes out on each
+    /// subscription that asked for it and to nobody else.
     /// </remarks>
     /// <returns>Whether it was sent, which the refusal beside it says to the model.</returns>
     private async Task<bool> AnnounceTheListAsync()
@@ -329,18 +299,14 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Ends every open subscription with an answer, which tells the client that the relay
-    /// ended it and did not break, and then with the cancellation the revision requires.
+    /// Ends every open subscription with an answer, which tells the client that the relay ended it and did not
+    /// break, and then with the cancellation the revision requires.
     /// </summary>
     /// <remarks>
-    /// <b>In that order, since 2026-12-26</b> (previously the answer alone). The revision asks
-    /// for each on a page of its own and says nothing of the order. Claude Code 2.1.358 takes
-    /// the pair in this order for the graceful end it takes the answer alone for, and in the
-    /// other one it records an error, because the cancellation has ended the subscription the
-    /// answer is for
-    /// ([kb](../../../internals/kb/mcp/protocol.md#both-revisions-served----measured-2026-12-25)).
+    /// Keep that order. Claude Code 2.1.358 takes the pair for a graceful end in this order; in the other one it
+    /// records an error, because the cancellation has already ended the subscription the answer is for. The
+    /// revision itself says nothing of the order. <c>internals/kb/mcp/protocol.md</c> says how to check it again.
     /// </remarks>
-    /// <returns>A task that completes once each is answered.</returns>
     private async Task CloseTheSubscriptionsAsync()
     {
         foreach (var id in _subscriptions.Keys.ToList())
@@ -354,21 +320,18 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// What the background sends of its own accord to a client at the later revision:
-    /// progress on a call that runs, and nothing else.
+    /// What the background sends of its own accord to a client at the later revision: progress on a call that runs,
+    /// and nothing else.
     /// </summary>
     /// <remarks>
-    /// That revision has no request from a server to a client, and a client hears only what
-    /// it asked for. BrowserAI's background sends neither today, so what is refused here is
-    /// a change nobody planned, and it is logged.
+    /// That revision has no request from a server to a client, and a client hears only what it asked for. The
+    /// background sends neither, so whatever else arrives here is a mistake, and it is logged.
     /// </remarks>
-    /// <param name="frame">The background's request or notification.</param>
-    /// <returns>A task that completes once it is passed on, answered or dropped.</returns>
     private async Task OnBackgroundTrafficForTheLaterRevisionAsync(RelayFrame frame)
     {
         if (frame.Kind is FrameKind.Notification && frame.Method is NotificationMethods.ProgressNotification)
         {
-            // Of a call that has been answered or cancelled the client hears no more.
+            // The client hears no more of a call that has been answered or cancelled.
             if (RelayFrame.IdMember(frame.Params, "progressToken"u8) is { } token
                 && _modern.Values.Any(request => !request.IsCancelled && request.ProgressToken == token))
             {

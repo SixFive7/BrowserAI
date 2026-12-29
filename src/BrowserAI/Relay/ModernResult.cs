@@ -16,16 +16,10 @@ namespace BrowserAI.Relay;
 /// <c>2026-07-28</c>, by adding what the later revision requires and moving nothing else.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The two revisions differ in what stands around a result and not in the result</b>:
-/// every result says it is complete, and names the server that gave it; the tool list says
-/// how long it may be kept and by whom. So the bytes a child wrote, and the bytes the relay
-/// wrote for the older revision, are spliced into the later one's frame as they are. A
-/// member a result has already is left as it is written, so no key arrives twice.
-/// </para>
-/// <para>
-/// <b>An error is the same at both</b>, and passes through here unchanged.
-/// </para>
+/// The revisions differ only in what stands around a result: every result says it is complete and
+/// names its server, and the tool list says how long it may be kept and by whom. The result's own
+/// bytes are spliced in as they are, and a member it has already is not added again, so no key
+/// arrives twice. An error is the same at both revisions.
 /// </remarks>
 internal static class ModernResult
 {
@@ -38,22 +32,13 @@ internal static class ModernResult
 
     private static readonly byte[] MetaMember = [.. Text("\"_meta\":{"), .. ServerMember, (byte)'}'];
 
-    /// <summary>What the tool list says of how long it may be kept, and by whom.</summary>
-    /// <remarks>
-    /// <b>For no time and by nobody but this client</b>, which is what the SDK says of its
-    /// own <c>server/discover</c>. A list belongs to the build that answers it, and the
-    /// next relay may be another build. The cost of saying so was measured on 2026-12-25 at
-    /// Claude Code 2.1.358: a list that said an hour was asked for again on a new
-    /// connection all the same.
-    /// </remarks>
+    /// <summary>The tool list may be kept for no time, and by nobody but this client.</summary>
+    /// <remarks>A list belongs to the build that answers it, and the next relay may be another build.</remarks>
     private static readonly byte[] CacheMembers = Text(string.Create(
         CultureInfo.InvariantCulture,
         $"\"ttlMs\":{(long)RelayConstants.ToolListTimeToLive.TotalMilliseconds},\"cacheScope\":\"private\""));
 
-    /// <summary>The answer as the later revision has it.</summary>
-    /// <param name="answer">The answer, as the relay or the background wrote it.</param>
-    /// <param name="isToolList">Whether it answers <c>tools/list</c>.</param>
-    /// <returns>The frame; the same bytes when the answer is an error.</returns>
+    /// <summary>The answer as the later revision has it; an error comes back as the same bytes.</summary>
     public static byte[] Of(RelayFrame answer, bool isToolList)
     {
         ArgumentNullException.ThrowIfNull(answer);
@@ -124,13 +109,11 @@ internal static class ModernResult
     /// <param name="HasType">Whether it has a <c>resultType</c>.</param>
     /// <param name="HasCaching">Whether it says how long it may be kept.</param>
     /// <param name="HasMeta">Whether it has a <c>_meta</c>, of whatever shape.</param>
-    /// <param name="InsideMeta">Where the server's name goes in that <c>_meta</c>, or <see langword="null"/> when it is there or has no place there.</param>
+    /// <param name="InsideMeta">Where the server's name goes in that <c>_meta</c>, or <see langword="null"/> when it is there already or has no place there.</param>
     /// <param name="MetaIsEmpty">Whether that <c>_meta</c> has no member.</param>
     private readonly record struct Shape(bool IsEmpty, bool HasType, bool HasCaching, bool HasMeta, int? InsideMeta, bool MetaIsEmpty)
     {
-        /// <summary>Reads a result's shape.</summary>
-        /// <param name="result">The result.</param>
-        /// <returns>Its shape, or <see langword="null"/> when it is no object, which no result is.</returns>
+        /// <summary>Reads a result's shape, or gives <see langword="null"/> when it is no object.</summary>
         public static Shape? Of(ReadOnlySpan<byte> result)
         {
             var reader = new Utf8JsonReader(result);

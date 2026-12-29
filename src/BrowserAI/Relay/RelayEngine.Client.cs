@@ -25,47 +25,34 @@ internal sealed partial class RelayEngine
     private string? _window;
     private bool _clientGone;
 
-    /// <summary>
-    /// Whether this connection has asked for the tool list since its last
-    /// <c>initialize</c>: set on arrival, cleared by a handshake.
-    /// </summary>
+    /// <summary>Whether this connection has asked for the tool list since its last <c>initialize</c>.</summary>
     private bool _listed;
 
     /// <summary>
-    /// Whether this connection's first call before a list has been decided since its last
-    /// <c>initialize</c>: refused once, or passed on because its client holds this list.
+    /// Whether the first call before a list has been decided since the last <c>initialize</c>: refused
+    /// once, or passed on because the client holds this list.
     /// </summary>
-    /// <remarks>
-    /// <i>Previously <c>_staleListRefused</c>, "Whether the one stale-list refusal of this
-    /// connection has been made"</i>, renamed 2026-10-13 with 127 c, since a call a matching
-    /// record lets through decides the question too.
-    /// </remarks>
     private bool _staleListDecided;
 
-    /// <summary>What the record said this client was last answered, read when the relay started (127 c).</summary>
+    /// <summary>The record of the list this client was last answered, read when the relay starts.</summary>
     private Task<ListedToolList?>? _recordedList;
 
-    /// <summary>Whether this relay has started writing the record of the list its client was answered (127 c).</summary>
+    /// <summary>Whether this relay has started writing that record.</summary>
     private bool _listRecorded;
 
     /// <summary>That write, once started, for the relay's end to wait for.</summary>
     private Task? _recording;
 
-    /// <summary>Whether this relay has given way to other programs, or was refused it (246).</summary>
+    /// <summary>Whether this relay has given way to other programs, or was refused it.</summary>
     private bool _gaveWay;
 
-    /// <summary>The tool list, asked of the provider once.</summary>
     private JsonObject Tools => field ??= _toolList();
 
     /// <summary>The tool list's result as <c>tools/list</c> answers it at <c>2025-11-25</c>, encoded once.</summary>
-    /// <remarks>
-    /// <i>Added 2026-12-25 by addition:</i> <see cref="ListDigest"/> is taken of these bytes at
-    /// either revision, so a client that listed at one and calls at the other holds the same
-    /// list by the record.
-    /// </remarks>
     private byte[] ToolsResult => field ??= RelayWire.Json(Tools);
 
-    /// <summary>The digest of <see cref="ToolsResult"/>, which names this relay's list in the record (127 c).</summary>
+    /// <summary>The digest that names this relay's list in the record.</summary>
+    /// <remarks>Of the older revision's bytes at either revision, so that a client which listed at one and calls at the other holds the same list.</remarks>
     private string ListDigest => field ??= ToolListDigest.Of(ToolsResult);
 
     /// <summary>What every tool in the list takes, for the refusals that name every tool.</summary>
@@ -87,26 +74,23 @@ internal sealed partial class RelayEngine
     /// <summary>Handles one client frame.</summary>
     /// <param name="frame">The frame.</param>
     /// <param name="arrivedAt">
-    /// <see langword="null"/> for a frame that has just arrived, which counts as
-    /// activity unless it is a <c>ping</c>; otherwise the moment a frame held
-    /// through an update agreement first arrived, which is handled now and counted
-    /// then.
+    /// <see langword="null"/> for a frame that has just arrived; otherwise the moment a frame held through
+    /// an update agreement first arrived, which has been counted as activity already.
     /// </param>
     /// <returns>A task that completes once the frame is handled.</returns>
     private async Task OnClientFrameAsync(RelayFrame frame, DateTimeOffset? arrivedAt)
     {
         var at = arrivedAt ?? Now;
 
-        // ⚠️ U1, decided 2026-10-08: every message the client sends counts as
-        // activity except `ping`. A client that pings an idle server to keep it
+        // Every message counts as activity except `ping`: a client that pings an idle server to keep it
         // alive would otherwise hold every update for ever.
         if (arrivedAt is null && !IsPing(frame))
         {
             Activity();
         }
 
-        // The revision is settled once, when the frame arrives, and kept by its id: a
-        // frame an update agreement held is handled at the revision it arrived at.
+        // The revision is settled once, when the frame arrives, and kept by its id: a frame that an update
+        // agreement held is handled at the revision it arrived at.
         if (arrivedAt is null && !await AdmitAsync(frame).ConfigureAwait(false))
         {
             return;
@@ -153,8 +137,7 @@ internal sealed partial class RelayEngine
                 break;
 
             case RequestMethods.ToolsList:
-                // Set on ARRIVAL, as the old server set it: the question is whether
-                // the client asked, not whether an answer went out.
+                // Set on arrival: the question is whether the client asked, not whether an answer went out.
                 _listed = true;
                 await AnswerToolListAsync(id).ConfigureAwait(false);
                 break;
@@ -173,12 +156,7 @@ internal sealed partial class RelayEngine
         }
     }
 
-    /// <summary>
-    /// Answers <c>initialize</c> from the binary, keeps it for every background this
-    /// relay will greet, and starts looking for one.
-    /// </summary>
-    /// <param name="frame">The client's <c>initialize</c>.</param>
-    /// <returns>A task that completes once it is answered.</returns>
+    /// <summary>Answers <c>initialize</c> itself, keeps it for every background this relay will greet, and starts looking for one.</summary>
     private async Task OnInitializeAsync(RelayFrame frame)
     {
         _initialize = frame;
@@ -193,24 +171,21 @@ internal sealed partial class RelayEngine
         _clientName = Text(Member(client, "name"));
         _clientVersion = Text(Member(client, "version"));
 
-        // "Since the handshake" is what the stale-list refusal counts from, so a
-        // second handshake on the same connection starts the question again.
+        // A second handshake on the same connection asks the stale-list question again.
         _listed = false;
         _staleListDecided = false;
 
         await AnswerLocallyAsync(frame).ConfigureAwait(false);
 
-        // After the answer and never in front of it (D6 a): the client's first turn
-        // waits on the handshake and on nothing behind it. The look follows the
-        // classification at once, because the greeting carries what it says.
+        // After the answer and never in front of it, because the client's first turn waits on the handshake.
+        // The look follows the classification, because the greeting carries what that says.
         Classify(_clientName);
     }
 
     /// <summary>
-    /// Asks the classifier, on the thread pool, what this client needs once an update has
-    /// ended its relay, where it keeps its conversation, and its VS Code window.
+    /// Reads, on the thread pool, what this client needs once an update has ended its relay, where it keeps
+    /// its conversation, and its VS Code window.
     /// </summary>
-    /// <param name="clientName">What the client put in <c>clientInfo.name</c>, if anything.</param>
     private void Classify(string? clientName)
     {
         Enter();
@@ -230,9 +205,7 @@ internal sealed partial class RelayEngine
             TaskScheduler.Default);
     }
 
-    /// <summary>Keeps what the classifier said, for the next greeting, and makes the first look.</summary>
-    /// <param name="reading">The classifier's completed call.</param>
-    /// <returns>A task that completes once it is kept.</returns>
+    /// <summary>Keeps what was read about the client, for the next greeting, and makes the first look.</summary>
     private async Task OnClassifiedAsync(Task<ClientReading> reading)
     {
         if (reading.IsCompletedSuccessfully)
@@ -262,8 +235,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>The name the greeting carries for what a client needs after an update.</summary>
-    /// <param name="reconnect">The classification.</param>
-    /// <returns>The name of the <see cref="RelayReconnect"/> member.</returns>
     private static string NameOf(RelayReconnect reconnect) => reconnect switch
     {
         RelayReconnect.None => nameof(RelayReconnect.None),
@@ -273,8 +244,6 @@ internal sealed partial class RelayEngine
     };
 
     /// <summary>Answers <c>tools/list</c> from the list built into the binary, and records that the client was answered it.</summary>
-    /// <param name="id">The request.</param>
-    /// <returns>A task that completes once it is answered.</returns>
     private async Task AnswerToolListAsync(RequestId id)
     {
         await AnswerClientAsync(id, RelayFrame.Read(RelayWire.VerbatimResult(id, ToolsResult))).ConfigureAwait(false);
@@ -283,7 +252,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>No <c>tools/list</c> came in <see cref="RelayConstants.FirstListBound"/>.</summary>
-    /// <returns>A completed task.</returns>
     private Task OnFirstListTimer()
     {
         GiveWay("no tool list was asked for in the time a client gives a start");
@@ -291,19 +259,10 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Puts this process at Below Normal processor and Low disk priority, once in its life:
-    /// behind its first answer to <c>tools/list</c>, or at the bound when none was asked for (246).
+    /// Puts this process at Below Normal processor and Low disk priority, once in its life: after its first
+    /// answer to <c>tools/list</c>, or at the bound when none was asked for.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The answer has been written when this runs</b>, so no answer waits for it, and what
-    /// it costs the next one is a few calls into Windows that read and write nothing.
-    /// </para>
-    /// <para>
-    /// <b>A refusal is a line in the log and nothing else</b>: a relay at the priorities it was
-    /// started with serves its client as well as one that gave way. It is not asked again.
-    /// </para>
-    /// </remarks>
+    /// <remarks>A refusal by Windows is logged and not tried again: a relay at its first priorities works as well.</remarks>
     /// <param name="because">Why now, for the log.</param>
     private void GiveWay(string because)
     {
@@ -328,22 +287,13 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Records, once in this relay's life, that its client was answered the tool list, for
-    /// the relay that client starts next (127 c).
+    /// Records, once in this relay's life, that its client was answered the tool list, for the relay that
+    /// client starts next.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>After the answer and off the loop</b>, as the classifier is (D6 a): the client's
-    /// next frame waits on nothing a disk does. A write that fails is logged and not tried
-    /// again by this relay, and the file store removes the record it could not replace
-    /// (<see cref="ToolListRecordFile"/>), so the relay the client starts next refuses its
-    /// first call before a list, as Q261 b does.
-    /// </para>
-    /// <para>
-    /// <b>Only an answered <c>tools/list</c> writes it.</b> A call this relay passes on or
-    /// refuses changes nothing the client holds, so a relay that was never asked for the
-    /// list leaves the record of the one its client was last answered where it is.
-    /// </para>
+    /// It runs after the answer and off the loop, so the client's next frame never waits on a disk. A write
+    /// that fails is logged and not tried again, and the file store removes the record it could not
+    /// replace. Only an answered <c>tools/list</c> writes, because a call changes nothing the client holds.
     /// </remarks>
     private void RecordTheList()
     {
@@ -379,7 +329,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Waits for the record's write, when this relay started one.</summary>
-    /// <returns>A task that completes once the write has finished, one way or another.</returns>
     private async Task RecordingFinishedAsync()
     {
         if (_recording is { } recording)
@@ -389,9 +338,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// One tool call: refused once if this connection never listed, held for an
-    /// update agreement, answered in place for a hung background, passed on, or
-    /// held for a background that is not there.
+    /// One tool call: refused once if this connection never listed, answered in place for a hung
+    /// background, held for an update agreement, passed on, or held for a background that is not there.
     /// </summary>
     /// <param name="frame">The call, as the client wrote it.</param>
     /// <param name="id">Its id.</param>
@@ -400,8 +348,8 @@ internal sealed partial class RelayEngine
     /// <returns>A task that completes once it is handled.</returns>
     private async Task OnToolsCallAsync(RelayFrame frame, RequestId id, DateTimeOffset at, bool hadWaited)
     {
-        // Read leniently: a name that is not a string is the background's to refuse
-        // by name, and here it only labels a sentence.
+        // Read leniently: here the name only labels a sentence, and the background refuses one that is
+        // not a string.
         var tool = ToolOf(frame);
 
         if (await RefuseAStaleListAsync(id, tool).ConfigureAwait(false))
@@ -409,8 +357,8 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        // Before the agreement, since 2026-12-28 (previously after it): a background that hung
-        // in one settles nothing, and holding the call would only make it wait.
+        // Before the agreement: a background that hung during one settles nothing, so holding the call
+        // would only make it wait.
         if (_hung)
         {
             await AnswerInPlaceAsync(id, RelayErrors.Hung(tool, wasPassedOn: false, _facts.LogPath, _facts.DeveloperStart), "the background is not answering").ConfigureAwait(false);
@@ -441,40 +389,21 @@ internal sealed partial class RelayEngine
         }
     }
 
-    /// <summary>
-    /// Refuses the first call of a connection that has not asked for the tool list
-    /// since its handshake, once: Q261 b, moved from the server to the relay.
-    /// </summary>
+    /// <summary>Refuses, once, the first call of a client that has not asked for the tool list since its handshake.</summary>
     /// <remarks>
     /// <para>
-    /// <b>The relay is what knows whether its client has listed</b>, so the refusal
-    /// moved here with the one-binary build ("What moves" in the plan). Measured
-    /// 2026-09-24 at Claude Code 2.1.281, 3 of 3: a client that starts a dead stdio
-    /// server again sends <c>initialize</c> and <c>tools/call</c> and no
-    /// <c>tools/list</c>, so it calls from a list another BrowserAI gave it.
+    /// Claude Code 2.1.281 and 2.1.358 start a dead stdio server again and call a tool without asking for
+    /// the list, so the client calls from a list that another build of BrowserAI may have given it. The
+    /// refusal is what recovers the turn; the next call goes through. The list-changed notification goes
+    /// first, so that a client which acts on it has it before the refusal.
     /// </para>
     /// <para>
-    /// The list-changed notification goes first, so a client that acts on it has it
-    /// before the refusal; the refusal is what recovers the turn, and it is never a
-    /// wall: the next call goes through.
+    /// A client whose record says it was last answered this relay's own list, byte for byte, is not
+    /// refused. No record, or one that cannot be read, leaves the refusal.
     /// </para>
     /// <para>
-    /// ⚠️ <b>Narrowed 2026-10-13 by the maintainer's 127 c, in his words verbatim:
-    /// <i>"127 c"</i></b>, by addition. A client whose record says it was last answered
-    /// this relay's own list, byte for byte, holds the list this relay answers, so its
-    /// call is not refused and goes on as any call does; a record that names another
-    /// list, or none, or that could not be read, leaves the refusal exactly as Q261 b
-    /// made it, and its words are unchanged at the same decision. The record is the one
-    /// read the loop waits for, and it was started when the relay started
-    /// (<see cref="ReadTheRecord"/>).
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Added 2026-12-25 by addition:</i> at MCP revision <c>2026-07-28</c> there is no
-    /// handshake to count from, so the question is asked once in the relay's life, and a
-    /// client that starts a dead server again asks <c>server/discover</c> and calls before it
-    /// lists, as it did behind <c>initialize</c> (measured that day at Claude Code 2.1.358).
-    /// The notification goes out on the subscriptions that asked for it, and where there is
-    /// none the refusal does not say it was sent.
+    /// At MCP revision <c>2026-07-28</c> there is no handshake to count from, so the question is asked once
+    /// in the relay's life.
     /// </para>
     /// </remarks>
     /// <param name="id">The call.</param>
@@ -509,11 +438,7 @@ internal sealed partial class RelayEngine
         return true;
     }
 
-    /// <summary>
-    /// Starts reading what the record says this relay's client was last answered, off the
-    /// loop, when the relay starts and before any frame of the client's is read.
-    /// </summary>
-    /// <returns>The read, which never faults the loop: <see cref="RecordedListAsync"/> takes a failure for no record.</returns>
+    /// <summary>Starts reading the record of the list this client was last answered, off the loop, before any frame of the client's is read.</summary>
     private Task<ListedToolList?> ReadTheRecord()
     {
         Enter();
@@ -530,8 +455,7 @@ internal sealed partial class RelayEngine
         return reading;
     }
 
-    /// <summary>What the record said, once its read has finished; a read that failed is no record, and says so in the log.</summary>
-    /// <returns>The list, or <see langword="null"/>.</returns>
+    /// <summary>What the record said, once its read has finished. A read that failed is logged and counts as no record.</summary>
     private async Task<ListedToolList?> RecordedListAsync()
     {
         if (_recordedList is not { } reading)
@@ -558,9 +482,7 @@ internal sealed partial class RelayEngine
     {
         if (frame.Method is NotificationMethods.InitializedNotification)
         {
-            // Answered locally, which for a notification is swallowed: the SDK's
-            // server is told, and the background gets the relay's own when it is
-            // greeted.
+            // The SDK's server is told, and the background gets the relay's own when it is greeted.
             await AnswerLocallyAsync(frame).ConfigureAwait(false);
             return;
         }
@@ -574,8 +496,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Drops a cancelled call nothing has answered yet, with no answer, as MCP has it;
-    /// or forgets a passed-on one, whose cancellation then goes on to the background.
+    /// Drops a cancelled call that nothing has answered yet, with no answer, as MCP has it; or forgets a
+    /// passed-on one, whose cancellation then goes on to the background.
     /// </summary>
     /// <param name="frame">The client's <c>notifications/cancelled</c>.</param>
     /// <returns><see langword="true"/> when the cancellation was used up here.</returns>
@@ -588,8 +510,7 @@ internal sealed partial class RelayEngine
 
         if (_subscriptions.Remove(id))
         {
-            // The relay's own, and ended by its client: no answer, and nothing for the
-            // background to hear of.
+            // The relay's own subscription: no answer, and nothing for the background to hear of.
             _ = _modern.Remove(id);
             return true;
         }
@@ -636,11 +557,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>
-    /// Passes a client notification or answer on when the relay is connected, holds it
-    /// while the relay has agreed to end, and drops it otherwise.
+    /// Passes a client notification or answer on when the relay is connected, holds it while the relay has
+    /// agreed to end, and drops it otherwise.
     /// </summary>
-    /// <param name="frame">The frame.</param>
-    /// <param name="at">When it arrived.</param>
     private void PassOnOrDrop(RelayFrame frame, DateTimeOffset at)
     {
         if (_agreed)
@@ -656,8 +575,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Answers a frame through the handshake: the SDK's own server, in memory.</summary>
-    /// <param name="frame">The frame.</param>
-    /// <returns>A task that completes once the answer, if any, is written.</returns>
     private async Task AnswerLocallyAsync(RelayFrame frame)
     {
         byte[]? answer;
@@ -670,8 +587,8 @@ internal sealed partial class RelayEngine
         }
         catch (Exception failure) when (failure is JsonException or ArgumentException)
         {
-            // The relay could read the frame and the SDK could not: the client is
-            // answered as it would be for a frame nobody can read.
+            // The relay could read the frame and the SDK could not: the client is answered as for a frame
+            // nobody can read.
             await AnswerUnreadableAsync(frame).ConfigureAwait(false);
             return;
         }
@@ -687,8 +604,6 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Answers a frame that is not a JSON-RPC message, when it carries an id to answer.</summary>
-    /// <param name="frame">The frame.</param>
-    /// <returns>A task that completes once the answer, if any, is written.</returns>
     private async Task AnswerUnreadableAsync(RelayFrame frame)
     {
         RelayLog.UnreadableClientFrame(_logger, frame.Bytes.Length);
@@ -698,8 +613,8 @@ internal sealed partial class RelayEngine
 
         if (id is { } answerable)
         {
-            // An error is the same at either revision, and an unreadable frame was never
-            // admitted at one, so its id may be another request's still waiting.
+            // An error is the same at either revision, and an unreadable frame was never admitted at one, so
+            // its id may be that of another request still waiting.
             if (frame.Kind is FrameKind.Request)
             {
                 _ = _modern.Remove(answerable);
@@ -720,13 +635,7 @@ internal sealed partial class RelayEngine
         await AnswerClientAsync(id, RelayFrame.Read(RelayWire.ToolError(id, sentence))).ConfigureAwait(false);
     }
 
-    /// <summary>Writes one frame to the client.</summary>
-    /// <remarks>
-    /// <b>A client whose output cannot be written has gone</b>, so the relay ends
-    /// instead of answering into a broken pipe.
-    /// </remarks>
-    /// <param name="frame">The frame, without its newline.</param>
-    /// <returns>A task that completes once the frame is written, or the client is known gone.</returns>
+    /// <summary>Writes one frame to the client. A client whose output cannot be written has gone, so the relay ends.</summary>
     private async Task WriteToClientAsync(ReadOnlyMemory<byte> frame)
     {
         if (_clientGone)
