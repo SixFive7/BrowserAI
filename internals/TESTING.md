@@ -264,7 +264,7 @@ After you add or remove a test, the run is red once and writes the new list to `
 
 A build makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` when the payload or one of them has changed since the last comparison, or one is gone, and compares them with the committed ones. A difference stops the build. Without a payload it says that it did not compare.
 
-Publishing the program alone does not compare. When the two differ, the publish succeeds and every session of that program refuses to open, so build after each new payload.
+A publish of the program alone compares as well, because every session of a program made from two that differ refuses to open.
 
 The tests add three things:
 

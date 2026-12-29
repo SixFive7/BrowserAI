@@ -6,9 +6,9 @@
       Regenerates the four upstream snapshots from the assembled payload and fails
       the build with the diff when they differ from the committed copies.
 
-      Only the test project imports it: Directory.Build.props would run it once per
-      project for one answer. So a build of the solution compares, and a publish of
-      the program alone does not.
+      The test project imports it, and the program does when it is published:
+      Directory.Build.props would run it once per project for one answer. So a build
+      of the solution compares, and so does a publish of the program alone.
 
       The inputs are the payload's own files and the committed snapshots, because
       nothing else can change the answer.

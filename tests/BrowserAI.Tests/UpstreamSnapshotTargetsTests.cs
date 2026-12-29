@@ -88,6 +88,38 @@ internal sealed class UpstreamSnapshotTargetsTests
     }
 
     /// <summary>
+    /// A publish of the program compares the snapshots with the payload too, and a build of it leaves that to the
+    /// test project.
+    /// </summary>
+    /// <remarks>
+    /// MSBuild is asked what the project says and builds nothing. The step is known by a property that only its file
+    /// sets.
+    /// </remarks>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    [Property("Ring", "Scripts")]
+    public async Task APublishOfTheProgramComparesAndABuildOfItDoesNot(bool publishes)
+    {
+        var asked = await ChildRunner.RunAsync(
+            "dotnet",
+            [
+                "msbuild",
+                Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "BrowserAI.csproj"),
+                "-nologo",
+                "-getProperty:UpstreamSnapshotScript",
+                $"-p:_IsPublishing={(publishes ? "true" : string.Empty)}",
+            ],
+            RepositoryLayout.Root.FullName,
+            TestDefaults.ProcessHang);
+
+        var said = asked.StandardOutput + asked.StandardError;
+
+        await Assert.That(asked.ExitCode).IsEqualTo(0).Because(said);
+        await Assert.That(asked.StandardOutput.Contains("Update-UpstreamSnapshots.ps1", StringComparison.Ordinal)).IsEqualTo(publishes).Because(said);
+    }
+
+    /// <summary>
     /// A project that builds once with everything there, once without each snapshot, and once more with everything
     /// there. A failed build does not stop the rest.
     /// </summary>

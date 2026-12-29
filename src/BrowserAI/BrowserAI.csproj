@@ -98,6 +98,11 @@
          declares are read before the link. -->
   <Import Project="..\..\build\Sqlite.targets" />
 
+  <!-- Compares the four upstream snapshots with the payload when the program is
+         published: one made from two that differ opens no session. A build leaves it
+         to the test project, which would otherwise do it a second time. -->
+  <Import Project="..\..\build\UpstreamSnapshots.targets" Condition="'$(_IsPublishing)' == 'true'" />
+
   <ItemGroup>
     <!-- The data folder, the registration, the updates, the scheduled task, the log
              and the Win32 calls those need. -->
