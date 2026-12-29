@@ -212,6 +212,13 @@ internal static partial class ProxyLog
         Message = "'{Tool}' was refused in the session at {Session}, because the person has not switched it on; nothing was forwarded.")]
     public static partial void ToolSwitchedOff(ILogger logger, string tool, string session);
 
+    /// <summary>Without the name itself, which stands in the call's arguments and can come from a page.</summary>
+    [LoggerMessage(
+        EventId = 35,
+        Level = LogLevel.Warning,
+        Message = "'{Tool}' was refused in the session at {Session}, because a name in '{Argument}' is of a file on another computer or of a device; nothing was forwarded.")]
+    public static partial void FileOnAnotherComputer(ILogger logger, string tool, string argument, string session);
+
     // Published versions wrote these ids for other events, so nothing may take them. ProxyLogTests reads
     // the next line.
     // RETIRED-EVENT-IDS: 10, 11, 12, 18, 19, 20, 21, 24

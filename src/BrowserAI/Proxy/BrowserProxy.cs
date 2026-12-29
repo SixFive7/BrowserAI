@@ -480,6 +480,14 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             return;
         }
 
+        // A name that would make Windows sign in to another computer goes no further than this.
+        if (FileArguments.OnAnotherComputer(arguments) is { } naming)
+        {
+            ProxyLog.FileOnAnotherComputer(live.Logger, tool, naming, live.Location.FullPath);
+            await RecordAndRefuseAsync(live, call, tool, why, SessionErrors.FileOnAnotherComputer(tool, naming)).ConfigureAwait(false);
+            return;
+        }
+
         // A resumed Firefox session opens its tabs again and then closes Playwright's blank page. A call that
         // came through before that would run on the blank page, so it waits here (see TabRestore).
         if (!live.BrowserStartSettled.IsCompleted)

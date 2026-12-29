@@ -142,6 +142,12 @@ puts each headline on the release page, with a link to its details.
   BrowserAI followed them when it looked at what the session holds, and every other session then waited too.
   What lies behind a link is not counted any more. A hidden file in the folder is.
 
+- 🔒 **A page can no longer make your PC sign in to another computer through a file name.**
+  When a page talked an agent into a name such as `\\server\share\x.png`, for a screenshot or an upload,
+  Windows connected to that computer and signed in with your account, before the name was refused. Such a
+  name is now refused at once, in every tool that takes one. A drive letter of your own for a network folder
+  is not affected.
+
 - 🐛 **A browser that lost its session is found in more cases, and never mistaken for another one's.**
   BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
   a link. A session inside the `profile` folder of another one no longer costs that one its browser.

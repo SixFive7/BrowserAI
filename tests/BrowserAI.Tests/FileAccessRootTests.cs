@@ -14,7 +14,7 @@ namespace BrowserAI.Tests;
 /// through the published binary and a real browser.
 /// </summary>
 /// <remarks>
-/// BrowserAI has no check of its own on <c>filename</c>. Upstream's <c>checkFile</c> refuses a name
+/// BrowserAI's own check on <c>filename</c> is about other computers only (<see cref="FileArgumentTests"/>). Upstream's <c>checkFile</c> refuses a name
 /// that resolves outside both <c>outputDir</c> and the child's working directory, and BrowserAI
 /// sets both to <c>&lt;session&gt;\output</c>. No snapshot covers that behaviour, so it is held
 /// here in both directions: a child that refused everything, or nothing, would pass one of them.

@@ -625,6 +625,24 @@ internal sealed partial class ErrorCatalogueTests
             sessions.SessionChildren.Sum(child => child.ToolCallsReceived.Count(tool => string.Equals(tool, Tabs, StringComparison.Ordinal)));
     }
 
+    /// <summary>Every tool and every way to write such a name are in <see cref="FileArgumentTests"/>.</summary>
+    [Test]
+    public async Task TheFileOnAnotherComputerRowIsEmittedByACallThatNamesOne()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var refused = await CallAsync(rig, "browser_take_screenshot", new JsonObject
+        {
+            ["session"] = rig.Session!,
+            ["why"] = "the suite naming a file on another computer",
+            ["filename"] = @"\\server\share\x.png",
+        });
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        Match(TextOf(refused), nameof(SessionErrors.FileOnAnotherComputer), SessionErrors.FileOnAnotherComputer("browser_take_screenshot", "filename"));
+    }
+
     [Test]
     public async Task TheLockRowsAreEmittedByRealLockConditions()
     {
@@ -2772,6 +2790,7 @@ internal sealed partial class ErrorCatalogueTests
 
     [Test]
     [DependsOn(nameof(TheDrivenElsewhereRowIsEmittedByASecondClientNamingASessionTheFirstDrives))]
+    [DependsOn(nameof(TheFileOnAnotherComputerRowIsEmittedByACallThatNamesOne))]
     [DependsOn(nameof(ACallWhoseLogRowCannotBeWrittenIsRefusedAndNeverReachesTheChild))]
     [DependsOn(nameof(TheProvisioningRowIsEmittedByACallMadeWhileTheBrowserIsStillDownloading))]
     [DependsOn(nameof(TheUnattributableBrowserRowIsEmittedByAProcessRunningFromTheBrowsersRoot))]
@@ -2845,7 +2864,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(70);
+        await Assert.That(rows.Count).IsEqualTo(71);
     }
 
     /// <summary>

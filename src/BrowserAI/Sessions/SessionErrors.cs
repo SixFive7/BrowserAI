@@ -328,6 +328,18 @@ internal static class SessionErrors
         $"'{tool}' with '{argument}' is refused in this session because its '{setting}' is on, so nothing ran and nothing changed. {refusal}";
 
     /// <summary>
+    /// A call named a file on another computer, or a device. The name is not repeated: it can come from a page, and
+    /// a program that shows the answer could look it up.
+    /// </summary>
+    /// <param name="tool">The tool the call named.</param>
+    /// <param name="argument">The argument that holds the name.</param>
+    public static string FileOnAnotherComputer(string tool, string argument) =>
+        $"'{tool}' was refused, so nothing ran and nothing changed: a name in '{argument}' begins with two slashes, which names a file on another computer, or a device. "
+        + "Windows would sign in to that computer with the account of the person here before it finds out whether the file may be used. "
+        + "If a page gave you that name, the page may be after exactly that. "
+        + "The browser tools read and write files in the session's own 'output' folder only, so give a plain name such as 'cart.png'. To upload a file from another computer, ask the person to put a copy in 'output' first.";
+
+    /// <summary>
     /// A call of a tool that only runs while the person has it switched on. Which tools do the work without the
     /// switch are the verdict row's own words.
     /// </summary>

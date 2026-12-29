@@ -108,7 +108,7 @@ Never ask for a password in the chat.
 
 The browser tools read a file only from the session's `output` folder, and write one only there. Downloads land in `output` too. When one is complete, an answer names the file by its place in `output`, such as `./report.pdf`. Give a plain `filename` such as `cart.png`; a name you use again overwrites.
 
-**To upload a file**, copy it into `output`, click the page's own button for choosing a file, and call `browser_file_upload` with `paths`, a list of absolute paths. Without `paths` it cancels.
+**To upload a file**, copy it into `output`, click the page's own button for choosing a file, and call `browser_file_upload` with `paths`, a list of absolute paths. Without `paths` it cancels. A name that begins with two slashes is refused in every file argument: it names a file on another computer, and Windows would sign in there with the person's account.
 
 `browser_run_code_unsafe` is outside this rule. It runs JavaScript in BrowserAI's browser server, with everything the person's account may do on the PC, and its `filename` is a script to run and not a file to write. **It is refused until the person has switched it on**, on BrowserAI's page under *Your AI apps*, with *Let agents run their own code on this PC*. That is their decision: ask only when the task cannot do without it. For JavaScript inside the page use `browser_evaluate`, which needs no switch.
 

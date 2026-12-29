@@ -15,6 +15,14 @@ A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension
 - **Relied on by:** `ChildLaunch.CreateAsync`, `SessionInventory`, `BrowserConfiguration.AllowUnrestrictedFileAccessKey`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `RouteBodyFileTests`
 - **Check again:** `checkFile` and `outputFile` in the bundle. The tests ask a real server.
 
+### It follows a file name to the end before it refuses it
+
+`checkFile` asks Windows where a name leads, links included, and only then compares that with the two folders. For a name on another computer, such as `\\server\share\x.png`, that question alone connects to it, and Windows signs in there as the user. So BrowserAI refuses such a name itself. `file:` has no meaning in these arguments, and in an address it is refused without a look at the file.
+
+- **Holds for:** `@playwright/mcp` 0.0.88
+- **Relied on by:** `FileArguments`, `FileArgumentTests`
+- **Check again:** `checkFile` and `resolveSymlinks` in the bundle. When the comparison comes first, the refusal of BrowserAI's own can go.
+
 ### Several of its files hold logins in plain text
 
 `SessionInventory` names these to whoever asks what a session holds.
