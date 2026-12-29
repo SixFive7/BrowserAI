@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: 2026 Jori Huisman
+// SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+namespace BrowserAI.Registration;
+
+/// <summary>What one call to the Task Scheduler did.</summary>
+internal enum TaskChange
+{
+    /// <summary>The task was registered, or replaced by the definition given.</summary>
+    Registered,
+
+    /// <summary>The task was there and was removed.</summary>
+    Removed,
+
+    /// <summary>There was no task of that name to remove.</summary>
+    Absent,
+
+    /// <summary>The task was started on demand.</summary>
+    Started,
+
+    /// <summary>There is no task of that name to start or to replace.</summary>
+    NotRegistered,
+
+    /// <summary>The scheduler refused, or did not answer in time.</summary>
+    Failed,
+}
+
+/// <summary>
+/// What one call to the Task Scheduler did, and one sentence for the log, which names the task.
+/// </summary>
+internal sealed record TaskReport(TaskChange Change, string Detail);
+
+/// <summary>
+/// What BrowserAI asks of the Task Scheduler. An interface, so that no test registers a real task
+/// by accident.
+/// </summary>
+internal interface ILogonTasks
+{
+    /// <summary>
+    /// Registers a task in the scheduler's root folder from its Task Scheduler 1.2 XML, replacing one
+    /// of the same name.
+    /// </summary>
+    Task<TaskReport> RegisterAsync(string name, string definition);
+
+    /// <summary>
+    /// Replaces a task that is there, and leaves it as a person left it: a disabled one gets the
+    /// second definition, and one that is gone is <see cref="TaskChange.NotRegistered"/> and is not
+    /// made.
+    /// </summary>
+    Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition);
+
+    /// <summary>
+    /// Removes a task from the root folder. A task that was not there is
+    /// <see cref="TaskChange.Absent"/>.
+    /// </summary>
+    Task<TaskReport> RemoveAsync(string name);
+
+    /// <summary>Starts a task now, with one argument that fills <c>$(Arg0)</c> in its action.</summary>
+    Task<TaskReport> RunAsync(string name, string argument);
+}

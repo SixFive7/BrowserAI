@@ -16,28 +16,6 @@ internal enum UpdateHoldState
     Installing,
 }
 
-/// <summary>What the person has to do in one client once an update has ended its relay.</summary>
-/// <remarks>
-/// Measured at Claude Code 2.1.358: VS Code's extension and <c>claude -p</c> start a dead stdio
-/// server again at their next call. The one in a terminal starts it again only within the turn it
-/// ended in, and refuses its tools from the next turn on. Codex does not start it again. How to
-/// check it again is in <c>internals/kb/ai-apps.md</c>.
-/// </remarks>
-internal enum RelayReconnect
-{
-    /// <summary>Nothing: the client starts BrowserAI again at its next call, as VS Code's Claude Code and <c>claude -p</c> do.</summary>
-    None,
-
-    /// <summary>Claude Code in a terminal: the person runs <c>/mcp</c>, picks BrowserAI and chooses Reconnect.</summary>
-    McpReconnect,
-
-    /// <summary>Codex: BrowserAI comes back only in a new conversation.</summary>
-    NewConversation,
-
-    /// <summary>The client did not say enough to tell which of the three it is.</summary>
-    Unknown,
-}
-
 /// <summary>One browser session that holds the update.</summary>
 /// <param name="Directory">The session directory.</param>
 /// <param name="Purpose">What its record says it is for, or <see langword="null"/> when it says nothing.</param>
@@ -266,69 +244,3 @@ internal enum UpdateWait
 /// <param name="Wait">How it stands.</param>
 /// <param name="Ends">When the last countdown runs out, for <see cref="UpdateWait.Counting"/>, when BrowserAI looks again, for <see cref="UpdateWait.ProgramInTheWay"/>, and otherwise <see langword="null"/>.</param>
 internal readonly record struct UpdateWaitReading(UpdateWait Wait, DateTimeOffset? Ends);
-
-/// <summary>
-/// What the update toast reads: what holds the update, and nothing that installs it. A toast's
-/// <i>Install now</i> opens the page, and only the page installs.
-/// </summary>
-internal interface IUpdateHoldsReader
-{
-    /// <summary>Reads what holds the downloaded update now, with each relay's conversation named from its client's own records.</summary>
-    Task<UpdateHoldSnapshot> ReadAsync();
-
-    /// <summary>
-    /// The same from memory alone, with no conversation named. The ready toast's countdown reads it
-    /// once a second for hours, so it may not read a client's files.
-    /// </summary>
-    UpdateHoldSnapshot ReadCountdown();
-}
-
-/// <summary>What the page's update view reads and acts on: what holds the update, and the person's <i>Install now</i>.</summary>
-internal interface IUpdateHolds : IUpdateHoldsReader
-{
-    /// <summary>
-    /// The person's <i>Install now</i>: every session is closed cleanly, every relay ends, and the
-    /// update installs at once.
-    /// </summary>
-    /// <param name="version">The version the page showed, which must still be the one waiting.</param>
-    /// <param name="cancellationToken">Ends the wait for the hand-over.</param>
-    /// <returns><see langword="null"/> once the install has started, and otherwise why it did not, as one sentence.</returns>
-    Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Where the updates come from, whether the background asks there, and when it last did, from
-    /// memory. <see cref="UpdateWatch.Unreported"/> makes the page say nothing about it.
-    /// </summary>
-    UpdateWatch Watch() => UpdateWatch.Unreported;
-}
-
-/// <summary>
-/// The update toasts, as the background and the start after an update raise them. Each replaces
-/// whatever update toast is showing, and none goes away until the person acts.
-/// </summary>
-internal interface IUpdateToasts
-{
-    /// <summary>
-    /// A downloaded update has to wait: raises the ready toast and keeps its countdown going. Not
-    /// called for an update that installs at once.
-    /// </summary>
-    Task HeldAsync(string version);
-
-    /// <summary>The background is about to hand over to the installer an update whose ready toast it raised.</summary>
-    Task InstallingAsync(string version);
-
-    /// <summary>
-    /// The background is about to end its relays for an update: keeps what each one's client needs, so
-    /// that the installed toast can say which apps need a reconnect. An update that installs at once
-    /// raises no toast that could say it before.
-    /// </summary>
-    /// <param name="version">The version being installed.</param>
-    /// <param name="needs">What each connected relay's client needs once the update has ended it.</param>
-    Task EndingAsync(string version, IReadOnlyList<RelayReconnect> needs);
-
-    /// <summary>The start after an update found the new version running.</summary>
-    Task InstalledAsync(string version);
-
-    /// <summary>The start after an update found the old version running: the install failed.</summary>
-    Task FailedAsync(string version);
-}
