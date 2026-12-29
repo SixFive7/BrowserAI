@@ -85,7 +85,7 @@ internal static class FileSystemThread
             catch (UnauthorizedAccessException) when (clock.Elapsed < patience)
             {
             }
-            catch (IOException failure) when (IsSharingViolation(failure) && clock.Elapsed < patience)
+            catch (IOException failure) when (failure.IsSharingViolation && clock.Elapsed < patience)
             {
             }
 
@@ -93,14 +93,6 @@ internal static class FileSystemThread
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }
-
-    private const int ErrorSharingViolation = 32;
-
-    private const int ErrorLockViolation = 33;
-
-    /// <summary>Whether a failed move was refused because somebody holds a file in a mode that excludes it. Windows reports that as either code.</summary>
-    private static bool IsSharingViolation(IOException failure) =>
-        (failure.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
 
     /// <summary>Renames a directory.</summary>
     public static Task MoveDirectoryAsync(string from, string to) => RunAsync(() => Here.MoveDirectory(from, to));

@@ -34,11 +34,6 @@ internal static class InstanceDirectory
     /// <remarks>A fixed shape and not a suffix, which would make the path longer at every sweep that could not finish.</remarks>
     private const string ClaimedPrefix = "sweeping-";
 
-    // The two Windows errors that mean somebody else has the file open. Every other error means that
-    // the question was not answered.
-    private const int ErrorSharingViolation = 32;
-    private const int ErrorLockViolation = 33;
-
     /// <summary>
     /// How recently a directory may have been touched and still be left alone. It covers the moment between the creation of a
     /// directory and the open of its marker.
@@ -227,7 +222,7 @@ internal static class InstanceDirectory
 
             return false;
         }
-        catch (IOException failure) when ((failure.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation)
+        catch (IOException failure) when (failure.IsSharingViolation)
         {
             return true;
         }

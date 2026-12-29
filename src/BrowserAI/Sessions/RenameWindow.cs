@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using BrowserAI.Runtime;
 
 namespace BrowserAI.Sessions;
 
@@ -23,9 +24,6 @@ namespace BrowserAI.Sessions;
 /// </remarks>
 internal static class RenameWindow
 {
-    private const int ErrorSharingViolation = 32;
-    private const int ErrorLockViolation = 33;
-
     /// <summary>How long a rename or a handle in passing is waited out.</summary>
     /// <remarks>
     /// Thirty seconds, far above the microseconds a rename takes, because on a busy machine it is
@@ -68,7 +66,7 @@ internal static class RenameWindow
     {
         ArgumentNullException.ThrowIfNull(failure);
 
-        return (failure.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
+        return failure.IsSharingViolation;
     }
 
     private static async Task<T> WaitOutAsync<T>(Func<T> open, bool aSharingViolationToo, CancellationToken cancellationToken)

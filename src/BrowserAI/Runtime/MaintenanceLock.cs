@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
-using BrowserAI.Sessions;
 
 namespace BrowserAI.Runtime;
 
@@ -87,7 +86,7 @@ internal sealed partial class MaintenanceLock : IDisposable
             // A sharing violation is a holder, and anything else is a file that cannot be reached: the caller
             // waits out the first and has to fix the second. The file's own text cannot tell them apart,
             // because it stays there after a reinstall has ended.
-            var denial = failure is IOException io && RenameWindow.IsSharingViolation(io)
+            var denial = failure is IOException io && io.IsSharingViolation
                 ? MaintenanceDenial.Contended
                 : MaintenanceDenial.Unreachable;
 
@@ -136,7 +135,7 @@ internal sealed partial class MaintenanceLock : IDisposable
         {
             // Told apart for the same reason as in the shared take: a file that cannot be opened is not a
             // reinstall that is running.
-            var denial = failure is IOException io && RenameWindow.IsSharingViolation(io)
+            var denial = failure is IOException io && io.IsSharingViolation
                 ? MaintenanceDenial.Contended
                 : MaintenanceDenial.Unreachable;
 

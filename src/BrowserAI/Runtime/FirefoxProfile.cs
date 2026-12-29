@@ -80,7 +80,7 @@ internal static class FirefoxProfile
             // A profile Firefox has never opened: Firefox never removes the file.
             return new FirefoxProfileState(FirefoxProfileLockState.Free, lockFile, []);
         }
-        catch (IOException failure) when (IsSharingViolation(failure))
+        catch (IOException failure) when (failure.IsSharingViolation)
         {
             return new FirefoxProfileState(
                 FirefoxProfileLockState.Held,
@@ -121,9 +121,6 @@ internal static class FirefoxProfile
             return [];
         }
     }
-
-    private static bool IsSharingViolation(IOException failure) =>
-        (failure.HResult & 0xFFFF) is 32 or 33;
 }
 
 /// <summary>What a profile's <c>parent.lock</c> says about launching into it.</summary>

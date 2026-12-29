@@ -69,9 +69,6 @@ internal sealed record LiveMarkerReclaim
 /// </remarks>
 internal static class LiveInstances
 {
-    private const int ErrorSharingViolation = 32;
-    private const int ErrorLockViolation = 33;
-
     /// <summary>Whether a marker file is held, free, or neither answer.</summary>
     private enum MarkerState
     {
@@ -274,7 +271,7 @@ internal static class LiveInstances
             using var probe = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, FileOptions.Asynchronous);
             return (MarkerState.Free, null);
         }
-        catch (IOException failure) when ((failure.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation)
+        catch (IOException failure) when (failure.IsSharingViolation)
         {
             return (MarkerState.Held, null);
         }
