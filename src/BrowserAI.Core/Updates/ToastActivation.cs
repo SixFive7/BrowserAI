@@ -27,9 +27,6 @@ internal static class ToastActivatorRegistration
     /// <summary>The argument COM starts the activator with, before the <c>-Embedding</c> it adds.</summary>
     public const string Argument = "-ToastActivated";
 
-    /// <summary>The argument COM adds when it starts a local server.</summary>
-    public const string EmbeddingArgument = "-Embedding";
-
     /// <summary>The value under the application id's key that names the class.</summary>
     public const string CustomActivatorValue = "CustomActivator";
 

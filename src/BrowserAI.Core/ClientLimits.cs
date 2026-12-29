@@ -61,16 +61,4 @@ internal static class ClientLimits
     /// 30 s, measured at 2.1.288. After that the request goes out without the server.
     /// </summary>
     public static TimeSpan ClaudeCodeStartup { get; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>
-    /// How long Codex lets a server that is not <c>required</c> start before a turn goes to the model without
-    /// its tools: 1 s from the turn's start, read in its source at 0.155 and 0.160.
-    /// </summary>
-    public static TimeSpan CodexFirstTurnGrace { get; } = TimeSpan.FromSeconds(1);
-
-    /// <summary>
-    /// How long Claude Code waits for a server registered at user scope, as RegisterAI registers BrowserAI,
-    /// before its first turn goes without the server's tools: 2 s, read in its binary at 2.1.288.
-    /// </summary>
-    public static TimeSpan ClaudeCodeFirstTurnWait { get; } = TimeSpan.FromSeconds(2);
 }

@@ -129,7 +129,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(definition);
 
-        return Call($"register '{name}'", folder =>
+        return CallAsync($"register '{name}'", folder =>
         {
             if (Look(folder, name, user).Other is { } other)
             {
@@ -160,7 +160,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
         ArgumentException.ThrowIfNullOrWhiteSpace(definition);
         ArgumentException.ThrowIfNullOrWhiteSpace(disabledDefinition);
 
-        return Call($"replace '{name}'", folder =>
+        return CallAsync($"replace '{name}'", folder =>
         {
             var (task, other) = Look(folder, name, user);
 
@@ -194,7 +194,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        return Call($"remove '{name}'", folder =>
+        return CallAsync($"remove '{name}'", folder =>
         {
             if (Look(folder, name, user).Other is { } other)
             {
@@ -219,7 +219,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(argument);
 
-        return Call($"start '{name}'", folder =>
+        return CallAsync($"start '{name}'", folder =>
         {
             var (found, other) = Look(folder, name, user);
 
@@ -249,59 +249,6 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     }
 
     /// <summary>
-    /// The definition the scheduler stored for a task, or <see langword="null"/> when there is none.
-    /// For the test suite.
-    /// </summary>
-    public static async Task<string?> DefinitionOfAsync(string name)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
-        string? xml = null;
-
-        var report = await Call($"read '{name}'", folder =>
-        {
-            try
-            {
-                xml = folder.GetTask(name).GetXml();
-                return new TaskReport(TaskChange.Registered, name);
-            }
-            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
-            {
-                return new TaskReport(TaskChange.Absent, name);
-            }
-        }).ConfigureAwait(false);
-
-        return report.Change is TaskChange.Failed ? throw new InvalidOperationException(report.Detail) : xml;
-    }
-
-    /// <summary>
-    /// The result of a task's last run and its time in UTC, or <see langword="null"/> when there is no
-    /// such task. For the test suite.
-    /// </summary>
-    public static async Task<(int Result, DateTime RanAt)?> LastRunOfAsync(string name)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
-        (int, DateTime)? last = null;
-
-        var report = await Call($"read '{name}'", folder =>
-        {
-            try
-            {
-                var task = folder.GetTask(name);
-                last = (task.GetLastTaskResult(), DateTime.FromOADate(task.GetLastRunTime()).ToUniversalTime());
-                return new TaskReport(TaskChange.Registered, name);
-            }
-            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
-            {
-                return new TaskReport(TaskChange.Absent, name);
-            }
-        }).ConfigureAwait(false);
-
-        return report.Change is TaskChange.Failed ? throw new InvalidOperationException(report.Detail) : last;
-    }
-
-    /// <summary>
     /// Where a task stands, read without changing it: a relay asks this when no background answers.
     /// </summary>
     /// <remarks>
@@ -316,7 +263,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
 
         ScheduledTaskReading? reading = null;
 
-        var report = await Call($"read '{name}'", folder =>
+        var report = await CallAsync($"read '{name}'", folder =>
         {
             var (task, other) = Look(folder, name, user);
 
@@ -376,7 +323,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     /// thread joins the multi-threaded apartment, which the caller's own thread may not be in. A call
     /// that takes longer than <see cref="CallBound"/> is left to finish by itself.
     /// </remarks>
-    private static async Task<TaskReport> Call(string what, Func<ITaskFolder, TaskReport> work)
+    internal static async Task<TaskReport> CallAsync(string what, Func<ITaskFolder, TaskReport> work)
     {
         var report = new TaskCompletionSource<TaskReport>(TaskCreationOptions.RunContinuationsAsynchronously);
 

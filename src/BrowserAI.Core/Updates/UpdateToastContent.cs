@@ -265,9 +265,6 @@ internal static class UpdateToastContent
         return Line(holds, 0)?.Text;
     }
 
-    /// <summary>How many lines a text takes, broken into lines of so many characters where the banner breaks one.</summary>
-    internal static int LinesAt(string text, int characters) => LineStartsAt(text, characters).Count;
-
     /// <summary>
     /// The index in the text at which each line begins, the first included. The banner breaks a line at
     /// a space, which goes, and after a slash or a hyphen that a letter follows, which stays at the end

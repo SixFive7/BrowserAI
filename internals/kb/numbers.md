@@ -185,18 +185,12 @@ How to check these, with a stand-in server that answers late, is in [AI apps](ai
 | `ClientLimits.StricterToolCall` | `300 s` | What `RelayConstants.HangBound` and `ProcessBounds.PersonStartHungBound` are computed from | **Derived**: the shorter of `ClientLimits.CodexToolCall` and `ClientLimits.ClaudeCodeToolCall` | Follows those rows. DeepSeek Harness is left out, because no call waits for these two bounds. |
 | `ClientLimits.CodexStartup` | `30 s` | How long Codex waits for a server to start; it tries twice | **Upstream** | Let a server answer after 15 s and after 35 s: the first is ready and the second fails at 30.0 s. |
 | `ClientLimits.ClaudeCodeStartup` | `30 s` | How long Claude Code waits for a server named with `--mcp-config` before its first request | **Upstream** | Let a server take 10 s and 35 s: only the tools of the first are in the first request. |
-| `ClientLimits.CodexFirstTurnGrace` | `1 s` | How long Codex lets a server start before a turn goes on without its tools | **Upstream** | Time the first request with a slow server: 1.2 to 1.4 s after the start. In its source it is `DEFAULT_OPTIONAL_MCP_STARTUP_GRACE`. |
-| `ClientLimits.ClaudeCodeFirstTurnWait` | `2 s` | How long Claude Code waits for a server registered for the user before the first turn goes on without its tools | **Upstream** | Time the first request with a slow server: 1.9 to 2.0 s after the start. |
 
 ## Where a sentence changes its unit: `WordingTimes`
 
 | Symbol | Value | Governs | Kind | How to check it |
 |---|---|---|---|---|
 | `WordingTimes.Minute` | `1 min` | Below it the progress of a download counts in seconds, and from it in minutes and seconds | **Chosen** | It changes only with the wording. |
-| `WordingTimes.TwoMinutes` | `2 min` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
-| `WordingTimes.Hour` | `1 h` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
-| `WordingTimes.TwoHours` | `2 h` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
-| `WordingTimes.Day` | `1 d` | Nothing: no sentence uses it | **Chosen** | It changes only with the wording. |
 
 ## Sizes, counts and lengths
 

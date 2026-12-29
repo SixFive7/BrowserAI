@@ -66,7 +66,7 @@ internal sealed partial class RealInstallerTests
         }
 
         // The scheduler ignores a start for as long as it has not seen the last run end.
-        await Assert.That(await WaitForAsync(async () => await ScheduledTasks.LastRunOfAsync(install.TaskName) is { Result: 0 })).IsTrue()
+        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: 0 })).IsTrue()
             .Because(await install.EvidenceAsync());
 
         var run = await ScheduledTasks.Instance.RunAsync(install.TaskName, StartedByTheSuite);

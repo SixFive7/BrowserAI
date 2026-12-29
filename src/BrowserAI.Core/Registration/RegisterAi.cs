@@ -430,17 +430,11 @@ internal sealed record ToolResult(
     string? Error);
 
 /// <summary>The document one run wrote, as far as BrowserAI reads it.</summary>
-/// <param name="Verb">The verb it answers.</param>
 /// <param name="ExitCode">The exit code it states.</param>
 /// <param name="Error">Why the whole run failed, or <see langword="null"/>.</param>
 /// <param name="Results">One per app, in RegisterAI's order.</param>
 /// <param name="Version">The RegisterAI version that wrote it, or <see langword="null"/>.</param>
-internal sealed record ToolDocument(string? Verb, int ExitCode, string? Error, IReadOnlyList<ToolResult> Results, string? Version = null)
-{
-    /// <summary>The result for one app, or <see langword="null"/> when the document has none.</summary>
-    public ToolResult? For(string key) =>
-        Results.FirstOrDefault(result => string.Equals(result.App.Key, key, StringComparison.Ordinal));
-}
+internal sealed record ToolDocument(int ExitCode, string? Error, IReadOnlyList<ToolResult> Results, string? Version = null);
 
 /// <summary>
 /// Reads RegisterAI's documents, and refuses one written to a schema this build does not know. It
@@ -578,7 +572,6 @@ internal static class ToolDocuments
             }
 
             document = new ToolDocument(
-                Text(root, "verb"),
                 exitCode,
                 Text(root, "error"),
                 [.. results.Select(Result)],

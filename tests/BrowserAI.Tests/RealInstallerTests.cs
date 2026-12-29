@@ -222,7 +222,7 @@ internal sealed partial class RealInstallerTests
         var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
         var startMenuBefore = await ReadStartMenuShortcutsAsync();
         var pathBefore = RegistryUserPathStore.User.Read();
-        var realTaskBefore = await ScheduledTasks.DefinitionOfAsync(RealSignInTask);
+        var realTaskBefore = await StoredTasks.DefinitionOfAsync(RealSignInTask);
 
         try
         {
@@ -247,7 +247,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(RegistryUserPathStore.User.Read()).IsEqualTo(pathBefore);
 
         // And the sign-in task of the person's own install, whether or not there is one.
-        await Assert.That(await ScheduledTasks.DefinitionOfAsync(RealSignInTask)).IsEqualTo(realTaskBefore);
+        await Assert.That(await StoredTasks.DefinitionOfAsync(RealSignInTask)).IsEqualTo(realTaskBefore);
     }
 
     /// <summary>The sign-in task of a person's own install: the shipping pack id in the default install root.</summary>
@@ -423,7 +423,7 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>What the scheduler stored for a task, or <see langword="null"/> when there is no such task.</summary>
     private static async Task<StoredTask?> StoredTaskOfAsync(string name) =>
-        await ScheduledTasks.DefinitionOfAsync(name) is { } xml ? StoredTask.Parse(xml) : null;
+        await StoredTasks.DefinitionOfAsync(name) is { } xml ? StoredTask.Parse(xml) : null;
 
     /// <summary>A command and its arguments as one comparable string, the command normalised.</summary>
     private static string Spelled(IReadOnlyList<string> parts) =>
@@ -645,7 +645,7 @@ internal sealed partial class RealInstallerTests
             await Assert.That(task?.Command is { } command ? Normalised(command) : "<no task>").IsEqualTo(Normalised(place.App));
             await Assert.That(task?.Arguments).IsEqualTo(place.TaskAction);
             await Assert.That(task?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
-            await Assert.That(await ScheduledTasks.DefinitionOfAsync(SignInTask.NameFor(ReleaseLayout.PackId, place.InstallRoot))).IsNull();
+            await Assert.That(await StoredTasks.DefinitionOfAsync(SignInTask.NameFor(ReleaseLayout.PackId, place.InstallRoot))).IsNull();
 
             await Assert.That(kept?.Command is { } savedCommand ? Normalised(savedCommand) : "<no saved definition>").IsEqualTo(Normalised(place.App));
             await Assert.That(kept?.Arguments).IsEqualTo(place.TaskAction);
@@ -700,7 +700,7 @@ internal sealed partial class RealInstallerTests
         // And everything else the install put on the PC.
         using (Assert.Multiple())
         {
-            await Assert.That(await ScheduledTasks.DefinitionOfAsync(place.TaskName)).IsNull();
+            await Assert.That(await StoredTasks.DefinitionOfAsync(place.TaskName)).IsNull();
             await Assert.That(File.Exists(saved)).IsFalse();
             await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsNull();
             await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsNull();

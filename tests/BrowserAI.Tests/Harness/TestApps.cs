@@ -42,4 +42,11 @@ internal static class TestApps
         ArgumentNullException.ThrowIfNull(pass);
         return pass.Clients.Single(client => client.Key == app.Key).Report;
     }
+
+    /// <summary>What a run of RegisterAI answered about one app, or <see langword="null"/> when it answered nothing about it.</summary>
+    public static ToolResult? For(this ToolDocument document, string key)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.Results.FirstOrDefault(result => string.Equals(result.App.Key, key, StringComparison.Ordinal));
+    }
 }

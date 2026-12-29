@@ -404,7 +404,7 @@ internal sealed class RegisterAiTests
         await Assert.That(run.TimedOut).IsFalse();
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(ToolDocuments.TryRead(run, out var document, out var problem)).IsTrue().Because(problem);
-        await Assert.That(document!.Verb).IsEqualTo("status");
+        await Assert.That(document!.Version).IsEqualTo("1.0.0");
     }
 
     /// <summary>
@@ -708,7 +708,7 @@ internal sealed class RegisterAiTests
         await Assert.That(document!.For(TestApps.ClaudeCode.Key)!.Before.State).IsEqualTo("absent");
 
         // One result per app it publishes, with the name BrowserAI shows.
-        await Assert.That(string.Join(", ", document.Results.Select(static result => $"{result.App.Key} {result.App.DisplayName}")))
+        await Assert.That(string.Join(", ", document!.Results.Select(static result => $"{result.App.Key} {result.App.DisplayName}")))
             .IsEqualTo(string.Join(", ", root.GetProperty("harnesses").EnumerateArray().Select(static harness => $"{harness.GetProperty("id").GetString()} {harness.GetProperty("name").GetString()}")));
 
         // The control: the same document under another schema number is refused.

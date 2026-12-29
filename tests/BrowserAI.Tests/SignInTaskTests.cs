@@ -567,7 +567,7 @@ internal sealed class SignInTaskTests
             // The name is free, so anybody registers it.
             await Assert.That((await elsewhere.RegisterAsync(name, definition)).Change).IsEqualTo(TaskChange.Registered);
 
-            var before = await ScheduledTasks.DefinitionOfAsync(name);
+            var before = await StoredTasks.DefinitionOfAsync(name);
             var started = await elsewhere.RunAsync(name, App.PersonStart.StartedByPerson);
             var changed = definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal);
             var registered = await elsewhere.RegisterAsync(name, changed);
@@ -581,7 +581,7 @@ internal sealed class SignInTaskTests
                 await Assert.That(report.Detail).EndsWith($@"\{Environment.UserName}'.", StringComparison.OrdinalIgnoreCase);
             }
 
-            await Assert.That(await ScheduledTasks.DefinitionOfAsync(name)).IsEqualTo(before);
+            await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsEqualTo(before);
 
             var read = await ScheduledTasks.StateOfAsync(name, AnotherAccountsPipe.NobodyHere);
 
@@ -630,7 +630,7 @@ internal sealed class SignInTaskTests
 
             await Assert.That(registered.Change).IsEqualTo(TaskChange.Registered).Because(registered.Detail);
 
-            var kept = XDocument.Parse((await ScheduledTasks.DefinitionOfAsync(name))!);
+            var kept = XDocument.Parse((await StoredTasks.DefinitionOfAsync(name))!);
 
             await Assert.That(kept.Descendants().Count(element => element.Name.LocalName == "LogonTrigger")).IsEqualTo(1);
             await Assert.That(kept.Descendants().Single(element => element.Name.LocalName == "LogonTrigger").Elements().Single(element => element.Name.LocalName == "UserId").Value)
@@ -654,7 +654,7 @@ internal sealed class SignInTaskTests
 
                 await Assert.That(replaced.Change).IsEqualTo(TaskChange.Registered).Because(replaced.Detail);
                 await Assert.That((await ScheduledTasks.StateOfAsync(name)).State).IsEqualTo(disabled ? ScheduledTaskState.Disabled : ScheduledTaskState.Ready);
-                await Assert.That(ActionOf((await ScheduledTasks.DefinitionOfAsync(name))!)).IsEqualTo("--after");
+                await Assert.That(ActionOf((await StoredTasks.DefinitionOfAsync(name))!)).IsEqualTo("--after");
             }
         }
         finally
@@ -664,14 +664,14 @@ internal sealed class SignInTaskTests
             await Assert.That(removed.Change).IsEqualTo(TaskChange.Removed).Because(removed.Detail);
         }
 
-        await Assert.That(await ScheduledTasks.DefinitionOfAsync(name)).IsNull();
+        await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
         await Assert.That((await PatientScheduler.Real.RemoveAsync(name)).Change).IsEqualTo(TaskChange.Absent);
 
         // A task that is gone is not made by a replacement.
         var none = SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path);
 
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
-        await Assert.That(await ScheduledTasks.DefinitionOfAsync(name)).IsNull();
+        await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
         await Assert.That((await ScheduledTasks.Instance.RunAsync(name, App.PersonStart.StartedByPerson)).Change).IsEqualTo(TaskChange.NotRegistered);
     }
 

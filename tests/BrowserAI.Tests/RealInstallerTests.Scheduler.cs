@@ -318,7 +318,7 @@ internal sealed partial class RealInstallerTests
             .Because(await install.EvidenceAsync());
         await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo($"{RelayRecords.HeldNothing}\n{RelayRecords.HeldToTheBound}")
             .Because("a missing task is said when the hold runs out, since a background appears by itself at sign-in and after an update");
-        await Assert.That(await ScheduledTasks.DefinitionOfAsync(install.TaskName)).IsNull();
+        await Assert.That(await StoredTasks.DefinitionOfAsync(install.TaskName)).IsNull();
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
         await Assert.That(relay.JobProcessIds()).IsEquivalentTo([relay.ProcessId]);
 
@@ -428,7 +428,7 @@ internal sealed partial class RealInstallerTests
 
         // The background refuses its data root, records it and exits, which the scheduler's own last result
         // and the record both say.
-        await Assert.That(await WaitForAsync(async () => await ScheduledTasks.LastRunOfAsync(install.TaskName) is { Result: RefusedExitCode }))
+        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: RefusedExitCode }))
             .IsTrue()
             .Because($"the task's last result should become {RefusedExitCode}. {await install.EvidenceAsync()}");
 
