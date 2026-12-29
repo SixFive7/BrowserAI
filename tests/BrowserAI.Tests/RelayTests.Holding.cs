@@ -799,7 +799,7 @@ internal sealed partial class RelayTests
     /// <c>initialize</c>, then at its idle pace, and faster while it holds a call.
     /// </summary>
     [Test]
-    public async Task TheRelayLooksAtOnceAfterInitializeThenEveryTwoSecondsAndEveryHalfSecondWhileHolding()
+    public async Task TheRelayLooksAtOnceAfterInitializeThenAtItsIdlePaceAndFasterWhileItHoldsACall()
     {
         await using var rig = RelayRig.Start();
 

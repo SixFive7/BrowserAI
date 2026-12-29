@@ -164,11 +164,15 @@ internal sealed class InstallRootScopeTests
 
         await Assert.That(InstallRootScope.Judge(shortName, installRoot: null).MayServe).IsTrue();
 
-        // 8.3 names are a setting of the volume. Without them the two strings are equal, and the spelling
-        // still has to be served.
-        await Assert.That(
-            $"short name {(string.Equals(shortName, target.Path, StringComparison.OrdinalIgnoreCase) ? "is not generated on this volume" : "differs from the long path")}")
-            .IsNotEmpty();
+        // 8.3 names are a setting of the volume. Without them the check above read the long path, so the run says
+        // which of the two it was.
+        if (TestContext.Current?.OutputWriter is { } report)
+        {
+            await report.WriteLineAsync(
+                string.Equals(shortName, target.Path, StringComparison.OrdinalIgnoreCase)
+                    ? $"8.3 names OFF for this volume: '{target.Path}' has no short name, so none was judged."
+                    : $"8.3 names ON for this volume: '{shortName}' was judged.");
+        }
 
         await Assert.That(InstallRootScope.Judge(BrowserAI.Interop.VolumeIdentity.ExtendedLengthPrefix + target.Path, installRoot: null).MayServe).IsTrue();
     }
@@ -261,7 +265,6 @@ internal sealed class InstallRootScopeTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        var answered = System.Diagnostics.Stopwatch.StartNew();
         var crash = await relay.RoundTripAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_snapshot",
@@ -277,8 +280,8 @@ internal sealed class InstallRootScopeTests
         await Assert.That((bool?)crash["isError"]).IsTrue();
         await Assert.That(text).IsEqualTo(RelayErrors.RootRefused("browser_snapshot", state.Refusal, logs)).Because(text);
         await Assert.That(text).DoesNotContain("crashed");
-        await Assert.That(answered.Elapsed).IsLessThan(RelayConstants.HoldBound)
-            .Because("a recorded refusal is answered at once; holding cannot change it");
+        await Assert.That(await RelayRecords.ReasonsAsync(outside.Path, relay)).IsEqualTo(RelayRecords.HeldNothing)
+            .Because("holding cannot change a recorded refusal, so the relay holds nothing");
     }
 
     /// <summary>What a background writes once its pipe is taken and it serves.</summary>

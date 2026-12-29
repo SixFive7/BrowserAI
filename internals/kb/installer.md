@@ -72,7 +72,7 @@ That is the case for a build and for every test host. BrowserAI answers with "no
 Every process below inherits the variable, so it does not prove that the installer started this one. Velopack clears it in `Run`. So BrowserAI reads it before that call and clears it for what it starts itself. A silent install starts nothing.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `VelopackStartup.StartedByTheInstaller`
-- **Check again:** `InstallerHandoffTests.TheInstallersVariablesAreClearedAfterVelopackReadsThemAndBeforeAnythingStarts` and `RealInstallerTests.AnInstalledServerNeverSeesTheInstallersVariableAndACopyOutsideAnyInstallDoes`.
+- **Check again:** `InstallerHandoffTests.TheInstallersVariablesAreClearedAfterVelopackReadsThemAndBeforeAnythingStarts` and `InstallerHandoffTests.ThePublishedBinaryExitsWhenItsLauncherIsGoneAndStdinIsAConsole`.
 
 ## Hooks
 
@@ -179,7 +179,7 @@ It writes `Update.exe` anew from the new package and removes the package of the 
 That is the process that asked. After it, every other one in the install folder is ended. The updater's log says "Failed to wait" when the wait went well, and nothing when it ran out. A process that starts after the swap runs the new version.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `VelopackUpdateClient`, `BackgroundUpdates`
-- **Check again:** `BackgroundUpdatesTests.WhenEveryRelaySaysYesTheUpdateInstallsWithTheRestartArguments` holds BrowserAI's order. For Velopack, follow `--waitPid` through the Rust source.
+- **Check again:** `BackgroundUpdatesTests.WhenEveryRelaySaysYesTheUpdateInstallsWithTheRestartArguments` holds BrowserAI's order, and `RealInstallerTests.AnInstalledBackgroundTakesTheUpdateInItsFeedAndComesBackAsTheNewVersionOverTheSameData` installs a real update. For Velopack, follow `--waitPid` through the Rust source.
 
 ### A failed update starts the old version as if it had been updated
 It gets the same arguments and `VELOPACK_RESTART=true`. So BrowserAI hands the new version's number over in the arguments, and the start compares it with its own.
@@ -191,7 +191,7 @@ It gets the same arguments and `VELOPACK_RESTART=true`. So BrowserAI hands the n
 The updater tries the rename eleven times, one second apart, and gives up with the old version whole. By then the sessions have been closed for nothing. So BrowserAI first looks whether another program has something open there, and waits if so. After a failure it waits longer with each try of the same version.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `InstallFolderLook`, `UpdateTriesFile`, `UpdateBudgets.FailedUpdateFirstWait`, `UpdateBudgets.FailedUpdateLongestWait`
-- **Check again:** `InstallFolderLookTests`, and `FailedUpdateTests.TheWaitGrowsWithEveryFurtherTryOfTheSameVersion`.
+- **Check again:** `InstallFolderLookTests`, `FailedUpdateTests.TheWaitGrowsWithEveryFurtherTryOfTheSameVersion`, and `RealInstallerTests.AnInstalledBackgroundTakesTheUpdateInItsFeedAndComesBackAsTheNewVersionOverTheSameData`, which holds a file open in a real install.
 
 ### If the second rename fails, no program is left
 The old `current\` has been moved away and the new one cannot take its place, for example because a virus scanner has a file in it open for more than 30 seconds. Velopack then deletes both. Nothing starts any more and the uninstall refuses. Running the installer again repairs it, and the data is untouched.

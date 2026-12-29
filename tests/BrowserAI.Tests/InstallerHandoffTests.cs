@@ -59,36 +59,6 @@ internal sealed class InstallerHandoffTests
         await Assert.That(clear).IsLessThan(launch);
     }
 
-    [Test]
-    public async Task TheFirstRunVariableIsReadExactlyAsVelopackWritesIt()
-    {
-        var before = Environment.GetEnvironmentVariable(VelopackStartup.FirstRunVariable);
-
-        try
-        {
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, null);
-            await Assert.That(VelopackStartup.StartedByTheInstaller()).IsFalse();
-
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, "true");
-            await Assert.That(VelopackStartup.StartedByTheInstaller()).IsTrue();
-
-            // Velopack writes the lower-case literal. Another casing counts as the same value, and any other value
-            // is not the installer.
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, "TRUE");
-            await Assert.That(VelopackStartup.StartedByTheInstaller()).IsTrue();
-
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, "1");
-            await Assert.That(VelopackStartup.StartedByTheInstaller()).IsFalse();
-
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, string.Empty);
-            await Assert.That(VelopackStartup.StartedByTheInstaller()).IsFalse();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(VelopackStartup.FirstRunVariable, before);
-        }
-    }
-
     /// <summary>
     /// A client that hands the installer's variable on from its own environment is served like any other.
     /// </summary>
@@ -423,14 +393,5 @@ internal sealed class InstallerHandoffTests
             .ToList();
 
         await Assert.That(string.Join(", ", created)).IsEmpty();
-    }
-
-    /// <summary>Reads a log file that the writer may still hold open.</summary>
-    private static async Task<string> ReadSharedAsync(string path)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
-        using var reader = new StreamReader(stream);
-
-        return await reader.ReadToEndAsync();
     }
 }

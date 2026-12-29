@@ -1289,7 +1289,9 @@ internal sealed class ReleaseScriptTests
     /// </summary>
     /// <remarks>
     /// Every gate builds the installer this way first, so that the tests with a real installer run
-    /// this tree's hooks and not those of the last release. The pack here is a real one.
+    /// this tree's hooks and not those of the last release. That run of the script is the one looked at
+    /// here, when what it left is of this tree. Only without one does this test run the script itself, which
+    /// takes a minute and gives the same answer.
     /// </remarks>
     [Test]
     public async Task ATestPackOnlyRunPacksTheSuitesInstallerAndItsTwinAndNothingElse()
@@ -1297,6 +1299,24 @@ internal sealed class ReleaseScriptTests
         _ = await SuiteEnvironment.RequirePackagedReleaseAsync();
         await SuiteEnvironment.RequirePublishedSliceAsync();
         PublishedSlice.EnsureFresh();
+
+        if (await TheGatesPackAsync() is { } made)
+        {
+            await (TestContext.Current?.OutputWriter.WriteLineAsync($"Looked at the pack under {ReleaseLayout.TestDirectory}, made from {made.From:O} to {made.To:O}, and made none.") ?? Task.CompletedTask);
+
+            // Nothing was written among the files of a release while it was made. A release that was cut before
+            // it or after it may stand there.
+            await Assert.That(string.Join(", ", WrittenAmongTheReleases(made.From, made.To))).IsEmpty();
+            await HoldsTheInstallerAndItsTwinAsync(ReleaseLayout.TestDirectory, ReleaseLayout.PackedBinaries);
+
+            // What that run said is in the gate's own log, so the lines with the times are looked for in the
+            // script.
+            var script = await File.ReadAllTextAsync(ReleaseScript);
+
+            await Assert.That(script).Contains("Write-Host \"vpk pack of $testPackId took");
+            await Assert.That(script).Contains("Write-Host \"vpk pack of the twin took");
+            return;
+        }
 
         using var scratch = await ScratchDirectory.CreateAsync("release-test-pack-only");
 
@@ -1338,25 +1358,89 @@ internal sealed class ReleaseScriptTests
             .IsEqualTo(string.Join(", ", shipping.Where(file => Path.GetDirectoryName(file) == releases).Select(Path.GetFileName).Append("archive").Append("test-pack").Order(StringComparer.Ordinal)));
         await Assert.That(Directory.EnumerateFileSystemEntries(archive).Count()).IsEqualTo(1);
 
-        // The suite's installer, at this tree's version, carrying this tree's binaries.
-        var version = PublishedSlice.BakedVersion();
-        var testPack = Path.Combine(releases, "test-pack");
-        var package = Path.Combine(testPack, $"{ReleaseLayout.TestPackId}-{version}-full.nupkg");
-
-        await Assert.That(File.Exists(Path.Combine(testPack, $"{ReleaseLayout.TestDownloadId}-installer.exe"))).IsTrue();
-        await Assert.That(File.Exists(package)).IsTrue();
-        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(package, ReleaseLayout.PackedBinariesFor(fromReleasePublish: false))).IsNull();
-
-        // And its twin, under the shipping id, with nothing an installer could run.
-        var twin = Path.Combine(testPack, "twin");
-
-        await Assert.That(string.Join(", ", Directory.EnumerateFiles(twin).Select(Path.GetFileName).Order(StringComparer.Ordinal)))
-            .IsEqualTo(string.Join(", ", new[] { $"{ReleaseLayout.PackId}-{version}-full.nupkg", "RELEASES", $"assets.{ReleaseLayout.Channel}.json", $"releases.{ReleaseLayout.Channel}.json" }.Order(StringComparer.Ordinal)));
+        await HoldsTheInstallerAndItsTwinAsync(Path.Combine(releases, "test-pack"), ReleaseLayout.PackedBinariesFor(fromReleasePublish: false));
 
         // It says how long each pack took.
         await Assert.That(output).Contains($"vpk pack of {ReleaseLayout.TestPackId} took");
         await Assert.That(output).Contains("vpk pack of the twin took");
     }
+
+    /// <summary>
+    /// When the test pack that lies there was made, or <see langword="null"/> when it says nothing about this
+    /// tree and this script.
+    /// </summary>
+    /// <remarks>
+    /// The script copies the publish, packs, and packs the twin, in that order. So the copy's folder and the
+    /// twin's folder give the two ends. The pack counts when it has this tree's version and the bytes of the
+    /// program this run tests, and when no script under <c>build</c> was changed after it.
+    /// </remarks>
+    private static async Task<(DateTime From, DateTime To)?> TheGatesPackAsync()
+    {
+        var root = RepositoryLayout.Root.FullName;
+        var copy = new DirectoryInfo(Path.Combine(root, "artifacts", "publish-test-pack"));
+        var package = new FileInfo(Path.Combine(ReleaseLayout.TestDirectory, $"{ReleaseLayout.TestPackId}-{PublishedSlice.BakedVersion()}-full.nupkg"));
+        var twin = new DirectoryInfo(ReleaseLayout.TwinDirectory);
+
+        if (!copy.Exists || !package.Exists || !twin.Exists)
+        {
+            return null;
+        }
+
+        var (from, to) = (copy.LastWriteTimeUtc, twin.LastWriteTimeUtc);
+        var changed = new DirectoryInfo(Path.Combine(root, "build")).EnumerateFiles("*.ps1").Max(static script => script.LastWriteTimeUtc);
+
+        return changed < from
+            && from < package.LastWriteTimeUtc
+            && package.LastWriteTimeUtc < to
+            && await ReleaseLayout.MismatchBetweenAsync(package.FullName, ReleaseLayout.PackedBinaries) is null
+                ? (from, to)
+                : null;
+    }
+
+    /// <summary>
+    /// Every file of a release, everything under the release folder but the test pack, that was written or made
+    /// between two moments.
+    /// </summary>
+    private static List<string> WrittenAmongTheReleases(DateTime from, DateTime to)
+    {
+        return
+        [
+            .. new DirectoryInfo(ReleaseLayout.Directory)
+                .EnumerateFiles("*", SearchOption.AllDirectories)
+                .Where(static file => !WindowWatch.IsUnder(file.FullName, ReleaseLayout.TestDirectory))
+                .Where(file => isBetween(file.LastWriteTimeUtc) || isBetween(file.CreationTimeUtc))
+                .Select(static file => Path.GetRelativePath(ReleaseLayout.Directory, file.FullName))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        bool isBetween(DateTime moment) => from <= moment && moment <= to;
+    }
+
+    /// <summary>
+    /// Holds what a test-pack-only run leaves in its folder: the suite's installer at this tree's version with
+    /// these binaries, its twin, and nothing else.
+    /// </summary>
+    private static async Task HoldsTheInstallerAndItsTwinAsync(string testPack, IReadOnlyList<(string Entry, string Published)> binaries)
+    {
+        var version = PublishedSlice.BakedVersion();
+        var package = $"{ReleaseLayout.TestPackId}-{version}-full.nupkg";
+        string[] feed = ["RELEASES", $"assets.{ReleaseLayout.Channel}.json", $"releases.{ReleaseLayout.Channel}.json"];
+
+        await Assert.That(EntriesOf(testPack))
+            .IsEqualTo(Listed([.. feed, package, $"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip", "twin"]));
+        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(Path.Combine(testPack, package), binaries)).IsNull();
+
+        // The twin is under the shipping id, with nothing an installer could run.
+        await Assert.That(EntriesOf(Path.Combine(testPack, "twin")))
+            .IsEqualTo(Listed([.. feed, $"{ReleaseLayout.PackId}-{version}-full.nupkg"]));
+    }
+
+    /// <summary>The files and folders directly in a folder, as one comparable string.</summary>
+    private static string EntriesOf(string folder) =>
+        Listed(Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName));
+
+    /// <summary>Names as one comparable string.</summary>
+    private static string Listed(IEnumerable<string?> names) => string.Join(", ", names.Order(StringComparer.Ordinal));
 
     /// <summary>
     /// What an Add/Remove entry is, decided from its recorded location: a real install is never
@@ -1729,7 +1813,7 @@ internal sealed class ReleaseScriptTests
             "--legacyConsole",
         ];
 
-        await Assert.That(await VpkAsync([.. common, "--packVersion", "1.0.0", "--outputDir", withOption])).IsEqualTo(0);
+        await Assert.That(await Vpk.RunAsync([.. common, "--packVersion", "1.0.0", "--outputDir", withOption])).IsEqualTo(0);
 
         // The same starting feed for both, so that only the option differs.
         foreach (var file in new DirectoryInfo(withOption).EnumerateFiles())
@@ -1737,8 +1821,8 @@ internal sealed class ReleaseScriptTests
             await TestFiles.CopyAsync(file.FullName, Path.Combine(without, file.Name));
         }
 
-        await Assert.That(await VpkAsync([.. common, "--packVersion", "1.1.0", "--outputDir", withOption, "--delta", "None"])).IsEqualTo(0);
-        await Assert.That(await VpkAsync([.. common, "--packVersion", "1.1.0", "--outputDir", without])).IsEqualTo(0);
+        await Assert.That(await Vpk.RunAsync([.. common, "--packVersion", "1.1.0", "--outputDir", withOption, "--delta", "None"])).IsEqualTo(0);
+        await Assert.That(await Vpk.RunAsync([.. common, "--packVersion", "1.1.0", "--outputDir", without])).IsEqualTo(0);
 
         // With the option: full packages only, and the feed says so.
         await Assert.That(DeltaPackagesIn(withOption)).IsEmpty();
@@ -1762,27 +1846,6 @@ internal sealed class ReleaseScriptTests
                     $"No BrowserAI.TestProbe.exe under '{probe.FullName}'. It is the small real PE this arm packs;"
                     + " build the solution and run again."))
             : throw new InvalidOperationException($"'{probe.FullName}' does not exist, so there is nothing small to pack.");
-    }
-
-    /// <summary>Runs <c>vpk</c> and returns its exit code.</summary>
-    private static async Task<int> VpkAsync(string[] arguments)
-    {
-        ChildRunner.Result packaging;
-
-        try
-        {
-            packaging = await ChildRunner.RunAsync("vpk", arguments, Environment.CurrentDirectory, TestDefaults.ProcessHang);
-        }
-        catch (FileNotFoundException absent)
-        {
-            throw new InvalidOperationException(
-                "'vpk' did not start. The release script needs it too, and refuses without it:"
-                + " dotnet tool install -g vpk --version <the Velopack the build resolved>.",
-                absent);
-        }
-
-        return packaging.ExitCode
-            ?? throw new TimeoutException($"vpk did not exit within {TestDefaults.ProcessHang} and was terminated. It said: {packaging.StandardOutput}{packaging.StandardError}");
     }
 
     /// <summary>The delta packages in a feed directory.</summary>

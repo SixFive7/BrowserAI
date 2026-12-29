@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.Coordination;
-using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -42,7 +41,6 @@ internal sealed partial class RealInstallerTests
     /// test's own cleaning up is never what ended it. How each server said it ended goes to the output.
     /// </remarks>
     [Test]
-    [NotInParallel]
     public async Task ASessionGoesFromOneRealClientToTheNextWithItsPageStillLoaded()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -64,12 +62,8 @@ internal sealed partial class RealInstallerTests
         var background = await TheSchedulersBackgroundAsync(install, StartedByTheSuite);
 
         // The install hook registers BrowserAI within a budget, and on a machine too busy for it the
-        // background does. A background makes one pass, at its start, so after that nothing is left to
-        // wait for.
-        _ = await WaitForAsync(async () => await BothClientsStartAsync(install) || await ThePassEndedAsync(install, background));
-
-        await Assert.That(await BothClientsStartAsync(install)).IsTrue()
-            .Because($"the install hook or the background's pass registers BrowserAI with both clients. {await RegistrationSaidAsync(install)}");
+        // background does.
+        await BothClientsGetTheirEntryAsync(install.Place, background);
 
         using var site = LoopbackSite.Start();
         using var sessions = await ScratchDirectory.CreateAsync("real-clients-session");
@@ -202,17 +196,58 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// Whether both scratch client configurations start the install's own BrowserAI. No while RegisterAI
-    /// has either file open or half written.
+    /// Starts an install's background as its sign-in trigger does, holds that it registers BrowserAI with both
+    /// clients, and stops it through its pipe.
     /// </summary>
-    private static async Task<bool> BothClientsStartAsync(SuiteInstall install)
+    private static async Task TheNextStartRegistersAsync(InstalledPlace place)
+    {
+        var background = await StartThroughTheTaskAsync(place);
+
+        await BothClientsGetTheirEntryAsync(place, background);
+
+        var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(place.Pipe, place.Record, TestDefaults.ProcessHang);
+
+        await Assert.That(stopped).IsEqualTo(BackgroundStopOutcome.Ended).Because(detail);
+    }
+
+    /// <summary>
+    /// Starts an install's background as its sign-in trigger does, waits until it has written its record, and
+    /// gives that.
+    /// </summary>
+    private static async Task<BackgroundRecordState> StartThroughTheTaskAsync(InstalledPlace place)
+    {
+        var run = await ScheduledTasks.Instance.RunAsync(place.TaskName, StartedByTheSuite);
+
+        await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
+        await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(place.Record) is { Ended: null })).IsTrue()
+            .Because($"the task that the install hook registered starts the background. {await RegistrationSaidAsync(place)}");
+
+        return await BackgroundRecord.ReadAsync(place.Record)
+            ?? throw new InvalidOperationException($"The record {place.Record} was there a moment ago and is not any more.");
+    }
+
+    /// <summary>
+    /// Waits until both clients start the install's BrowserAI, or until the background has made the one pass it
+    /// makes, at its start. After that nothing is left to wait for.
+    /// </summary>
+    private static async Task BothClientsGetTheirEntryAsync(InstalledPlace place, BackgroundRecordState background)
+    {
+        _ = await WaitForAsync(async () => await BothClientsStartAsync(place) || await ThePassEndedAsync(place, background));
+
+        await Assert.That(await BothClientsStartAsync(place)).IsTrue()
+            .Because($"the install hook or the background's pass registers BrowserAI with both clients. {await RegistrationSaidAsync(place)}");
+    }
+
+    /// <summary>
+    /// Whether both scratch client configurations start the install's own BrowserAI over its own data root. No
+    /// while RegisterAI has either file open or half written.
+    /// </summary>
+    private static async Task<bool> BothClientsStartAsync(InstalledPlace place)
     {
         try
         {
-            return await ClaudeEntryInAsync(install.ClaudeConfig) is { } claude
-                && await CodexEntryInAsync(install.CodexHome) is { } codex
-                && claude.Split('\n')[0] == Normalised(install.App)
-                && codex.Split('\n')[0] == Normalised(install.App);
+            return await ClaudeEntryInAsync(place.Homes.ClaudeConfig) == place.RelayCommand
+                && await CodexEntryInAsync(place.Homes.CodexHome) == place.RelayCommand;
         }
         catch (Exception failure) when (failure is IOException or JsonException)
         {
@@ -228,15 +263,15 @@ internal sealed partial class RealInstallerTests
     private static readonly Regex APassEnded = new(@"BrowserAI\.Registration\[(?:8|10|17|18|19|23|24)\]|BrowserAI\.Registration\[9\] .*: codex=");
 
     /// <summary>Whether the pass the background makes at its start has ended, whatever came of it.</summary>
-    private static async Task<bool> ThePassEndedAsync(SuiteInstall install, BackgroundRecordState background) =>
-        APassEnded.IsMatch(await BackgroundSaidAsync(install, background));
+    private static async Task<bool> ThePassEndedAsync(InstalledPlace place, BackgroundRecordState background) =>
+        APassEnded.IsMatch(await BackgroundSaidAsync(place, background));
 
     /// <summary>What the install hook and the background recorded about the registration, for a failure message.</summary>
-    private static async Task<string> RegistrationSaidAsync(SuiteInstall install)
+    private static async Task<string> RegistrationSaidAsync(InstalledPlace place)
     {
         var said = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(new LocalAppDataPaths(install.DataRoot).LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal))
+        foreach (var file in Directory.EnumerateFiles(place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal))
         {
             said.AddRange((await ReadSharedAsync(file)).Split('\n').Where(line => line.Contains("BrowserAI.Registration[", StringComparison.Ordinal)).Select(line => line.TrimEnd('\r')));
         }
@@ -408,7 +443,7 @@ internal sealed partial class RealInstallerTests
 
         var server = new ClientsServer(servers[0], ProcessIdentity.CreationTimeOf(servers[0]), startedBy, ProcessIdentity.CreationTimeOf(startedBy));
 
-        await Assert.That(await BackgroundSaidAsync(install, background)).Contains($"Relay {server.ProcessId.ToString(CultureInfo.InvariantCulture)}-")
+        await Assert.That(await BackgroundSaidAsync(install.Place, background)).Contains($"Relay {server.ProcessId.ToString(CultureInfo.InvariantCulture)}-")
             .Because("the calls the client made went through this server to the background the task started");
 
         return server;
@@ -425,17 +460,17 @@ internal sealed partial class RealInstallerTests
 
         var went = new Regex($@"Relay {server.ProcessId.ToString(CultureInfo.InvariantCulture)}-\d+ disconnected; .*$", RegexOptions.Multiline);
 
-        await Assert.That(await WaitForAsync(async () => went.IsMatch(await BackgroundSaidAsync(install, background)))).IsTrue()
+        await Assert.That(await WaitForAsync(async () => went.IsMatch(await BackgroundSaidAsync(install.Place, background)))).IsTrue()
             .Because($"the background records the going of every client. {await install.EvidenceAsync()}");
-        await Assert.That(went.Match(await BackgroundSaidAsync(install, background)).Value).Contains("0 relay(s) and 1 session(s) are left")
+        await Assert.That(went.Match(await BackgroundSaidAsync(install.Place, background)).Value).Contains("0 relay(s) and 1 session(s) are left")
             .Because($"the session of {client} is kept with its browser up");
 
-        var said = await ProcessLogRecords.InAsync(new LocalAppDataPaths(install.DataRoot).LogDirectory, server.ProcessId, server.Created);
+        var said = await ProcessLogRecords.InAsync(install.Place.LogDirectory, server.ProcessId, server.Created);
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync($"The BrowserAI of {client} said last: {said.TrimEnd().Split('\n')[^1].TrimEnd()}") ?? Task.CompletedTask);
     }
 
     /// <summary>What the background the task started has recorded in its data root's log so far.</summary>
-    private static Task<string> BackgroundSaidAsync(SuiteInstall install, BackgroundRecordState background) =>
-        ProcessLogRecords.InAsync(new LocalAppDataPaths(install.DataRoot).LogDirectory, background.ProcessId, background.CreatedFileTime);
+    private static Task<string> BackgroundSaidAsync(InstalledPlace place, BackgroundRecordState background) =>
+        ProcessLogRecords.InAsync(place.LogDirectory, background.ProcessId, background.CreatedFileTime);
 }

@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using BrowserAI.Coordination;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
@@ -26,13 +27,19 @@ namespace BrowserAI.Tests;
 /// would take a person's entries away.
 /// </para>
 /// <para>
-/// The hooks inherit this process's environment, so every test names scratch folders for the data root
-/// and for the AI apps' settings. Without them a real installer would write the person's own settings.
-/// <c>[NotInParallel]</c> has no key, because those variables reach every BrowserAI that any other test
-/// starts meanwhile, and none of those holds a key.
+/// The hooks inherit the installer's environment, so every <c>Setup.exe</c> and every <c>Update.exe</c> is
+/// handed scratch folders for the data root and for the AI apps' settings (<see cref="InstalledPlace"/>).
+/// Without them a real installer would write the person's own settings. They are handed to those two
+/// programs alone and never set for this process, so no other test's BrowserAI can inherit them, and other
+/// tests run beside these.
+/// </para>
+/// <para>
+/// The key holds these tests apart from each other. They share what Velopack and the hooks keep once per
+/// pack or once per person: the uninstall entry, the Start Menu shortcut, the toasts' activator and the link
+/// scheme of the suite's pack, and the person's <c>PATH</c>.
 /// </para>
 /// </remarks>
-[NotInParallel]
+[NotInParallel("installer")]
 internal sealed partial class RealInstallerTests
 {
     /// <summary>
@@ -55,14 +62,9 @@ internal sealed partial class RealInstallerTests
 
         // The scratch folders of every app's settings, the data root and an empty update feed. The install
         // hook reads the three once and writes them into the task's action.
-        var homes = await ScratchHomes.CreateAsync(clientConfig.Path);
+        var place = new InstalledPlace(installRoot.Path, dataRoot.Path, feed.Path, await ScratchHomes.CreateAsync(clientConfig.Path));
 
-        using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
-        {
-            [HarnessHomes.InstallerVariable] = homes.Homes.InstallerValue,
-            [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-            [UpdateConfiguration.FeedVariable] = feed.Path,
-        });
+        using var underWay = ReleaseLayout.InstallingInto(installRoot.Path);
 
         // What a person's own install has, read before anything runs and compared at the end. Absent is a
         // good state too, and must still be absent then.
@@ -75,12 +77,12 @@ internal sealed partial class RealInstallerTests
 
         try
         {
-            await InstallTwiceAndUninstall(setup, installRoot, dataRoot, logs, planted, new ClientSandbox(homes, feed.Path));
+            await InstallTwiceAndUninstall(setup, place, logs, planted);
         }
         finally
         {
             // In a finally, so that a red test leaves nothing behind for the next run.
-            await ReclaimAsync(installRoot.Path);
+            await ReclaimAsync(place);
         }
 
         // The person's own entry is what it was, or still absent.
@@ -92,7 +94,7 @@ internal sealed partial class RealInstallerTests
 
         // No BrowserAI shortcut points into this test's scratch root, which a shared title would cause.
         var repointed = startMenuAfter
-            .Where(shortcut => Mentions(shortcut.Value, installRoot.Path))
+            .Where(shortcut => PackComparison.Mentions(shortcut.Value, installRoot.Path))
             .Select(shortcut => shortcut.Key)
             .Order(StringComparer.Ordinal);
 
@@ -111,7 +113,7 @@ internal sealed partial class RealInstallerTests
     /// <summary>Every <c>BrowserAI*.lnk</c> directly under the person's Start Menu programs, by file name, with its bytes.</summary>
     /// <remarks>
     /// The bytes and no resolved target, which would need COM: a shortcut holds its target's path as text,
-    /// so <see cref="Mentions"/> finds one that points into a scratch root.
+    /// so <see cref="PackComparison.Mentions"/> finds one that points into a scratch root.
     /// </remarks>
     private static async Task<Dictionary<string, byte[]>> ReadStartMenuShortcutsAsync()
     {
@@ -205,11 +207,15 @@ internal sealed partial class RealInstallerTests
         // The hooks set BrowserAI up in every app and write a record, so both go to scratch.
         var homes = await ScratchHomes.CreateAsync(clientConfig.Path);
 
-        using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
-        {
-            [HarnessHomes.InstallerVariable] = homes.Homes.InstallerValue,
-            [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-        });
+        // Four roots with the data root and the apps' settings in common, and no update feed.
+        var roots = new[] { namedRootFirst, namedRootSecond, otherRootFirst, otherRootSecond }
+            .Select(root => new InstalledPlace(root.Path, dataRoot.Path, UpdateFeed: null, homes))
+            .ToList();
+
+        using var firstUnderWay = ReleaseLayout.InstallingInto(namedRootFirst.Path);
+        using var secondUnderWay = ReleaseLayout.InstallingInto(namedRootSecond.Path);
+        using var thirdUnderWay = ReleaseLayout.InstallingInto(otherRootFirst.Path);
+        using var fourthUnderWay = ReleaseLayout.InstallingInto(otherRootSecond.Path);
 
         var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
         var startMenuBefore = await ReadStartMenuShortcutsAsync();
@@ -219,14 +225,14 @@ internal sealed partial class RealInstallerTests
         try
         {
             // The root the key names goes first, and then the root it does not name.
-            await InstallTwoRootsAndUninstall(setup, namedRootFirst.Path, namedRootSecond.Path, uninstallTheNamedRootFirst: true, logs.Path, dataRoot.Path, homes.Homes);
-            await InstallTwoRootsAndUninstall(setup, otherRootFirst.Path, otherRootSecond.Path, uninstallTheNamedRootFirst: false, logs.Path, dataRoot.Path, homes.Homes);
+            await InstallTwoRootsAndUninstall(setup, roots[0], roots[1], uninstallTheNamedRootFirst: true, logs.Path);
+            await InstallTwoRootsAndUninstall(setup, roots[2], roots[3], uninstallTheNamedRootFirst: false, logs.Path);
         }
         finally
         {
-            foreach (var root in new[] { namedRootFirst, namedRootSecond, otherRootFirst, otherRootSecond })
+            foreach (var root in roots)
             {
-                await ReclaimAsync(root.Path);
+                await ReclaimAsync(root);
             }
         }
 
@@ -253,66 +259,57 @@ internal sealed partial class RealInstallerTests
     /// <param name="second">The root installed second, which the key ends up naming.</param>
     /// <param name="uninstallTheNamedRootFirst">Whether the first uninstall is of the root the key names.</param>
     /// <param name="logs">Where Velopack's own logs go.</param>
-    /// <param name="dataRoot">The scratch data root, which each task's action carries.</param>
-    /// <param name="homes">The scratch folders of the apps' settings, which each task's action carries.</param>
     private static async Task InstallTwoRootsAndUninstall(
         string setup,
-        string first,
-        string second,
+        InstalledPlace first,
+        InstalledPlace second,
         bool uninstallTheNamedRootFirst,
-        string logs,
-        string dataRoot,
-        HarnessHomes homes)
+        string logs)
     {
         var order = uninstallTheNamedRootFirst ? "named-first" : "other-first";
 
-        await Assert.That(await RunAsync(setup, ["--silent", "--log", Path.Combine(logs, $"{order}-install-1.log"), "--installto", first])).IsEqualTo(0);
-        await Assert.That(InstallLocationOfTheTestKey()).IsEqualTo(Normalised(first));
+        await Assert.That(await InstallAsync(setup, first, Path.Combine(logs, $"{order}-install-1.log"))).IsEqualTo(0);
+        await Assert.That(InstallLocationOfTheTestKey()).IsEqualTo(Normalised(first.InstallRoot));
 
         // The second install rewrites the one key. The first root is still a complete install that no entry
         // points at.
-        await Assert.That(await RunAsync(setup, ["--silent", "--log", Path.Combine(logs, $"{order}-install-2.log"), "--installto", second])).IsEqualTo(0);
-        await Assert.That(InstallLocationOfTheTestKey()).IsEqualTo(Normalised(second));
+        await Assert.That(await InstallAsync(setup, second, Path.Combine(logs, $"{order}-install-2.log"))).IsEqualTo(0);
+        await Assert.That(InstallLocationOfTheTestKey()).IsEqualTo(Normalised(second.InstallRoot));
         await Assert.That(IsACompleteInstall(first)).IsTrue();
 
         // Each root put its own folder on the PATH, and an uninstall takes off its own alone, which keeps
         // the suite's pack away from a person's entry.
-        var firstEntry = Path.Combine(first, RegistrationTarget.CurrentDirectoryName);
-        var secondEntry = Path.Combine(second, RegistrationTarget.CurrentDirectoryName);
-
-        await Assert.That(PathEntriesNaming(firstEntry)).IsEqualTo(1);
-        await Assert.That(PathEntriesNaming(secondEntry)).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(first.Current)).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(second.Current)).IsEqualTo(1);
 
         // Each root registered a sign-in task of its own, for the data root and the folders the installer
         // named.
-        var background = SignInTask.ArgumentsFor(dataRoot, updateSource: null, homes);
-
-        await Assert.That(await SignInCommandOfAsync(first, background)).IsEqualTo(Path.Combine(first, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
-        await Assert.That(await SignInCommandOfAsync(second, background)).IsEqualTo(Path.Combine(second, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
+        await Assert.That(await SignInCommandOfAsync(first)).IsEqualTo(first.App);
+        await Assert.That(await SignInCommandOfAsync(second)).IsEqualTo(second.App);
 
         var (goesFirst, staysBehind) = uninstallTheNamedRootFirst ? (second, first) : (first, second);
 
-        await Assert.That(await RunAsync(Path.Combine(goesFirst, "Update.exe"), ["--uninstall", "--silent"])).IsEqualTo(0);
-        await WaitOutTheDeferredRemoval(Path.Combine(goesFirst, RegistrationTarget.CurrentDirectoryName));
+        await Assert.That(await UninstallAsync(goesFirst)).IsEqualTo(0);
+        await TheInstallRootWentAsync(goesFirst.InstallRoot);
 
         // Either uninstall deletes the one key, while the other root still holds a complete install.
         await Assert.That(ReadUninstallKey(ReleaseLayout.TestUninstallKey)).IsEqualTo("<absent>");
         await Assert.That(IsACompleteInstall(staysBehind)).IsTrue();
 
         // The PATH lost the uninstalled root's entry and kept the other's.
-        await Assert.That(PathEntriesNaming(Path.Combine(goesFirst, RegistrationTarget.CurrentDirectoryName))).IsEqualTo(0);
-        await Assert.That(PathEntriesNaming(Path.Combine(staysBehind, RegistrationTarget.CurrentDirectoryName))).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(goesFirst.Current)).IsEqualTo(0);
+        await Assert.That(PathEntriesNaming(staysBehind.Current)).IsEqualTo(1);
 
         // So did the scheduler.
-        await Assert.That(await SignInCommandOfAsync(goesFirst, background)).IsNull();
-        await Assert.That(await SignInCommandOfAsync(staysBehind, background)).IsNotNull();
+        await Assert.That(await SignInCommandOfAsync(goesFirst)).IsNull();
+        await Assert.That(await SignInCommandOfAsync(staysBehind)).IsNotNull();
 
         // The root left behind still uninstalls cleanly, with no key to find.
-        await Assert.That(await RunAsync(Path.Combine(staysBehind, "Update.exe"), ["--uninstall", "--silent"])).IsEqualTo(0);
-        await WaitOutTheDeferredRemoval(Path.Combine(staysBehind, RegistrationTarget.CurrentDirectoryName));
+        await Assert.That(await UninstallAsync(staysBehind)).IsEqualTo(0);
+        await TheInstallRootWentAsync(staysBehind.InstallRoot);
         await Assert.That(ReadUninstallKey(ReleaseLayout.TestUninstallKey)).IsEqualTo("<absent>");
-        await Assert.That(PathEntriesNaming(Path.Combine(staysBehind, RegistrationTarget.CurrentDirectoryName))).IsEqualTo(0);
-        await Assert.That(await SignInCommandOfAsync(staysBehind, background)).IsNull();
+        await Assert.That(PathEntriesNaming(staysBehind.Current)).IsEqualTo(0);
+        await Assert.That(await SignInCommandOfAsync(staysBehind)).IsNull();
     }
 
     /// <summary>
@@ -320,20 +317,86 @@ internal sealed partial class RealInstallerTests
     /// <see langword="null"/> when there is no such task.
     /// </summary>
     /// <remarks>The arguments are compared here too: a command alone would pass a task that starts something else.</remarks>
-    private static async Task<string?> SignInCommandOfAsync(string installRoot, string arguments)
+    private static async Task<string?> SignInCommandOfAsync(InstalledPlace place)
     {
-        if (await StoredTaskOfAsync(SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot)) is not { } task)
+        if (await StoredTaskOfAsync(place.TaskName) is not { } task)
         {
             return null;
         }
 
-        return task.Arguments == arguments
+        return task.Arguments == place.TaskAction
             ? task.Command
             : $"<a task whose arguments are '{task.Arguments}'>";
     }
 
-    /// <summary>The scratch settings of the AI apps and the empty update feed an installer is given.</summary>
-    private sealed record ClientSandbox(ScratchHomes Homes, string UpdateFeed);
+    /// <summary>One install of the suite's pack: where it is, and the three settings its installer is handed.</summary>
+    /// <param name="InstallRoot">The scratch install root, under the profile.</param>
+    /// <param name="DataRoot">The scratch data root.</param>
+    /// <param name="UpdateFeed">The folder the install looks for updates in, or <see langword="null"/> to name none.</param>
+    /// <param name="Homes">The scratch folders of every AI app's settings.</param>
+    private sealed record InstalledPlace(string InstallRoot, string DataRoot, string? UpdateFeed, ScratchHomes Homes)
+    {
+        /// <summary>
+        /// The environment of <c>Setup.exe</c> and <c>Update.exe</c>, on top of this process's own. The hooks
+        /// inherit it from them.
+        /// </summary>
+        /// <remarks>
+        /// The uninstall needs it as well. Its hook falls back on what the install saved beside itself, and an
+        /// install that stopped half way may have saved nothing: the hook would then open its log in the
+        /// person's own data root.
+        /// </remarks>
+        public Dictionary<string, string?> Variables => new()
+        {
+            [HarnessHomes.InstallerVariable] = Homes.Homes.InstallerValue,
+            [BrowserAiPaths.AppRootOverride] = DataRoot,
+
+            // Taken out when the test names no feed, so that one this run was started with does not count.
+            [UpdateConfiguration.FeedVariable] = UpdateFeed,
+        };
+
+        /// <summary>The folder of the application, which the hooks put on the PATH.</summary>
+        public string Current => Path.Combine(InstallRoot, RegistrationTarget.CurrentDirectoryName);
+
+        /// <summary>The one executable, in <c>current\</c>.</summary>
+        public string App => Path.Combine(Current, RegistrationTarget.AppFileName);
+
+        /// <summary>The install's own updater, which is its uninstaller too.</summary>
+        public string UpdateExe => Path.Combine(InstallRoot, Program.UpdaterFileName);
+
+        /// <summary>The task the install hook registers.</summary>
+        public string TaskName => SignInTask.NameFor(ReleaseLayout.TestPackId, InstallRoot);
+
+        /// <summary>The task's action, as the install hook writes it from the installer's settings.</summary>
+        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, UpdateFeed, Homes.Homes);
+
+        /// <summary>The command and the arguments an AI app starts BrowserAI with, as <see cref="Spelled"/> writes them.</summary>
+        public string RelayCommand => Spelled([App, RegistrationTarget.McpArgument, SignInTask.DataRootArgument, DataRoot]);
+
+        /// <summary>The background's pipe, for this install and this data root.</summary>
+        public string Pipe => BackgroundPipe.NameFor(InstallRoot, DataRoot);
+
+        /// <summary>The background's record.</summary>
+        public string Record => BackgroundRecord.PathFor(DataRoot, Pipe);
+
+        /// <summary>Where the hooks, the background and the relays of this data root write their logs.</summary>
+        public string LogDirectory => new LocalAppDataPaths(DataRoot).LogDirectory;
+
+        /// <summary>Whether a background of this install runs: its record names a live process, or its pipe is there.</summary>
+        public async Task<bool> BackgroundRunsAsync() =>
+            (await BackgroundRecord.ReadAsync(Record) is { Ended: null } record && ProcessIdentity.IsAlive(record.ProcessId, record.CreatedFileTime))
+            || NamedPipes.HasFreeInstanceNow(Pipe);
+    }
+
+    /// <summary>Installs the suite's pack silently into a place, and gives the exit code of <c>Setup.exe</c>.</summary>
+    /// <param name="setup">The suite's installer.</param>
+    /// <param name="place">Where it goes, and what the installer is handed.</param>
+    /// <param name="log">The file Velopack writes its own log to.</param>
+    /// <returns>The exit code.</returns>
+    private static Task<int> InstallAsync(string setup, InstalledPlace place, string log) =>
+        RunAsync(setup, ["--silent", "--log", log, "--installto", place.InstallRoot], place);
+
+    /// <summary>Uninstalls a place silently, and gives the exit code of its <c>Update.exe</c>.</summary>
+    private static Task<int> UninstallAsync(InstalledPlace place) => RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);
 
     /// <summary>
     /// The three things the hooks set in a Task Scheduler definition: the command, its arguments and what
@@ -482,88 +545,6 @@ internal sealed partial class RealInstallerTests
         return $"{activator} -> {activator}: {ToastActivatorRegistration.CommandFor(app)}".ToUpperInvariant();
     }
 
-    /// <summary>
-    /// A server started as the installer starts one, with <c>VELOPACK_FIRSTRUN</c> set and no client on its
-    /// standard input, takes the general exit, installed or copied outside any install.
-    /// </summary>
-    /// <remarks>
-    /// Velopack 1.2.158 clears the variable on an installed process and only there, so the copy still has
-    /// it. Both start in a rig that shows no window.
-    /// </remarks>
-    [Test]
-    public async Task AnInstalledServerNeverSeesTheInstallersVariableAndACopyOutsideAnyInstallDoes()
-    {
-        var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
-
-        using var installRoot = await ScratchDirectory.CreateUnderProfileAsync("firstrun-installed");
-        using var outside = await ScratchDirectory.CreateUnderProfileAsync("firstrun-outside");
-        using var installedData = await ScratchDirectory.CreateUnderProfileAsync("firstrun-installed-data");
-        using var outsideData = await ScratchDirectory.CreateUnderProfileAsync("firstrun-outside-data");
-        using var dataRoot = await ScratchDirectory.CreateUnderProfileAsync("firstrun-hooks-data");
-        using var clientConfig = await ScratchDirectory.CreateAsync("firstrun-client");
-        using var logs = await ScratchDirectory.CreateAsync("firstrun-logs");
-
-        using var sandbox = new EnvironmentScope(new Dictionary<string, string?>
-        {
-            [HarnessHomes.InstallerVariable] = (await ScratchHomes.CreateAsync(clientConfig.Path)).Homes.InstallerValue,
-            [BrowserAiPaths.AppRootOverride] = dataRoot.Path,
-        });
-
-        var realKeyBefore = ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}");
-        var startMenuBefore = await ReadStartMenuShortcutsAsync();
-
-        try
-        {
-            await Assert.That(await RunAsync(setup, ["--silent", "--log", Path.Combine(logs.Path, "setup.log"), "--installto", installRoot.Path])).IsEqualTo(0);
-
-            var installed = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
-            var copy = Path.Combine(outside.Path, RegistrationTarget.AppFileName);
-
-            await Assert.That(File.Exists(installed)).IsTrue();
-
-            await TestFiles.CopyAsync(installed, copy);
-
-            // The installed server, for which Velopack cleared the variable.
-            await using (var run = await OrphanedConsoleStart.BeginAsync(installed, installedData.Path, startedByTheInstaller: true, TestDefaults.ProcessHang))
-            {
-                await Assert.That(run.Started).IsTrue();
-                await Assert.That(await run.WaitUntilItSaysOneOfAsync(TestDefaults.ProcessHang, GeneralExitSentence, InstallerExitSentence, "Watching the MCP client"))
-                    .IsEqualTo(GeneralExitSentence)
-                    .Because(await run.RecordsAsync());
-                await Assert.That(await run.WaitUntilItExitsAsync(TestDefaults.ProcessHang)).IsTrue();
-            }
-
-            // The copy outside any install, which still has the variable when it reads its environment.
-            await using (var run = await OrphanedConsoleStart.BeginAsync(copy, outsideData.Path, startedByTheInstaller: true, TestDefaults.ProcessHang))
-            {
-                await Assert.That(run.Started).IsTrue();
-                await Assert.That(await run.WaitUntilItSaysOneOfAsync(TestDefaults.ProcessHang, GeneralExitSentence, InstallerExitSentence, "Watching the MCP client"))
-                    .IsEqualTo(GeneralExitSentence)
-                    .Because(await run.RecordsAsync());
-                await Assert.That(await run.WaitUntilItExitsAsync(TestDefaults.ProcessHang)).IsTrue();
-            }
-
-            await Assert.That(await RunAsync(Path.Combine(installRoot.Path, "Update.exe"), ["--uninstall", "--silent"])).IsEqualTo(0);
-            await WaitOutTheDeferredRemoval(Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName));
-        }
-        finally
-        {
-            await ReclaimAsync(installRoot.Path);
-        }
-
-        await Assert.That(ReadUninstallKey($@"{ReleaseLayout.UninstallKeyPath}\{ReleaseLayout.PackId}")).IsEqualTo(realKeyBefore);
-        await Assert.That(Describe(await ReadStartMenuShortcutsAsync())).IsEqualTo(Describe(startMenuBefore));
-    }
-
-    /// <summary>What the general exit says. The rig gives the server a console as standard input, and a console is no pipe.</summary>
-    private const string GeneralExitSentence = "standard input is not a pipe, so there is no client to serve";
-
-    /// <summary>
-    /// What a separate exit for the installer would say. BrowserAI has none, and the run stops on the
-    /// sentence so that a build with one fails naming it.
-    /// </summary>
-    private const string InstallerExitSentence = "started by the installer";
-
     /// <summary>The <c>InstallLocation</c> the suite pack's key names, normalised, or <c>&lt;absent&gt;</c>.</summary>
     private static string InstallLocationOfTheTestKey()
     {
@@ -577,9 +558,7 @@ internal sealed partial class RealInstallerTests
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
 
     /// <summary>Whether a root still holds the executable and its <c>Update.exe</c>.</summary>
-    private static bool IsACompleteInstall(string root) =>
-        File.Exists(Path.Combine(root, "Update.exe"))
-        && File.Exists(Path.Combine(root, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
+    private static bool IsACompleteInstall(InstalledPlace place) => File.Exists(place.UpdateExe) && File.Exists(place.App);
 
     /// <summary>Velopack's own log for one pack id as text, the file it rotated out first.</summary>
     /// <remarks>
@@ -611,25 +590,21 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>The body of the test, so that its caller can take everything back in a finally.</summary>
     /// <param name="setup">The suite's installer.</param>
-    /// <param name="installRoot">The scratch install root.</param>
-    /// <param name="dataRoot">The scratch data root.</param>
+    /// <param name="place">Where the install goes, and what its installer is handed.</param>
     /// <param name="logs">Where Velopack's own logs go.</param>
     /// <param name="planted">Each planted path and the SHA-256 it held.</param>
-    /// <param name="sandbox">The scratch client configurations and update feed the installer was given.</param>
     private static async Task InstallTwiceAndUninstall(
         string setup,
-        ScratchDirectory installRoot,
-        ScratchDirectory dataRoot,
+        InstalledPlace place,
         ScratchDirectory logs,
-        IReadOnlyList<(string Path, string Sha256)> planted,
-        ClientSandbox sandbox)
+        IReadOnlyList<(string Path, string Sha256)> planted)
     {
         // A person's own install owns the shipping scheme. It is read here and never written.
         var shippingScheme = LinkSchemeOf(LinkScheme.ShippingScheme);
 
         // Twice: the first install only makes a root for the second one to rename aside and delete.
-        var first = await RunAsync(setup, ["--silent", "--log", Path.Combine(logs.Path, "setup-1.log"), "--installto", installRoot.Path]);
-        var second = await RunAsync(setup, ["--silent", "--log", Path.Combine(logs.Path, "setup-2.log"), "--installto", installRoot.Path]);
+        var first = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-1.log"));
+        var second = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-2.log"));
 
         await Assert.That(first).IsEqualTo(0);
         await Assert.That(second).IsEqualTo(0);
@@ -641,123 +616,150 @@ internal sealed partial class RealInstallerTests
         await Assert.That(setupLog).Contains("Renaming existing directory");
 
         // The one executable is there, and the server executable that no longer exists did not come back.
-        await Assert.That(File.Exists(
-            Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName))).IsTrue();
-        await Assert.That(File.Exists(
-            Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.RetiredServerFileName))).IsFalse();
+        await Assert.That(File.Exists(place.App)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(place.Current, InstalledLayout.RetiredServerFileName))).IsFalse();
 
-        // The registration the hook wrote names the one executable.
-        var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(dataRoot.Path));
+        // What the hook recorded about the AI apps. The record is in the data root, so it outlives an install
+        // that deletes the install root.
+        var notKnown = await WhatTheInstallRecordedAsync(place);
 
-        await Assert.That(written).Contains(RegistrationTarget.AppFileName);
-        await Assert.That(written).DoesNotContain(RegistrationTarget.RetiredServerFileName);
-
-        // The record as this tree's hooks wrote it through a real Setup.exe: one entry per app RegisterAI
-        // knows, in its order, each what was asked for and naming this install's executable.
-        using (var record = System.Text.Json.JsonDocument.Parse(written))
-        {
-            var root = record.RootElement;
-
-            await Assert.That(root.GetProperty("schemaVersion").GetInt32()).IsEqualTo(RegistrationRecord.CurrentSchemaVersion);
-            await Assert.That(root.GetProperty("intent").GetString()).IsEqualTo(nameof(RegistrationIntent.Install));
-            await Assert.That(root.GetProperty("browserAiVersion").GetString()).IsEqualTo(PublishedSlice.BakedVersion());
-
-            var clients = root.GetProperty("clients").EnumerateArray().ToList();
-
-            await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString())))
-                .IsEqualTo(string.Join(",", (await HarnessVariables.AppsAsync()).Select(app => app.Key)));
-
-            var server = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
-
-            foreach (var client in clients)
-            {
-                await Assert.That(client.GetProperty("isWhatWasAskedFor").GetBoolean())
-                    .IsTrue()
-                    .Because(client.GetProperty("detail").GetString() ?? "<no detail>");
-                await Assert.That(Normalised(client.GetProperty("command").GetString() ?? "<none>")).IsEqualTo(Normalised(server));
-            }
-        }
-
-        await Unchanged(dataRoot.Path, planted);
-
-        // The record is in the data root, so it outlives an install that deletes the install root.
-        await Assert.That(File.Exists(RegistrationRecord.PathFor(dataRoot.Path))).IsTrue();
+        await Unchanged(place.DataRoot, planted);
 
         // Two installs over one root put its folder on the PATH once.
-        var entry = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName);
-
-        await Assert.That(PathEntriesNaming(entry)).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(1);
 
         // What the hooks put on the PC, held together so that one run names every piece that is wrong:
         // the task as the scheduler stored it, and none under the shipping id for this root; the definition
         // beside current\, from which a person's start registers a missing task again and the only other
         // place that keeps the installer's settings; the entries in the files the real clients read; and the
         // toasts' activator.
-        var app = Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
-        var taskName = SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot.Path);
-        var action = SignInTask.ArgumentsFor(dataRoot.Path, sandbox.UpdateFeed, sandbox.Homes.Homes);
-        var task = await StoredTaskOfAsync(taskName);
-        var saved = Path.Combine(installRoot.Path, SignInTask.SavedDefinitionFileName);
+        var task = await StoredTaskOfAsync(place.TaskName);
+        var saved = Path.Combine(place.InstallRoot, SignInTask.SavedDefinitionFileName);
         var kept = File.Exists(saved) ? StoredTask.Parse(await File.ReadAllTextAsync(saved)) : null;
-        var aumid = await AppUserModelIdOfAsync(installRoot.Path);
-
-        IReadOnlyList<string> relay = [app, RegistrationTarget.McpArgument, SignInTask.DataRootArgument, dataRoot.Path];
+        var aumid = await AppUserModelIdOfAsync(place.InstallRoot);
 
         using (Assert.Multiple())
         {
-            await Assert.That(task?.Command is { } command ? Normalised(command) : "<no task>").IsEqualTo(Normalised(app));
-            await Assert.That(task?.Arguments).IsEqualTo(action);
+            await Assert.That(task?.Command is { } command ? Normalised(command) : "<no task>").IsEqualTo(Normalised(place.App));
+            await Assert.That(task?.Arguments).IsEqualTo(place.TaskAction);
             await Assert.That(task?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
-            await Assert.That(await ScheduledTasks.DefinitionOfAsync(SignInTask.NameFor(ReleaseLayout.PackId, installRoot.Path))).IsNull();
+            await Assert.That(await ScheduledTasks.DefinitionOfAsync(SignInTask.NameFor(ReleaseLayout.PackId, place.InstallRoot))).IsNull();
 
-            await Assert.That(kept?.Command is { } savedCommand ? Normalised(savedCommand) : "<no saved definition>").IsEqualTo(Normalised(app));
-            await Assert.That(kept?.Arguments).IsEqualTo(action);
+            await Assert.That(kept?.Command is { } savedCommand ? Normalised(savedCommand) : "<no saved definition>").IsEqualTo(Normalised(place.App));
+            await Assert.That(kept?.Arguments).IsEqualTo(place.TaskAction);
             await Assert.That(kept?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
 
-            await Assert.That(await ClaudeEntryInAsync(sandbox.Homes.ClaudeConfig)).IsEqualTo(Spelled(relay));
-            await Assert.That(await CodexEntryInAsync(sandbox.Homes.CodexHome)).IsEqualTo(Spelled(relay));
+            // Without an answer from RegisterAI the entries may be there or not, and the start below makes them.
+            if (notKnown is null)
+            {
+                await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsEqualTo(place.RelayCommand);
+                await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsEqualTo(place.RelayCommand);
+            }
 
-            await Assert.That(ToastActivatorOf(aumid)).IsEqualTo(ExpectedToastActivator(aumid, app));
+            await Assert.That(ToastActivatorOf(aumid)).IsEqualTo(ExpectedToastActivator(aumid, place.App));
 
             // The folder links' scheme is the suite pack's own, and the shipping one is untouched.
-            await Assert.That(LinkSchemeOf(TestScheme)).IsEqualTo(LinkScheme.CommandFor(app, new InstallerSettings(dataRoot.Path, null)));
+            await Assert.That(LinkSchemeOf(TestScheme)).IsEqualTo(LinkScheme.CommandFor(place.App, new InstallerSettings(place.DataRoot, null)));
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
         }
 
         // The hook's own lines reach the installer's log, although a hook ends as soon as it is done. The
         // task's name holds this install root's key, so the line is of this test and of no other run.
         await Assert.That(await VelopackLogOfAsync(ReleaseLayout.TestPackId))
-            .Contains($"-- sign-in task ({RegistrationIntent.Install}): The task '{taskName}' is registered.");
+            .Contains($"-- sign-in task ({RegistrationIntent.Install}): The task '{place.TaskName}' is registered.");
 
-        // The uninstall runs in the same sandbox.
-        var update = Path.Combine(installRoot.Path, "Update.exe");
+        // The hook could not say what the AI apps have registered, and its record promises that the next start
+        // registers. So that is what counts.
+        if (notKnown is not null)
+        {
+            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The install hook got no answer from RegisterAI, so the next start has to register: {notKnown}") ?? Task.CompletedTask);
+            await TheNextStartRegistersAsync(place);
+        }
 
-        await Assert.That(File.Exists(update)).IsTrue();
+        // The uninstall is handed what the install was.
+        await Assert.That(File.Exists(place.UpdateExe)).IsTrue();
+        await Assert.That(await UninstallAsync(place)).IsEqualTo(0);
+        await TheInstallRootWentAsync(place.InstallRoot);
 
-        var removed = await RunAsync(update, ["--uninstall", "--silent"]);
-
-        await Assert.That(removed).IsEqualTo(0);
-
-        // Velopack removes the install root a moment after Update.exe has ended.
-        await WaitOutTheDeferredRemoval(Path.Combine(installRoot.Path, RegistrationTarget.CurrentDirectoryName));
-
-        // A silent uninstall keeps the data root, byte for byte.
-        await Unchanged(dataRoot.Path, planted);
+        // A silent uninstall keeps the data root, byte for byte. A background that ran meanwhile wrote files of
+        // its own there, so after one only the planted files are compared.
+        if (notKnown is null)
+        {
+            await Unchanged(place.DataRoot, planted);
+        }
+        else
+        {
+            await StillThere(planted);
+        }
 
         // The uninstall hook took this install's folder off the PATH.
-        await Assert.That(PathEntriesNaming(entry)).IsEqualTo(0);
+        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(0);
 
         // And everything else the install put on the PC.
         using (Assert.Multiple())
         {
-            await Assert.That(await ScheduledTasks.DefinitionOfAsync(taskName)).IsNull();
+            await Assert.That(await ScheduledTasks.DefinitionOfAsync(place.TaskName)).IsNull();
             await Assert.That(File.Exists(saved)).IsFalse();
-            await Assert.That(await ClaudeEntryInAsync(sandbox.Homes.ClaudeConfig)).IsNull();
-            await Assert.That(await CodexEntryInAsync(sandbox.Homes.CodexHome)).IsNull();
+            await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsNull();
+            await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsNull();
             await Assert.That(ToastActivatorOf(aumid)).IsNull();
             await Assert.That(LinkSchemeOf(TestScheme)).IsNull();
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
         }
+    }
+
+    /// <summary>
+    /// What the hooks write when RegisterAI gave no answer about any app. It has some 20 seconds in the hook,
+    /// and on a busy PC those can run out.
+    /// </summary>
+    private const string NothingIsKnown = "whether an AI app points at it is not known, and BrowserAI's next start tries again";
+
+    /// <summary>
+    /// Holds what the install hook recorded about the AI apps, and gives the problem when the record says that
+    /// nothing is known about any of them.
+    /// </summary>
+    /// <remarks>
+    /// Every other record has one entry per app RegisterAI knows, in its order, each as it was asked for and
+    /// naming this install's executable. A record with a problem that promises no later start, or with a
+    /// problem and an app, is neither, and fails.
+    /// </remarks>
+    /// <param name="place">The install.</param>
+    /// <returns>The problem, or <see langword="null"/> when every app is registered.</returns>
+    private static async Task<string?> WhatTheInstallRecordedAsync(InstalledPlace place)
+    {
+        var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(place.DataRoot));
+
+        await Assert.That(written).DoesNotContain(InstalledLayout.RetiredServerFileName);
+
+        using var record = System.Text.Json.JsonDocument.Parse(written);
+        var root = record.RootElement;
+
+        await Assert.That(root.GetProperty("schemaVersion").GetInt32()).IsEqualTo(RegistrationRecord.CurrentSchemaVersion);
+        await Assert.That(root.GetProperty("intent").GetString()).IsEqualTo(nameof(RegistrationIntent.Install));
+        await Assert.That(root.GetProperty("browserAiVersion").GetString()).IsEqualTo(PublishedSlice.BakedVersion());
+
+        var clients = root.GetProperty("clients").EnumerateArray().ToList();
+        var problem = root.GetProperty("problem").GetString();
+
+        if (clients.Count is 0 && problem?.Contains(NothingIsKnown, StringComparison.Ordinal) is true)
+        {
+            return problem;
+        }
+
+        await Assert.That(problem).IsNull().Because(written);
+        await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString())))
+            .IsEqualTo(string.Join(",", (await HarnessVariables.AppsAsync()).Select(app => app.Key)))
+            .Because(written);
+
+        foreach (var client in clients)
+        {
+            await Assert.That(client.GetProperty("isWhatWasAskedFor").GetBoolean())
+                .IsTrue()
+                .Because(client.GetProperty("detail").GetString() ?? "<no detail>");
+            await Assert.That(Normalised(client.GetProperty("command").GetString() ?? "<none>")).IsEqualTo(Normalised(place.App));
+        }
+
+        return null;
     }
 
     /// <summary>The scheme the suite pack's hooks register for the folder links, never the shipping one.</summary>
@@ -788,19 +790,19 @@ internal sealed partial class RealInstallerTests
     /// stands on its own. Nothing here throws, because that would replace the reason the test failed. Only
     /// the suite pack's names are ever removed.
     /// </remarks>
-    private static async Task ReclaimAsync(string installRoot)
+    private static async Task ReclaimAsync(InstalledPlace place)
     {
+        var installRoot = place.InstallRoot;
+
         // The install's own Update.exe goes back first, or a stand-in that a test left at its path, a copy
         // of cmd.exe, would run as the uninstaller. When that fails it is not run at all.
         var theInstallersOwn = await PutTheUpdaterBackAsync(installRoot);
-        var update = Path.Combine(installRoot, "Update.exe");
 
-        if (theInstallersOwn && File.Exists(update))
+        if (theInstallersOwn && File.Exists(place.UpdateExe))
         {
             try
             {
-                _ = await RunAsync(update, ["--uninstall", "--silent"]);
-                await WaitOutTheDeferredRemoval(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName));
+                _ = await UninstallAsync(place);
             }
 #pragma warning disable CA1031 // A cleanup on the failure path reports nothing and must replace no finding.
             catch (Exception)
@@ -813,7 +815,7 @@ internal sealed partial class RealInstallerTests
         // matched on its name could be the person's.
         foreach (var (name, bytes) in await ReadStartMenuShortcutsAsync())
         {
-            if (!Mentions(bytes, installRoot))
+            if (!PackComparison.Mentions(bytes, installRoot))
             {
                 continue;
             }
@@ -829,13 +831,15 @@ internal sealed partial class RealInstallerTests
             }
         }
 
-        _ = ScratchDirectory.RemoveTree(installRoot);
+        // Whatever the uninstall left, and not a finding here. Velopack's own command finds nothing to remove
+        // when it runs.
+        _ = await ScratchDirectory.RemoveTreeWhenReleasedAsync(installRoot, TestDefaults.ProcessHang);
 
         // This root's own PATH entry and no other, through the product's own remover.
-        _ = UserPath.Remove(RegistryUserPathStore.User, Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName));
+        _ = UserPath.Remove(RegistryUserPathStore.User, place.Current);
 
         // This root's own sign-in task: its name holds the suite pack's id and this root's key.
-        _ = await PatientScheduler.Real.RemoveAsync(SignInTask.NameFor(ReleaseLayout.TestPackId, installRoot));
+        _ = await PatientScheduler.Real.RemoveAsync(place.TaskName);
 
         try
         {
@@ -912,135 +916,42 @@ internal sealed partial class RealInstallerTests
         await Assert.That(shipping is null ? $"no shipping-id package of {mine!.Name}'s version under {ReleaseLayout.TwinDirectory} or {ReleaseLayout.Directory}" : string.Empty)
             .IsEmpty();
 
-        using var a = await ZipFile.OpenReadAsync(shipping!.FullName);
-        using var b = await ZipFile.OpenReadAsync(mine!.FullName);
-
-        var left = await EntriesAsync(a, ReleaseLayout.PackId);
-        var right = await EntriesAsync(b, ReleaseLayout.TestPackId);
+        var left = await PackComparison.EntriesAsync(shipping!.FullName, ReleaseLayout.PackId);
+        var right = await PackComparison.EntriesAsync(mine!.FullName, ReleaseLayout.TestPackId);
 
         // The same files, once the id is taken out of their names.
         await Assert.That(string.Join(", ", left.Keys.Except(right.Keys).Order(StringComparer.Ordinal))).IsEmpty();
         await Assert.That(string.Join(", ", right.Keys.Except(left.Keys).Order(StringComparer.Ordinal))).IsEmpty();
 
-        var (differing, offenders) = Compare(left, right);
+        var (differing, offenders) = PackComparison.Compare(left, right);
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
 
         // The control: the id is in there somewhere, so something has to differ.
         await Assert.That(differing).IsGreaterThan(0);
-
-        // The control on packages made here: a difference is reported in an entry that names no id, and
-        // allowed in one that does.
-        var plain = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes("nothing to see") };
-        var doctored = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes("nothing to sea") };
-        var named = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"id is {ReleaseLayout.PackId}") };
-        var namedToo = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"id is {ReleaseLayout.TestPackId}") };
-
-        var (_, caught) = Compare(plain, doctored);
-        await Assert.That(caught.Count).IsEqualTo(1);
-
-        var (moved, spared) = Compare(named, namedToo);
-        await Assert.That(spared.Count).IsEqualTo(0);
-        await Assert.That(moved).IsEqualTo(1);
-
-        // The suite pack's title allows a difference, and the shipping title does not.
-        var titled = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"called {ReleaseLayout.PackTitle}") };
-        var titledToo = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"called {ReleaseLayout.TestPackTitle}") };
-
-        var (retitled, allowed) = Compare(titled, titledToo);
-        await Assert.That(allowed.Count).IsEqualTo(0);
-        await Assert.That(retitled).IsEqualTo(1);
-
-        var underShippingTitle = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"{ReleaseLayout.PackTitle} says see") };
-        var underShippingTitleToo = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.txt"] = Encoding.UTF8.GetBytes($"{ReleaseLayout.PackTitle} says sea") };
-
-        var (_, stillCaught) = Compare(underShippingTitle, underShippingTitleToo);
-        await Assert.That(stillCaught.Count).IsEqualTo(1);
-
-        // Velopack names a pack's stub after its title, so the two stubs' names have to come out equal.
-        await Assert.That(NormaliseEntryName($"lib/app/{ReleaseLayout.PackTitle}_ExecutionStub.exe", ReleaseLayout.PackId))
-            .IsEqualTo(NormaliseEntryName($"lib/app/{ReleaseLayout.TestPackTitle}_ExecutionStub.exe", ReleaseLayout.TestPackId));
-
-        // Nothing else is renamed: an ordinary binary that carries the shipping title keeps its own key.
-        await Assert.That(NormaliseEntryName($"lib/app/{ReleaseLayout.PackTitle}.exe", ReleaseLayout.PackId))
-            .IsEqualTo($"lib/app/{ReleaseLayout.PackTitle}.exe");
-
-        await Assert.That(NormaliseEntryName($"lib/app/{ReleaseLayout.PackTitle}.Server.exe", ReleaseLayout.PackId))
-            .IsNotEqualTo(NormaliseEntryName($"lib/app/{ReleaseLayout.PackTitle}.exe", ReleaseLayout.PackId));
-
-        // The content-types part may differ in its order and in nothing else.
-        const string Xml = """<Default Extension="xml" ContentType="application/octet" />""";
-        const string Exe = """<Default Extension="exe" ContentType="application/octet" />""";
-        const string Ico = """<Default Extension="ico" ContentType="application/octet" />""";
-
-        var inOneOrder = Encoding.UTF8.GetBytes($"<Types>{Ico}{Xml}{Exe}</Types>");
-        var inTheOther = Encoding.UTF8.GetBytes($"<Types>{Ico}{Exe}{Xml}</Types>");
-        var missingOne = Encoding.UTF8.GetBytes($"<Types>{Ico}{Exe}</Types>");
-        var nothingAtAll = Encoding.UTF8.GetBytes("<Types></Types>");
-
-        // The same declarations in another order are no offence.
-        await Assert.That(SameDeclarations(inOneOrder, inTheOther)).IsTrue();
-
-        // A declaration that one side lacks is an offence.
-        await Assert.That(SameDeclarations(inOneOrder, missingOne)).IsFalse();
-
-        // Two empty reads are never the same, or a parse that stopped matching would allow everything.
-        await Assert.That(SameDeclarations(nothingAtAll, nothingAtAll)).IsFalse();
-
-        // Only that one part may be ordered otherwise.
-        var elsewhere = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.xml"] = inOneOrder };
-        var elsewhereToo = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["a.xml"] = inTheOther };
-
-        var (_, notExempt) = Compare(elsewhere, elsewhereToo);
-        await Assert.That(notExempt.Count).IsEqualTo(1);
     }
 
     /// <summary>The suite's installer carries, byte for byte, the executable this run tested.</summary>
     /// <remarks>
-    /// Without this the installer tests would run the hooks of an older build. The comparison is checked
-    /// on packages made here too, because a pair that agrees looks the same as a comparison that reads
-    /// nothing.
+    /// Without this the installer tests would run the hooks of an older build. What lets these tests run is a
+    /// look at the package beside the installer, taken once per run. The installer is another file, and the one
+    /// that is run, so both are read here: the installer holds that package whole, and the package holds the
+    /// executable.
     /// </remarks>
     [Test]
     public async Task TheSuitesInstallerIsTheBuildThisRunTested()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("test-pack-bytes");
+        var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
+        var package = ReleaseLayout.FullPackage(test: true);
 
-        var app = Path.Combine(scratch.Path, "app.bin");
+        await Assert.That(package is null ? "no test pack .nupkg" : string.Empty).IsEmpty();
+        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(package!.FullName, ReleaseLayout.PackedBinaries)).IsNull();
 
-        await File.WriteAllTextAsync(app, "the one executable's bytes");
+        var installer = await File.ReadAllBytesAsync(setup);
+        var carried = await File.ReadAllBytesAsync(package.FullName);
 
-        (string Entry, string Published)[] binaries = [("lib/app/BrowserAI.exe", app)];
-
-        var same = Path.Combine(scratch.Path, "same.nupkg");
-        var other = Path.Combine(scratch.Path, "other.nupkg");
-        var missing = Path.Combine(scratch.Path, "missing.nupkg");
-
-        await PackageAsync(same, ("lib/app/BrowserAI.exe", "the one executable's bytes"));
-        await PackageAsync(other, ("lib/app/BrowserAI.exe", "the one executable's bytes, one release ago"));
-        await PackageAsync(missing, ("lib/app/payload/payload.json", "a package with no executable"));
-
-        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(same, binaries)).IsNull();
-        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(other, binaries)).Contains("BrowserAI.exe");
-        await Assert.That(await ReleaseLayout.MismatchBetweenAsync(missing, binaries)).Contains("carries no lib/app/BrowserAI.exe");
-
-        // The installer of this run is this run's build.
-        _ = await SuiteEnvironment.RequireReleaseInstallerAsync();
-
-        await Assert.That(await ReleaseLayout.TestPackMismatchAsync()).IsNull();
-    }
-
-    /// <summary>Writes a package holding the given entries.</summary>
-    private static async Task PackageAsync(string path, params (string Entry, string Text)[] entries)
-    {
-        await using var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
-
-        foreach (var (entry, text) in entries)
-        {
-            await using var writer = new StreamWriter(await archive.CreateEntry(entry).OpenAsync());
-            await writer.WriteAsync(text);
-        }
+        await Assert.That(installer.AsSpan().IndexOf(carried)).IsGreaterThan(0)
+            .Because($"{setup} installs what it carries, and that is not {package.Name}, which was compared with the program this run tested");
     }
 
     /// <summary>The pack carries the one executable alone and names it as its main one.</summary>
@@ -1074,7 +985,7 @@ internal sealed partial class RealInstallerTests
         }
 
         await Assert.That(text).Contains($"<mainExe>{RegistrationTarget.AppFileName}</mainExe>");
-        await Assert.That(text).DoesNotContain($"<mainExe>{RegistrationTarget.RetiredServerFileName}</mainExe>");
+        await Assert.That(text).DoesNotContain($"<mainExe>{InstalledLayout.RetiredServerFileName}</mainExe>");
         await Assert.That(text).Contains("<shortcutLocations>StartMenuRoot</shortcutLocations>");
 
         // The one executable, at the root of the application's folder. The stub is another file, and
@@ -1082,124 +993,11 @@ internal sealed partial class RealInstallerTests
         var app = archive.Entries.Select(entry => entry.FullName).ToList();
 
         await Assert.That(app).Contains($"lib/app/{RegistrationTarget.AppFileName}");
-        await Assert.That(app).DoesNotContain($"lib/app/{RegistrationTarget.RetiredServerFileName}");
+        await Assert.That(app).DoesNotContain($"lib/app/{InstalledLayout.RetiredServerFileName}");
 
         // And the payload the server needs, without which the package is no install.
         await Assert.That(app).Contains("lib/app/payload/payload.json");
     }
-
-    /// <summary>Every entry of one package, keyed on its name with the id removed.</summary>
-    private static async Task<Dictionary<string, byte[]>> EntriesAsync(ZipArchive archive, string id)
-    {
-        var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-
-        foreach (var entry in archive.Entries)
-        {
-            await using var stream = await entry.OpenAsync();
-            using var bytes = new MemoryStream();
-
-            await stream.CopyToAsync(bytes);
-            entries[NormaliseEntryName(entry.FullName, id)] = bytes.ToArray();
-        }
-
-        return entries;
-    }
-
-    /// <summary>
-    /// An entry's name without the two things that may differ between the packs: the pack id and the
-    /// stub's base name.
-    /// </summary>
-    /// <remarks>
-    /// Velopack 1.2.158 names the stub in the package after the pack's title. Only that one entry is
-    /// renamed: taking the shipping title out of every name would give two binaries one key. The bytes are
-    /// still compared.
-    /// </remarks>
-    private static string NormaliseEntryName(string name, string id) =>
-        StubEntryName.Replace(name.Replace(id, "<id>", StringComparison.Ordinal), "${dir}<stub>_ExecutionStub.exe");
-
-    /// <summary>The embedded execution stub, whose base name follows the pack's title.</summary>
-    private static readonly Regex StubEntryName =
-        new(@"(?<dir>^|.*/)[^/]+_ExecutionStub\.exe$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    /// <summary>The part of a package that lists one content type per extension.</summary>
-    private const string ContentTypesPart = "[Content_Types].xml";
-
-    /// <summary>One <c>Default</c> or <c>Override</c> declaration.</summary>
-    private static readonly Regex ContentTypeDeclaration =
-        new(@"<(?:Default|Override)\b[^>]*/?>", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    /// <summary>Whether two content-types parts declare the same things, in any order.</summary>
-    private static bool SameDeclarations(byte[] left, byte[] right)
-    {
-        static List<string> declarations(byte[] bytes) =>
-        [
-            .. ContentTypeDeclaration
-                .Matches(Encoding.UTF8.GetString(bytes))
-                .Select(match => match.Value)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        var a = declarations(left);
-        var b = declarations(right);
-
-        // Two empty reads are not "the same".
-        return a.Count > 0 && a.SequenceEqual(b, StringComparer.Ordinal);
-    }
-
-    /// <summary>The strings whose presence allows an entry to differ between the two packs.</summary>
-    /// <remarks>
-    /// The shipping title is not one of them: every binary carries it, so it would allow every difference.
-    /// </remarks>
-    private static readonly string[] Licensed =
-    [
-        ReleaseLayout.PackId,
-        ReleaseLayout.TestPackId,
-        ReleaseLayout.TestPackTitle,
-    ];
-
-    /// <summary>
-    /// Compares two packages' entries: how many differ, and which of those mention none of
-    /// <see cref="Licensed"/>.
-    /// </summary>
-    private static (int Differing, List<string> Offenders) Compare(
-        Dictionary<string, byte[]> left,
-        Dictionary<string, byte[]> right)
-    {
-        var differing = 0;
-        var offenders = new List<string>();
-
-        foreach (var (name, bytes) in left.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-        {
-            if (!right.TryGetValue(name, out var other) || bytes.AsSpan().SequenceEqual(other))
-            {
-                continue;
-            }
-
-            // `vpk` writes one declaration per extension in the order it first meets them, and the suite's
-            // stub, `BrowserAI (suite)_ExecutionStub.exe`, sorts elsewhere. So the order depends on the title.
-            // The set is still compared.
-            if (name is ContentTypesPart && SameDeclarations(bytes, other))
-            {
-                continue;
-            }
-
-            differing++;
-
-            if (!Array.Exists(Licensed, text => Mentions(bytes, text) || Mentions(other, text)))
-            {
-                offenders.Add(
-                    $"{name} differs ({bytes.Length} vs {other.Length} bytes) and neither copy mentions any of"
-                    + $" '{string.Join("', '", Licensed)}', so the two packs did not come from one publish");
-            }
-        }
-
-        return (differing, offenders);
-    }
-
-    /// <summary>Whether some bytes carry a string, in UTF-8 or in UTF-16.</summary>
-    private static bool Mentions(byte[] bytes, string text) =>
-        bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0
-        || bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(text)) >= 0;
 
     /// <summary>Plants files with a content of their own in the data root, and gives each path with its SHA-256.</summary>
     private static async Task<List<(string Path, string Sha256)>> PlantAsync(LocalAppDataPaths paths)
@@ -1235,6 +1033,25 @@ internal sealed partial class RealInstallerTests
     /// </remarks>
     private static async Task Unchanged(string dataRoot, IReadOnlyList<(string Path, string Sha256)> planted)
     {
+        await StillThere(planted);
+
+        var known = planted
+            .Select(entry => entry.Path)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var foreign = Directory.EnumerateFiles(dataRoot, "*", SearchOption.AllDirectories)
+            .Where(path => !known.Contains(path))
+            .Where(path => !WrittenByTheInstall(dataRoot, path))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(path => $"{Path.GetRelativePath(dataRoot, path)} ({new FileInfo(path).Length} bytes) is in the data root and neither this arm nor the install put it there")
+            .ToList();
+
+        await Assert.That(string.Join(Environment.NewLine, foreign)).IsEmpty();
+    }
+
+    /// <summary>Holds that every planted file is there, byte for byte.</summary>
+    private static async Task StillThere(IReadOnlyList<(string Path, string Sha256)> planted)
+    {
         var moved = new List<string>();
 
         foreach (var (path, sha) in planted)
@@ -1254,19 +1071,6 @@ internal sealed partial class RealInstallerTests
         }
 
         await Assert.That(string.Join(Environment.NewLine, moved)).IsEmpty();
-
-        var known = planted
-            .Select(entry => entry.Path)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var foreign = Directory.EnumerateFiles(dataRoot, "*", SearchOption.AllDirectories)
-            .Where(path => !known.Contains(path))
-            .Where(path => !WrittenByTheInstall(dataRoot, path))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(path => $"{Path.GetRelativePath(dataRoot, path)} ({new FileInfo(path).Length} bytes) is in the data root and neither this arm nor the install put it there")
-            .ToList();
-
-        await Assert.That(string.Join(Environment.NewLine, foreign)).IsEmpty();
     }
 
     /// <summary>
@@ -1291,25 +1095,56 @@ internal sealed partial class RealInstallerTests
 
     private static async Task<string> HashAsync(string path) => Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path)));
 
-    private static async Task<int> RunAsync(string executable, string[] arguments)
+    /// <summary>Runs a place's installer or updater to its end, with what the hooks have to inherit, and gives its exit code.</summary>
+    private static async Task<int> RunAsync(string executable, string[] arguments, InstalledPlace place)
     {
-        var run = await ChildRunner.RunAsync(executable, arguments, Environment.CurrentDirectory, TestDefaults.ProcessHang);
+        var run = await ChildRunner.RunAsync(executable, arguments, Environment.CurrentDirectory, TestDefaults.ProcessHang, place.Variables);
 
         return run.ExitCode
             ?? throw new TimeoutException($"'{executable}' did not exit within {TestDefaults.ProcessHang} and was terminated. It said: {run.StandardOutput}{run.StandardError}");
     }
 
+    /// <summary>Holds that an uninstall took its install root away, the folder itself included.</summary>
+    private static async Task TheInstallRootWentAsync(string installRoot) =>
+        await Assert.That(await StandingAfterTheUninstallAsync(installRoot)).IsEmpty()
+            .Because("Velopack removes the whole install root a moment after Update.exe has ended");
+
     /// <summary>
-    /// Waits until Velopack has removed the install root, or the hang detector is out. <c>Update.exe</c>
-    /// cannot delete the folder it runs from, so it schedules that and exits.
+    /// Waits until Velopack has removed the install root, and gives what still stands there when the hang
+    /// detector runs out, or nothing.
     /// </summary>
-    private static async Task WaitOutTheDeferredRemoval(string directory)
+    /// <remarks>
+    /// <c>Update.exe</c> empties the root itself, <c>current\</c> included, and cannot delete the folder it
+    /// runs from. It leaves that to a command that runs a few seconds after it has ended, and that tries once.
+    /// So the root is what has to go, and <c>current\</c> says nothing.
+    /// </remarks>
+    private static async Task<string> StandingAfterTheUninstallAsync(string installRoot)
     {
         var deadline = DateTime.UtcNow + TestDefaults.ProcessHang;
 
-        while (Directory.Exists(directory) && DateTime.UtcNow < deadline)
+        while (Directory.Exists(installRoot))
         {
-            await Task.Delay(250);
+            if (DateTime.UtcNow > deadline)
+            {
+                return StandingIn(installRoot);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250));
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>A folder and everything in it, one line each, for a failure message. Never throws.</summary>
+    private static string StandingIn(string directory)
+    {
+        try
+        {
+            return string.Join(Environment.NewLine, Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories).Prepend(directory));
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return $"{directory}, whose contents could not be listed: {failure.Message}";
         }
     }
 

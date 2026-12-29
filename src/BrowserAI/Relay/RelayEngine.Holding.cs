@@ -211,10 +211,19 @@ internal sealed partial class RelayEngine
 
             _ = _held.Remove(call);
 
+            // The log tells a call that was answered at once from one that was held first and could have been
+            // answered at once.
+            var why = (atOnce, call.DeadlineAsked) switch
+            {
+                (true, false) => "waiting cannot help",
+                (true, true) => "waiting cannot help, which was found out only when its time was up",
+                _ => "no background appeared while it was held",
+            };
+
             await AnswerInPlaceAsync(
                 call.Id,
                 atOnce ? AtOnce(absence, call.Tool) : AtTheDeadline(absence, call.Tool, Now - call.ArrivedAt),
-                atOnce ? "waiting cannot help" : "no background appeared while it was held").ConfigureAwait(false);
+                why).ConfigureAwait(false);
         }
 
         ArmHoldTimer();

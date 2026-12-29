@@ -36,6 +36,59 @@ internal sealed class StoppedRunsEntryTests
         await Assert.That(ReleaseLayout.RemoveAStoppedRunsEntry($@"Software\BrowserAI.Tests\Uninstall-{Guid.NewGuid():N}", scratch.Path, holdsTheLock: true)).IsFalse();
     }
 
+    /// <summary>
+    /// An entry of an install that is there is the suite's own only when it lies under the scratch root, and not
+    /// when its folder's name only begins like that root's.
+    /// </summary>
+    [Test]
+    public async Task AnInstallBesideTheScratchRootIsAPersonsOwn()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("judged-entry");
+
+        var root = Directory.CreateDirectory(Path.Combine(scratch.Path, "root")).FullName;
+        var under = Directory.CreateDirectory(Path.Combine(root, "install")).FullName;
+        var beside = Directory.CreateDirectory(Path.Combine(scratch.Path, "root-kept", "install")).FullName;
+
+        await Assert.That(ReleaseLayout.Judge(under, root)).IsEqualTo(ReleaseLayout.UninstallKeyState.Dangling);
+        await Assert.That(ReleaseLayout.Judge(beside, root)).IsEqualTo(ReleaseLayout.UninstallKeyState.Real);
+    }
+
+    /// <summary>
+    /// The entry of an install that this run has under way is no leftover, whatever its values are so far. It is
+    /// one as soon as the install is over, and so is the entry of any other install.
+    /// </summary>
+    /// <remarks>
+    /// An installer test may be under way beside this one, so the judgement is held on sets made here, and this
+    /// run's own set is only asked for a root of this test's.
+    /// </remarks>
+    [Test]
+    public async Task TheEntryOfAnInstallUnderWayIsNoLeftover()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("install-under-way");
+
+        var mine = Path.Combine(scratch.Path, "mine");
+        var others = Path.Combine(scratch.Path, "others");
+
+        await Assert.That(ReleaseLayout.Leftover(mine, [mine])).IsNull();
+        await Assert.That(ReleaseLayout.Leftover(mine.ToUpperInvariant() + Path.DirectorySeparatorChar, [mine])).IsNull();
+        await Assert.That(ReleaseLayout.Leftover(null, [mine])).IsNull();
+        await Assert.That(ReleaseLayout.Leftover(others, [mine])).IsEqualTo(others);
+        await Assert.That(ReleaseLayout.Leftover(mine, [])).IsEqualTo(mine);
+        await Assert.That(ReleaseLayout.Leftover(null, [])).IsEqualTo(string.Empty);
+
+        // A root is under way for as long as its test says so, and once at a time.
+        await Assert.That(ReleaseLayout.RootsUnderWay.Contains(mine)).IsFalse();
+
+        using (ReleaseLayout.InstallingInto(mine))
+        {
+            await Assert.That(ReleaseLayout.RootsUnderWay.Contains(mine)).IsTrue();
+
+            _ = Assert.Throws<InvalidOperationException>(() => ReleaseLayout.InstallingInto(mine).Dispose());
+        }
+
+        await Assert.That(ReleaseLayout.RootsUnderWay.Contains(mine)).IsFalse();
+    }
+
     /// <summary>Writes an entry with one location, runs the removal over it, and says whether it went.</summary>
     private static async Task<bool> IsRemovedAsync(string? installLocation, string scratchRoot, bool holdsTheLock = true)
     {

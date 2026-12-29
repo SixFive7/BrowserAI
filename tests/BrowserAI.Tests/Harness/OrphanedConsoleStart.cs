@@ -27,8 +27,8 @@ namespace BrowserAI.Tests.Harness;
 /// </para>
 /// <para>
 /// A launcher that is gone can look two ways to the product, and <see cref="LauncherCorpse"/> picks
-/// one. <c>VELOPACK_FIRSTRUN</c> is set or removed at every start, because another test sets it for
-/// the whole process.
+/// one. <c>VELOPACK_FIRSTRUN</c> is set or removed at every start, so that the test host's own
+/// environment decides nothing.
 /// </para>
 /// </remarks>
 internal sealed partial class OrphanedConsoleStart : IAsyncDisposable

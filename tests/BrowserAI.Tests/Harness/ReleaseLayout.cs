@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -261,23 +262,78 @@ internal static partial class ReleaseLayout
             return UninstallKeyState.Dangling;
         }
 
-        var full = Path.GetFullPath(installLocation);
-        var root = Path.GetFullPath(scratchRoot);
-
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+        // The scratch root itself counts as well.
+        return WindowWatch.IsUnder(Path.GetFullPath(installLocation) + "\\", Path.GetFullPath(scratchRoot))
             ? UninstallKeyState.Dangling
             : UninstallKeyState.Real;
     }
 
+    private static readonly ConcurrentDictionary<string, byte> UnderWay = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The roots this run has an install of the suite's pack in at this moment.</summary>
+    internal static ICollection<string> RootsUnderWay => UnderWay.Keys;
+
+    /// <summary>
+    /// Says that this run installs the suite's pack into a root, until the result is disposed. A test does
+    /// that before it starts the installer, and ends it once it has taken everything back.
+    /// </summary>
+    /// <remarks>
+    /// Other tests run beside an installer test, and some of them read what this machine can do. The entry
+    /// of an install that is under way is no leftover, and would tell them that there is no installer.
+    /// </remarks>
+    public static IDisposable InstallingInto(string installRoot) => new InstallUnderWay(installRoot);
+
     /// <summary>
     /// The <c>InstallLocation</c> of a leftover entry under the test id: empty when the key has
-    /// none, <see langword="null"/> when there is no key.
+    /// none, <see langword="null"/> when there is no key, or when this run's own install wrote it and
+    /// is still under way.
     /// </summary>
     public static string? LeftoverTestInstallLocation()
     {
+        // Read before the key. An install that ends in between takes its key along first.
+        var underWay = RootsUnderWay;
+
         using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(TestUninstallKey);
 
-        return key is null ? null : key.GetValue("InstallLocation") as string ?? string.Empty;
+        return key is null ? null : Leftover(key.GetValue("InstallLocation") as string, underWay);
+    }
+
+    /// <summary>
+    /// What an entry with this location leaves behind, while installs into these roots are under way: the
+    /// location, empty for an entry without one, or <see langword="null"/> when the entry is theirs.
+    /// </summary>
+    /// <remarks>
+    /// The installer makes the key first and writes its values after that, so an entry without a location is
+    /// theirs as well for as long as one is under way.
+    /// </remarks>
+    internal static string? Leftover(string? installLocation, ICollection<string> underWay)
+    {
+        ArgumentNullException.ThrowIfNull(underWay);
+
+        return installLocation is { Length: > 0 }
+            ? underWay.Any(root => string.Equals(root, AsRoot(installLocation), StringComparison.OrdinalIgnoreCase)) ? null : installLocation
+            : underWay.Count > 0 ? null : string.Empty;
+    }
+
+    /// <summary>A root in the one spelling the two sides are compared in.</summary>
+    private static string AsRoot(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    /// <summary>One install this run has under way.</summary>
+    private sealed class InstallUnderWay : IDisposable
+    {
+        private readonly string _root;
+
+        public InstallUnderWay(string installRoot)
+        {
+            _root = AsRoot(installRoot);
+
+            if (!UnderWay.TryAdd(_root, 0))
+            {
+                throw new InvalidOperationException($"This run installs into '{_root}' already.");
+            }
+        }
+
+        public void Dispose() => _ = UnderWay.TryRemove(_root, out _);
     }
 
     /// <summary>

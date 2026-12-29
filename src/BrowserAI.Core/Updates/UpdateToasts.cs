@@ -163,7 +163,7 @@ internal sealed class UpdateToastMemoryFile(string path) : IUpdateToastMemory
     };
 }
 
-/// <summary>No toasts: a process that runs under no application id raises none.</summary>
+/// <summary>No toasts: a process that runs under no application id raises none, and neither does another pack than the shipping one.</summary>
 internal sealed class NoUpdateToasts : IUpdateToasts
 {
     /// <summary>The one instance.</summary>
@@ -463,7 +463,8 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
     /// <summary>
     /// The toasts of this process, raised through Windows under the application id it runs under, or none
-    /// when it runs under no id.
+    /// when it runs under no id. Another pack, such as the suite's, raises none either: a person at this PC
+    /// did not install it.
     /// </summary>
     /// <param name="holds">What holds the update, or <see langword="null"/> in the start after an update.</param>
     /// <param name="paths">Where the data root and the log are.</param>
@@ -473,7 +474,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     {
         ArgumentNullException.ThrowIfNull(paths);
 
-        if (ToastInterop.CurrentAppUserModelId() is not { } id)
+        if (ToastInterop.CurrentAppUserModelId() is not { } id || !StandardLocation.IsShipping(InstallLocation.AppId))
         {
             return NoUpdateToasts.Instance;
         }

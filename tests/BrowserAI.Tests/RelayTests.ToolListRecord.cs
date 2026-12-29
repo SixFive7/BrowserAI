@@ -114,7 +114,7 @@ internal sealed partial class RelayTests
     /// notification first, and its next call is passed on.
     /// </summary>
     [Test]
-    public async Task AClientThatListedADifferentListIsRefusedOnceAsQ261BRefuses()
+    public async Task AClientThatListedADifferentListIsRefusedOnceAndItsNextCallIsPassedOn()
     {
         var record = await ListedThroughAnEarlierRelayAsync(RelayRig.ToolList);
 
@@ -191,7 +191,7 @@ internal sealed partial class RelayTests
     /// list, so a relay that took a failed read for a match would pass the call on.
     /// </summary>
     [Test]
-    public async Task ARecordThatCannotBeReadIsNoneAndTheFirstCallIsRefusedAsQ261BRefuses()
+    public async Task ARecordThatCannotBeReadIsNoneAndTheFirstCallIsRefused()
     {
         var record = await ListedThroughAnEarlierRelayAsync(RelayRig.ToolList);
         var readsBefore = record.Reads;

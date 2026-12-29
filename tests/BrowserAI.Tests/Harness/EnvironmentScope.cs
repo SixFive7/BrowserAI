@@ -8,8 +8,8 @@ namespace BrowserAI.Tests.Harness;
 /// </summary>
 /// <remarks>
 /// <para>
-/// They are set for the whole test host, because the readers are other processes, which get them by
-/// inheritance: the installer, and what it starts.
+/// They are set for the whole test host, for the tests of what a program inherits from it. A test that
+/// only has to hand a variable to one program sets it on that program's start.
 /// </para>
 /// <para>
 /// So every test in a file that makes one carries <c>[NotInParallel]</c> without a key, and runs

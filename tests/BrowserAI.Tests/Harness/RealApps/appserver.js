@@ -3,7 +3,8 @@
 
 // Drives a real `codex app-server` over its standard streams. argv[2] is a JSON array of steps:
 // {m: method, p: params}, {sleep: ms}, {marker: "..."}, or {until: "<file>"}, which waits until that
-// file is there. Every answer and every notification is logged.
+// file is there. Every answer and every notification is logged. After the last step the app-server's
+// input ends, and this driver leaves as soon as the app-server has gone.
 const { spawn } = require('child_process');
 const fs = require('fs');
 
@@ -17,6 +18,18 @@ const child = spawn(CODEX, ['app-server', '--listen', 'stdio://'], {
   env: process.env,
   windowsHide: true,
 });
+
+// The log tells three ends apart: an app-server that left by itself after the end of its input, one
+// that went before that, and one that stayed and was ended here.
+let inputEnded = false;
+child.on('exit', (code, signal) => {
+  log(`APPSERVER EXIT${inputEnded ? '' : ' EARLY'} code=${code} signal=${signal}`);
+  process.exit(inputEnded ? 0 : 1);
+});
+child.on('error', (failure) => { log(`APPSERVER ERROR ${failure.message}`); process.exit(1); });
+// A write to an app-server that has gone. Its exit is what counts, and that is logged above.
+child.stdin.on('error', (failure) => log(`STDIN ${failure.message}`));
+
 let buf = '';
 const pending = new Map();
 let nextId = 1;
@@ -85,14 +98,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     if (step.after) await sleep(step.after);
   }
-  await sleep(1500);
-  // The log tells an app-server that left by itself after the end of its input from one that was ended
-  // below. With DRIVER_LEAVES_WITH_APPSERVER this driver leaves together with it.
-  child.on('exit', (code, signal) => {
-    log(`APPSERVER EXIT code=${code} signal=${signal}`);
-    if (process.env.DRIVER_LEAVES_WITH_APPSERVER) process.exit(0);
-  });
   log('DONE');
+  inputEnded = true;
   child.stdin.end();
   const killAfter = Number(process.env.DRIVER_KILL_AFTER_MS || 2000);
   setTimeout(() => { log('KILLING the app-server'); child.kill(); process.exit(0); }, killAfter);

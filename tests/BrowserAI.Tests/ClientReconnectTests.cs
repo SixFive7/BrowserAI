@@ -35,17 +35,6 @@ internal sealed class ClientReconnectTests
     private static string Rig { get; } =
         Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "RealApps");
 
-    /// <summary>The <c>--timeout</c> RegisterAI gets here in place of its own.</summary>
-    private static TimeSpan SandboxTimeout { get; } = TestDefaults.ProcessHang;
-
-    /// <summary>
-    /// How long a test waits for RegisterAI: its own limit and one more <see cref="McpRegistrar.ToolTimeout"/>, so
-    /// that RegisterAI's limit ends the run first. A RegisterAI ended from outside while it starts a client
-    /// leaves that client suspended for good. RegisterAI 0.3.0 waits up to five seconds past its limit for the
-    /// client's output.
-    /// </summary>
-    private static TimeSpan SandboxWait { get; } = SandboxTimeout + McpRegistrar.ToolTimeout;
-
     /// <summary>
     /// A server that exits in the middle of a session is what an update leaves behind. The registered command is
     /// <c>shim.js</c>, which starts the published server and ends it after one answered call; the client then
@@ -370,8 +359,8 @@ internal sealed class ClientReconnectTests
         var codex = await SuiteEnvironment.RequireCodexCommandLineAsync();
 
         // RegisterAI's own limit has to end a run before this process stops waiting for it.
-        await Assert.That(SandboxWait - SandboxTimeout)
-            .IsGreaterThan(McpRegistrar.ToolBudget - McpRegistrar.ToolTimeout)
+        await Assert.That(TestDefaults.RegisterAiWait - TestDefaults.RegisterAiTimeout)
+            .IsGreaterThan(ProcessBounds.RegisterAiBudget - McpRegistrar.ToolTimeout)
             .Because("a RegisterAI this arm stops while it starts Codex can leave Codex suspended, so RegisterAI's own --timeout has to end the run first, with more room than the product leaves");
 
         PublishedSlice.EnsureFresh();
@@ -437,18 +426,18 @@ internal sealed class ClientReconnectTests
         // The same entry, rewritten with the data root and the background's pipe as arguments.
         //
         // RegisterAI gets --timeout, because its own default is 30 s for a whole run and a --replace with Codex
-        // starts Codex four times. This process waits longer than that: see SandboxWait. --startup-timeout gives
+        // starts Codex four times. This process waits longer than that: see TestDefaults.RegisterAiWait. --startup-timeout gives
         // Codex the same patience with the server.
         var sandboxed = await tool.RunAsync(
             [
                 "register", "--name", McpRegistrar.ServerName, "--harness", TestApps.Codex.Key,
                 "--owned-root", install, "--replace",
-                "--timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
-                "--startup-timeout", SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
+                "--timeout", TestDefaults.RegisterAiTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
+                "--startup-timeout", TestDefaults.RegisterAiTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture),
                 "--", server, RegistrationTarget.McpArgument, BrowserAiPaths.DataRootArgument, appRoot,
                 BrowserAI.Coordination.BackgroundPipe.PipeArgument, background.Pipe,
             ],
-            SandboxWait);
+            TestDefaults.RegisterAiWait);
 
         await Assert.That(ToolDocuments.TryRead(sandboxed, out var rewritten, out var problem)).IsTrue().Because(problem);
         await Assert.That(rewritten!.For(TestApps.Codex.Key)!.Action).IsEqualTo("replaced")
@@ -486,10 +475,8 @@ internal sealed class ClientReconnectTests
                 ["CODEX_EXE"] = codex,
                 ["DRIVER_LOG"] = driverLog,
 
-                // Long enough that the app-server's own exit is on the log before the driver could kill it. The driver
-                // leaves together with the app-server.
+                // Long enough that the app-server's own exit is on the log before the driver could kill it.
                 ["DRIVER_KILL_AFTER_MS"] = patience.ToString("F0", CultureInfo.InvariantCulture),
-                ["DRIVER_LEAVES_WITH_APPSERVER"] = "1",
             },
             steps);
 
@@ -978,27 +965,6 @@ internal sealed class ClientReconnectTests
             throw new TimeoutException(
                 $"{what} had not exited after {TestDefaults.RealClientHang.TotalMinutes.ToString("F0", CultureInfo.InvariantCulture)} minutes. "
                 + "That bound is a hang detector and not a promptness claim: these runs take seconds. Something is waiting for input, or the stub never answered.");
-        }
-    }
-
-    /// <summary>RegisterAI with <see cref="SandboxTimeout"/> for every run in place of the product's own time.</summary>
-    private sealed class PatientRegisterAi(IRegisterAi inner) : IRegisterAi
-    {
-        /// <inheritdoc />
-        public string Executable => inner.Executable;
-
-        /// <inheritdoc />
-        public Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
-        {
-            string[] patient = [.. arguments];
-            var timeout = Array.IndexOf(patient, "--timeout");
-
-            if (timeout >= 0)
-            {
-                patient[timeout + 1] = SandboxTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
-            }
-
-            return inner.RunAsync(patient, SandboxWait);
         }
     }
 }

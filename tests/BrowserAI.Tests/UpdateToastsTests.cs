@@ -400,6 +400,30 @@ internal sealed class UpdateToastsTests
         await Assert.That(updates.Surface.Lines().Split('\n')[^1]).StartsWith("update ready seq=3 ");
     }
 
+    /// <summary>
+    /// A toast that Windows does not remove is a log record, and the toast that takes its place is shown
+    /// all the same: the person still hears that the update is in.
+    /// </summary>
+    [Test]
+    public async Task AToastWindowsDoesNotRemoveKeepsNoOtherToastBack()
+    {
+        using var rig = new Rig();
+
+        await rig.Toasts.HeldAsync("1.2.0");
+
+        rig.Surface.Clear();
+        rig.Surface.RemoveThrows = true;
+
+        await rig.Toasts.InstalledAsync("1.2.0");
+
+        await Assert.That(rig.Surface.Lines()).StartsWith($"show {UpdateToastContent.InstalledTag} ");
+
+        foreach (var tag in UpdateToastContent.Tags.Where(static tag => tag != UpdateToastContent.InstalledTag))
+        {
+            await Assert.That(rig.Logs.Logged($"Windows did not remove the update toast '{tag}'.")).IsTrue().Because(tag);
+        }
+    }
+
     /// <summary>The user's choice to wait is one file in the data folder.</summary>
     [Test]
     public async Task ThePersonsWaitIsOneFileReadBackAndForgotten()
@@ -590,6 +614,8 @@ internal sealed class UpdateToastsTests
         /// <summary>An answer to an update that comes only when the test gives it.</summary>
         public Task<ToastUpdateResult>? SlowAnswer { get; set; }
 
+        public bool RemoveThrows { get; set; }
+
         public string Lines() => string.Join('\n', _lines);
 
         public void Clear() => _lines.Clear();
@@ -627,6 +653,11 @@ internal sealed class UpdateToastsTests
 
         public Task RemoveAsync(string tag, string group)
         {
+            if (RemoveThrows)
+            {
+                throw new InvalidOperationException("Windows said no.");
+            }
+
             _lines.Add($"remove {tag}");
             return Task.CompletedTask;
         }

@@ -35,13 +35,19 @@ namespace BrowserAI.Tests;
 /// <c>BROWSERAI_UPDATE_FEED</c>, so that the data root reaches them as an argument, as it does through
 /// a registration and through the task's action. Only the installer gets the two variables.
 /// </para>
+/// <para>
+/// Whether a relay held a call is read from its own log (<see cref="RelayRecords"/>) and not from a clock,
+/// which on a busy PC says something about the PC.
+/// </para>
 /// </remarks>
 internal sealed partial class RealInstallerTests
 {
-    /// <summary>
-    /// The seconds a held call's answer names, which have to be the hold and at most the grace after it:
-    /// the relay asks the Task Scheduler once the hold has run out.
-    /// </summary>
+    /// <summary>The seconds a held call's answer names, which are never fewer than the hold.</summary>
+    /// <remarks>
+    /// How long it may take beyond that is no question for a real clock: the relay asks the Task Scheduler once
+    /// the hold has run out, and on a busy PC the answer takes as long as it takes. <c>RelayTests.Holding.cs</c>
+    /// holds the bound on a clock that it moves, and a relay that never answers fails the call here.
+    /// </remarks>
     private static async Task<TimeSpan> NamedHoldAsync(string text)
     {
         var named = System.Text.RegularExpressions.Regex.Match(text, "in the ([0-9]+) seconds this call was held", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -51,7 +57,6 @@ internal sealed partial class RealInstallerTests
         var held = TimeSpan.FromSeconds(int.Parse(named.Groups[1].Value, CultureInfo.InvariantCulture));
 
         await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound).Because(text);
-        await Assert.That(held).IsLessThanOrEqualTo(RelayConstants.HoldBound + RelayConstants.AnswerGrace).Because(text);
         return held;
     }
 
@@ -77,7 +82,6 @@ internal sealed partial class RealInstallerTests
     /// that is killed. The page still opens at that address after its last tab.
     /// </summary>
     [Test]
-    [NotInParallel]
     public async Task APersonsStartRunsTheTaskAndTheBackgroundServesThePageAndKeepsASessionAcrossItsRelays()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -219,6 +223,44 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
+    /// With no background a relay holds a call and then names why there is none: the task is missing, or it is
+    /// disabled. A person's start registers a missing task again, and is refused by a disabled one.
+    /// </summary>
+    /// <remarks>
+    /// Two installs, so that the two holds, which last as long as a client's patience allows, run at the same
+    /// moment. Each has a root, a data root, a task and a pipe of its own.
+    /// </remarks>
+    [Test]
+    public async Task ARelayHoldsACallAndThenNamesAMissingOrADisabledTaskAndAPersonsStartRegistersOnlyTheMissingOne()
+    {
+        var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
+
+        await using var missing = await SuiteInstall.InstallAsync(setup, "real-scheduler-missing");
+        await using var disabled = await SuiteInstall.InstallAsync(setup, "real-scheduler-disabled");
+
+        await Assert.That(missing.SetupExitCode).IsEqualTo(0).Because(await missing.EvidenceAsync());
+        await Assert.That(disabled.SetupExitCode).IsEqualTo(0).Because(await disabled.EvidenceAsync());
+
+        await SideBySideAsync(TheMissingTaskAsync(missing), TheDisabledTaskAsync(disabled));
+    }
+
+    /// <summary>Waits for both halves of a test, and fails with what each of them found.</summary>
+    private static async Task SideBySideAsync(Task one, Task other)
+    {
+        var both = Task.WhenAll(one, other);
+
+        await both.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        // An await gives the first failure alone.
+        if (both.Exception is { InnerExceptions.Count: > 1 } failures)
+        {
+            throw new InvalidOperationException(string.Join($"{Environment.NewLine}{Environment.NewLine}and{Environment.NewLine}{Environment.NewLine}", failures.InnerExceptions.Select(failure => failure.Message)), failures);
+        }
+
+        await both;
+    }
+
+    /// <summary>
     /// A relay answers its first call at once with the update sentence while the install's updater runs.
     /// With no updater it holds its next call and names the missing task once the hold runs out. A
     /// person's start then registers the task again from the definition the install saved, and the same
@@ -230,16 +272,8 @@ internal sealed partial class RealInstallerTests
     /// feed, so a task registered again with this install's <c>--update-source</c> comes from
     /// <c>background-task.xml</c> and was not composed from defaults.
     /// </remarks>
-    [Test]
-    [NotInParallel]
-    public async Task ARelayAnswersAnUpdateAtOnceAndAMissingTaskAfterItsHoldAndAPersonsStartRegistersTheTaskAgain()
+    private static async Task TheMissingTaskAsync(SuiteInstall install)
     {
-        var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
-
-        await using var install = await SuiteInstall.InstallAsync(setup, "real-scheduler-missing");
-
-        await Assert.That(install.SetupExitCode).IsEqualTo(0).Because(await install.EvidenceAsync());
-
         using var listedDirectory = await ScratchDirectory.CreateAsync("real-scheduler-list");
         var list = new JsonObject { ["directory"] = listedDirectory.Path };
 
@@ -252,14 +286,14 @@ internal sealed partial class RealInstallerTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        var (update, updateTook) = await CallAsync(relay, SessionToolSurface.List, list);
+        var update = await CallAsync(relay, SessionToolSurface.List, list);
 
         await Assert.That((bool?)update["isError"]).IsTrue();
         await Assert.That(TextOf(update))
             .IsEqualTo(RelayErrors.UpdateInstalling(SessionToolSurface.List, version: null, RawStdioClient.DefaultClientName))
             .Because(await install.EvidenceAsync());
-        await Assert.That(updateTook).IsLessThan(RelayConstants.HoldBound)
-            .Because("waiting cannot change an update that is installing, so the relay answers at once (U2)");
+        await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo(RelayRecords.HeldNothing)
+            .Because("waiting cannot change an update that is installing, so the relay holds nothing");
 
         // It started nothing: its job holds the relay alone, and no background runs.
         await Assert.That(relay.JobProcessIds()).IsEquivalentTo([relay.ProcessId]);
@@ -275,12 +309,12 @@ internal sealed partial class RealInstallerTests
 
         // With no updater, the next call is held for the hold bound and then answered with the missing task,
         // which the relay read and did not repair.
-        var (missing, held) = await CallAsync(relay, SessionToolSurface.List, list);
+        var missing = await CallAsync(relay, SessionToolSurface.List, list);
 
         await Assert.That(TextOf(missing))
             .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Missing, install.TaskName, detail: null, await NamedHoldAsync(TextOf(missing))))
             .Because(await install.EvidenceAsync());
-        await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound)
+        await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo($"{RelayRecords.HeldNothing}\n{RelayRecords.HeldToTheBound}")
             .Because("a missing task is said when the hold runs out, since a background appears by itself at sign-in and after an update");
         await Assert.That(await ScheduledTasks.DefinitionOfAsync(install.TaskName)).IsNull();
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
@@ -308,10 +342,11 @@ internal sealed partial class RealInstallerTests
         await Assert.That(page.Status).IsEqualTo(200).Because(page.Raw);
 
         // The same relay reaches it: its next call is passed on and served.
-        var (served, servedTook) = await CallAsync(relay, SessionToolSurface.List, list);
+        var watch = Stopwatch.StartNew();
+        var served = await CallAsync(relay, SessionToolSurface.List, list);
 
         await Assert.That((bool?)served["isError"]).IsNotEqualTo(true)
-            .Because($"{TextOf(served)}{Environment.NewLine}--- answered after {servedTook}; an instance of {install.Pipe} free now: {NamedPipes.HasFreeInstanceNow(install.Pipe)} ---{await install.EvidenceAsync(lines: 400)}{Environment.NewLine}--- the relay's standard error ---{Environment.NewLine}{relay.StandardErrorSoFar()}");
+            .Because($"{TextOf(served)}{Environment.NewLine}--- answered after {watch.Elapsed}; an instance of {install.Pipe} free now: {NamedPipes.HasFreeInstanceNow(install.Pipe)} ---{await install.EvidenceAsync(lines: 400)}{Environment.NewLine}--- the relay's standard error ---{Environment.NewLine}{relay.StandardErrorSoFar()}");
 
         // Stopped through its pipe.
         var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(install.Pipe, install.Record, BackgroundStop.Bound);
@@ -323,16 +358,8 @@ internal sealed partial class RealInstallerTests
     /// A disabled task refuses a person's start, and a relay holds its call and then names the disabled
     /// task with how to enable it. Both leave it disabled and start nothing.
     /// </summary>
-    [Test]
-    [NotInParallel]
-    public async Task ADisabledTaskRefusesAPersonsStartAndARelayNamesItWithHowToEnableItAfterItsHold()
+    private static async Task TheDisabledTaskAsync(SuiteInstall install)
     {
-        var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
-
-        await using var install = await SuiteInstall.InstallAsync(setup, "real-scheduler-disabled");
-
-        await Assert.That(install.SetupExitCode).IsEqualTo(0).Because(await install.EvidenceAsync());
-
         // The task is disabled the way a person disables it.
         var (disabled, said) = await SchedulerToolAsync("/Change", "/TN", install.TaskName, "/DISABLE");
 
@@ -355,13 +382,13 @@ internal sealed partial class RealInstallerTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        var (answer, held) = await CallAsync(relay, SessionToolSurface.List, new JsonObject { ["directory"] = listedDirectory.Path });
+        var answer = await CallAsync(relay, SessionToolSurface.List, new JsonObject { ["directory"] = listedDirectory.Path });
 
         await Assert.That(TextOf(answer))
             .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Disabled, install.TaskName, detail: null, await NamedHoldAsync(TextOf(answer))))
             .Because(await install.EvidenceAsync());
         await Assert.That(TextOf(answer)).Contains($"schtasks /Change /TN \"{install.TaskName}\" /ENABLE");
-        await Assert.That(held).IsGreaterThanOrEqualTo(RelayConstants.HoldBound)
+        await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo(RelayRecords.HeldToTheBound)
             .Because("a disabled task is said when the hold runs out, as every reason a background may still appear for is");
 
         // The task is as the person left it, and nothing was started.
@@ -380,7 +407,6 @@ internal sealed partial class RealInstallerTests
     /// the person to a bug report, because this is a matter of configuration.
     /// </remarks>
     [Test]
-    [NotInParallel]
     public async Task ABackgroundWhoseDataRootIsRefusedIsARecordedRefusalThatEveryCallIsToldAtOnce()
     {
         var setup = await SuiteEnvironment.RequireReleaseInstallerAsync();
@@ -428,17 +454,17 @@ internal sealed partial class RealInstallerTests
 
             for (var calls = 0; calls < 2; calls++)
             {
-                var (answer, took) = await CallAsync(relay, SessionToolSurface.List, list);
+                var answer = await CallAsync(relay, SessionToolSurface.List, list);
                 var text = TextOf(answer);
 
                 await Assert.That((bool?)answer["isError"]).IsTrue();
                 await Assert.That(text).IsEqualTo(RelayErrors.RootRefused(SessionToolSurface.List, refusal.Refusal, logs)).Because(await install.EvidenceAsync());
                 await Assert.That(text).Contains(refusal.Refusal.Root);
                 await Assert.That(text).DoesNotContain(RelayErrors.IssuesUrl);
-                await Assert.That(took).IsLessThan(RelayConstants.HoldBound)
-                    .Because("a recorded refusal is answered at once; holding cannot change it");
             }
 
+            await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo($"{RelayRecords.HeldNothing}\n{RelayRecords.HeldNothing}")
+                .Because("holding cannot change a recorded refusal, so the relay holds neither call");
             await Assert.That(relay.JobProcessIds()).IsEquivalentTo([relay.ProcessId]);
         }
 
@@ -533,21 +559,15 @@ internal sealed partial class RealInstallerTests
         return environment;
     }
 
-    /// <summary>Calls a tool through a relay, and times the answer.</summary>
-    private static async Task<(JsonObject Result, TimeSpan Elapsed)> CallAsync(RawStdioClient relay, string tool, JsonObject arguments)
-    {
-        var watch = Stopwatch.StartNew();
-
-        // A copy, because a node has one parent and a test calls more than once with the same arguments.
-        var result = await relay.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
-
-        return (result, watch.Elapsed);
-    }
+    /// <summary>Calls a tool through a relay.</summary>
+    /// <remarks>The arguments are copied, because a node has one parent and a test calls more than once with the same ones.</remarks>
+    private static async Task<JsonObject> CallAsync(RawStdioClient relay, string tool, JsonObject arguments) =>
+        await relay.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
 
     /// <summary>Calls a tool and requires an answer that is not an error.</summary>
     private static async Task<JsonObject> CallOkAsync(RawStdioClient relay, string tool, JsonObject arguments)
     {
-        var (result, _) = await CallAsync(relay, tool, arguments);
+        var result = await CallAsync(relay, tool, arguments);
 
         return (bool?)result["isError"] is true
             ? throw new InvalidOperationException($"'{tool}' was refused: {TextOf(result)}{Environment.NewLine}{relay.StandardErrorSoFar()}")
@@ -671,10 +691,10 @@ internal sealed partial class RealInstallerTests
     /// profile, with everything it put on the PC taken back on the way out.
     /// </summary>
     /// <remarks>
-    /// The installer's environment names scratch folders for the AI apps' settings, the data root and the
-    /// update feed. The install hook writes them into the task's action, so the background asks no feed on
-    /// the network and writes nothing of the person's. The uninstall runs inside the same environment, so
-    /// that its hook stops the background of this data root and unregisters the scratch clients.
+    /// The installer is handed scratch folders for the AI apps' settings, the data root and the update feed.
+    /// The install hook writes them into the task's action, so the background asks no feed on the network and
+    /// writes nothing of the person's. The uninstall is handed the same, so that its hook stops the background
+    /// of this data root and unregisters the scratch clients.
     /// </remarks>
     private sealed class SuiteInstall : IAsyncDisposable
     {
@@ -683,7 +703,8 @@ internal sealed partial class RealInstallerTests
         private readonly ScratchDirectory _clientConfig;
         private readonly ScratchDirectory _logs;
         private readonly ScratchDirectory _feed;
-        private EnvironmentScope? _sandbox;
+        private InstalledPlace? _place;
+        private IDisposable? _underWay;
         private int _disposed;
 
         private SuiteInstall(
@@ -704,20 +725,17 @@ internal sealed partial class RealInstallerTests
         }
 
         /// <summary>
-        /// Makes the scratch folders of the apps' settings and points the installer's environment at this
-        /// install's scratch directories.
+        /// Makes the scratch folders of the apps' settings, and with them the whole of what this install's
+        /// installer is handed.
         /// </summary>
-        private async Task SandboxAsync()
+        private async Task PrepareAsync()
         {
-            Homes = await ScratchHomes.CreateAsync(_clientConfig.Path);
-
-            _sandbox = new EnvironmentScope(new Dictionary<string, string?>
-            {
-                [HarnessHomes.InstallerVariable] = Homes.Homes.InstallerValue,
-                [BrowserAiPaths.AppRootOverride] = DataRoot,
-                [UpdateConfiguration.FeedVariable] = Feed,
-            });
+            _place = new InstalledPlace(InstallRoot, DataRoot, Feed, await ScratchHomes.CreateAsync(_clientConfig.Path));
+            _underWay = ReleaseLayout.InstallingInto(InstallRoot);
         }
+
+        /// <summary>Where it is, and what its installer is handed.</summary>
+        public InstalledPlace Place => _place ?? throw new InvalidOperationException("This install was never prepared.");
 
         /// <summary>The install root.</summary>
         public string InstallRoot => _installRoot.Path;
@@ -725,20 +743,17 @@ internal sealed partial class RealInstallerTests
         /// <summary>The data root the installer named.</summary>
         public string DataRoot { get; }
 
-        /// <summary>The empty update feed the installer named.</summary>
+        /// <summary>The update feed the installer named, which is empty until a test packs something into it.</summary>
         public string Feed => _feed.Path;
 
         /// <summary>Where the setup log, the address files and the relays' working directory are.</summary>
         public string Logs => _logs.Path;
 
-        /// <summary>The scratch folders of every AI app's settings, made before the installer runs.</summary>
-        public ScratchHomes Homes { get; private set; } = null!;
+        /// <summary>The scratch folders of every AI app's settings.</summary>
+        public ScratchHomes Homes => Place.Homes;
 
         /// <summary>The scratch Claude Code configuration.</summary>
         public string ClaudeConfig => Homes.ClaudeConfig;
-
-        /// <summary>The scratch Codex home.</summary>
-        public string CodexHome => Homes.CodexHome;
 
         /// <summary>How <c>Setup.exe</c> exited.</summary>
         public int SetupExitCode { get; private set; } = -1;
@@ -747,22 +762,22 @@ internal sealed partial class RealInstallerTests
         public string UpdaterDigest { get; private set; } = string.Empty;
 
         /// <summary>The one executable, in <c>current\</c>.</summary>
-        public string App => Path.Combine(InstallRoot, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
+        public string App => Place.App;
 
         /// <summary>The install's own updater.</summary>
-        public string UpdateExe => Path.Combine(InstallRoot, Program.UpdaterFileName);
+        public string UpdateExe => Place.UpdateExe;
 
         /// <summary>The task the install hook registers.</summary>
-        public string TaskName => SignInTask.NameFor(ReleaseLayout.TestPackId, InstallRoot);
+        public string TaskName => Place.TaskName;
 
         /// <summary>The task's action, as the install hook writes it from the installer's settings.</summary>
-        public string TaskAction => SignInTask.ArgumentsFor(DataRoot, Feed, Homes.Homes);
+        public string TaskAction => Place.TaskAction;
 
         /// <summary>The background's pipe, for this install and this data root.</summary>
-        public string Pipe => BackgroundPipe.NameFor(InstallRoot, DataRoot);
+        public string Pipe => Place.Pipe;
 
         /// <summary>The background's record.</summary>
-        public string Record => BackgroundRecord.PathFor(DataRoot, Pipe);
+        public string Record => Place.Record;
 
         /// <summary>Installs the suite's pack. The test asserts <see cref="SetupExitCode"/>.</summary>
         /// <param name="setup">The suite's installer.</param>
@@ -781,9 +796,9 @@ internal sealed partial class RealInstallerTests
 
             try
             {
-                await install.SandboxAsync();
+                await install.PrepareAsync();
 
-                install.SetupExitCode = await RunAsync(setup, ["--silent", "--log", Path.Combine(install.Logs, "setup.log"), "--installto", install.InstallRoot]);
+                install.SetupExitCode = await RealInstallerTests.InstallAsync(setup, install.Place, Path.Combine(install.Logs, "setup.log"));
 
                 if (File.Exists(install.UpdateExe))
                 {
@@ -803,10 +818,8 @@ internal sealed partial class RealInstallerTests
         public async Task<RawStdioClient> StartRelayAsync() =>
             await RawStdioClient.StartAsync(App, [Program.McpArgument, Program.DataRootArgument, DataRoot], Logs, ClientEnvironment());
 
-        /// <summary>Whether a background of this install runs: its record names a live process, or its pipe is there.</summary>
-        public async Task<bool> BackgroundRunsAsync() =>
-            (await BackgroundRecord.ReadAsync(Record) is { Ended: null } record && ProcessIdentity.IsAlive(record.ProcessId, record.CreatedFileTime))
-            || NamedPipes.HasFreeInstanceNow(Pipe);
+        /// <summary>Whether a background of this install runs.</summary>
+        public Task<bool> BackgroundRunsAsync() => Place.BackgroundRunsAsync();
 
         /// <summary>What the background's record, the task and the newest process log say, for a failure message.</summary>
         public async Task<string> EvidenceAsync(int lines = 80)
@@ -818,10 +831,8 @@ internal sealed partial class RealInstallerTests
                 .Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the task, '{TaskName}' ---{Environment.NewLine}")
                 .Append((await ScheduledTasks.StateOfAsync(TaskName)).State.ToString());
 
-            var logs = new LocalAppDataPaths(DataRoot).LogDirectory;
-
-            if (Directory.Exists(logs)
-                && Directory.EnumerateFiles(logs, "browserai-*.log").Order(StringComparer.Ordinal).LastOrDefault() is { } newest)
+            if (Directory.Exists(Place.LogDirectory)
+                && Directory.EnumerateFiles(Place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal).LastOrDefault() is { } newest)
             {
                 var all = (await ReadSharedAsync(newest)).Split('\n');
 
@@ -840,22 +851,25 @@ internal sealed partial class RealInstallerTests
                 return;
             }
 
-            try
+            // Without a place no installer was started.
+            if (_place is { } place)
             {
-                // Through its pipe and never through the task's End. With no background this answers at once.
-                _ = await BackgroundStop.AskAndWaitAsync(Pipe, Record, BackgroundStop.Bound);
-            }
+                try
+                {
+                    // Through its pipe and never through the task's End. With no background this answers at once.
+                    _ = await BackgroundStop.AskAndWaitAsync(place.Pipe, place.Record, BackgroundStop.Bound);
+                }
 #pragma warning disable CA1031 // A cleanup on the failure path reports nothing and must replace no finding.
-            catch (Exception)
+                catch (Exception)
 #pragma warning restore CA1031
-            {
+                {
+                }
+
+                await ReclaimAsync(place);
             }
 
-            // Inside the sandbox, so that the uninstall hook stops this data root's background and unregisters
-            // the scratch clients.
-            await ReclaimAsync(InstallRoot);
-
-            _sandbox?.Dispose();
+            // Only now that its uninstall entry has gone.
+            _underWay?.Dispose();
             _feed.Dispose();
             _logs.Dispose();
             _clientConfig.Dispose();

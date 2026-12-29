@@ -155,7 +155,7 @@ internal static partial class HarnessVariables
             arguments.AddRange(["--harness-exe", $"{id}={Path.Combine(missing, id + ".exe")}"]);
         }
 
-        var run = await tool.RunAsync(arguments, McpRegistrar.ToolBudget);
+        var run = await tool.RunAsync(arguments, ProcessBounds.RegisterAiBudget);
 
         if (run.Failure is { } failure)
         {
@@ -187,7 +187,7 @@ internal static partial class HarnessVariables
 
         try
         {
-            var described = await new RegisterAiTool(RepositoryPayload.RegisterAi, FoldersIn(scratch, KnownToday)).RunAsync(["describe"], McpRegistrar.ToolBudget);
+            var described = await new RegisterAiTool(RepositoryPayload.RegisterAi, FoldersIn(scratch, KnownToday)).RunAsync(["describe"], ProcessBounds.RegisterAiBudget);
 
             if (described.Failure is { } failure)
             {

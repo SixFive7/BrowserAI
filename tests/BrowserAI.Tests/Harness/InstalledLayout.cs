@@ -18,6 +18,12 @@ namespace BrowserAI.Tests.Harness;
 internal static class InstalledLayout
 {
     /// <summary>
+    /// The MCP server's file name in older builds. No build ships it, but registrations still name
+    /// it; RegisterAI replaces such an entry of ours at the next register.
+    /// </summary>
+    public const string RetiredServerFileName = "BrowserAI.Server.exe";
+
+    /// <summary>
     /// Makes <c>current\</c> with the one executable, and returns its path, which is what a hook
     /// runs as.
     /// </summary>
