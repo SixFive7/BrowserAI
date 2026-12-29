@@ -204,6 +204,17 @@ internal sealed class FirstRunProvisioningTests
 
         await Assert.That(ffmpeg).IsNotNull();
 
+        // The session is open, so a reinstall is refused. It is asked for here and nowhere else over the published program,
+        // because a session can close before the call arrives, and these are browsers that nobody else uses.
+        var reinstall = await CallAsync(client, SessionToolSurface.ReinstallBrowser, new JsonObject
+        {
+            ["browser"] = SessionManager.DefaultBrowser,
+        });
+
+        await Assert.That((bool?)reinstall["isError"]).IsTrue();
+        await Assert.That(TextOf(reinstall)).Contains(session);
+        await Assert.That(TextOf(reinstall)).Contains("no force option");
+
         // What landed is what the payload pins, without the headless shell.
         await Assert.That(File.Exists(Path.Combine(installed, "chrome-win64", "chrome.exe"))).IsTrue();
         await Assert.That(Directory.EnumerateDirectories(browsers, "chromium_headless_shell-*").Any()).IsFalse();

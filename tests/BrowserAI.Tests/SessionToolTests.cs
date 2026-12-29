@@ -35,16 +35,8 @@ internal sealed class SessionToolTests
         await Assert.That(run.IsError("destroyBeta")).IsTrue();
         await Assert.That(run.Text("destroyBeta")).Contains("Destroyed the session at ");
 
-        // A refusal is the right answer here: a real Chromium of a live session was running.
-        await Assert.That(run.IsError("reinstallWhileLive")).IsTrue();
-
-        var refusal = run.Text("reinstallWhileLive");
-
-        await Assert.That(refusal).DoesNotContain("SKIPPED");
-        await Assert.That(refusal).Contains(Path.Combine(run.Root, "alpha"));
-        await Assert.That(refusal).Contains("no force option");
-
-        // A new tool has to be called somewhere in this capture before this number goes up.
+        // A new tool has to be called somewhere in this capture before this number goes up. Only the reinstall is
+        // called elsewhere, over browsers of the test's own: FirstRunProvisioningTests.
         await Assert.That(SessionToolSurface.Names.Count).IsEqualTo(10);
 
         await Assert.That(run.IsError("waitForNothing")).IsTrue();

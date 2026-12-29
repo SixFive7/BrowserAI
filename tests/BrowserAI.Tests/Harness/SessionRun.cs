@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using BrowserAI.Interop;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
@@ -134,26 +133,6 @@ internal sealed record SessionRun
             // that the config names it.
             var profileUsed = Directory.Exists(Path.Combine(alpha, SessionLayout.ProfileFolderName))
                 && Directory.EnumerateFileSystemEntries(Path.Combine(alpha, SessionLayout.ProfileFolderName)).Any();
-
-            // A browser of this session is running, so the tool has to refuse. Without one it would
-            // delete and download the machine's browser in the middle of the suite, so that is
-            // checked first.
-            var browsersLive = BrowserProcesses.RunningFrom(BrowserAiPaths.BrowsersDirectory).Count;
-
-            answers["reinstallWhileLive"] = browsersLive is 0
-                ? new JsonObject
-                {
-                    ["content"] = new JsonArray(new JsonObject
-                    {
-                        ["type"] = "text",
-                        ["text"] = "SKIPPED: no browser was running out of the browsers root, so browserai_reinstall_browser was not called. It would have deleted and re-downloaded the machine's install.",
-                    }),
-                    ["isError"] = true,
-                }
-                : await CallAsync(client, SessionToolSurface.ReinstallBrowser, new JsonObject
-                {
-                    ["browser"] = SessionManager.DefaultBrowser,
-                }).ConfigureAwait(false);
 
             answers["setPurpose"] = await CallAsync(client, SessionToolSurface.ChangePurpose, new JsonObject
             {

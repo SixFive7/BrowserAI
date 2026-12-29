@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
 
@@ -28,6 +29,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
     private readonly JobObject _job;
     private readonly LaunchedProcess _process;
+    private readonly IReadOnlyList<string> _arguments;
     private readonly LaunchedProcess? _background;
     private readonly StringBuilder _backgroundStandardError = new();
     private readonly Task _backgroundStandardErrorPump;
@@ -44,6 +46,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
     private RawStdioClient(
         JobObject job,
         LaunchedProcess process,
+        IReadOnlyList<string> arguments,
         TimeSpan perExchange,
         LaunchedProcess? background,
         string? backgroundPipe,
@@ -53,6 +56,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
     {
         _job = job;
         _process = process;
+        _arguments = arguments;
         _background = background;
         BackgroundPipe = backgroundPipe;
         BackgroundRecordPath = backgroundRecord;
@@ -116,12 +120,32 @@ internal sealed class RawStdioClient : IAsyncDisposable
     }
 
     /// <summary>
+    /// Why this client does not send a request to a peer that was started with these arguments, or
+    /// <see langword="null"/>. Without a data root of its own a BrowserAI uses this PC's browsers. A
+    /// reinstall is refused while a session is open, but a session can close just before the call, and
+    /// the call then deletes the browser and downloads it again.
+    /// </summary>
+    public static string? RefusalFor(IReadOnlyList<string> arguments, string method, JsonNode? parameters)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        if (method is not "tools/call"
+            || !string.Equals((string?)parameters?["name"], SessionToolSurface.ReinstallBrowser, StringComparison.Ordinal)
+            || StartArguments.ValueOf(arguments, Program.DataRootArgument) is { Length: > 0 })
+        {
+            return null;
+        }
+
+        return $"{SessionToolSurface.ReinstallBrowser} would take away this PC's browser and download it again, so nothing was sent. Start the peer with {Program.DataRootArgument} and a folder of the test's own.";
+    }
+
+    /// <summary>
     /// Starts a process to speak JSON-RPC to. Dispose the client to end the process and
     /// everything it started. <paramref name="perExchange"/> is the hang detector for one
     /// exchange, <see cref="TestDefaults.BrowserHang"/> by default.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The start is refused by <see cref="RefusalFor"/>, or by
+    /// The start is refused by <see cref="RefusalFor(string, IReadOnlyList{string})"/>, or by
     /// <see cref="AppVariables.RefuseUnlessEverythingIsMoved"/> because the environment of an
     /// AI app still names a folder of the person's. Nothing is started.
     /// </exception>
@@ -163,7 +187,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
             var process = await JobLauncher.Start(job, command, relayArguments, workingDirectory, environment);
 
-            return new RawStdioClient(job, process, perExchange ?? TestDefaults.BrowserHang, background, pipe, record, backgroundError, backgroundPump);
+            return new RawStdioClient(job, process, arguments, perExchange ?? TestDefaults.BrowserHang, background, pipe, record, backgroundError, backgroundPump);
         }
         catch
         {
@@ -219,8 +243,14 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// on a busy machine can take longer than a call may, and a test asks about the result.
     /// <c>SlowCallTests</c> covers the bound itself.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The request is refused by <see cref="RefusalFor(IReadOnlyList{string}, string, JsonNode?)"/>, and nothing is sent.</exception>
     public async Task<JsonObject> EnvelopeAsync(string method, JsonNode? parameters = null)
     {
+        if (RefusalFor(_arguments, method, parameters) is { } refusal)
+        {
+            throw new InvalidOperationException(refusal);
+        }
+
         var id = Interlocked.Increment(ref _nextId);
 
         var request = new JsonObject

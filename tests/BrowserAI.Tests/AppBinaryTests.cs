@@ -4,9 +4,11 @@
 using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Page.Start;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -142,6 +144,32 @@ internal sealed class AppBinaryTests
         await Assert.That(Program.IsTheTasksStart([])).IsFalse();
         await Assert.That(Program.IsTheTasksStart(["--sessions"])).IsFalse();
         await Assert.That(Program.IsTheTasksStart([Program.McpArgument])).IsFalse();
+    }
+
+    /// <summary>
+    /// The suite's client sends no reinstall to a BrowserAI that uses this PC's own browsers. The refusal of the tool
+    /// is no protection: it holds only while a session is open, and a session can close just before the call.
+    /// </summary>
+    [Test]
+    public async Task TheSuitesStdioClientNeverAsksToReinstallThisPcsBrowsers()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("no-reinstall");
+
+        // A program that is no BrowserAI and ends at once: the refusal comes before anything is sent.
+        await using var client = await RawStdioClient.StartAsync(Path.Combine(AppContext.BaseDirectory, ProbeImage.Name + ".exe"), PublishedSlice.Mcp, scratch.Path, new Dictionary<string, string>());
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => client.EnvelopeAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.ReinstallBrowser,
+            ["arguments"] = new JsonObject { ["browser"] = ProvisionedBrowsers.Chromium },
+        }));
+
+        await Assert.That(refused!.Message).Contains("nothing was sent");
+
+        // A folder of the test's own makes it a test like any other, and every other call goes on as it is.
+        await Assert.That(RawStdioClient.RefusalFor([.. PublishedSlice.Mcp, Program.DataRootArgument, scratch.Path], "tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser })).IsNull();
+        await Assert.That(RawStdioClient.RefusalFor(PublishedSlice.Mcp, "tools/call", new JsonObject { ["name"] = SessionToolSurface.List })).IsNull();
+        await Assert.That(RawStdioClient.RefusalFor(PublishedSlice.Mcp, "tools/list", new JsonObject())).IsNull();
     }
 
     /// <summary>
