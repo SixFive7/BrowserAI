@@ -47,17 +47,8 @@ internal static class PageNames
     /// <summary>The page's route under the listener's root: the home is the root itself.</summary>
     public static string RouteOf(PageKind kind) => kind is PageKind.Status ? string.Empty : Of(kind);
 
-    /// <summary>The page a name names; anything else is the home. <c>session</c> is an old name for the conversations page.</summary>
-    public static PageKind Parse(string? name) => name switch
-    {
-        "sessions" or "session" => PageKind.Sessions,
-        "update" => PageKind.Update,
-        "changelog" => PageKind.Changelog,
-        "setup" => PageKind.Setup,
-        "storage" => PageKind.Storage,
-        "install" => PageKind.Install,
-        _ => PageKind.Status,
-    };
+    /// <summary>The page a name names; anything else is the home.</summary>
+    public static PageKind Parse(string? name) => OfRoute(name ?? string.Empty) ?? PageKind.Status;
 
     /// <summary>The page a route names, or <see langword="null"/> for a route that is no page. <c>session</c> is an old route to the conversations page.</summary>
     public static PageKind? OfRoute(string route) => route switch
