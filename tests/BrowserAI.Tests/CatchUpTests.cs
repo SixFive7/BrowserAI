@@ -936,7 +936,7 @@ internal sealed class CatchUpTests
 
         // Nothing in the answer is shortened.
         await Assert.That(text).DoesNotContain("more characters)");
-        await Assert.That(text).DoesNotContain($"{SessionToolSurface.PurposeParameter}=");
+        await Assert.That(text).DoesNotContain("purpose=");
 
         // The record holds the whole string as well.
         var log = await RecordedSession.LogOfAsync(directory);

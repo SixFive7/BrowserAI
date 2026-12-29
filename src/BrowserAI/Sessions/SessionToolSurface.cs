@@ -72,9 +72,6 @@ internal static class SessionToolSurface
     /// <summary>For <see cref="CatchUp"/>, the page of the log, counted from the oldest entry so that a page once read never changes. For <see cref="PageTool"/>, the URL the tool was read on.</summary>
     public const string PageParameter = "page";
 
-    /// <summary>The argument with the session's standing description.</summary>
-    public const string PurposeParameter = "purpose";
-
     /// <summary><see cref="PageTool"/>'s argument with the tool's name, as the page spells it.</summary>
     public const string NameParameter = "name";
 
@@ -113,10 +110,6 @@ internal static class SessionToolSurface
     /// <remarks>An exact match and not a prefix, so that an unknown <c>browserai_</c> name is refused like any other name BrowserAI does not have.</remarks>
     public static bool IsAuthored(string? name) =>
         name is not null && Names.Contains(name, StringComparer.Ordinal);
-
-    /// <summary>Whether a tool name begins with <see cref="Prefix"/>, whether or not there is such a tool.</summary>
-    public static bool IsInTheAuthoredNamespace(string? name) =>
-        name is not null && name.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>The refusal for a name that is routed to the session manager and has no code there.</summary>
     /// <remarks>Nothing in the product reaches it, because the proxy answers unknown names itself. A test looks for this sentence to find a tool that is declared here and routed nowhere.</remarks>
@@ -465,7 +458,7 @@ internal static class SessionToolSurface
                 [SessionParameter] = Property("string", "Absolute path of the session whose current tab offers the tool."),
                 [NameParameter] = Property("string", "The tool's name, exactly as the browser_snapshot block prints it -- character for character, spaces and punctuation included. Copy it; do not retype it. Leave out any hint in square brackets behind it, such as [readOnly]. If the page gave the tool a display title as well, that title is NOT this: the name is what the block prints."),
                 [ArgumentsParameter] = Object("What to send the page tool, as an object. Fill it from the 'inputSchema' the snapshot block printed for this tool. Pass an empty object for a tool that takes nothing. It goes to the page's own code unchanged and unchecked -- 'session' and 'why' are BrowserAI's and never reach the page."),
-                [PageParameter] = Property("string", "Optional, and worth passing. The page you read this tool on, exactly as the snapshot printed it after '- Page URL:'. If the tab has navigated since, the call is refused and names both URLs, so nothing the new page gave the same name can run."),
+                [PageParameter] = Property("string", "Optional, and worth passing. The page you read this tool on, exactly as the snapshot printed it after '- Page URL:'. If the tab has navigated since, the call is refused and names both URLs, so nothing the new page gave the same name can run. BrowserAI lists the tabs to check it, so new console messages and downloads are then no longer reported by your next call."),
                 [WhyParameter] = Property("string", "Why you are calling this page's tool -- not what it does. One short clause: \"asking the page's own search for the order number, not driving its form\". It goes in this session's log beside the browser calls around it."),
             },
             [SessionParameter, NameParameter, ArgumentsParameter, WhyParameter]);

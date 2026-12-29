@@ -59,7 +59,7 @@ internal sealed record ToolVerdict(
 /// <param name="Exempt">Values of it that do not turn the refusal on: the JSON member <c>except</c>.</param>
 /// <param name="Setting">The setting that must be on, one of <see cref="SessionRunSettings.Switches"/>: the JSON member <c>while</c>.</param>
 /// <param name="Refusal">What a caller reads after BrowserAI's own first sentence: why, and what to do instead.</param>
-/// <param name="Why">The record of the judgement.</param>
+/// <param name="Why">The record of the judgement. For people only: a caller reads <see cref="Refusal"/>.</param>
 /// <param name="Since">The ISO date it was judged.</param>
 /// <param name="Until">What ends it, or <see langword="null"/> for a refusal that stands for good.</param>
 internal sealed record ArgumentRefusal(
@@ -372,7 +372,7 @@ internal sealed class ToolVerdicts
         {
             throw Unreadable(
                 origin,
-                $"'{member}.{row.Name}' is denied and carries no '{WhyMember}'. The '{WhyMember}' IS the refusal the caller reads, so a denial without one refuses with nothing to act on");
+                $"'{member}.{row.Name}' is denied and carries no '{WhyMember}'. The '{WhyMember}' is the only record of the judgement: no caller reads it, and without it nobody can judge the tool again");
         }
 
         return since is { Length: > 0 }

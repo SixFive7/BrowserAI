@@ -1160,7 +1160,4 @@ internal static class SessionErrors
     }
 
     private static string Stamp(DateTimeOffset moment) => moment.ToString("O", CultureInfo.InvariantCulture);
-
-    private static string Megabytes(long bytes) =>
-        ((double)bytes / (1024 * 1024)).ToString("F1", CultureInfo.InvariantCulture) + " MiB";
 }
