@@ -12,6 +12,14 @@ namespace BrowserAI.Tests.Harness;
 /// </summary>
 internal static class SessionStores
 {
+    /// <summary>Runs work that gives nothing back.</summary>
+    public static Task RunAsync(this SessionStore store, Action<SessionStoreConnection> work) =>
+        store.RunAsync(connection =>
+        {
+            work(connection);
+            return true;
+        });
+
     public static Task<IReadOnlyList<StoredStatement>> StatementsAsync(this SessionStore store) =>
         store.RunAsync(connection => connection.Statements());
 

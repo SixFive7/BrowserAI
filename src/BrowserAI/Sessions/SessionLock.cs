@@ -29,7 +29,7 @@ namespace BrowserAI.Sessions;
 /// </remarks>
 internal sealed class SessionLock : IAsyncDisposable
 {
-    /// <summary>Orders writers and the release. Whoever hands work to the store's thread reads <see cref="_disposed"/> and does it inside this lock.</summary>
+    /// <summary>Orders writers and the release. <see cref="TryHandOver"/> reads <see cref="_disposed"/> and hands a writer's work to the store's thread inside this lock.</summary>
     /// <remarks>
     /// So a writer that saw the session open is in the queue ahead of the store's close, and one that comes later
     /// is refused. Checking <see cref="_disposed"/> outside the lock would let the close come between the check
@@ -165,35 +165,25 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <returns>What <paramref name="take"/> answered, or why it was never asked.</returns>
     private static async Task<SessionLockResult> InsideTheGateAsync(SessionPath location, ILogger logger, Func<MachineMutex, bool, Task<SessionLockResult>> take)
     {
-        // Set to null the moment ownership moves into the returned lock.
-        MachineMutex? gate = null;
+        if (!MachineMutex.TryCreate(location.MutexName, out var gate, out var refused))
+        {
+            // No fallback to a "Local\" mutex: that one succeeds and protects nothing between two logon sessions, so
+            // two BrowserAIs could open one browser profile and never notice.
+            SessionLog.NoMachineWideLock(logger, location.MutexName, refused);
+
+            return new SessionLockResult(
+                SessionLockOutcome.Refused,
+                refused is LockNotOursException
+                    ? SessionErrors.LockNotOurs(location.FullPath, location.MutexName, refused.Message)
+                    : SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, refused.Message));
+        }
+
+        // A lock that was taken owns the gate from then on, and disposes it.
+        var ownedByTheLock = false;
 
         try
         {
-            try
-            {
-                gate = MachineMutex.Create(location.MutexName);
-            }
-            catch (Exception failure) when (failure
-                is UnauthorizedAccessException
-                or WaitHandleCannotBeOpenedException
-                or IOException
-                or NotSupportedException)
-            {
-                // No fallback to a "Local\" mutex: that one succeeds and protects nothing between two logon sessions, so
-                // two BrowserAIs could open one browser profile and never notice.
-                SessionLog.NoMachineWideLock(logger, location.MutexName, failure);
-
-                return new SessionLockResult(
-                    SessionLockOutcome.Refused,
-                    failure is LockNotOursException
-                        ? SessionErrors.LockNotOurs(location.FullPath, location.MutexName, failure.Message)
-                        : SessionErrors.NoMachineWideLock(location.FullPath, location.MutexName, failure.Message));
-            }
-
-            // `gate` is set to null when ownership moves, and the release below still needs the object.
-            var owned = gate;
-            var held = await owned.HoldAsync(LockScopes.PerDirectoryGate).ConfigureAwait(false);
+            var held = await gate.HoldAsync(LockScopes.PerDirectoryGate).ConfigureAwait(false);
 
             try
             {
@@ -213,12 +203,9 @@ internal sealed class SessionLock : IAsyncDisposable
                     SessionLog.GateWasAbandoned(logger, location.MutexName, location.FullPath);
                 }
 
-                var result = await take(owned, held.Acquisition is MutexAcquisition.AcquiredAbandoned).ConfigureAwait(false);
+                var result = await take(gate, held.Acquisition is MutexAcquisition.AcquiredAbandoned).ConfigureAwait(false);
 
-                if (result.Taken)
-                {
-                    gate = null;
-                }
+                ownedByTheLock = result.Taken;
 
                 return result;
             }
@@ -230,7 +217,10 @@ internal sealed class SessionLock : IAsyncDisposable
         }
         finally
         {
-            gate?.Dispose();
+            if (!ownedByTheLock)
+            {
+                gate.Dispose();
+            }
         }
     }
 
@@ -250,16 +240,8 @@ internal sealed class SessionLock : IAsyncDisposable
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
         var named = RecordText.Sanitise(tool);
         var said = RecordText.Sanitise(why);
-        Task<long> appended;
 
-        lock (_inProcess)
-        {
-            ObjectDisposedException.ThrowIf(_disposed is not 0, this);
-
-            appended = _store.RunAsync(store => store.AppendLog(at, named, said, SessionStore.InFlight));
-        }
-
-        return await appended.ConfigureAwait(false);
+        return await WriteAsync(store => store.AppendLog(at, named, said, SessionStore.InFlight)).ConfigureAwait(false);
     }
 
     /// <summary>Settles a row that was written before its call was forwarded. It never fails, or bookkeeping would replace the answer the caller is waiting for.</summary>
@@ -271,16 +253,10 @@ internal sealed class SessionLock : IAsyncDisposable
     public async Task SettleAsync(long id, string outcome, byte[]? failure)
     {
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
-        Task<bool> settled;
 
-        lock (_inProcess)
+        if (TryHandOver(store => store.Settle(id, outcome, at, failure)) is not { } settled)
         {
-            if (_disposed is not 0)
-            {
-                return;
-            }
-
-            settled = _store.RunAsync(store => store.Settle(id, outcome, at, failure));
+            return;
         }
 
         try
@@ -349,28 +325,20 @@ internal sealed class SessionLock : IAsyncDisposable
 
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
         var said = why is null ? null : RecordText.Sanitise(why);
-        Task recorded;
 
-        lock (_inProcess)
+        await WriteAsync(store =>
         {
-            ObjectDisposedException.ThrowIf(_disposed is not 0, this);
+            store.Append(new StoredStatement(RecordFields.Closed, at, closed));
 
-            recorded = _store.RunAsync(store =>
+            if (said is not null)
             {
-                store.Append(new StoredStatement(RecordFields.Closed, at, closed));
+                var row = store.AppendLog(at, CloseReasons.LogRowTool, said, SessionStore.InFlight);
 
-                if (said is not null)
-                {
-                    var row = store.AppendLog(at, CloseReasons.LogRowTool, said, SessionStore.InFlight);
+                _ = store.Settle(row, SessionStore.Successful, at, failure: null);
+            }
 
-                    _ = store.Settle(row, SessionStore.Successful, at, failure: null);
-                }
-
-                _record = SessionRecordReader.Read(store);
-            });
-        }
-
-        await recorded.ConfigureAwait(false);
+            return _record = SessionRecordReader.Read(store);
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Records the settings this run uses, when they differ from the newest ones recorded.</summary>
@@ -384,48 +352,50 @@ internal sealed class SessionLock : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(value);
 
         var at = SessionRecordReader.Stamp(DateTimeOffset.Now);
-        Task<bool> appended;
 
-        lock (_inProcess)
+        return await WriteAsync(store =>
         {
-            ObjectDisposedException.ThrowIf(_disposed is not 0, this);
-
-            appended = _store.RunAsync(store =>
+            if (_record.SettingsHistory is [.., var newest] && string.Equals(newest.Value, value, StringComparison.Ordinal))
             {
-                if (_record.SettingsHistory is [.., var newest] && string.Equals(newest.Value, value, StringComparison.Ordinal))
-                {
-                    return false;
-                }
+                return false;
+            }
 
-                store.Append(new StoredStatement(RecordFields.Settings, at, value));
+            store.Append(new StoredStatement(RecordFields.Settings, at, value));
 
-                _record = SessionRecordReader.Read(store);
+            _record = SessionRecordReader.Read(store);
 
-                return true;
-            });
-        }
-
-        return await appended.ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
     }
 
-    /// <summary>Hands one statement to the store's thread and reads the record again after it.</summary>
-    private async Task AppendStatementAsync(StoredStatement statement)
-    {
-        Task appended;
+    /// <summary>Writes one statement and reads the record again after it.</summary>
+    private Task AppendStatementAsync(StoredStatement statement) =>
+        WriteAsync(store =>
+        {
+            store.Append(statement);
 
+            return _record = SessionRecordReader.Read(store);
+        });
+
+    /// <summary>Hands one writer's work to the store's thread before this returns its task, and awaits it outside <see cref="_inProcess"/>.</summary>
+    /// <exception cref="SqliteException">The work could not be written.</exception>
+    /// <exception cref="ObjectDisposedException">This lock has been released.</exception>
+    private async Task<T> WriteAsync<T>(Func<SessionStoreConnection, T> work)
+    {
+        var handedOver = TryHandOver(work);
+
+        ObjectDisposedException.ThrowIf(handedOver is null, this);
+
+        return await handedOver.ConfigureAwait(false);
+    }
+
+    /// <summary>The one place where work goes to the store's thread, or <see langword="null"/> once this lock is being released. See <see cref="_inProcess"/>.</summary>
+    private Task<T>? TryHandOver<T>(Func<SessionStoreConnection, T> work)
+    {
         lock (_inProcess)
         {
-            ObjectDisposedException.ThrowIf(_disposed is not 0, this);
-
-            appended = _store.RunAsync(store =>
-            {
-                store.Append(statement);
-
-                _record = SessionRecordReader.Read(store);
-            });
+            return _disposed is 0 ? _store.RunAsync(work) : null;
         }
-
-        await appended.ConfigureAwait(false);
     }
 
     /// <summary>Releases the directory and deletes what is left of it, inside one hold of the per-directory gate.</summary>
@@ -541,23 +511,13 @@ internal sealed class SessionLock : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(location);
 
-        MachineMutex? gate = null;
-
-        try
+        if (!MachineMutex.TryCreate(location.MutexName, out var gate, out var refused))
         {
-            try
-            {
-                gate = MachineMutex.Create(location.MutexName);
-            }
-            catch (Exception failure) when (failure
-                is UnauthorizedAccessException
-                or WaitHandleCannotBeOpenedException
-                or IOException
-                or NotSupportedException)
-            {
-                return ($"the machine-wide lock '{location.MutexName}' could not be created ({failure.Message})", null);
-            }
+            return ($"the machine-wide lock '{location.MutexName}' could not be created ({refused.Message})", null);
+        }
 
+        using (gate)
+        {
             // An abandoned mutex was acquired too.
             var section = await gate.HoldAsync(LockScopes.PerDirectoryGate).ConfigureAwait(false);
             LockFileHold? held = null;
@@ -598,10 +558,6 @@ internal sealed class SessionLock : IAsyncDisposable
                 held?.Dispose();
                 await section.DisposeAsync().ConfigureAwait(false);
             }
-        }
-        finally
-        {
-            gate?.Dispose();
         }
     }
 

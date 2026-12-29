@@ -190,15 +190,6 @@ internal sealed class SessionStore : IAsyncDisposable
         return _thread.RunAsync(() => work(_connection));
     }
 
-    /// <summary>Runs statements on this store's thread, after everything handed over before them.</summary>
-    /// <exception cref="ObjectDisposedException">The store is closed.</exception>
-    public Task RunAsync(Action<SessionStoreConnection> work)
-    {
-        ArgumentNullException.ThrowIfNull(work);
-
-        return _thread.RunAsync(() => work(_connection));
-    }
-
     /// <summary>Closes the connection after everything handed over before it, and ends the thread. A second call answers with the same close.</summary>
     /// <remarks>Closing the last connection writes the write-ahead log into the file and removes it, so it is disk work like any statement.</remarks>
     public Task CloseAsync()

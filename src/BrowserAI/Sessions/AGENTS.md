@@ -22,7 +22,7 @@ For whoever changes how a session is found, taken, used, closed or deleted. The 
 - **`TryTakeWithoutWritingAsync` is for deleting a session and for nothing else.** `HouseRuleTests.AMethodThatIsSafeForOneCallerHasNoOther`.
 - **A call that waited goes on only with the session it looked at.** A session is known again by its record's `Origin`, the time of its first statement. Whoever takes a folder after a wait passes the one it read, and gets `SessionLockOutcome.NotTheSession` when another session lies there by now. A session that is open here is claimed through `SessionClaims.ClaimAsync`, and leaves the list of open ones only as the very object that was looked at. `SessionClaimTests`.
 - **Without the folder's named lock nothing is deleted.** `SessionLockTests.AReleaseThatCannotHaveTheGateDeletesNothingAndLetsTheDirectoryGo`.
-- **A new writer of `SessionLock` checks `_disposed` and hands its statement to the store inside the lock `_inProcess`, and awaits it outside.** Awaited inside, one slow disk stops every caller of the session. `SessionLockTests.AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession` and `.EveryWriterIsRefusedOnceAReleaseAndDeleteHasMarkedTheSession`.
+- **A new writer of `SessionLock` goes through its `WriteAsync`**, which hands the work to the store inside the lock `_inProcess` and awaits it outside. Awaited inside, one slow disk stops every caller of the session; handed over outside, a write can come behind the store's close. `SessionLockTests.AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession` and `.EveryWriterIsRefusedOnceAReleaseAndDeleteHasMarkedTheSession`.
 
 ## The record
 

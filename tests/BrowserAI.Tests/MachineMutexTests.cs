@@ -107,4 +107,40 @@ internal sealed class MachineMutexTests
         await Assert.That(LockNotOursException.For(new OtherAccount(null)).Message)
             .IsEqualTo("another Windows account on this PC has it, or a program that runs as administrator, and does not let this one use it");
     }
+
+    /// <summary>
+    /// Whoever goes on without a lock, or reports that there is none, gets what Windows refused as an answer: one that
+    /// is not this user's, and a name that another kind of object has. A name that is not <c>Global\</c> is a mistake in
+    /// the code and is thrown, so that no caller takes it for a lock that cannot be had.
+    /// </summary>
+    [Test]
+    public async Task ALockThatCannotBeHadComesBackAsAnAnswerAndAMistakeInItsNameIsThrown()
+    {
+        var name = $"{LockScopes.GlobalPrefix}BrowserAI-Tests-{Guid.NewGuid():N}";
+
+        using (MutexOfAnother.ThatRefusesThisUser(name))
+        {
+            await Assert.That(MachineMutex.TryCreate(name, out var none, out var refused)).IsFalse();
+            await Assert.That(none).IsNull();
+            await Assert.That(refused).IsTypeOf<LockNotOursException>();
+        }
+
+        using (new EventWaitHandle(initialState: false, EventResetMode.ManualReset, name))
+        {
+            await Assert.That(MachineMutex.TryCreate(name, out var none, out var refused)).IsFalse();
+            await Assert.That(none).IsNull();
+            await Assert.That(refused).IsTypeOf<WaitHandleCannotBeOpenedException>();
+        }
+
+        await Assert.That(() => MachineMutex.TryCreate(@"Local\BrowserAI-Tests", out _, out _)).Throws<ArgumentException>();
+
+        // The control: the name is free now.
+        await Assert.That(MachineMutex.TryCreate(name, out var made, out var nothing)).IsTrue();
+
+        using (made)
+        {
+            await Assert.That(made!.Name).IsEqualTo(name);
+            await Assert.That(nothing).IsNull();
+        }
+    }
 }

@@ -139,25 +139,15 @@ internal sealed class StraySweep
     {
         var clock = Stopwatch.StartNew();
 
-        MachineMutex? mutex = null;
-
-        try
+        if (!MachineMutex.TryCreate(gate, out var mutex, out var refused))
         {
-            try
-            {
-                mutex = MachineMutex.Create(gate);
-            }
-            catch (Exception failure) when (failure
-                is UnauthorizedAccessException
-                or WaitHandleCannotBeOpenedException
-                or IOException
-                or NotSupportedException)
-            {
-                // A stray nobody finds is better than a BrowserAI that does not start.
-                SweepLog.NoSweepLock(_logger, gate, failure);
-                return new StraySweepResult { Outcome = StraySweepOutcome.NoLock, Elapsed = clock.Elapsed };
-            }
+            // A stray nobody finds is better than a BrowserAI that does not start.
+            SweepLog.NoSweepLock(_logger, gate, refused);
+            return new StraySweepResult { Outcome = StraySweepOutcome.NoLock, Elapsed = clock.Elapsed };
+        }
 
+        using (mutex)
+        {
             var held = await mutex.HoldAsync(gatePatience).ConfigureAwait(false);
             var acquisition = held.Acquisition;
 
@@ -192,10 +182,6 @@ internal sealed class StraySweep
             {
                 await held.DisposeAsync().ConfigureAwait(false);
             }
-        }
-        finally
-        {
-            mutex?.Dispose();
         }
     }
 

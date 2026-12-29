@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics.CodeAnalysis;
 using BrowserAI.Interop;
 
 namespace BrowserAI.Sessions;
@@ -94,6 +95,32 @@ internal sealed class MachineMutex : IDisposable
         {
             mutex.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Creates or opens the named mutex, or says what refused it, for a caller that reports that or goes on without the lock.</summary>
+    /// <remarks>A name that is not <c>Global\</c> throws here too: that is a mistake in the code and no answer of Windows'.</remarks>
+    /// <param name="name">A <c>Global\</c>-prefixed name.</param>
+    /// <param name="mutex">The mutex, for the caller to dispose.</param>
+    /// <param name="refused">What refused it: a <see cref="LockNotOursException"/> or another failure that <see cref="Create"/> names.</param>
+    /// <returns>Whether there is a mutex.</returns>
+    public static bool TryCreate(string name, [NotNullWhen(true)] out MachineMutex? mutex, [NotNullWhen(false)] out Exception? refused)
+    {
+        try
+        {
+            mutex = Create(name);
+            refused = null;
+            return true;
+        }
+        catch (Exception failure) when (failure
+            is UnauthorizedAccessException
+            or WaitHandleCannotBeOpenedException
+            or IOException
+            or NotSupportedException)
+        {
+            mutex = null;
+            refused = failure;
+            return false;
         }
     }
 
