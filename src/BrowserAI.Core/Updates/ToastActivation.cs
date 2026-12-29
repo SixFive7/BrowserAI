@@ -124,41 +124,8 @@ internal static partial class ToastActivation
     }
 
     /// <summary>Makes one COM call on a thread that joins the multithreaded apartment for it and leaves after it.</summary>
-    private static Task<(int Answer, uint Cookie)> InTheApartmentAsync(Func<(int Answer, uint Cookie)> call)
-    {
-        var answered = new TaskCompletionSource<(int Answer, uint Cookie)>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var thread = new Thread(() =>
-        {
-            var joined = TaskSchedulerInterop.CoInitializeEx(0, TaskSchedulerInterop.MultiThreaded);
-
-            try
-            {
-                _ = answered.TrySetResult(call());
-            }
-#pragma warning disable CA1031 // The call's thread boundary: the failure goes to the caller, who awaits it.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                _ = answered.TrySetException(failure);
-            }
-            finally
-            {
-                // Only a join that took leaves; a changed-mode answer joined nothing.
-                if (joined >= 0)
-                {
-                    TaskSchedulerInterop.CoUninitialize();
-                }
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "BrowserAI toast activator",
-        };
-
-        thread.Start();
-        return answered.Task;
-    }
+    private static Task<(int Answer, uint Cookie)> InTheApartmentAsync(Func<(int Answer, uint Cookie)> call) =>
+        WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI toast activator", call);
 
     /// <summary>The activator's class object, as the <c>IUnknown</c> COM is handed. The caller owns the pointer.</summary>
     internal static nint NewFactory(TaskCompletionSource<ToastClick> clicked) =>

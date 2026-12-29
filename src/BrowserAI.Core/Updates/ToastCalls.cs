@@ -73,27 +73,13 @@ internal sealed class ToastCalls(TimeSpan bound, Action<Action>? start = null) :
     /// <summary>Takes no further call. One that is still in Windows finishes on its own.</summary>
     public void Dispose() => _turn.Dispose();
 
-    private static void OnAThreadOfItsOwn(Action call)
-    {
-        var thread = new Thread(() =>
+    /// <summary>Starts a call, whose answer and whose failure both go to its caller by themselves.</summary>
+    private static void OnAThreadOfItsOwn(Action call) =>
+        _ = WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI toasts", () =>
         {
-            var joined = TaskSchedulerInterop.CoInitializeEx(0, TaskSchedulerInterop.MultiThreaded);
-
             call();
-
-            // Only a join that took leaves; a changed-mode answer joined nothing.
-            if (joined >= 0)
-            {
-                TaskSchedulerInterop.CoUninitialize();
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "BrowserAI toasts",
-        };
-
-        thread.Start();
-    }
+            return true;
+        });
 
     private TimeoutException TooLate(string what) =>
         new(string.Create(CultureInfo.InvariantCulture, $"Windows {what} within {bound.TotalSeconds:0.###} s."));

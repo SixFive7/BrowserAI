@@ -53,39 +53,12 @@ internal static partial class ShellInterop
     private static string PersonsFolder { get; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>
-    /// Runs one shell call on a thread of its own, in a single-threaded apartment. No other thread of
-    /// this program has that apartment: .NET ignores <c>[STAThread]</c> on an asynchronous <c>Main</c>
-    /// (.NET SDK 10.0). The call may wait for the shell, so it stays off the thread pool.
+    /// Runs one shell call on a thread of its own, in a single-threaded apartment. The program's main
+    /// thread is not in one: .NET ignores <c>[STAThread]</c> on an asynchronous <c>Main</c> (.NET SDK
+    /// 10.0). The call may wait for the shell, so it stays off the thread pool.
     /// </summary>
-    public static Task<T> OnAShellThreadAsync<T>(Func<T> call, string name)
-    {
-        ArgumentNullException.ThrowIfNull(call);
-
-        var answered = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                _ = answered.TrySetResult(call());
-            }
-#pragma warning disable CA1031 // The thread's boundary: the failure goes to the caller, who awaits it.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                _ = answered.TrySetException(failure);
-            }
-        })
-        {
-            IsBackground = true,
-            Name = name,
-        };
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        return answered.Task;
-    }
+    public static Task<T> OnAShellThreadAsync<T>(Func<T> call, string name) =>
+        WindowsCallThread.RunAsync(ApartmentState.STA, name, call);
 
     private const int ShowNormal = 1;
 

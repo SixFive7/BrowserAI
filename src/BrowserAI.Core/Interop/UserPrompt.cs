@@ -63,32 +63,20 @@ internal static partial class UserPrompt
     /// Shows one box on a thread of its own, and completes with its answer, or with the default when
     /// the call failed.
     /// </summary>
-    private static Task<T> OnAThreadOfItsOwnAsync<T>(Func<T> show)
-    {
-        var answered = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var thread = new Thread(() =>
+    private static Task<T> OnAThreadOfItsOwnAsync<T>(Func<T> show) =>
+        WindowsCallThread.RunAsync(ApartmentState.STA, "BrowserAI message box", () =>
         {
             try
             {
-                _ = answered.TrySetResult(show());
+                return show();
             }
 #pragma warning disable CA1031 // A box that could not be shown answers the default, which keeps the data.
             catch (Exception)
 #pragma warning restore CA1031
             {
-                _ = answered.TrySetResult(default!);
+                return default!;
             }
-        })
-        {
-            IsBackground = true,
-            Name = "BrowserAI message box",
-        };
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return answered.Task;
-    }
+        });
 
     // System32 only, on every P/Invoke in this repository (CA5392).
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

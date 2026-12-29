@@ -269,56 +269,35 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     /// </remarks>
     internal static async Task<TaskReport> CallAsync(string what, Func<ITaskFolder, TaskReport> work)
     {
-        var report = new TaskCompletionSource<TaskReport>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var thread = new Thread(() =>
-        {
-            var joined = TaskSchedulerInterop.CoInitializeEx(0, TaskSchedulerInterop.MultiThreaded);
-
-            try
-            {
-                var created = TaskSchedulerInterop.CreateService(out var service);
-
-                if (created < 0)
-                {
-                    _ = report.TrySetResult(Failed(what, $"the scheduler could not be created (0x{created:X8})"));
-                    return;
-                }
-
-                service.Connect(default, default, default, default);
-                _ = report.TrySetResult(work(service.GetFolder(Folder)));
-            }
-#pragma warning disable CA1031 // The boundary of every scheduler call: a failure is a sentence in a report and never the end of a hook or a background.
-            catch (Exception failure)
-#pragma warning restore CA1031
-            {
-                _ = report.TrySetResult(Failed(what, string.Create(CultureInfo.InvariantCulture, $"0x{failure.HResult:X8}, {failure.Message}")));
-            }
-            finally
-            {
-                // S_OK and S_FALSE both count a join that has to be undone. The changed-mode answer joined nothing.
-                if (joined >= 0)
-                {
-                    TaskSchedulerInterop.CoUninitialize();
-                }
-
-                _ = report.TrySetResult(Failed(what, "the call ended without saying what it did"));
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "BrowserAI task scheduler call",
-        };
-
-        thread.Start();
-
         try
         {
-            return await report.Task.WaitAsync(CallBound).ConfigureAwait(false);
+            return await WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI task scheduler call", () => Call(what, work)).WaitAsync(CallBound).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             return Failed(what, string.Create(CultureInfo.InvariantCulture, $"the scheduler did not answer within {CallBound.TotalSeconds:F0} s"));
+        }
+    }
+
+    private static TaskReport Call(string what, Func<ITaskFolder, TaskReport> work)
+    {
+        try
+        {
+            var created = TaskSchedulerInterop.CreateService(out var service);
+
+            if (created < 0)
+            {
+                return Failed(what, $"the scheduler could not be created (0x{created:X8})");
+            }
+
+            service.Connect(default, default, default, default);
+            return work(service.GetFolder(Folder));
+        }
+#pragma warning disable CA1031 // The boundary of every scheduler call: a failure is a sentence in a report and never the end of a hook or a background.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            return Failed(what, string.Create(CultureInfo.InvariantCulture, $"0x{failure.HResult:X8}, {failure.Message}"));
         }
     }
 
