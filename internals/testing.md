@@ -24,16 +24,18 @@ dotnet publish src/BrowserAI/BrowserAI.csproj -c Release -r win-x64 --self-conta
 Then run the suite once from each shell, one after the other, with the script that is made for it. From PowerShell:
 
 ```powershell
+$null = New-Item -ItemType Directory -Force .work/suite
 Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/test/Invoke-OrdinaryGate.ps1' -RedirectStandardOutput .work/suite/ord-ps-1-driver.log
 ```
 
 And from Git Bash:
 
 ```bash
+mkdir -p .work/suite
 nohup bash build/test/invoke-ordinary-gate.sh > .work/suite/ord-bash-1-driver.log 2>&1 </dev/null &
 ```
 
-The folder `.work/suite` has to exist. Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
+Both take a tag to name their logs with: `-Tag <name>`, and in Git Bash the first argument.
 
 - **Look into the driver's log for the line with `starting`** before you start to wait. Then wait for the last line, `ORDINARY-PS-DONE` or `ORDINARY-BASH-DONE`: the run ended without a failure and left nothing behind. `FAILED` means that a test failed or that the run wrote nothing about itself. `ABORTED` or `REFUSED` means that the tests did not run, or that something was left behind. There can be more than one such line, and the lines above them say what happened.
 - **The run itself is in `.work/suite/<tag>.log`**, with the counts, every failure, and at the end what the run says about itself.
@@ -119,7 +121,7 @@ The run looks up what the PC has and lists it. When something is missing, the te
 | Name in the list | What it is | How to get it |
 |---|---|---|
 | `published slice` | The published program, called the slice in the code | The `dotnet publish` above |
-| `repository payload` | Node and Playwright in `payload/` | `pwsh -File build/payload/Build-Payload.ps1` |
+| `repository payload` | Node and Playwright in `payload/` | `pwsh -File build/payload/Build-Payload.ps1 -FromLock` |
 | `Chromium`, `Firefox` | The browsers in `%LocalAppData%\BrowserAI` | Open a session in BrowserAI with that browser. It downloads what is missing |
 | `packed release`, `release installer` | The test copy of the installer | `pwsh -File build/release/New-Release.ps1 -TestPackOnly`. The run scripts do this |
 | `shipping release` | The real package in `Releases` | `pwsh -File build/release/New-Release.ps1`, on a tagged commit |
@@ -130,7 +132,7 @@ The run looks up what the PC has and lists it. When something is missing, the te
 
 **A skip is a test that did not run.** Always read the number of skipped tests. A release run turns each of them into a failure. Never write `[Skip]` on a test: `HouseRuleTests.NoTestInTheTreeIsSkipped` refuses it. A test that needs something from the table asks for it with one of the `Require` methods of `SuiteEnvironment`.
 
-The tests of the installer are also skipped while Windows' list of apps still has a test copy, `BrowserAI.app.test`, whose folder exists or is not named. An entry of a run that was stopped is removed by itself. Of any other, look first whose it is: the row gives the command that removes it.
+The tests of the installer are also skipped while Windows' list of apps still has a test copy, `BrowserAI.app.test`, whose folder exists or is not named. The run scripts look at that list before a run and stop when it has one. Their log gives the command that removes the entry, and says what to look at first. A run of the test program itself removes the entry of a run that was stopped.
 
 ## What a run says about itself
 

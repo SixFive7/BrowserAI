@@ -33,12 +33,12 @@ Use `dotnet tool update` in its place when you have another version.
 1. **Put together what ships beside the program.**
 
    ```powershell
-   pwsh -File build/payload/Build-Payload.ps1
+   pwsh -File build/payload/Build-Payload.ps1 -FromLock
    ```
 
-   This fills the folder `payload`, which git ignores, with the newest long-term release of Node, npm's `latest` of `@playwright/mcp` with the exact `playwright-core` it asks for, and the newest release of RegisterAI. It also downloads one Chromium to `%LocalAppData%\BrowserAI\browsers` for the tests; `-SkipBrowser` leaves that out. Run it after cloning, and again when one of these has a new version.
+   This fills the folder `payload`, which git ignores, with the Node, the `@playwright/mcp`, the `playwright-core` and the RegisterAI that this commit records and was reviewed with. It also downloads one Chromium to `%LocalAppData%\BrowserAI\browsers` for the tests; `-SkipBrowser` leaves that out. Run it after cloning, and again when a commit brings other versions. Every working copy has a `payload` of its own.
 
-   The script always takes the newest versions, whatever the commit you stand on was built with. Add `-FromLock` to take the ones this commit records, for instance to build an older version again. Every working copy has a `payload` of its own.
+   Without `-FromLock` the script takes the newest of each and writes their versions into `upstream/payload`. That is the first step of [taking a new version](upstream-review.md), and not of a first build.
 
 2. **Build.**
 
@@ -46,7 +46,12 @@ Use `dotnet tool update` in its place when you have another version.
    dotnet build BrowserAI.slnx
    ```
 
-   When the payload holds a newer Playwright than the files in `upstream/snapshots` describe, the build stops here and shows the difference. Then a review is due: [Taking a new version of an upstream](upstream-review.md). To go on without one, put the payload together again with `-FromLock`.
+   When the payload holds another Playwright than the files in `upstream/snapshots` describe, the build stops here and shows the difference. That comes from step 1 without `-FromLock`. Either [review the new version](upstream-review.md), or go back to that of the commit: look with `git diff upstream/payload` that nothing there is yours to keep, and then
+
+   ```powershell
+   git restore upstream/payload
+   pwsh -File build/payload/Build-Payload.ps1 -FromLock
+   ```
 
 3. **Publish the native program**, which most tests run against.
 
@@ -58,7 +63,7 @@ A warning is an error in every project.
 
 ### Start what you built
 
-Only an installed BrowserAI starts its background by itself. For the program you published, start it yourself, with a data folder of its own:
+Only an installed BrowserAI starts its background by itself. [Which process does what](architecture.md#the-processes) is in the architecture. For the program you published, start it yourself, with a data folder of its own:
 
 ```powershell
 $program = Convert-Path src/BrowserAI/bin/Release/net11.0-windows/win-x64/publish/BrowserAI.exe
@@ -111,17 +116,7 @@ While you work, the quick check gives a first answer in 2 to 3 minutes, when the
 pwsh -File build/test/Invoke-QuickCheck.ps1
 ```
 
-A change counts as tested after one full run from each shell:
-
-```powershell
-pwsh -File build/test/Invoke-OrdinaryGate.ps1
-```
-
-```bash
-bash build/test/invoke-ordinary-gate.sh
-```
-
-Read [how the tests are run](testing.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
+A change counts as tested after one full run from each shell. [How to run the suite](testing.md#how-to-run-the-suite) has the two commands, and why each runs apart from you. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
 
 There is no build server. This suite, on a developer's own PC, is all there is.
 

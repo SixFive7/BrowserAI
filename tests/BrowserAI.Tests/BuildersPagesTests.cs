@@ -331,6 +331,23 @@ internal sealed partial class BuildersPagesTests
     }
 
     /// <summary>
+    /// A first build takes the versions that its commit was made and reviewed with. Without <c>-FromLock</c> the script
+    /// takes the newest, writes them into the tree, and the build after it can stop on the difference.
+    /// </summary>
+    [Test]
+    [Arguments("internals/getting-started.md", true)]
+    [Arguments("internals/testing.md", true)]
+    [Arguments("internals/upstream-review.md", false)]
+    [Arguments("internals/releasing.md", false)]
+    public async Task APageSaysWhetherThePayloadIsThatOfTheCommitOrTheNewest(string page, bool ofTheCommit)
+    {
+        var commands = PayloadCommand().Matches(await PageAsync(page)).Select(static match => match.Value).ToList();
+
+        await Assert.That(commands).IsNotEmpty();
+        await Assert.That(string.Join(", ", commands.Where(command => command.EndsWith(" -FromLock", StringComparison.Ordinal) != ofTheCommit))).IsEmpty();
+    }
+
+    /// <summary>
     /// A stamp is taken back for a red test and for a new day, and both ways have to do all of it: the changelog, the tag,
     /// the package and the six runs. So the checklist has it once, and leads there from both.
     /// </summary>
@@ -572,6 +589,9 @@ internal sealed partial class BuildersPagesTests
     /// <summary>The last heading of the second level.</summary>
     [GeneratedRegex(@"\n## (?<title>[^\n]+)(?!.*\n## )", RegexOptions.Singleline)]
     private static partial Regex LastSection();
+
+    [GeneratedRegex(@"pwsh -File build/payload/Build-Payload\.ps1(?: -\w+)*")]
+    private static partial Regex PayloadCommand();
 
     [GeneratedRegex(@"\b(?:Next|Previous): \[[^\]]+\]")]
     private static partial Regex Neighbour();

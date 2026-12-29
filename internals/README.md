@@ -10,8 +10,8 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 ## Begin here
 
 1. Read [the rules for working here](../AGENTS.md). Most of them are tests, and it names each one.
-2. Read [how the program is built up](architecture.md): which process does what, and which file to open first.
-3. Go [from a fresh clone to a running program](getting-started.md).
+2. Go [from a fresh clone to a running program](getting-started.md). It begins with what your PC needs, and with where the clone may lie.
+3. Read [how the program is built up](architecture.md): which process does what, and which file to open first.
 4. Look in [the decisions](decisions/README.md) and [the open risks](hazards.md) for the thing you want to change.
 5. Write the test first, and see it fail. [Testing](testing.md) says how.
 
