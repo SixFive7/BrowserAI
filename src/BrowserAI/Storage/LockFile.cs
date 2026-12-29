@@ -195,9 +195,17 @@ internal static class LockFile
                 throw Damaged(path, "it does not begin with a JSON object");
             }
 
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+
             while (reader.Read() && reader.TokenType is not JsonTokenType.EndObject)
             {
                 var name = reader.GetString();
+
+                // Which of the two is meant nobody can say.
+                if (!seen.Add(name ?? string.Empty))
+                {
+                    throw Damaged(path, $"it says '{name}' twice");
+                }
 
                 _ = reader.Read();
 
@@ -220,6 +228,10 @@ internal static class LockFile
                         throw Damaged(path, $"it carries a property BrowserAI does not write, '{name}'");
                 }
             }
+
+            // To the end of the file, or a damaged one whose beginning is whole would be taken for ours. More
+            // JSON behind the object makes the reader throw.
+            _ = reader.Read();
         }
         catch (Exception failure) when (failure is JsonException or InvalidOperationException or FormatException)
         {
@@ -236,6 +248,16 @@ internal static class LockFile
             // Refused and not defaulted. Windows reuses process ids within seconds, so with only a process id a
             // reclaim could mistake a stranger for the holder.
             throw Damaged(path, $"it does not say '{ProcessCreatedFileTimeProperty}', and a pid on its own is not an identity");
+        }
+
+        try
+        {
+            // Every reader turns it into a moment to show.
+            _ = DateTimeOffset.FromFileTime(created);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw Damaged(path, $"its '{ProcessCreatedFileTimeProperty}' is no moment in time");
         }
 
         if (!sawClient)

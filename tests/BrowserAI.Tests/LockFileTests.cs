@@ -250,6 +250,29 @@ internal sealed class LockFileTests
         }
     }
 
+    /// <summary>
+    /// A damaged file can still begin like one of ours. Read for what it seems to say, it would be written over, or
+    /// end a call with an error that names nothing.
+    /// </summary>
+    [Test]
+    [Arguments("a field twice", """{"processId":1,"processId":2,"processCreatedFileTime":2,"clientProcessName":null}""")]
+    [Arguments("a second record behind it", """{"processId":1,"processCreatedFileTime":2,"clientProcessName":null}{"processId":3}""")]
+    [Arguments("the end of an older, longer file behind it", "{\"processId\":1,\"processCreatedFileTime\":2,\"clientProcessName\":null}\nName\": null }")]
+    [Arguments("a creation time before the first one Windows has", """{"processId":1,"processCreatedFileTime":-1,"clientProcessName":null}""")]
+    [Arguments("a creation time after the last one a date can hold", """{"processId":1,"processCreatedFileTime":9223372036854775807,"clientProcessName":null}""")]
+    public async Task ADamagedLockFileThatBeginsLikeOneOfOursIsRefused(string what, string content)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("lockfile-damaged");
+        var path = Path.Combine(scratch.Path, "damaged.lock");
+
+        await File.WriteAllTextAsync(path, content);
+
+        var failure = await Assert.ThrowsAsync<InvalidDataException>(() => LockFile.ReadAsync(path));
+
+        await Assert.That(failure!.Message).Contains(path).Because(what);
+        await Assert.That(failure.Message).Contains("will not guess at ownership").Because(what);
+    }
+
     /// <summary>Reads a lock file that a holder may have open.</summary>
     /// <remarks>
     /// <c>File.ReadAllBytes</c> cannot: it shares reads only, and the holder's access is <c>ReadWrite</c>,
