@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -1475,6 +1476,49 @@ internal sealed class CatchUpTests
         var again = await SessionInventory.OfAsync(SessionPath.For(directory));
 
         await Assert.That(again.LastWritten).IsEqualTo(new DateTimeOffset(records, TimeSpan.Zero));
+    }
+
+    /// <summary>
+    /// A link in a session's folder is counted for nothing, whether it leads to another folder or back up into the
+    /// session. Two links that lead up would be followed for ever, on the one thread that lists every folder.
+    /// </summary>
+    /// <remarks>The session here has one that leads up, so that following it ends and this test can fail.</remarks>
+    [Test]
+    public async Task WhatASessionHoldsEndsAtALinkAndAHiddenFileIsPartOfIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("inventory-links");
+        using var elsewhere = await ScratchDirectory.CreateAsync("inventory-elsewhere");
+
+        var directory = Path.Combine(scratch.Path, "planted");
+        var output = Path.Combine(directory, SessionLayout.OutputFolderName);
+        var profile = Path.Combine(directory, SessionLayout.ProfileFolderName);
+        var hidden = Path.Combine(output, "hidden.bin");
+
+        _ = Directory.CreateDirectory(Path.Combine(output, "below"));
+        _ = Directory.CreateDirectory(profile);
+        await File.WriteAllBytesAsync(Path.Combine(output, "page.png"), new byte[10]);
+        await File.WriteAllBytesAsync(hidden, new byte[20]);
+        File.SetAttributes(hidden, FileAttributes.Hidden | FileAttributes.System);
+
+        await File.WriteAllBytesAsync(Path.Combine(elsewhere.Path, "Cookies"), new byte[40]);
+        await PathAliases.JunctionAsync(Path.Combine(profile, "elsewhere"), elsewhere.Path);
+        await PathAliases.JunctionAsync(Path.Combine(output, "below", "up"), directory);
+
+        var contents = await SessionInventory.OfAsync(SessionPath.For(directory)).WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(contents.Failure).IsNull();
+        await Assert.That((contents.Files, contents.Bytes)).IsEqualTo((2, 30L));
+        await Assert.That(contents.Profile).IsNull();
+        await Assert.That(contents.CookieStore).IsNull();
+        await Assert.That(await SessionLayout.SizeAndFilesAsync(output).WaitAsync(TestDefaults.InProcessHang)).IsEqualTo((30L, 2));
+
+        // The control: the cookie store in the profile itself is found.
+        await File.WriteAllBytesAsync(Path.Combine(profile, "Cookies"), new byte[5]);
+
+        var again = await SessionInventory.OfAsync(SessionPath.For(directory)).WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(again.CookieStore).IsEqualTo(Path.Combine(SessionLayout.ProfileFolderName, "Cookies"));
+        await Assert.That((again.Files, again.Bytes)).IsEqualTo((3, 35L));
     }
 
     /// <summary>

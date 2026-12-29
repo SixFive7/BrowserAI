@@ -346,7 +346,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
         {
             try
             {
-                return FileSystemThread.Here.Files(viewer, "*", SearchOption.AllDirectories)
+                return FileSystemThread.Here.Files(viewer, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
                     .ToDictionary(file => Path.GetRelativePath(viewer, file).Replace('\\', '/'), StringComparer.Ordinal);
             }
             catch (Exception failure) when (IsAbsence(failure))

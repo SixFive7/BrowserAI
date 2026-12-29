@@ -137,6 +137,11 @@ puts each headline on the release page, with a link to its details.
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser
   first, as a resume did.
 
+- 🐛 **A link in a session's folder can no longer bring BrowserAI to a standstill.**
+  A program that an agent runs can make a link to a folder, and two that lead back up have no end.
+  BrowserAI followed them when it looked at what the session holds, and every other session then waited too.
+  What lies behind a link is not counted any more. A hidden file in the folder is.
+
 - 🐛 **A browser that lost its session is found in more cases, and never mistaken for another one's.**
   BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
   a link. A session inside the `profile` folder of another one no longer costs that one its browser.

@@ -5,23 +5,23 @@ namespace BrowserAI.Runtime;
 
 /// <summary>What the files under a folder weigh together, for a number that is told or compared and never enforced.</summary>
 /// <remarks>
-/// A folder that is not there weighs nothing. A weight that could not be taken is <see langword="null"/>
-/// and no number, because each caller has an answer of its own for it. Both run on the file-system
-/// thread (<see cref="FileSystemThread.Here"/>).
+/// A folder that is not there weighs nothing. A hidden file counts, and what lies behind a link does
+/// not, because it is no part of the folder and could lead in a circle. A weight that could not be
+/// taken is <see langword="null"/> and no number, because each caller has an answer of its own for it.
+/// Both run on the file-system thread (<see cref="FileSystemThread.Here"/>).
 /// </remarks>
 internal static class FolderWeight
 {
     /// <summary>
-    /// Every file that can be read, hidden ones too, and nothing behind a link, which could lead into
-    /// another tree or in a circle. For a folder that another process writes in meanwhile, or that a
+    /// Every file that can be read. For a folder that another process writes in meanwhile, or that a
     /// person can have put anything in.
     /// </summary>
-    public static long? OfWhatCanBeReadHere(string directory) => Weigh(directory, ignoreInaccessible: true, FileAttributes.ReparsePoint);
+    public static long? OfWhatCanBeReadHere(string directory) => Weigh(directory, ignoreInaccessible: true);
 
-    /// <summary>Every file, also behind a link, and <see langword="null"/> when a part of it cannot be read.</summary>
-    public static long? OfAllHere(string directory) => Weigh(directory, ignoreInaccessible: false, FileAttributes.None);
+    /// <summary>Every file, and <see langword="null"/> when a part of the folder cannot be read.</summary>
+    public static long? OfAllHere(string directory) => Weigh(directory, ignoreInaccessible: false);
 
-    private static long? Weigh(string directory, bool ignoreInaccessible, FileAttributes skip)
+    private static long? Weigh(string directory, bool ignoreInaccessible)
     {
         try
         {
@@ -30,7 +30,7 @@ internal static class FolderWeight
                 {
                     RecurseSubdirectories = true,
                     IgnoreInaccessible = ignoreInaccessible,
-                    AttributesToSkip = skip,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
                 }).Sum(static file => file.Length)
                 : 0;
         }

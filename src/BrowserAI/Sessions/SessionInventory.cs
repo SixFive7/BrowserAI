@@ -20,6 +20,10 @@ namespace BrowserAI.Sessions;
 /// not be read is said to be unknown, and never reported as nothing, because a caller may destroy
 /// the session on the strength of this.
 /// </para>
+/// <para>
+/// A link is not followed. What lies behind one is no part of the session, and a destroy leaves it
+/// where it is.
+/// </para>
 /// </remarks>
 internal static partial class SessionInventory
 {
@@ -47,6 +51,7 @@ internal static partial class SessionInventory
             {
                 RecurseSubdirectories = true,
                 IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
             })).ConfigureAwait(false)).ToList();
 
             var kinds = new Dictionary<string, ArtifactKind>(StringComparer.OrdinalIgnoreCase);
@@ -391,6 +396,7 @@ internal static partial class SessionInventory
                 {
                     RecurseSubdirectories = true,
                     IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
                 });
 
                 if (found is not null)

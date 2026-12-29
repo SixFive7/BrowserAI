@@ -191,8 +191,8 @@ internal static class SessionLayout
     }
 
     /// <summary>
-    /// What a directory tree adds up to, in bytes and in files, out of one walk. What cannot be read is
-    /// skipped: the number is reported and never enforced.
+    /// What a directory tree adds up to, in bytes and in files, out of one walk. A hidden file counts, and what
+    /// lies behind a link does not. What cannot be read is skipped: the number is reported and never enforced.
     /// </summary>
     public static Task<(long Bytes, int Files)> SizeAndFilesAsync(string directory) =>
         FileSystemThread.RunAsync(() => SizeAndFilesHere(directory));
@@ -206,7 +206,7 @@ internal static class SessionLayout
         try
         {
             foreach (var file in FileSystemThread.Here.FilesWithSizes(
-                directory, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
+                directory, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
             {
                 bytes += file.Length;
                 files++;

@@ -22,7 +22,7 @@ internal sealed class FolderWeightTests
     }
 
     [Test]
-    public async Task AHiddenFileCountsAndOnlyTheWeightOfEverythingGoesThroughALink()
+    public async Task AHiddenFileCountsAndWhatLiesBehindALinkDoesNot()
     {
         using var scratch = await ScratchDirectory.CreateAsync("weight-link");
         using var elsewhere = await ScratchDirectory.CreateAsync("weight-elsewhere");
@@ -40,7 +40,7 @@ internal sealed class FolderWeightTests
         await PathAliases.JunctionAsync(Path.Combine(scratch.Path, "link"), elsewhere.Path);
 
         await Assert.That(await ReadableAsync(scratch.Path)).IsEqualTo(30);
-        await Assert.That(await AllAsync(scratch.Path)).IsEqualTo(70);
+        await Assert.That(await AllAsync(scratch.Path)).IsEqualTo(30);
     }
 
     [Test]

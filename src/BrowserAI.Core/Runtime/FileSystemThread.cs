@@ -109,7 +109,8 @@ internal static class FileSystemThread
     /// <summary>
     /// The calls that may only run on the file-system thread. Each refuses a caller on any other
     /// thread, and each listing is read to its end before it returns, so that no enumeration carries
-    /// its I/O off this thread.
+    /// its I/O off this thread. A listing of every depth has to skip links, or it is refused: two links
+    /// that lead up have no end, and this thread would list them until the process ends.
     /// </summary>
     internal static class Here
     {
@@ -201,17 +202,9 @@ internal static class FileSystemThread
         public static IReadOnlyList<string> Files(string directory, string pattern, EnumerationOptions options)
         {
             Require();
+            RequireAnEnd(options);
 #pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
             return [.. Directory.EnumerateFiles(directory, pattern, options)];
-#pragma warning restore RS0030
-        }
-
-        /// <summary>The files in a directory, and in every directory under it when asked, that match a pattern.</summary>
-        public static IReadOnlyList<string> Files(string directory, string pattern, SearchOption search)
-        {
-            Require();
-#pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
-            return [.. Directory.EnumerateFiles(directory, pattern, search)];
 #pragma warning restore RS0030
         }
 
@@ -219,6 +212,7 @@ internal static class FileSystemThread
         public static string? FirstFile(string directory, string pattern, EnumerationOptions options)
         {
             Require();
+            RequireAnEnd(options);
 #pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
             return Directory.EnumerateFiles(directory, pattern, options).FirstOrDefault();
 #pragma warning restore RS0030
@@ -240,6 +234,7 @@ internal static class FileSystemThread
         public static IReadOnlyList<FileInfo> FilesWithSizes(string directory, string pattern, EnumerationOptions options)
         {
             Require();
+            RequireAnEnd(options);
 #pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
             return [.. new DirectoryInfo(directory).EnumerateFiles(pattern, options)];
 #pragma warning restore RS0030
@@ -264,6 +259,16 @@ internal static class FileSystemThread
 #pragma warning disable RS0030 // The file-system thread is the one place the product lists a directory.
             return [.. new DirectoryInfo(directory).EnumerateFileSystemInfos().Take(most)];
 #pragma warning restore RS0030
+        }
+
+        private static void RequireAnEnd(EnumerationOptions options)
+        {
+            if (options is { RecurseSubdirectories: true, MaxRecursionDepth: int.MaxValue } && !options.AttributesToSkip.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new InvalidOperationException(
+                    "A listing of every depth follows links, and two that lead up have no end. "
+                    + $"Skip {nameof(FileAttributes)}.{nameof(FileAttributes.ReparsePoint)}, or say how deep it goes.");
+            }
         }
 
         private static void Require()

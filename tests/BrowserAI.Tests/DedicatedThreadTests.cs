@@ -144,6 +144,41 @@ internal sealed class DedicatedThreadTests
         await Assert.That(exists).IsTrue();
     }
 
+    /// <summary>
+    /// A walk through every folder below one meets a link sooner or later, and two that lead up have no end. The refusal
+    /// stands at the one door to every listing, so a new walk meets it in its first test.
+    /// </summary>
+    [Test]
+    public async Task AWalkOfEveryDepthThatFollowsLinksIsRefused()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("file-system-thread-links");
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "one.txt"), "one");
+
+        Func<EnumerationOptions, object?>[] walks =
+        [
+            options => FileSystemThread.Here.Files(scratch.Path, "*", options),
+            options => FileSystemThread.Here.FirstFile(scratch.Path, "*", options),
+            options => FileSystemThread.Here.FilesWithSizes(scratch.Path, "*", options),
+        ];
+
+        foreach (var walk in walks)
+        {
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(() => FileSystemThread.RunAsync(() => walk(new() { RecurseSubdirectories = true })));
+
+            EnumerationOptions[] taken =
+            [
+                new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint },
+                new() { RecurseSubdirectories = true, MaxRecursionDepth = 3 },
+                new(),
+            ];
+
+            foreach (var options in taken)
+            {
+                await Assert.That(await FileSystemThread.RunAsync(() => walk(options)).WaitAsync(TestDefaults.InProcessHang)).IsNotNull();
+            }
+        }
+    }
+
     [Test]
     public async Task EveryAsynchronousMemberMakesItsCallOnTheFileSystemThread()
     {
