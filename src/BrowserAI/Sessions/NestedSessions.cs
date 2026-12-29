@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using BrowserAI.Runtime;
+using BrowserAI.Storage;
 
 namespace BrowserAI.Sessions;
 
@@ -41,16 +42,18 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(index);
 
-        var around = AroundIt(location.FullPath);
+        var around = await AroundItAsync(location.FullPath).ConfigureAwait(false);
 
         if (isEmpty)
         {
             return new NestedSessions([], around, More: false);
         }
 
-        var (sessions, _, more) = await FileSystemThread.RunAsync(() => Walk(location.FullPath, most)).ConfigureAwait(false);
+        var seen = await FileSystemThread.RunAsync(() => Walk(location.FullPath, most)).ConfigureAwait(false);
 
-        return new NestedSessions(await WithTheIndexAsync(location, index, sessions).ConfigureAwait(false), around, more);
+        _ = await SettleTheUnsureAsync(seen).ConfigureAwait(false);
+
+        return new NestedSessions(await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), around, seen.More);
     }
 
     /// <summary>
@@ -58,15 +61,26 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
     /// has no limit of its own: the delete that follows reads the same folders, so it costs less than
     /// that.
     /// </summary>
-    public static async Task<(IReadOnlyList<string> Inside, long Bytes)> InTheWayOfADestroyAsync(SessionPath location, SessionIndex index)
+    /// <returns>
+    /// The sessions, the size, and the folders that hold a file named like the record and are no session.
+    /// <see cref="MayBeOne"/> cannot tell those from a session.
+    /// </returns>
+    public static async Task<(IReadOnlyList<string> Inside, long Bytes, IReadOnlySet<string> NoSessions)> InTheWayOfADestroyAsync(SessionPath location, SessionIndex index)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(index);
 
-        var (sessions, bytes, _) = await FileSystemThread.RunAsync(() => Walk(location.FullPath, long.MaxValue)).ConfigureAwait(false);
+        var seen = await FileSystemThread.RunAsync(() => Walk(location.FullPath, long.MaxValue)).ConfigureAwait(false);
+        var noSessions = await SettleTheUnsureAsync(seen).ConfigureAwait(false);
 
-        return (await WithTheIndexAsync(location, index, sessions).ConfigureAwait(false), bytes);
+        return (await WithTheIndexAsync(location, index, seen.Sessions).ConfigureAwait(false), seen.Bytes, noSessions);
     }
+
+    /// <summary>
+    /// Whether a folder can be a session, by the names in it alone. For the delete, which comes to a folder that was
+    /// not there when somebody looked, and has to leave what it is not sure of.
+    /// </summary>
+    public static bool MayBeOne(string directory) => HasARecord(directory) || IsASession(directory);
 
     /// <summary>The sessions as lines of a list, each behind a dash.</summary>
     public static string Listed(IReadOnlyList<string> sessions)
@@ -84,11 +98,11 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
     public static string Counted(int sessions) =>
         $"{sessions.ToString("N0", CultureInfo.InvariantCulture)} other {(sessions is 1 ? "session lies" : "sessions lie")}";
 
-    private static string? AroundIt(string directory)
+    private static async Task<string?> AroundItAsync(string directory)
     {
         for (var above = Path.GetDirectoryName(directory); above is not null; above = Path.GetDirectoryName(above))
         {
-            if (IsASession(above))
+            if (IsASession(above) || (HasARecord(above) && await IsRecordedAsync(above).ConfigureAwait(false)))
             {
                 return above;
             }
@@ -121,12 +135,68 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
     }
 
     /// <summary>
+    /// Reads the record of each folder that has one and no profile. The sessions among them join the others, and the
+    /// rest is returned.
+    /// </summary>
+    private static async Task<IReadOnlySet<string>> SettleTheUnsureAsync(Seen seen)
+    {
+        var noSessions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var directory in seen.Unsure)
+        {
+            if (await IsRecordedAsync(directory).ConfigureAwait(false))
+            {
+                seen.Sessions.Add(directory);
+            }
+            else
+            {
+                _ = noSessions.Add(directory);
+            }
+        }
+
+        return noSessions;
+    }
+
+    /// <summary>
+    /// Whether the record in a folder is one of a session. One that cannot be read just now counts, and one of a later
+    /// BrowserAI too, because taking a session for none deletes it. A file that is no record of BrowserAI's does not.
+    /// </summary>
+    /// <remarks>
+    /// It asks the store itself. <see cref="SessionLock.ReadRecordAsync"/> refuses a folder that also holds a file with
+    /// the name of the old format before it reads anything, and a page can choose that name as well.
+    /// </remarks>
+    private static async Task<bool> IsRecordedAsync(string directory)
+    {
+        try
+        {
+            return !(await SessionLock.ReadStoreAsync(SessionPath.For(directory), SessionRecordReader.Read, TimeSpan.Zero).ConfigureAwait(false)).IsEmpty;
+        }
+        catch (SqliteException refused)
+        {
+            return refused.Result is not Sqlite.NotADatabase || refused.IsOfAnotherVersion;
+        }
+        catch (ArgumentException)
+        {
+            // Too deep for a session's path. It can have been moved here from a shorter one.
+            return true;
+        }
+    }
+
+    /// <summary>What a look at the folders under a root found.</summary>
+    /// <param name="Sessions">The sessions.</param>
+    /// <param name="Unsure">Folders with a record and no profile. Only the record itself says what they are.</param>
+    /// <param name="Bytes">The size of the files that were looked at.</param>
+    /// <param name="More">Whether it stopped before the end.</param>
+    private sealed record Seen(List<string> Sessions, List<string> Unsure, long Bytes, bool More);
+
+    /// <summary>
     /// Looks at the folders under a root, a level at a time. It does not go into a session it found, and
     /// not into a link, because a delete removes the link and nothing behind it.
     /// </summary>
-    private static (List<string> Sessions, long Bytes, bool More) Walk(string root, long most)
+    private static Seen Walk(string root, long most)
     {
         var sessions = new List<string>();
+        var unsure = new List<string>();
         var bytes = 0L;
         var left = most;
         var waiting = new Queue<string>([root]);
@@ -137,6 +207,11 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             {
                 sessions.Add(directory);
                 continue;
+            }
+
+            if (directory != root && HasARecord(directory))
+            {
+                unsure.Add(directory);
             }
 
             IReadOnlyList<FileSystemInfo> entries;
@@ -156,7 +231,7 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             {
                 if (left-- is 0)
                 {
-                    return (sessions, bytes, More: true);
+                    return new Seen(sessions, unsure, bytes, More: true);
                 }
 
                 if (entry is FileInfo file)
@@ -170,22 +245,24 @@ internal sealed record NestedSessions(IReadOnlyList<string> Inside, string? Arou
             }
         }
 
-        return (sessions, bytes, More: false);
+        return new Seen(sessions, unsure, bytes, More: false);
     }
 
     /// <summary>
-    /// Whether a folder is a session: it holds the record, of this format or of the old one, whose
-    /// sessions have logins to lose as well, and the profile that every session has.
+    /// Whether the names in a folder show that it is a session: it holds the record, of this format or of the old
+    /// one, whose sessions have logins to lose as well, and the profile that every session gets.
     /// </summary>
     /// <remarks>
-    /// The profile is asked for because a page chooses the name of a file it lets the browser
+    /// The name of a record alone shows nothing, because a page chooses the name of a file it lets the browser
     /// download. One called like the record, in <c>downloads</c>, would keep a session from ever being
-    /// destroyed. No page can make a folder there.
+    /// destroyed. No page can make a folder there. A session can be without its profile, when somebody copied only
+    /// the files at its top, so then <see cref="IsRecordedAsync"/> reads the record.
     /// </remarks>
     private static bool IsASession(string directory) =>
-        (File.Exists(Path.Combine(directory, SessionLayout.DataFileName))
-            || File.Exists(Path.Combine(directory, SessionLayout.LegacyRecordFileName)))
+        (HasARecord(directory) || File.Exists(Path.Combine(directory, SessionLayout.LegacyRecordFileName)))
         && Directory.Exists(Path.Combine(directory, SessionLayout.ProfileFolderName));
+
+    private static bool HasARecord(string directory) => File.Exists(Path.Combine(directory, SessionLayout.DataFileName));
 
     /// <summary>A file's size, or zero for one that went after it was listed: the size is only told.</summary>
     private static long SizeOf(FileInfo file)

@@ -143,6 +143,13 @@ internal static partial class SessionToolLog
         Message = "The session at {Directory} is not destroyed yet: something kept its record open for the {Patience} the destroy waited. {CouldNotRemove} item(s) could not be removed, and the session stays in the index.")]
     public static partial void NotYetDestroyed(ILogger logger, string directory, TimeSpan patience, int couldNotRemove);
 
+    /// <summary>A destroy came to another session in the folder, which it left, and stopped.</summary>
+    [LoggerMessage(
+        EventId = 94,
+        Level = LogLevel.Warning,
+        Message = "The destroy of the session at {Directory} stopped: {Others} other session(s) came into its folder while it was at work, and were left as they are. The session's own record still stands: {TheRecordStands}.")]
+    public static partial void StoppedAtAnotherSession(ILogger logger, string directory, int others, bool theRecordStands);
+
     /// <summary>
     /// A destroy could not get the folder's gate for its last pass, and deleted nothing more.
     /// </summary>

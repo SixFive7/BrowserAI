@@ -29,4 +29,7 @@ internal sealed class SqliteException : Exception
 
     /// <summary>The <c>SQLITE_*</c> code, or <see cref="Sqlite.Ok"/> when there was none.</summary>
     public int Result { get; }
+
+    /// <summary>Whether the file is a record of another version than this build reads. Its <see cref="Result"/> is that of a file that is no database, and a session can still be behind it.</summary>
+    public bool IsOfAnotherVersion { get; init; }
 }

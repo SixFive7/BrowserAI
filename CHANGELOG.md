@@ -376,7 +376,9 @@ puts each headline on the release page, with a link to its details.
   And records that cannot be read hold a list up for two seconds together, no longer each for itself.
 
 - 🐛 **Destroying a session no longer deletes other sessions that lie in its folder.**
-  The destroy is refused and names them, also those that BrowserAI's own list does not have.
+  The destroy is refused and names them, also those that BrowserAI's own list does not have, and a
+  copy of a session's files without the browser's own folder. One that is moved in while the destroy
+  is at work is left as it is, and the answer says so.
 
 - 🐛 **No session is made any more in BrowserAI's own program folder, where an update deleted it.**
   The answer says why and asks for another folder. A session that is there already still opens, and

@@ -136,7 +136,7 @@ internal sealed class DestroyTool(
 
         // Once more, now that nobody can take the folder: a session can have been made in it while its
         // browser closed.
-        var (madeMeanwhile, size) = await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false);
+        var (madeMeanwhile, size, noSessions) = await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false);
 
         if (madeMeanwhile.Count > 0)
         {
@@ -175,7 +175,14 @@ internal sealed class DestroyTool(
         // does not leave half a tree. The guard and the record are still open here, so this pass
         // cannot remove them or the folder, and its failures are thrown away. The next pass tries
         // everything again, and the caller is told what that one could not remove.
-        await TreeDelete.RemoveAsync(location.FullPath, []).ConfigureAwait(false);
+        var cameMeanwhile = await RemoveButSessionsAsync(location, noSessions, []).ConfigureAwait(false);
+
+        if (cameMeanwhile.Count > 0)
+        {
+            await held.DisposeAsync().ConfigureAwait(false);
+
+            return StoppedAtASession(location, record, theRecordStands: true, why, size, cameMeanwhile);
+        }
 
         // The guard is let go and deleted inside one hold of the folder's gate, so that no peer can
         // take the folder in between. Whether the record still stands is asked in there too,
@@ -184,7 +191,7 @@ internal sealed class DestroyTool(
 
         var deleted = await held.ReleaseAndDeleteAsync(async () =>
         {
-            theRecordStands = await RemoveWithItsRecordAsync(location, failures, _environment.HeldRecordPatience).ConfigureAwait(false);
+            (theRecordStands, cameMeanwhile) = await RemoveWithItsRecordAsync(location, noSessions, failures, _environment.HeldRecordPatience).ConfigureAwait(false);
 
             // Inside the gate too: after it, a session here can be a new one, and then its entry in
             // the index and the results of its calls would go.
@@ -208,6 +215,11 @@ internal sealed class DestroyTool(
                 + $"\n\nBUT the session is NOT destroyed yet: another BrowserAI was at the directory for the {LockScopes.PerDirectoryGate.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited to delete the rest of it, so its record, '{SessionLayout.DataFileName}', is still there. Its browser is closed."
                 + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
                 IsError: true);
+        }
+
+        if (cameMeanwhile.Count > 0)
+        {
+            return StoppedAtASession(location, record, theRecordStands, why, size, cameMeanwhile);
         }
 
         // A record that is still there is a session that is still there. Something had it open for
@@ -246,6 +258,60 @@ internal sealed class DestroyTool(
                 + "\nWhat is left is outside BrowserAI: wait for whatever still holds those files to exit and then delete them yourself, or leave them. Nothing in BrowserAI reads them again.",
                 IsError: true);
     }
+
+    /// <summary>
+    /// The answer of a destroy that came to another session while it deleted. The record of the one that was to be
+    /// destroyed goes last, so it nearly always still stands, and then another call finishes this one. It is gone when
+    /// an earlier pass deleted it and only a file of SQLite's beside it would not go.
+    /// </summary>
+    private ToolOutcome StoppedAtASession(SessionPath location, SessionRecord record, bool theRecordStands, string why, long size, IReadOnlyList<string> others)
+    {
+        SessionToolLog.StoppedAtAnotherSession(_logger, location.FullPath, others.Count, theRecordStands);
+
+        var what = $"the session at '{location.FullPath}' ({Megabytes(size)})";
+        var asked = $"{WhatItWasFor(record)}\nYou said it was being destroyed because: {why}\n\n";
+        var found = $"{NestedSessions.Counted(others.Count)} in its folder, which came there while this call was at work, and stayed as {(others.Count is 1 ? "it is" : "they are")}:\n{NestedSessions.Listed(others)}\n";
+
+        return new ToolOutcome(
+            theRecordStands
+                ? $"Destroying {what} removed what it could and stopped. {asked}The session is NOT destroyed yet: {found}"
+                    + $"The record of the session itself, '{SessionLayout.DataFileName}', is still there too. Its browser is closed, and the rest of what the folder held is gone as far as it could be deleted."
+                    + $"\nCall {SessionToolSurface.Destroy} on each session in the list first when it may go as well, or have the person move its folder out of this one. Then call {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session."
+                : $"Destroyed {what}. {asked}BUT its folder is still there: {found}"
+                    + $"The session itself IS destroyed: its record is gone and BrowserAI's index has forgotten it. Do NOT call {SessionToolSurface.Destroy} on '{location.FullPath}' again, and do not delete that folder: what is in the list would go with it.",
+            IsError: true);
+    }
+
+    /// <summary>
+    /// Deletes everything in the folder but another session, and the folder's own files only when there is none.
+    /// </summary>
+    /// <remarks>
+    /// The folder was looked through before, and the delete can wait after that for whoever reads the record. A
+    /// person can move a session into the folder meanwhile, so each folder is asked about again at the moment the
+    /// delete comes to it.
+    /// </remarks>
+    /// <param name="location">The session directory.</param>
+    /// <param name="noSessions">The folders that look like a session and were found to be none.</param>
+    /// <param name="failures">What could not be removed.</param>
+    /// <returns>The sessions that were left.</returns>
+    private static Task<IReadOnlyList<string>> RemoveButSessionsAsync(SessionPath location, IReadOnlySet<string> noSessions, List<string> failures) =>
+        FileSystemThread.RunAsync<IReadOnlyList<string>>(() =>
+        {
+            var left = new List<string>();
+
+            _ = TreeDelete.RemoveAroundHere(location.FullPath, failures, directory =>
+            {
+                if (noSessions.Contains(directory) || !NestedSessions.MayBeOne(directory))
+                {
+                    return false;
+                }
+
+                left.Add(directory);
+                return true;
+            });
+
+            return left;
+        });
 
     /// <summary>
     /// Takes a session's folder so that it can be deleted: by writing this process into it where
@@ -359,10 +425,15 @@ internal sealed class DestroyTool(
     /// <param name="location">
     /// The session directory, which the caller has let go of inside its gate.
     /// </param>
+    /// <param name="noSessions">The folders that look like a session and were found to be none.</param>
     /// <param name="failures">What the last of the passes could not remove.</param>
     /// <param name="patience">How long to go on.</param>
-    /// <returns>Whether the session's record is still there.</returns>
-    private static async Task<bool> RemoveWithItsRecordAsync(SessionPath location, List<string> failures, TimeSpan patience)
+    /// <returns>Whether the session's record is still there, and the other sessions that the last pass came to and left.</returns>
+    private static async Task<(bool RecordStands, IReadOnlyList<string> OtherSessions)> RemoveWithItsRecordAsync(
+        SessionPath location,
+        IReadOnlySet<string> noSessions,
+        List<string> failures,
+        TimeSpan patience)
     {
         string[] ours = [SessionLayout.LockFileName, SessionLayout.DataFileName, .. SessionLayout.DataCompanionFileNames];
 
@@ -372,11 +443,12 @@ internal sealed class DestroyTool(
         while (true)
         {
             failures.Clear();
-            await TreeDelete.RemoveAsync(location.FullPath, failures).ConfigureAwait(false);
 
-            if (!ours.Any(name => File.Exists(Path.Combine(location.FullPath, name))) || clock.Elapsed >= patience)
+            var others = await RemoveButSessionsAsync(location, noSessions, failures).ConfigureAwait(false);
+
+            if (others.Count > 0 || !ours.Any(name => File.Exists(Path.Combine(location.FullPath, name))) || clock.Elapsed >= patience)
             {
-                return File.Exists(location.DataFile);
+                return (File.Exists(location.DataFile), others);
             }
 
             await Task.Delay(delay).ConfigureAwait(false);

@@ -43,6 +43,6 @@ For whoever changes how a session is found, taken, used, closed or deleted. The 
 
 - **Marking a session closed and marking its clean close as in flight is one step**, `LiveSession.BeginACleanClose`. Between two steps a shutdown would end the browser server before the browser was asked to save. `CloseOrderingTests.AShutdownThatMeetsAnIdleCloseThatIsStillWritingItsReasonLetsTheBrowserClose`.
 - **`TearDownAsync` returns when the session is torn down, to every caller.** The process ends after a shutdown, and would take a release that still waits with it. `CloseOrderingTests.AShutdownWaitsForASessionThatIsBeingLetGo`.
-- **A destroy deletes no other session.** It looks for sessions in the folder on the disk and in the index, inside the hold on the folder. `NestedSessionTests`.
+- **A destroy deletes no other session.** It looks for sessions in the folder on the disk and in the index, inside the hold on the folder, and the delete leaves one that came there since. `NestedSessionTests`.
 - **`StraySweep` ends a browser only when its path is one BrowserAI installed, its window or its Firefox profile lock names a session's folder, and that session can be taken.** Anything else is reported and left running. `StraySweepTests.ACandidateNoWindowClaimsIsReportedLoudlyAndLeftRunning`.
 - **`BrowserIdleTimer` is the only timer that closes a browser.** A running call holds it off: `BrowserIdleTimerTests.ACallThatOutlivesThePeriodIsNotClosedUnderneath`. It takes its clock from outside, so no test waits.

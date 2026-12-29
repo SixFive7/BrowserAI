@@ -143,7 +143,8 @@ internal sealed class NestedSessionTests
 
     /// <summary>
     /// A page chooses the name of a file it lets the browser download. One that is called like the record of a
-    /// session would otherwise keep the session from ever being destroyed.
+    /// session would otherwise keep the session from ever being destroyed. The same goes for a file with that name in
+    /// which nothing is recorded, and for one that another program made.
     /// </summary>
     [Test]
     public async Task ADownloadNamedLikeARecordDoesNotKeepASessionFromBeingDestroyed()
@@ -160,9 +161,174 @@ internal sealed class NestedSessionTests
             await File.WriteAllTextAsync(Path.Combine(directory, SessionLayout.DownloadsFolderName, name), "chosen by a page");
         }
 
+        var output = Path.Combine(directory, SessionLayout.OutputFolderName);
+
+        await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(output, "empty")).FullName, SessionLayout.DataFileName), []);
+
+        using (var another = SqliteDatabase.OpenForWriting(Path.Combine(Directory.CreateDirectory(Path.Combine(output, "another-programs")).FullName, SessionLayout.DataFileName)))
+        {
+            another.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
+        }
+
         _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(directory));
 
         await Assert.That(Directory.Exists(directory)).IsFalse();
+    }
+
+    /// <summary>
+    /// A copy of only the files at the top of a session's folder is a session: a tool reads and changes it, and the
+    /// first browser makes the profile again. What was written for it since is nowhere else, and the index does not know
+    /// the copy.
+    /// </summary>
+    [Test]
+    public async Task ASessionWithoutItsProfileFolderIsNamedAndKept()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var original = await PlantAsync(Path.Combine(sessions.Root, "original"));
+        var outer = await PlantAsync(Path.Combine(sessions.Root, "around-a-copy"));
+        var copy = SessionPath.For(Path.Combine(outer.FullPath, "work", "copy"));
+        var saved = Path.Combine(copy.FullPath, SessionLayout.OutputFolderName, "result.md");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+        await File.WriteAllTextAsync(saved, "what the copy was used for");
+
+        foreach (var file in Directory.EnumerateFiles(original.FullPath))
+        {
+            await TestFiles.CopyAsync(file, Path.Combine(copy.FullPath, Path.GetFileName(file)));
+        }
+
+        _ = await ThroughAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = copy.FullPath,
+            ["purpose"] = "what the copy is for",
+            ["why"] = "the suite naming the copy before anything opens it",
+        });
+
+        // The control: this is what sets it apart from the other sessions of this class.
+        await Assert.That(Directory.Exists(Path.Combine(copy.FullPath, SessionLayout.ProfileFolderName))).IsFalse();
+
+        var refused = await CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [copy.FullPath]));
+        await Assert.That(File.Exists(saved)).IsTrue();
+        await Assert.That((await SessionLock.ReadRecordAsync(copy))?.Purpose).IsEqualTo("what the copy is for");
+
+        // An init beside it is told of it too, from above and from inside.
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Init, Init(Path.GetDirectoryName(copy.FullPath)!)))).Contains($"- {copy.FullPath}\n");
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Init, Init(Path.Combine(copy.FullPath, "deeper"))))).Contains($"lies in the session at '{copy.FullPath}'");
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(copy.FullPath));
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+    }
+
+    /// <summary>
+    /// A record of a later BrowserAI cannot be read here, and there is a session behind it all the same.
+    /// </summary>
+    [Test]
+    public async Task ARecordOfALaterVersionWithoutItsProfileFolderIsASessionToo()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        var original = await PlantAsync(Path.Combine(sessions.Root, "original"));
+        var outer = await PlantAsync(Path.Combine(sessions.Root, "around-a-later-one"));
+        var later = Path.Combine(outer.FullPath, "work", "later");
+
+        await TestFiles.CopyAsync(original.DataFile, Path.Combine(Directory.CreateDirectory(later).FullName, SessionLayout.DataFileName));
+
+        using (var stamped = SqliteDatabase.OpenForWriting(Path.Combine(later, SessionLayout.DataFileName)))
+        {
+            stamped.Execute("PRAGMA user_version = 9999;");
+        }
+
+        var (inside, _, noSessions) = await NestedSessions.InTheWayOfADestroyAsync(outer, new SessionIndex(sessions.Environment.Paths, NullLogger.Instance));
+
+        await Assert.That(inside).IsEquivalentTo([later]);
+        await Assert.That(noSessions).IsEmpty();
+    }
+
+    /// <summary>
+    /// The wait for somebody who reads the record is after both looks at the folder. The delete that goes on then comes
+    /// to a session that was moved in meanwhile, and leaves it with its folder, and the session around it too.
+    /// </summary>
+    [Test]
+    public async Task ASessionMovedInWhileTheDestroyWaitsForTheRecordIsLeftAsItIs()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = await PlantAsync(Path.Combine(sessions.Root, "read-while-destroyed"));
+        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
+        var inner = Path.Combine(outer.FullPath, "work", "moved-in");
+        var login = Path.Combine(inner, SessionLayout.ProfileFolderName, "login");
+        Task<JsonObject> destroying;
+
+        await File.WriteAllTextAsync(Path.Combine(ready.FullPath, SessionLayout.ProfileFolderName, "login"), "what a person signed in with");
+
+        await using (var look = await SessionStore.OpenForReadingAsync(outer.DataFile))
+        {
+            _ = await look.LogRowsAsync(0, -1);
+
+            destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+            // The last pass deletes the guard behind the record, which this reader keeps.
+            await WaitUntilAsync(async () => await LockFile.ReadAsync(outer.LockFile) is null, "the destroy never came to its last pass");
+
+            // With the folder around it in one step, because a pass deletes that folder while it is empty.
+            Directory.Move(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
+        }
+
+        var stopped = await destroying.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(File.Exists(login)).IsTrue().Because(TextOf(stopped));
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(inner)))?.Purpose).IsEqualTo("a session the suite put there");
+        await Assert.That((bool?)stopped["isError"]).IsTrue().Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).Contains("The session is NOT destroyed yet: 1 other session lies in its folder").Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).Contains($"- {inner}\n").Because(TextOf(stopped));
+        await Assert.That(File.Exists(outer.DataFile)).IsTrue().Because(TextOf(stopped));
+
+        // What the answer says to do.
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(inner));
+        _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+        await Assert.That(Directory.Exists(outer.FullPath)).IsFalse();
+    }
+
+    /// <summary>
+    /// A file of SQLite's beside the record can outlast it. A session that comes in then is left too, and the answer
+    /// does not tell anybody to delete the folder it lies in.
+    /// </summary>
+    [Test]
+    public async Task ASessionMovedInAfterTheRecordWentIsLeftAsItIs()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var outer = await PlantAsync(Path.Combine(sessions.Root, "record-went"));
+        var ready = await PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
+        var inner = Path.Combine(outer.FullPath, "work", "moved-in");
+        Task<JsonObject> destroying;
+
+        await using (var beside = new FileStream($"{outer.DataFile}-shm", FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
+        {
+            destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+            await WaitUntilAsync(() => !File.Exists(outer.DataFile), "the destroy never deleted the record");
+
+            Directory.Move(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
+
+            _ = await destroying.WaitAsync(TestDefaults.InProcessHang);
+        }
+
+        var stopped = await destroying;
+
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(inner)))?.Purpose).IsEqualTo("a session the suite put there").Because(TextOf(stopped));
+        await Assert.That((bool?)stopped["isError"]).IsTrue().Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).Contains($"- {inner}\n").Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).Contains("The session itself IS destroyed").Because(TextOf(stopped));
+        await Assert.That(TextOf(stopped)).Contains("do not delete that folder").Because(TextOf(stopped));
     }
 
     /// <summary>A destroy removes a link and nothing behind it, so a session there is in no danger.</summary>

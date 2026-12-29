@@ -49,6 +49,54 @@ internal static class TreeDelete
         Walk(directory, failures, OnTheFileSystemThread.Instance);
 
     /// <summary>
+    /// Deletes a directory and everything under it but what is to be kept: what is under it first, and the files
+    /// directly in it last, only when nothing was kept.
+    /// </summary>
+    /// <remarks>
+    /// The caller is asked at the moment the walk comes to a directory, so that one which came there after the
+    /// caller looked is kept too. Inside an item already running on the file-system thread, as <see cref="RemoveHere"/>.
+    /// </remarks>
+    /// <param name="directory">The directory to remove. The caller is not asked about this one.</param>
+    /// <param name="failures">As for <see cref="RemoveAsync"/>. A directory that something kept lies in is not among them.</param>
+    /// <param name="keep">Whether a directory stays, with all that is in it. It is not asked about a link, which is removed as one.</param>
+    /// <returns>Whether something was kept.</returns>
+    /// <exception cref="InvalidOperationException">The caller is not on the file-system thread.</exception>
+    internal static bool RemoveAroundHere(string directory, List<string> failures, Func<string, bool> keep)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(failures);
+        ArgumentNullException.ThrowIfNull(keep);
+
+        var calls = OnTheFileSystemThread.Instance;
+
+        if (IsReparsePoint(directory))
+        {
+            RemoveOneDirectory(directory, failures, calls);
+            return false;
+        }
+
+        var kept = false;
+
+        foreach (var child in SafeEnumerate(() => calls.Directories(directory)))
+        {
+            kept |= Walk(child, failures, calls, keep);
+        }
+
+        if (kept)
+        {
+            return true;
+        }
+
+        foreach (var file in SafeEnumerate(() => calls.Files(directory)))
+        {
+            RemoveOneFile(file, failures, calls);
+        }
+
+        RemoveOneDirectory(directory, failures, calls);
+        return false;
+    }
+
+    /// <summary>
     /// Deletes a directory that a file in it marks as complete: that file first, and nothing else when it
     /// will not go.
     /// </summary>
@@ -88,7 +136,8 @@ internal static class TreeDelete
     }
 
     /// <summary>The walk itself, on the calling thread, through the calls it is handed. A test hands it calls that need no file-system thread.</summary>
-    internal static void Walk(string directory, List<string> failures, ITreeCalls calls)
+    /// <returns>Whether something was kept, which only <paramref name="keep"/> can ask for.</returns>
+    internal static bool Walk(string directory, List<string> failures, ITreeCalls calls, Func<string, bool>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(failures);
@@ -98,7 +147,12 @@ internal static class TreeDelete
         {
             // Entering a link would delete files that are not under the tree this call was given.
             RemoveOneDirectory(directory, failures, calls);
-            return;
+            return false;
+        }
+
+        if (keep is not null && keep(directory))
+        {
+            return true;
         }
 
         foreach (var file in SafeEnumerate(() => calls.Files(directory)))
@@ -106,13 +160,20 @@ internal static class TreeDelete
             RemoveOneFile(file, failures, calls);
         }
 
+        var kept = false;
+
         foreach (var child in SafeEnumerate(() => calls.Directories(directory)))
         {
-            Walk(child, failures, calls);
+            kept |= Walk(child, failures, calls, keep);
         }
 
         // Last, because a directory cannot be removed while it still holds entries.
-        RemoveOneDirectory(directory, failures, calls);
+        if (!kept)
+        {
+            RemoveOneDirectory(directory, failures, calls);
+        }
+
+        return kept;
     }
 
     /// <summary>

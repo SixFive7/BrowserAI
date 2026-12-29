@@ -851,7 +851,10 @@ internal sealed partial class SessionStoreConnection
             Sqlite.NotADatabase,
             $"'{path}' records schema version {version.ToString(CultureInfo.InvariantCulture)} and this build of BrowserAI reads version "
             + $"{SessionStore.SchemaVersion.ToString(CultureInfo.InvariantCulture)}. "
-            + "There is no converter: use a build of BrowserAI that reads that version, or start a new session directory.");
+            + "There is no converter: use a build of BrowserAI that reads that version, or start a new session directory.")
+        {
+            IsOfAnotherVersion = true,
+        };
 
     /// <summary>The refusal of a file that has the name of a record and is none, or was prepared to look like one.</summary>
     private static SqliteException NotOurRecord(string path, string because) =>
