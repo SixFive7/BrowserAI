@@ -793,7 +793,7 @@ internal sealed partial class SlowCallTests
 
         rig.Release(Navigate);
         await BackgroundServerRig.WaitUntilAsync(() => !rig.Background.OnlyRelay().CallInFlight, "the call is done and is still counted");
-        await Assert.That(rig.Background.Changes).IsGreaterThan(told).Because("nothing told the update that the call had ended");
+        await BackgroundServerRig.WaitUntilAsync(() => rig.Background.Changes > told, "nothing told the update that the call had ended");
         await BackgroundServerRig.WaitUntilAsync(() => session.Idle!.ClosesAt is not null, "the call is done and the countdown does not run");
     }
 
