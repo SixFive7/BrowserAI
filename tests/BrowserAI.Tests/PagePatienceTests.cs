@@ -498,10 +498,18 @@ internal sealed class PagePatienceTests
         await Assert.That(await PastThePatienceAsync(rig.Clock, connecting)).IsTrue();
 
         using var again = await connecting;
-        var sent = again.NextNamedAsync(PageEvents.State);
 
-        await Assert.That(await PastThePatienceAsync(rig.Clock, sent)).IsTrue();
-        await Assert.That((await sent)!.Member("html")).Contains("Update 9.9.10 is ready");
+        // A state from before the newer version can still be on its way to every tab, and then comes first.
+        string html;
+
+        do
+        {
+            var sent = again.NextNamedAsync(PageEvents.State);
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, sent)).IsTrue();
+            html = (await sent)!.Member("html");
+        }
+        while (!html.Contains("Update 9.9.10 is ready", StringComparison.Ordinal));
 
         var first = again.NextNamedAsync(PageEvents.State);
 
