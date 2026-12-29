@@ -322,8 +322,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **An update that installs by itself does not cut off an AI app that has just connected.**
   An app that connected in the last moment before the install lost its first call. *Install now* does not
-  wait for such an app, but tells it about the update as it tells the others. Before, that one could
-  still open a browser, and lost it a moment later.
+  ask such an app, but tells it about the update as it tells the others, and gives it the same moment to
+  end. Before, that one could still open a browser, and lost it a moment later.
 
 - 🐛 **What you change on BrowserAI's page while it is being installed stays.**
   When the installer had to wait too long for the page, it wrote back the settings it had read before.

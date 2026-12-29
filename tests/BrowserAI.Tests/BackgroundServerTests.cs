@@ -285,9 +285,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// An update that a person installs waits for no relay. One whose greeting is being answered at that moment is in
-    /// nobody's list yet when the others are ended, so it is told as soon as it is, and no call of its client is run:
-    /// the session it opened would end with the background.
+    /// An update that a person installs asks no relay. One whose greeting is being answered at that moment is in
+    /// nobody's list yet when the others are ended, so it is told as soon as it is, and the install waits until it has
+    /// gone as it does for the others. No call of its client is run: the session it opened would end with the background.
     /// </summary>
     [Test]
     public async Task ARelayWhoseGreetingIsBeingAnsweredWhileAnUpdateEndsTheRelaysIsEndedAsWell()
@@ -298,6 +298,7 @@ internal sealed class BackgroundServerTests
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
 
         var directory = Path.Combine(rig.Sessions.Root, "opened-while-an-update-installs");
+        Task ending;
 
         using (var relay = await rig.ConnectAsync())
         {
@@ -309,7 +310,8 @@ internal sealed class BackgroundServerTests
 
                 // What Install now does with the relays, before it closes the sessions.
                 await Assert.That(rig.Roster.TryCloseToNewcomers(agreed: null)).IsTrue();
-                await rig.Roster.EndAllAsync(NextVersion, now: true, hang.Token);
+                ending = rig.Roster.EndAllAsync(NextVersion, now: true, hang.Token);
+                await Assert.That(ending.IsCompleted).IsFalse().Because("the install goes on although a relay that was greeted has not heard of it");
             }
             finally
             {
@@ -325,8 +327,10 @@ internal sealed class BackgroundServerTests
             await Assert.That(next.Method).IsEqualTo(RelayProtocol.End).Because(next.Text);
             await Assert.That((bool?)next.Params!["now"]).IsTrue();
             await Assert.That(Json.Text(next.Params, "version")).IsEqualTo(NextVersion);
+            await Assert.That(ending.IsCompleted).IsFalse().Because("the install goes on although the relay it told has not gone");
         }
 
+        await ending.WaitAsync(TestDefaults.InProcessHang);
         await WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay that was ended");
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
         await Assert.That(Directory.Exists(directory)).IsFalse().Because("a call was run for a relay that an update had ended");
