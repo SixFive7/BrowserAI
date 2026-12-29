@@ -19,7 +19,7 @@ You need nothing else: no Node, no .NET, no Chrome and no administrator rights.
 Decide first whether you accept these six things:
 
 - BrowserAI runs in the background from the moment you sign in to Windows, and installs its own updates.
-- Your AI apps may use every BrowserAI tool without asking you first, until you [take that approval back](ai-apps.md#let-it-ask-you-first). DeepSeek Harness never asks. One of the tools runs code that can do on your PC what any program of yours can.
+- Your AI apps may use every BrowserAI tool without asking you first, until you [take that approval back](ai-apps.md#let-it-ask-you-first). DeepSeek Harness never asks. One tool can do on your PC what any program of yours can, because it runs code of the agent's own. It is off until you [switch it on](ai-apps.md#change-it-on-browserais-page).
 - What the agent reads in the browser goes to the AI app you use, as everything else it reads does.
 - A page in BrowserAI's Chromium can read and replace what is on your clipboard. [Privacy and safety](privacy.md#what-a-web-page-may-do) has the rest of what a page may do.
 - The browser is Chrome for Testing, Google's Chrome for automated work, and not the Google Chrome you know. Copy-protected video, such as Netflix, does not play in it, and a site that insists on Google Chrome may refuse it. [Limits](../reference/limits.md#sites-that-may-not-work) has more.

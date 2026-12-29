@@ -28,7 +28,7 @@ This page draws the line between what BrowserAI does itself and what it leaves t
 | Offer a tool that is put together from several of Playwright's | Let the agent make the calls | `ForbiddenDependencyTests.OnlyTheNamedPlacesCallAToolOfPlaywrightsOfTheirOwn` for a new place that calls one, a review for the rest |
 | Build the page snapshot, its element references, the text of an answer or an error of Playwright a second time | Pass on what the server says | `LosslessPassthroughTests` for the bytes of an answer, a review for the rest |
 
-BrowserAI calls a tool of Playwright's on its own account in three cases only: to bring a resumed session's tabs back (`FirefoxRestore`, `DeviceTabs`), to close the browser before its server ends (`LiveSession`), and to read which page is open before `browserai_page_tool` runs a tool of that page (`SessionManager`).
+BrowserAI calls a tool of Playwright's on its own account in three cases only: to bring a resumed session's tabs back (`TabRestore`, `FirefoxErrorPages`, `DeviceTabs`), to close the browser before its server ends (`LiveSession`), and to read which page is open before `browserai_page_tool` runs a tool of that page (`PageTools`).
 
 ## Why the line is there
 

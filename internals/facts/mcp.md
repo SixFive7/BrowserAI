@@ -42,7 +42,7 @@ That is one process more, it expands `%NAME%` in an argument, and a path with a 
 A result that the browser server wrote in 127 bytes leaves as 190. Backticks, quotation marks and every letter outside ASCII are escaped, and no option changes that. The model pays for each character.
 
 - **Holds for:** ModelContextProtocol 2.5.0
-- **Relied on by:** `DirectStdioServerTransport`, `JsonLines`, `DirectStdioServerTransportTests.TheSdkServerTransportStillEscapesTheSameResult`
+- **Relied on by:** `PipeServerTransport`, `JsonLines`, `PipeServerTransportTests.TheSdkServerTransportStillEscapesTheSameResult`
 - **Check again:** send one text with a backtick and an accented letter through both transports and compare the bytes.
 
 ### Its typed results lose what they do not know

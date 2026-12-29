@@ -41,8 +41,8 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 |---|---|---|---|
 | `--mcp` | An AI app, for each connection it makes | The **relay**: speaks MCP over standard input and output and passes calls to the background | When the app closes its standard input or is gone, or for an update |
 | `--background` | The Task Scheduler: at sign-in, or when another start of BrowserAI runs the task | The **background**: holds the sessions, serves the page, installs updates | At sign-out, for an update, for an uninstall, or when the task is ended |
-| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first, and one that is not installed [writes in its log how to](getting-started.md#start-what-you-built) | At once |
-| `--link` | The person's browser, for a `browserai:` link on the page | Opens a session's folder | At once |
+| none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first. A start that gets no page says in a box what is the matter and what to do (`WhyNoPage`): for a copy that is not installed, [how to start its background](getting-started.md#start-what-you-built) | At once, or when its box is closed |
+| `--link` | The person's browser, for a `browserai:` link on the page | Opens a session's folder, or says in a box that Windows did not | At once, or when its box is closed |
 | `--after-update` | Velopack, when it has replaced the program | Tells the person and starts the new background | At once |
 | `--veloapp-install` and its kin | Velopack | The hooks of an install, an update and an uninstall | At once |
 | `--report`, `--sweep` | A test or a builder | Writes what the program knows of its set-up to a file; makes one pass of [the stray sweep](#browsers-that-lost-their-owner) | At once |
@@ -99,7 +99,7 @@ Every start but a relay and an installer's hook lowers its processor and disk pr
 | `src/BrowserAI.Core/Hosting` | The two root folders and who may use them, the version |
 | `src/BrowserAI.Core/Registration` | Set-up in the AI apps, the task, the user's `PATH`, the installer's hooks |
 | `src/BrowserAI.Core/Updates` | Checking, holding and installing an update, and the notifications |
-| `src/BrowserAI.Core/Interop`, `Logging`, `Runtime`, `Sessions`, `Proxy` | Job objects, processes and pipes; the log; the file-system thread and the one recursive delete; a session's file names and mutex; the names of the known AI apps |
+| `src/BrowserAI.Core/Interop`, `Logging`, `Runtime`, `Sessions`, `Proxy`, `Protocol` | Job objects, processes and pipes; the log; the file-system thread and the one recursive delete; a session's file names and mutex, and the switch for an agent's own code; the names of the known AI apps; the reading of JSON that somebody else wrote |
 | **`src/BrowserAI.App`** | A library linked into the program: a person's start, and the page in `Page` |
 | **`tests/BrowserAI.Tests`** | The suite. `Harness` holds its stand-ins for an app, a browser server and an installer |
 | **`tests/BrowserAI.TestProbe`** | A small program that some tests start as another process |
@@ -178,11 +178,11 @@ sequenceDiagram
 
 ### In the background
 
-`BrowserProxy.AnswerToolsCallAsync` checks a call in this order, and the first check that fails is the answer: the JSON can be read; the tool exists; its arguments are known; the session is named, open and driven by this conversation; the tool is allowed, and its arguments are allowed with this session's settings; the browser was not closed; the browser is installed (a running download is waited for); its server lives; the browser runs on this session's profile; `why` is given.
+`BrowserProxy.AnswerToolsCallAsync` checks a call in this order, and the first check that fails is the answer: the JSON can be read; the tool exists; its arguments are known; the session is named, open and driven by this conversation; the tool is allowed, and the person has switched it on when it is one that waits for that (`OwnCodeSwitch`); its arguments are allowed with this session's settings; the browser was not closed; the browser is installed (a running download is waited for); its server lives; the browser runs on this session's profile; `why` is given.
 
 BrowserAI's own tools leave that path early, for [`SessionManager.InvokeAsync`](#the-life-of-a-session). `browserai_page_tool` keeps to it, because it ends in a call to the browser server: it runs a tool that the open page itself offers.
 
-Then the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so `CallTurns` notes the order in which a session's calls arrived, and each is sent on after the one before it. A call that waits for a program that only it needs steps out of that order meanwhile, and goes on behind the calls that came after it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
+What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`: the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so `CallTurns` notes the order in which a session's calls arrived, and each is sent on after the one before it. A call that waits for a program that only it needs steps out of that order meanwhile, and goes on behind the calls that came after it. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
 **The answer goes back as the bytes that came in** (`VerbatimPayload`). Five things are exceptions:
 
@@ -198,7 +198,7 @@ Then the call is written to the session's log, sent on under a request id of our
 
 Apps give a tool call up after a time of their own, and an agent that is told "timed out" does the work again. So no call waits longer than `RelayConstants.AnswerWithin`, which stays under the strictest app.
 
-`SlowCalls` counts from the moment the call reached the relay. When the time is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. Those who wait for it at that moment all get it. When an agent sends the same call again on the same connection in place of waiting, it joins the first one. An app's cancel ends the work only as long as the call has not turned slow.
+`CallInHand` is one call until its answer has gone, and `SlowCalls` has all of them. The time counts from the moment the call reached the relay. When it is over, the caller gets `still_running` with a value, and the work goes on. `browserai_wait_for_result` with that value returns the result, or `still_running` again. A result is handed over once and kept for `SessionTimes.ResultKeptFor`. Those who wait for it at that moment all get it. When an agent sends the same call again on the same connection in place of waiting, it joins the first one. An app's cancel ends the work only as long as the call has not turned slow.
 
 ## The life of a session
 
@@ -210,9 +210,9 @@ Apps give a tool call up after a time of their own, and an agent that is told "t
 | Closed, let go | The folder on disk | Its conversation went away, or the background ended |
 | Destroyed | Nothing | `browserai_destroy` |
 
-**Where it is done.** `SessionManager` has the open sessions, takes a call of one of BrowserAI's own tools and reads its arguments with `CallArguments`. Three larger tools are a type each: `CatchUpTool`, `ReinstallTool` and `DestroyTool`. `SessionClaims` says which conversation drives a session, and `BrowserReadiness` waits for a browser that is still being installed. What a tool answers is written in `SessionAnswers` and `CatchUpText`, and every refusal in `SessionErrors`.
+**Where it is done.** `SessionManager` has the open sessions, takes a call of one of BrowserAI's own tools and reads its arguments with `CallArguments`. Three larger tools are a type each: `CatchUpTool`, `ReinstallTool` and `DestroyTool`. One open session is a `LiveSession`, and its files are named after what they hold: `Driver` (which conversation drives it), `Calls` (what runs on it), `Browser` (its start, the watch on it and its end) and `Closing` (every close, and what the record says of it). `SessionClaims` says which conversation drives a session, and `BrowserReadiness` waits for a browser that is still being installed. What a tool answers is written in `SessionAnswers` and `CatchUpText`, and every refusal in `SessionErrors`.
 
-**Opening** (`SessionOpening.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for the browser server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`FirefoxRestore`, `DeviceTabs`).
+**Opening** (`SessionOpening.OpenAsync`). In this order: a shared claim on the browsers folder, so that no reinstall runs under it; the lock; the configuration for the browser server (`BrowserConfiguration`); `node.exe` in a job object of its own; the check of its tool list; the entry in the index. What fails half-way is undone in the reverse order. The browser starts at the first browser call. A resumed session gets its tabs back; for that, Firefox and a session with a device are started right away (`TabRestore`, `DeviceTabs`).
 
 Six calls are held back once, with a question to the agent, and go through when they come again: one for a folder that already holds files (`SessionErrors.FolderWithFilesHeldBack`), one for a folder inside or around another session (`SessionErrors.SessionBesideOthersHeldBack`), a resume of a session that somebody else made (`SessionErrors.SessionFromElsewhereHeldBack`), one with a longer idle time than usual (`SessionErrors.LongerIdleHeldBack`), a resume with other settings (`SessionErrors.SettingsHeldBack`), and the first call of a connection that never asked for [the tool list](#the-tool-list) (`SessionErrors.ToolListPredatesThisServer`). The relay holds the last one back, `HeldBackCall` the others.
 
@@ -247,7 +247,7 @@ A job object ends a session's browser with its background, so a stray browser sh
 
 ## The browsers
 
-Playwright's `browsers.json` in the payload says which build of each browser belongs to it, and nothing else in the code names one. `BrowserProvisioner` downloads a missing browser into `browsers` in the data root, with Playwright's own installer. The archive goes to `browsers\.downloads` first. A browser counts as installed when Playwright's completion marker is in its folder, and what a failed download leaves without one is removed.
+Playwright's `browsers.json` in the payload says which build of each browser belongs to it, and nothing else in the code names one. `BrowserProvisioner` downloads a missing browser into `browsers` in the data root, with Playwright's own installer. The archive goes to `browsers\.downloads` first. A browser counts as installed when Playwright's completion marker is in its folder, and what a failed download leaves without one is removed. The install is in `BrowserProvisioner.Install.cs` and the reinstall in `BrowserProvisioner.Reinstall.cs`. `NodeInstallerRun` is one run of Playwright's installer, and `RootWeight` weighs the browsers folder, which tells a slow download from one that stands still.
 
 - One installer at a time works in a browsers folder, across processes, by mutex. It goes out through the proxy and with the certificates that are set in Windows (`InstallerNetwork`).
 - `MaintenanceLock` is the claim on the whole folder: shared by each session with a live server, exclusive for `browserai_reinstall_browser`.
@@ -261,7 +261,7 @@ The background serves the page on `127.0.0.1`, on a port that Windows picks and 
 
 `PageGate` decides on every request, before anything else: the method, the exact host name and port, the token, the listener's name, and where the request came from. That keeps other sites in the person's browser away from the page. A tab that is open gets each change over a web socket. The listener stays until the background ends.
 
-`PageService` has the listener, the addresses and the stream. What the page shows of the sessions, the update, the figures, the folder sizes and the set-up each has a type of its own (`ShownSessions`, `ShownHolds`, `ShownFigures`, `ShownFolders`, `PageSetup`).
+`PageService` has the listener, the addresses and the stream. What the page shows of the sessions, the update, the figures, the folder sizes, the set-up and the switch for an agent's own code each has a type of its own (`ShownSessions`, `ShownHolds`, `ShownFigures`, `ShownFolders`, `PageSetup`, `PageOwnCode`).
 
 Each page has its own file in `src/BrowserAI.App/Page`: `OverviewContent`, `ConversationsContent`, `SetupContent`, `StorageContent`, `UsageContent`, `UpdatePageContent`, `ChangelogPageContent`. They write HTML in the background, and the script only puts it in place. The style and the script are `page.css` and `page.js`, compiled in; `PageAssets` fills in their values. A trace opens in Playwright's own trace viewer, on a listener of its own (`TraceViewers`).
 
@@ -279,7 +279,7 @@ Each page has its own file in `src/BrowserAI.App/Page`: `OverviewContent`, `Conv
 
 **Updates are the background's alone** (`BackgroundUpdates`). It checks GitHub's latest release, downloads, and waits until nothing is in use. It waits for each session until its idle time is over, for each conversation until it has been quiet for ten minutes, and for every call that is under way. When another program has a file of the install open, it names that program and looks again later. Then it asks every relay whether it may end. One "no" calls it off. When all agree, the relays end, the sessions close, and Velopack replaces the program and starts `--after-update`. "Install now" on the page skips the waiting and closes the sessions. The button with the same name in a notification only opens that page.
 
-An app starts a new relay when it needs one, and that one is of the new version. An update that failed is tried again after a wait that grows (`UpdateTries`).
+The files of `BackgroundUpdates` follow that way: `Checking` (asking and downloading), `InTheWay` (what holds a file), `Asking` (the question to the relays), `Installing`, and `LastTry` (an update that failed is tried again after a wait that grows, `UpdateTries`). `Snapshot` is what the page and the notifications are told meanwhile. An app starts a new relay when it needs one, and that one is of the new version.
 
 ## Who ends which process
 
@@ -321,7 +321,7 @@ The session's lock object is never held across a statement on its database, so a
 | `browsers` | The downloaded browsers, with the claim `reinstall.lock` | They are downloaded again |
 | `instances` | The configuration files of one run of the background | Made again; the next start clears what is left |
 | `background`, `tool-lists` | The background's record; the list each app process was last given | Made again |
-| `settings.json`, `mcp-registration.json` | Which AI apps the person wants BrowserAI in; what the last pass did there | Back to the defaults: every app that is found |
+| `settings.json`, `mcp-registration.json`, `own-code.txt` | Which AI apps the person wants BrowserAI in; what the last pass did there; whether agents may run code of their own | Back to the defaults: every app that is found, and no code of an agent's own |
 | `last-update-check.txt`, `update-tries.txt`, `update-toast-wait.txt`, `update-toast-reconnects.txt`, `update-notice.txt`, `page-listener.txt` | Small memories of the updates and the page | Made again |
 | `logs` | One log for each day, which all processes write to together, in files of up to 8 MB. A day takes twelve of them, and four more for warnings and errors. Kept for `ProcessBounds.ProcessLogRetentionDays` days. A session's lines carry its folder | Made again |
 | The install root | The program in `current`, the task's saved copy `background-task.xml`, Velopack's packages | Install again |
@@ -338,7 +338,7 @@ BrowserAI uses the C# MCP library for the handshake, the message types and the r
 |---|---|---|
 | `DirectStdioClientTransport` starts the browser server | starts it through `cmd.exe`, outside our job object | `SdkStdioClientTransportTests` |
 | `BrowserProxy` answers `tools/call` in a message filter | drops unknown members of an answer and throws on an unknown kind of content | `LosslessPassthroughTests` |
-| `DirectStdioServerTransport` and `PipeServerTransport` write the messages | escapes characters that the browser server does not, so the bytes would differ | `DirectStdioServerTransportTests` |
+| `PipeServerTransport` writes the messages to a relay | escapes characters that the browser server does not, so the bytes would differ | `PipeServerTransportTests` |
 | `ChildLink` keeps the raw bytes of each answer | hands over a parsed answer only | `LosslessPassthroughTests` |
 | `JsonLinesTransport` passes notifications on in the order they came | handles them at the same time | `LosslessPassthroughTests` |
 | A call that failed in the browser server is answered from that server's own error | puts words of its own before the message | `SdkErrorShapeTests`, in `LosslessPassthroughTests.cs` |
@@ -351,30 +351,32 @@ The program is compiled ahead of time. Reflection that the compiler cannot follo
 |---|---|---|
 | The text or arguments of a `browserai_` tool | [`SessionToolSurface.cs`](../src/BrowserAI/Sessions/SessionToolSurface.cs) | `ModelSurfaceTests`, `SessionToolTests` |
 | Which of Playwright's tools pass, a note on one, an argument refused with a setting | [`tool-verdicts.json`](../tool-verdicts.json) | `ToolVerdictTests` |
+| The person's switch for an agent's own code | [`OwnCodeSwitch.cs`](../src/BrowserAI.Core/Sessions/OwnCodeSwitch.cs), [`PageOwnCode.cs`](../src/BrowserAI.App/Page/PageOwnCode.cs) | `OwnCodeSwitchTests` |
 | What the server tells an agent at the start | [`ServerInstructions.cs`](../src/BrowserAI/Proxy/ServerInstructions.cs) | `ModelSurfaceTests` |
 | What an agent reads when something is refused | [`SessionErrors.cs`](../src/BrowserAI/Sessions/SessionErrors.cs), and [`RelayErrors.cs`](../src/BrowserAI/Relay/RelayErrors.cs) for the relay | `ErrorCatalogueTests`, `RelayTests` |
-| The order of the checks on a call, or what is done to an answer | [`BrowserProxy.cs`](../src/BrowserAI/Proxy/BrowserProxy.cs) | `SessionPolicyTests`, `LosslessPassthroughTests` |
-| Slow calls and `still_running` | [`SlowCalls.cs`](../src/BrowserAI/Proxy/SlowCalls.cs) | `SlowCallTests` |
+| The order of the checks on a call, or what is done to an answer | [`BrowserProxy.cs`](../src/BrowserAI/Proxy/BrowserProxy.cs) for the checks, [`BrowserProxy.Forwarding.cs`](../src/BrowserAI/Proxy/BrowserProxy.Forwarding.cs) for the answer | `SessionPolicyTests`, `LosslessPassthroughTests` |
+| Slow calls and `still_running` | [`SlowCalls.cs`](../src/BrowserAI/Proxy/SlowCalls.cs), [`CallInHand.cs`](../src/BrowserAI/Proxy/CallInHand.cs) | `SlowCallTests` |
 | What the relay does without a background, or with a silent one | [`RelayEngine.Holding.cs`](../src/BrowserAI/Relay/RelayEngine.Holding.cs), [`RelayEngine.Guard.cs`](../src/BrowserAI/Relay/RelayEngine.Guard.cs), [`BackgroundFinder.cs`](../src/BrowserAI/Relay/BackgroundFinder.cs) | `RelayTests`, `BackgroundFinderTests` |
 | A message between relay and background | [`RelayProtocol.cs`](../src/BrowserAI/Relay/RelayProtocol.cs), [`BackgroundServer.cs`](../src/BrowserAI/Background/BackgroundServer.cs) | `BackgroundServerTests`, `RelayTests` |
 | How an AI app or its conversation is recognised | [`ClientRecognition.cs`](../src/BrowserAI/Relay/ClientRecognition.cs), [`ConversationReader.cs`](../src/BrowserAI/Clients/ConversationReader.cs) | `ClientRecognitionTests`, `ConversationReaderTests` |
 | Opening, resuming, closing or listing a session | [`SessionManager.cs`](../src/BrowserAI/Sessions/SessionManager.cs), [`SessionOpening.cs`](../src/BrowserAI/Sessions/SessionOpening.cs) | `SessionToolTests`, `SessionListTests` |
 | Destroying a session | [`DestroyTool.cs`](../src/BrowserAI/Sessions/DestroyTool.cs) | `SessionDestroyTests` |
 | What an agent reads when it takes up a session | [`CatchUpTool.cs`](../src/BrowserAI/Sessions/CatchUpTool.cs), [`CatchUpText.cs`](../src/BrowserAI/Sessions/CatchUpText.cs) | `CatchUpTests` |
-| Closing, idle time, takeover | [`LiveSession.cs`](../src/BrowserAI/Sessions/LiveSession.cs), [`BrowserIdleTimer.cs`](../src/BrowserAI/Sessions/BrowserIdleTimer.cs), [`SessionClaims.cs`](../src/BrowserAI/Sessions/SessionClaims.cs) | `SessionCloseTests`, `BrowserIdleTimerTests`, `SessionHostTests` |
+| The tabs that a resume brings back | [`TabRestore.cs`](../src/BrowserAI/Sessions/TabRestore.cs), [`DeviceTabs.cs`](../src/BrowserAI/Sessions/DeviceTabs.cs) | `FirefoxRestoreTests`, `DeviceTests` |
+| Closing, idle time, takeover | [`LiveSession.Closing.cs`](../src/BrowserAI/Sessions/LiveSession.Closing.cs), [`BrowserIdleTimer.cs`](../src/BrowserAI/Sessions/BrowserIdleTimer.cs), [`LiveSession.Driver.cs`](../src/BrowserAI/Sessions/LiveSession.Driver.cs), [`SessionClaims.cs`](../src/BrowserAI/Sessions/SessionClaims.cs) | `SessionCloseTests`, `BrowserIdleTimerTests`, `SessionHostTests` |
 | The lock, or what a session records | [`SessionLock.cs`](../src/BrowserAI/Sessions/SessionLock.cs), [`SessionStore.cs`](../src/BrowserAI/Storage/SessionStore.cs) | `SessionLockTests`, `SqliteStorageTests`, `SessionRecordTests` |
 | The settings Playwright and the browser start with | [`BrowserConfiguration.cs`](../src/BrowserAI/Runtime/BrowserConfiguration.cs), [`ChildLaunch.cs`](../src/BrowserAI/Runtime/ChildLaunch.cs) | `ConfigRoundTripTests`, `RunOptionTests` |
 | The environment of the browser server | [`ChildEnvironment.cs`](../src/BrowserAI/Protocol/ChildEnvironment.cs) | `ChildEnvironmentTests` |
-| Downloading, reinstalling or pruning a browser | [`BrowserProvisioner.cs`](../src/BrowserAI/Runtime/BrowserProvisioner.cs), [`ReinstallTool.cs`](../src/BrowserAI/Sessions/ReinstallTool.cs), [`RevisionPrune.cs`](../src/BrowserAI/Runtime/RevisionPrune.cs) | `ProvisioningTests`, `ReinstallBrowserTests`, `RevisionPruneTests` |
+| Downloading, reinstalling or pruning a browser | [`BrowserProvisioner.Install.cs`](../src/BrowserAI/Runtime/BrowserProvisioner.Install.cs), [`ReinstallTool.cs`](../src/BrowserAI/Sessions/ReinstallTool.cs), [`RevisionPrune.cs`](../src/BrowserAI/Runtime/RevisionPrune.cs) | `ProvisioningTests`, `ReinstallBrowserTests`, `RevisionPruneTests` |
 | How a process is started or ended | [`JobLauncher.cs`](../src/BrowserAI.Core/Interop/JobLauncher.cs), [`JobObject.cs`](../src/BrowserAI.Core/Interop/JobObject.cs) | `JobObjectTests`, `JobContainmentTests`, `BrowserContainmentTests` |
 | Whose a pipe, a lock or a task is | [`ObjectOwner.cs`](../src/BrowserAI.Core/Interop/ObjectOwner.cs) | `ObjectOwnerTests`, `MachineMutexTests` |
 | Who may open a session's profile | [`FolderRights.cs`](../src/BrowserAI.Core/Runtime/FolderRights.cs) | `ProfileFolderTests` |
 | The stray sweep | [`StraySweep.cs`](../src/BrowserAI/Sessions/StraySweep.cs) | `StraySweepTests`, `FirefoxTests` |
-| A person's start | [`PersonStart.cs`](../src/BrowserAI.App/PersonStart.cs) | `PersonStartTests` |
+| A person's start, and what it says without a page | [`PersonStart.cs`](../src/BrowserAI.App/PersonStart.cs), [`WhyNoPage.cs`](../src/BrowserAI.App/WhyNoPage.cs) | `PersonStartTests` |
 | A page's content | [`src/BrowserAI.App/Page`](../src/BrowserAI.App/Page) | `HomeTests`, `ConversationsMapTests`, `PageRegistrationTests`, `UsageTests`, `UpdatePageTests` |
 | The style or the script of the page | [`page.css`](../src/BrowserAI.App/Page/page.css), [`page.js`](../src/BrowserAI.App/Page/page.js) | `PageAssetsTests`, `PageBrowserTests` |
 | Who may read the page | [`PageGate.cs`](../src/BrowserAI.App/Page/PageGate.cs) | `PageListenerTests` |
-| When an update installs | [`BackgroundUpdates.cs`](../src/BrowserAI.Core/Updates/BackgroundUpdates.cs) | `BackgroundUpdatesTests`, `RelayTests` |
+| When an update installs | [`BackgroundUpdates.cs`](../src/BrowserAI.Core/Updates/BackgroundUpdates.cs), [`BackgroundUpdates.Asking.cs`](../src/BrowserAI.Core/Updates/BackgroundUpdates.Asking.cs) | `BackgroundUpdatesTests`, `RelayTests` |
 | A notification | [`UpdateToastContent.cs`](../src/BrowserAI.Core/Updates/UpdateToastContent.cs), [`UpdateToasts.cs`](../src/BrowserAI.Core/Updates/UpdateToasts.cs) | `UpdateToastContentTests`, `UpdateToastsTests` |
 | What an install or uninstall does | [`HookRegistration.cs`](../src/BrowserAI.Core/Registration/HookRegistration.cs), [`SignInTask.cs`](../src/BrowserAI.Core/Registration/SignInTask.cs) | `RegistrationTests`, `SignInTaskTests`, `RealInstallerTests` |
 | The set-up in the AI apps | [`McpRegistrar.cs`](../src/BrowserAI.Core/Registration/McpRegistrar.cs), [`SettingsFollower.cs`](../src/BrowserAI.Core/Registration/SettingsFollower.cs) | `RegisterAiTests`, `SettingsRegistrationTests` |

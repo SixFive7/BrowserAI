@@ -67,7 +67,7 @@ $background = Start-Process $program "--background --data-root `"$data`"" -PassT
 Start-Process $program "--data-root `"$data`""
 ```
 
-The last line opens BrowserAI's page in your browser. When nothing opens, the background was not ready yet: run that line again.
+The last line opens BrowserAI's page in your browser. When a box says that BrowserAI is not running, the background was not ready yet: run that line again.
 
 - **The data folder has to lie in your user profile**, or the background refuses to run. `.work` is therefore no place for it when the clone lies outside the profile.
 - **Both starts name the same folder**, because they find each other by it. An installed BrowserAI has another one, and the two do not meet.

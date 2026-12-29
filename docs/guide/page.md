@@ -62,7 +62,7 @@ Every session folder that BrowserAI knows, the largest first, with a button that
 
 ## Your AI apps
 
-A card for each app, with a switch that keeps BrowserAI set up there, and one switch for the approval of its tools. [Your AI apps](ai-apps.md) explains them.
+A card for each app, with a switch that keeps BrowserAI set up there, one switch for the approval of its tools, and one that lets agents run their own code on this PC. [Your AI apps](ai-apps.md) explains them.
 
 ## Update, and What is new
 

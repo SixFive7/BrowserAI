@@ -9,6 +9,7 @@ For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for 
 
 - **A process is its pid and its creation time together.** Windows gives a pid to a new process within seconds, so a pid alone can name a stranger. Compare through `ProcessLiveness`. `ProcessLivenessTests.EveryProcessHandleOpenedInTheProductIsPairedWithACreationTimeRead` fails when a handle is opened by pid with no creation time read beside it. A new way to read that time goes into the test's list `Pairings`; add it only when it says who the process behind the handle is.
 - **A browser is found by the full path of its program, never by a name such as `chrome.exe`**, because the user's own browser has that name too. `build/BannedSymbols.txt` and `NeverByImageNameTests` stop the known ways. Neither sees a new native declaration that lists processes by name: that one is up to you.
+- **A process that is held open is a `HeldProcess`.** What can be done with it is what `BrowserProcesses` opened it for: one that was opened to end it cannot be waited on, and one that was opened to wait on it cannot be ended.
 - **BrowserAI ends only processes in a job it made, or one whose path and creation time it has checked.** `JobObjectTests` and `JobContainmentTests` hold the job.
 - **A program is started without a window.** `HouseRuleTests.EveryProcessLaunchInTheTreeSuppressesTheConsoleWindow`.
 
@@ -19,6 +20,7 @@ For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for 
 ## Declarations
 
 - **Every declaration here carries `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`**, so that a DLL of the same name beside the program is never loaded. `HouseRuleTests.EveryNativeDeclarationLooksForItsLibraryInTheOnePlaceItIsIn`.
+- **A call into `kernel32.dll` that more than one class makes is declared once, in `Kernel32`**, and used through `using static BrowserAI.Interop.Kernel32;`. A process goes in as a `SafeHandle`.
 - **Read `Marshal.GetLastPInvokeError()` in the statement after the call**, and only for a declaration with `SetLastError = true`. A call such as `File.Exists` in between sets it to 0, and without the flag it is 0 or an old value; the log then says that nothing was wrong. `HouseRuleTests.WindowsLastErrorIsReadRightAfterTheNativeCallItIsAbout` sees a call in between, and not a property that makes one.
 - **Never wait on a handle with a blocking call.** `HandleWaits.WhenSignaledAsync` waits without holding a thread. `build/BannedSymbols.txt` stops the .NET ways and cannot see a native wait function; `StarvedPoolTests` runs the waiting paths with one worker.
 - **A raw handle value that is used after the expression that read it needs `DangerousAddRef` and `DangerousRelease` around its use.** Otherwise the handle can be closed, and its number given to something else, while Windows still reads it. `HouseRuleTests.EveryRawHandleThatOutlivesItsExpressionIsRefCounted` sees that a file has such a pair, not that it stands in the right place.

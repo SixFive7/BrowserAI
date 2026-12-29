@@ -31,7 +31,7 @@ So BrowserAI answers before the shortest of these. You do not have to set a time
 sequenceDiagram
     participant Agent
     participant BrowserAI
-    Agent->>BrowserAI: browser_run_code_unsafe, a long script
+    Agent->>BrowserAI: browser_evaluate, a long script
     BrowserAI-->>Agent: still_running, call: "..."
     Agent->>BrowserAI: browserai_wait_for_result, that call
     BrowserAI-->>Agent: the script's own answer

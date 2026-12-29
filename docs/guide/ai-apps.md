@@ -30,6 +30,7 @@ Open **BrowserAI** from the Start Menu and choose **Your AI apps**.
 - **A switch for each app**, for example *Keep BrowserAI set up for all my Claude Code projects*. Switch it off and BrowserAI takes its entry for all your projects and its approval out of that app, and stays out. The card says so if that did not work. An entry in [a project's own file](#project-files-that-name-browserai) is yours to take out.
 - **A button for each app** that writes the entry again after you changed it.
 - **One switch for the approval**, *Let apps use every BrowserAI tool without asking*.
+- **One switch for code outside the page**, *Let agents run their own code on this PC*. It is off until you switch it on. On lets an agent use `browser_run_code_unsafe`, which [can do on your PC what a program of yours can](privacy.md#what-an-agent-may-do). A click counts at once, in every open session.
 - **Why it failed**, on the app's card, when BrowserAI could not set itself up there. Where the app has a command for it, the card shows the exact line for your PC.
 
 ## Let it ask you first

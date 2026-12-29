@@ -144,7 +144,7 @@ Playwright has a fixed list of names for each browser, and another name stops th
 A launch with a profile gets `about:blank` as an argument and ends only when the first page of the browser has reported `load`. For Chromium the blank page would be one more empty tab at every resume, so BrowserAI leaves the argument out. For Firefox it has to stay, because [a restored tab may never report it](firefox.md#firefoxs-error-page-never-reports-that-it-loaded).
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `FirefoxRestore`
+- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `TabRestore`
 - **Check again:** `loadDefaultContextAsIs` in the bundle: it takes the first page and waits for `load`.
 
 ### For a phone it closes the first page Chromium opened
@@ -236,7 +236,7 @@ An image in an answer has as many pixels as the page or the element, or as `full
 The tool writes its own list under `### Result`. When a tab changed before the answer was finished, a second and newer list follows under `### Open tabs`. A tab that is still opening is listed without an address. The current tab carries `(current)`. A title and an address stand on the line as the page wrote them, so a page can put the mark between the two into its own title, and then no reading of the line says for certain where the address begins.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `FirefoxRestore`, `PageTools.CurrentTabUrl`, `FirefoxRestoreTests.TheTabListIsReadTheWayUpstreamWritesIt`
+- **Relied on by:** `UpstreamTab.ParseList`, `PageTools.CurrentTabUrl`, `FirefoxRestoreTests.TheTabListIsReadTheWayUpstreamWritesIt`
 - **Check again:** ask for the list while a page opens tabs, several times, and read the headings.
 
 ### Two of its tools wait for a person
@@ -247,12 +247,12 @@ The tool writes its own list under `### Result`. When a tab changed before the a
 - **Relied on by:** the `deny` rows in `tool-verdicts.json`, `SessionPolicyTests`
 - **Check again:** read both handlers in the bundle and look for a limit on the wait. A call to `browser_annotate` puts a window on the screen.
 
-### The code tool reaches everything the other tools reach
+### The code tool runs outside the page, and reaches everything
 
-`browser_run_code_unsafe` belongs to `core`, so no setting removes it, and `page.context().cookies()` in it returns cookies that a page's script cannot read. So refusing the cookie and storage tools would protect nothing. BrowserAI uses the tool itself, for two small scripts. A caller can also pause its own page with it; the calls after that wait until the session is closed.
+`browser_run_code_unsafe` belongs to `core`, so no setting of Playwright's removes it. Its code runs in the browser server and not in the page: Playwright's own description says that this is like letting somebody run any code on the PC. `page.context().cookies()` in it returns cookies that a page's script cannot read. BrowserAI refuses the tool until the person switches it on, and uses it itself for two small scripts. A caller can also pause its own page with it; the calls after that wait until the session is closed.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `SessionPolicyTests.ASessionPermitsEveryToolItAdvertisesAndTheOneThatWouldHangIsNotAdvertised`, `FirefoxRestore.RunCodeTool`, `DeviceTabs`
+- **Relied on by:** `SessionPolicyTests.ASessionPermitsEveryToolItAdvertisesAndTheOneThatWouldHangIsNotAdvertised`, `OwnCodeSwitch`, `TabRestore.RunCodeTool`, `DeviceTabs`
 - **Check again:** set an `HttpOnly` cookie from a local server and read it with the tool.
 
 ### Every answer uses up what happened since the last one
@@ -260,9 +260,9 @@ The tool writes its own list under `### Result`. When a tab changed before the a
 An answer reports the new title, new console lines and new downloads since the answer before it, and a screenshot or a list of tabs is an answer too. A call that BrowserAI makes between two calls of the agent takes those reports away from the agent. So BrowserAI does its own work in a page before the agent's first call. `browserai_page_tool` with a `page` is the one exception: it asks for the list of tabs first.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `LiveSession.BrowserStartSettled`, `FirefoxRestore.StartAsync`, `PageTools.ResolvePageToolAsync`
+- **Relied on by:** `LiveSession.BrowserStartSettled`, `TabRestore.StartFirefoxAsync`, `PageTools.ResolvePageToolAsync`
 - **Check again:** let a page start a download by itself, take a screenshot, and see that the call after it no longer names the download.
 
 ## Not known
 
-- **What a visible browser shows while its page is paused.** A caller can pause its own page with [the code tool](#the-code-tool-reaches-everything-the-other-tools-reach). Every trial was hidden.
+- **What a visible browser shows while its page is paused.** A caller can pause its own page with [the code tool](#the-code-tool-runs-outside-the-page-and-reaches-everything). Every trial was hidden.

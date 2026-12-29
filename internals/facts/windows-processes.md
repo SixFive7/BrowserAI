@@ -62,7 +62,7 @@ It works only together with `STARTF_USESHOWWINDOW`. `CREATE_NO_WINDOW` does noth
 ### A program without a console, started without standard handles, reads end of input at once
 .NET gives it `Stream.Null`. So it is with a double-click, the installer and the Task Scheduler. An AI app gives a pipe, so a start without one has nobody to serve.
 - **Holds for:** build 26300.10253, .NET 11.0.1
-- **Relied on by:** `StandardInput.IsAPipe`, `StandardInput.IsAConsole`
+- **Relied on by:** `StandardInput.IsAPipe`
 - **Check again:** `InstallerHandoffTests.AClientsStartWithNoPipeOnStandardInputIsNobodyToServe`.
 
 ### A read of standard input is ended by neither a cancelled token nor a closed stream
@@ -100,7 +100,7 @@ So 0 is no proof of a clean end, and 1 is no crash.
 ### Windows gives a process id out again within seconds, but not while a handle to it is open
 So a process is always named by its id together with its creation time. Code that opens a process checks that time before it acts, and keeps the handle until it is done.
 - **Holds for:** build 26300
-- **Relied on by:** `ProcessLiveness.IsAlive`, `StrayCandidate.TryTerminate`, `LockFileHolder`, the `pid=` field of every log line
+- **Relied on by:** `ProcessLiveness.IsAlive`, `HeldProcess.TryTerminate`, `LockFileHolder`, the `pid=` field of every log line
 - **Check again:** `ProcessLivenessTests.EveryProcessHandleOpenedInTheProductIsPairedWithACreationTimeRead` and `StraySweepTests.TerminationIsRefusedWhenTheRecordedCreationTimeNoLongerMatches`.
 
 ### A process that has ended can still be opened while anyone holds a handle to it

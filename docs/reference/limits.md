@@ -51,7 +51,7 @@ There is no setting that lifts these.
 | A screenshot in Chromium | At most 16,384 pixels on a side. A taller page is refused, because Chromium can repeat a part of it and report no fault |
 | A picture of a whole page in Firefox | At most 32,767 pixels |
 | `file:` addresses | Not opened |
-| Files a browser tool can read or write | Only in the session's `output` folder. `browser_run_code_unsafe` is outside this: its code can reach what your account can reach |
+| Files a browser tool can read or write | Only in the session's `output` folder. `browser_run_code_unsafe` is outside this once you [switched it on](settings.md#settings-on-browserais-page): its code can reach what your account can reach |
 | Parts of a page that hide themselves from scripts (a *closed shadow root*) | Missing from the snapshot. The agent sees them in a screenshot and can click by coordinates |
 | Pop-ups that nobody clicked for | Stopped, and no answer says so |
 

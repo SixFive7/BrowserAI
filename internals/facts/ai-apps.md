@@ -65,7 +65,7 @@ The next call starts the server again as a child of the same process. The new se
 So each relay writes down, for the client process that started it, which list it gave. The next relay of that process refuses its first call once when its list differs or nothing was written down, names the tools there are now, and announces the change.
 
 - **Holds for:** Claude Code 2.1.358
-- **Relied on by:** `IToolListRecord`, `SessionErrors.ToolListPredatesThisServer`, `StaleToolListTests`, `ClientReconnectTests.ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`
+- **Relied on by:** `IToolListRecord`, `SessionErrors.ToolListPredatesThisServer`, `RelayTests.TheFirstCallOfAConnectionThatNeverListedIsRefusedOnce`, `ClientReconnectTests.ARealClaudeCodeMeetsTheRefusalOnceAndItsRetryGoesThrough`
 - **Check again:** let the stand-in server end itself after its first answer and let the model call twice. The second process gets the call before any list.
 
 ### In a terminal a person has to reconnect an ended server
