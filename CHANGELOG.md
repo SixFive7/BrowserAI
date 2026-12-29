@@ -117,7 +117,7 @@ puts each headline on the release page, with a link to its details.
   that is not closed by then can lose the last half minute of its logins.
 
 - 🐛 **When BrowserAI's page cannot start, BrowserAI says so and your browsers stay open.**
-  Before, the Start Menu waited two minutes for an answer, took BrowserAI for stuck and ended it,
+  Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
   with every browser an agent had open.
 
 ## [2.1.0] - 2026-12-29

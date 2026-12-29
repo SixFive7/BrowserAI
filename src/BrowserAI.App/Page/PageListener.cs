@@ -57,6 +57,9 @@ internal sealed partial class PageListener : IAsyncDisposable
 
     public const int MaximumHeaderBytes = 8 * 1024;
 
+    /// <summary>How much of a refused request's method and of its target goes into the log. Whoever sends it chooses both.</summary>
+    public const int LoggedCharacters = 200;
+
     /// <summary>
     /// The headers of every admitted answer. The content security policy keeps a missed escape from
     /// running: scripts and styles from this origin only and never inline, no frames, no forms, and
@@ -78,13 +81,19 @@ internal sealed partial class PageListener : IAsyncDisposable
 
     private readonly WebApplication _application;
     private readonly IPageRoutes _routes;
+    private readonly TimeProvider _clock;
     private readonly ILogger _logger;
+    private readonly Lock _refusing = new();
     private PageGate? _gate;
 
-    private PageListener(WebApplication application, IPageRoutes routes, ILogger logger)
+    /// <summary>When the last line about a refused request was written, and how many have been refused since.</summary>
+    private (long Said, int Unsaid)? _refusals;
+
+    private PageListener(WebApplication application, IPageRoutes routes, TimeProvider clock, ILogger logger)
     {
         _application = application;
         _routes = routes;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -97,6 +106,7 @@ internal sealed partial class PageListener : IAsyncDisposable
     /// choice to Windows.
     /// </summary>
     /// <param name="routes">What answers an admitted request.</param>
+    /// <param name="clock">What <see cref="ProcessBounds.PageRefusalPeriod"/> is counted on.</param>
     /// <param name="logger">Where the listener says what it does.</param>
     /// <param name="preferredPort">The port to ask for first, or zero.</param>
     /// <param name="itsName">
@@ -104,9 +114,10 @@ internal sealed partial class PageListener : IAsyncDisposable
     /// It goes with the port alone: on another port no kept address can lead here, so the listener takes a
     /// new name.
     /// </param>
-    public static async Task<PageListener> StartAsync(IPageRoutes routes, ILogger logger, int preferredPort = 0, string? itsName = null)
+    public static async Task<PageListener> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, int preferredPort = 0, string? itsName = null)
     {
         ArgumentNullException.ThrowIfNull(routes);
+        ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentOutOfRangeException.ThrowIfNegative(preferredPort);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(preferredPort, IPEndPoint.MaxPort);
@@ -139,7 +150,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             options.Listen(IPAddress.Loopback, preferredPort, listen => listen.Protocols = HttpProtocols.Http1);
         });
 
-        PageListener? listener = new(builder.Build(), routes, logger);
+        PageListener? listener = new(builder.Build(), routes, clock, logger);
 
         try
         {
@@ -208,6 +219,7 @@ internal sealed partial class PageListener : IAsyncDisposable
         finally
         {
             await _application.DisposeAsync().ConfigureAwait(false);
+            SayWhatWasNotSaid();
         }
     }
 
@@ -245,13 +257,7 @@ internal sealed partial class PageListener : IAsyncDisposable
 
         if (refusal is not PageRefusal.None || gate is null)
         {
-            var refused = refusal.ToString();
-            var target = gate is null
-                ? "(before the token existed)"
-                : facts.RawTarget.Replace(gate.Token, "<token>", StringComparison.Ordinal).Replace(gate.Name, "<name>", StringComparison.Ordinal);
-
-            PageListenerLog.Refused(_logger, refused, facts.Method, target);
-
+            Refused(refusal, facts, gate);
             NotFound(context);
             return;
         }
@@ -306,6 +312,48 @@ internal sealed partial class PageListener : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Writes a refused request to the log, at most one in each <see cref="ProcessBounds.PageRefusalPeriod"/>.
+    /// Any program on this PC can send them as fast as it likes, and a line for each would fill the disk.
+    /// The others are counted, and the count goes in before the next line, or when the listener ends.
+    /// </summary>
+    private void Refused(PageRefusal refusal, PageRequest facts, PageGate? gate)
+    {
+        lock (_refusing)
+        {
+            if (_refusals is { } last && _clock.GetElapsedTime(last.Said) < ProcessBounds.PageRefusalPeriod)
+            {
+                _refusals = (last.Said, last.Unsaid + 1);
+                return;
+            }
+
+            SayWhatWasNotSaid();
+            _refusals = (_clock.GetTimestamp(), 0);
+        }
+
+        var why = refusal.ToString();
+        var target = gate is null
+            ? "(before the token existed)"
+            : Short(facts.RawTarget.Replace(gate.Token, "<token>", StringComparison.Ordinal).Replace(gate.Name, "<name>", StringComparison.Ordinal));
+        var method = Short(facts.Method);
+
+        PageListenerLog.Refused(_logger, why, method, target);
+    }
+
+    private void SayWhatWasNotSaid()
+    {
+        lock (_refusing)
+        {
+            if (_refusals is { Unsaid: > 0 } last)
+            {
+                PageListenerLog.RefusedMore(_logger, last.Unsaid);
+                _refusals = (last.Said, 0);
+            }
+        }
+    }
+
+    private static string Short(string text) => text.Length <= LoggedCharacters ? text : text[..LoggedCharacters] + "...";
+
     /// <summary>The one answer to everything the gate does not admit: a 404 with nothing in it.</summary>
     private static void NotFound(HttpContext context)
     {
@@ -326,5 +374,8 @@ internal sealed partial class PageListener : IAsyncDisposable
 
         [LoggerMessage(EventId = 7004, Level = LogLevel.Information, Message = "The page listener's last port, {Last}, is taken, so it listens on {Port}; a browser asks once more before this address may open BrowserAI.")]
         public static partial void LastPortTaken(ILogger logger, int last, int port);
+
+        [LoggerMessage(EventId = 7005, Level = LogLevel.Information, Message = "The page listener refused {Count} more request(s) after the last one it wrote down.")]
+        public static partial void RefusedMore(ILogger logger, int count);
     }
 }

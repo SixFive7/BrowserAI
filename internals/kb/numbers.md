@@ -116,6 +116,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `ProcessBounds.RegistrationLockReopen` | `1 s` | How often a registration asks again for a lock that Windows does not let it open | **Chosen** | Never measured. A registration takes seconds. |
 | `ProcessBounds.SettingsResetPatience` | `2 s` | How long the reset on the page *Your AI apps* waits for a program that has the settings file open | **Chosen** | Never measured. A person is waiting, and a scanner lets a small file go at once. |
 | `ProcessBounds.PageListenerStopBound` | `5 s` | How long the web server of the page gets to stop, and how long the end of the page waits for its last record | **Chosen** | Never measured, and no reason is known. |
+| `ProcessBounds.PageRefusalPeriod` | `1 min` | How often at most the page's web server writes a refused request into the log. The others it counts | **Chosen** | Never measured. Enough to see that somebody asks and what for, and less than 1 MB a day. |
 | `ProcessBounds.PageReadPatience` | `500 ms` | How long drawing the page waits for data it can do without | **Chosen** | Never measured. That data can wait behind the deletion of a large folder, and half a second does not feel like a page that hangs. |
 | `ProcessBounds.PageStreamRetry` | `3 s` | The pause before an open tab connects again after its stream ended | **Chosen** | Never measured. Chromium waits as long for an event stream: `kDefaultReconnectDelay` in `event_source.cc`. |
 | `ProcessBounds.PageTapPatience` | `500 ms` | How long the page waits for the click of a tap before it draws a new state | **Chosen** | A browser that waits for a double tap sends the click after 300 to 350 ms, as Chrome's documentation says. |
@@ -220,6 +221,7 @@ These stay in the type that uses them.
 | `PageGate.TokenBytes` | `32` | How many random bytes are in the token of the page | **Chosen** | 256 bits cannot be guessed. |
 | `PageGate.TokenCharacters` | `43` | How many characters that token has | **Derived** from `PageGate.TokenBytes` | 256 bits in characters of 6 bits. |
 | `PageListener.MaximumConnections` | `64` | How many connections the web server of the page holds, without the streams of open tabs | **Chosen** | Never measured. A browser opens at most 6 to one address: `client_socket_pool_manager.cc` in Chromium. |
+| `PageListener.LoggedCharacters` | `200` | How much of a refused request's method and address goes into the log | **Chosen** | Every address that BrowserAI hands out for the page itself is shorter once its token and name are cut. |
 | `PageListener.MaximumHeaderBytes` | `8 KiB` | How large the headers of a request to the page may be | **Chosen** | Never measured, and no reason is known. |
 | `LinkScheme.LongestLink` | `512` | The longest link of the page that BrowserAI opens | **Chosen** | Never measured. The link to the data folder has 79 characters. |
 | `PageAssets.MapMinimumWidth` | `1200` | The narrowest window in which the page draws the map of the conversations | **Chosen** | Add the least widths in the stylesheet up: 1,178 pixels, and the rest is for a scrollbar. |

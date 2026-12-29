@@ -165,7 +165,7 @@ internal sealed class PageListenerTests
     public async Task OverARealSocketEveryRefusalIsABare404AndNoRouteRuns()
     {
         var routes = new CountingRoutes();
-        await using var listener = await PageListener.StartAsync(routes, NullLogger.Instance);
+        await using var listener = await PageListener.StartAsync(routes, TimeProvider.System, NullLogger.Instance);
 
         var port = listener.Gate.Port;
         var token = listener.Gate.Token;
@@ -273,6 +273,64 @@ internal sealed class PageListenerTests
         await Assert.That(routes.Reached).IsEqualTo(5);
     }
 
+    /// <summary>
+    /// A program that sends one refused request after another gets one line in the log for each period, and
+    /// that line is short. The others are counted.
+    /// </summary>
+    [Test]
+    public async Task RefusedRequestsAreWrittenDownOnceAPeriodWithACountAndAShortTarget()
+    {
+        const int Refused = 1;
+        const int RefusedMore = 2;
+
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var listener = await PageListener.StartAsync(new CountingRoutes(), clock, logs.CreateLogger("page"));
+
+        // What was said so far, each line as the kind it is and its text.
+        List<(int Kind, string Message)> said() =>
+            [.. logs.Records
+                .Select(record => (Kind: record.EventId.Id switch { 7002 => Refused, 7005 => RefusedMore, _ => 0 }, record.Message))
+                .Where(line => line.Kind is not 0)];
+
+        async Task refuseAsync(int times, string target)
+        {
+            for (var time = 0; time < times; time++)
+            {
+                var answer = await RawHttp.SendAsync(listener.Gate.Port, RawHttp.Get(listener.Gate.Port, target, $"Host: {listener.Gate.Host}"));
+
+                await Assert.That(answer.Status).IsEqualTo(404);
+            }
+        }
+
+        try
+        {
+            await refuseAsync(5, "/" + new string('x', 4096));
+
+            await Assert.That(said().Count).IsEqualTo(1);
+            await Assert.That(said()[0].Message).Contains("/xxx").And.EndsWith("...");
+            await Assert.That(said()[0].Message.Length).IsLessThan(PageListener.LoggedCharacters + 100);
+
+            // The next period: first how many went without a line, and then the next one. The token and the
+            // name are cut out.
+            clock.Advance(ProcessBounds.PageRefusalPeriod);
+            await refuseAsync(3, $"/{listener.Gate.Name}/{listener.Gate.Token}");
+
+            await Assert.That(said().Select(static line => line.Kind).SequenceEqual([Refused, RefusedMore, Refused])).IsTrue();
+            await Assert.That(said()[1].Message).Contains("refused 4 more");
+            await Assert.That(said()[2].Message).Contains("/<name>/<token>");
+        }
+        finally
+        {
+            await listener.DisposeAsync();
+        }
+
+        // What was not said yet is said when the listener ends.
+        await Assert.That(said().Count).IsEqualTo(4);
+        await Assert.That(said()[3].Message).Contains("refused 2 more");
+    }
+
     /// <remarks>
     /// Kestrel parses before any handler runs and answers what it cannot parse itself, so these are
     /// 400 and 431 and not the gate's 404. What matters is that the answer is empty and no route runs.
@@ -281,7 +339,7 @@ internal sealed class PageListenerTests
     public async Task WhatKestrelRefusesItselfIsAnsweredEmptyAndReachesNoRoute()
     {
         var routes = new CountingRoutes();
-        await using var listener = await PageListener.StartAsync(routes, NullLogger.Instance);
+        await using var listener = await PageListener.StartAsync(routes, TimeProvider.System, NullLogger.Instance);
 
         var port = listener.Gate.Port;
         var token = listener.Gate.Token;
@@ -320,7 +378,7 @@ internal sealed class PageListenerTests
     public async Task NothingElseOfThisAccountCanTakeTheListenersAddress()
     {
         var routes = new CountingRoutes();
-        await using var listener = await PageListener.StartAsync(routes, NullLogger.Instance);
+        await using var listener = await PageListener.StartAsync(routes, TimeProvider.System, NullLogger.Instance);
 
         var port = listener.Gate.Port;
 

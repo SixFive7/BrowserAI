@@ -197,7 +197,7 @@ internal sealed partial class TraceViewers(string viewer, TimeProvider clock, IL
 
             var folder = new Folder(directory, own, files, clock);
 
-            folder._listener = await PageListener.StartAsync(folder, logger).ConfigureAwait(false);
+            folder._listener = await PageListener.StartAsync(folder, clock, logger).ConfigureAwait(false);
             return folder;
         }
 

@@ -2100,7 +2100,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             try
             {
-                return new Served(tabs, await PageListener.StartAsync(routes, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
+                return new Served(tabs, await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false));
             }
             catch
             {

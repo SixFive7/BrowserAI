@@ -166,6 +166,12 @@ internal static class ProcessBounds
     /// </summary>
     public static TimeSpan PageListenerStopBound { get; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How often at most the page's listener writes down a request that it refused. The others it
+    /// counts.
+    /// </summary>
+    public static TimeSpan PageRefusalPeriod { get; } = TimeSpan.FromMinutes(1);
+
     /// <summary>How often a listener reads what holds the update, to tell the open tabs of a change.</summary>
     public static TimeSpan PageHoldsWatchPeriod { get; } = TimeSpan.FromSeconds(1);
 
