@@ -124,12 +124,10 @@ internal static class Program
             // and answers nothing.
             "background-standin" when args.Length is 5 =>
                 await BackgroundStandIn.RunAsync(args[1], args[2], args[3], int.Parse(args[4], CultureInfo.InvariantCulture)),
-            // <documentPath> <holdSeconds>. A RegisterAI that writes its document and leaves a process behind that
-            // holds its output.
-            "registerai-lingering" when args.Length is 3 => await LingeringOutputProbe.WriteAsync(args[1], args[2]),
-            "registerai-holder" when args.Length is 2 => await LingeringOutputProbe.HoldAsync(args[1]),
-            // <documentPath> <holdSeconds> <reportPath>. The same, writing the holder's pid and creation time.
+            // <documentPath> <holdSeconds> <reportPath>. A RegisterAI that writes its document and leaves a process
+            // behind that holds its output. The report names that process by its pid and creation time.
             "output-holder" when args.Length is 4 => await LingeringOutputProbe.WriteAndReportAsync(args[1], args[2], args[3]),
+            "registerai-holder" when args.Length is 2 => await LingeringOutputProbe.HoldAsync(args[1]),
             // <scenario> <argument> <boundSeconds>. One scenario of the product's own, on a pool of one worker.
             "starved" when args.Length is 4 => await StarvedPoolProbe.RunAsync(args[1], args[2], args[3]),
             // <pipeName> <readyPath>. A background that answers one connection.

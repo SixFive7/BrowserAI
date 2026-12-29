@@ -75,14 +75,17 @@ internal static class BackgroundClient
     /// <summary>
     /// Asks the background one thing, with <paramref name="parameters"/> as a JSON object's text. The bound
     /// covers the wait for a free place on the pipe and the answer together, and a cancellation ends the
-    /// question with the outcome of a bound that ran out.
+    /// question with the outcome of a bound that ran out. A caller that asks again within one bound gives in
+    /// <paramref name="rest"/> what remains of it, and the sentence about a silence names the whole bound. The
+    /// bound runs on <paramref name="clock"/>, and on the PC's own when there is none.
     /// </summary>
-    public static async Task<BackgroundAnswer> AskAsync(string pipeName, string method, string? parameters, TimeSpan bound, CancellationToken cancellationToken = default)
+    public static async Task<BackgroundAnswer> AskAsync(string pipeName, string method, string? parameters, TimeSpan bound, TimeSpan? rest = null, TimeProvider? clock = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
 
-        var deadline = Environment.TickCount64 + (long)bound.TotalMilliseconds;
+        var time = clock ?? TimeProvider.System;
+        var began = time.GetTimestamp();
 
         while (true)
         {
@@ -97,9 +100,7 @@ internal static class BackgroundClient
                     // ConverseAsync owns the handle from here, and closes it on every path.
                     handle = null;
 
-                    var remaining = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
-
-                    return await ConverseAsync(owned, method, parameters, bound, remaining, cancellationToken).ConfigureAwait(false);
+                    return await ConverseAsync(owned, method, parameters, bound, remaining(), time, cancellationToken).ConfigureAwait(false);
                 }
             }
             finally
@@ -107,7 +108,7 @@ internal static class BackgroundClient
                 handle?.Dispose();
             }
 
-            var left = deadline - Environment.TickCount64;
+            var left = remaining();
 
             if (other is not null)
             {
@@ -119,7 +120,7 @@ internal static class BackgroundClient
                 return new BackgroundAnswer(BackgroundAnswerOutcome.NoBackground, null, new Win32Exception(error).Message, null);
             }
 
-            if (left <= 0)
+            if (left <= TimeSpan.Zero)
             {
                 return Busy(bound);
             }
@@ -128,23 +129,30 @@ internal static class BackgroundClient
             // background's next place. When the pipe has gone, the next open fails with another error.
             try
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(left, (long)ProcessBounds.PipeBusyRetry.TotalMilliseconds)), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(left < ProcessBounds.PipeBusyRetry ? left : ProcessBounds.PipeBusyRetry, time, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 return Busy(bound);
             }
         }
+
+        TimeSpan remaining()
+        {
+            var left = (rest ?? bound) - time.GetElapsedTime(began);
+
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
     }
 
     private static BackgroundAnswer Busy(TimeSpan bound) =>
-        new(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0} s, because every place on its pipe was taken."), null);
+        new(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0.#} s, because every place on its pipe was taken."), null);
 
     /// <summary>
     /// One request and its answer over a connection that this method owns. <paramref name="bound"/> is the
     /// whole question's, for the sentence about a silence, and <paramref name="left"/> what remains of it.
     /// </summary>
-    private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, TimeSpan left, CancellationToken cancellationToken)
+    private static async Task<BackgroundAnswer> ConverseAsync(SafeFileHandle handle, string method, string? parameters, TimeSpan bound, TimeSpan left, TimeProvider clock, CancellationToken cancellationToken)
     {
         var server = NamedPipes.ServerProcessIdOf(handle);
         FileStream stream;
@@ -161,10 +169,9 @@ internal static class BackgroundClient
         }
 
         await using (stream.ConfigureAwait(false))
-        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        using (var over = new CancellationTokenSource(left, clock))
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(over.Token, cancellationToken))
         {
-            timeout.CancelAfter(left);
-
             try
             {
                 var request = $$"""{"jsonrpc":"2.0","id":"{{BackgroundPipe.IdPrefix}}start-1","method":"{{method}}","params":{{parameters ?? "{}"}}}""" + "\n";
@@ -194,7 +201,7 @@ internal static class BackgroundClient
             }
             catch (OperationCanceledException)
             {
-                return new BackgroundAnswer(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0} s."), server);
+                return new BackgroundAnswer(BackgroundAnswerOutcome.NoAnswer, null, string.Create(CultureInfo.InvariantCulture, $"No answer came within {bound.TotalSeconds:0.#} s."), server);
             }
             catch (Exception failure) when (failure is IOException or JsonException)
             {

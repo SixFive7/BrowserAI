@@ -16,27 +16,9 @@ namespace BrowserAI.TestProbe;
 /// </remarks>
 internal static class LingeringOutputProbe
 {
-    /// <summary>Writes the document, starts the holder, and exits.</summary>
-    public static async Task<int> WriteAsync(string documentPath, string holdSeconds)
-    {
-        var document = await File.ReadAllTextAsync(documentPath);
-
-        // Console's handle, and not a logger: what is under test is the pipe.
-        await WriteToStandardOutputAsync(document);
-
-        using var holder = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            ArgumentList = { "registerai-holder", holdSeconds },
-        });
-
-        return 0;
-    }
-
     /// <summary>
-    /// Does the same, and writes the holder's pid and creation time to <paramref name="reportPath"/> before it
-    /// exits, so that a test can ask whether the holder is alive.
+    /// Writes the document, starts the holder, writes its pid and creation time to <paramref name="reportPath"/>,
+    /// and exits. So a test can ask whether the holder is alive.
     /// </summary>
     public static async Task<int> WriteAndReportAsync(string documentPath, string holdSeconds, string reportPath)
     {

@@ -298,7 +298,7 @@ internal sealed class SlowCalls : IAsyncDisposable
 
         try
         {
-            await Task.WhenAll(running.Select(static call => call.WorkIsDone)).WaitAsync(SessionTimes.BrowserCloseCap).ConfigureAwait(false);
+            await Task.WhenAll(running.Select(static call => call.WorkIsDone)).WaitAsync(SessionTimes.BrowserCloseCap, Time).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

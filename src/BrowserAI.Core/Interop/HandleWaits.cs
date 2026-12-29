@@ -54,4 +54,40 @@ internal static class HandleWaits
             _ = registration.Unregister(null);
         }
     }
+
+    /// <summary>Whether a handle is signalled within a bound that runs on <paramref name="clock"/>.</summary>
+    /// <param name="handle">A process, an event or a waitable timer. Never a mutex.</param>
+    /// <param name="timeout">How long to wait on that clock. Zero or less looks once.</param>
+    /// <param name="clock">The clock of the caller, which a test can move.</param>
+    /// <param name="cancellationToken">
+    /// Ends the wait early, with <see cref="OperationCanceledException"/>.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when it was signalled, <see langword="false"/> when the bound ran out
+    /// first.
+    /// </returns>
+    public static async Task<bool> WhenSignaledAsync(WaitHandle handle, TimeSpan timeout, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        if (await WhenSignaledAsync(handle, TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (timeout <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        using var over = new CancellationTokenSource(timeout, clock);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(over.Token, cancellationToken);
+
+        try
+        {
+            return await WhenSignaledAsync(handle, Timeout.InfiniteTimeSpan, either.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
 }

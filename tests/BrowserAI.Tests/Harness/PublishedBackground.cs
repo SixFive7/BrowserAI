@@ -61,6 +61,8 @@ internal static class PublishedBackground
         StringBuilder? standardError,
         bool stampEachLine = false)
     {
+        PublishedSlice.EnsureFresh();
+
         List<string> arguments = [Program.BackgroundArgument, BackgroundPipe.PipeArgument, pipe];
 
         if (Program.ValueOf(relayArguments, Program.DataRootArgument) is { Length: > 0 } root)
@@ -77,7 +79,7 @@ internal static class PublishedBackground
         _ = PumpAsync(background.StandardOutput, into: null, stamp: false);
         var standardErrorPump = PumpAsync(background.StandardError, standardError, stampEachLine);
 
-        var record = RecordFor(environment, relayArguments, pipe);
+        var record = RecordFor(relayArguments, pipe);
         var created = ProcessIdentity.CreationTimeOf(background.Id);
         var waited = Stopwatch.StartNew();
 
@@ -143,10 +145,8 @@ internal static class PublishedBackground
     }
 
     /// <summary>The record a background on this pipe keeps, under the data root the relay's arguments name.</summary>
-    public static string RecordFor(IReadOnlyDictionary<string, string> environment, IReadOnlyList<string> relayArguments, string pipe)
+    public static string RecordFor(IReadOnlyList<string> relayArguments, string pipe)
     {
-        ArgumentNullException.ThrowIfNull(environment);
-
         var root = Program.ValueOf(relayArguments, Program.DataRootArgument) ?? LocalAppDataPaths.Default;
 
         return BackgroundRecord.PathFor(root, pipe);

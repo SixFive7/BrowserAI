@@ -8,7 +8,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Coordination;
 using BrowserAI.Interop;
-using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
@@ -477,7 +476,6 @@ internal sealed class BackgroundProcessTests
         }
 
         // The relay is still there.
-        var answered = Stopwatch.StartNew();
         var crash = await relay.RoundTripAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_snapshot",
@@ -490,13 +488,18 @@ internal sealed class BackgroundProcessTests
 
         await Assert.That((bool?)crash["isError"]).IsTrue();
         await Assert.That(TextOf(crash)).Contains("crashed")
-            .Because("a background that ended with no clean end recorded is a crash every relay names (R)");
+            .Because("a background that ended with no clean end recorded is a crash every relay names");
         // The published background is a build that is not installed, so its crash names the command that starts it
         // again and not the Start Menu.
         await Assert.That(TextOf(crash)).Contains("This BrowserAI is not installed, so nothing starts its background process again");
         await Assert.That(TextOf(crash)).DoesNotContain("Start Menu");
-        await Assert.That(answered.Elapsed).IsLessThan(RelayConstants.HoldBound)
-            .Because("a recorded crash is answered at once; holding cannot change it");
+
+        // It held nothing, because holding cannot change a recorded crash. The relay says so itself. It can have
+        // passed the call on before it saw the pipe close, and that is answered at once as well.
+        var reason = await RelayRecords.ReasonsAsync(relay);
+
+        await Assert.That(reason is RelayRecords.HeldNothing or RelayRecords.ThePipeClosed).IsTrue()
+            .Because($"a recorded crash is answered without a hold, and the relay recorded '{reason}'");
 
         // Nothing the relay did started anything: the job is still empty.
         await Assert.That(background.JobProcessIds().Count).IsEqualTo(0);
@@ -778,7 +781,7 @@ internal sealed class BackgroundProcessTests
                 var standardError = new StringBuilder();
                 var (process, pump) = await PublishedBackground.StartAsync(job, workingDirectory, environment, pipe, [], standardError, stampEachLine: true);
 
-                return new BackgroundRun(job, process, pipe, PublishedBackground.RecordFor(environment, [], pipe), standardError, pump);
+                return new BackgroundRun(job, process, pipe, PublishedBackground.RecordFor([], pipe), standardError, pump);
             }
             catch
             {

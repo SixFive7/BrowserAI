@@ -25,6 +25,12 @@ internal sealed record FakeToolBehaviour
     /// </summary>
     public Func<JsonNode?, string>? RawResultFor { get; init; }
 
+    /// <summary>
+    /// The literal members that follow the response's <c>id</c>, in place of <see cref="RawResult"/> and
+    /// <see cref="ErrorCode"/>. This is for a frame that carries both <c>result</c> and <c>error</c>.
+    /// </summary>
+    public string? RawMembers { get; init; }
+
     /// <summary>A JSON-RPC error code to answer with, in place of a result.</summary>
     public int? ErrorCode { get; init; }
 
@@ -52,6 +58,12 @@ internal sealed record FakeToolBehaviour
 
     /// <summary>Closes stdout without answering, as a child that dies during a call does.</summary>
     public bool DieWithoutAnswering { get; init; }
+
+    /// <summary>
+    /// Breaks the connection in place of an answer: the next read at the other end throws this. After
+    /// <see cref="DieWithoutAnswering"/> that read finds the end of the stream.
+    /// </summary>
+    public IOException? BreaksTheConnectionWith { get; init; }
 
     /// <summary>
     /// Writes this many bytes to the file that the call's <c>filename</c> argument names, as
@@ -109,6 +121,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     internal const string DefaultToolsList =
         """{"tools":[{"name":"browser_navigate","description":"Navigate to a URL","inputSchema":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}},{"name":"browser_snapshot","description":"Capture an accessibility snapshot","inputSchema":{"type":"object","properties":{}}}]}""";
 
+    private readonly PipeDuplex _link;
     private readonly FrameChannel _channel;
     private readonly CancellationTokenSource _stopping = new();
     private readonly List<string> _methods = [];
@@ -129,6 +142,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(link);
 
+        _link = link;
         _channel = new FrameChannel(link.ServerReads, link.ServerWrites);
     }
 
@@ -587,6 +601,12 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
             return false;
         }
 
+        if (behaviour.BreaksTheConnectionWith is { } failure)
+        {
+            await _link.BreakWhatTheClientReadsAsync(failure);
+            return false;
+        }
+
         // With the caller's own token, so that a test can see a relay that changes it.
         if (behaviour.ProgressUpdates > 0 && ProgressTokenOf(request) is { } token)
         {
@@ -622,8 +642,8 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
             }
         }
 
-        var frame = behaviour.ErrorCode is { } code
-            ? Error(id, code, behaviour.ErrorMessage, behaviour.RawErrorData)
+        var frame = behaviour.RawMembers is { } members ? $$"""{"jsonrpc":"2.0","id":{{id}},{{members}}}"""
+            : behaviour.ErrorCode is { } code ? Error(id, code, behaviour.ErrorMessage, behaviour.RawErrorData)
             : Result(id, behaviour.RawResultFor?.Invoke(request?["params"]?["arguments"]) ?? behaviour.RawResult ?? """{"content":[{"type":"text","text":"ok"}]}""");
 
         // The browser is down before a close is answered, as upstream does it, and it ends cleanly.

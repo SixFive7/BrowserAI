@@ -223,7 +223,7 @@ internal static partial class PersonStart
             while (true)
             {
                 var left = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
-                var answer = await BackgroundClient.AskAsync(settings.PipeName, BackgroundPipe.Show, parameters, left).ConfigureAwait(false);
+                var answer = await BackgroundClient.AskAsync(settings.PipeName, BackgroundPipe.Show, parameters, settings.HungBound, left).ConfigureAwait(false);
 
                 // With less than one look left the bound counts as passed: this clock moves in steps, and the wait
                 // inside the question does not end on one.

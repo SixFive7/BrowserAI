@@ -116,7 +116,7 @@ internal sealed class DeadChildTests
     /// <summary>
     /// The MCP SDK fails the requests in flight once, when the transport closes. A request sent after that is never
     /// failed and waits for its caller alone, so BrowserAI has to refuse it. A call that was in flight when the child
-    /// died is <c>LosslessPassthroughTests.AChildThatDiesMidCallProducesANamedErrorRatherThanASuccess</c>.
+    /// died is <c>ErrorCatalogueTests.TheBrowserServerEndedDuringTheCallRowIsEmittedByAChildThatDiesUnderACall</c>.
     /// </summary>
     [Test]
     public async Task ACallForwardedAfterTheChildDiedComesBackRatherThanWaitingForever()
@@ -210,6 +210,77 @@ internal sealed class DeadChildTests
         await Assert.That((bool?)answer["isError"]).IsTrue();
         await Assert.That(TextOf(answer)).Contains(SessionErrors.BrowserServerHasGone("browser_navigate", SessionPath.For(directory).FullPath));
         await Assert.That(sessions.SessionChildren[0].ToolCallsReceived).DoesNotContain("browser_navigate");
+    }
+
+    /// <summary>
+    /// A read from the browser server can also fail outright, and that is not the end of its stream. The running call
+    /// gets the same answer, the log keeps the reason, and a resume starts a new browser server.
+    /// </summary>
+    [Test]
+    public async Task ACallWhoseBrowserServerCannotBeReadIsAnsweredAndTheLogKeepsTheReason()
+    {
+        var failure = new IOException("the suite's connection breaks under the read");
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "unreadable");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "the session whose browser server cannot be read any more",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        // Only the first child. The one after the resume answers.
+        sessions.SessionChildren[0].Tools["browser_navigate"] = new FakeToolBehaviour { BreaksTheConnectionWith = failure };
+
+        var broken = await rig.Client.SendAsync("tools/call", new JsonObject
+        {
+            ["name"] = "browser_navigate",
+            ["arguments"] = new JsonObject
+            {
+                ["session"] = directory,
+                ["why"] = "the suite calling while the connection to the browser server breaks",
+                ["url"] = "data:text/html,<h1>ok</h1>",
+            },
+        });
+
+        await Assert.That((string?)broken.Error?["message"])
+            .IsEqualTo(SessionErrors.BrowserServerEndedDuringTheCall("browser_navigate", SessionPath.For(directory).FullPath))
+            .Because(broken.Envelope.ToJsonString());
+
+        // The transport writes its line before it hands the failure on, so both are there once the call is answered.
+        await Assert.That(ReasonsLoggedFor(rig, "the read loop ended with an error")).IsEqualTo(failure.Message);
+        await Assert.That(ReasonsLoggedFor(rig, "The child did not answer 'tools/call'")).IsEqualTo(failure.Message);
+
+        var resumed = TextOf(await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite resuming a session whose browser server could not be read",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        }));
+
+        await Assert.That(resumed).Contains(SessionManager.ChildWasRelaunched);
+
+        var after = await CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            ["session"] = directory,
+            ["why"] = "the suite calling the browser server that the resume started",
+            ["url"] = "data:text/html,<h1>ok</h1>",
+        });
+
+        await Assert.That(TextOf(after)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
     }
 
     /// <summary>
@@ -329,6 +400,12 @@ internal sealed class DeadChildTests
             .DoesNotContain("was killed")
             .Because("a child that ends by itself loses the same stores; scoping the warning to a kill would understate it");
     }
+
+    /// <summary>The messages of the exceptions that were logged under this line, or nothing when the line is not there.</summary>
+    private static string ReasonsLoggedFor(McpTestHarness rig, string line) =>
+        string.Join(" | ", rig.Logs.Records
+            .Where(record => record.Message.Contains(line, StringComparison.Ordinal))
+            .Select(static record => record.Exception?.Message ?? "no exception"));
 
     private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
         await rig.Client.RoundTripAsync("tools/call", new JsonObject

@@ -297,10 +297,26 @@ internal sealed class PersonStartTests
         var hung = await ShowAsync(settings, page: null, logs);
 
         await Assert.That(hung).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
-        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {pid}) is judged hung: No answer came within 0 s.");
+        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {pid}) is judged hung: No answer came within 0.1 s.");
         await Assert.That(Lines(logs, 6109)).IsEqualTo($"The hung background (pid {pid}) was not ended: pid {pid} could not be opened: Access is denied.");
         await Assert.That(string.Join(" | ", asked)).IsEqualTo(string.Create(CultureInfo.InvariantCulture, $"{pid} {created} {scratch.InstallRoot}"));
         await Assert.That(tasks.Events).IsEmpty();
+    }
+
+    /// <summary>
+    /// The sentence about a silence names the whole bound, also when the question itself had only what remained
+    /// of it. A start asks again within one bound when a connection closes without an answer.
+    /// </summary>
+    [Test]
+    public async Task ASilenceNamesTheWholeBoundAlsoWhenTheLastQuestionHadOnlyItsRest()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-rest");
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
+
+        var answer = await BackgroundClient.AskAsync(scratch.PipeName, BackgroundPipe.Show, null, TimeSpan.FromSeconds(45), PersonStart.LookInterval);
+
+        await Assert.That(answer.Outcome).IsEqualTo(BackgroundAnswerOutcome.NoAnswer);
+        await Assert.That(answer.Sentence).IsEqualTo("No answer came within 45 s.");
     }
 
     /// <summary>
@@ -567,7 +583,7 @@ internal sealed class PersonStartTests
 
         var shown = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
 
-        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {standIn.Id}) is judged hung: No answer came within 0 s, because every place on its pipe was taken.");
+        await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {standIn.Id}) is judged hung: No answer came within 0.1 s, because every place on its pipe was taken.");
         await Assert.That(Lines(logs, 6110)).IsEqualTo($"The hung background (pid {standIn.Id}) was ended, and a new one is started through the task.");
         await Assert.That(await standIn.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         await Assert.That(File.Exists(scratch.RecordPath)).IsFalse();

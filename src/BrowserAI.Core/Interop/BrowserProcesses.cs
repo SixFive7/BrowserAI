@@ -927,7 +927,7 @@ internal sealed class WatchedProcess : IDisposable
 
 /// <summary>
 /// One process held open to be waited on and never to be ended. Wait on it through
-/// <see cref="HandleWaits.WhenSignaledAsync"/>, which blocks no thread.
+/// <see cref="HandleWaits.WhenSignaledAsync(WaitHandle, TimeSpan, CancellationToken)"/>, which blocks no thread.
 /// </summary>
 internal sealed class HeldProcess : WaitHandle
 {

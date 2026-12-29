@@ -1100,7 +1100,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         var finished = BeginTheCloseInFlight();
 
-        var asked = Child.AskAsync(
+        var asked = AskUnlessGoneAsync(
             RequestMethods.ToolsCall,
             new JsonObject
             {
@@ -1224,7 +1224,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             using var cap = new CancellationTokenSource(SessionTimes.BrowserCloseCap, _clock);
             using var either = CancellationTokenSource.CreateLinkedTokenSource(cap.Token, _cutShortToken);
 
-            _ = await Child.AskAsync(
+            _ = await AskUnlessGoneAsync(
                 RequestMethods.ToolsCall,
                 new JsonObject
                 {
@@ -1684,7 +1684,7 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
 
         try
         {
-            _ = await Child.AskAsync(
+            _ = await AskUnlessGoneAsync(
                 RequestMethods.ToolsCall,
                 new JsonObject
                 {
@@ -1701,6 +1701,18 @@ internal sealed class LiveSession : IAsyncDisposable, IVisibleWindowOwner
             IdleLog.IdleCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
         }
     }
+
+    /// <summary>
+    /// Asks the browser server for a close, and answers for one that has gone.
+    /// </summary>
+    /// <remarks>
+    /// A browser can outlive its server. A request that is sent after the server's end is never
+    /// answered, so each close would wait for its whole cap.
+    /// </remarks>
+    private Task<ChildAnswer> AskUnlessGoneAsync(string method, JsonNode? parameters, CancellationToken cancellationToken) =>
+        Child.ChildHasGone
+            ? Task.FromResult(new ChildAnswer { TransportFailure = new IOException("The browser server had ended before it was asked to close the browser.") })
+            : Child.AskAsync(method, parameters, cancellationToken);
 
     /// <summary>
     /// How many processes the child's job holds, for the log, or zero once the job cannot be read.

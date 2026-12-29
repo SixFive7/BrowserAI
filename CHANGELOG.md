@@ -292,6 +292,13 @@ puts each headline on the release page, with a link to its details.
   goes on, such as whether to use a folder that holds files, counts as asked for the conversation that
   read it.
 
+- 🐛 **BrowserAI ends at once when a session's browser server has already ended.** At its end, an
+  update and an uninstall it asked that server to close the browser, and waited a whole minute for
+  an answer that could not come.
+
+- 🐛 **The log names the whole time that BrowserAI waited for its background.** It could say that no
+  answer came within 0 seconds.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

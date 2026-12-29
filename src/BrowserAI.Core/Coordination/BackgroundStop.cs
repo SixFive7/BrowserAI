@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Interop;
 
 namespace BrowserAI.Coordination;
@@ -55,13 +54,15 @@ internal static class BackgroundStop
     /// <param name="pipeName">The background's pipe.</param>
     /// <param name="recordPath">Its record, which names the process to wait for.</param>
     /// <param name="bound">How long to wait, for the answer and the end together.</param>
+    /// <param name="clock">The clock the bound runs on, or <see langword="null"/> for the PC's own.</param>
     /// <returns>How it came out, and a sentence for the log.</returns>
-    public static async Task<(BackgroundStopOutcome Outcome, string Detail)> AskAndWaitAsync(string pipeName, string recordPath, TimeSpan bound)
+    public static async Task<(BackgroundStopOutcome Outcome, string Detail)> AskAndWaitAsync(string pipeName, string recordPath, TimeSpan bound, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(recordPath);
 
-        var started = Stopwatch.GetTimestamp();
+        var time = clock ?? TimeProvider.System;
+        var started = time.GetTimestamp();
 
         // Held before it is asked, so that the process waited for is the one that was asked, and never a
         // later one that took its pid.
@@ -69,7 +70,7 @@ internal static class BackgroundStop
             ? BrowserProcesses.Hold(record.ProcessId, record.CreatedFileTime)
             : null;
 
-        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Stop, null, bound).ConfigureAwait(false);
+        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Stop, null, bound, clock: time).ConfigureAwait(false);
 
         if (answer.Outcome is BackgroundAnswerOutcome.NoBackground)
         {
@@ -86,9 +87,9 @@ internal static class BackgroundStop
             return (BackgroundStopOutcome.NotWaitedFor, "BrowserAI's background was asked to stop; its record named no process to wait for.");
         }
 
-        var left = bound - Stopwatch.GetElapsedTime(started);
+        var left = bound - time.GetElapsedTime(started);
 
-        return await HandleWaits.WhenSignaledAsync(held, left > TimeSpan.Zero ? left : TimeSpan.Zero).ConfigureAwait(false)
+        return await HandleWaits.WhenSignaledAsync(held, left, time, CancellationToken.None).ConfigureAwait(false)
             ? (BackgroundStopOutcome.Ended, $"BrowserAI's background, pid {held.ProcessId}, closed its sessions and ended.")
 
             : (BackgroundStopOutcome.StillRunning, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"BrowserAI's background, pid {held.ProcessId}, was asked to stop and was still closing its sessions after {bound.TotalSeconds:0} s, when the hook moved on."));
