@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -10,8 +12,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A folder can have a <c>browserai.data</c> and be no session. Every tool then says what is wrong with the file, and
-/// none says that it is missing: a caller that is told so looks for a fault that is not there.
+/// A folder can have a <c>browserai.data</c> and be no session. Every tool then says what is wrong with it, and none says
+/// that it is missing: a caller that is told so looks for a fault that is not there.
 /// </summary>
 internal sealed class RecordWithoutASessionTests
 {
@@ -59,6 +61,15 @@ internal sealed class RecordWithoutASessionTests
             "records schema version 7 and this build of BrowserAI reads version 1."),
         ("a-header-that-stops", static file => File.WriteAllBytesAsync(file, [.. "SQLite format 3\0"u8, .. new byte[84]]), "SQLite refused "),
         ("a-text", static file => File.WriteAllTextAsync(file, "this is a note and no database, and it is longer than the header of one would have been, which is a hundred bytes"), "SQLite refused "),
+        (
+            "a-directory",
+            static file =>
+            {
+                _ = Directory.CreateDirectory(file);
+
+                return File.WriteAllTextAsync(Path.Combine(file, "kept.txt"), "somebody else's");
+            },
+            "it is a directory and not a file."),
     ];
 
     [Test]
@@ -119,7 +130,7 @@ internal sealed class RecordWithoutASessionTests
     }
 
     /// <summary>
-    /// The answer gives the reason, calls the file no record of BrowserAI's, and leaves it as it was. A destroy leaves
+    /// The answer gives the reason, calls what is there no record of BrowserAI's, and leaves it as it was. A destroy leaves
     /// the folder too.
     /// </summary>
     [Test]
@@ -141,7 +152,7 @@ internal sealed class RecordWithoutASessionTests
         {
             var directory = await FolderAsync(sessions, name, write);
             var file = SessionPath.For(directory).DataFile;
-            var before = await File.ReadAllBytesAsync(file);
+            var before = await ContentOfAsync(file);
             var answer = await CallAsync(rig, tool, ArgumentsOf(tool, directory));
 
             Compare(
@@ -151,11 +162,11 @@ internal sealed class RecordWithoutASessionTests
                 $"{first.Replace("<folder>", directory, StringComparison.Ordinal)}'{file}' is there and BrowserAI could not read it: ",
                 reason);
 
-            var after = File.Exists(file) ? await File.ReadAllBytesAsync(file) : [];
+            var after = await ContentOfAsync(file);
 
             if (!before.SequenceEqual(after))
             {
-                wrong.Add($"{name}: the file was changed");
+                wrong.Add($"{name}: what was there was changed");
             }
         }
 
@@ -183,7 +194,49 @@ internal sealed class RecordWithoutASessionTests
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
     }
 
-    /// <summary>The listing keeps such a folder in sight, with what is in its file.</summary>
+    /// <summary>
+    /// The log has what the caller of a browser tool was told about a session that is not open: to resume it only when
+    /// there is one to resume.
+    /// </summary>
+    [Test]
+    [Arguments("no-file")]
+    [Arguments("nothing-recorded")]
+    [Arguments("somebody-elses-file")]
+    [Arguments("a-directory")]
+    [Arguments("no-absolute-path")]
+    public async Task TheLogSaysToldToResumeOnlyWhereThereIsASession(string what)
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var closed = SessionPath.For(Path.Combine(sessions.Root, "closed"));
+
+        SessionFolders.Create(closed);
+        await (await SessionLock.TryAcquireAsync(
+            closed,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session to resume" },
+            NullLogger.Instance)).Acquired!.DisposeAsync();
+
+        var none = what is "no-absolute-path" ? what : await FolderAsync(sessions, what, file => what switch
+        {
+            "nothing-recorded" => File.WriteAllBytesAsync(file, []),
+            "somebody-elses-file" => File.WriteAllTextAsync(file, "this is a note and no database"),
+            "a-directory" => Task.FromResult(Directory.CreateDirectory(file)),
+            _ => Task.CompletedTask,
+        });
+
+        foreach (var named in new[] { closed.FullPath, none })
+        {
+            await Assert.That((bool?)(await CallAsync(rig, BrowserTool, ArgumentsOf(BrowserTool, named)))["isError"]).IsTrue();
+        }
+
+        await Assert.That(string.Join('\n', rig.Logs.Records.Select(static record => record.Message).Where(static line => line.Contains("is not open in this process", StringComparison.Ordinal))))
+            .IsEqualTo(
+                $"'{BrowserTool}' named session '{closed.FullPath}', which is not open in this process; the caller was told to resume it.\n"
+                + $"'{BrowserTool}' named session '{none}', which is not open in this process; the caller was told why there is none to resume.");
+    }
+
+    /// <summary>The listing keeps such a folder in sight, with what is in its file, also after a sweep of the index.</summary>
     [Test]
     public async Task TheListingSaysWhatIsInTheFile()
     {
@@ -209,6 +262,8 @@ internal sealed class RecordWithoutASessionTests
             expected.Add($"{path.FullPath}\n  its record could not be read: '{path.DataFile}' is there and BrowserAI could not read it: ");
         }
 
+        _ = await index.SweepAsync();
+
         var listed = TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }));
 
         await Assert.That(string.Join(Environment.NewLine, expected.Where(line => !listed.Contains(line, StringComparison.Ordinal)))).IsEmpty().Because(listed);
@@ -225,6 +280,12 @@ internal sealed class RecordWithoutASessionTests
 
         return path.FullPath;
     }
+
+    /// <summary>What stands in the place of the record, a directory as the names in it. Nothing when it is gone.</summary>
+    private static async Task<byte[]> ContentOfAsync(string file) =>
+        Directory.Exists(file) ? Encoding.UTF8.GetBytes(string.Join('\n', Directory.EnumerateFileSystemEntries(file)))
+        : File.Exists(file) ? await File.ReadAllBytesAsync(file)
+        : [];
 
     /// <summary>Notes an answer that is no refusal, does not begin as it has to, or misses a part.</summary>
     private static void Compare(List<string> wrong, string name, JsonObject answer, string begin, params ReadOnlySpan<string> parts)

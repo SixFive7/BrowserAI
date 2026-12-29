@@ -9,6 +9,7 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -1231,6 +1232,62 @@ internal sealed class ReinstallBrowserTests
 
         // The control: with both gone it really is free.
         await Assert.That(free).IsNotNull();
+    }
+
+    /// <summary>
+    /// The sessions in the way stand by their folder, those of this BrowserAI and those that another one holds in one
+    /// list.
+    /// </summary>
+    [Test]
+    public async Task TheSessionsInTheWayOfAReinstallStandByTheirFolder()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        string[] here = [inTheRig("delta"), inTheRig("Bravo"), inTheRig("golf"), inTheRig("alpha")];
+        string[] elsewhere = [inTheRig("foxtrot"), inTheRig("Charlie"), inTheRig("echo")];
+        var held = new List<SessionLock>();
+
+        try
+        {
+            foreach (var directory in here)
+            {
+                var opened = await CallAsync(rig, SessionToolSurface.Init, Opening(directory, "purpose"));
+
+                await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+            }
+
+            var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+
+            // Held without this BrowserAI's session host, which is how it meets a session of another one.
+            foreach (var directory in elsewhere)
+            {
+                var path = SessionPath.For(directory);
+
+                SessionFolders.Create(path);
+                held.Add((await SessionLock.TryAcquireAsync(
+                    path,
+                    new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "open in another BrowserAI" },
+                    NullLogger.Instance)).Acquired!);
+                await index.RecordAsync(path);
+            }
+
+            var refused = TextOf(await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium));
+            var named = refused.Split('\n').Where(line => line.StartsWith($"  {sessions.Root}", StringComparison.OrdinalIgnoreCase)).Select(static line => line[2..line.IndexOf(" -- ", StringComparison.Ordinal)]);
+
+            await Assert.That(string.Join('\n', named))
+                .IsEqualTo(string.Join('\n', here.Concat(elsewhere).Order(StringComparer.OrdinalIgnoreCase)))
+                .Because(refused);
+        }
+        finally
+        {
+            foreach (var session in held)
+            {
+                await session.DisposeAsync();
+            }
+        }
+
+        string inTheRig(string name) => Path.Combine(sessions.Root, name);
     }
 
     /// <summary>

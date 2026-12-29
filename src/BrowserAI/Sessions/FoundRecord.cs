@@ -9,8 +9,8 @@ namespace BrowserAI.Sessions;
 /// </summary>
 /// <remarks>
 /// Neither of the last two is a session, and each has another way out. Every tool that refuses such a folder asks
-/// <see cref="WhyNone"/>, so that none says that a file is missing which is there. A file that is there and cannot be
-/// read is not in here: that is a <see cref="SessionRecordException"/>.
+/// <see cref="WhyNone"/>, so that none says that a file is missing which is there. What is there and cannot be read, a
+/// directory of that name too, is not in here: that is a <see cref="SessionRecordException"/>.
 /// </remarks>
 /// <param name="Record">The record, or <see langword="null"/> when the folder holds no session.</param>
 /// <param name="FileIsThere">Whether <c>browserai.data</c> was there at the look.</param>

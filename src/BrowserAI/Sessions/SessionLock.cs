@@ -603,7 +603,10 @@ internal sealed class SessionLock : IAsyncDisposable
 
         if (!File.Exists(location.DataFile))
         {
-            return new FoundRecord(Record: null, FileIsThere: false);
+            // SQLite would only say that it cannot open it.
+            return Directory.Exists(location.DataFile)
+                ? throw new SessionRecordException($"'{location.DataFile}' is there and BrowserAI could not read it: it is a directory and not a file.")
+                : new FoundRecord(Record: null, FileIsThere: false);
         }
 
         try

@@ -446,8 +446,9 @@ internal sealed class SessionIndex
 
         if (depth is not SessionIndexDepth.Record)
         {
-            // A record that is there and cannot be read counts as a session here. Its entry is kept either way.
-            return File.Exists(session.DataFile) ? entry.As(SessionIndexEntryState.Session) : await AbsentAsync(entry).ConfigureAwait(false);
+            // A record that is there and cannot be read counts as a session here, also when it is a directory. Its
+            // entry is kept either way.
+            return Path.Exists(session.DataFile) ? entry.As(SessionIndexEntryState.Session) : await AbsentAsync(entry).ConfigureAwait(false);
         }
 
         var reading = Stopwatch.StartNew();

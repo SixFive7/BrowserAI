@@ -336,12 +336,13 @@ internal sealed class ReinstallTool(
     /// cannot see costs the refusal a line and no more.
     /// </remarks>
     /// <returns>
-    /// One line for each open session, whatever its browser. A closed one whose browser is still
-    /// ending is left out, because that ends by itself and a reinstall waits for it.
+    /// One line for each open session, whatever its browser, by the path of its folder. A closed one
+    /// whose browser is still ending is left out, because that ends by itself and a reinstall waits
+    /// for it.
     /// </returns>
     private async Task<List<string>> LiveSessionsAsync()
     {
-        var lines = new List<string>();
+        var open = new List<(string Folder, string Line)>();
 
         foreach (var session in _live.Values)
         {
@@ -349,7 +350,7 @@ internal sealed class ReinstallTool(
             // closing it once more would not help.
             if (session.BrowsersClaim.IsHeld && session.Closed is null)
             {
-                lines.Add($"  {session.Location.FullPath} -- open in this BrowserAI (browser '{session.Lock.Record.Browser}')");
+                open.Add((session.Location.FullPath, $"  {session.Location.FullPath} -- open in this BrowserAI (browser '{session.Lock.Record.Browser}')"));
             }
         }
 
@@ -370,11 +371,11 @@ internal sealed class ReinstallTool(
             // whose pid may have been reused.
             if (SessionLock.ProbeLiveness(session).State is SessionLiveness.Held)
             {
-                lines.Add($"  {session.FullPath} -- held by another process since {Stamp(record.LastUsed)}");
+                open.Add((session.FullPath, $"  {session.FullPath} -- held by another process since {Stamp(record.LastUsed)}"));
             }
         }
 
-        return lines;
+        return [.. open.OrderBy(static session => session.Folder, SessionPath.ByFolder).Select(static session => session.Line)];
     }
 
     /// <summary>

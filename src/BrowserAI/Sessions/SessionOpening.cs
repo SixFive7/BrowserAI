@@ -312,7 +312,7 @@ internal sealed class SessionOpening(
             await FailedAsync(acquired, failure).ConfigureAwait(false);
 
             return new ToolOutcome(
-                SessionErrors.BrowserRuntimeDidNotStart(location.FullPath, failure.Message),
+                SessionErrors.BrowserRuntimeDidNotStart(location.FullPath, InWords(failure)),
                 IsError: true);
         }
         finally

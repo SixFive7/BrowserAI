@@ -409,8 +409,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
 
         if (_sessions.Find(session) is not { } live)
         {
-            ProxyLog.UnknownSession(_logger, tool, session);
-            await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
+            await RefuseAnUnknownSessionAsync(call, tool, session).ConfigureAwait(false);
             return;
         }
 
@@ -429,8 +428,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             }
 
             case SessionClaim.Releasing:
-                ProxyLog.UnknownSession(_logger, tool, session);
-                await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
+                await RefuseAnUnknownSessionAsync(call, tool, session).ConfigureAwait(false);
                 return;
 
             case SessionClaim.TakenOver:
@@ -623,6 +621,15 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
     {
         await RefusedAsync(live, tool, why, refusal).ConfigureAwait(false);
         await RefuseAsync(live, call, refusal).ConfigureAwait(false);
+    }
+
+    /// <summary>Refuses a call to a session that is not open here. In the shared log, because no session's log is open for it.</summary>
+    private async Task RefuseAnUnknownSessionAsync(CallInHand call, string tool, string session)
+    {
+        var (refusal, canBeResumed) = await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false);
+
+        ProxyLog.UnknownSession(_logger, tool, session, canBeResumed);
+        await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
     private static Task RefuseAsync(CallInHand call, string text) =>

@@ -202,7 +202,8 @@ internal sealed class SessionManager : IAsyncDisposable
     /// Why a <c>session</c> argument led to nothing: no usable path, no session there, or a session
     /// that this process is not driving. Apart, because each has another way out.
     /// </summary>
-    public static async Task<string> ExplainUnknownSessionAsync(string tool, string session)
+    /// <returns>The refusal, and whether it names a session that a resume can open.</returns>
+    public static async Task<(string Refusal, bool CanBeResumed)> ExplainUnknownSessionAsync(string tool, string session)
     {
         SessionPath location;
 
@@ -212,7 +213,7 @@ internal sealed class SessionManager : IAsyncDisposable
         }
         catch (SessionToolException failure)
         {
-            return failure.Message;
+            return (failure.Message, CanBeResumed: false);
         }
 
         try
@@ -221,7 +222,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (found.Record is not { } record)
             {
-                return NoSessionToRunOn(tool, location, found);
+                return (NoSessionToRunOn(tool, location, found), CanBeResumed: false);
             }
 
             // Only a session that nobody holds has a last close.
@@ -229,13 +230,13 @@ internal sealed class SessionManager : IAsyncDisposable
                 ? CloseReasons.Of(close)
                 : null;
 
-            return SessionErrors.SessionNotOpen(tool, location.FullPath, lastClose);
+            return (SessionErrors.SessionNotOpen(tool, location.FullPath, lastClose), CanBeResumed: true);
         }
         catch (SessionRecordException failure)
         {
             // What cannot be read can still be a session, or belong to another program. Calling it
             // absent would send the caller to an init over it.
-            return $"'{location.FullPath}' holds no record this build can read, so '{tool}' was not run and nothing was changed. {failure.Message}";
+            return ($"'{location.FullPath}' holds no record this build can read, so '{tool}' was not run and nothing was changed. {failure.Message}", CanBeResumed: false);
         }
     }
 

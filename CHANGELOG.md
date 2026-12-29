@@ -332,7 +332,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **`browserai_list` and BrowserAI's page give the sessions by the path of their folder.**
   Their order looked random, and on the page it could change when another session opened. The page
-  **Storage** still begins with the largest.
+  **Storage** still begins with the largest. A `browserai_reinstall_browser` that is refused names the open
+  sessions in that order too.
 
 - 🐛 **The log of an open session has the calls to it that BrowserAI refused.**
   A `browserai_close` without its reason, or with an argument it does not take, left no trace there. The
@@ -341,9 +342,10 @@ puts each headline on the release page, with a link to its details.
   A resume that is held back before the session opens, such as one of a session that somebody else made,
   is in BrowserAI's own log alone.
 
-- 🐛 **The log of a session that could not be opened says why in words.**
-  It had a .NET exception with its stack, and an agent that read the session back got all of that. It now
-  has the reason and what caused it. The exception is in BrowserAI's own log.
+- 🐛 **When a session cannot be opened, the answer and the session's log say the whole reason.**
+  The answer could name the program that did not start without what Windows said about it. The log had a
+  .NET exception with its stack, and an agent that read the session back got all of that. Both now have
+  the reason and what caused it, in words. The exception is in BrowserAI's own log.
 
 - 🐛 **What the agent reads about its calls and about who has a session is right.**
   The introduction it gets said that every call takes a reason, `why`. Only the calls to an existing
@@ -392,7 +394,8 @@ puts each headline on the release page, with a link to its details.
   now says that the first one is gone.
 
 - 🐛 **A session whose making was cut off can be made again or destroyed.**
-  A full disk or a crash at that moment left a folder that every call refused.
+  A full disk or a crash at that moment left a folder that every call refused. Some of the answers also
+  said that its `browserai.data` was missing, while it was there. They now say what is wrong with it.
 
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the

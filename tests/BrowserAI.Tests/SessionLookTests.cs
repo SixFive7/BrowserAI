@@ -100,7 +100,7 @@ internal sealed class SessionLookTests
         var refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(path, first, skip: 0, page: 1)).Throws<SessionToolException>();
 
         await Assert.That(refused!.Message).IsEqualTo(
-            $"The session at '{path.FullPath}' was removed while this call was reading it: another session has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one.");
+            $"The session at '{path.FullPath}' was removed while this call was reading it: another '{SessionLayout.DataFileName}' has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one.");
 
         // The control: whoever began with the second one reads it, and leaves its row.
         await Assert.That((await CatchUpTool.PageOfAsync(path, second, skip: 0, page: 1)).Count).IsEqualTo(1);
@@ -120,6 +120,24 @@ internal sealed class SessionLookTests
 
             return opened.Acquired.Record.Origin;
         }
+    }
+
+    /// <summary>
+    /// The record that took the place of the one a look was reading can hold nothing, when its <c>init</c> was cut off. A
+    /// look says that it is there, and not that it is a session.
+    /// </summary>
+    [Test]
+    public async Task ALookWhoseSessionGaveWayToARecordWithNothingInItCallsThatNoSession()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("look-at-an-empty-record");
+        var path = SessionPath.For(scratch.Path);
+
+        await (await SessionStore.OpenForWritingAsync(path.DataFile)).CloseAsync();
+
+        var refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(path, "the session that was there", skip: 0, page: 1)).Throws<SessionToolException>();
+
+        await Assert.That(refused!.Message).IsEqualTo(
+            $"The session at '{path.FullPath}' was removed while this call was reading it: another '{SessionLayout.DataFileName}' has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one.");
     }
 
     /// <summary>

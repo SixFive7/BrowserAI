@@ -118,7 +118,7 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
                     return true;
                 }
 
-                SessionToolLog.LookNotRecorded(_logger, looked.By, location.FullPath, why, "The session was deleted during the look, and another has been made in its directory.");
+                SessionToolLog.LookNotRecorded(_logger, looked.By, location.FullPath, why, $"The session was deleted during the look, and another '{SessionLayout.DataFileName}' has been made in its directory.");
                 return false;
             }
             catch (SqliteException unwritten)
@@ -132,10 +132,14 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
     }
 
     /// <summary>What a look says when the session it was reading has gone.</summary>
+    /// <remarks>
+    /// It names the file and no session, because an <c>init</c> that was cut off leaves a record with
+    /// nothing in it. The next look says what the file holds.
+    /// </remarks>
     private static string RemovedWhileItWasRead(SessionPath location) =>
         $"The session at '{location.FullPath}' was removed while this call was reading it: "
         + (File.Exists(location.DataFile)
-            ? $"another session has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one."
+            ? $"another '{SessionLayout.DataFileName}' has been made in the same directory since. Call {SessionToolSurface.CatchUp} again to read that one."
             : $"its '{SessionLayout.DataFileName}' is gone, so there is nothing to catch up on.");
 
     /// <summary>

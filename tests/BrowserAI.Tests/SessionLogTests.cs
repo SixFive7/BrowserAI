@@ -233,15 +233,15 @@ internal sealed class SessionLogTests
     }
 
     /// <summary>
-    /// The row of an opening whose browser server did not start says why in words, with the cause that Windows gave. An
-    /// agent reads it back, so a .NET exception with its stack stands in the log and not here.
+    /// The answer and the row of an opening whose browser server did not start say why in the same words, with the cause
+    /// that Windows gave. Agents read both, so a .NET exception with its stack stands in the log alone.
     /// </summary>
     /// <param name="message">What the exception says itself. Its cause is that Windows refused.</param>
-    /// <param name="recorded">What the row has.</param>
+    /// <param name="said">What the answer and the row say of it.</param>
     [Test]
     [Arguments("Could not start 'node.exe' in 'output'.", "Could not start 'node.exe' in 'output'. Access is denied.")]
     [Arguments("Could not start 'node.exe': Access is denied.", "Could not start 'node.exe': Access is denied.")]
-    public async Task AnOpeningThatFailedIsARowInWordsAndItsExceptionIsInTheLog(string message, string recorded)
+    public async Task AnOpeningThatFailedSaysWhyInWordsAndItsExceptionIsInTheLog(string message, string said)
     {
         var failure = new IOException(message, new Win32Exception(5, "Access is denied."));
 
@@ -264,7 +264,14 @@ internal sealed class SessionLogTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That((row.Tool, row.Outcome)).IsEqualTo((SessionToolSurface.Init, SessionStore.Failed));
-        await Assert.That(row.Failure).IsEqualTo(recorded);
+
+        // Together, so that a fault in the one does not hide one in the other.
+        using (Assert.Multiple())
+        {
+            await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.BrowserRuntimeDidNotStart(SessionPath.For(directory).FullPath, said));
+            await Assert.That(row.Failure).IsEqualTo(said);
+        }
+
         await Assert.That(rig.Logs.Records.Count(record => ReferenceEquals(record.Exception, failure))).IsEqualTo(1);
     }
 

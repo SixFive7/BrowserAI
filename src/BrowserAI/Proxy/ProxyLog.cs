@@ -56,20 +56,21 @@ internal static partial class ProxyLog
         Message = "'{Method}' was not forwarded: the browser for {Session} was closed, and browser calls are refused until browserai_resume.")]
     public static partial void SessionWasClosed(ILogger logger, string method, string session);
 
-    public static void UnknownSession(ILogger logger, string tool, string session)
+    /// <summary>A call names a session that is not open here. The line has what the caller was told, as <c>SessionManager.ExplainUnknownSessionAsync</c> found it.</summary>
+    public static void UnknownSession(ILogger logger, string tool, string session, bool canBeResumed)
     {
         if (logger.IsEnabled(LogLevel.Information))
         {
             var named = Short(session);
-            WriteUnknownSession(logger, tool, named);
+            WriteUnknownSession(logger, tool, named, canBeResumed ? "to resume it" : "why there is none to resume");
         }
     }
 
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Information,
-        Message = "'{Tool}' named session '{Session}', which is not open in this process; the caller was told to resume it.")]
-    private static partial void WriteUnknownSession(ILogger logger, string tool, string session);
+        Message = "'{Tool}' named session '{Session}', which is not open in this process; the caller was told {Told}.")]
+    private static partial void WriteUnknownSession(ILogger logger, string tool, string session, string told);
 
     [LoggerMessage(
         EventId = 23,
