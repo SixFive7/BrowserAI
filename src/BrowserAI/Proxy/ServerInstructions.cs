@@ -37,7 +37,4 @@ internal static class ServerInstructions
 
         Nothing but {SessionToolSurface.Destroy} deletes a session: destroy yours when the work is done, and promptly if it held a login.
         """;
-
-    /// <summary>How long <see cref="Text"/> is, in the unit the client counts.</summary>
-    public static int CharacterCount { get; } = Text.Length;
 }

@@ -183,7 +183,7 @@ StackProfilerTests 1
 StandardErrorClassifierTests 18
 StandardLocationTests 6
 StarvedPoolTests 3
-StdioChannelTests 6
+StdioChannelTests 3
 StdioPipeKindsTests 1
 StoppedRunsEntryTests 3
 StoreRefusalTests 4

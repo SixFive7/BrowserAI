@@ -243,10 +243,10 @@ internal sealed class ModelSurfaceTests
     {
         // In characters, because that is what the client counts: Claude Code up to 2.1.295 cuts at 2,048
         // UTF-16 characters and says nothing (internals/facts/ai-apps.md).
-        await Assert.That(ServerInstructions.CharacterCount).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
+        await Assert.That(ServerInstructions.Text.Length).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
 
         // Not empty, and really sent.
-        await Assert.That(ServerInstructions.CharacterCount).IsGreaterThan(400);
+        await Assert.That(ServerInstructions.Text.Length).IsGreaterThan(400);
 
         // Off the wire, because a text the server never sends is the same as none.
 
@@ -281,7 +281,7 @@ internal sealed class ModelSurfaceTests
             + "Nothing but browserai_destroy deletes a session: destroy yours when the work is done, and promptly if it held a login.";
 
         await Assert.That(ServerInstructions.Text).IsEqualTo(Expected);
-        await Assert.That(ServerInstructions.CharacterCount).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
+        await Assert.That(ServerInstructions.Text.Length).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
 
         // Every tool the text names is one this build has.
         foreach (var tool in new[] { SessionToolSurface.Init, SessionToolSurface.Resume, SessionToolSurface.CatchUp, SessionToolSurface.ReinstallBrowser, SessionToolSurface.Destroy })
@@ -374,7 +374,7 @@ internal sealed class ModelSurfaceTests
         await Assert.That(Sentence).Contains(SessionToolSurface.ReinstallBrowser);
 
         // Asserted here as well, because a sentence past the client's cut is read by nobody.
-        await Assert.That(ServerInstructions.CharacterCount).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
+        await Assert.That(ServerInstructions.Text.Length).IsLessThanOrEqualTo(ServerInstructions.MaximumCharacters);
 
         // It is on the wire too, and not only in the constant.
         await using var rig = await McpTestHarness.ThroughTheProxyAsync();

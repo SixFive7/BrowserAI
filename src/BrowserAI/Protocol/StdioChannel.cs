@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
-using System.Text;
 using System.Threading.Channels;
 using BrowserAI.Runtime;
 
@@ -12,30 +11,24 @@ namespace BrowserAI.Protocol;
 /// <remarks>
 /// stdout carries the protocol, and the usual ways to write to it are wrong: <c>Console.Out</c> encodes in the console's
 /// code page, a <see cref="TextWriter"/> writes CRLF, and a new <c>StreamWriter</c> with <c>Encoding.UTF8</c> starts with
-/// a BOM. So <c>System.Console</c> is banned everywhere else in the process. The channel takes bytes, because a result
-/// has to leave as the bytes the child produced.
+/// a BOM. So <c>System.Console</c> is banned everywhere else in the process. The channel hands out streams of bytes, because
+/// a result has to leave as the bytes the child produced.
 /// </remarks>
 internal sealed class StdioChannel : IDisposable
 {
-    private readonly bool _ownsStreams;
-
-    private StdioChannel(Stream input, Stream output, bool ownsStreams)
+    private StdioChannel(Stream input, Stream output)
     {
         Input = input;
         Output = output;
-        _ownsStreams = ownsStreams;
     }
 
     /// <summary>How much of standard input one read takes: the size of the buffer of a pipe BrowserAI makes.</summary>
     private const int ReadBufferBytes = Interop.NamedPipes.OutBufferBytes;
 
-    /// <summary>UTF-8 without a byte-order mark. It throws on invalid input, because a silently replaced character is a damaged payload that still parses.</summary>
-    public static UTF8Encoding Utf8NoBom { get; } = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     /// <summary>The raw stdin stream.</summary>
     public Stream Input { get; }
 
-    /// <summary>The raw stdout stream, for a transport that frames its own bytes.</summary>
+    /// <summary>The raw stdout stream, for a relay that frames its own bytes.</summary>
     public Stream Output { get; }
 
     /// <summary>Opens the channel over the process's real standard handles.</summary>
@@ -50,7 +43,7 @@ internal sealed class StdioChannel : IDisposable
         // The one place that may use System.Console. These two calls hand back the raw streams without any
         // encoding.
 #pragma warning disable RS0030, CA2000 // The channel owns both pumps and disposes them, and each pump disposes its stream.
-        return new StdioChannel(new InputPump(Console.OpenStandardInput()), new OutputPump(Console.OpenStandardOutput()), ownsStreams: true);
+        return new StdioChannel(new InputPump(Console.OpenStandardInput()), new OutputPump(Console.OpenStandardOutput()));
 #pragma warning restore RS0030, CA2000
     }
 
@@ -59,35 +52,12 @@ internal sealed class StdioChannel : IDisposable
     /// <returns>The wrapper, which the caller disposes.</returns>
     public static Stream PumpWrites(Stream raw) => new OutputPump(raw);
 
-    /// <summary>Opens the channel over the caller's streams, for tests.</summary>
-    public static StdioChannel Over(Stream input, Stream output) => new(input, output, ownsStreams: false);
-
-    /// <summary>Writes one frame of encoded UTF-8 and its newline. When it completes, the bytes are on the wire.</summary>
-    /// <remarks>The caller has to send one frame at a time; this does not guard against two at once.</remarks>
-    /// <param name="utf8Payload">The frame, without a newline.</param>
-    /// <param name="cancellationToken">Ends the wait for the write's turn.</param>
-    /// <returns>The write.</returns>
-    public async Task WriteFrameAsync(ReadOnlyMemory<byte> utf8Payload, CancellationToken cancellationToken = default)
-    {
-        await Output.WriteAsync(utf8Payload, cancellationToken).ConfigureAwait(false);
-        await Output.WriteAsync(Newline, cancellationToken).ConfigureAwait(false);
-        await Output.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Encodes and writes one frame.</summary>
-    public Task WriteFrameAsync(string payload) => WriteFrameAsync(Utf8NoBom.GetBytes(payload));
-
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_ownsStreams)
-        {
-            Input.Dispose();
-            Output.Dispose();
-        }
+        Input.Dispose();
+        Output.Dispose();
     }
-
-    private static ReadOnlyMemory<byte> Newline { get; } = "\n"u8.ToArray();
 
     /// <summary>The process's standard input, read by a thread of its own into chunks that <see cref="ReadAsync(Memory{byte}, CancellationToken)"/> awaits.</summary>
     private sealed class InputPump : Stream

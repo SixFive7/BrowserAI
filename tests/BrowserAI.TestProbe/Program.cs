@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
 using BrowserAI.Logging;
 using BrowserAI.Protocol;
+using BrowserAI.Relay;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.TestProbe;
@@ -190,9 +191,12 @@ internal static class Program
 
         await File.WriteAllTextAsync(reportPath, report.ToJsonString(new JsonSerializerOptions { WriteIndented = false }), Encoding.UTF8);
 
+        // It throws on bytes that are no UTF-8, because a character replaced without a word would hide the damage.
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
         using var channel = StdioChannel.OpenStandardStreams();
         await using var frames = new FileStream(framePath, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous);
-        using var reader = new StreamReader(channel.Input, StdioChannel.Utf8NoBom);
+        using var reader = new StreamReader(channel.Input, utf8);
 
         while (await reader.ReadLineAsync() is { } line)
         {
@@ -202,12 +206,12 @@ internal static class Program
             }
 
             // The bytes as they arrived, so that the test can see that nothing escaped them on the way down.
-            var bytes = StdioChannel.Utf8NoBom.GetBytes(line);
+            var bytes = utf8.GetBytes(line);
             await frames.WriteAsync(bytes);
             await frames.WriteAsync("\n"u8.ToArray());
             await frames.FlushAsync();
 
-            await channel.WriteFrameAsync(bytes);
+            await RelayLines.WriteAsync(channel.Output, bytes, CancellationToken.None);
         }
 
         return 0;

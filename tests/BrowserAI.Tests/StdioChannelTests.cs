@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Text;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
+using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;
 using Microsoft.Win32.SafeHandles;
 
@@ -18,21 +19,18 @@ namespace BrowserAI.Tests;
 internal sealed class StdioChannelTests
 {
     /// <summary>
-    /// One character for each way it can go wrong: <c>é</c> is one other byte in code page 437, the MCP SDK's own
-    /// transport escapes the backtick and the angle brackets (see <see cref="PipeServerTransportTests"/>),
-    /// and a CRLF writer makes two bytes of the newline.
+    /// What the relay writes to its client, through the same output. One character for each way it can go wrong:
+    /// <c>é</c> is one other byte in code page 437, the MCP SDK's own transport escapes the backtick and the angle
+    /// brackets (see <see cref="PipeServerTransportTests"/>), and a CRLF writer makes two bytes of the newline. A
+    /// <c>StreamWriter</c> over <c>Encoding.UTF8</c> would write a byte order mark first.
     /// </summary>
-    private const string Payload = "é`<>\n";
-
     [Test]
     public async Task AFrameIsWrittenAsUtf8WithLfAndNoBom()
     {
-        using var output = new MemoryStream();
+        var recorder = new RecordingStream();
+        await using var output = StdioChannel.PumpWrites(recorder);
 
-        using (var channel = StdioChannel.Over(Stream.Null, output))
-        {
-            await channel.WriteFrameAsync(Payload);
-        }
+        await RelayLines.WriteAsync(output, Encoding.UTF8.GetBytes("é`<>\n"), CancellationToken.None);
 
         byte[] expected =
         [
@@ -43,47 +41,8 @@ internal sealed class StdioChannelTests
             0x0A,        // The end of the frame.
         ];
 
-        await Assert.That(output.ToArray()).IsEquivalentTo(expected);
-    }
-
-    [Test]
-    public async Task NoByteOrderMarkPrecedesTheFirstFrame()
-    {
-        using var output = new MemoryStream();
-
-        using (var channel = StdioChannel.Over(Stream.Null, output))
-        {
-            await channel.WriteFrameAsync("{}");
-        }
-
-        // A StreamWriter over Encoding.UTF8 would write EF BB BF first, and no client can parse that frame.
-        await Assert.That(output.ToArray()[0]).IsEqualTo((byte)'{');
-    }
-
-    [Test]
-    public async Task NoCarriageReturnIsEverEmitted()
-    {
-        using var output = new MemoryStream();
-
-        using (var channel = StdioChannel.Over(Stream.Null, output))
-        {
-            await channel.WriteFrameAsync("one");
-            await channel.WriteFrameAsync("two");
-        }
-
-        await Assert.That(output.ToArray()).DoesNotContain((byte)'\r');
-    }
-
-    [Test]
-    public async Task EachFrameIsFlushedBeforeTheCallReturns()
-    {
-        using var output = new MemoryStream();
-        using var channel = StdioChannel.Over(Stream.Null, output);
-
-        await channel.WriteFrameAsync("first");
-
-        // Without a flush the frame would still be in the writer's buffer, and the caller would think it was sent.
-        await Assert.That(output.Length).IsGreaterThan(0);
+        // Nothing reaches the recorder without a flush, so the frame was flushed before the call returned.
+        await Assert.That(Convert.ToHexString(recorder.Bytes)).IsEqualTo(Convert.ToHexString(expected));
     }
 
     /// <summary>
@@ -190,16 +149,18 @@ internal sealed class StdioChannelTests
 
         public List<bool> Pooled { get; } = [];
 
-        public string Text
+        public byte[] Bytes
         {
             get
             {
                 lock (_gate)
                 {
-                    return Encoding.UTF8.GetString([.. _bytes]);
+                    return [.. _bytes];
                 }
             }
         }
+
+        public string Text => Encoding.UTF8.GetString(Bytes);
 
         public override bool CanRead => false;
 
