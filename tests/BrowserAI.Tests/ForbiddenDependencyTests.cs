@@ -33,7 +33,8 @@ internal sealed partial class ForbiddenDependencyTests
     private static readonly string[] CallsOfTheirOwn =
     [
         @"src\BrowserAI\Sessions\DeviceTabs.cs: BrowserCloseTool, RunCodeTool",
-        @"src\BrowserAI\Sessions\FirefoxRestore.cs: RunCodeTool, TabsTool",
+        @"src\BrowserAI\Sessions\FirefoxRestore.cs: TabsTool",
+        @"src\BrowserAI\Sessions\FirefoxRestore.ErrorPages.cs: RunCodeTool",
         @"src\BrowserAI\Sessions\LiveSession.Closing.cs: BrowserCloseTool",
         @"src\BrowserAI\Sessions\PageTools.cs: TabsTool",
     ];
