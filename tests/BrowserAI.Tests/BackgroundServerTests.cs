@@ -77,12 +77,6 @@ internal sealed class BackgroundServerTests
         await Assert.That(state.IdleAt).IsEqualTo(idleAt);
         await Assert.That(state.Reconnect).IsEqualTo(RelayReconnect.McpReconnect);
 
-        var list = await relay.ListAsync();
-        var names = (list.Result?["tools"] as JsonArray ?? []).Select(tool => Json.Text(tool, "name")).ToList();
-
-        await Assert.That(names).Contains(SessionToolSurface.Init).Because(list.Text);
-        await Assert.That(names).Contains("browser_navigate");
-
         // A call reaches the host's sessions: the session it opens is the host's.
         var directory = Path.Combine(rig.Sessions.Root, "opened-through-the-pipe");
         var opened = await relay.RequestAsync("tools/call", Init(directory));
@@ -631,7 +625,7 @@ internal sealed class BackgroundServerTests
     /// the update core is told of both at once, and of the second by the relay's name.
     /// </summary>
     /// <remarks>
-    /// No test here waits on a clock: the link reads a relay's frames in order, so the answer to a <c>tools/list</c>
+    /// No test here waits on a clock: the link reads a relay's frames in order, so the answer to a <c>ping</c>
     /// says that the notice before it was handled.
     /// </remarks>
     [Test]
@@ -649,7 +643,7 @@ internal sealed class BackgroundServerTests
         var moved = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
 
         await relay.SendAsync(Notification(RelayProtocol.Activity, moved));
-        _ = await relay.ListAsync();
+        _ = await relay.PingAsync();
 
         await Assert.That(rig.OnlyRelay().IdleAt).IsEqualTo(moved);
         await Assert.That(rig.Changes).IsGreaterThan(told);
@@ -660,7 +654,7 @@ internal sealed class BackgroundServerTests
         var withdrawn = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
 
         await relay.SendAsync(Notification(RelayProtocol.Withdraw, withdrawn));
-        _ = await relay.ListAsync();
+        _ = await relay.PingAsync();
 
         await Assert.That(string.Join(" | ", rig.Withdrawn)).IsEqualTo(id);
         await Assert.That(rig.OnlyRelay().IdleAt).IsEqualTo(withdrawn);
@@ -675,9 +669,9 @@ internal sealed class BackgroundServerTests
         await Assert.That(Sentence(refused)).Contains("does not serve");
 
         // And the MCP server behind the link goes on answering.
-        var list = await relay.ListAsync();
+        var ping = await relay.PingAsync();
 
-        await Assert.That(list.Result).IsNotNull().Because(list.Text);
+        await Assert.That(ping.Result).IsNotNull().Because(ping.Text);
         await Assert.That(rig.Withdrawn.Count).IsEqualTo(1);
     }
 
@@ -754,10 +748,10 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(unknown).IsEqualTo(new RelayReadiness(Ready: false, rig.Clock.GetUtcNow(), CallInFlight: false));
 
-        // The answers went to the roster and not to the MCP server: the next frame is the answer to this list.
-        var list = await relay.ListAsync();
+        // The answers went to the roster and not to the MCP server: the next frame is the answer to this ping.
+        var ping = await relay.PingAsync();
 
-        await Assert.That(list.Result).IsNotNull().Because(list.Text);
+        await Assert.That(ping.Result).IsNotNull().Because(ping.Text);
     }
 
     /// <summary>
@@ -790,9 +784,9 @@ internal sealed class BackgroundServerTests
         await Assert.That(Json.Text(end.Params, "version")).IsEqualTo(NextVersion);
 
         // The relay is still connected and served, and the end is not done.
-        var list = await relay.ListAsync();
+        var ping = await relay.PingAsync();
 
-        await Assert.That(list.Result).IsNotNull().Because(list.Text);
+        await Assert.That(ping.Result).IsNotNull().Because(ping.Text);
         await Assert.That(ending.IsCompleted).IsFalse().Because("the end was done while the relay was still connected");
 
         // The relay closes its end, and the end is done.
@@ -1093,7 +1087,7 @@ internal sealed class BackgroundServerTests
     /// ends the count by itself.
     /// </summary>
     /// <remarks>
-    /// Every read comes after the answer to a <c>tools/list</c>, which says that the link has counted the frame before
+    /// Every read comes after the answer to a <c>ping</c>, which says that the link has counted the frame before
     /// it.
     /// </remarks>
     [Test]
@@ -1126,7 +1120,7 @@ internal sealed class BackgroundServerTests
 
             // A call the session's child holds is in flight while it is held...
             await relay.SendAsync(Call("held-1", directory, "browser_navigate"));
-            _ = await relay.ListAsync();
+            _ = await relay.PingAsync();
 
             await Assert.That(rig.OnlyRelay().CallInFlight).IsTrue();
             await Assert.That(rig.Roster.Read().Single().CallInFlight).IsTrue();
@@ -1141,12 +1135,12 @@ internal sealed class BackgroundServerTests
 
             // A cancelled call stops counting at its cancellation, answered or not.
             await relay.SendAsync(Call("held-2", directory, "browser_snapshot"));
-            _ = await relay.ListAsync();
+            _ = await relay.PingAsync();
 
             await Assert.That(rig.OnlyRelay().CallInFlight).IsTrue();
 
             await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"held-2","reason":"the suite"}}""");
-            _ = await relay.ListAsync();
+            _ = await relay.PingAsync();
 
             await Assert.That(rig.OnlyRelay().CallInFlight).IsFalse().Because("the client cancelled the call and it is still counted");
         }
@@ -1344,7 +1338,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the session was let go under the call that starts its browser");
 
         clock.Advance(LiveSession.DetachedWindowLook);
-        await Assert.That((await next.RequestAsync("tools/list", [])).Result).IsNotNull();
+        await Assert.That((await next.PingAsync()).Result).IsNotNull();
         await Assert.That(session.IsDetached).IsTrue();
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1).Because("the look at its window let the session go under the call");
 
@@ -1618,7 +1612,7 @@ internal sealed class BackgroundServerTests
         await relay.SendAsync(Hello(rig, "codex-mcp-client", new ConversationFacts(null, null, null, null, home), window: null));
         await Assert.That((await relay.NextAsync()).Result).IsNotNull();
         _ = await relay.InitializeAsync();
-        _ = await relay.ListAsync();
+        _ = await relay.PingAsync();
 
         var before = (await rig.Roster.ConnectedWithNamesAsync()).Single();
 
@@ -1665,7 +1659,7 @@ internal sealed class BackgroundServerTests
         await relay.SendAsync(Hello(rig, "codex-mcp-client", new ConversationFacts(null, null, null, null, home), window: null));
         await Assert.That((await relay.NextAsync()).Result).IsNotNull();
         _ = await relay.InitializeAsync();
-        _ = await relay.ListAsync();
+        _ = await relay.PingAsync();
         _ = await relay.RequestAsync("tools/call", CodexCall(Thread));
 
         var drawn = (await rig.Roster.ConnectedWithNamesAsync()).Single();

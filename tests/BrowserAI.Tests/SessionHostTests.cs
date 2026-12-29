@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Coordination;
-using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -58,49 +57,6 @@ internal sealed class SessionHostTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1)
             .Because("the call went to the child the session already had, and none was started");
         await Assert.That(rig.Host.Sessions.Find(directory)!.AttachedTo).IsEqualTo(second.Proxy.Connection);
-    }
-
-    /// <summary>
-    /// Claude Code 2.1.358 re-dials a server that ended and calls a tool before it lists the tools again.
-    /// A relay lists for its client, so only this rig, with no relay in front of the host, meets that here.
-    /// </summary>
-    [Test]
-    public async Task AClientThatRedialsTheHostWithoutListingIsRefusedOnceAndItsNextCallGoesThrough()
-    {
-        await using var sessions = await NewSessionsAsync();
-        await using var rig = await SessionHostRig.StartAsync(sessions);
-
-        const string ClientName = "claude-code";
-
-        var first = await rig.ConnectAsync(ClientName);
-        var directory = await OpenAsync(first, sessions, "redialled-without-a-list");
-
-        await NavigateAsync(first, directory);
-        await first.EndAsync();
-
-        var redialled = await rig.ConnectAsync(ClientName, listTools: false);
-
-        var refused = await redialled.CallAsync("browser_snapshot", new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = "the suite's client after a re-dial, calling before it lists",
-        });
-
-        await Assert.That((bool?)refused["isError"]).IsTrue();
-        await Assert.That(HostConnection.TextOf(refused)).StartsWith(
-            SessionErrors.ToolListPredatesThisServer("browser_snapshot", BuildVersion.Current, ClientName));
-        await Assert.That(HostConnection.TextOf(refused)).Contains("\n\nThe tools this BrowserAI has now:\n- " + SessionToolSurface.Init + ": ");
-        await Assert.That(HostConnection.TextOf(refused)).DoesNotContain("session host");
-        await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).DoesNotContain("browser_snapshot");
-
-        var served = await redialled.CallAsync("browser_snapshot", new JsonObject
-        {
-            ["session"] = directory,
-            ["why"] = "the suite's client calling again, which is forwarded",
-        });
-
-        await Assert.That((bool?)served["isError"]).IsNotEqualTo(true).Because(HostConnection.TextOf(served));
-        await Assert.That(sessions.SessionChildren.Single().ToolCallsReceived).Contains("browser_snapshot");
     }
 
     [Test]

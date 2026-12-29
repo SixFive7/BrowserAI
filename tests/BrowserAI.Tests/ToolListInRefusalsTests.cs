@@ -59,28 +59,25 @@ internal sealed class ToolListInRefusalsTests
     [Test]
     public async Task TheStaleListRefusalNamesEveryToolTheServerHasNow()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false,
-            toolsList: await UpstreamSurface.SnapshotToolsListResultAsync());
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(
-            sessions: sessions,
-            listsBeforeCalling: false);
+        var snapshot = await UpstreamSurface.SnapshotToolsListResultAsync();
 
-        var first = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = "browser_navigate",
-            ["arguments"] = new JsonObject
-            {
-                ["url"] = "data:text/html,<h1>ok</h1>",
-                ["why"] = "the suite calling before it listed",
-            },
-        });
+        // The relay makes this refusal, from the list it answers its client with.
+        await using var rig = RelayRig.Start(toolList: () => SessionToolSurface.Rewrite(JsonNode.Parse(snapshot)!.AsObject(), RepositoryVerdicts.Committed));
+
+        _ = await rig.ConnectedAsync();
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+
+        // The notification that the list changed comes first.
+        _ = await rig.NextAsync();
+
+        var first = await rig.NextAsync();
+        var text = first.ToolText;
 
         // Read after the refusal: a connection that has listed is not refused.
-        var listed = await rig.Client.RoundTripAsync("tools/list", new JsonObject());
-        var text = TextOf(first);
+        var listed = (await rig.ListAsync()).Result!;
 
-        await Assert.That((bool?)first["isError"]).IsTrue();
-        await Assert.That(text).StartsWith(SessionErrors.ToolListPredatesThisServer("browser_navigate", BuildVersion.Current, "BrowserAI.RawPipeClient"));
+        await Assert.That(first.IsToolError).IsTrue();
+        await Assert.That(text).StartsWith(SessionErrors.ToolListPredatesThisServer("browser_navigate", RelayRig.Facts.Build, "BrowserAI.RelayTests"));
 
         await Assert.That(string.Join(Environment.NewLine, Disagreements(text, listed))).IsEmpty();
         await Assert.That(text.Length).IsLessThanOrEqualTo(ClientTruncationBudget.ErrorResultCharacters);

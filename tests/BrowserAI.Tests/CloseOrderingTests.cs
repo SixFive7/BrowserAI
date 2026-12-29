@@ -279,7 +279,7 @@ internal sealed class CloseOrderingTests
 
             await IdleUntilTheCloseIsHeldAsync(clock, first);
 
-            var shuttingDown = harness.Proxy.DisposeAsync().AsTask();
+            var shuttingDown = harness.Host.DisposeAsync().AsTask();
 
             await WaitUntilAsync(
                 () => shuttingDown.IsCompleted || harness.Logs.Logged(TeardownWaits),
@@ -446,7 +446,7 @@ internal sealed class CloseOrderingTests
 
         if (atShutdown)
         {
-            shuttingDown = harness.Proxy.DisposeAsync().AsTask();
+            shuttingDown = harness.Host.DisposeAsync().AsTask();
 
             await WaitUntilAsync(() => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool), "the shutdown never asked the browser to close");
         }

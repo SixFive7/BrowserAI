@@ -160,7 +160,7 @@ SdkStdioClientTransportTests 1
 ServerRegistryResidueTests 3
 SessionCloseTests 17
 SessionDestroyTests 8
-SessionHostTests 14
+SessionHostTests 13
 SessionIndexTests 17
 SessionListTests 8
 SessionLockTests 31
@@ -180,7 +180,6 @@ SqliteStorageTests 14
 SqliteTargetsTests 1
 SqliteTests 5
 StackProfilerTests 1
-StaleToolListTests 4
 StandardErrorClassifierTests 18
 StandardLocationTests 6
 StarvedPoolTests 3
@@ -219,3 +218,4 @@ VisibleInputWatchTests 15
 WebMcpLaunchTests 2
 WindowWatchTests 5
 WindowsLookTests 21
+WrittenByAnotherVersionTests 2

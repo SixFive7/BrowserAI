@@ -1067,7 +1067,7 @@ internal sealed class SessionCloseTests
             await Assert.That(children.Count).IsEqualTo(2);
 
             // The shutdown, started and not awaited.
-            var shuttingDown = rig.Proxy.DisposeAsync().AsTask();
+            var shuttingDown = rig.Host.DisposeAsync().AsTask();
 
             await WaitUntilAsync(
                 () => children.All(child => child.ToolCallsReceived.Contains(LiveSession.BrowserCloseTool)),

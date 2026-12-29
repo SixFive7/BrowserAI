@@ -745,7 +745,7 @@ internal sealed class DownloadWaitTests
     {
         var id = $"barrier-{Guid.NewGuid():N}";
 
-        await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "tools/list", ["params"] = new JsonObject() }.ToJsonString());
+        await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "ping" }.ToJsonString());
 
         return (await relay.AnswerToAsync(id)).Before;
     }

@@ -19,17 +19,20 @@ namespace BrowserAI.Tests.Harness;
 internal sealed class SessionHostRig : IAsyncDisposable
 {
     private readonly List<HostConnection> _connections = [];
+    private readonly SessionEnvironment _environment;
     private readonly ILoggerFactory _loggerFactory;
     private int _clients;
     private int _disposed;
 
     private SessionHostRig(
         SessionHost host,
+        SessionEnvironment environment,
         RigSessionEnvironment sessions,
         ILoggerFactory loggerFactory,
         CapturingLoggerProvider logs)
     {
         Host = host;
+        _environment = environment;
         Sessions = sessions;
         _loggerFactory = loggerFactory;
         Logs = logs;
@@ -62,14 +65,16 @@ internal sealed class SessionHostRig : IAsyncDisposable
 
         sessions.CaptureSessionRecordsInto(logs);
 
-        return Task.FromResult(new SessionHostRig(SessionHost.Create(loggerFactory, change?.Invoke(sessions.Environment) ?? sessions.Environment), sessions, loggerFactory, logs));
+        var environment = change?.Invoke(sessions.Environment) ?? sessions.Environment;
+
+        return Task.FromResult(new SessionHostRig(SessionHost.Create(loggerFactory, environment), environment, sessions, loggerFactory, logs));
     }
 
     /// <summary>
-    /// A new client connection after its handshake. With <paramref name="listTools"/> it asks for
-    /// the tool list, and <paramref name="folder"/> is where the client runs.
+    /// A new client connection that has done its handshake and asked for the tool list.
+    /// <paramref name="folder"/> is where the client runs.
     /// </summary>
-    public async Task<HostConnection> ConnectAsync(string? clientName = null, bool listTools = true, string? folder = null)
+    public async Task<HostConnection> ConnectAsync(string? clientName = null, string? folder = null)
     {
         var number = Interlocked.Increment(ref _clients);
         var hop = new PipeDuplex($"caller hop {number} (test client ↔ session host)");
@@ -81,7 +86,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
         // A pid of its own, so that a refusal that names the client shows which one it means.
         var connection = new CallerConnection(clientProcessId: 70000 + number) { Folder = folder };
         var proxy = Host.Accept(connection);
-        var server = McpServer.Create(transport, proxy.ServerOptions(), _loggerFactory);
+        var server = McpServer.Create(transport, proxy.ServerOptions().WithTheListOfARelay(_environment), _loggerFactory);
         var serving = server.RunAsync(CancellationToken.None);
         var client = new RawPipeClient(hop);
 #pragma warning restore CA2000
@@ -94,12 +99,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
         }
 
         _ = await client.InitializeAsync(TestDefaults.CallerProtocolVersion, clientName ?? $"rig-client-{number}");
-
-        // Claude Code lists nothing after it connects again. A test about that says so.
-        if (listTools)
-        {
-            _ = await client.RoundTripAsync("tools/list", new JsonObject());
-        }
+        _ = await client.RoundTripAsync("tools/list", new JsonObject());
 
         return opened;
     }

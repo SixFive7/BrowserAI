@@ -204,8 +204,8 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         BackgroundPipeClient.Hello(build ?? Identity.Build, dataRoot ?? Identity.DataRoot, idleAt ?? Clock.GetUtcNow());
 
     /// <summary>
-    /// A relay whose greeting was accepted and whose client has listed the tools, which is the
-    /// state after a client's first turn.
+    /// A relay whose greeting was accepted and whose handshake is done, which is the state after a
+    /// client's first turn.
     /// </summary>
     public async Task<BackgroundPipeClient> ConnectARelayAsync(DateTimeOffset? idleAt = null)
     {
@@ -223,7 +223,6 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
             }
 
             _ = await relay.InitializeAsync();
-            _ = await relay.ListAsync();
 
             return relay;
         }
@@ -635,7 +634,8 @@ internal sealed class BackgroundPipeClient : IDisposable
         return (await AnswerToAsync(id)).Answer;
     }
 
-    public Task<WireFrame> ListAsync() => RequestAsync("tools/list", []);
+    /// <summary>Asks the MCP server behind the link for a sign of life. It has then taken everything sent before this.</summary>
+    public Task<WireFrame> PingAsync() => RequestAsync("ping", []);
 
     /// <summary>
     /// The handshake a relay replays for its client: <c>initialize</c>, its answer, and

@@ -350,7 +350,7 @@ internal sealed class IdleCountdownTests
         _ = await CallAsync(harness, SessionToolSurface.Close, new JsonObject { ["session"] = closed, ["why"] = "a session the seam must leave out" });
 
         var opened = clock.GetUtcNow();
-        var countdowns = harness.Proxy.SessionCountdowns().ToDictionary(countdown => countdown.Directory, StringComparer.OrdinalIgnoreCase);
+        var countdowns = harness.Host.Sessions.Countdowns().ToDictionary(countdown => countdown.Directory, StringComparer.OrdinalIgnoreCase);
 
         await Assert.That(string.Join(",", countdowns.Keys.Select(Path.GetFileName).Order(StringComparer.Ordinal)))
             .IsEqualTo("seam-hidden,seam-never,seam-visible");
@@ -369,7 +369,7 @@ internal sealed class IdleCountdownTests
 
         // The page is told which session never closes, because an empty countdown also means one that is
         // closing or in use.
-        var held = harness.HeldSessions().ToDictionary(session => Path.GetFileName(session.Directory), StringComparer.OrdinalIgnoreCase);
+        var held = harness.Host.Sessions.Held().ToDictionary(session => Path.GetFileName(session.Directory), StringComparer.OrdinalIgnoreCase);
 
         await Assert.That(held["seam-never"].NeverCloses).IsTrue();
         await Assert.That(held["seam-hidden"].NeverCloses).IsFalse();
@@ -380,7 +380,7 @@ internal sealed class IdleCountdownTests
 
         _ = await CallAsync(harness, "browser_frobnicate", new JsonObject { ["session"] = hidden, ["why"] = "a refused call that still names the session" });
 
-        var moved = harness.Proxy.SessionCountdowns().Single(countdown => string.Equals(countdown.Directory, SessionPath.For(hidden).FullPath, StringComparison.OrdinalIgnoreCase));
+        var moved = harness.Host.Sessions.Countdowns().Single(countdown => string.Equals(countdown.Directory, SessionPath.For(hidden).FullPath, StringComparison.OrdinalIgnoreCase));
 
         await Assert.That(moved.ClosesAt).IsEqualTo(clock.GetUtcNow() + ShortPeriod);
         await Assert.That(moved.LastActivity).IsEqualTo(clock.GetUtcNow());
@@ -505,7 +505,7 @@ internal sealed class IdleCountdownTests
         await NoCallHoldsTheCountdownAsync(harness, visible);
         clock.AdvanceTicks(ManualClock.OneTick);
 
-        var countdown = harness.Proxy.SessionCountdowns().Single(entry => string.Equals(entry.Directory, SessionPath.For(visible).FullPath, StringComparison.OrdinalIgnoreCase));
+        var countdown = harness.Host.Sessions.Countdowns().Single(entry => string.Equals(entry.Directory, SessionPath.For(visible).FullPath, StringComparison.OrdinalIgnoreCase));
 
         await Assert.That(countdown.ClosesAt).IsEqualTo(clock.GetUtcNow() + hour)
             .Because("the countdown decided the window was idle with input in it that no check had read");
@@ -598,7 +598,7 @@ internal sealed class IdleCountdownTests
     }
 
     private static SessionCountdown CountdownOf(McpTestHarness harness, string directory) =>
-        harness.Proxy.SessionCountdowns().Single(entry => string.Equals(entry.Directory, SessionPath.For(directory).FullPath, StringComparison.OrdinalIgnoreCase));
+        harness.Host.Sessions.Countdowns().Single(entry => string.Equals(entry.Directory, SessionPath.For(directory).FullPath, StringComparison.OrdinalIgnoreCase));
 
     private static Task<JsonObject> NavigateAsync(McpTestHarness harness, string directory, string why) =>
         CallAsync(harness, "browser_navigate", new JsonObject
@@ -637,7 +637,7 @@ internal sealed class IdleCountdownTests
     /// </remarks>
     private static Task NoCallHoldsTheCountdownAsync(McpTestHarness harness, params string[] directories) =>
         WaitUntilAsync(
-            () => directories.All(directory => harness.HeldSessions().Any(held =>
+            () => directories.All(directory => harness.Host.Sessions.Held().Any(held =>
                 string.Equals(held.Directory, SessionPath.For(directory).FullPath, StringComparison.OrdinalIgnoreCase)
                 && held.IdleCloseAt is not null)),
             $"a call still held the countdown of {string.Join(" and ", directories.Select(Path.GetFileName))} before the arm stepped the clock to its deadline");

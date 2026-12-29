@@ -3,6 +3,7 @@
 
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 
@@ -10,7 +11,8 @@ namespace BrowserAI.Tests.Harness;
 
 /// <summary>
 /// The rig inside the test process: a test client, BrowserAI, and a fake child for each session,
-/// connected by pipes. No other process is started.
+/// connected by pipes. No other process is started. A relay answers the client's <c>tools/list</c>
+/// in the product, and <see cref="RelayToolList"/> does it here.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,6 +34,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
     private readonly PipeDuplex? _callerHop;
     private readonly PipeDuplex? _childHop;
     private readonly FakePlaywrightChild? _directChild;
+    private readonly SessionHost? _host;
     private readonly BrowserProxy? _proxy;
     private readonly McpServer? _server;
     private readonly DirectStdioServerTransport? _serverTransport;
@@ -48,6 +51,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
         _childHop = parts.ChildHop;
         _directChild = parts.Child;
         _callerHop = parts.CallerHop;
+        _host = parts.Host;
         _proxy = parts.Proxy;
         _server = parts.Server;
         _serverTransport = parts.ServerTransport;
@@ -72,12 +76,10 @@ internal sealed class McpTestHarness : IAsyncDisposable
     public RawPipeClient Client { get; }
 
     /// <summary>
-    /// The tool list this server answers, for a test of a refusal that names every tool. Asking for
-    /// it marks the connection as one that has listed, so a test of the refusal of a stale list
-    /// asks after the refusal.
+    /// The tool list this server answers, for a test of a refusal that names every tool.
     /// </summary>
-    public async Task<BrowserAI.Sessions.ToolSignatures> ListedToolsAsync() =>
-        BrowserAI.Sessions.ToolSignatures.From(await Client.RoundTripAsync("tools/list", new System.Text.Json.Nodes.JsonObject()));
+    public async Task<ToolSignatures> ListedToolsAsync() =>
+        ToolSignatures.From(await Client.RoundTripAsync("tools/list", new System.Text.Json.Nodes.JsonObject()));
 
     /// <summary>
     /// The double that a <c>tools/call</c> reaches: the first session's child, or the one double of
@@ -103,27 +105,18 @@ internal sealed class McpTestHarness : IAsyncDisposable
     public CapturingLoggerProvider Logs { get; }
 
     /// <summary>
-    /// The product object, for a test of the options it gives the server. It throws in a rig
-    /// without a BrowserAI.
+    /// What holds the sessions. A test that ends BrowserAI disposes it. It throws in a rig without
+    /// a BrowserAI.
+    /// </summary>
+    public SessionHost Host =>
+        _host ?? throw new InvalidOperationException("This rig speaks straight to the double; there is no BrowserAI in it.");
+
+    /// <summary>
+    /// The product object that answers the client, for a test of the options it gives the server.
+    /// It throws in a rig without a BrowserAI.
     /// </summary>
     public BrowserProxy Proxy =>
         _proxy ?? throw new InvalidOperationException("This rig speaks straight to the double; there is no proxy in it.");
-
-    /// <summary>
-    /// What the proxy's sessions say of themselves, as <c>SessionManager.Held</c> answers the page.
-    /// </summary>
-    /// <remarks>
-    /// A test of the idle close reads <c>IdleCloseAt</c> here, which is empty while a call holds
-    /// the countdown, to know when it may move the clock. The session manager is read by
-    /// reflection, so that the product needs no member for a test.
-    /// </remarks>
-    public IReadOnlyList<BrowserAI.Coordination.HeldSession> HeldSessions()
-    {
-        var field = typeof(BrowserProxy).GetField("_sessions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("BrowserProxy keeps no _sessions field any more, so the rig cannot read what its sessions say of themselves.");
-
-        return ((BrowserAI.Sessions.SessionManager)field.GetValue(Proxy)!).Held();
-    }
 
     /// <summary>
     /// The whole chain: a test client, BrowserAI, and a fake child for each session.
@@ -133,11 +126,6 @@ internal sealed class McpTestHarness : IAsyncDisposable
     /// </param>
     /// <param name="sessions">
     /// The environment to open sessions in, or <see langword="null"/> for one of the rig's own.
-    /// </param>
-    /// <param name="listsBeforeCalling">
-    /// Whether the client asks for the tool list before its first call, as a real client does.
-    /// <see langword="false"/> gives a connection whose list came from an earlier server. It then
-    /// opens no session either, because that is a call and would use up the one refusal.
     /// </param>
     /// <param name="clientName">
     /// What the client calls itself in <c>clientInfo.name</c>, or <see langword="null"/> for the
@@ -155,7 +143,6 @@ internal sealed class McpTestHarness : IAsyncDisposable
     public static async Task<McpTestHarness> ThroughTheProxyAsync(
         Action<FakePlaywrightChild>? configure = null,
         RigSessionEnvironment? sessions = null,
-        bool listsBeforeCalling = true,
         string? clientName = null,
         string? toolsList = null,
         LogLevel minimumLevel = LogLevel.Trace)
@@ -171,6 +158,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
         var loggerFactory = NewLoggerFactory(logs, minimumLevel);
         var stopping = new CancellationTokenSource();
 
+        SessionHost? host = null;
         BrowserProxy? proxy = null;
         DirectStdioServerTransport? serverTransport = null;
         McpServer? server = null;
@@ -182,7 +170,8 @@ internal sealed class McpTestHarness : IAsyncDisposable
 
         try
         {
-            proxy = BrowserProxy.Create(loggerFactory, sessionEnvironment.Environment);
+            host = SessionHost.Create(loggerFactory, sessionEnvironment.Environment);
+            proxy = host.Accept(new CallerConnection());
 
             var callerHop = new PipeDuplex("caller hop (test client ↔ BrowserAI)");
 
@@ -190,24 +179,19 @@ internal sealed class McpTestHarness : IAsyncDisposable
                 StdioChannel.Over(callerHop.ServerReads, callerHop.ServerWrites),
                 loggerFactory);
 
-            server = McpServer.Create(serverTransport, proxy.ServerOptions(), loggerFactory);
+            server = McpServer.Create(serverTransport, proxy.ServerOptions().WithTheListOfARelay(sessionEnvironment.Environment), loggerFactory);
 
             var serverTask = server.RunAsync(stopping.Token);
             var client = new RawPipeClient(callerHop);
 
             _ = await client.InitializeAsync(TestDefaults.CallerProtocolVersion, clientName);
 
-            // A tools/call before any tools/list is refused once, so a rig that did not list would
-            // get that refusal on its own browserai_init. StaleToolListTests passes false to test
-            // the refusal.
-            if (listsBeforeCalling)
-            {
-                _ = await client.RoundTripAsync("tools/list", new System.Text.Json.Nodes.JsonObject());
-            }
+            // As a real client does before its first call.
+            _ = await client.RoundTripAsync("tools/list", new System.Text.Json.Nodes.JsonObject());
 
             // One session for the tests to use, because every tool call needs one. It makes a
             // folder, a lock and a log in the suite's scratch folder.
-            var session = listsBeforeCalling && sessionEnvironment.CanOpenSessions && sessionEnvironment.OpensDefaultSession
+            var session = sessionEnvironment.CanOpenSessions && sessionEnvironment.OpensDefaultSession
                 ? await OpenDefaultSessionAsync(client, sessionEnvironment)
                 : null;
 
@@ -218,6 +202,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
                 Logs = logs,
                 CallerHop = callerHop,
                 Client = client,
+                Host = host,
                 Proxy = proxy,
                 Server = server,
                 ServerTransport = serverTransport,
@@ -236,6 +221,11 @@ internal sealed class McpTestHarness : IAsyncDisposable
             if (serverTransport is not null)
             {
                 await serverTransport.DisposeAsync();
+            }
+
+            if (host is not null)
+            {
+                await host.DisposeAsync();
             }
 
             if (proxy is not null)
@@ -326,7 +316,9 @@ internal sealed class McpTestHarness : IAsyncDisposable
         // Read before anything is disposed, because disposing the server ends its task too.
         _serverTaskDoneBeforeDispose = _serverTask.IsCompleted;
 
-        // 4. The server, its transport and then the proxy, which ends each session's child.
+        // 4. The server, its transport, and then the host, which ends each session's child as when
+        // BrowserAI ends. The proxy comes after it: before it, it would let its sessions go as when
+        // a client leaves.
         if (_server is not null)
         {
             await _server.DisposeAsync();
@@ -337,12 +329,17 @@ internal sealed class McpTestHarness : IAsyncDisposable
             await _serverTransport.DisposeAsync();
         }
 
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+
         if (_proxy is not null)
         {
             await _proxy.DisposeAsync();
         }
 
-        // After the proxy, whose disposal ends every session. This closes the pipes that their
+        // After the host, whose disposal ends every session. This closes the pipes that their
         // children were on.
         if (_sessions is not null)
         {
@@ -429,6 +426,8 @@ internal sealed class McpTestHarness : IAsyncDisposable
         public required Task ServerTask { get; init; }
 
         public PipeDuplex? CallerHop { get; init; }
+
+        public SessionHost? Host { get; init; }
 
         public BrowserProxy? Proxy { get; init; }
 

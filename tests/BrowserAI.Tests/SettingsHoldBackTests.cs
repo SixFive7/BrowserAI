@@ -205,7 +205,7 @@ internal sealed class SettingsHoldBackTests
         // Nothing changed: the same browser, no close sent. Only the countdown moved.
         await Assert.That(before.HasStopped).IsFalse();
         await Assert.That(before.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
-        await Assert.That(harness.Proxy.SessionCountdowns().Single().ClosesAt).IsEqualTo(clock.GetUtcNow() + ShortPeriod)
+        await Assert.That(harness.Host.Sessions.Countdowns().Single().ClosesAt).IsEqualTo(clock.GetUtcNow() + ShortPeriod)
             .Because("a held-back call named the live session and did not start its countdown again");
 
         var switched = await CallAsync(harness, SessionToolSurface.Resume, ResumeArguments(directory, asked));
@@ -343,7 +343,7 @@ internal sealed class SettingsHoldBackTests
 
             // A connection's messages are taken in order, so when this one is answered both calls have come, and
             // neither has been answered.
-            await relay.SendAsync("""{"jsonrpc":"2.0","id":"barrier","method":"tools/list","params":{}}""");
+            await relay.SendAsync("""{"jsonrpc":"2.0","id":"barrier","method":"ping"}""");
             await Assert.That((await relay.AnswerToAsync("barrier")).Before).IsEmpty();
 
             writer.Execute("COMMIT;");

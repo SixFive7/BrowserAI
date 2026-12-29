@@ -7,7 +7,6 @@ using System.Reflection;
 using System.Security.AccessControl;
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
-using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
@@ -44,27 +43,25 @@ internal sealed partial class ErrorCatalogueTests
             await refusedOnceAsync(client);
         }
 
-        // A function of its own, because CA2000 does not follow an `await using` declaration inside a loop.
+        // A function of its own, because CA2000 does not follow an `await using` declaration inside a loop. The
+        // relay makes this refusal, so the rig is a relay's.
         static async Task refusedOnceAsync(string client)
         {
-            await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
-            await using var rig = await McpTestHarness.ThroughTheProxyAsync(
-                sessions: sessions,
-                listsBeforeCalling: false,
-                clientName: client);
+            await using var rig = RelayRig.Start();
 
-            var refused = await CallAsync(rig, "browser_navigate", new JsonObject
-            {
-                ["url"] = "data:text/html,x",
-            });
+            _ = await rig.ConnectedAsync(client);
+            await rig.SendAsync(RelayRig.CallFrame("1"));
 
-            await Assert.That((bool?)refused["isError"]).IsTrue();
+            await Assert.That((await rig.NextAsync()).Method).IsEqualTo("notifications/tools/list_changed");
 
-            // The list is read after the refusal, because listing first would have prevented it.
+            var refused = await rig.NextAsync();
+
+            await Assert.That(refused.IsToolError).IsTrue();
+
             Match(
-                TextOf(refused),
+                refused.ToolText,
                 nameof(SessionErrors.ToolListPredatesThisServer),
-                SessionErrors.ToolListPredatesThisServer("browser_navigate", BuildVersion.Current, client, tools: await rig.ListedToolsAsync()));
+                SessionErrors.ToolListPredatesThisServer("browser_navigate", RelayRig.Facts.Build, client, ToolSignatures.From(RelayRig.ToolList())));
         }
     }
 
