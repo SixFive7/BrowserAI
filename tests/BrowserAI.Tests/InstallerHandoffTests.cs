@@ -131,7 +131,6 @@ internal sealed class InstallerHandoffTests
         // The check stands on the one path that serves a client: after the sweep has branched off, and before
         // the relay. A console is not a pipe, so no second question about a console is needed.
         await Assert.That(program).Contains("if (!StandardInput.IsAPipe())");
-        await Assert.That(program).DoesNotContain("StandardInput.IsAConsole()");
 
         var sweep = program.IndexOf("args.Contains(SweepArgument, StringComparer.Ordinal)", StringComparison.Ordinal);
         var check = program.IndexOf("if (!StandardInput.IsAPipe())", StringComparison.Ordinal);
@@ -162,23 +161,16 @@ internal sealed class InstallerHandoffTests
     }
 
     /// <summary>
-    /// The console question costs nothing, changes nothing, and answers the same thing twice.
+    /// The question about the pipe costs nothing, changes nothing, and answers the same thing twice.
     /// </summary>
     /// <remarks>
     /// Its answer cannot be asserted: a test host started by PowerShell's <c>Start-Process</c> with a
     /// hidden window inherits a console, and one started from Git Bash with its output piped inherits a
-    /// pipe. A question that consumed a byte of standard input or changed a console mode would damage the
-    /// protocol channel.
+    /// pipe. A question that consumed a byte of standard input would damage the protocol channel.
     /// </remarks>
     [Test]
-    public async Task TheConsoleQuestionIsRepeatableAndHasNoSideEffect()
+    public async Task TheQuestionAboutThePipeIsRepeatableAndHasNoSideEffect()
     {
-        var first = StandardInput.IsAConsole();
-
-        await Assert.That(StandardInput.IsAConsole()).IsEqualTo(first);
-        await Assert.That(StandardInput.IsAConsole()).IsEqualTo(first);
-
-        // The pipe question is about the same handle and must not consume it either.
         var pipe = StandardInput.IsAPipe();
 
         await Assert.That(StandardInput.IsAPipe()).IsEqualTo(pipe);

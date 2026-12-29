@@ -17,7 +17,7 @@ namespace BrowserAI.Tests.Harness;
 /// <para>
 /// Nothing shows on the screen. The launcher is the test probe, started with <c>CreateNoWindow</c>,
 /// and it starts the product with <c>CREATE_NO_WINDOW</c>. The product then has a console without a
-/// window, and <see cref="Interop.StandardInput.IsAConsole"/> says yes to it.
+/// window, and <see cref="Interop.StandardInput.IsAPipe"/> says no to it.
 /// </para>
 /// <para>
 /// No stream may be redirected. .NET then sets <c>STARTF_USESTDHANDLES</c> and fills in the other
