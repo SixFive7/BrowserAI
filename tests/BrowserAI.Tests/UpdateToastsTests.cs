@@ -228,6 +228,34 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
+    /// A request for the older version that comes only after the newer one's shows nothing, and does not keep the newer
+    /// one's from being shown.
+    /// </summary>
+    [Test]
+    public async Task ALateRequestForAnOlderVersionDoesNotCostTheNewerOneItsToast()
+    {
+        using var rig = new Rig();
+        var names = new TaskCompletionSource();
+
+        rig.Holds.Snapshot = rig.Holds.Snapshot with { Version = "1.3.0" };
+        rig.Holds.NamedReadWaitsFor = names.Task;
+
+        var newer = rig.Toasts.HeldAsync("1.3.0");
+
+        rig.Holds.NamedReadWaitsFor = Task.CompletedTask;
+        await rig.Toasts.HeldAsync("1.2.0");
+
+        await Assert.That(rig.Surface.Lines()).IsEmpty();
+
+        names.SetResult();
+        await newer;
+
+        await Assert.That(rig.Surface.Shown.Count).IsEqualTo(1).Because("the newer version's notification was never shown");
+        await Assert.That(rig.Surface.Shown[0].Xml).Contains("BrowserAI 1.3.0 is ready to install");
+        await Assert.That(rig.Toasts.Counting).IsTrue();
+    }
+
+    /// <summary>
     /// While Windows does not answer a second of the countdown, the seconds after it are left out and do not wait
     /// behind it. The countdown goes on once it has answered.
     /// </summary>

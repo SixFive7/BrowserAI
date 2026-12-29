@@ -59,8 +59,14 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
     /// <summary>1 while a second of the countdown is being written, so that seconds do not pile up while Windows does not answer.</summary>
     private int _writing;
 
-    /// <summary>How many ready toasts were asked for. The last one asked for is the one that counts.</summary>
+    /// <summary>How many ready toasts were asked for.</summary>
     private int _readyRequests;
+
+    /// <summary>
+    /// Which of them was raised last. One that was asked for earlier comes too late. One that was asked for later does
+    /// not count before it is raised: it can be for an older version, and is then never raised.
+    /// </summary>
+    private int _raisedRequest;
 
     private CountdownTrack _track;
     private uint _sequence;
@@ -147,7 +153,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
         // stays. Or a newer version is ready, whose toast has the same place.
         if (string.Equals(_raisedFor, version, StringComparison.Ordinal)
             || others != _others
-            || request != _readyRequests
+            || request < _raisedRequest
             || holds.State is not UpdateHoldState.Held
             || !string.Equals(holds.Version, version, StringComparison.Ordinal))
         {
@@ -156,6 +162,7 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
         StopCounting();
         _raisedFor = version;
+        _raisedRequest = request;
 
         var (values, track) = UpdateToastContent.ReadyData(holds, _clock.GetUtcNow(), _zone(), default);
         var waited = string.Equals(await RememberedAsync().ConfigureAwait(false), version, StringComparison.Ordinal);
