@@ -129,6 +129,10 @@ puts each headline on the release page, with a link to its details.
   A browser sends them all along, and with more than 8 KB of them it showed its own error page
   instead. There is room for 32 KB now.
 
+- 🐛 **An older tab of BrowserAI's page works again when no newer one is open.**
+  One from your browser's history, or one that the browser restored, said that a newer tab had
+  replaced it, although that tab was closed long ago.
+
 - 🐛 **A browser that stands still no longer makes BrowserAI use more and more memory.**
   When a tab with BrowserAI's page takes nothing in for about a minute, BrowserAI ends the
   connection. The tab connects again by itself once its browser wakes up, and shows how things are then.

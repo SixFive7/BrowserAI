@@ -159,10 +159,12 @@ internal static class PageEvents
 /// <summary>The tabs of one listener: which is the newest, which are connected, and when the last one left.</summary>
 /// <remarks>
 /// <para>
-/// The newest tab wins. Every address handed out carries the next number. When a tab connects with the
-/// highest number so far, every older tab is told it was replaced and closes itself. That happens when the
-/// newer tab arrives and not when its address is handed out, so a browser that never opened the new tab
-/// leaves the old one working. A reload keeps its address, and so its number.
+/// The newest open tab wins. Every address handed out carries the next number. When a tab connects, every
+/// open tab with a lower number is told it was replaced and closes itself, and so is the tab that connects
+/// when one with a higher number is open. That happens when the newer tab arrives and not when its address
+/// is handed out, so a browser that never opened the new tab leaves the old one working. An older address,
+/// from the browser's history for instance, works while no newer tab is open. A reload keeps its address,
+/// and so its number.
 /// </para>
 /// <para>
 /// A tab is connected while its stream is open. The kernel ends the stream when the tab, the browser or the
@@ -181,7 +183,6 @@ internal sealed class PageTabs : IDisposable
     private ITimer? _timer;
     private long _lastActivity;
     private int _handedOut;
-    private int _newest;
     private bool _closing;
     private bool _disposed;
 
@@ -281,7 +282,6 @@ internal sealed class PageTabs : IDisposable
     public TabStream? Connect(int tab, PageKind page, string? subject = null)
     {
         var stream = new TabStream(tab, page, subject);
-        List<TabStream> replaced = [];
 
         lock (_gate)
         {
@@ -292,17 +292,9 @@ internal sealed class PageTabs : IDisposable
 
             _streams.Add(stream);
 
-            if (tab > _newest)
-            {
-                _newest = tab;
-                replaced.AddRange(_streams.Where(other => other.Tab < tab && !other.Superseded));
-            }
-            else if (tab < _newest)
-            {
-                replaced.Add(stream);
-            }
+            var newest = _streams.Where(other => !other.Superseded).Max(other => other.Tab);
 
-            foreach (var old in replaced)
+            foreach (var old in _streams.Where(other => other.Tab < newest))
             {
                 old.Supersede();
             }

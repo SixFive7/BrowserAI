@@ -329,6 +329,39 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
+    /// An older address, as from the browser's history or with no number at all, works once the newer tab
+    /// has gone. A tab that opens after it with a higher number replaces it again.
+    /// </summary>
+    [Test]
+    [Arguments(1)]
+    [Arguments(0)]
+    public async Task AnOlderAddressWorksWhenNoNewerTabIsOpen(int older)
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        _ = await rig.HandOutAsync();
+        _ = await rig.HandOutAsync();
+
+        using (var newest = await rig.StreamAsync(rig.Gate.Root, 2))
+        {
+            await Assert.That(await newest.NextNamedAsync(PageEvents.State)).IsNotNull();
+        }
+
+        await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 0)).IsTrue();
+
+        using var reopened = await rig.StreamAsync(rig.Gate.Root, older);
+
+        await Assert.That((await reopened.NextAsync())?.Name).IsEqualTo(PageEvents.State);
+        await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
+
+        using var again = await rig.StreamAsync(rig.Gate.Root, 2);
+
+        await Assert.That((await again.NextAsync())?.Name).IsEqualTo(PageEvents.State);
+        await Assert.That(await reopened.NextNamedAsync(PageEvents.Superseded)).IsNotNull();
+        await Assert.That(await reopened.EndAsync()).IsTrue();
+    }
+
+    /// <summary>
     /// A browser sends the cookies of every server on this PC to each of them. The page opens with 16 KB
     /// of them, at the first address and at the one without the token.
     /// </summary>
