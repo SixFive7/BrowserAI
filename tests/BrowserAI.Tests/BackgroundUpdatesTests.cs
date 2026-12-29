@@ -800,6 +800,7 @@ internal sealed class BackgroundUpdatesTests
         // The client's own name and version, beside the words the protocol uses for it.
         await Assert.That(codex).IsEqualTo(new HoldingRelay("codex-mcp-client 0.155.0", @"C:\repo", now - TimeSpan.FromMinutes(3), false, RelayReconnect.NewConversation)
         {
+            Id = "1",
             ClientName = "codex-mcp-client",
             ClientVersion = "0.155.0",
         });
@@ -810,6 +811,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(codex.CallInFlight).IsFalse();
         await Assert.That(claude).IsEqualTo(new HoldingRelay("claude-code 2.1.300", @"C:\project", claudeIdleAt, true, RelayReconnect.Unknown)
         {
+            Id = "2",
             ClientName = "claude-code",
             ClientVersion = "2.1.300",
         });

@@ -151,6 +151,9 @@ puts each headline on the release page, with a link to its details.
   The new name is there within a minute. Before, it came when you loaded the page again or an agent used
   BrowserAI.
 
+- 🐛 **The update page names your conversations, also when BrowserAI needs long to read the names.**
+  Two conversations in one folder looked the same there, and you could not tell which one held the update.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

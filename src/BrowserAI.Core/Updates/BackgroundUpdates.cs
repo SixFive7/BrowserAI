@@ -383,6 +383,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         {
             relays.Add(new HoldingRelay(ClientOf(relay), relay.ProjectFolder, relay.IdleAt, relay.CallInFlight, relay.Reconnect is RelayReconnect.Unknown ? ReconnectOf(relay.ClientName) : relay.Reconnect, relay.Conversation, relay.Label, relay.Window)
             {
+                Id = relay.Id,
                 ClientName = relay.ClientName,
                 ClientVersion = relay.ClientVersion,
             });

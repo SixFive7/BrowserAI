@@ -181,6 +181,51 @@ internal sealed class PagePatienceTests
         await Assert.That(await WaitForAsync(async () => (await PageRig.GetAsync(rig.Root + "update?tab=1")).Body.Contains(Named, StringComparison.Ordinal))).IsTrue();
     }
 
+    /// <summary>
+    /// Where every read of the names takes longer than the page waits, an open tab shows the names of the last one
+    /// that ended.
+    /// </summary>
+    [Test]
+    public async Task TheNamesOfAReadThatEndedLateAreOnThePageWhileTheNextOneIsAsSlow()
+    {
+        static TaskCompletionSource slow() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = slow();
+        var second = slow();
+        var held = Held();
+        var holds = new CountedHolds { Snapshot = held with { Relays = [.. held.Relays.Select(static relay => relay with { Id = "a" })] }, Hold = first };
+
+        await using var rig = await PageRig.CreateAsync(holds: holds);
+
+        try
+        {
+            var asked = PageRig.GetAsync(await rig.HandOutAsync(PageKind.Update));
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, asked)).IsTrue();
+            await Assert.That((await asked).Body).DoesNotContain(Named);
+
+            using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "update");
+
+            holds.Hold = second;
+            first.SetResult();
+
+            // The watch starts the second read and does not wait for its end.
+            await Assert.That(await WaitForAsync(() =>
+            {
+                rig.Clock.Advance(ProcessBounds.PageReadPatience);
+                return holds.Named is 2 && rig.Page.View(PageKind.Update).Holds?.Relays is [{ Label: not null }];
+            })).IsTrue();
+
+            await Assert.That(await DashboardTests.StateContainingAsync(stream, "Fix the <checkout> total")).IsNotNull();
+            await Assert.That(holds.Named).IsEqualTo(2);
+        }
+        finally
+        {
+            _ = first.TrySetResult();
+            second.SetResult();
+        }
+    }
+
     /// <remarks>A link's start gives up after ten seconds, and the file-system thread can be busy for longer.</remarks>
     [Test]
     public async Task AFolderThatIsThereIsOpenedWithoutTheFileSystemThread()

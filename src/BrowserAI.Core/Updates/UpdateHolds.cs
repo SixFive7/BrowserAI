@@ -75,6 +75,12 @@ internal sealed record HoldingRelay(
     ConversationName? Label = null,
     ClientWindow? Window = null)
 {
+    /// <summary>
+    /// The background's own name for the connection (<see cref="RelayState.Id"/>), by which a reader knows the same
+    /// relay in two snapshots. No page shows it.
+    /// </summary>
+    public string? Id { get; init; }
+
     /// <summary>What its client put in <c>clientInfo.name</c>, or <see langword="null"/>.</summary>
     public string? ClientName { get; init; }
 

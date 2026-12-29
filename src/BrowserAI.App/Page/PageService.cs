@@ -114,6 +114,12 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     private Task? _lateHolds;
 
     /// <summary>
+    /// The relays as the last read of their names gave them, however late that was. Where every such read takes
+    /// longer than the page waits, this is where its names come from.
+    /// </summary>
+    private IReadOnlyList<HoldingRelay> _namedRelays = [];
+
+    /// <summary>
     /// The traces being opened in the viewer, by file, so that a tab that asks again waits for the same opening.
     /// One that has ended stays until a tab takes it, or for <see cref="ProcessBounds.PageOpeningKept"/>.
     /// </summary>
@@ -1122,8 +1128,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <remarks>
     /// The conversations are named only while an update waits, because a name is read from the app's own
     /// records, and without an update the page shows no holder. The names are waited for no longer than
-    /// <see cref="ProcessBounds.PageReadPatience"/>; until they are in, the page uses BrowserAI's own words,
-    /// and no second read starts beside a late one.
+    /// <see cref="ProcessBounds.PageReadPatience"/>; until they are in, the page uses the names of the read before,
+    /// or BrowserAI's own words, and no second read starts beside a late one.
     /// </remarks>
     private async Task<UpdateHoldSnapshot?> ReadHoldsAsync()
     {
@@ -1131,12 +1137,17 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             var unnamed = Holds.ReadCountdown();
 
-            if (unnamed.State is UpdateHoldState.None || Volatile.Read(ref _lateHolds) is { IsCompleted: false })
+            if (unnamed.State is UpdateHoldState.None)
             {
                 return unnamed;
             }
 
-            var named = Holds.ReadAsync();
+            if (Volatile.Read(ref _lateHolds) is { IsCompleted: false })
+            {
+                return WithTheLastNames(unnamed);
+            }
+
+            var named = readNamesAsync();
 
             if (await InPatienceAsync(named).ConfigureAwait(false))
             {
@@ -1144,7 +1155,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
 
             Volatile.Write(ref _lateHolds, named);
-            return unnamed;
+            return WithTheLastNames(unnamed);
         }
 #pragma warning disable CA1031 // A read that failed is a page that says so, never a background that stops.
         catch (Exception failure)
@@ -1153,6 +1164,32 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             PageServiceLog.HoldsUnread(_logger, failure);
             return null;
         }
+
+        async Task<UpdateHoldSnapshot> readNamesAsync()
+        {
+            var read = await Holds.ReadAsync().ConfigureAwait(false);
+
+            Volatile.Write(ref _namedRelays, read.Relays);
+            return read;
+        }
+    }
+
+    /// <summary>
+    /// What holds the update now, with what the last read of the names said of each relay that is still connected.
+    /// </summary>
+    private UpdateHoldSnapshot WithTheLastNames(UpdateHoldSnapshot unnamed)
+    {
+        var last = Volatile.Read(ref _namedRelays);
+
+        return unnamed with
+        {
+            Relays =
+            [
+                .. unnamed.Relays.Select(relay => last.FirstOrDefault(named => named.Id is not null && string.Equals(named.Id, relay.Id, StringComparison.Ordinal)) is { } named
+                    ? relay with { Conversation = named.Conversation, Label = named.Label, Window = named.Window }
+                    : relay),
+            ],
+        };
     }
 
     /// <summary>Where the updates come from and when BrowserAI last checked, or nothing reported where the read failed.</summary>
