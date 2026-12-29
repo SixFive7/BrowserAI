@@ -578,7 +578,7 @@ internal sealed class SessionOpening(
                 .Append("Close with ").Append(SessionToolSurface.Close).Append(" before you read it: a browser that is killed loses the recording. Service workers are BLOCKED while it is on, so the site may behave differently from an ordinary run. Delete the file when you are done with it.\n");
         }
 
-        _ = text.Append(HowItGotHere(record, PageRoom.Widest));
+        _ = text.Append(HowItGotHere(record));
 
         // Only the sessions under the same folder, and never all of this machine's, which would
         // bring other projects' sessions into the conversation.

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using BrowserAI.Hosting;
 using BrowserAI.Storage;
 using static BrowserAI.Sessions.SessionAnswers;
 using static BrowserAI.Sessions.SessionStanding;
@@ -53,7 +54,7 @@ internal static class CatchUpText
     /// The least room, in characters, that page 1 gives the texts of failures before what is in the
     /// folder is shortened for them.
     /// </summary>
-    public const int FailuresOnPageOne = 1_000;
+    private const int FailuresOnPageOne = 1_000;
 
     /// <summary>What stands before the text of a call that was held back. The longest such label.</summary>
     private const string HeldBackWith = "      it was held back with: ";
@@ -106,7 +107,7 @@ internal static class CatchUpText
     /// <param name="Logins">How many characters the names of saved logins take together.</param>
     /// <param name="Text">How long a quoted text may be.</param>
     /// <param name="Statements">How many values of one field of the record are printed.</param>
-    public sealed record PageRoom(int Folders, int FoldersPerKind, int Name, int Logins, int Text, int Statements)
+    private sealed record PageRoom(int Folders, int FoldersPerKind, int Name, int Logins, int Text, int Statements)
     {
         /// <summary>What stands where something was shortened.</summary>
         public const string Marker = "[...]";
@@ -206,11 +207,82 @@ internal static class CatchUpText
         return shares;
     }
 
+    /// <summary>Page 1 whole, within <see cref="PageOneLength"/>.</summary>
+    /// <remarks>
+    /// When it is too long it is written again with less room: fewer folders by name, and long
+    /// names and texts shortened. What is left out is counted where it would have stood. The texts of
+    /// failures get what the rest leaves, and only when that is little is the rest shortened too.
+    /// </remarks>
+    /// <param name="log">The log's half of the page, for a number of characters its failures may take.</param>
+    /// <param name="session">What was read of the session beside its log.</param>
+    public static string PageOne(Func<int, string> log, SessionAtOneMoment session)
+    {
+        var record = session.Record;
+        var page = string.Empty;
+
+        foreach (var room in PageRoom.FromTheWidest)
+        {
+            var rest = new StringBuilder();
+
+            WhatIsHereNowInto(rest, session.Location, session.Contents, session.Output, session.Now, session.Destroy, room);
+            _ = rest.Append(HowItGotHere(record, room));
+
+            var head = new StringBuilder()
+                .Append("Session: ").Append(session.Location.FullPath).Append('\n')
+                .Append("  browser: ").Append(record.Browser).Append('\n')
+                .Append("  created: ").Append(Stamp(record.Created)).Append("   (").Append(Age(session.Now - record.Created)).Append(" ago)\n")
+                .Append("  last touched: ").Append(Stamp(record.LastUsed)).Append("   (").Append(Age(session.Now - record.LastUsed)).Append(" ago)\n")
+                .Append("  ").Append(session.InUse).Append('\n')
+                .Append("  ").Append(SessionErrors.Recorded(record.Purpose)).Append('\n');
+
+            if (session.LastClose is { } close)
+            {
+                _ = head.Append("  ").Append(session.IsHeld ? "last recorded close" : "last close").Append(": ").Append(room.Cut(CloseReasons.Of(close))).Append('\n');
+            }
+
+            if (session.Destroy is DestroyStands.CutOff && record.DestroyBegun is { } begun)
+            {
+                _ = head.Append("  NOTE: ").Append(ADestroyHasNotFinished(begun, room)).Append('\n');
+            }
+
+            // On page 1 only, because it is about the server and not about the page.
+            if (record.BrowserAiVersion is { Length: > 0 } stamped
+                && !string.Equals(stamped, BuildVersion.Current, StringComparison.Ordinal))
+            {
+                _ = head.Append("  NOTE: ").Append(ServedByADifferentVersion(stamped)).Append('\n');
+            }
+
+            if (room != PageRoom.Widest)
+            {
+                _ = head.Append("  ").Append(PageRoom.Marker).Append(" stands where a long name or text was shortened, so that this page is not cut on its way to you.\n");
+            }
+
+            page = $"{head}{log(int.MaxValue)}{rest}";
+
+            if (page.Length <= PageOneLength)
+            {
+                return page;
+            }
+
+            // What is left beside everything else, when the failures alone made it too long.
+            var left = PageOneLength - head.Length - rest.Length - log(0).Length;
+
+            page = $"{head}{log(Math.Max(0, left))}{rest}";
+
+            if (left >= FailuresOnPageOne && page.Length <= PageOneLength)
+            {
+                return page;
+            }
+        }
+
+        return WholeLinesWithin(page);
+    }
+
     /// <summary>
     /// A page as far as <see cref="PageOneLength"/> goes, with a last line that counts what is left
     /// out. The least important parts stand last.
     /// </summary>
-    public static string WholeLinesWithin(string page)
+    private static string WholeLinesWithin(string page)
     {
         if (page.Length <= PageOneLength)
         {
@@ -236,8 +308,10 @@ internal static class CatchUpText
     /// <summary>
     /// The log half of a page: which page it is, its entries, and the call that fetches the next.
     /// </summary>
-    public static void AppendTheLog(StringBuilder text, SessionPath location, IReadOnlyList<SessionLogRow> rows, int page, long pages, long skip, long total, int forFailures)
+    public static string TheLog(SessionPath location, IReadOnlyList<SessionLogRow> rows, int page, long pages, long skip, long total, int forFailures)
     {
+        var text = new StringBuilder();
+
         // What changes from one moment to the next is on page 1 only. The folder and the guard are
         // read anew at each call, so two pages that repeated them could disagree. The log only
         // grows at its end, so an append changes the last page and no other.
@@ -298,6 +372,8 @@ internal static class CatchUpText
         {
             _ = text.Append("  → this is the last page; it is the only one that can change while the session is live.\n");
         }
+
+        return text.ToString();
     }
 
     /// <summary>Renders one log row into the answer.</summary>
@@ -409,7 +485,7 @@ internal static class CatchUpText
             PageRoom.Widest);
 
     /// <summary>The same, from a walk that was already made.</summary>
-    public static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, string output, DateTimeOffset now, DestroyStands destroy, PageRoom room)
+    private static void WhatIsHereNowInto(StringBuilder text, SessionPath location, SessionContents contents, string output, DateTimeOffset now, DestroyStands destroy, PageRoom room)
     {
         _ = text.Append('\n').Append("WHAT IS HERE NOW -- the directory, walked just now. This is what is true; it does not know why any of it exists.\n");
 
@@ -776,7 +852,9 @@ internal static class CatchUpText
     /// <summary>
     /// What an answer about a session says of a destroy that began and has not finished.
     /// </summary>
-    public static string ADestroyHasNotFinished(Statement<string> begun, PageRoom room) =>
+    public static string ADestroyHasNotFinished(Statement<string> begun) => ADestroyHasNotFinished(begun, PageRoom.Widest);
+
+    private static string ADestroyHasNotFinished(Statement<string> begun, PageRoom room) =>
         $"A {SessionToolSurface.Destroy} of this session began at {SessionErrors.When(begun.At)}, which gave the reason \"{room.Cut(begun.Value.Replace('\n', ' '))}\", and it has not finished. "
         + "What it had deleted is gone, which can include the browser profile with its logins, the downloads and the output. "
         + $"If the session was meant to go, call {SessionToolSurface.Destroy} on it again.";
@@ -792,12 +870,16 @@ internal static class CatchUpText
     /// prints nothing here.
     /// </remarks>
     /// <param name="record">The record, as read.</param>
+    /// <returns>The block, or an empty string when nothing has changed.</returns>
+    public static string HowItGotHere(SessionRecord record) => HowItGotHere(record, PageRoom.Widest);
+
+    /// <inheritdoc cref="HowItGotHere(SessionRecord)"/>
+    /// <param name="record">The record, as read.</param>
     /// <param name="room">
     /// How many statements of a field there is room for. Those between the first and the last ones
     /// are counted.
     /// </param>
-    /// <returns>The block, or an empty string when nothing has changed.</returns>
-    public static string HowItGotHere(SessionRecord record, PageRoom room)
+    private static string HowItGotHere(SessionRecord record, PageRoom room)
     {
         var fields = new List<string>();
 

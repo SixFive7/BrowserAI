@@ -826,7 +826,7 @@ internal sealed class SessionManager : IAsyncDisposable
             // First, because such a session's profile can be empty while its log speaks of a login.
             if (record.DestroyLeftUnfinished is { } unfinished)
             {
-                notes.Add(ADestroyHasNotFinished(unfinished, PageRoom.Widest));
+                notes.Add(ADestroyHasNotFinished(unfinished));
             }
 
             if (already is null && record.LastClose is { } lastClose)
@@ -1059,7 +1059,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 + $"  {output}\n"
                 + $"  {_standing.InUse(session, record)}\n"
                 + (record.DestroyLeftUnfinished is { } unfinished && _standing.DestroyOf(session, record) is DestroyStands.CutOff
-                    ? $"  NOTE: {ADestroyHasNotFinished(unfinished, PageRoom.Widest)}\n"
+                    ? $"  NOTE: {ADestroyHasNotFinished(unfinished)}\n"
                     : string.Empty)
                 + $"  {SessionErrors.Recorded(record.Purpose)}");
         }
@@ -1249,7 +1249,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 record.Created,
                 record.LastUsed,
                 record.Purpose)
-                + (record.DestroyLeftUnfinished is { } unfinished ? $" {ADestroyHasNotFinished(unfinished, PageRoom.Widest)}" : string.Empty);
+                + (record.DestroyLeftUnfinished is { } unfinished ? $" {ADestroyHasNotFinished(unfinished)}" : string.Empty);
     }
 
     /// <summary>

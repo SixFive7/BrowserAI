@@ -5,7 +5,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using BrowserAI.Hosting;
 using BrowserAI.Proxy;
 using BrowserAI.Storage;
 using Microsoft.Extensions.Logging;
@@ -271,32 +270,19 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
         var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, record.Origin, skip, page).ConfigureAwait(false);
 
         var text = page is 1
-            ? await AroundTheLogAsync(theLog, location, record).ConfigureAwait(false)
+            ? PageOne(theLog, await LookAroundAsync(location, record).ConfigureAwait(false))
             : theLog(int.MaxValue);
 
         return (new ToolOutcome(text, IsError: false), page, skip + 1, skip + rows.Count);
 
-        string theLog(int forFailures)
-        {
-            var log = new StringBuilder();
-
-            AppendTheLog(log, location, rows, page, pages, skip, total, forFailures);
-
-            return log.ToString();
-        }
+        string theLog(int forFailures) => TheLog(location, rows, page, pages, skip, total, forFailures);
     }
 
-    /// <summary>Page 1 whole, within <see cref="PageOneLength"/>.</summary>
-    /// <remarks>
-    /// When it is too long it is written again with less room: fewer folders by name, and long
-    /// names and texts shortened. What is left out is counted where it would have stood. The folder
-    /// and the guard are read once, so that every attempt speaks of the same moment. The texts of
-    /// failures get what the rest leaves, and only when that is little is the rest shortened too.
-    /// </remarks>
-    /// <param name="log">The log's half of the page, for a number of characters its failures may take.</param>
-    /// <param name="location">The session directory.</param>
-    /// <param name="record">Its record.</param>
-    private async Task<string> AroundTheLogAsync(Func<int, string> log, SessionPath location, SessionRecord record)
+    /// <summary>
+    /// What page 1 says beside the log, read once, so that every attempt to write it speaks of the same
+    /// moment.
+    /// </summary>
+    private async Task<SessionAtOneMoment> LookAroundAsync(SessionPath location, SessionRecord record)
     {
         var now = DateTimeOffset.Now;
         var destroy = standing.DestroyOf(location, record);
@@ -307,65 +293,17 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
         var held = _live.ContainsKey(location.Key) || SessionLock.ProbeLiveness(location).State is not SessionLiveness.NotHeld;
         var lastClose = held ? (record.ClosedHistory.Count is 0 ? null : record.ClosedHistory[^1]) : record.LastClose;
 
-        var contents = await SessionInventory.OfAsync(location).ConfigureAwait(false);
-        var output = await OutputSizeAsync(location).ConfigureAwait(false);
-        var page = string.Empty;
-
-        foreach (var room in PageRoom.FromTheWidest)
+        return new SessionAtOneMoment
         {
-            var rest = new StringBuilder();
-
-            WhatIsHereNowInto(rest, location, contents, output, now, destroy, room);
-            _ = rest.Append(HowItGotHere(record, room));
-
-            var head = new StringBuilder()
-                .Append("Session: ").Append(location.FullPath).Append('\n')
-                .Append("  browser: ").Append(record.Browser).Append('\n')
-                .Append("  created: ").Append(Stamp(record.Created)).Append("   (").Append(Age(now - record.Created)).Append(" ago)\n")
-                .Append("  last touched: ").Append(Stamp(record.LastUsed)).Append("   (").Append(Age(now - record.LastUsed)).Append(" ago)\n")
-                .Append("  ").Append(inUse).Append('\n')
-                .Append("  ").Append(SessionErrors.Recorded(record.Purpose)).Append('\n');
-
-            if (lastClose is { } close)
-            {
-                _ = head.Append("  ").Append(held ? "last recorded close" : "last close").Append(": ").Append(room.Cut(CloseReasons.Of(close))).Append('\n');
-            }
-
-            if (destroy is DestroyStands.CutOff && record.DestroyBegun is { } begun)
-            {
-                _ = head.Append("  NOTE: ").Append(ADestroyHasNotFinished(begun, room)).Append('\n');
-            }
-
-            // On page 1 only, because it is about the server and not about the page.
-            if (record.BrowserAiVersion is { Length: > 0 } stamped
-                && !string.Equals(stamped, BuildVersion.Current, StringComparison.Ordinal))
-            {
-                _ = head.Append("  NOTE: ").Append(ServedByADifferentVersion(stamped)).Append('\n');
-            }
-
-            if (room != PageRoom.Widest)
-            {
-                _ = head.Append("  ").Append(PageRoom.Marker).Append(" stands where a long name or text was shortened, so that this page is not cut on its way to you.\n");
-            }
-
-            page = $"{head}{log(int.MaxValue)}{rest}";
-
-            if (page.Length <= PageOneLength)
-            {
-                return page;
-            }
-
-            // What is left beside everything else, when the failures alone made it too long.
-            var left = PageOneLength - head.Length - rest.Length - log(0).Length;
-
-            page = $"{head}{log(Math.Max(0, left))}{rest}";
-
-            if (left >= FailuresOnPageOne && page.Length <= PageOneLength)
-            {
-                return page;
-            }
-        }
-
-        return WholeLinesWithin(page);
+            Location = location,
+            Record = record,
+            Now = now,
+            Destroy = destroy,
+            InUse = inUse,
+            IsHeld = held,
+            LastClose = lastClose,
+            Contents = await SessionInventory.OfAsync(location).ConfigureAwait(false),
+            Output = await OutputSizeAsync(location).ConfigureAwait(false),
+        };
     }
 }
