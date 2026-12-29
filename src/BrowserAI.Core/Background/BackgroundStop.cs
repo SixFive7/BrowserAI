@@ -66,9 +66,7 @@ internal static class BackgroundStop
 
         // Held before it is asked, so that the process waited for is the one that was asked, and never a
         // later one that took its pid.
-        using var held = await BackgroundRecord.ReadAsync(recordPath).ConfigureAwait(false) is { Ended: null } record
-            ? BrowserProcesses.Hold(record.ProcessId, record.CreatedFileTime)
-            : null;
+        using var before = await HoldTheRecordedAsync(recordPath).ConfigureAwait(false);
 
         var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Stop, null, bound, clock: time).ConfigureAwait(false);
 
@@ -82,7 +80,11 @@ internal static class BackgroundStop
             return (BackgroundStopOutcome.NotAsked, $"BrowserAI's background could not be asked to stop: {answer.Sentence}");
         }
 
-        if (held is null)
+        // Another background can have taken the pipe since the record was read. It is the one that was asked, and it
+        // has written itself into the record before it answered.
+        using var next = before is not null && before.ProcessId == answer.ServerProcessId ? null : await HoldTheRecordedAsync(recordPath).ConfigureAwait(false);
+
+        if ((next ?? before) is not { } held || held.ProcessId != answer.ServerProcessId)
         {
             return (BackgroundStopOutcome.NotWaitedFor, "BrowserAI's background was asked to stop; its record named no process to wait for.");
         }
@@ -94,4 +96,10 @@ internal static class BackgroundStop
 
             : (BackgroundStopOutcome.StillRunning, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"BrowserAI's background, pid {held.ProcessId}, was asked to stop and was still closing its sessions after {bound.TotalSeconds:0} s, when the hook moved on."));
     }
+
+    /// <summary>The background that a record names, held to be waited on, or <see langword="null"/> when it names none that runs.</summary>
+    private static async Task<HeldProcess?> HoldTheRecordedAsync(string recordPath) =>
+        await BackgroundRecord.ReadAsync(recordPath).ConfigureAwait(false) is { Ended: null } record
+            ? BrowserProcesses.Hold(record.ProcessId, record.CreatedFileTime)
+            : null;
 }

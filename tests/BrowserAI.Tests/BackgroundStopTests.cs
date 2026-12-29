@@ -175,6 +175,63 @@ internal sealed class BackgroundStopTests
     }
 
     /// <summary>
+    /// One background ends and the next one takes its pipe between the stop's look at the record and its question. The
+    /// stop waits for the one that answered, and says that it waited for nobody when the record does not name that one.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStopWaitsForTheBackgroundThatAnsweredAndNotForTheOneBeforeIt(bool recorded)
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-stop-next-one");
+
+        var pipe = PublishedBackground.NewPipeName();
+        var record = BackgroundRecord.PathFor(data.Path, pipe);
+        var ready = Path.Combine(data.Path, "ready.json");
+        var clock = new ManualClock();
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<(BackgroundStopOutcome Outcome, string Detail)> stopping;
+        Task answering;
+
+        using (var scope = new JobObjectScope())
+        {
+            var before = await scope.LaunchAsync(Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"), data.Path, "hold-file", Path.Combine(data.Path, "held.bin"), ready);
+
+            _ = await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang);
+
+            using var identity = BrowserProcesses.HoldConnected(before.Id)!;
+
+            await HandWrittenRecord.WriteAsync(record, identity.ProcessId, identity.CreatedFileTime);
+
+            answering = AnswerAsync(pipe, """{"jsonrpc":"2.0","id":"browserai/start-1","result":{}}""", read, goOn.Task);
+            stopping = BackgroundStop.AskAndWaitAsync(pipe, record, BackgroundStop.Bound, clock);
+
+            await read.Task.WaitAsync(TestDefaults.InProcessHang);
+        }
+
+        // The one before has ended with its job, and the one that answers is this test host.
+        if (recorded)
+        {
+            _ = await BackgroundRecord.StartedAsync(record, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
+        }
+
+        goOn.SetResult();
+        await answering.WaitAsync(TestDefaults.InProcessHang);
+
+        if (recorded)
+        {
+            await Assert.That(await ArmedAsync(clock, stopping, timers: 2)).IsEqualTo(BackgroundStop.Bound);
+            clock.Advance(BackgroundStop.Bound);
+        }
+
+        var (outcome, detail) = await stopping.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome).IsEqualTo(recorded ? BackgroundStopOutcome.StillRunning : BackgroundStopOutcome.NotWaitedFor).Because(detail);
+        await Assert.That(detail).IsEqualTo(recorded ? StillClosing : "BrowserAI's background was asked to stop; its record named no process to wait for.");
+    }
+
+    /// <summary>
     /// The first place on the pipe is taken, so the stop looks again and again. Nobody answers on the second, which
     /// is made two thirds into the bound.
     /// </summary>
