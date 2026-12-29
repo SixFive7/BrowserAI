@@ -11,39 +11,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A broken install, told to the person directly: one toast per background run, whose
-/// button opens the dashboard, and a notice on the dashboard while the condition stands,
-/// beside the refusal each session meets.
+/// A broken install, told to the person: one toast per background run, whose button opens the status page,
+/// and a notice on every page while it stands, beside the refusal each session meets.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's decision of 2026-10-10, verbatim: <i>"10 b"</i></b>, on the check
-/// step 1 of the one-binary build made on 2026-10-08: a session whose browser server lists different tools
-/// from the list compiled into the binary is refused, the refusal names the first tool
-/// that differs and tells the model the install is broken, and everything else goes on.
-/// Option b keeps all of that and tells the person as well that BrowserAI needs
-/// reinstalling.
-/// </para>
-/// <para>
-/// <b>No toast reaches the screen</b>: every arm hands the notice a surface that records
-/// what Windows would have been asked, as <c>UpdateToastsTests</c> does.
-/// </para>
+/// An install is broken when a session's browser server lists other tools than the list compiled into the
+/// binary. No toast reaches the screen: every test hands the notice a surface that records what Windows would
+/// have been asked.
 /// </remarks>
 internal sealed class BrokenInstallTests
 {
-    /// <summary>The first difference the rig's doctored child produces.</summary>
     private const string Difference = "'browser_snapshot', whose definition differs";
 
     /// <summary>
-    /// The first refusal raises one reminder under a tag of its own, whose button and
-    /// body open the status page; a second raises no second, the latest difference is
-    /// kept for the dashboard, and a session whose child matches again takes both away.
+    /// The latest difference is kept for the page, and a session whose child matches again takes the toast and
+    /// the notice away.
     /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a notice that raised a toast for every
-    /// refusal.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABrokenInstallRaisesOneReminderAndAnotherRefusalRaisesNoSecond()
     {
@@ -63,12 +46,8 @@ internal sealed class BrokenInstallTests
 
         await Assert.That(toast.Xml).StartsWith("<toast scenario=\"reminder\" launch=\"action=status-page\">");
         await Assert.That(toast.Xml).Contains("<text>BrowserAI needs reinstalling</text>");
-        // The installer as the release ships it and README names it, since 2026-10-10
-        // (previously "Run BrowserAI-win-Setup.exe again", a name no release carries).
-        // ⚠️ And since the texts polish of the same day, page #78 (previously "Download
-        // BrowserAI.exe from the latest release and run it"): an install that takes its
-        // updates from a folder is not reinstalled from the release, and the status page
-        // the button opens says how for both.
+        // It does not name the latest release, because an install that takes its updates from a folder is not
+        // reinstalled from there. The status page the button opens says how for both.
         await Assert.That(toast.Xml).Contains("Reinstall BrowserAI the way you installed it; your sessions and their files are kept.");
         await Assert.That(toast.Xml).DoesNotContain("latest release");
         await Assert.That(toast.Xml).DoesNotContain("Setup.exe");
@@ -92,24 +71,9 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
-    /// A session's child whose list differs from the binary's is refused, raises one
-    /// toast and puts the notice on the dashboard, and a second refused session raises no
-    /// second toast.
+    /// Through the product's own session host, with a child that answers the rig's list with one description
+    /// changed.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Through the product's own session host</b>, with the rig's child answering the
-    /// rig's list with one description changed, the way
-    /// <c>ErrorCatalogueTests.TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers</c>
-    /// provokes the refusal; the notice is the one the background composes, on a
-    /// recording surface, and the dashboard reads it the way the background's page does.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a session host that told the notice nothing,
-    /// which refused both sessions, raised no toast and left the dashboard silent.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASessionChildWhoseListDiffersRaisesOneToastAndTheNoticeAndASecondRaisesNoSecond()
     {
@@ -157,18 +121,6 @@ internal sealed class BrokenInstallTests
         await Assert.That(status).Contains(PageContent.Text(Difference));
     }
 
-    /// <summary>
-    /// While the install is broken every page of the dashboard says so first, with the
-    /// difference, what to run and what is kept; once it no longer stands no page says
-    /// anything of it.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against a page that rendered no notice. <i>Corrected
-    /// 2026-10-11 (previously the four pages of that day, and a link with no id)</i>: every
-    /// page the maintainer's 40 a added says it too, and the link carries an id, as every
-    /// control does for the focus a new state keeps (46 a).
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryPageSaysHowToReinstallWhileTheInstallIsBroken()
     {
@@ -184,8 +136,7 @@ internal sealed class BrokenInstallTests
             await Assert.That(html).StartsWith("<div class=\"note broken\" role=\"alert\">").Because(PageNames.Of(kind));
             await Assert.That(html).Contains("BrowserAI needs reinstalling.");
             await Assert.That(html).Contains(PageContent.Text(Difference));
-            // ⚠️ Both installs, since the texts polish of 2026-10-10, page #81 (previously
-            // "To reinstall, download BrowserAI.exe from" the latest release alone).
+            // Both kinds of install: from a release, and from a folder.
             await Assert.That(html).Contains("<p>Reinstall BrowserAI the way you installed it. For a release, download BrowserAI.exe from <a id=\"l-releases\" href=");
             await Assert.That(html).Contains($"run BrowserAI.exe from that folder with the {UpdateConfiguration.FeedVariable} you installed it with.");
             await Assert.That(html).DoesNotContain("BROWSERAI_ROOT");
@@ -200,25 +151,9 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
-    /// An open tab is sent its new state the moment the install is found broken, before
-    /// anything else changes on the page.
+    /// The test then changes something else on the page, a downloaded version. A page that was not told of the
+    /// broken install would first send the state with that version in it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The barrier is a push about something else</b>, a downloaded version the
-    /// background holds after the refusal, read by the page's once-a-second watch: the
-    /// first state after the refusal must be the one the refusal sent, which does not
-    /// yet name that version. A page told nothing would send the barrier's state first.
-    /// <i>Corrected 2026-10-10 (previously a version staged through the page's own
-    /// staged setter, deleted with the page's own update machinery under the
-    /// maintainer's "9 a").</i>
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a page whose install change sent no tab
-    /// anything.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnOpenTabIsToldTheMomentTheInstallIsFoundBroken()
     {
@@ -252,12 +187,7 @@ internal sealed class BrokenInstallTests
         await Assert.That(first!.Member("html")).DoesNotContain(Barrier).Because("the tab heard of the broken install only with the next change");
     }
 
-    /// <summary>A click on the toast, or on its button, opens the status page, where the notice is.</summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10</b> against an activator that did not know the action and
-    /// opened nothing.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The notice is on the status page.</summary>
     [Test]
     public async Task TheToastsClickOpensTheStatusPage()
     {
@@ -309,7 +239,7 @@ internal sealed class BrokenInstallTests
         }
     }
 
-    /// <summary>What holds an update, as the arm sets it.</summary>
+    /// <summary>What holds an update, as the test sets it.</summary>
     private sealed class BarrierHolds : IUpdateHolds
     {
         public UpdateHoldSnapshot Snapshot { get; set; } = UpdateHoldSnapshot.Nothing(DateTimeOffset.UnixEpoch);

@@ -10,16 +10,13 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The background's reading of what BrowserAI's processes use, over real processes in a real
-/// job: a session's job is read whole, its browser told from its server by full image path,
-/// and a relay read through the process the roster holds.
+/// The background's reading of what BrowserAI's processes use, over real processes in a real job: a session's
+/// job is read whole, and its browser told from its server by full image path.
 /// </summary>
 /// <remarks>
-/// <b>The maintainer's 59 b, 62 a and 65 a, 2026-10-11.</b> The stand-ins are copies of
-/// <c>cmd.exe</c>, started with <c>/d /q /k rem</c> so that each stays, the way
-/// <c>SafeModeWatchTests</c> starts its own: one under a scratch browsers root, which a reading
-/// must count as a browser, and the same image from <c>System32</c> beside it in the same job,
-/// which it must count as the browser's server.
+/// The stand-ins are copies of <c>cmd.exe</c>, started with <c>/d /q /k rem</c> so that they stay: one under a
+/// scratch browsers root, which has to count as a browser, and the one in <c>System32</c>, which has to count
+/// as the browser's server.
 /// </remarks>
 internal sealed class BackgroundPageUsageTests
 {
@@ -52,12 +49,12 @@ internal sealed class BackgroundPageUsageTests
         await Assert.That(session.SharedBytes).IsGreaterThan(0);
         await Assert.That(session.CpuTicks).IsGreaterThanOrEqualTo(0);
 
-        // The background reads itself: this test host.
+        // The background reads itself, which is this test host.
         await Assert.That(reading.Background.OwnBytes).IsGreaterThan(0);
         await Assert.That(reading.Background.CpuTicks).IsGreaterThan(0);
         await Assert.That(reading.Processors).IsEqualTo(Environment.ProcessorCount);
 
-        // A second reading meets the same processes and keeps their kinds, read once.
+        // A second reading meets the same processes and keeps their kinds.
         var again = (await reader.ReadAsync()).Sessions.Single();
 
         await Assert.That(again.BrowserBytes).IsGreaterThan(0);

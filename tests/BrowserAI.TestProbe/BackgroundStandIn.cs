@@ -9,42 +9,25 @@ using BrowserAI.Interop;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// A background as a relay and a person's start meet it, and nothing more: it takes the
-/// background's pipe and writes the background's record through the product's own
-/// code, takes every connection and answers none.
+/// A background that hangs: it takes the background's pipe and writes the background's record
+/// through the product's own code, and answers no connection.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-10 for two paths a reading of the code left untested on
-/// 2026-10-09</b>: a relay that held the background it reached reads that background's
-/// exit code when it goes and writes it into the record, and a person's start ends a
-/// background that took the connection and never answered. Both need the background to
-/// be a process of its own, whose pid and creation time the record names and whose
-/// image a person's start verifies before it ends it.
-/// </para>
-/// <para>
-/// <b>It takes the pipe the way the background does</b>, the first instance of the
-/// name, and never calls for a client: a client's open succeeds on an instance that is
-/// listening, and its question then waits for an answer that never comes, which is what
-/// a hung background looks like from outside.
-/// </para>
-/// <para>
-/// <b>It exits with the code it was given when its standard input ends</b>, the host's
-/// way of ending it as a background that crashed with that code, and with <c>2</c> if the
-/// patience runs out first; a person's start may end it sooner.
-/// </para>
+/// It takes the first instance of the pipe and never calls for a client, so a client's open succeeds
+/// and its question waits for ever, which is how a hung background looks from outside. It is a process
+/// of its own because the record names its pid and creation time, and a person's start checks its image
+/// before it ends it. When its standard input ends it exits with the code it was given, as a background
+/// that crashed with that code would.
 /// </remarks>
 internal static class BackgroundStandIn
 {
-    /// <summary>The longest the stand-in lives if nothing ends it: a backstop, never a bound a test waits on.</summary>
+    /// <summary>The longest it lives when nothing ends it. No test waits for this.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(30);
 
-    /// <summary>Takes the pipe, writes the record and the ready file, and waits.</summary>
-    /// <param name="pipeName">The background's full pipe name.</param>
-    /// <param name="recordPath">The background's record.</param>
-    /// <param name="readyPath">Written with this process's pid once the pipe and the record are both there.</param>
-    /// <param name="exitCode">The exit code once standard input ends.</param>
-    /// <returns>The exit code.</returns>
+    /// <summary>
+    /// Takes the pipe, writes the record, writes its pid to <paramref name="readyPath"/> and waits.
+    /// Answers <paramref name="exitCode"/> once standard input ends, or 2 when the patience runs out first.
+    /// </summary>
     public static async Task<int> RunAsync(string pipeName, string recordPath, string readyPath, int exitCode)
     {
         using var listening = NamedPipes.CreateStreamServer(pipeName);
@@ -55,8 +38,7 @@ internal static class BackgroundStandIn
         await File.WriteAllTextAsync(temporary, Environment.ProcessId.ToString(CultureInfo.InvariantCulture), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.Move(temporary, readyPath, overwrite: true);
 
-        // The product's own channel reads the input on a thread of its own, so the wait
-        // for its end is an await.
+        // The product's channel reads the input on a thread of its own, so the wait for its end is an await.
         using var channel = global::BrowserAI.Protocol.StdioChannel.OpenStandardStreams();
 
         try
@@ -70,9 +52,6 @@ internal static class BackgroundStandIn
         }
     }
 
-    /// <summary>Reads a stream to its end.</summary>
-    /// <param name="input">The stream.</param>
-    /// <returns>The read.</returns>
     private static async Task DrainAsync(Stream input)
     {
         var buffer = new byte[64];

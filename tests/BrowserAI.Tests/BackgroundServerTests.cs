@@ -19,49 +19,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The background's pipe, in this process: what a relay's greeting is answered with,
-/// what reaches the session host behind it, what a person's start and a stop are
-/// answered with, and what the roster the update core reads sees of each relay.
+/// The background's pipe, in this process: what a relay's greeting, a person's start and a stop are answered
+/// with, what reaches the session host, and what the roster tells the update core of each relay.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>S a, the maintainer's words of 2026-10-08, verbatim: <i>"s a"</i></b>: one
-/// resident background holds every session, the tab and the update, and every relay,
-/// every person's start and the uninstall hook reach it over one pipe whose first
-/// message says what the connection is. The design's "Settings travel as arguments and
-/// over the pipe" names what a greeting carries and the three refusals a background
-/// answers one with, and H1 and RESOLUTIONS 13 name what the roster tells the update
-/// core.
-/// </para>
-/// <para>
-/// <b>Every arm runs the product's own server</b> over a session host on the rig's
-/// session doubles (<see cref="BackgroundServerRig"/>), on a pipe named for the arm,
-/// and talks to it with the suite's own framing. Nothing is started: no published
-/// binary, no browser and no task.
-/// </para>
+/// Every test runs the product's own server over the rig's session doubles (<see cref="BackgroundServerRig"/>),
+/// on a pipe named for the test. No published binary, browser or task is started.
 /// </remarks>
 internal sealed class BackgroundServerTests
 {
-    /// <summary>A version an update would install, for the agreement's messages.</summary>
+    /// <summary>A version an update would install.</summary>
     private const string NextVersion = "9.9.10-background-tests";
 
     /// <summary>
-    /// A relay's greeting is answered with the background's build and pid, the roster
-    /// holds the relay as its greeting introduced it, and the relay's traffic then
-    /// reaches the session host: the handshake, the list and a call that opens a session.
+    /// The greeting below names another pid than the relay's own: the roster takes the pid that Windows reads off the
+    /// pipe, because the greeting is only the relay's word.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The relay's pid is the one Windows reads off the pipe</b>, never the number its
-    /// greeting carries, because the greeting is the relay's word and the pipe is the
-    /// kernel's: the greeting below says 4242 and the roster must not believe it.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a background that answered the greeting
-    /// with another pid than its own.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AGreetingIsAnsweredWithTheBuildAndPidAndTheRelaysTrafficThenReachesTheSessionHost()
     {
@@ -78,17 +51,15 @@ internal sealed class BackgroundServerTests
         await Assert.That(Json.Text(hello.Result, "build")).IsEqualTo(BackgroundServerRig.Build);
         await Assert.That((int?)hello.Result?["pid"]).IsEqualTo(Environment.ProcessId);
 
-        // The relay replays its client's handshake, and the MCP server over the
-        // session host answers it, and the list.
+        // The relay replays its client's handshake, and the MCP server over the session host answers it.
         var initialize = await relay.InitializeAsync();
 
         await Assert.That(initialize.Error).IsNull().Because(initialize.Text);
         await Assert.That(Json.Text(initialize.Result?["serverInfo"], "name")).IsEqualTo("BrowserAI");
         await Assert.That(Json.Text(initialize.Result, "protocolVersion")).IsEqualTo(TestDefaults.CallerProtocolVersion);
 
-        // The roster holds it as its greeting introduced it. It takes the relay after
-        // the greeting's answer is written and before the MCP server behind the link
-        // exists, so the handshake's answer is what says it has.
+        // The roster takes the relay after the greeting's answer is written and before the MCP server behind the
+        // link exists, so the handshake's answer says that it has.
         var (greeting, heldIdleAt, callInFlight) = rig.Roster.Read().Single();
 
         await Assert.That(greeting.RelayPid).IsEqualTo(Environment.ProcessId).Because("the relay's pid is read off the pipe, and the greeting's own number is not believed");
@@ -126,29 +97,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// Each refusal of a greeting carries its own sentence and its kind in
-    /// <c>data.refusal</c>, an update or a stop outranks a wrong build, the connection is
-    /// closed after it, and no refused relay is ever admitted.
+    /// The relay hands the sentence to the model, and reads the kind in <c>data.refusal</c> to tell an update from
+    /// the rest. An update or a stop goes before a wrong build.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The design's "Settings travel as arguments and over the pipe"</b>: the
-    /// background answers with its own build and pid, or refuses, with a sentence for
-    /// each: a different build, a different data root, or an update installing; and the
-    /// background's "stopping" beside them. The relay hands the sentence to the model,
-    /// and reads the kind to know an update from the rest.
-    /// </para>
-    /// <para>
-    /// <b>The positive control is a root spelled another way</b>, upper case and with a
-    /// trailing separator, which is the same root by its key and is served.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a background that judged the build before
-    /// its own state, which answered a relay of an older build with the build's sentence
-    /// while an update was installing.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted()
     {
@@ -163,10 +114,8 @@ internal sealed class BackgroundServerTests
         await Assert.That(Sentence(build)).Contains(BackgroundServerRig.Build);
         await Assert.That(Sentence(build)).Contains(Older);
 
-        // ⚠️ No Start Menu advice since the texts polish of 2026-10-10, page #154
-        // (previously it went on "Starting BrowserAI from the Start Menu starts the
-        // installed version's background."): this background is running, and a person's
-        // start only asks it for a page.
+        // No advice to start BrowserAI from the Start Menu: this background is running, and a person's start only
+        // asks it for a page.
         await Assert.That(Sentence(build)).DoesNotContain("Start Menu");
 
         var root = await RefusedAsync(rig, rig.Hello(dataRoot: elsewhere.Path));
@@ -175,9 +124,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(Sentence(root)).Contains(rig.Identity.DataRoot);
         await Assert.That(Sentence(root)).Contains(elsewhere.Path);
 
-        // And the data root for what it is, the same page, #155 (previously "This
-        // background keeps its sessions under ...", and "'no data root'" in quotes): it
-        // holds the browsers, the session index and the log, not the sessions.
+        // The data root holds the browsers, the session index and the log, and not the sessions.
         await Assert.That(Sentence(root)).StartsWith($"This background serves the data root '{rig.Identity.DataRoot}', and the client's BrowserAI was registered for '{elsewhere.Path}'");
 
         var none = await RefusedAsync(rig, BackgroundPipeClient.Hello(BackgroundServerRig.Build, dataRoot: null, rig.Clock.GetUtcNow()));
@@ -185,7 +132,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(Kind(none)).IsEqualTo(RelayProtocol.RefusedForTheDataRoot);
         await Assert.That(Sentence(none)).EndsWith("and the client's BrowserAI was registered for no data root, so it is not served here.");
 
-        // The positive control: the same root in another spelling is served.
+        // The control: the same root in another spelling is served.
         using (var sameRoot = await rig.ConnectAsync())
         {
             await sameRoot.SendAsync(rig.Hello(dataRoot: rig.Identity.DataRoot.ToUpperInvariant() + Path.DirectorySeparatorChar));
@@ -194,14 +141,13 @@ internal sealed class BackgroundServerTests
 
             await Assert.That(served.Result).IsNotNull().Because(served.Text);
 
-            // Its handshake's answer says the roster took it, so the wait below is for
-            // its leaving and not for its arrival.
+            // Its handshake's answer says that the roster took it, so the wait below is for its leaving.
             _ = await sameRoot.InitializeAsync();
         }
 
         await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay that was served and has gone");
 
-        // An update outranks the build, so a relay of another build is told the update.
+        // An update goes before the build, so a relay of another build is told of the update.
         rig.Verbs.State = BackgroundState.Updating;
 
         var updating = await RefusedAsync(rig, rig.Hello(build: Older));
@@ -228,24 +174,13 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A relay that connects after an install has begun, while the update still ends the
-    /// relays and closes the sessions, is refused with the update; and once the hand-over has
-    /// failed and the background serves on, a relay is served again.
+    /// The update has ended the relays and not yet handed over to the installer: a relay that connects now would be
+    /// told by nobody to end. When the hand-over fails, the background serves again.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The product's own update core and verbs</b>, over this background's roster: only the
-    /// package, the hand-over that fails and the sessions are doubles, and the sessions'
-    /// close waits for the arm, which holds the install between its first step and its
-    /// hand-over for as long as the arm needs.
-    /// </para>
-    /// <para>
-    /// Without the core's word that an install begins the late relay is greeted and admitted,
-    /// so the arm fails on <c>RefusedAsync</c>'s first assertion: the answer carries no
-    /// <c>error</c>.
-    /// </para>
+    /// The update core, the verbs and the roster are the product's own. The package, the hand-over that fails and the
+    /// sessions are doubles, and the sessions' close waits for the test, which holds the install at that moment.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayThatConnectsWhileAnUpdateInstallsIsRefusedAndServedOnceTheInstallCameToNothing()
     {
@@ -295,7 +230,7 @@ internal sealed class BackgroundServerTests
         await sessions.Closing.WaitAsync(TestDefaults.InProcessHang);
         await BackgroundServerRig.WaitUntilAsync(() => rig.Roster.Count is 0, "the roster still holds the relay the update ended");
 
-        // Between the relays' end and the hand-over: nobody would tell this one to end.
+        // Between the relays' end and the hand-over.
         var late = await RefusedAsync(rig, rig.Hello());
 
         await Assert.That(Kind(late)).IsEqualTo(RelayProtocol.RefusedForAnUpdate);
@@ -311,23 +246,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A person's <c>show</c> is answered with the address the background's page hands
-    /// out, a refusal with the page's own sentence, a <c>stop</c> calls the background's
-    /// stop, and anything else first is refused; each is answered once and closed.
+    /// A person's start hands over <c>show</c> and opens the address it gets back, and the uninstall hook sends
+    /// <c>stop</c>. Each connection is answered once and closed.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>D13 a and the uninstall hook</b>: a person's start hands over <c>show</c> and
-    /// opens the address it gets back; the uninstall hook asks the background to stop
-    /// through its pipe. A first message that is a notification asks nothing and is
-    /// closed with no answer, since there is no id to answer.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a background that answered a stop and never
-    /// stopped.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AShowIsAnsweredWithThePagesAddressAndAStopCallsTheBackgroundsStop()
     {
@@ -352,8 +273,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(Sentence(refused)).IsEqualTo(rig.Verbs.Refusal);
         await Assert.That(Kind(refused)).IsEqualTo("show");
 
-        // A stop is answered, and the background's stop has run by the time the
-        // connection closes.
+        // A stop is answered, and the background's stop has run by the time the connection closes.
         var stop = await AskAsync(rig, BackgroundPipe.Stop, parameters: null);
 
         await Assert.That((bool?)stop.Result?["stopping"]).IsTrue().Because(stop.Text);
@@ -366,7 +286,7 @@ internal sealed class BackgroundServerTests
         await Assert.That((int?)unknown.Error?["code"]).IsEqualTo(-32601).Because(unknown.Text);
         await Assert.That(Kind(unknown)).IsEqualTo("method");
 
-        // A notification first asks nothing: closed, with no answer and no verb called.
+        // A notification has no id to answer: closed, with no answer and nothing done.
         using (var notifier = await rig.ConnectAsync())
         {
             await notifier.SendAsync($$"""{"jsonrpc":"2.0","method":"{{BackgroundPipe.Show}}"}""");
@@ -379,15 +299,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A stop is done although its asker has closed the pipe without reading the answer.
+    /// The background reads the stop only once its asker has closed the pipe, so that writing the answer fails. A
+    /// background that stopped only after that write would run on.
     /// </summary>
-    /// <remarks>
-    /// The background reads the question only once the asker has gone, over the seam that holds
-    /// a conversation back, so its answer always meets a closed pipe. Red against a background
-    /// that stopped once its answer was written: the write threw, the connection was dropped and
-    /// the background ran on, as one did on a scratch install on 2026-12-26.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopWhoseAskerHasGoneStopsTheBackgroundAllTheSame()
     {
@@ -411,38 +325,14 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A connection that never sends its first message, and one that sends half of it,
-    /// hold up no other: a person's start and a relay are both served while they wait,
-    /// the half-sent one is served once it is finished, and the silent one is refused when
-    /// the first message's bound runs out, and closed.
+    /// The listener gives every connection a task of its own. One that never writes, and one that sends half a
+    /// message, keep no other waiting; the half one is served once it is finished, and the silent one is refused when
+    /// its time runs out.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The listener hands every connection to a task of its own</b> and makes the
-    /// next instance first, so nothing one connection does or fails to do reaches
-    /// another. A listener that read each first message itself would serve the second
-    /// start only after the first had given up.
-    /// </para>
-    /// <para>
-    /// <b>The silent one is refused when <see cref="BackgroundServer.FirstFrameBound"/>
-    /// runs out, on the rig's clock</b>, which only this arm moves and moves last, so the
-    /// other connections are served while the bound has not moved at all. <i>Corrected
-    /// 2026-10-11, 34 d (previously "The silent one is closed at
-    /// BackgroundServer.FirstFrameBound, a hang detector of the product's own, and the wait
-    /// for that close is the suite's TestDefaults.InProcessHang: nothing asserts how soon it
-    /// came. The other answers have to arrive within that bound of the silent connection's
-    /// accept, which they do by several orders of magnitude.")</i>: the bound is the relay's
-    /// hold since that day, 150 s, and the silent connection is answered with a refusal
-    /// before it is closed.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a listener that served each connection on
-    /// the listener's own thread before accepting the next: the half-sent first message
-    /// could no longer be finished, because the background had given up on it while the
-    /// start behind it waited.
-    /// </para>
+    /// That time runs on the rig's clock, which the test moves last, so that everything else is served while none of
+    /// it has passed.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AConnectionThatNeverSendsItsFirstMessageHoldsUpNoOther()
     {
@@ -480,7 +370,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(late.IdText).IsEqualTo("browserai-start-half");
         await Assert.That(Json.Text(late.Result, "address")).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(late.Text);
 
-        // The one that never wrote anything is refused when the bound runs out, and closed.
+        // The one that never wrote anything is refused when its time runs out, and closed.
         rig.Clock.Advance(BackgroundServer.FirstFrameBound);
 
         var refused = await silent.NextAsync();
@@ -491,35 +381,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The background waits for a connection's first message as long as a relay waits before
-    /// it calls a background hung, and a first message that comes one tick before that runs
-    /// out is served as any other.
+    /// The background waits as long for a first message as a relay waits before it calls a background hung, so a busy
+    /// PC costs no client its connection. One tick before the end the message is still served.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>34 d, the maintainer's decision, in his words verbatim <i>"24 d"</i>, which he
-    /// meant as 34 d</b>: a connection whose first message is slow is answered with a
-    /// refusal and not with silence, and the background waits for that message for
-    /// <see cref="RelayConstants.HangBound"/>. ⚠️ <i>Corrected 2026-12-28 (previously "as long
-    /// as the relay holds a call, <c>RelayConstants.HoldBound</c>")</i>: a relay holds a call
-    /// for 45 s since the maintainer's 250, and the 150 s he decided stay. This arm holds the
-    /// wait. Until 2026-10-11 the bound was a number of its own, 10 s, and a connection that
-    /// missed it was closed without a word, which the row of <c>internals/HAZARDS.md</c> that names
-    /// <see cref="EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>
-    /// reads as the cause of that arm's two reds, not reproduced alone.
-    /// </para>
-    /// <para>
-    /// <b>The bound runs on the rig's clock</b>, which only this arm moves, so nothing here
-    /// waits on the machine: the arm reads the moment the background armed for the
-    /// connection, and moves the clock to one tick short of it.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-11</b> against the background as it was, at the commit that
-    /// added this arm and no fix: <i>"Expected to be equal to 00:02:30 but received
-    /// 00:00:10"</i>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirstMessageIsWaitedForAsLongAsABackgroundMayBeSilent()
     {
@@ -532,8 +396,7 @@ internal sealed class BackgroundServerTests
         // The bound is the relay's for a silent background, to the tick.
         await Assert.That(rig.Clock.UntilTheNewestTimerFires()).IsEqualTo(RelayConstants.HangBound);
 
-        // One tick short of it the connection is still open, and its first message is
-        // served.
+        // One tick short of it the connection is still open, and its first message is served.
         rig.Clock.Advance(RelayConstants.HangBound - TimeSpan.FromTicks(ManualClock.OneTick));
 
         await late.SendAsync(new JsonObject
@@ -551,31 +414,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A connection whose first message has not come when the bound runs out, whether it
-    /// sent part of one or nothing, is answered with a refusal that carries a kind and a
-    /// sentence and is closed after it, and the background's log says so of each.
+    /// With no answer and no line in the log nobody could say which side had waited. It is told so whether it sent
+    /// nothing or half a message.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>34 d, the refusal</b>: until 2026-10-11 such a connection was closed with no frame
-    /// and no line. Both reds of
-    /// <see cref="EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/> met a
-    /// close of that shape, <i>"The background closed this connection with no further
-    /// frame."</i>, and nothing in either said which side had waited. The refusal answers no
-    /// request, so its id is null, as JSON-RPC answers a request whose id it could not read.
-    /// </para>
-    /// <para>
-    /// <b>The bound runs on the rig's clock</b>, and the arm moves it by the product's own
-    /// bound, <see cref="BackgroundServer.FirstFrameBound"/>, so it holds the refusal
-    /// whatever that bound is.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-11</b> against the background as it was, at the commit that
-    /// added this arm and no fix: its silent connection met <i>"The background closed this
-    /// connection with no further frame."</i>
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AConnectionWhoseFirstMessageHasNotComeWhenTheBoundRunsOutIsRefusedAndClosed()
     {
@@ -598,7 +439,7 @@ internal sealed class BackgroundServerTests
         {
             var refused = await connection.NextAsync();
 
-            // An id, and a null one: the refusal answers no request.
+            // The id is there and null, which is how JSON-RPC answers a request whose id it could not read.
             await Assert.That(refused.Json.ContainsKey("id")).IsTrue().Because(refused.Text);
             await Assert.That(refused.Json["id"]).IsNull().Because(refused.Text);
             await Assert.That((int?)refused.Error?["code"]).IsEqualTo(-32600).Because(refused.Text);
@@ -622,18 +463,13 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A client's frame that holds what .NET hands over to nobody, half of a surrogate pair or
-    /// one key twice, ends no relay's connection: each call is answered, nothing stays counted
-    /// as in flight, and the next call is served.
+    /// Half of a surrogate pair, or one key twice: .NET gives neither to a reader. The relay passes a client's frame
+    /// on as it was written, and an exception in the loop that reads the connection would close it and cut off every
+    /// call the client has running.
     /// </summary>
     /// <remarks>
-    /// <b>Added 2026-12-26</b>, for a cancellation whose <c>requestId</c> was half a character:
-    /// the relay passes a client's frame on as it was written, and what the pump read of it
-    /// threw outside everything that catches, so the connection closed and every call the
-    /// client had running was answered as interrupted. The pump reads a call's metadata for the
-    /// thread it names and a cancellation for the call it names, and each of them is here.
+    /// That loop reads the thread that a call names and the call that a cancellation names, so both are here.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFrameThatCannotBeReadEndsNoRelaysConnection()
     {
@@ -682,7 +518,7 @@ internal sealed class BackgroundServerTests
         await Assert.That((await relay.RequestAsync("ping", [])).Result).IsNotNull();
         await Assert.That(rig.Roster.Read().Single().CallInFlight).IsFalse();
 
-        // And the pump reads on: an ordinary call is served.
+        // And the connection reads on: an ordinary call is served.
         var listed = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = "browserai_list", ["arguments"] = new JsonObject { ["directory"] = await ScratchRoot.PathAsync() } });
 
         await Assert.That(listed.IsToolError).IsFalse().Because(listed.Text);
@@ -690,23 +526,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A second background on the same pipe name fails as it is made, with the access
-    /// denied that <c>FILE_FLAG_FIRST_PIPE_INSTANCE</c> answers, and the first serves on;
-    /// once the first has gone, the name can be taken again.
+    /// The constructor takes the name, so a second background fails before it has served anybody, and
+    /// <c>Program.RunTheBackgroundAsync</c> reads this <c>HResult</c> to exit quietly.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The one-background rule, beside the task's own <c>IgnoreNew</c> (S a)</b>: the
-    /// name is taken in the constructor, so a second background fails before it has
-    /// served anybody, and <c>Program.RunTheBackgroundAsync</c> reads exactly this
-    /// <c>HResult</c> to exit quietly.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a pipe created without the first-instance
-    /// flag, where the second constructor took the name beside the first.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASecondBackgroundOnTheSameNameFailsWithAccessDeniedAndTheFirstServesOn()
     {
@@ -726,7 +548,7 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(Json.Text(first.Result, "address")).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(first.Text);
 
-        // The positive control: with the first gone, the name is free again.
+        // The control: with the first gone, the name is free again.
         await rig.Server.DisposeAsync();
 
         var successor = new FakeBackgroundVerbs { Address = "http://127.0.0.1:47111/the-successor" };
@@ -745,28 +567,13 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The roster hears a relay's activity and its withdrawn yes, each told to the update
-    /// core at once and the second by the relay's name; what else of BrowserAI's own the
-    /// relay sends goes no further than the link.
+    /// A relay's countdown holds an update, and a relay that said yes withdraws it when its client is heard again, so
+    /// the update core is told of both at once, and of the second by the relay's name.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>H1 and U1</b>: a relay's countdown holds an update, and the relay tells the
-    /// background each time it moves; <b>RESOLUTIONS 13</b>: a relay that said yes and
-    /// then heard from its client withdraws it, and the update core must know which.
-    /// </para>
-    /// <para>
-    /// <b>No arm waits on the clock</b>: a <c>tools/list</c> sent after a notification is
-    /// answered by the MCP server only after the link has handled the notification,
-    /// because the link reads the relay's frames in order and hands the roster each
-    /// notice before it reads the next.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a roster that recorded a withdrawn yes as
-    /// activity and never told the update core which relay withdrew.
-    /// </para>
+    /// No test here waits on a clock: the link reads a relay's frames in order, so the answer to a <c>tools/list</c>
+    /// says that the notice before it was handled.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRosterHearsARelaysActivityAndAWithdrawnYesAndNothingElseOfItsOwnGoesFurther()
     {
@@ -796,8 +603,8 @@ internal sealed class BackgroundServerTests
         await Assert.That(string.Join(" | ", rig.Withdrawn)).IsEqualTo(id);
         await Assert.That(rig.OnlyRelay().IdleAt).IsEqualTo(withdrawn);
 
-        // A notification of BrowserAI's own that the background does not read is
-        // dropped, and a request is refused by the link itself.
+        // A notification of BrowserAI's own that the background does not know is dropped, and a request is refused
+        // by the link itself.
         await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = BackgroundPipe.MethodPrefix + "something-new", ["params"] = new JsonObject() }.ToJsonString());
 
         var refused = await relay.RequestAsync(BackgroundPipe.MethodPrefix + "what-is-this", parameters: null);
@@ -813,21 +620,8 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The update core's question, <i>ready to end?</i>, travels on the relay's own
-    /// connection under an id of the background's, and the relay's answer is read as it
-    /// gave it: a yes, a no with a call in flight, and an error, which is a no.
+    /// The background asks every relay before it installs an update. An answer that is an error counts as a no.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>RESOLUTIONS 13</b>: the background asks every relay before it installs, and the
-    /// answer is the relay's, read here and never judged.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a roster that read the relay's
-    /// <c>ready</c> the wrong way round.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReadyToEndQuestionTravelsOnTheRelaysConnectionAndItsAnswerIsReadAsGiven()
     {
@@ -879,29 +673,16 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(unknown).IsEqualTo(new RelayReadiness(Ready: false, rig.Clock.GetUtcNow(), CallInFlight: false));
 
-        // And the answers went to the roster and not to the MCP server: the next frame
-        // is the answer to the list asked now.
+        // The answers went to the roster and not to the MCP server: the next frame is the answer to this list.
         var list = await relay.ListAsync();
 
         await Assert.That(list.Result).IsNotNull().Because(list.Text);
     }
 
     /// <summary>
-    /// The update core's call-off and its end reach the relay as notifications carrying
-    /// the version, and the end is done only once the relay has closed its connection.
+    /// After a call-off a relay goes on as before. Told to end, it answers what it holds and closes its connection,
+    /// and the background waits for that.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>RESOLUTIONS 13 and H1</b>: called off, every relay goes back to normal; ended,
-    /// each answers what it holds and closes its end, and the background waits for that,
-    /// within the update core's own bound.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a roster whose end was done the moment the
-    /// relays had been told.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallOffAndAnEndReachTheRelayAndTheEndWaitsForItsConnectionToClose()
     {
@@ -941,32 +722,15 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// What a relay the update tells to end drove records the update as its reason when
-    /// its connection closes, and a relay that goes on its own still lets its session go
-    /// as its client's going.
+    /// An update ends the relays before it closes the sessions, and a session with no browser up is let go when its
+    /// relay's connection closes. Its record has to name the update and not a client that went away.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-10 for the texts review's #24</b>, the reader's refinement: an
-    /// update ends every relay before it closes the sessions, and a session with no
-    /// browser up is let go the moment its relay's connection closes, which recorded
-    /// <i>because the client driving it went away</i> about a client that had not gone.
-    /// The positive control is a relay that does go on its own, whose session still says
-    /// so.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the background's relay connection without
-    /// its <c>EndsFor</c>: the session the update's end let go recorded
-    /// <see cref="SessionCloseCause.Released"/>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayTheUpdateEndsLeavesWhatItDroveRecordingTheUpdate()
     {
         await using var rig = await BackgroundServerRig.StartAsync();
 
-        // ---- The control: a relay that goes on its own.
+        // The control: a relay that goes on its own.
         var gone = Path.Combine(rig.Sessions.Root, "let-go-when-its-relay-went");
 
         using (var leaving = await rig.ConnectARelayAsync())
@@ -980,7 +744,7 @@ internal sealed class BackgroundServerTests
 
         await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(gone)))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Released);
 
-        // ---- The relay the update ends.
+        // The relay the update ends.
         var ended = Path.Combine(rig.Sessions.Root, "let-go-when-the-update-ended-its-relay");
 
         using var relay = await rig.ConnectARelayAsync();
@@ -996,7 +760,7 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(end.Method).IsEqualTo(RelayProtocol.End);
 
-        // The relay answers what it holds and closes its end, as the end asks.
+        // The relay answers what it holds and closes its end, as it was asked to.
         relay.Dispose();
 
         await ending.WaitAsync(TestDefaults.InProcessHang);
@@ -1009,26 +773,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A relay whose connection fails in a way other than a broken pipe keeps no relay
-    /// after it from being told to end, and a call-off that cannot reach it is recorded.
+    /// A link that fails in another way than a broken pipe, here one that is disposed already, may not stop the round
+    /// along the relays, and a call-off that could not reach it is in the log.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Found by a reading of the code on 2026-10-09</b>, and closed
-    /// 2026-10-10 with the maintainer's 9 a: the end caught only an
-    /// <see cref="IOException"/> for each relay, so a link already disposed stopped the
-    /// loop, and the call-off discarded what it started, so a failure was never seen.
-    /// The failing relay here is a double of the roster's own seam,
-    /// <see cref="IRelayLink"/>, which throws what a link whose lock was disposed under
-    /// it throws; the relay after it is a real one, over the background's pipe.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the roster as it was: the end faulted with
-    /// the double's exception before it reached the real relay, and the call-off wrote
-    /// no record.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayWhoseLinkFailsKeepsNoOtherFromBeingToldToEnd()
     {
@@ -1042,7 +789,7 @@ internal sealed class BackgroundServerTests
 
         using var relay = await rig.ConnectARelayAsync();
 
-        // The call-off: the real relay hears it, and the one that could not is recorded.
+        // The call-off: the real relay hears it, and the one that could not is in the log.
         rig.Roster.CallOff(NextVersion);
 
         var calledOff = await relay.NextAsync();
@@ -1052,7 +799,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Logs.Records.Count(record => record.EventId.Id is 31 && record.Message.Contains(greeting.Id, StringComparison.Ordinal)))
             .IsEqualTo(1).Because("a call-off that could not reach a relay was never seen");
 
-        // The end: the failing relay costs itself alone, and the real one is told.
+        // The end: the real relay is told, although the one before it fails.
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
         var ending = rig.Roster.EndAllAsync(NextVersion, now: false, hang.Token);
 
@@ -1070,37 +817,13 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A connection the background accepts while it stops is waited for before the stop
-    /// is done, and is closed by then.
+    /// A stop that listed its connections before the listener had ended would miss one the listener had just taken,
+    /// and that one would run on after the stop.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Found by a reading of the code on 2026-10-09</b>, and closed
-    /// 2026-10-10 with the maintainer's 9 a: the stop took its list of connections and
-    /// only then joined the listener, so a connection the listener had accepted in
-    /// between was not on the list and ran on past the stop's own events.
-    /// </para>
-    /// <para>
-    /// <b>The listener is held by the product's seam</b>,
-    /// <see cref="BackgroundServer.Accepted"/>, between taking the connection and serving
-    /// it, until the stop is waiting for the listener: the one moment that ordering is
-    /// about. The stop's own record says how many connections it waits for, which is
-    /// what the order decides.
-    /// </para>
-    /// <para>
-    /// <b>The stop is awaited since 2026-10-11</b>, the maintainer's decision 54: it awaits
-    /// the listener, so the stop that has begun and not ended is waiting for the
-    /// listener the seam holds, which the arm asserts before it lets the seam go.
-    /// <i>Corrected that day (previously "The stop runs on a thread of its own, because it
-    /// joins the listener thread and blocks there", with the thread's state read for the
-    /// wait).</i>
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a stop that took its list before it joined
-    /// the listener, which waited for none.
-    /// </para>
+    /// <see cref="BackgroundServer.Accepted"/> holds the listener between taking the connection and serving it, until
+    /// the stop waits for the listener. The stop's own line says how many connections it waits for.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AConnectionAcceptedWhileTheBackgroundStopsIsWaitedFor()
     {
@@ -1108,10 +831,8 @@ internal sealed class BackgroundServerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var counted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // ⚠️ The conversation is held open by BackgroundServer.Serving since 2026-10-13, until
-        // the stop has taken its list: let go, it read its first message under the stop's
-        // cancelled token and ended at once, and whether the stop found it still open was the
-        // scheduler's, and the arm went red on it twice, on 2026-10-12 and on 2026-10-13.
+        // `serving` holds the conversation open until the stop has listed its connections. Let go earlier, it would
+        // end at once under the stop's cancelled token, and whether the stop still found it open would be chance.
         await using var rig = await BackgroundServerRig.StartAsync(
             accepted: async () =>
             {
@@ -1128,8 +849,7 @@ internal sealed class BackgroundServerTests
 
         try
         {
-            // The stop has stopped the listener's loop and awaits the listener the seam
-            // is holding, so it has begun and cannot end.
+            // The stop waits for the listener that is held, so it has begun and cannot end.
             stopping = rig.Server.DisposeAsync().AsTask();
 
             await Assert.That(stopping.IsCompleted).IsFalse().Because("the stop must wait for the listener the seam holds");
@@ -1139,9 +859,8 @@ internal sealed class BackgroundServerTests
             _ = release.TrySetResult();
         }
 
-        // The stop writes how many connections it waits for once it has its list, and the
-        // held conversation is let go then, or once the hang detector has run out, which the
-        // line below then says.
+        // The stop writes how many connections it waits for once it has its list, and the conversation is let go
+        // then.
         await StopLineWrittenAsync(rig);
         _ = counted.TrySetResult();
 
@@ -1155,23 +874,10 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A client that opened the pipe and closed it again before the listener waited for one
-    /// is taken as the connection it was, and every client after it is served.
+    /// Windows then answers the wait for a client with 232 (<see cref="NamedPipes.ErrorNoData"/>), and a listener that
+    /// ended on it would leave a background nobody can reach. A program that only checks whether the pipe exists can
+    /// do this, so the test does: the client comes and goes while the pipe has its name and nothing waits on it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Windows answers the wait with 232 then</b> (<see cref="NamedPipes.ErrorNoData"/>),
-    /// which ended the listener until 2026-12-28: the background ran on with its sessions, and
-    /// no relay, start or uninstall reached it again. The moment is small and is met by a
-    /// program that only checks that the pipe exists, so the arm makes it: the client comes
-    /// and goes while the pipe has its name and nothing waits on it yet.
-    /// </para>
-    /// <para>
-    /// Without the repair the listener is over before the second client asks, and its open
-    /// fails with <c>Win32 error 2</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatLeftBeforeTheListenerWaitedKeepsNoOtherOut()
     {
@@ -1192,22 +898,10 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// An instance of the pipe Windows refuses to make ends nothing: the client that had
-    /// connected is served once the next try makes one, and so is every client after it.
+    /// The refusal is made through <see cref="BackgroundServer.NextInstance"/>, because nothing makes a healthy
+    /// Windows refuse one. The wait before each new try runs on the rig's clock, and a run of refusals is one line in
+    /// the log.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The refusal is planted through <see cref="BackgroundServer.NextInstance"/></b>, twice
-    /// in a row, because nothing on a healthy machine makes Windows refuse one, and the wait
-    /// before each new try runs on the rig's clock, which only the arm moves. Two refusals
-    /// are one line in the log.
-    /// </para>
-    /// <para>
-    /// Without the repair the first refusal ends the listener and drops the client with it, so
-    /// no timer is ever armed and the arm fails on the wait for the first new try.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstanceWindowsRefusesIsAskedForAgainAndTheConnectedClientIsServed()
     {
@@ -1243,9 +937,9 @@ internal sealed class BackgroundServerTests
             .Because("a run of refusals is one line");
     }
 
-    /// <summary>Waits until the stop has written how many connections it waits for, bounded by the in-process hang detector.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The wait.</returns>
+    /// <summary>
+    /// Waits until the stop has written how many connections it waits for, or the hang detector has run out.
+    /// </summary>
     private static async Task StopLineWrittenAsync(BackgroundServerRig rig)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -1257,24 +951,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The stop's wait counts only the connections still open, and with none open it
-    /// writes no line.
+    /// The background's list keeps a connection that has ended until the next one is accepted, so the stop counts the
+    /// open ones and not its list.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Round 2 of the texts review, 2026-10-10, #190.</b> The line was written on every
-    /// stop, so a stop with no connection read <i>it waits for the 0 connection(s) on its
-    /// list</i>; and the list drops a connection that has ended only when the next one is
-    /// accepted, so a relay that had come and gone was counted as one still waited for.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against the stop that counted its whole list: the first
-    /// rig wrote the 0, and the second wrote the 1 for a connection that had ended. The
-    /// second was watched red on its own, against a stop that kept the guard on none and
-    /// counted the whole list, since an arm stops at its first failed assertion.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStopsWaitCountsOnlyConnectionsStillOpenAndWithNoneWritesNoLine()
     {
@@ -1306,27 +985,13 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A <c>tools/call</c> is in flight from the moment the link reads it until its answer
-    /// goes out, or until the client cancels it, whichever comes first.
+    /// A relay with a call in flight holds an update. A cancelled request gets no answer in MCP, so the cancellation
+    /// ends the count by itself.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>H1</b>: a relay with a call in flight holds an update, so the update core must
-    /// read it while the call runs and not after. The calls here are held by the
-    /// session's own double until the arm lets them go, so the count is read while they
-    /// are genuinely running; MCP has a cancelled request go unanswered, which is why a
-    /// cancellation ends the count by itself.
-    /// </para>
-    /// <para>
-    /// <b>Every read is behind a barrier</b>: a <c>tools/list</c> sent after a frame is
-    /// answered only after the link has counted that frame.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a link that never uncounted a call when its
-    /// answer went out.
-    /// </para>
+    /// Every read comes after the answer to a <c>tools/list</c>, which says that the link has counted the frame before
+    /// it.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallIsInFlightUntilItsAnswerGoesOutOrTheClientCancelsIt()
     {
@@ -1344,8 +1009,7 @@ internal sealed class BackgroundServerTests
 
         await using var rig = await BackgroundServerRig.StartAsync(sessions: sessions);
 
-        // The holds are let go before the background and its sessions are disposed,
-        // which is the order the declarations above give.
+        // The holds are let go before the background and its sessions are disposed.
         try
         {
             using var relay = await rig.ConnectARelayAsync();
@@ -1384,37 +1048,20 @@ internal sealed class BackgroundServerTests
         }
         finally
         {
-            // Nothing may stay held past the arm, whatever it asserted.
+            // Nothing may stay held after the test, whatever it asserted.
             _ = navigate.TrySetResult();
             _ = snapshot.TrySetResult();
         }
     }
 
     /// <summary>
-    /// A client that left with every call answered no longer drives its session from the
-    /// moment its connection closes, so the next client's call takes the session over while
-    /// the last call's outcome still waits for the session's store.
+    /// A call's outcome is written after its answer has gone out, which a busy disk can hold up. The next client of
+    /// the same session must not be told in that time that another one is driving it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-26</b>, after a full run in which the relay a client started next was
-    /// refused with <i>is driving it right now</i> about a relay whose process had ended. A
-    /// call's outcome is written after its answer has gone out, and the background counted
-    /// the client as there until that write was done, which a busy disk holds up.
-    /// </para>
-    /// <para>
-    /// <b>The write lock the arm holds on the session's store stands in for that disk</b>: it
-    /// is taken while the child holds the call, so the call's own row is there, its answer
-    /// goes out, and its outcome waits. Nothing here is timed: the arm waits until the
-    /// connection counts as ended and only then sends the next client's call.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-12-26</b> against a link that said nothing when its relay left:
-    /// the connection counted as open until the outcome's own wait for the store had run
-    /// out, 2 min 17 s into the arm, and by then the session was let go of as any other.
-    /// </para>
+    /// A write lock on the session's store stands in for that disk. It is taken while the child holds the call, so
+    /// that the call's own row is there, its answer goes out and its outcome waits.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatLeftWithNothingUnansweredNoLongerDrivesItsSessionWhileItsLastOutcomeWaitsForTheStore()
     {
@@ -1461,10 +1108,8 @@ internal sealed class BackgroundServerTests
 
             await BackgroundServerRig.WaitUntilAsync(() => !left.IsOpen, "a client that left with every call answered still counts as driving its session while its last call's outcome waits for the store");
 
-            // ⚠️ Corrected 2026-12-28 (previously the session stayed attached to the client that
-            // left until the outcome was written, "so the connection's whole end, which lets the
-            // session go, has not come"): the connection ends when its client goes, whatever
-            // still runs, so the session is nobody's while the outcome waits.
+            // The connection ends when its client goes, whatever still runs, so nobody drives the session while the
+            // outcome waits.
             await BackgroundServerRig.WaitUntilAsync(() => session.AttachedTo is null, "a client that left goes on driving its session until its last outcome is written");
             await Assert.That((await RecordedSession.LogOfAsync(directory))[^1].Outcome).IsEqualTo(SessionStore.InFlight).Because("the outcome was written, so the arm showed nothing");
 
@@ -1482,25 +1127,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A client that goes while a call of its is running leaves the roster at once and its
-    /// session to the next client, whose call on it is served; and with nobody there the
-    /// session's own countdown runs, closes the browser under the call, and lets the session
-    /// go.
+    /// The MCP server's end waits for every handler, and a page's script has no time limit. A client that goes while
+    /// one runs must not keep its session, or an update waiting, for that long. The call here is never answered.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28, finding 1 of the reading of 2.1.0 that day.</b> The MCP server's end
-    /// waits for every handler, and a page's script has no limit of its own, so a client that
-    /// went while one ran kept its session, its browser and its connection for as long as the
-    /// script lasted: the next conversation was told that another one was driving the session,
-    /// which was false, and no automatic update installed any more.
-    /// </para>
-    /// <para>
-    /// <b>The call here is never answered</b>, so what the arm sees is what comes of the client
-    /// alone.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClientThatGoesWhileItsCallRunsLeavesItsSessionToTheNextAndToItsCountdown()
     {
@@ -1563,12 +1192,10 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A client that goes while its call is still starting the browser leaves a session with no
-    /// browser up, which is not let go under the call; and once the call is done with no
-    /// browser there after all, it is.
+    /// A session with no browser up is let go when its client goes, but not under a call that is starting the
+    /// browser. When that call is done and there is no browser after all, it is. A visible window, with
+    /// <paramref name="headed"/>, is looked at from time to time as well as counted down.
     /// </summary>
-    /// <param name="headed">Whether the session's window is visible, which is looked at as well as counted down.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -1630,11 +1257,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A call that reaches its session only after its client has gone goes on, and leaves the
-    /// session nobody's: the detach at that client's end is past, so a session attached here
-    /// would count as driven for ever.
+    /// The call can reach its session after its client's end was handled. A session that it attached then would count
+    /// as driven for ever, because nothing would detach it any more.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACallWhoseClientHasGoneClaimsNoSession()
     {
@@ -1664,7 +1289,7 @@ internal sealed class BackgroundServerTests
 
         _ = gone.End();
 
-        // While somebody drives it, that is what the call is told, as ever.
+        // While somebody drives it, the call is told so, as always.
         await Assert.That(session.Claim(gone, out var holder)).IsEqualTo(SessionClaim.HeldElsewhere);
         await Assert.That(holder).IsEqualTo(session.AttachedTo);
 
@@ -1682,24 +1307,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The sessions page reads the background and every relay from memory: the background
-    /// with the sessions it holds, each relay with its client and its folder and the
-    /// sessions its client drives; and a relay is not closed from the page.
+    /// The page draws a session under the relay its client drives it through, and also under the background that holds
+    /// it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The design's "What moves", 2026-10-08</b>: the tab reads sessions and connections
-    /// in memory, so no process needs a pipe of its own to be described. The background
-    /// stands where the session host stood, and each relay where a front stood, with its
-    /// client's name and folder and no session of its own; the page draws a session under
-    /// the relay its client drives it through.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a page that described the background and
-    /// left every relay out.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSessionsPageDescribesTheBackgroundAndEachRelayFromMemory()
     {
@@ -1730,26 +1340,18 @@ internal sealed class BackgroundServerTests
         await Assert.That(relayed.Description.WorkingDirectory).IsEqualTo(BackgroundPipeClient.Folder);
         await Assert.That(relayed.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");
 
-        // The update core is told that no browser is up in it yet, since 2026-12-28.
+        // The update core is told that no browser is up in it yet.
         await Assert.That(new BackgroundSessions(rig.Host).Countdowns().Single().BrowserIsOpen).IsFalse();
 
-        // Corrected 2026-10-10 (previously a close asked of the page was refused with
-        // "ends with the client itself"): the maintainer's 17 a took the page's close
-        // away, so the page has nothing to ask, and a relay ends with its client.
+        // Reading the page ended no relay.
         await Assert.That(rig.Roster.Count).IsEqualTo(1);
     }
 
     /// <summary>
-    /// The page's look at the sessions once a second waits for no listing of a folder: it answers
-    /// at once with the traces listed last, and a trace written since is there a look later.
+    /// The page looks once a second. A listing runs on the file-system thread, behind whatever is there already, such
+    /// as the delete of a large folder, so a look answers with the traces listed last and the next one has the new
+    /// trace.
     /// </summary>
-    /// <remarks>
-    /// <b>Red with <c>PeekAsync</c> awaiting its listing</b>, <c>await ListTracesAsync(held)</c>
-    /// before the compose: the listing is the file-system thread's, where a walk over every session
-    /// folder or the deletion of a large one can be ahead of it, so the answer is not there as the
-    /// call returns.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePagesLookAtTheSessionsWaitsForNoListing()
     {
@@ -1772,7 +1374,7 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(tracesIn(await page.ReadAsync(hang.Token))).IsEqualTo(1);
 
-        // Twenty looks, because the thread, idle here, could end one listing in time.
+        // Twenty looks, because one listing could end in time by itself on a thread with nothing else to do.
         for (var look = 0; look < 20; look++)
         {
             var peeked = page.PeekAsync();
@@ -1790,29 +1392,12 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A Claude Code relay's conversation is named from its client's own records when the
-    /// roster is drawn and at no other time, again at every draw, with the window its
-    /// greeting named; and the log says where each was found and never what.
+    /// The records are read when the relays are drawn and never kept, so a new title is seen at the next draw. The log
+    /// says where a name was found and never holds a title, a prompt or a session id.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your
-    /// recommendations"</i></b>: 1.1 c, the client's file for its process accepted by its
-    /// <c>procStart</c>; 1.2 a, the extension's title rule; 1.3 c, read when drawn and
-    /// never held; 1.5 a, the window. And from the brief: no log record carries a title,
-    /// a prompt or a session id, only which source answered.
-    /// </para>
-    /// <para>
-    /// <b>The records are the suite's, in scratch</b>, at the pid the rig's greeting names
-    /// for its client.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a roster that named its relays in
-    /// <see cref="RelayRoster.Connected"/>, which the update core decides by, against one
-    /// that kept the first name it read, and against a log record that named the title.
-    /// </para>
+    /// The records are the suite's own, in scratch, at the pid that the greeting names for its client.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AClaudeCodeRelaysConversationIsNamedFromItsClientsRecordsWhenTheRosterIsDrawn()
     {
@@ -1869,11 +1454,9 @@ internal sealed class BackgroundServerTests
         await Assert.That(entry.Conversation).IsEqualTo(new ConversationName("Apples, renamed", IsTitle: true));
         await Assert.That(entry.Window?.Key).IsEqualTo(Window);
 
-        // The log says where each was found, each time that moved, and never what.
+        // The log says where each was found, each time that changed, and never what.
         var found = rig.Logs.Records.Where(log => log.Category.EndsWith(nameof(RelayRoster), StringComparison.Ordinal)).Select(log => log.Message).ToList();
 
-        // In words since 2026-10-10, round 2 of the texts review, #191 (previously "found
-        // by ProcessFile and named by AiTitle", the enums' member names).
         await Assert.That(string.Join(" | ", found)).IsEqualTo(
             $"Relay {drawn.Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the model gave it. "
             + $"| Relay {drawn.Id}'s conversation was found in the file Claude Code keeps for its process, and its name is the title the person gave it.");
@@ -1886,21 +1469,12 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// The background's own lines say in words how it was started and what a relay could
-    /// not be told, never an argument's raw value or a method's name on the wire.
+    /// A person reads these lines, so they hold no raw argument and no method's name.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10, the texts polish, pages #187, #188 and #202.</b> Until that
-    /// day every sign-in read <i>started by $(Arg0)</i>, because the Task Scheduler leaves
-    /// the trigger's placeholder unexpanded, the installer's start read <i>started by
-    /// first-run</i>, and a relay that missed a call-off <i>could not be told
-    /// 'browserai/called-off'</i>. Planted red against the words as they were.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBackgroundsLinesSayHowItWasStartedAndWhatARelayWasNotToldInWords()
     {
-        // The placeholder the sign-in trigger leaves is the task's own.
+        // The Task Scheduler leaves the placeholder as it is at a sign-in.
         await Assert.That(BrowserAI.Registration.SignInTask.Arguments).EndsWith(" $(Arg0)");
 
         await Assert.That(Program.HowStarted("$(Arg0)")).IsEqualTo("at sign-in");
@@ -1915,22 +1489,9 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// A Codex relay is <i>Codex in &lt;folder&gt;</i> until a call names its thread, and
-    /// then the name Codex's index gives the thread of the first call that named one.
+    /// Codex names its thread only in a call's <c>_meta</c>, so before the first call there is no name but the folder.
+    /// The link reads the thread off the call and passes the call on unchanged.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.4 a, decided 2026-10-10</b>: every Codex call's <c>_meta</c> carries
-    /// <c>threadId</c>, 24 of 24 in the measurement, and nothing names the thread before
-    /// the first call. The link reads it off the call on its way to the session host and
-    /// passes the call on unchanged.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a link that took the thread of every call,
-    /// so a later call naming another thread renamed the relay.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACodexRelayIsNamedByTheThreadItsFirstCallNamed()
     {
@@ -1960,8 +1521,8 @@ internal sealed class BackgroundServerTests
         await Assert.That(before.Label).IsEqualTo(new ConversationName("Codex in BackgroundTests", IsTitle: false));
         await Assert.That(before.Conversation).IsNull();
 
-        // A call naming its thread, as every Codex call does; its answer, a refusal for
-        // naming no session, says the link has read it.
+        // A call that names its thread, as every Codex call does. Its answer, a refusal because it names no
+        // session, says that the link has read it.
         _ = await relay.RequestAsync("tools/call", CodexCall(Thread));
 
         var after = (await rig.Roster.ConnectedWithNamesAsync()).Single();
@@ -1969,27 +1530,13 @@ internal sealed class BackgroundServerTests
         await Assert.That(after.Conversation).IsEqualTo(Thread);
         await Assert.That(after.Label).IsEqualTo(new ConversationName("Lemon list", IsTitle: true));
 
-        // A later call naming another thread changes nothing: one server, one thread.
+        // A later call that names another thread changes nothing: one server, one thread.
         _ = await relay.RequestAsync("tools/call", CodexCall(Other));
 
         await Assert.That((await rig.Roster.ConnectedWithNamesAsync()).Single().Label?.Text).IsEqualTo("Lemon list");
     }
 
-    /// <summary>
-    /// A Codex relay whose thread Codex's index does not name is called by the thread's
-    /// first message, and the log says only where the name was found.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.4 a as the maintainer approved it on 2026-10-10</b>: the index's name, else the
-    /// first message, else <i>Codex in &lt;folder&gt;</i>. And from the brief: no log
-    /// record carries a title, a prompt or an id, and a first message is a prompt.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a log record that carried the name.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A first message is a prompt, so the log may not hold it.</summary>
     [Test]
     public async Task ACodexRelayWhoseThreadHasNoNameIsCalledByItsFirstMessageAndTheLogSaysOnlyWhere()
     {
@@ -2032,12 +1579,7 @@ internal sealed class BackgroundServerTests
         }
     }
 
-    /// <summary>A relay's greeting from the rig, for another client and with the conversation's facts and a window.</summary>
-    /// <param name="rig">The background.</param>
-    /// <param name="clientName">What the client calls itself.</param>
-    /// <param name="facts">Where the client keeps its conversation.</param>
-    /// <param name="window">The VS Code window, or <see langword="null"/>.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>A relay's greeting for another client, with the facts about its conversation and its window.</summary>
     private static string Hello(BackgroundServerRig rig, string clientName, ConversationFacts facts, string? window)
     {
         var hello = JsonNode.Parse(rig.Hello())!.AsObject();
@@ -2055,8 +1597,6 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>A call's parameters as Codex sends them: a tool, and its thread in <c>_meta</c>.</summary>
-    /// <param name="thread">The thread.</param>
-    /// <returns>The parameters.</returns>
     private static JsonObject CodexCall(string thread) => new()
     {
         ["_meta"] = new JsonObject { ["threadId"] = thread, ["sessionId"] = thread, ["callId"] = "call_suite_1", ["progressToken"] = 1 },
@@ -2065,10 +1605,6 @@ internal sealed class BackgroundServerTests
     };
 
     /// <summary>Opens a connection, sends one request first, and reads its one answer.</summary>
-    /// <param name="rig">The background.</param>
-    /// <param name="method">The request's method.</param>
-    /// <param name="parameters">Its parameters.</param>
-    /// <returns>The answer.</returns>
     private static async Task<WireFrame> AskAsync(BackgroundServerRig rig, string method, JsonObject? parameters)
     {
         using var start = await rig.ConnectAsync();
@@ -2090,9 +1626,6 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>Sends a greeting the background must refuse, and reads the refusal.</summary>
-    /// <param name="rig">The background.</param>
-    /// <param name="hello">The greeting.</param>
-    /// <returns>The refusal.</returns>
     private static async Task<WireFrame> RefusedAsync(BackgroundServerRig rig, string hello)
     {
         using var relay = await rig.ConnectAsync();
@@ -2109,7 +1642,7 @@ internal sealed class BackgroundServerTests
         return answer;
     }
 
-    /// <summary>The sessions of an update core whose close ends when the arm says so.</summary>
+    /// <summary>The sessions of an update core, whose close ends when the test says so.</summary>
     private sealed class SessionsTheArmCloses : IUpdateSessions
     {
         private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2132,11 +1665,9 @@ internal sealed class BackgroundServerTests
         public void Close() => _ = _closed.TrySetResult();
     }
 
-    /// <summary>A server on the rig's own name and host, or the reason it could not take the name.</summary>
-    /// <param name="rig">The rig whose name, host and roster it takes.</param>
-    /// <param name="verbs">Its verbs.</param>
-    /// <param name="refusal">Why the name could not be taken.</param>
-    /// <returns>The server, not yet accepting, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// A server on the rig's own name and host, not yet accepting, or the reason it could not take the name.
+    /// </summary>
     private static BackgroundServer? TryToServe(BackgroundServerRig rig, FakeBackgroundVerbs verbs, out IOException? refusal)
     {
         try
@@ -2151,11 +1682,7 @@ internal sealed class BackgroundServerTests
         }
     }
 
-    /// <summary>
-    /// A relay's connection that fails every notice it is asked to send, with the
-    /// exception an arm gives it, and has gone already.
-    /// </summary>
-    /// <param name="failure">What every notice throws.</param>
+    /// <summary>A relay's connection that fails every notice it is asked to send, and that has gone already.</summary>
     private sealed class FailingRelayLink(Exception failure) : IRelayLink
     {
         private int _told;
@@ -2182,19 +1709,12 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>The kind a refusal names in <c>data.refusal</c>.</summary>
-    /// <param name="answer">The refusal.</param>
-    /// <returns>Its kind.</returns>
     private static string? Kind(WireFrame answer) => Json.Text(answer.Error?["data"], "refusal");
 
     /// <summary>The sentence a refusal carries.</summary>
-    /// <param name="answer">The refusal.</param>
-    /// <returns>Its message.</returns>
     private static string? Sentence(WireFrame answer) => Json.Text(answer.Error, "message");
 
     /// <summary>A relay's notification of its own, carrying a countdown.</summary>
-    /// <param name="method">The method.</param>
-    /// <param name="idleAt">The countdown.</param>
-    /// <returns>The frame.</returns>
     private static string Notification(string method, DateTimeOffset idleAt) => new JsonObject
     {
         ["jsonrpc"] = "2.0",
@@ -2202,20 +1722,14 @@ internal sealed class BackgroundServerTests
         ["params"] = new JsonObject { ["idleAt"] = RelayWire.Instant(idleAt) },
     }.ToJsonString();
 
-    /// <summary>Whether two spellings name one directory.</summary>
-    /// <param name="first">One.</param>
-    /// <param name="second">The other.</param>
-    /// <returns>Whether their full paths agree, case aside.</returns>
+    /// <summary>Whether two spellings name one directory, case aside.</summary>
     private static bool SamePath(string first, string second) =>
         string.Equals(Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The arguments of a <c>browserai_init</c> call opening one session.</summary>
-    /// <remarks>
-    /// <b>All four of the session's settings are named</b>, at today's defaults: since
-    /// F2 d an init that leaves one out is refused.
-    /// </remarks>
-    /// <param name="directory">The session directory.</param>
-    /// <returns>The call's parameters.</returns>
+    /// <summary>
+    /// The parameters of a <c>browserai_init</c> call. All four settings are in it, because an init that leaves one
+    /// out is refused.
+    /// </summary>
     private static JsonObject Init(string directory) => new()
     {
         ["name"] = SessionToolSurface.Init,
@@ -2230,18 +1744,10 @@ internal sealed class BackgroundServerTests
         },
     };
 
-    /// <summary>A client's call naming a session, with a <c>url</c> only for the tool that takes one.</summary>
-    /// <remarks>
-    /// ⚠️ <b>Corrected 2026-10-10 (previously every call carried a <c>url</c>)</b>: a
-    /// <c>browser_snapshot</c> with one is refused for an argument its schema does not
-    /// have before it reaches the child, so the arm that holds a snapshot in the child
-    /// raced that refusal against its own in-flight check, and lost it on one run of
-    /// that day.
-    /// </remarks>
-    /// <param name="id">The request id.</param>
-    /// <param name="directory">The session.</param>
-    /// <param name="tool">The tool.</param>
-    /// <returns>The frame.</returns>
+    /// <summary>
+    /// A client's call on a session. Only <c>browser_navigate</c> gets a <c>url</c>: another tool would be refused for
+    /// an argument that its schema does not have, before the call reaches the child.
+    /// </summary>
     private static string Call(string id, string directory, string tool)
     {
         var arguments = new JsonObject

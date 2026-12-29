@@ -9,86 +9,29 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The uninstall hook's stop: what it says when nothing serves the pipe, when the
-/// background answers and has not ended by the bound, and when something takes the
-/// connection and refuses or never answers.
+/// The uninstall hook's stop when nothing serves the pipe, when the background answers and does not end in
+/// time, and when something takes the connection and refuses or never answers.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-10-10</b> for the two outcomes a reading of the code left untested on
-/// 2026-10-09, <see cref="BackgroundStopOutcome.StillRunning"/> and
-/// <see cref="BackgroundStopOutcome.NotAsked"/>; the ended outcome is the real
-/// installer's arms', through a background the Task Scheduler started. The hook goes on
-/// to remove the task and the registrations whichever it is, so the outcome is its log's
-/// sentence and nothing else, and these arms hold the sentences.
-/// </para>
-/// <para>
-/// <b>The bound is a person's start's on the same pipe</b>,
-/// <see cref="CoordinatorProtocol.HandOutBound"/>, which a start hands to the same
-/// <see cref="BackgroundClient.AskAsync"/>: an in-process background answers a stop well
-/// inside it, and two arms wait it out once each, for a process that never ends and for
-/// a question nothing answers. <i>Corrected 2026-10-11, with 34 d (previously "The bound
-/// is the background's own on a first message, BackgroundServer.FirstFrameBound")</i>:
-/// that bound is the relay's hold since that day, 150 s, so each of the two arms would
-/// wait that long.
-/// </para>
-/// <para>
-/// <b>The stop a stand-in refuses asks with the stop's own bound</b>,
-/// <see cref="BackgroundStop.Bound"/>, 45 s, which is what the uninstall hook passes, and
-/// returns as soon as the refusal arrives. <i>Corrected 2026-10-11, the maintainer's 53 as he
-/// corrected it (previously every stop here asked with
-/// <see cref="CoordinatorProtocol.HandOutBound"/>)</i>: in two full runs the refusing
-/// stand-in had not answered when 10 s ran out, and the hazard index's row for it says what
-/// is known. The two waits that run out on purpose, a question nothing answers and a process
-/// that never ends, keep the 10 s, so the suite waits no longer for them.
-/// </para>
-/// <para>
-/// <b>A stop that is answered asks with a hang detector</b>,
-/// <see cref="TestDefaults.InProcessHang"/>, because it returns when the answer arrives and
-/// the bound is then only how long a busy machine may keep that answer. <i>Corrected
-/// 2026-12-28 (previously "The stop a stand-in refuses asks with the stop's own bound" and,
-/// for the answered stop with no record, the 10 s)</i>. The stop that is answered and then
-/// waits out a process that never ends has one bound for both, so it takes the stop's own
-/// 45 s, <i>previously the 10 s</i>: an answer that came later than the 10 s was reported as
-/// a question nobody answered.
-/// </para>
+/// The hook goes on to remove the task and the registrations whichever it is, so the outcome is only a
+/// sentence in its log. A stop that returns with its answer asks here with
+/// <see cref="TestDefaults.InProcessHang"/>, because a shorter bound would only say that the PC is busy.
 /// </remarks>
 internal sealed class BackgroundStopTests
 {
-    /// <summary>How long a stop here waits when no answer is coming, so the wait is meant to run out.</summary>
+    /// <summary>How long a stop waits here when no answer is coming, so the wait is meant to run out.</summary>
     private static TimeSpan Bound => CoordinatorProtocol.HandOutBound;
 
     /// <summary>
-    /// Two thirds of the stop's own bound: how far into it the two arms about its one bound
-    /// let the background answer or the pipe have a place, and how long the wait lasts that
-    /// the stop is held against.
+    /// Two thirds of the stop's own bound: how far into it the background answers or the pipe has a place, and
+    /// how long the wait lasts that the stop is held against.
     /// </summary>
     private static TimeSpan TwoThirds => BackgroundStop.Bound * 2 / 3;
 
     /// <summary>
-    /// A background that answers the stop and is still running when the bound runs out
-    /// is <see cref="BackgroundStopOutcome.StillRunning"/>, named by the pid its record
-    /// gave; one whose record names no process is
-    /// <see cref="BackgroundStopOutcome.NotWaitedFor"/>; with no pipe served at all it is
-    /// <see cref="BackgroundStopOutcome.NoneRunning"/>.
+    /// The record names this test host, which stays alive, and the in-process background answers the stop and
+    /// ends nothing, so the bound runs out.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The record names this test host</b>, which is alive for the whole arm and is
-    /// held by its pid and creation time exactly as a background's would be; the in-process
-    /// background answers the stop and ends nothing, so the bound runs out.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a stop that called every answered stop ended.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The answered stop with no record to wait on was added the same day</b>, for
-    /// the texts review's #141: it was reported as <see cref="BackgroundStopOutcome.Ended"/>,
-    /// so the hook's log said a background ended that nothing had waited for. Planted red
-    /// against the stop as it was, which answered that outcome.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnsweredStopWhoseBackgroundRunsOnIsStillRunningAndNoPipeIsNoneRunning()
     {
@@ -104,8 +47,7 @@ internal sealed class BackgroundStopTests
 
         await using var background = await BackgroundServerRig.StartAsync(pipe);
 
-        // Answered, with no record to name the process: asked, and waited for by nobody. It
-        // returns with the answer, so its bound is a hang detector.
+        // Answered, with no record to name the process: asked, and waited for by nobody.
         var (unwaited, unwaitedSaid) = await BackgroundStop.AskAndWaitAsync(pipe, record, TestDefaults.InProcessHang);
 
         await Assert.That(unwaited).IsEqualTo(BackgroundStopOutcome.NotWaitedFor).Because(unwaitedSaid);
@@ -123,22 +65,9 @@ internal sealed class BackgroundStopTests
     }
 
     /// <summary>
-    /// Something that takes the connection and never answers, and something that answers
-    /// with a refusal, are each <see cref="BackgroundStopOutcome.NotAsked"/>, with what
-    /// went wrong in the sentence.
+    /// Both are the server end of a pipe that this test holds: one never reads, and one reads the question and
+    /// writes a refusal.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Neither is a background of ours</b>, so neither is the in-process server, which
-    /// answers every stop: each is the server end of a pipe this arm holds, one that never
-    /// reads and one that reads the question and writes a refusal.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a stop that called any answer it could not
-    /// read nobody running.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopNobodyAnswersAndOneThatIsRefusedAreNotAsked()
     {
@@ -183,8 +112,7 @@ internal sealed class BackgroundStopTests
             await stream.FlushAsync(hang.Token);
         });
 
-        // It returns when the refusal arrives, so its bound is a hang detector (2026-12-28,
-        // previously the stop's own 45 s, by the maintainer's 53 of 2026-10-11).
+        // It returns when the refusal arrives, so its bound is a hang detector.
         var (refusedOutcome, refusedDetail) = await BackgroundStop.AskAndWaitAsync(refusingPipe, BackgroundRecord.PathFor(data.Path, refusingPipe), TestDefaults.InProcessHang);
 
         await answering.WaitAsync(TestDefaults.InProcessHang);
@@ -194,27 +122,14 @@ internal sealed class BackgroundStopTests
     }
 
     /// <summary>
-    /// A background that answers late and does not end has what is left of the stop's one
-    /// bound to end in, and no whole bound of its own after the answer.
+    /// Velopack gives the uninstall hook 60 seconds. A bound that began again at the answer would hold the hook
+    /// past that, and what the hook does after the stop would be skipped.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28</b>: the uninstall hook's 45 s began again at the answer, so a
-    /// background that answered late held the hook past the 60 s Velopack gives it, and
-    /// everything the hook does after the stop was skipped.
-    /// </para>
-    /// <para>
-    /// <b>It asserts an order and no time.</b> The stand-in answers two thirds into the bound,
-    /// and a wait of two thirds of the bound starts as the answer goes out. One bound leaves the
-    /// stop a third, so it ends a third before that wait does, and a bound begun at the answer
-    /// ends a third after it. A third of <see cref="BackgroundStop.Bound"/> is 15 s, which is
-    /// how much later than asked a busy machine may run either one.
-    /// </para>
-    /// <para>
-    /// <b>The record names this test host</b>, which never ends during the arm.
-    /// </para>
+    /// It asserts an order and no time. The stand-in answers two thirds into the bound, and a wait of two thirds
+    /// of the bound starts then. A stop with one bound ends a third of it before that wait, and one that began
+    /// again ends a third after it, so a busy PC may run either one that much late.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopAnsweredLateWaitsForTheEndWithWhatIsLeftOfItsOneBound()
     {
@@ -270,15 +185,9 @@ internal sealed class BackgroundStopTests
     }
 
     /// <summary>
-    /// A stop that found every place on the pipe taken has what is left of its one bound for
-    /// the answer once a place is free.
+    /// The same order as in the test above. The first place on the pipe is taken, and nobody answers on the
+    /// second, which is made two thirds into the bound.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28, beside the arm above and by the same order</b>: the question's own
-    /// bound began again once the pipe had a free place. The first place is taken by a client
-    /// of this arm's, and the second, made two thirds into the bound, is one nobody answers on.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopThatWaitedForAPlaceOnThePipeAsksWithWhatIsLeftOfItsOneBound()
     {

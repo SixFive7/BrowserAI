@@ -10,28 +10,17 @@ using BrowserAI.Interop;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// Stands in for a relay and the client above it: a middle process that starts a leaf
-/// and waits, and a leaf that reads its parent and its parent's parent the way the relay
-/// does.
+/// A middle process that starts a leaf and waits, and a leaf that reads its parent and its parent's parent
+/// the way the relay does.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The shape a VS Code tab has</b>, measured 2026-10-08: the window's extension host
-/// starts the tab's Claude Code, which starts the relay. Here the test host stands where
-/// the extension host does, the middle where Claude Code does, and the leaf where the
-/// relay does, so every process the leaf reads is alive while it reads and the test
-/// knows each one's pid and creation time to hold the reading against.
-/// </para>
-/// <para>
-/// <b>Nothing here opens a window</b>: the leaf is started with no window, as every
-/// process this tree starts is.
-/// </para>
+/// In a VS Code tab the window's extension host starts Claude Code, which starts the relay. Here the test
+/// host, the middle and the leaf take those places, so every process the leaf reads is alive and the test
+/// knows its pid and creation time.
 /// </remarks>
 internal static class ParentChainProbe
 {
-    /// <summary>The middle: writes its own pid and creation time, starts the leaf, and waits for it.</summary>
-    /// <param name="reportPath">Where the leaf writes its reading; the middle writes its own beside it.</param>
-    /// <returns>The leaf's exit code.</returns>
+    /// <summary>Writes its own pid and creation time beside the report, starts the leaf, and waits for it.</summary>
     public static async Task<int> MiddleAsync(string reportPath)
     {
         await WriteAsync(reportPath + ".middle", new JsonObject
@@ -56,9 +45,7 @@ internal static class ParentChainProbe
         return leaf.ExitCode;
     }
 
-    /// <summary>The leaf: reads its parent as the relay does, and writes what it read.</summary>
-    /// <param name="reportPath">Where to write it.</param>
-    /// <returns>0.</returns>
+    /// <summary>Reads its parent as the relay does, and writes what it read.</summary>
     public static async Task<int> LeafAsync(string reportPath)
     {
         var reading = ProcessLiveness.ReadParent();

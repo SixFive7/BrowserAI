@@ -11,20 +11,12 @@ namespace BrowserAI.Tests;
 
 /// <summary>Every entry of the banned-symbol lists names something that exists.</summary>
 /// <remarks>
-/// <para>
-/// <b>The analyzer passes over an entry that names nothing, and says nothing.</b> So a member
-/// that is renamed takes its ban with it: on 2026-10-11 three bans of the suite named members
-/// that had gone, and a test that opened a real browser tab would have built.
-/// </para>
-/// <para>
-/// <b>Read by reflection, and no package for it.</b> The analyzer's own reader is Roslyn's
-/// <c>DocumentationCommentId</c>; this writes the same identifiers from the assemblies the test
-/// host runs on, so an entry is held to the framework and to the product as they were built.
-/// </para>
+/// The analyzer passes silently over an entry that names nothing, so a renamed member takes its ban with it.
+/// This writes the identifiers from the assemblies the test host runs on, in the form of Roslyn's
+/// <c>DocumentationCommentId</c>.
 /// </remarks>
 internal sealed class BannedSymbolTests
 {
-    /// <summary>The name every list has.</summary>
     private const string ListName = "BannedSymbols.txt";
 
     /// <summary>The namespaces Windows itself describes, which no project here references.</summary>
@@ -33,7 +25,7 @@ internal sealed class BannedSymbolTests
     /// <summary>Everything of a type itself, inherited members left out, as an entry names them.</summary>
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-    /// <summary>The simple names of every assembly this host can load, asked for once.</summary>
+    /// <summary>The simple names of every assembly this host can load.</summary>
     private static readonly string[] Loadable =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
@@ -41,11 +33,6 @@ internal sealed class BannedSymbolTests
             .Select(static path => Path.GetFileNameWithoutExtension(path)),
     ];
 
-    /// <summary>
-    /// Every entry of the three lists resolves, and an entry whose member was renamed, whose
-    /// type is gone or whose parameters changed is named.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryBannedEntryNamesASymbolThatExists()
     {
@@ -69,7 +56,7 @@ internal sealed class BannedSymbolTests
         await Assert.That(string.Join(Environment.NewLine, unresolved)).IsEmpty()
             .Because("the analyzer passes over an entry that names nothing, so what it banned is allowed: name the member as it is called now, or take the entry out");
 
-        // The control, one per way an entry goes stale, beside the entry it came from.
+        // The controls, one per way an entry goes stale, beside the entry it came from.
         await Assert.That(Exists("M:System.Threading.Thread.Join(System.Int32)", windows)).IsTrue();
         await Assert.That(Exists("M:System.Threading.Thread.JoinAsync(System.Int32)", windows)).IsFalse();
         await Assert.That(Exists("M:System.Threading.Thread.Join(System.Int64)", windows)).IsFalse();
@@ -81,8 +68,6 @@ internal sealed class BannedSymbolTests
     }
 
     /// <summary>The identifiers of one list, without its comments and its messages.</summary>
-    /// <param name="text">The list's text.</param>
-    /// <returns>One identifier per entry.</returns>
     private static List<string> EntriesOf(string text) =>
     [
         .. text.Split('\n')
@@ -92,9 +77,6 @@ internal sealed class BannedSymbolTests
     ];
 
     /// <summary>Whether an identifier names a symbol of the framework, of Windows or of the product.</summary>
-    /// <param name="entry">The identifier, <c>T:</c>, <c>M:</c>, <c>P:</c>, <c>F:</c> or <c>E:</c>.</param>
-    /// <param name="windows">The types Windows describes.</param>
-    /// <returns>Whether it exists.</returns>
     private static bool Exists(string entry, HashSet<string> windows)
     {
         var named = entry[2..];
@@ -116,15 +98,12 @@ internal sealed class BannedSymbolTests
     }
 
     /// <summary>
-    /// The type a dotted name means, looked for in the assemblies whose name it begins with
-    /// before any other.
+    /// The type a dotted name means, looked for first in the assemblies whose name it begins with.
     /// </summary>
-    /// <param name="dotted">The name as an entry spells it, a nested type behind a dot.</param>
-    /// <returns>The type, or <see langword="null"/>.</returns>
     private static Type? TypeNamed(string dotted)
     {
-        // Reflection writes a nested type behind a plus, and an entry does not say which of its
-        // dots is one, so each is tried from the right.
+        // Reflection writes a nested type behind a plus, and an entry does not say which of its dots is one, so
+        // each is tried from the right.
         var spellings = new List<string> { dotted };
 
         for (var dot = dotted.LastIndexOf('.', StringComparison.Ordinal); dot > 0; dot = dotted.LastIndexOf('.', dot - 1, StringComparison.Ordinal))
@@ -146,8 +125,6 @@ internal sealed class BannedSymbolTests
     }
 
     /// <summary>An assembly by its simple name, or <see langword="null"/> for a file that is no assembly.</summary>
-    /// <param name="name">The simple name.</param>
-    /// <returns>The assembly.</returns>
     private static System.Reflection.Assembly? Loaded(string name)
     {
         try
@@ -160,9 +137,7 @@ internal sealed class BannedSymbolTests
         }
     }
 
-    /// <summary>A member's identifier, in the form the lists write.</summary>
-    /// <param name="member">The member.</param>
-    /// <returns>The identifier, or <see langword="null"/> for a member no entry can name.</returns>
+    /// <summary>A member's identifier as the lists write it, or <see langword="null"/> when no entry can name it.</summary>
     private static string? IdentifierOf(MemberInfo member)
     {
         var owner = member.DeclaringType!.FullName!.Replace('+', '.');
@@ -178,15 +153,10 @@ internal sealed class BannedSymbolTests
         };
     }
 
-    /// <summary>A parameter list, or nothing for a member that takes none.</summary>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The list, in brackets.</returns>
     private static string Parameters(ParameterInfo[] parameters) =>
         parameters.Length is 0 ? string.Empty : $"({string.Join(',', parameters.Select(static parameter => Spelled(parameter.ParameterType)))})";
 
     /// <summary>A parameter's type, in the form the lists write.</summary>
-    /// <param name="type">The type.</param>
-    /// <returns>Its spelling.</returns>
     private static string Spelled(Type type)
     {
         if (type.IsByRef)
@@ -238,13 +208,9 @@ internal sealed class BannedSymbolTests
     }
 
     /// <summary>
-    /// The types Windows describes about itself, read out of the description this machine carries.
+    /// The full names of the types Windows describes about itself, read from the description every Windows
+    /// carries. No project here references them, so reflection cannot see them.
     /// </summary>
-    /// <remarks>
-    /// The suite's bans on a real toast name three of them, and its projects reference no
-    /// projection, so reflection cannot see them. Every Windows this runs on has the file.
-    /// </remarks>
-    /// <returns>Their full names.</returns>
     private static async Task<HashSet<string>> WindowsTypesAsync()
     {
         var described = Path.Combine(Environment.SystemDirectory, "WinMetadata", "Windows.UI.winmd");

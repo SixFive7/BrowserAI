@@ -11,53 +11,38 @@ using BrowserAI.Sessions;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// The product's waiting paths, each run on a thread pool of one worker, and the stand-ins
-/// they wait on.
+/// The product's waiting paths, each run on a thread pool of one worker, and the stand-ins they wait on.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-10-11 for the maintainer's decision 54, in his words verbatim: <i>"Never
-/// block a worker anywhere."</i></b> A path that waits without a thread needs the pool only
-/// to run what comes after the wait, so it finishes on a pool of one worker. A path that
-/// parks its thread while it waits holds that one worker, and whatever it waits for that
-/// needs a worker too, an I/O completion, a timer or a second read, never runs.
+/// A path that waits without a thread finishes on such a pool. A path that blocks its thread holds the one
+/// worker, and the completion, timer or read it waits for never runs.
 /// </para>
 /// <para>
-/// <b>The pool is one worker by construction</b>: the suite starts this process with
-/// <c>DOTNET_PROCESSOR_COUNT=1</c>, which the runtime reads as the processor count, so
-/// <see cref="ThreadPool.SetMaxThreads"/> accepts one worker and one completion thread,
-/// and the first line this process writes says what the pool's maximum then is. The path
-/// under test runs on that worker, inside <see cref="Task.Run(Func{Task})"/>, as product
-/// code runs on the pool.
+/// The suite starts this process with <c>DOTNET_PROCESSOR_COUNT=1</c>; without it
+/// <see cref="ThreadPool.SetMaxThreads"/> refuses one worker and one completion thread. The first line this
+/// process writes says what the pool's maximum is.
 /// </para>
 /// </remarks>
 internal static class StarvedPoolProbe
 {
-    /// <summary>How long the lock retry's file stays held before the timer lets go of it.</summary>
-    /// <remarks>
-    /// Long enough that the first open is refused and the wait has begun, and short beside
-    /// the bound the suite gives the path. It is not a bound on anything.
-    /// </remarks>
+    /// <summary>
+    /// How long the lock retry's file stays held before the timer lets go of it: long enough that the first open
+    /// is refused and the wait has begun.
+    /// </summary>
     private static readonly TimeSpan ReleaseAfter = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>How long the quiet child's read has to itself before the loud child is read.</summary>
-    /// <remarks>
-    /// <b>Long enough for the pool to take the quiet read off its queue and start it</b>, so a
-    /// read that parks a worker is parked before anything else asks for one, and the pause's
-    /// own end, a timer callback, needs that worker too. It is not a bound on anything.
-    /// <i>Added 2026-10-11 (previously the loud child was read straight after the quiet
-    /// read was asked for)</i>, when the arm passed against the tree before the conversion:
-    /// a read asked for on a pool thread is queued to that thread's own queue, which is
-    /// taken newest first, so the loud child's read ran first, the loud child ended, and
-    /// the quiet read was started only after the quiet child had been told to end.
-    /// </remarks>
+    /// <summary>
+    /// How long the quiet child's read has before the loud child is read, so that the pool has started it. A
+    /// pool thread takes its own queue newest first, so without the pause the loud child's read runs first, and
+    /// a quiet read that blocks is never seen to.
+    /// </summary>
     private static readonly TimeSpan QuietReadHeadStart = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>Caps the pool at one worker, runs one waiting path on it, and says how it came out.</summary>
-    /// <param name="scenario">Which path: <c>ask</c>, <c>rename-window</c> or <c>child-pipes</c>.</param>
-    /// <param name="argument">The path's one argument: a pipe, a file or nothing.</param>
-    /// <param name="boundSeconds">The path's own bound, in seconds, which the suite derives from its hang detector.</param>
-    /// <returns>Zero when the path finished as it should, one when it did not.</returns>
+    /// <summary>
+    /// Caps the pool at one worker, runs one path on it (<c>ask</c>, <c>rename-window</c> or
+    /// <c>child-pipes</c>), and says how it came out.
+    /// </summary>
     public static async Task<int> RunAsync(string scenario, string argument, string boundSeconds)
     {
         var bound = TimeSpan.FromSeconds(double.Parse(boundSeconds, CultureInfo.InvariantCulture));
@@ -79,10 +64,10 @@ internal static class StarvedPoolProbe
         return outcome.StartsWith("ok", StringComparison.Ordinal) ? 0 : 1;
     }
 
-    /// <summary>A background stand-in that answers one connection's first request with an address.</summary>
-    /// <param name="pipeName">The pipe it serves.</param>
-    /// <param name="readyPath">The file it writes once it is listening.</param>
-    /// <returns>Zero once its standard input has closed.</returns>
+    /// <summary>
+    /// A background stand-in that answers one connection's first request with an address. It writes
+    /// <paramref name="readyPath"/> once it is listening.
+    /// </summary>
     public static async Task<int> AnsweringBackgroundAsync(string pipeName, string readyPath)
     {
         using var listening = NamedPipes.CreateStreamServer(pipeName);
@@ -101,7 +86,6 @@ internal static class StarvedPoolProbe
     }
 
     /// <summary>A child that writes nothing and ends once its standard input has closed.</summary>
-    /// <returns>Zero.</returns>
     public static async Task<int> QuietAsync()
     {
         await UntilTheInputEndsAsync();
@@ -110,21 +94,16 @@ internal static class StarvedPoolProbe
     }
 
     /// <summary>A child that writes one line and ends.</summary>
-    /// <param name="text">The line.</param>
-    /// <returns>Zero.</returns>
     public static async Task<int> SayAsync(string text)
     {
         await SayLineAsync(text);
         return 0;
     }
 
-    /// <summary>Reads this process's standard input until it ends, through the product's channel.</summary>
-    /// <remarks>
-    /// The channel reads the handle on a thread of its own, so the wait holds no worker of
-    /// the pool. <i>Since 2026-10-11 (previously the console stream's <c>ReadAsync</c>, which
-    /// parked a pool thread in a synchronous read for as long as the input stayed open).</i>
-    /// </remarks>
-    /// <returns>The read.</returns>
+    /// <summary>
+    /// Reads this process's standard input until it ends, through the product's channel, whose read has a thread
+    /// of its own. The console stream's <c>ReadAsync</c> would block a worker of the pool.
+    /// </summary>
     private static async Task UntilTheInputEndsAsync()
     {
         using var channel = StdioChannel.OpenStandardStreams();
@@ -135,9 +114,6 @@ internal static class StarvedPoolProbe
         }
     }
 
-    /// <summary>Writes one line to this process's standard output through the product's pump, in the console's encoding.</summary>
-    /// <param name="line">The line.</param>
-    /// <returns>The write, once the line is on the wire.</returns>
     private static async Task SayLineAsync(string line)
     {
 #pragma warning disable CA2000 // The pump disposes the stream it wraps.
@@ -159,17 +135,15 @@ internal static class StarvedPoolProbe
     }
 
     /// <summary>
-    /// The lock retry: an open refused for a sharing violation, waited out while a timer on
-    /// the same pool lets go of the file.
+    /// The lock retry: an open refused for a sharing violation, waited out while a timer on the same pool lets go
+    /// of the file.
     /// </summary>
     private static async Task<string> WaitOutAsync(string file, TimeSpan bound)
     {
-        // Held without sharing, so every open of it is refused for a sharing violation,
-        // which is the refusal this wait exists to wait out.
+        // Held without sharing, so every open of it is refused for a sharing violation.
         var holder = new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous);
 
-        // The thing the wait needs: a pool callback that lets go of the file. A wait that
-        // holds the one worker keeps this from ever running.
+        // A wait that holds the one worker keeps this from ever running.
         await using var release = new Timer(static state => ((FileStream)state!).Dispose(), holder, ReleaseAfter, Timeout.InfiniteTimeSpan);
 
         using var deadline = new CancellationTokenSource(bound);
@@ -193,8 +167,8 @@ internal static class StarvedPoolProbe
     }
 
     /// <summary>
-    /// The child pipes: a quiet child's output read beside a child that writes at once, both
-    /// pending on one pool worker.
+    /// The child pipes: a quiet child's output read beside a child that writes at once, both pending on one pool
+    /// worker.
     /// </summary>
     private static async Task<string> ReadTwoChildrenAsync(TimeSpan bound)
     {
@@ -205,8 +179,8 @@ internal static class StarvedPoolProbe
         using var quiet = await JobLauncher.Start(job, probe, ["quiet"], Environment.CurrentDirectory, environment);
         using var loud = await JobLauncher.Start(job, probe, ["say", "the loud child"], Environment.CurrentDirectory, environment);
 
-        // The quiet child's read is pending for as long as this path runs: a read that
-        // parks a worker parks the only one there is.
+        // The quiet child's read is pending for as long as this path runs: one that blocks a worker blocks the
+        // only one there is.
         var never = new byte[16];
         var pending = quiet.StandardOutput.ReadAsync(never).AsTask();
 

@@ -9,50 +9,15 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The tool list compiled into the binary: answered with no Playwright running,
-/// each session's child held to it byte for byte, and what a difference says.
+/// The tool list compiled into the binary: answered with no Playwright running, each session's child held to
+/// it byte for byte, and what a difference says.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Step 1 of the one-binary plan, built 2026-10-08.</b> The maintainer's words of
-/// 2026-10-04, verbatim: <i>"I'd argue that the relay always answers the tool list
-/// from the binary. I see no reason why it would ever defer to Playwright, as the
-/// Playwright version is bound to that binary version is it not?"</i> Until then
-/// every server started a Playwright of its own before it answered its handshake,
-/// for one reason: to be asked <c>tools/list</c>.
-/// </para>
-/// <para>
-/// <b>Three arms drive the published binary and the rest are the list itself.</b>
-/// The rig's arm for the refusal is
-/// <c>ErrorCatalogueTests.TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers</c>,
-/// where the catalogue's census needs it.
-/// </para>
-/// </remarks>
 internal sealed class BuiltInToolListTests
 {
     /// <summary>
-    /// The published server answers <c>tools/list</c> while no Playwright server runs
-    /// in its job, and the list is the compiled one through the rewrite.
+    /// It looks for Playwright's <c>cli.js</c> by command line and not for the payload's <c>node.exe</c>, because
+    /// the server's own stray sweep can run that <c>node.exe</c> in this job for its registry reap.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Planted red 2026-10-08 against the published binary that still started its
-    /// own child before serving: the job held the payload's <c>node.exe</c>.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Corrected 2026-10-08 (previously
-    /// <c>ThePublishedServerAnswersTheToolListWithNothingFromThePayloadRunning</c>,
-    /// which held that no process in the job ran an image from the payload)</i>:
-    /// the server's own stray sweep starts the registry reap when it ends a stray
-    /// browser, which is the payload's <c>node.exe</c> running
-    /// <c>playwright-core</c>'s registry, in this job because the server is. The Git
-    /// Bash half of the gate at <c>079e3d1c</c> met one. What this arm is about
-    /// is the child that answered <c>tools/list</c>, a <c>node.exe</c> from the
-    /// payload running <c>@playwright/mcp</c>'s <c>cli.js</c>, so that is what it
-    /// looks for, by the command line.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePublishedServerAnswersTheToolListWithNoPlaywrightServerRunning()
     {
@@ -92,34 +57,13 @@ internal sealed class BuiltInToolListTests
     }
 
     /// <summary>
-    /// A session opens in each family the product offers, which is the check passing:
-    /// each child was asked for its tools right after its handshake and answered the
-    /// compiled list byte for byte.
+    /// <c>browserai_init</c> asks the session's child for its tools and refuses one whose list differs, so a
+    /// session that opens has matched. No browser starts.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>No browser starts</b>: <c>browserai_init</c> starts the session's child and
-    /// the check, and a browser starts at the first browser call. Measured before the
-    /// check was built, 2026-10-08: five configurations of the payload's own child,
-    /// Chromium and Firefox among them, each answered the 45,612 bytes the compiled
-    /// list produces.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10, one row at a time</b>, after step 1's build of
-    /// 2026-10-08 had left both rows unwatched, with the session child of one family
-    /// started without the <c>testing</c> capability and the other family's left as it
-    /// was. The <c>firefox</c> row was refused as a broken install, <i>"the first
-    /// difference is 'browser_generate_locator', where the browser server lists
-    /// 'browser_storage_state'"</i>, with the <c>chromium</c> row green beside it; then
-    /// the <c>chromium</c> row in the same words, with the <c>firefox</c> row green.
-    /// What these rows cannot see is a check deleted outright, under which a session
-    /// opens just the same: that half is
-    /// <c>ErrorCatalogueTests.TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers</c>'s,
-    /// red against a tree with no check.
-    /// </para>
+    /// It cannot see a check that is gone altogether:
+    /// <c>ErrorCatalogueTests.TheInstallIsBrokenRowIsEmittedByASessionChildWhoseListDiffers</c> does.
     /// </remarks>
-    /// <param name="browser">The family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("chromium")]
     [Arguments("firefox")]
@@ -181,16 +125,6 @@ internal sealed class BuiltInToolListTests
         });
     }
 
-    /// <summary>The list compiled into the binary is the committed snapshot's tools, with the indentation taken out.</summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10, twice, in <c>UpstreamToolList</c></b>, after step 1's
-    /// build of 2026-10-08 had left it unwatched. With the compaction keeping a newline
-    /// outside a string, it read <i>"Expected to not contain "\n""</i> over the compiled
-    /// list's text, which began <c>{"tools":[</c> and a newline; and with the list read
-    /// out of the binary one character longer in its first description, <i>"Expected to be
-    /// true but found False"</i> at the comparison with the committed file's own parse.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCompiledListIsTheCommittedSnapshotsToolsWithTheIndentationTakenOut()
     {
@@ -206,15 +140,10 @@ internal sealed class BuiltInToolListTests
         await Assert.That(UpstreamToolList.Compiled.Count).IsEqualTo(names.Count);
         await Assert.That(string.Join(", ", Names(UpstreamToolList.Compiled.Result()))).IsEqualTo(string.Join(", ", names));
 
-        // And nothing outside a string survived: no newline, no indent.
+        // Nothing outside a string survived: no newline, no indent.
         await Assert.That(Encoding.UTF8.GetString(UpstreamToolList.Compiled.ResultBytes)).DoesNotContain("\n");
     }
 
-    /// <summary>
-    /// The binary carries the snapshot byte for byte as the repository holds it.
-    /// The verdicts beside it are <c>ToolVerdictTests</c>'s.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBinaryCarriesTheSnapshotByteForByte()
     {
@@ -225,26 +154,6 @@ internal sealed class BuiltInToolListTests
         await Assert.That(carried).IsTrue();
     }
 
-    /// <summary>The comparison, every shape of difference it names, and the bytes it takes as the same.</summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-10, once for each of its nine assertions</b>, after step 1's
-    /// build of 2026-10-08 had left it unwatched, each plant a defect in
-    /// <c>UpstreamToolList</c> and each red at its own line. With the same bytes no longer
-    /// taken as the same list, the first read <i>"Expected to be null but found the list
-    /// around the tools, which hold the same bytes"</i>, and with the whole document kept
-    /// and not its tools alone, the indented one read the same. A tool compared by its name
-    /// alone: <i>"Expected to be equal to "'second', whose definition differs" but received
-    /// "the list around the tools, which hold the same bytes""</i>. The two names swapped:
-    /// <i>"but received "'other', where the browser server lists 'second'""</i>. One more
-    /// tool named as one fewer: <i>"but received "'third', which this BrowserAI lists and the
-    /// browser server does not""</i>. A tool the child does not list let through, and an
-    /// answer with no list let through: each <i>"but received """</i>, the method having
-    /// answered null. The child's whitespace taken out before the comparison: <i>"Expected
-    /// to not be null but received null"</i> for <c>[ {</c>. And only the tools array
-    /// compared, so the list with <c>nextCursor</c> beside it answered null where <i>"the
-    /// list around the tools, which hold the same bytes"</i> was expected.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryDifferenceNamesTheFirstToolItMeets()
     {
@@ -264,11 +173,11 @@ internal sealed class BuiltInToolListTests
         await Assert.That(list.FirstDifference(Encoding.UTF8.GetBytes("{\"tools\":[" + Two[10..Two.IndexOf("},{", StringComparison.Ordinal)] + "}]}")))
             .IsEqualTo("'second', which this BrowserAI lists and the browser server does not");
 
-        // Byte for byte means byte for byte: the child's own whitespace is a difference.
+        // The child's own whitespace is a difference.
         await Assert.That(list.FirstDifference(Encoding.UTF8.GetBytes(Two.Replace("[{", "[ {", StringComparison.Ordinal))))
             .IsNotNull();
 
-        // And a list with the same tools and something else beside them.
+        // A list with the same tools and something else beside them.
         await Assert.That(list.FirstDifference(Encoding.UTF8.GetBytes(Two[..^1] + ",\"nextCursor\":\"x\"}")))
             .IsEqualTo("in the answer outside the tools, which are the same");
 

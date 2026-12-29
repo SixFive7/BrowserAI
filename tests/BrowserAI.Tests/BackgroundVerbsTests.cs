@@ -10,43 +10,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What the background answers a person's start and a stop with before its page
-/// exists, while it installs an update and while it stops, and what its toasts read
-/// before the update core exists.
+/// What the background answers a person's start and a stop with before its page exists, while it installs an
+/// update and while it stops, and what its toasts read before the update core exists.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>The background's own verbs and the holds its toasts read</b>, the two pieces
-/// <c>Program.RunTheBackgroundAsync</c> builds before the page and the update core exist.
-/// A person's start that arrives in that moment, or during an update or a stop, is
-/// told why no tab opens; a stop never turns an update into a stop, because the record
-/// written at the end says which of the two it was.
-/// </para>
-/// <para>
-/// <b>Nothing is started</b>: the verbs are made with no page, and the holds are handed
-/// a stand-in for the update core.
-/// </para>
-/// </remarks>
 internal sealed class BackgroundVerbsTests
 {
     /// <summary>
-    /// The verbs refuse a tab before the page exists, while an update installs and while
-    /// the background stops, each in its own words; a stop marks a serving background
-    /// stopping and ends its wait, and leaves an update an update.
+    /// Each refusal has its own words. A stop leaves an update an update, because the record says at the end
+    /// which of the two it was.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The background marks its record <c>Stopped</c> only when its state is
-    /// stopping</b>, and the update core marks it <c>Update</c> before it ends the
-    /// background, so a stop that arrived during an update and turned it into a stop
-    /// would record the update as an uninstall's stop.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against verbs whose stop left a serving background
-    /// serving.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATabIsRefusedInItsOwnWordsUntilThePageExistsAndWhileUpdatingOrStopping()
     {
@@ -90,16 +62,9 @@ internal sealed class BackgroundVerbsTests
     }
 
     /// <summary>
-    /// The update core's word that an install begins changes nothing for a tab or a folder
-    /// link, a stop during it is a stop, and the word that it came to nothing takes back
-    /// neither a stop nor a hand-over.
+    /// The word that an install came to nothing takes back neither a stop nor a hand-over. The record is marked
+    /// <c>Stopped</c> only in the stopping state, and one left unmarked reads as a crash to the next relay.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> A stop while an update installs has to read as one at the
-    /// background's end: the record is marked <c>Stopped</c> only in that state, and one left
-    /// unmarked reads as a crash to the next relay.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInstallThatBeginsKeepsTabsAndLinksServedAndTakesBackNoStop()
     {
@@ -133,16 +98,6 @@ internal sealed class BackgroundVerbsTests
         await Assert.That(verbs.State).IsEqualTo(BackgroundState.Updating);
     }
 
-    /// <summary>
-    /// A folder link that arrives before the page exists, while an update installs or while the
-    /// background stops is told what a person's start is told in the same state.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12, from the reader's pass over the folder links' texts</b>: a link that
-    /// arrived during an update was told the background was stopping, while a start at the same
-    /// moment was told it was installing an update.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderLinkIsToldWhatAStartIsToldWhileTheBackgroundStartsUpdatesOrStops()
     {
@@ -177,22 +132,9 @@ internal sealed class BackgroundVerbsTests
     }
 
     /// <summary>
-    /// The holds the toasts read say nothing is held and install nothing until the update
-    /// core exists, and from then on are the core's own.
+    /// The toasts and the update core need each other: the core raises the toasts, and the ready toast reads the
+    /// core's holds once a second. So the toasts are built first, over holds that are pointed at the core later.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The toasts and the update core need each other</b>: the core raises the toasts,
-    /// and the ready toast reads the core's holds once a second. The toasts are built
-    /// first and read through the deferred holds, which the background points at the
-    /// core on the next line.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against deferred holds that went on answering
-    /// nothing once the core existed.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheToastsReadNothingHeldUntilTheUpdateCoreExistsAndThenTheCoresHolds()
     {
@@ -209,23 +151,17 @@ internal sealed class BackgroundVerbsTests
 
         await Assert.That(await deferred.ReadAsync()).IsSameReferenceAs(core.Snapshot);
 
-        // Corrected 2026-10-10 (previously the deferred holds answered an install-now with
-        // "still starting" and then passed it on): #101 of the texts review. The toasts
-        // never install, so the deferred holds only read; the page's install-now goes to
-        // the update core itself.
+        // The toasts never install, so the deferred holds only read.
     }
 
-    /// <summary>The update core's holds, as the arm sets them.</summary>
+    /// <summary>The update core's holds, as the test sets them.</summary>
     private sealed class StandInHolds : IUpdateHoldsReader
     {
-        /// <summary>What every read answers.</summary>
         public UpdateHoldSnapshot Snapshot { get; } =
             UpdateHoldSnapshot.Nothing(DateTimeOffset.UnixEpoch) with { State = UpdateHoldState.Held, Version = "9.9.10-verbs-tests" };
 
-        /// <inheritdoc />
         public Task<UpdateHoldSnapshot> ReadAsync() => Task.FromResult(Snapshot);
 
-        /// <inheritdoc />
         public UpdateHoldSnapshot ReadCountdown() => Snapshot;
     }
 }

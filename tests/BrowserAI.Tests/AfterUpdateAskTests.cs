@@ -8,20 +8,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The start after an update asks the Task Scheduler for the background until it is there, for a
-/// minute, and registers a task that is missing.
+/// The start after an update asks the Task Scheduler for the background until it is there, for a minute, and
+/// registers a task that is missing. Every scheduler here is a double.
 /// </summary>
 /// <remarks>
-/// <b>Added 2026-12-28.</b> It asked once, with five seconds for the answer, and a missing task was
-/// a log line. The person had been told that the update was installed, and BrowserAI stayed away
-/// until the next sign-in. No task is made here: every scheduler is a double.
+/// The person was just told that the update is installed. When the task does not start, BrowserAI stays away
+/// until the next sign-in.
 /// </remarks>
 internal sealed class AfterUpdateAskTests
 {
     private const string Name = "BrowserAI.app.scratch";
 
-    /// <summary>A scheduler that fails twice and then answers is asked three times.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ASchedulerThatFailsTwiceIsAskedAgainUntilItAnswers()
     {
@@ -34,11 +31,7 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(log.Records.Any(record => record.EventId.Id is 6008)).IsFalse();
     }
 
-    /// <summary>
-    /// One that never starts the task is asked for as long as the bound says, and then an error
-    /// line carries what it last said.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>It is asked for as long as the bound says, and then an error line carries what it last said.</summary>
     [Test]
     public async Task ASchedulerThatNeverStartsTheTaskIsGivenUpOnAtTheBound()
     {
@@ -53,8 +46,7 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(log.Records.Single(record => record.EventId.Id is 6008).Message).Contains(FailingScheduler.Answer);
     }
 
-    /// <summary>A missing task is registered from its saved copy and started; with no saved copy the start says so and ends.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>With no saved copy the start says so and ends.</summary>
     [Test]
     public async Task AMissingTaskIsRegisteredFromItsSavedCopyAndStarted()
     {
@@ -74,18 +66,14 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>
-    /// The two places the product connects the start after an update: the start Velopack makes
-    /// asks the real Task Scheduler with the real times and says it is that start, and the
-    /// background that is started so tells its update core.
+    /// The start Velopack makes asks the real Task Scheduler with the real times and says that it is that start,
+    /// and the background it starts tells its update core so.
     /// </summary>
     /// <remarks>
-    /// <b>Read off the source</b> (2026-12-28), because everything else here and in
-    /// <see cref="FailedUpdateTests"/> hands the asker and the core their values itself, so
-    /// neither connection could be missed: a run through both needs an installed BrowserAI that
-    /// has just been updated. It holds that each is written as it is meant and never that it
-    /// works, and a rewrite of either line re-points this arm.
+    /// It reads the source, because a run through both connections needs an installed BrowserAI that was just
+    /// updated, and every other test hands these values over itself. It shows that the lines are there, not that
+    /// they work; whoever rewrites one has to change it here too.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStartAfterAnUpdateIsConnectedToTheTaskAndToTheUpdateCore()
     {
@@ -100,9 +88,6 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>A product file's lines without the ones that are comments, joined by one space.</summary>
-    /// <param name="project">The project's folder under <c>src</c>.</param>
-    /// <param name="file">The file.</param>
-    /// <returns>The text.</returns>
     private static async Task<string> CodeOfAsync(string project, string file) =>
         string.Join(' ', (await File.ReadAllLinesAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", project, file)))
             .Select(line => line.Trim())
@@ -119,24 +104,20 @@ internal sealed class AfterUpdateAskTests
             clock,
             log.CreateLogger("BrowserAI.App"));
 
-    /// <summary>A scheduler that does not answer within the bound of one call, a number of times, and then starts the task.</summary>
-    /// <param name="clock">The clock each unanswered call moves by that bound.</param>
-    /// <param name="failures">How many calls it leaves unanswered.</param>
+    /// <summary>
+    /// A scheduler that leaves the first calls unanswered for the whole bound of one call, and then starts the
+    /// task.
+    /// </summary>
     private sealed class FailingScheduler(ManualClock clock, int failures) : ILogonTasks
     {
-        /// <summary>What an unanswered call says.</summary>
         public const string Answer = "The scheduler did not answer.";
 
-        /// <summary>How often it was asked to run the task.</summary>
         public int Asked { get; private set; }
 
-        /// <inheritdoc />
         public Task<TaskReport> RegisterAsync(string name, string definition) => throw new InvalidOperationException("A task that is there is not registered again.");
 
-        /// <inheritdoc />
         public Task<TaskReport> RemoveAsync(string name) => throw new InvalidOperationException("The start after an update removes no task.");
 
-        /// <inheritdoc />
         public Task<TaskReport> RunAsync(string name, string argument)
         {
             Asked++;

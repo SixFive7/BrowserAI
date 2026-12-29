@@ -15,61 +15,44 @@ using Velopack.Locators;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// The processor and disk (I/O) priority of a process, read and set by declarations of
-/// the suite's own, so that what the product says of itself is not what judges it.
+/// The processor and disk (I/O) priority of a process, read and set by declarations of the suite's own, so
+/// that what the product says of itself is not what judges it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-26 with the requirement that BrowserAI and everything it starts run
-/// at low priority.</b> The suite can itself have been started at that level, and then
-/// everything it starts inherits it and an arm that starts the product straight from the
-/// test host proves nothing. <see cref="LauncherProbe.RunAtNormalAsync"/> is the way
-/// round that: it puts itself at Normal in both, which an ordinary process may do, and
-/// starts the program from there, as a person's own terminal, editor or client does.
-/// </para>
+/// The suite can itself run at low priority, and everything it starts then inherits that.
+/// <see cref="LauncherProbe.RunAtNormalAsync"/> puts itself at Normal first, so that the product is started
+/// as a person's own terminal, editor or client starts it.
 /// </remarks>
 internal static partial class PriorityProbe
 {
     /// <summary><c>PROCESS_QUERY_LIMITED_INFORMATION</c>, which both reads accept.</summary>
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
-    /// <summary><c>ProcessIoPriority</c>.</summary>
     private const int ProcessIoPriorityClass = 33;
 
     /// <summary><c>STATUS_PROCESS_IS_TERMINATING</c>.</summary>
     private const int ProcessIsTerminating = unchecked((int)0xC000010A);
 
-    /// <summary><c>IoPriorityLow</c>.</summary>
     public const int IoLow = 1;
 
-    /// <summary><c>IoPriorityNormal</c>.</summary>
     public const int IoNormal = 2;
 
-    /// <summary><c>IDLE_PRIORITY_CLASS</c>.</summary>
     public const uint Idle = 0x40;
 
-    /// <summary><c>BELOW_NORMAL_PRIORITY_CLASS</c>.</summary>
     public const uint BelowNormal = 0x4000;
 
-    /// <summary><c>NORMAL_PRIORITY_CLASS</c>.</summary>
     public const uint Normal = 0x20;
 
-    /// <summary><c>ABOVE_NORMAL_PRIORITY_CLASS</c>.</summary>
     public const uint AboveNormal = 0x8000;
 
-    /// <summary><c>HIGH_PRIORITY_CLASS</c>.</summary>
     public const uint High = 0x80;
 
-    /// <summary>One process's two levels.</summary>
-    /// <param name="PriorityClass">Its priority class, as <c>GetPriorityClass</c> gives it.</param>
-    /// <param name="Io">Its I/O priority hint: 0 very low, 1 low, 2 normal.</param>
+    /// <summary>One process's priority class, and its I/O priority hint: 0 very low, 1 low, 2 normal.</summary>
     internal readonly record struct Level(uint PriorityClass, int Io)
     {
         /// <summary>Whether both are at or below Below Normal and Low.</summary>
         public bool IsLow => PriorityClass is BelowNormal or Idle && Io <= IoLow;
 
-        /// <summary>The two levels in words.</summary>
-        /// <returns>The words, a class and an I/O priority separated by a slash.</returns>
         public override string ToString() => NameOf(PriorityClass) + "/" + Io switch
         {
             0 => "VeryLow",
@@ -80,9 +63,6 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>A process's levels, or <see langword="null"/> once it has gone.</summary>
-    /// <param name="processId">The process.</param>
-    /// <returns>Its levels.</returns>
-    /// <exception cref="Win32Exception">It could not be opened or read for another reason than being gone.</exception>
     public static Level? Read(int processId)
     {
         using var process = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
@@ -106,7 +86,7 @@ internal static partial class PriorityProbe
 
         var status = NtQueryInformationProcess(process, ProcessIoPriorityClass, out var io, sizeof(int), out _);
 
-        // STATUS_PROCESS_IS_TERMINATING: it was there when it was opened and is on its way out.
+        // It was there when it was opened and is on its way out.
         if (status == ProcessIsTerminating)
         {
             return null;
@@ -117,13 +97,9 @@ internal static partial class PriorityProbe
             : new Level(priorityClass, io);
     }
 
-    /// <summary>This process's own levels.</summary>
-    /// <returns>The levels.</returns>
     public static Level Own() => Read(Environment.ProcessId) ?? throw new InvalidOperationException("This process could not find itself.");
 
-    /// <summary>Asks Windows for a priority class for this process.</summary>
-    /// <param name="priorityClass">The class.</param>
-    /// <returns>Whether the call reported success.</returns>
+    /// <summary>Asks Windows for a priority class for this process, and answers whether the call succeeded.</summary>
     public static bool AskForClass(uint priorityClass)
     {
         using var self = new SafeProcessHandle(new nint(-1), ownsHandle: false);
@@ -131,9 +107,6 @@ internal static partial class PriorityProbe
         return SetPriorityClass(self, priorityClass);
     }
 
-    /// <summary>Puts this process at an I/O priority.</summary>
-    /// <param name="io">The hint.</param>
-    /// <exception cref="InvalidOperationException">Windows refused it.</exception>
     public static void SetOwnIo(int io)
     {
         using var self = new SafeProcessHandle(new nint(-1), ownsHandle: false);
@@ -146,8 +119,7 @@ internal static partial class PriorityProbe
         }
     }
 
-    /// <summary>Puts this process at Normal in both, as a person's own program is.</summary>
-    /// <exception cref="InvalidOperationException">It did not take.</exception>
+    /// <summary>Puts this process at Normal in both, as a person's own program is, or throws.</summary>
     public static void BecomeNormal()
     {
         _ = AskForClass(Normal);
@@ -162,17 +134,15 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// The variable that names the report of a probe started with no argument, which is how
-    /// the shell starts a program it is handed, or with Velopack's for its updater.
+    /// The variable that names the report of a probe started with no argument, as the shell starts a program,
+    /// or with Velopack's arguments for its updater.
     /// </summary>
     public const string ReportVariable = "PRIORITY_PROBE_REPORT";
 
     /// <summary>
-    /// Writes this process's levels to a file, for whoever opened it to read, and before that
-    /// the folder it works in to a file beside it, its name with <see cref="FolderSuffix"/>.
+    /// Writes this process's levels to a file, and before that its working folder to a file beside it, named
+    /// with <see cref="FolderSuffix"/>.
     /// </summary>
-    /// <param name="reportPath">Where they go.</param>
-    /// <returns>Zero.</returns>
     public static async Task<int> TellAsync(string reportPath)
     {
         _ = await ReportAsync(reportPath + FolderSuffix, Environment.CurrentDirectory);
@@ -180,22 +150,16 @@ internal static partial class PriorityProbe
         return await ReportAsync(reportPath, Own().ToString());
     }
 
-    /// <summary>What the name of the file with the working folder ends in.</summary>
     public const string FolderSuffix = ".folder";
 
     /// <summary>
-    /// From Normal in both, starts <see cref="RaiseAsync"/> in a job through the product's
-    /// launcher, and writes the levels that child had once the launch had returned and what it
-    /// said.
+    /// Starts <see cref="RaiseAsync"/> in a job through the product's launcher, and writes the levels that child
+    /// had once the launch had returned and what it said. The job is the product's, or one without the limit.
     /// </summary>
     /// <remarks>
-    /// <b>From Normal</b>, so that a child at Low disk priority has it from the launcher. What
-    /// a test host that runs low itself starts would inherit it, and so would what a BrowserAI
-    /// starts, which has Low itself since 2026-12-28.
+    /// It goes to Normal first, so that a child at Low disk priority has it from the launcher and did not
+    /// inherit it.
     /// </remarks>
-    /// <param name="inTheProductsJob">Whether the job is the product's, or one without the limit.</param>
-    /// <param name="reportPath">Where it goes.</param>
-    /// <returns>Zero.</returns>
     public static async Task<int> RaiseInAJobAsync(bool inTheProductsJob, string reportPath)
     {
         BecomeNormal();
@@ -210,8 +174,8 @@ internal static partial class PriorityProbe
 
         await File.WriteAllTextAsync(said + ".go", "read");
 
-        // Its end, and not the name of its report: a report whose name is there can still be held
-        // by the move that put it there.
+        // Its end, and not the name of its report: a report that is there can still be held by the move that
+        // put it there.
         while (!child.HasExited)
         {
             await Task.Delay(25);
@@ -221,11 +185,9 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// Waits until its level was read from outside, then asks for higher classes, one after the
-    /// other, and writes what it had after each.
+    /// Waits for the file that says its level was read from outside, the report's path with <c>.go</c> behind
+    /// it, then asks for higher classes one after the other and writes what it had after each.
     /// </summary>
-    /// <param name="reportPath">Where it goes; the same path with <c>.go</c> behind it says that its level was read.</param>
-    /// <returns>Zero.</returns>
     public static async Task<int> RaiseAsync(string reportPath)
     {
         while (!File.Exists(reportPath + ".go"))
@@ -241,12 +203,9 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// Lowers itself with the product's own call, from Normal and then from the lowest
-    /// level there is, and writes what it had after each, inside a hand-over of the
-    /// product's and after that.
+    /// Lowers itself with the product's own call, from Normal and then from the lowest level there is, and
+    /// writes what it had after each, inside a hand-over of the product's and after it.
     /// </summary>
-    /// <param name="reportPath">Where it goes.</param>
-    /// <returns>Zero.</returns>
     public static Task<int> LowerAsync(string reportPath)
     {
         BecomeNormal();
@@ -262,12 +221,10 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// Lowers itself the way a client's server does, later than its first moment, from Normal:
-    /// a hand-over, then the lowering in the middle of another; and then once more, from the
-    /// lowest levels there are, in the middle of a third. Writes what it had at each point.
+    /// Lowers itself later than its first moment, as a client's server does: a hand-over from Normal, then the
+    /// lowering in the middle of another, and once more from the lowest levels in the middle of a third.
+    /// Writes what it had at each point.
     /// </summary>
-    /// <param name="reportPath">Where it goes.</param>
-    /// <returns>Zero.</returns>
     public static Task<int> LowerLaterAsync(string reportPath)
     {
         BecomeNormal();
@@ -285,11 +242,9 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>What this process has while the product hands something on, and after it.</summary>
-    /// <returns>The levels, in words.</returns>
     private static string InAHandOver() => $"{ProcessPriority.AtNormal(Own)} in a hand-over and {Own()} after it";
 
     /// <summary>The class a job the product makes in this process holds its members at.</summary>
-    /// <returns>The class, in words.</returns>
     private static string ClassOfTheProductsJob()
     {
         using var job = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
@@ -298,26 +253,22 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// Lowers itself as every BrowserAI does and hands a program to the shell the way a
-    /// person's start hands over the page's address.
+    /// Lowers itself as every BrowserAI does and hands a program to the shell the way a person's start hands
+    /// over the page's address. Writes its levels before and after.
     /// </summary>
     /// <remarks>
-    /// <b>Started on a private desktop only</b>, and the program is a copy of this probe with
-    /// no window and no console: a console program would be drawn by the person's own
-    /// terminal, whatever desktop it was started on.
+    /// Start it on a private desktop only, with a copy of this probe that has no console: the person's own
+    /// terminal draws a console program whatever desktop it was started on.
     /// </remarks>
-    /// <param name="program">The program.</param>
-    /// <param name="reportPath">Where this process's levels before and after go.</param>
-    /// <returns>Zero.</returns>
     public static async Task<int> HandOverAsync(string program, string reportPath)
     {
-        // From Normal in both, as a person's start is, whatever this rig was started at.
+        // From Normal in both, as a person's start is, whatever this probe was started at.
         BecomeNormal();
         _ = ProcessPriority.Lower();
 
         var before = Own();
 
-#pragma warning disable RS0030 // The one hand-over a rig makes: a copy of this probe, on a desktop nobody sees.
+#pragma warning disable RS0030 // The one hand-over a probe makes: a copy of this probe, on a desktop nobody sees.
         var accepted = await ShellInterop.OnAShellThreadAsync(() => ShellInterop.HandOver("open", program), "the probe's hand-over");
 #pragma warning restore RS0030
 
@@ -325,17 +276,13 @@ internal static partial class PriorityProbe
     }
 
     /// <summary>
-    /// Lowers itself as every BrowserAI does and hands an update to Velopack's updater through
-    /// the product's own client, with a program of the suite's in the updater's place.
+    /// Lowers itself as every BrowserAI does and hands an update to Velopack's updater through the product's own
+    /// client, with a program of the suite's in the updater's place. Writes its levels before and after.
     /// </summary>
     /// <remarks>
-    /// <b>Velopack's own code makes the start</b>, with no window, and what it starts here is a
-    /// copy of this probe that writes its level and ends: nothing is applied. The locator is
-    /// Velopack's own for tests, which starts a program the way its real one does.
+    /// Velopack's own code makes the start. What it starts is a copy of this probe that writes its level and
+    /// ends, so nothing is applied.
     /// </remarks>
-    /// <param name="updater">The program in the updater's place.</param>
-    /// <param name="reportPath">Where this process's levels before and after go.</param>
-    /// <returns>Zero.</returns>
     public static Task<int> HandOverAnUpdateAsync(string updater, string reportPath)
     {
         BecomeNormal();
@@ -360,9 +307,6 @@ internal static partial class PriorityProbe
         return 0;
     }
 
-    /// <summary>The name of a priority class.</summary>
-    /// <param name="priorityClass">The class.</param>
-    /// <returns>Its name, or its number in hexadecimal.</returns>
     private static string NameOf(uint priorityClass) => priorityClass switch
     {
         Idle => "Idle",

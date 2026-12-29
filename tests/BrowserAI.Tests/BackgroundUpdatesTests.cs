@@ -9,50 +9,30 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The background's update core: the ten-minute check and its record, the pack-id
-/// check, what holds a downloaded update, the two-phase question to the relays, the
-/// person's install-now, and what the toast and the dashboard read.
+/// The background's update core: the ten-minute check and its record, the pack-id check, what holds a
+/// downloaded update, the question to the relays, the person's install-now, and what the toast and the page
+/// read.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>In process, with every seam a double and the clock a
-/// <see cref="ManualClock"/></b> (<see cref="BackgroundUpdateRig"/>). Nothing is
-/// started, nothing touches Velopack, and no assertion waits on real time: a
-/// countdown is asserted by moving the clock to one tick short of it and then by
-/// that tick.
-/// </para>
-/// <para>
-/// <b>The decisions these hold</b>, all of 2026-10-08: D9 (only the background
-/// checks, at most every ten minutes, across restarts), H2 and RESOLUTIONS 17 (the
-/// source is an argument; a pre-release build checks a folder and never a URL), H1
-/// as adjusted and RESOLUTIONS 13 (what holds an update, and the two-phase
-/// agreement), and T (the toasts).
-/// </para>
+/// In process, with every seam a double and the clock a <see cref="ManualClock"/>
+/// (<see cref="BackgroundUpdateRig"/>). Nothing touches Velopack and nothing waits on real time: a countdown is
+/// asserted one tick short of its end and then at it.
 /// </remarks>
 internal sealed class BackgroundUpdatesTests
 {
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(ManualClock.OneTick);
 
-    // ---- D9: the check, its interval and its record ---------------------------
+    // The check, its interval and its record.
 
-    /// <summary>
-    /// The record of the last check survives a restart, and the restarted background
-    /// does not check again until the interval since that check has run out.
-    /// </summary>
-    /// <remarks>
-    /// <b>The record is the real file</b>, in a scratch data root, so what is held
-    /// here is the round trip a crash and a restart make through the disk and not a
-    /// value carried in memory between two objects.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The record is the real file, so this is the round trip a restart makes through the disk.</summary>
     [Test]
     public async Task TheRecordOfTheLastCheckSurvivesARestartAndNoSecondCheckRunsInsideTheInterval()
     {
         using var scratch = await ScratchDirectory.CreateAsync("update-stamp-restart");
         using var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) };
 
-        // No record yet: the first run checks at once, and says why. The check follows
-        // the record's write, which lands after the start has returned (decision 63).
+        // No record yet: the first run checks at once. The check follows the record's write, which lands after the
+        // start has returned.
         var first = await rig.StartAsync();
 
         await rig.Client.ChecksReachAsync(1);
@@ -82,11 +62,6 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Client.Checks).IsEqualTo(2);
     }
 
-    /// <summary>
-    /// A record that cannot be used, or one older than the interval, or one later
-    /// than now, starts a check at once, and the log says which of the three it was.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACheckRunsAtOnceWhenTheRecordIsUnreadableOldOrAheadAndTheLogSaysWhich()
     {
@@ -132,7 +107,7 @@ internal sealed class BackgroundUpdatesTests
             await Assert.That(rig.Logged(36)).IsTrue().Because("event 36 says the record names a time later than now");
         }
 
-        // And the positive control: a record inside the interval does hold the check back.
+        // The control: a record inside the interval does hold the check back.
         using (var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) })
         {
             var recent = rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(1);
@@ -144,11 +119,6 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
-    /// <summary>
-    /// A pre-release build checks a folder source and never a URL, and a release
-    /// build with the same URL does check, so the refusal is the pre-release rule.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APreReleaseBuildChecksAFolderAndNeverAUrl()
     {
@@ -181,16 +151,9 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
-    /// The core says where its updates come from, whether it checks there, and when its
-    /// last check began: a record of an earlier run before this run checks, and the moment
-    /// this run's own check began once it has.
+    /// The time is that of an earlier run's record before this run checks, and that of this run's own check
+    /// afterwards. It comes from memory, so the page can ask on every draw.
     /// </summary>
-    /// <remarks>
-    /// <b>43 b, the maintainer's choice of 2026-10-11</b>: the page may show where updates
-    /// come from and when BrowserAI last checked, which the background passes to it. The
-    /// time comes from the core's memory and the record it keeps, never a read per draw.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheWatchSaysWhereUpdatesComeFromAndWhenTheLastCheckBegan()
     {
@@ -257,8 +220,6 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
-    /// <summary>A build that is not installed never checks, never holds and builds no client.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ABuildThatIsNotInstalledNeverChecks()
     {
@@ -276,20 +237,12 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(31)).IsTrue().Because("event 31 says this build is not installed");
     }
 
-    // ---- The pack-id check ----------------------------------------------------
+    // The pack-id check.
 
     /// <summary>
-    /// A package published under another pack id is never downloaded and never held,
-    /// whether the source offers it or the packages directory holds it.
+    /// Velopack 1.2.161 picks the newest full package without looking at its pack id, so a folder that also holds
+    /// another pack would otherwise offer that one.
     /// </summary>
-    /// <remarks>
-    /// Velopack 1.2.161 picks the newest full package without looking at its pack
-    /// id, so a folder holding the suite's test pack
-    /// beside the shipping one would otherwise offer it. A candidate that names no
-    /// pack at all is refused with them, and the positive control is the same offer
-    /// under the installed pack id, which is downloaded.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APackageOfAnotherPackIsNeverDownloadedOrHeld()
     {
@@ -313,7 +266,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Client.Checks).IsEqualTo(2);
         await Assert.That(rig.Client.Downloads).IsEqualTo(0);
 
-        // The positive control: the same version under the installed pack is downloaded and held.
+        // The control: the same version under the installed pack is downloaded and held.
         rig.Client.Offer = BackgroundUpdateRig.Candidate("9.9.9");
         rig.Clock.Advance(BackgroundUpdates.CheckInterval);
 
@@ -321,28 +274,12 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
     }
 
-    // ---- A pass that does not go to plan --------------------------------------------
-    //
-    // Ported 2026-10-08 from the arms of UpdateTests that drove UpdateService, a server's
-    // own update lane, deleted with it in dcded85b: ACheckThatNeverAnswersEndsOnItsOwnBudgetAndSaysSo,
-    // AFeedThatThrowsDoesNotTakeTheProcessWithIt, NothingOnOfferIsAQuietPass,
-    // ProgressResetsTheStallTimerSoASlowButMovingDownloadSurvives and
-    // ShutdownAbandonsThePassQuietly. The behaviours moved into the background's update
-    // core with the budgets, and these hold them there.
+    // A pass that does not go to plan.
 
     /// <summary>
-    /// A check that never answers is given up at the check budget, the log says so,
-    /// and the next check runs as soon as it is due.
+    /// Velopack's own check takes no token, so the core bounds it by waiting and not by cancelling. The budget is
+    /// longer than <see cref="BackgroundUpdates.CheckInterval"/>, so the next check is due when it runs out.
     /// </summary>
-    /// <remarks>
-    /// <b>Velopack's own check takes no token</b>, so the core bounds it by waiting and
-    /// not by cancelling (<see cref="UpdateBudgets.CheckBudget"/>). The budget is longer
-    /// than <see cref="BackgroundUpdates.CheckInterval"/>, so the next check is already
-    /// due when it runs out. <b>Planted red 2026-10-08</b> with the check awaited through
-    /// the shutdown token alone: one tick past the budget nothing was logged and no
-    /// second check ran.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACheckThatNeverAnswersEndsAtItsBudgetAndTheNextCheckRuns()
     {
@@ -367,16 +304,6 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Client.Checks).IsEqualTo(2).Because("the next check was due ten minutes after the first began");
     }
 
-    /// <summary>
-    /// A feed that throws costs that pass and nothing else: the log says so, the next
-    /// check runs at its time, and a check with nothing on offer is quiet.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-08</b> with the next check armed only when a pass
-    /// returns, as a <c>try</c> without its <c>finally</c> would: at the interval no
-    /// second check ran.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime()
     {
@@ -405,17 +332,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.None);
     }
 
-    /// <summary>
-    /// A download that keeps reporting progress is never stopped by the stall budget,
-    /// however long it takes, and one that stops reporting is abandoned at it.
-    /// </summary>
-    /// <remarks>
-    /// <b>The reset is the mechanism</b>: a stall bound the download does not push back
-    /// is an absolute bound under a second name. <b>Planted red 2026-10-08</b> with the
-    /// reset taken out: the download that moved every 59 s was abandoned at the first
-    /// minute.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A stall bound that progress did not push back would be a bound on the whole download.</summary>
     [Test]
     public async Task ADownloadThatKeepsMovingOutlivesTheStallBudgetAndOneThatStopsIsAbandonedAtIt()
     {
@@ -464,15 +381,6 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
-    /// <summary>
-    /// A background that stops during a check abandons the pass quietly: no failure in
-    /// the log, and no check after the stop.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-08</b> with the shutdown's cancellation no longer told
-    /// apart from a failure: the stop was logged as a pass that failed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStopDuringACheckAbandonsThePassQuietly()
     {
@@ -494,13 +402,8 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Client.Checks).IsEqualTo(1).Because("nothing checks after the stop");
     }
 
-    // ---- What holds ---------------------------------------------------------------
+    // What holds an update.
 
-    /// <summary>
-    /// The ready toast is raised once per version: holding the same package again,
-    /// as after a later download failed, raises nothing, and a new version does.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheReadyToastIsRaisedOncePerVersion()
     {
@@ -512,8 +415,8 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(Joined(rig.EventsStartingWith("toast ready"))).IsEqualTo("toast ready 1.2.0");
 
-        // 1.2.1 is offered and its download fails: what is on disk is still 1.2.0,
-        // and holding it again raises nothing.
+        // 1.2.1 is offered and its download fails: what is on disk is still 1.2.0, and holding it again raises
+        // nothing.
         rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.1");
         rig.Client.DownloadFailure = new IOException("the scripted download failed");
         rig.Clock.Advance(BackgroundUpdates.CheckInterval);
@@ -529,11 +432,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.EventsStartingWith("ask")).IsEmpty().Because("the busy relay held the update the whole time");
     }
 
-    /// <summary>
-    /// A session holds the update until its countdown runs out, and one an agent set
-    /// never to close holds it for good.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A session an agent set never to close holds the update for good.</summary>
     [Test]
     public async Task ASessionHoldsTheUpdateUntilItsCountdownRunsOut()
     {
@@ -573,11 +472,6 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
-    /// <summary>
-    /// A relay whose countdown has run out does not hold the update; one with a call
-    /// in flight does, until the background says the call ended.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AQuietRelayDoesNotHoldTheUpdateAndOneWithACallInFlightDoes()
     {
@@ -593,8 +487,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.EventsStartingWith("ask")).IsEmpty().Because("a call is in flight on the busy relay");
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
 
-        // The call ends and the background says so: the quiet relay holds nothing,
-        // so both are asked and the update installs.
+        // The call ends and the background says so: nothing holds, so both are asked and the update installs.
         rig.Relays.Connect(QuietRelay(rig, "busy"));
         updates.Changed();
         rig.Settle();
@@ -603,19 +496,12 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
     }
 
-    // ---- The two-phase agreement ------------------------------------------------
+    // The two-phase agreement.
 
     /// <summary>
-    /// When every relay says yes, every relay ends, the package goes to
-    /// <c>Update.exe</c> with <c>--after-update</c> and its version, and the background
-    /// is asked to exit, in that order, and an update that never waited raises no toast.
+    /// The order: every relay ends, the package goes to <c>Update.exe</c>, the background is asked to exit. An
+    /// update that never waited raises no toast; the start after it raises the installed one.
     /// </summary>
-    /// <remarks>
-    /// <b>No toast since 2026-10-11, 49 b</b> (previously the ready toast before the
-    /// question and the installing toast after it, here): an update that installs at
-    /// once shows the after-update start's installed toast alone.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhenEveryRelaySaysYesTheUpdateInstallsWithTheRestartArguments()
     {
@@ -647,11 +533,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Installing);
     }
 
-    /// <summary>
-    /// One relay's no calls the update off for every relay and nothing ends; nobody is
-    /// asked again before the countdown that no carried runs out, and then everyone is.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>Nobody is asked again before the countdown that the no carried has run out.</summary>
     [Test]
     public async Task OneNoCallsTheUpdateOffForEveryRelayAndNothingEnds()
     {
@@ -669,11 +551,11 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
         await Assert.That(rig.Logged(53)).IsTrue().Because("event 53 says what called it off");
 
-        // Called off, it waits, and only now does the ready toast go up (49 b).
+        // Called off, it waits, and only now does the ready toast go up.
         await Assert.That(Joined(rig.EventsStartingWith("toast ready"))).IsEqualTo("toast ready 1.2.0");
         await Assert.That(rig.IndexOf("toast ready 1.2.0")).IsGreaterThan(rig.IndexOf("call off 1.2.0"));
 
-        // Not asked again one tick before the countdown b's no carried.
+        // Not asked again one tick before the countdown that b's no carried.
         rig.Clock.Advance(busyUntil - rig.Clock.GetUtcNow() - OneTick);
 
         await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
@@ -686,11 +568,6 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
     }
 
-    /// <summary>
-    /// A relay that does not answer within the bound calls the update off and nothing
-    /// ends; its answer, arriving late, changes nothing.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMissingAnswerCallsTheUpdateOffAndNothingEnds()
     {
@@ -714,7 +591,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(Joined(rig.EventsStartingWith("call off"))).IsEqualTo("call off 1.2.0");
         await AssertNothingEnded(rig);
 
-        // Nobody answered for b, so the update waits: the ready toast goes up only now (49 b).
+        // Nobody answered for b, so the update waits, and only now does the ready toast go up.
         await Assert.That(Joined(rig.EventsStartingWith("toast ready"))).IsEqualTo("toast ready 1.2.0");
         await Assert.That(rig.IndexOf("toast ready 1.2.0")).IsGreaterThan(rig.IndexOf("call off 1.2.0"));
 
@@ -726,18 +603,9 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
-    /// A relay that said yes and then heard from its client calls the update off for
-    /// everyone, before the others have answered, and nothing ends.
+    /// The withdrawal can arrive before the relay's new countdown does. The core then asks again at once, and
+    /// that question is called off in turn; a yes that arrives after that must not install anything.
     /// </summary>
-    /// <remarks>
-    /// <b>The withdraw arrives before the relay's new countdown does</b>: the relays
-    /// double still lists a as quiet, the order the background's two reports could
-    /// come in. So the core asks again at once, a says no this time, as a relay
-    /// whose client just sent a message does, and the second question is called off
-    /// in turn. What must never happen is the yes b gives afterwards installing
-    /// anything.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARelayThatWithdrawsItsYesCallsTheUpdateOff()
     {
@@ -760,22 +628,13 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.IndexOf("call off 1.2.0")).IsGreaterThan(rig.IndexOf("ask b 1.2.0"));
         await AssertNothingEnded(rig);
 
-        // b's yes, arriving after the call off, does not install anything.
+        // b's yes arrives after the call off and installs nothing.
         _ = rig.Relays.AnswerLater("b", Yes(rig));
         rig.Settle();
 
         await AssertNothingEnded(rig);
     }
 
-    /// <summary>
-    /// With no relay connected and nothing holding, the update installs without a
-    /// question, and without a toast.
-    /// </summary>
-    /// <remarks>
-    /// <b>No toast since 2026-10-11, 49 b</b> (previously the installing toast before the
-    /// hand-over, here).
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WithNoRelayConnectedTheUpdateInstallsWithoutAsking()
     {
@@ -794,13 +653,8 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(55)).IsTrue().Because("event 55 says nothing held it and nobody was there to ask");
     }
 
-    // ---- The person's install-now ---------------------------------------------
+    // The person's install-now.
 
-    /// <summary>
-    /// Install now for a version that is not the one held is refused with one
-    /// sentence, and so is Install now with nothing held; nothing ends either time.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InstallNowRefusesAVersionThatIsNotTheOneHeld()
     {
@@ -831,12 +685,7 @@ internal sealed class BackgroundUpdatesTests
         }
     }
 
-    /// <summary>
-    /// Install now ends every relay at once, closes every session, raises the
-    /// installing toast, hands over with the restart arguments and asks the background
-    /// to exit, in that order, with a call in flight and two sessions still holding.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>In that order, with a call in flight and two sessions that still hold the update.</summary>
     [Test]
     public async Task InstallNowEndsEveryRelayNowClosesEverySessionAndHandsOver()
     {
@@ -851,8 +700,8 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(result).IsNull();
 
-        // Since 2026-12-28 the background hears of the install before any relay is told to end,
-        // so a relay that connects from then on is refused and not admitted unseen.
+        // The background hears of the install before any relay is told to end, so a relay that connects from
+        // then on is refused.
         var begun = rig.IndexOf("install begins");
         var ended = rig.IndexOf("end relays now 1.2.0");
         var closed = rig.IndexOf("close sessions");
@@ -873,26 +722,12 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Installing);
     }
 
-    // ---- What the toast and the dashboard read ----------------------------------
+    // What the toast and the page read.
 
     /// <summary>
-    /// A session with no browser up is listed apart from the windows and the hidden browsers for
-    /// as long as it holds the update, and not at all once its countdown has run out.
+    /// A session holds the update from the call that opened it until its countdown runs out, also before its
+    /// first browser call and after its browser ended.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> A session holds the update from the call that opened it, before its
-    /// first browser call and after its browser ended, until its countdown runs out
-    /// (<c>Holding.Of</c>); the snapshot put it among the windows or the hidden browsers by how it
-    /// was opened, and kept it there after it held nothing.
-    /// </para>
-    /// <para>
-    /// <b>Red with <c>!session.BrowserIsOpen ? withNoBrowser :</c> taken out of
-    /// <c>BackgroundUpdates.Snapshot</c></b>: the two stand among the windows and the hidden
-    /// browsers. <b>And with the <c>if</c> around it taken out</b>: the third is listed.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ReadListsASessionWithNoBrowserUpApartAndOnlyWhileItHoldsTheUpdate()
     {
@@ -919,11 +754,6 @@ internal sealed class BackgroundUpdatesTests
             .Because("a browser that is closing is still up, and one that is not there closes nothing");
     }
 
-    /// <summary>
-    /// <see cref="IUpdateHoldsReader.ReadAsync"/> splits the sessions by visibility and lists
-    /// every connected relay, holding or not, with what its client needs afterwards.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ReadSplitsTheSessionsByVisibilityAndListsEveryRelay()
     {
@@ -967,16 +797,15 @@ internal sealed class BackgroundUpdatesTests
         var claude = snapshot.Relays.Single(relay => relay.ProjectFolder is @"C:\project");
         var unnamed = snapshot.Relays.Single(relay => relay.ProjectFolder is null);
 
-        // The client's own name and version beside the protocol's words, for the page's
-        // app (42 a, 2026-10-11; previously the record carried the words alone).
+        // The client's own name and version, beside the words the protocol uses for it.
         await Assert.That(codex).IsEqualTo(new HoldingRelay("codex-mcp-client 0.155.0", @"C:\repo", now - TimeSpan.FromMinutes(3), false, RelayReconnect.NewConversation)
         {
             ClientName = "codex-mcp-client",
             ClientVersion = "0.155.0",
         });
 
-        // Listed, and holding nothing: its countdown has run out and no call is in
-        // flight, which is how a reader of the snapshot decides a relay holds.
+        // Listed, and holding nothing: its countdown has run out and no call is in flight, which is how a reader
+        // of the snapshot decides whether a relay holds.
         await Assert.That(codex.IdleAt).IsLessThanOrEqualTo(snapshot.ReadAt);
         await Assert.That(codex.CallInFlight).IsFalse();
         await Assert.That(claude).IsEqualTo(new HoldingRelay("claude-code 2.1.300", @"C:\project", claudeIdleAt, true, RelayReconnect.Unknown)
@@ -989,25 +818,9 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
-    /// The snapshot the toast and the dashboard draw names each relay's conversation from
-    /// the read that reads its client's records, and the core's own passes never make
-    /// that read.
+    /// The core decides every few seconds whether an update may install, and a name decides nothing there, so
+    /// only a draw reads the clients' records.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>1.3 c, the maintainer's answer of 2026-10-10, verbatim: <i>"1.1-2.3 I accept all
-    /// your recommendations"</i></b>: the files are read when the dashboard or a toast is
-    /// drawn. The core decides whether an update may install every few seconds, and a
-    /// name decides nothing there, so a pass that read every client's records would read
-    /// them for nobody.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a snapshot read through
-    /// <see cref="IUpdateRelays.Connected"/>, which named nothing, and against a countdown
-    /// read that named every conversation.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSnapshotADrawReadsNamesEachConversationAndThePassesReadNoName()
     {
@@ -1024,8 +837,8 @@ internal sealed class BackgroundUpdatesTests
         await updates.StartAsync();
         rig.Settle();
 
-        // Passes ran and a download is held, and nothing has drawn the snapshot yet:
-        // the rig's toasts are recorded, not drawn.
+        // Passes ran and a download is held, and nothing has drawn the snapshot yet: the rig's toasts are only
+        // recorded.
         await Assert.That(rig.Relays.NamedReads).IsEqualTo(0).Because("one of the core's own passes read every client's records");
 
         var snapshot = await updates.ReadAsync();
@@ -1054,10 +867,8 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Relays.NamedReads).IsEqualTo(reads).Because("the countdown's read read every client's records");
     }
 
-    // ---- Two more paths the hold depends on ------------------------------------
+    // Two more paths the hold depends on.
 
-    /// <summary>A package an earlier run left staged is held at once, with no download.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APackageAnEarlierRunStagedIsHeldWithoutADownload()
     {
@@ -1074,16 +885,9 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>
-    /// A hand-over that throws raises the failed toast, asks nothing to exit and deletes the
-    /// package, so that the next check downloads it again; that one is tried once the first wait
-    /// has passed.
+    /// Velopack writes <c>Update.exe</c> only in a download. So a hand-over that throws deletes the package, and
+    /// the next check downloads it again; with the package left in place a damaged <c>Update.exe</c> would stay.
     /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-28 (previously "... and is not tried again in the same run", with one
-    /// download and event 44)</i>: Velopack writes <c>Update.exe</c> only in a download, so with
-    /// the package left where it was a damaged <c>Update.exe</c> stayed damaged.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHandOverThatFailsRaisesTheFailedToastAndTheBackgroundStays()
     {
@@ -1099,12 +903,10 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(58)).IsTrue();
         await Assert.That(Joined(rig.EventsStartingWith("drop"))).IsEqualTo("drop 1.2.0");
 
-        // And the background takes relays again, since 2026-12-28, with the word it was given
-        // as the install began taken back.
+        // The background takes relays again.
         await Assert.That(Joined(rig.EventsStartingWith("install"))).IsEqualTo("install begins|install came to nothing");
 
-        // The next check downloads it again, which writes Update.exe anew, and the wait after a
-        // first try is over by then.
+        // The next check downloads it again, and the wait after a first try is over by then.
         rig.Client.ApplyFailure = null;
         rig.Clock.Advance(BackgroundUpdates.CheckInterval - OneTick);
 
@@ -1119,39 +921,23 @@ internal sealed class BackgroundUpdatesTests
     }
 
     /// <summary>A relay whose countdown has run out and that has no call in flight.</summary>
-    /// <param name="rig">The rig whose clock the countdown is read against.</param>
-    /// <param name="id">Its id.</param>
-    /// <returns>The relay.</returns>
     private static RelayState QuietRelay(BackgroundUpdateRig rig, string id) =>
         new(id, KnownClients.ClaudeCode, "2.1.300", @"C:\project", rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(1), CallInFlight: false);
 
-    /// <summary>A relay whose countdown runs for longer than any arm moves the clock.</summary>
-    /// <param name="rig">The rig whose clock the countdown is read against.</param>
-    /// <param name="id">Its id.</param>
-    /// <returns>The relay.</returns>
+    /// <summary>A relay whose countdown runs for longer than any test moves the clock.</summary>
     private static RelayState BusyRelay(BackgroundUpdateRig rig, string id) =>
         QuietRelay(rig, id) with { IdleAt = rig.Clock.GetUtcNow() + TimeSpan.FromDays(1) };
 
     /// <summary>A yes, read against the rig's clock at the moment the relay answers.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The answer.</returns>
     private static RelayReadiness Yes(BackgroundUpdateRig rig) =>
         new(true, rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(1), CallInFlight: false);
 
     /// <summary>A no from a relay whose client has just sent a message: its countdown runs ten minutes from now.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The answer.</returns>
     private static RelayReadiness No(BackgroundUpdateRig rig) =>
         new(false, rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(10), CallInFlight: false);
 
-    /// <summary>A list of events, joined so that order and count are one comparison.</summary>
-    /// <param name="events">The events.</param>
-    /// <returns>Them, joined by a bar.</returns>
     private static string Joined(List<string> events) => string.Join('|', events);
 
-    /// <summary>Nothing ended, nothing was handed over, nobody was asked to exit.</summary>
-    /// <param name="rig">The rig.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task AssertNothingEnded(BackgroundUpdateRig rig)
     {
         await Assert.That(rig.EventsStartingWith("end relays")).IsEmpty().Because(string.Join(" | ", rig.Events));

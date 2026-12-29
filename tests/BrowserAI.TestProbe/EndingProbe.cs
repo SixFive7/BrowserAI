@@ -6,29 +6,20 @@ using System.Runtime.InteropServices;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// Holds another process at its end: told to end, every thread of it gone, its exit code set
-/// and its handle not signalled, for as long as this probe lives.
+/// Holds another process at its end: every thread of it gone, its exit code set and its handle not
+/// signalled, for as long as this probe lives.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-12-26 for a teardown that has to wait until a browser's processes are
-/// gone.</b> A real one stays there until its outstanding disk requests are done, which no
-/// arm can order. A debugger can: Windows tells it that the process it debugs is ending and
-/// lets that process go no further until the debugger answers. It is not the whole of a real
-/// one's state: read on Windows 11 build 26300 on 2026-12-26, the files of a process held
-/// here could be deleted already
-/// (<see href="../../internals/probes/2026-12-26-low-priority/README.md">the rig</see>).
+/// A real browser process stays in that state until its outstanding disk requests are done, which no test
+/// can order. A debugger can: Windows tells it that the process is ending and lets it go no further until
+/// the debugger answers. This one never answers that event; the test ends this probe, and Windows then
+/// lets the held process finish. Every other event is answered at once. It is not all of a real one's
+/// state: on Windows 11 build 26300 the files of a process held here can already be deleted.
 /// </para>
 /// <para>
-/// <b>It never answers.</b> The arm ends this probe instead, on which Windows lets the held
-/// process finish. Every other event is answered at once, so the process runs as it would
-/// without a debugger until its end.
-/// </para>
-/// <para>
-/// <b>The wait parks a thread made for it</b>, because Windows gives a process's events only
-/// to the thread that attached to it. No worker of the pool waits here. The maintainer
-/// approved it on 2026-12-28, 249 a, in his words verbatim: <i>"249*"</i>, and it is named
-/// with the other kept waits in <c>build/BannedSymbols.txt</c>.
+/// The wait blocks a thread made for it, because Windows gives a process's debug events only to the thread
+/// that attached to it. <c>build/BannedSymbols.txt</c> names it with the other waits that are kept.
 /// </para>
 /// </remarks>
 internal static partial class EndingProbe
@@ -40,11 +31,10 @@ internal static partial class EndingProbe
     private const uint ExceptionNotHandled = 0x80010001;
     private const uint Infinite = 0xFFFFFFFF;
 
-    /// <summary>Attaches to a process and holds it once it ends.</summary>
-    /// <param name="processId">The process, one the arm started itself.</param>
-    /// <param name="attachedPath">Written once a debugger is attached and the process runs on.</param>
-    /// <param name="endingPath">Written once the process is at its end and held there.</param>
-    /// <returns>Never, unless something failed: the arm ends this process.</returns>
+    /// <summary>
+    /// Attaches to a process the test started, writes <paramref name="attachedPath"/> once it runs on, and
+    /// <paramref name="endingPath"/> once it is held at its end. Returns only when something failed.
+    /// </summary>
     public static async Task<int> HoldAsync(int processId, string attachedPath, string endingPath)
     {
         var attached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -76,14 +66,13 @@ internal static partial class EndingProbe
         {
             if (happened.Code is ExitProcessEvent)
             {
-                // Not answered, and the thread goes on waiting: it is the debugger, and its
-                // end would let the process go.
+                // Not answered, and this thread goes on waiting: it is the debugger, and its end would let the
+                // process go.
                 ending.SetResult();
                 continue;
             }
 
-            // The first exception is the breakpoint Windows sets off to say that the attach
-            // is complete.
+            // The first exception is the breakpoint Windows sets off to say that the attach is complete.
             var isBreakpoint = happened.Code is ExceptionEvent && happened.FirstOfTheUnion is BreakpointException;
 
             _ = ContinueDebugEvent(happened.ProcessId, happened.ThreadId, happened.Code is ExceptionEvent && !isBreakpoint ? ExceptionNotHandled : Continue);
@@ -98,8 +87,8 @@ internal static partial class EndingProbe
     }
 
     /// <summary>
-    /// <c>DEBUG_EVENT</c>: three numbers and a union of 160 bytes, of which only the
-    /// exception's code, its first field, is read.
+    /// <c>DEBUG_EVENT</c>: three numbers and a union of 160 bytes, of which only the exception's code, its
+    /// first field, is read.
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 176)]
     private struct DebugEvent

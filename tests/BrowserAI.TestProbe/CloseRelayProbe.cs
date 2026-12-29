@@ -7,58 +7,30 @@ using System.Threading.Channels;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// Stands between BrowserAI and a real <c>@playwright/mcp</c> child and holds the
-/// child's <c>browser_close</c> back until a file appears, so that a close is slow
-/// when an arm needs it to be.
+/// Stands between BrowserAI and a real <c>@playwright/mcp</c> child and holds the child's
+/// <c>browser_close</c> back until a file appears, so that a test can have a slow close.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Why it exists.</b> A real browser answers its close in a few hundred
-/// milliseconds, too soon for an arm to land a resume inside it on every run, and
-/// the arms that hold the ordering rule of 2026-10-04 need a close that is still
-/// running when the resume arrives. Holding the request on its way to the child
-/// gives BrowserAI a close it has sent and the browser has not yet started; every
-/// other frame passes byte for byte in both directions.
-/// </para>
-/// <para>
-/// <b>Its end is the child's end.</b> When its own stdin closes it closes the
-/// child's, which is what <c>@playwright/mcp</c> treats as the end of the session,
-/// and it exits with the child's exit code once the child has gone. A close still
-/// held when its stdin closes is dropped: BrowserAI has given up on it, and the child
-/// then meets the end of its input with no close before it.
-/// </para>
-/// <para>
-/// <b>It runs inside the session's own job</b>, started there by the product's
-/// launcher in place of <c>node.exe</c>, and the child it starts joins that job, so
-/// the job's membership is what the product reads and the job's close is what ends
-/// everything.
-/// </para>
+/// A real browser closes in a few hundred milliseconds, too fast to land a resume inside it on every run.
+/// Every other frame passes byte for byte in both directions. When its own stdin closes it closes the
+/// child's, which <c>@playwright/mcp</c> takes as the end of the session, drops a close it still holds,
+/// and exits with the child's exit code. It runs inside the session's own job in place of
+/// <c>node.exe</c>, and the child it starts joins that job.
 /// </remarks>
 internal static class CloseRelayProbe
 {
     /// <summary>What a held request carries: the tool's name as JSON spells it.</summary>
     private const string HeldTool = "\"browser_close\"";
 
-    /// <summary>
-    /// How often a held close looks for its release file. A polling interval and not
-    /// a bound: it can make a run slower and never redder.
-    /// </summary>
+    /// <summary>How often a held close looks for its release file.</summary>
     private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(20);
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    /// <summary>Starts the child and relays until the child has gone.</summary>
-    /// <remarks>
-    /// <b>Every copy is awaited since 2026-10-11</b>, the maintainer's decision 54: the child
-    /// is started through the product's own launcher, whose pipes are overlapped at this
-    /// end, and this probe's own standard handles through the product's channel, which reads
-    /// and writes them on threads of their own. <i>Previously a <c>Process</c>'s redirected
-    /// streams, a thread reading the input into a blocking queue, and sleeps between looks.</i>
-    /// </remarks>
-    /// <param name="releaseFile">The file whose existence lets a held close through.</param>
-    /// <param name="command">The child's executable.</param>
-    /// <param name="arguments">Its arguments, passed as they are.</param>
-    /// <returns>The child's exit code.</returns>
+    /// <summary>
+    /// Starts the child and relays until it has gone. A close waits until <paramref name="releaseFile"/>
+    /// exists. Answers the child's exit code.
+    /// </summary>
     public static async Task<int> RelayAsync(string releaseFile, string command, string[] arguments)
     {
         var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -116,22 +88,15 @@ internal static class CloseRelayProbe
         return child.TryReadExitCode() ?? 1;
     }
 
-    /// <summary>Copies the child's standard error to this process's own, until the child's ends.</summary>
-    /// <param name="from">The child's standard error.</param>
-    /// <returns>The copy.</returns>
     private static async Task CopyToStandardErrorAsync(Stream from)
     {
-        // Console's handle, deliberately: what is under test is the pipe, as in TransportChild.
+        // Console's handle, and not a logger: what is under test is the pipe.
 #pragma warning disable CA2000 // The pump disposes the stream it wraps.
         await using var error = global::BrowserAI.Protocol.StdioChannel.PumpWrites(Console.OpenStandardError());
 #pragma warning restore CA2000
         await CopyAsync(from, error);
     }
 
-    /// <summary>Reads this process's stdin a line at a time until it ends.</summary>
-    /// <param name="input">The input.</param>
-    /// <param name="lines">Where each line goes; completed at the end of input.</param>
-    /// <returns>The read.</returns>
     private static async Task ReadAsync(Stream input, ChannelWriter<string> lines)
     {
         try
@@ -153,10 +118,7 @@ internal static class CloseRelayProbe
         }
     }
 
-    /// <summary>Waits until the release file exists, or until this process's stdin has ended.</summary>
-    /// <param name="releaseFile">The file.</param>
-    /// <param name="lines">The input, whose completion is the end of stdin.</param>
-    /// <returns>Whether the held close may go through.</returns>
+    /// <summary>Waits until the release file exists. Answers false when this process's stdin ended first.</summary>
     private static async Task<bool> WaitForTheReleaseAsync(string releaseFile, ChannelReader<string> lines)
     {
         while (!File.Exists(releaseFile))
@@ -172,10 +134,6 @@ internal static class CloseRelayProbe
         return true;
     }
 
-    /// <summary>Copies one stream to another until the first ends, flushing each piece.</summary>
-    /// <param name="from">The child's stream.</param>
-    /// <param name="to">This process's.</param>
-    /// <returns>The copy.</returns>
     private static async Task CopyAsync(Stream from, Stream to)
     {
         var buffer = new byte[64 * 1024];

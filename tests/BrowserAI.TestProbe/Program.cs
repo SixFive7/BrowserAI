@@ -13,25 +13,16 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.TestProbe;
 
-/// <summary>
-/// Runs one named probe and exits. Every probe drives real product code.
-/// </summary>
+/// <summary>Runs one named probe and exits. Every probe drives real product code.</summary>
 internal static class Program
 {
     /// <summary>Runs the probe the first argument names.</summary>
-    /// <remarks>
-    /// <b>Asynchronous since 2026-10-11</b>, the maintainer's decision 54, in his words
-    /// verbatim: <i>"Never block a worker anywhere."</i> Every probe awaits what it waits
-    /// for, as the product it stands beside does.
-    /// </remarks>
-    /// <param name="args">The probe and its arguments.</param>
-    /// <returns>The probe's exit code.</returns>
     private static async Task<int> Main(string[] args)
     {
         if (args.Length is 0)
         {
-            // The shell starts a program it is handed with no argument of ours, so the
-            // priority probe's report travels in the environment (2026-12-26).
+            // The shell starts a program it is handed with no argument of ours, so the priority probe's report
+            // path travels in the environment.
             if (Environment.GetEnvironmentVariable(PriorityProbe.ReportVariable) is { Length: > 0 } told)
             {
                 return await PriorityProbe.TellAsync(told);
@@ -47,9 +38,8 @@ internal static class Program
             "crash" when args.Length is 2 => Crash(args[1]),
             "transport-child" when args.Length is 4 =>
                 await TransportChildAsync(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), args[3]),
-            // <outputDirectory> <readyFile> <readySeconds> <command> [arguments...].
-            // The patience is the caller's, never a constant inside the probe:
-            // see JobProbe.Launcher's remarks for what two nested budgets cost.
+            // <outputDirectory> <readyFile> <readySeconds> <command> [arguments...]. The patience is the
+            // caller's: see JobProbe.LauncherAsync.
             "job-launcher" when args.Length >= 5 =>
                 await JobProbe.LauncherAsync(
                     args[1],
@@ -58,10 +48,9 @@ internal static class Program
                     args[4],
                     args[5..],
                     LauncherPlant.None),
-            // <reportedPid> <outputDirectory> <readyFile> <readySeconds> <command> [arguments...].
-            // The same launcher with one join message more, naming <reportedPid>, posted to the
-            // job's port before the child starts: what the port says of a member whose pid
-            // Windows has since given to a process outside the job (95 a, 2026-10-12).
+            // <reportedPid> <outputDirectory> <readyFile> <readySeconds> <command> [arguments...]. The same
+            // launcher with one more join message, naming <reportedPid>, posted before the child starts: what the
+            // port says of a member whose pid now names a process outside the job.
             "job-launcher-told-of" when args.Length >= 6 =>
                 await JobProbe.LauncherAsync(
                     args[2],
@@ -70,9 +59,8 @@ internal static class Program
                     args[5],
                     args[6..],
                     new LauncherPlant(ReportedStranger: int.Parse(args[1], CultureInfo.InvariantCulture), EndsOneMember: false)),
-            // <outputDirectory> <readyFile> <readySeconds> <command> [arguments...]. The same
-            // launcher, ending the child's first grandchild between the walk and its rows and
-            // holding it open past its exit (95 c, 2026-10-12).
+            // <outputDirectory> <readyFile> <readySeconds> <command> [arguments...]. The same launcher, ending the
+            // child's first grandchild between the walk and its rows and holding it open past its exit.
             "job-launcher-ending-one" when args.Length >= 5 =>
                 await JobProbe.LauncherAsync(
                     args[1],
@@ -92,81 +80,69 @@ internal static class Program
             "hold-file" when args.Length is 3 => await SessionProbe.HoldFileAsync(args[1], args[2]),
             "browsers-claim" when args.Length is 3 => await SessionProbe.HoldBrowsersClaimAsync(args[1], args[2]),
             "window" when args.Length is 5 => await WindowProbe.PublishAsync(args[1], args[2], args[3], args[4]),
-            // <className> <title> <reportPath>. Shows a window: started only on a
-            // private desktop, by WindowWatchTests' child. See WindowProbe.Show.
+            // <className> <title> <reportPath>. Shows a window, so it is started only on a private desktop, by
+            // WindowWatchTests' child.
             "window-show" when args.Length is 4 => await WindowProbe.ShowAsync(args[1], args[2], args[3]),
             "session-sweep" when args.Length is 5 => await SessionProbe.SweepAsync(args[1], args[2], args[3], args[4]),
             "stray-sweep" when args.Length is 4 =>
                 await SessionProbe.StraySweepPassAsync(args[1], args[2], int.Parse(args[3], CultureInfo.InvariantCulture)),
             "session-rewrite" when args.Length is 5 =>
                 await SessionProbe.RewriteAsync(args[1], args[2], int.Parse(args[3], CultureInfo.InvariantCulture), args[4]),
-            // <executable> <reportPath> [arguments...]. Starts it suspended and
-            // exits; see LauncherProbe for why the order has to be a fact. The
-            // arguments arrived 2026-10-08 with the one executable, whose mode is
-            // its argument.
+            // <executable> <reportPath> [arguments...]. Starts it suspended and exits.
             "launch-suspended" when args.Length >= 3 => await LauncherProbe.LaunchSuspendedAsync(args[1], args[2], args[3..]),
-            // The same, with this probe's own three standard handles handed on to
-            // the program, for a relay that has to meet a gone launcher with a pipe
-            // on its standard input (2026-10-09).
+            // The same, handing this probe's own three standard handles on to the program.
             "launch-suspended-handing-on" when args.Length >= 3 => await LauncherProbe.LaunchSuspendedHandingOnAsync(args[1], args[2], args[3..]),
-            // <executable> <reportPath> [arguments...]. Puts itself at Normal processor and
-            // disk priority, starts the program with its own three standard handles and stays
-            // until it ends: a person's own program as the starter (2026-12-26).
+            // <executable> <reportPath> [arguments...]. Puts itself at Normal priority, starts the program with its
+            // own three standard handles and stays until it ends, as a person's own program would.
             "run-at-normal" when args.Length >= 3 => await LauncherProbe.RunAtNormalAsync(args[1], args[2], args[3..]),
-            // <reportPath>, three times. What this process gets when it asks for more, when it
-            // lowers itself, and what a program it hands to the shell gets; see PriorityProbe.
+            // <reportPath>. What this process gets when it asks for more and when it lowers itself, and what a
+            // program it hands to the shell gets.
             "raise-priority" when args.Length is 2 => await PriorityProbe.RaiseAsync(args[1]),
             "raise-in-the-products-job" when args.Length is 2 => await PriorityProbe.RaiseInAJobAsync(inTheProductsJob: true, args[1]),
             "raise-in-a-free-job" when args.Length is 2 => await PriorityProbe.RaiseInAJobAsync(inTheProductsJob: false, args[1]),
             "lower-priority" when args.Length is 2 => await PriorityProbe.LowerAsync(args[1]),
-            // The same for a client's server, whose disk priority goes later (2026-12-28).
+            // The same for a client's server, which lowers itself later.
             "lower-later" when args.Length is 2 => await PriorityProbe.LowerLaterAsync(args[1]),
             "hand-over" when args.Length is 3 => await PriorityProbe.HandOverAsync(args[1], args[2]),
-            // <updater> <reportPath>. What Velopack's updater gets when the product starts it;
-            // and this probe in the updater's place, which Velopack starts with --silent first.
+            // <updater> <reportPath>. What Velopack's updater gets when the product starts it, and this probe in
+            // the updater's place, which Velopack starts with --silent first.
             "hand-over-update" when args.Length is 3 => await PriorityProbe.HandOverAnUpdateAsync(args[1], args[2]),
             "--silent" when Environment.GetEnvironmentVariable(PriorityProbe.ReportVariable) is { Length: > 0 } told => await PriorityProbe.TellAsync(told),
             // <browserAi> <workingDirectory> <testPid> <reportPath> <backgroundPipe>.
-            // The pipe arrived 2026-10-09: the process a client starts is a relay,
-            // which holds no session, and the background it reaches is the arm's.
             "client-parent" when args.Length is 6 =>
                 await ClientProbe.StartAsync(args[1], args[2], int.Parse(args[3], CultureInfo.InvariantCulture), args[4], args[5]),
             "session-index" when args.Length is 6 =>
                 await SessionProbe.IndexAsync(args[1], args[2], args[3], args[4], int.Parse(args[5], CultureInfo.InvariantCulture)),
-            // <releaseFile> <command> [arguments...]. Runs a real @playwright/mcp
-            // child behind it and holds its browser_close until the file exists;
-            // see CloseRelayProbe.
+            // <releaseFile> <command> [arguments...]. Runs a real @playwright/mcp child behind it and holds its
+            // browser_close until the file exists.
             "close-relay" when args.Length >= 3 => await CloseRelayProbe.RelayAsync(args[1], args[2], args[3..]),
-            // <reportPath>. A middle process and the leaf it starts, the leaf reading
-            // its parent and its parent's parent as a relay does (2026-10-10); see
-            // ParentChainProbe.
+            // <reportPath>. A middle process and the leaf it starts, which reads its parent and its parent's parent
+            // as a relay does.
             "parent-chain-middle" when args.Length is 2 => await ParentChainProbe.MiddleAsync(args[1]),
             "parent-chain" when args.Length is 2 => await ParentChainProbe.LeafAsync(args[1]),
-            // <pipeName> <recordPath> <readyPath> <exitCode>. A background that takes
-            // its pipe and writes its record and answers nothing; see BackgroundStandIn.
+            // <pipeName> <recordPath> <readyPath> <exitCode>. A background that takes its pipe, writes its record
+            // and answers nothing.
             "background-standin" when args.Length is 5 =>
                 await BackgroundStandIn.RunAsync(args[1], args[2], args[3], int.Parse(args[4], CultureInfo.InvariantCulture)),
-            // <documentPath> <holdSeconds>. A RegisterAI that writes its document and leaves a
-            // process holding its output; see LingeringOutputProbe (2026-10-10).
+            // <documentPath> <holdSeconds>. A RegisterAI that writes its document and leaves a process behind that
+            // holds its output.
             "registerai-lingering" when args.Length is 3 => await LingeringOutputProbe.WriteAsync(args[1], args[2]),
             "registerai-holder" when args.Length is 2 => await LingeringOutputProbe.HoldAsync(args[1]),
-            // <documentPath> <holdSeconds> <reportPath>. The same, writing the holder's
-            // pid and creation time for the arm to read (64 c, 2026-10-11).
+            // <documentPath> <holdSeconds> <reportPath>. The same, writing the holder's pid and creation time.
             "output-holder" when args.Length is 4 => await LingeringOutputProbe.WriteAndReportAsync(args[1], args[2], args[3]),
-            // <scenario> <argument> <boundSeconds>. One scenario of the product's own, on a
-            // pool of one worker (decision 54, 2026-10-11); see StarvedPoolProbe.
+            // <scenario> <argument> <boundSeconds>. One scenario of the product's own, on a pool of one worker.
             "starved" when args.Length is 4 => await StarvedPoolProbe.RunAsync(args[1], args[2], args[3]),
-            // <pipeName> <readyPath>. A background that answers one connection; see StarvedPoolProbe.
+            // <pipeName> <readyPath>. A background that answers one connection.
             "answering-background" when args.Length is 3 => await StarvedPoolProbe.AnsweringBackgroundAsync(args[1], args[2]),
-            // <imagePath> <dataRoot> <sharedFolder> <start|codex-off>. A background's
-            // registration pass in a process of its own (2026-12-25); see RegistrationProbe.
+            // <imagePath> <dataRoot> <sharedFolder> <start|codex-off>. A background's registration pass in a
+            // process of its own.
             "follow-settings" when args.Length is 5 => await RegistrationProbe.FollowAsync(args[1], args[2], args[3], args[4]),
-            // <pid> <attachedPath> <endingPath>. Holds a process of the arm's own at its end,
-            // told to end and not gone (2026-12-26); see EndingProbe.
+            // <pid> <attachedPath> <endingPath>. Holds a process of the test's own at its end, told to end and not
+            // gone.
             "hold-at-its-end" when args.Length is 4 =>
                 await EndingProbe.HoldAsync(int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args[3]),
-            // The arguments BrowserAI asks a Chromium for its user agent with. A copy of this
-            // probe stands in for the browser (2026-12-26); see UserAgentStandIn.
+            // The arguments BrowserAI asks a Chromium for its user agent with. A copy of this probe stands in for
+            // the browser.
             "--headless" when args.Length > 2 && args[^2] is "--dump-dom" => await UserAgentStandIn.AnswerAsync(),
             // A child that writes nothing until its input ends, and one that writes a line.
             "quiet" when args.Length is 1 => await StarvedPoolProbe.QuietAsync(),
@@ -176,41 +152,18 @@ internal static class Program
     }
 
     /// <summary>
-    /// Stands in for the <c>@playwright/mcp</c> child while the transport that
-    /// starts it is being proven.
+    /// Stands in for the <c>@playwright/mcp</c> child in the tests of the transport that starts it: reports its
+    /// pid and the environment it was given, echoes every frame byte for byte, and lives until its stdin closes.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// It reports what only the child can know -- its own pid and the
-    /// environment block it was actually handed -- then echoes every frame it is
-    /// sent, byte for byte, and lives until its stdin closes.
-    /// </para>
-    /// <para>
-    /// A real <c>node.exe</c> would prove the same things, and the suite
-    /// deliberately does not use one: <c>payload/</c> is a build output that a
-    /// clean clone does not have, and build-order step 1 requires the suite to
-    /// pass there. The hazards under test -- an interposed shell, a merged
-    /// environment block, an exit code read after <c>Dispose()</c> -- are
-    /// properties of how Windows starts a process, not of which process it is.
-    /// </para>
+    /// It is no real <c>node.exe</c>, because a clean clone has no <c>payload/</c> and the suite has to pass
+    /// there. What is tested is how Windows starts a process, not which process it is.
     /// </remarks>
-    /// <param name="reportPath">Where to write the pid-and-environment report.</param>
-    /// <param name="standardErrorLines">How many lines to write to stderr before anything else.</param>
-    /// <param name="framePath">Where to append every frame received, exactly as its bytes arrived.</param>
     private static async Task<int> TransportChildAsync(string reportPath, int standardErrorLines, string framePath)
     {
-        // First, before the report and before a single frame is read. A child
-        // that only writes to stderr once it has work to do would never catch a
-        // handler attached after Start().
-        //
-        // Console's handle instead of ILogger, deliberately: what is under test is
-        // the pipe, and a logger here would prove the logging stack instead. The
-        // console ban is enforced in src/ by an analyzer this test asset does not
-        // reference, which is why no suppression is needed and why one must never
-        // be copied from here into src/. The bytes are Console.Error's own, in its
-        // encoding and with its line ends, written by the product's pump since
-        // 2026-10-11 (previously Console.Error.WriteLine, a write that held the
-        // thread it ran on).
+        // Written before the report and before any frame is read, or a handler that is attached after the start
+        // would never be caught. Console's handle, and not a logger: what is under test is the pipe. The console
+        // ban holds in src/ only, so do not copy this there.
 #pragma warning disable CA2000 // The pump disposes the stream it wraps.
         await using (var error = StdioChannel.PumpWrites(Console.OpenStandardError()))
 #pragma warning restore CA2000
@@ -250,8 +203,7 @@ internal static class Program
                 continue;
             }
 
-            // The bytes as they arrived, recorded so the test can assert that
-            // nothing escaped them on the way down.
+            // The bytes as they arrived, so that the test can see that nothing escaped them on the way down.
             var bytes = StdioChannel.Utf8NoBom.GetBytes(line);
             await frames.WriteAsync(bytes);
             await frames.WriteAsync("\n"u8.ToArray());
@@ -273,8 +225,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// Writes many records so several concurrent processes can be shown not to
-    /// lose each other's lines.
+    /// Writes many records, so that several processes at once can be shown not to lose each other's lines.
     /// </summary>
     private static int LogMany(string root, string tag, int count)
     {
@@ -291,10 +242,8 @@ internal static class Program
     }
 
     /// <summary>
-    /// Throws past the process boundary. Deliberately not inside a
-    /// <c>using</c>: an unhandled exception is not guaranteed to unwind, so a
-    /// last line that survives here proves the crash handler instead of a
-    /// <c>finally</c>.
+    /// Throws past the process boundary. The log is not in a <c>using</c>: an unhandled exception need not
+    /// unwind, so a last line that is there proves the crash handler and not a <c>finally</c>.
     /// </summary>
     private static int Crash(string root)
     {
@@ -307,7 +256,6 @@ internal static class Program
     private static int Usage() => 2;
 }
 
-/// <summary>Source-generated log messages for the probe.</summary>
 internal static partial class ProbeLog
 {
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "probe: {Text}")]

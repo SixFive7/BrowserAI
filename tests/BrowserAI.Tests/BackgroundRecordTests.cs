@@ -9,37 +9,17 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The background's record: written when it starts, marked when it ends cleanly, and
-/// read by every relay, so an end without that mark is a crash any relay can name.
+/// The background's record: written when it starts, marked when it ends cleanly, and read by every relay, so
+/// that an end without the mark is a crash any relay can name.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>R, the maintainer's words of 2026-10-08, verbatim: <i>"R I like option 1 and the
-/// call response"</i> and <i>"r ok"</i></b>: a background that ends without a clean exit
-/// is recorded as crashed, and only a person's start clears the record. These arms hold
-/// the file's half of that: whose record a write may touch, what a reader makes of a
-/// file it cannot parse, and that a reader never meets half a record.
-/// </para>
-/// <para>
-/// <b>Every record is a real file in a scratch folder</b>, and the identities are this
-/// process's own, or this process's pid with a creation time it never had, which is the
-/// standing shape of a pid Windows has handed to somebody else. Nothing is started.
-/// </para>
+/// Every record is a real file in a scratch folder. The identities are this process's own, or its pid with a
+/// creation time it never had, which is what a pid looks like that Windows gave to somebody else.
 /// </remarks>
 internal sealed class BackgroundRecordTests
 {
-    /// <summary>A moment every arm writes, as the background's clock would give it.</summary>
     private static readonly DateTimeOffset StartedAt = HandWrittenRecord.StartedAt;
 
-    /// <summary>
-    /// A started record names this process by its pid and its creation time, reads back
-    /// as running, and lives under the data root in a file named for the pipe.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-09</b> against a record that wrote the pid alone, which
-    /// read back with a creation time of zero.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStartedRecordNamesThisProcessWholeAndReadsBackAsRunning()
     {
@@ -67,8 +47,7 @@ internal sealed class BackgroundRecordTests
         await Assert.That(read.ExitedAt).IsNull();
         await Assert.That(ProcessLiveness.IsAlive(read.ProcessId, read.CreatedFileTime)).IsTrue();
 
-        // A pipe's characters a file name cannot carry are replaced, and two pipes
-        // have two records.
+        // Characters a file name cannot carry are replaced, and two pipes have two records.
         var odd = BackgroundRecord.PathFor(data.Path, BackgroundPipe.NamePrefix + "suite a:b*c");
 
         await Assert.That(Path.GetFileName(odd)).IsEqualTo("BrowserAI-Background-suite_a_b_c.json");
@@ -76,20 +55,9 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
-    /// A clean end is marked only on this process's own record: a record whose pid or
-    /// creation time names another process is left exactly as it was.
+    /// The identity is the pid with its creation time. Windows reuses a pid within seconds, so a background that
+    /// ended must not mark the record of whoever has its number now.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The identity is the pid and its creation time</b>, the standing rule of this
-    /// repository: a pid alone is reused within seconds, so a background that ended
-    /// cleanly must not mark the record of whoever has its number now.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a mark that compared the pid alone.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ACleanEndIsMarkedOnlyOnThisProcesssOwnRecord()
     {
@@ -132,21 +100,9 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
-    /// What a relay saw when its background went is written only into the record of
-    /// the identity it names, and only when no clean end is recorded there.
+    /// A relay that held a handle on the background writes its exit code, and the first relay that finds it gone
+    /// writes when. Neither may make a clean end read as a crash.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The design's "Where the reason can be found"</b>: a crash that wrote nothing
-    /// still leaves its exit code with the relay that held a handle on it, and the first
-    /// relay that finds it gone writes when. A background that ended cleanly is not a
-    /// crash, and nothing a relay writes may make it read as one.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a write that ignored a recorded clean end.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnExitIsWrittenOnlyForTheIdentityItNamesAndOnlyWhenNoCleanEndIsRecorded()
     {
@@ -193,15 +149,7 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
     }
 
-    /// <summary>
-    /// A cleared record is gone, and clearing a record that is not there, or whose
-    /// folder is not there, is nothing to do.
-    /// </summary>
-    /// <remarks>
-    /// <b>Planted red 2026-10-09</b> against a clear that let a missing folder throw:
-    /// a person's start on a machine where no background ever ran would have failed.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>A missing folder too: a person's start on a PC where no background ever ran must not fail.</summary>
     [Test]
     public async Task AClearedRecordIsGoneAndClearingNothingIsNothingToDo()
     {
@@ -226,25 +174,9 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
-    /// A record that is missing, empty, not JSON, cut short, or missing or mistyping a
-    /// member reads as no record at all, never as a running or a crashed background.
+    /// The safe direction: a relay then says that no background runs and not that one crashed, and a person's
+    /// start starts one.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The safe direction</b>, as the record's own remarks put it: a relay then says
-    /// no background runs, not that one crashed, and a person's start starts one.
-    /// </para>
-    /// <para>
-    /// <b>The positive control is the last record</b>, written by hand in the same
-    /// shape and read back whole, so a reader that answered nothing for everything
-    /// would fail here.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a reader whose filter let a start time that
-    /// is not a time escape as a <see cref="FormatException"/>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARecordThatCannotBeReadIsReadAsNoRecord()
     {
@@ -280,7 +212,7 @@ internal sealed class BackgroundRecordTests
             await Assert.That(await BackgroundRecord.ReadAsync(path)).IsNull().Because($"'{text}' was read as a record");
         }
 
-        // The positive control.
+        // The control: a record in the same shape reads back.
         await HandWrittenRecord.WriteAsync(path, 7, 1, ended: nameof(BackgroundEnd.Update));
 
         var readable = await BackgroundRecord.ReadAsync(path);
@@ -291,25 +223,10 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
-    /// A refused start's record says what was refused and the remedy, read back whole,
-    /// and an end this build does not know reads as the clean end a later build wrote,
-    /// never as no end at all.
+    /// An end this build does not know was written by a later one, and read as no end it would be a crash. A name
+    /// is read exactly: <see cref="Enum.TryParse{TEnum}(string?, out TEnum)"/> would take a number or a list of
+    /// names for a known end.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The maintainer's 9 a, 2026-10-10.</b> Two hazard rows from the readings of the
-    /// code and the arms close here: a refused root was recorded as a crash, and an <c>ended</c>
-    /// this build could not parse read as absent, which is a crash, so after a downgrade
-    /// every relay told every call to report a bug. A name is read exactly: a number or
-    /// a list of names, which <see cref="Enum.TryParse{TEnum}(string?, out TEnum)"/>
-    /// would take for a known end, is a name this build does not know.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reader that read an <c>ended</c> it could
-    /// not parse as no end, as the reader before this arm did.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ARefusalReadsBackWholeAndAnEndThisBuildDoesNotKnowIsStillAnEnd()
     {
@@ -338,7 +255,7 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Refused);
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Refusal).IsNull();
 
-        // A later build's end: a clean end all the same, whatever it is called.
+        // A later build's end: a clean end, whatever it is called.
         foreach (var unknown in new[] { "SomethingALaterBuildWrites", "3", "Stopped, Update", "stopped" })
         {
             await HandWrittenRecord.WriteAsync(path, 7, 1, ended: unknown);
@@ -346,7 +263,7 @@ internal sealed class BackgroundRecordTests
             await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Unrecognised).Because($"'{unknown}' read as something else");
         }
 
-        // An empty name is no end, and so is no name: the crash R names.
+        // An empty name is no end, and so is no name: a crash.
         await HandWrittenRecord.WriteAsync(path, 7, 1, ended: string.Empty);
 
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsNull();
@@ -357,37 +274,13 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>
-    /// A reader that opened the record before a write reads the old record entire,
-    /// whatever became of the write; once the reader has gone, the write goes through,
-    /// the next reader meets the new record whole, and nothing is left beside it.
+    /// The record is written to a file beside it and renamed over it, so a reader meets the old record or the
+    /// new one. A write in place would truncate the file under a reader that has it open.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The record's own remarks</b>: it is written to a file beside it and renamed
-    /// over it, so a reader meets the old record or the new one and never half of
-    /// either. A write in place would truncate the file under a reader that had it open,
-    /// and that reader would read the new bytes, or none, through its old handle.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The write itself fails while the reader holds the record, measured
-    /// 2026-10-09 in this arm's first run</b>: <c>File.Move</c> with
-    /// <c>overwrite</c> answered <see cref="UnauthorizedAccessException"/>, because
-    /// Windows renames a file over another only when nobody has the target open, and
-    /// sharing it for deletion does not change that. The record stays whole, which is
-    /// what this arm holds; that the write is lost, and that
-    /// <see cref="BackgroundRecord.StartedAsync"/> and
-    /// <see cref="BackgroundRecord.EndedCleanlyAsync"/> let the failure escape, is reported
-    /// to the background's build and not held here either way. <i>Fixed 2026-10-09 in the background's build:</i>
-    /// a write now waits out a reader for <see cref="BackgroundRecord.WriteBound"/>,
-    /// <see cref="BackgroundRecord.EndedCleanlyAsync"/> never throws, the background serves
-    /// on when its start cannot be recorded, and the arm below holds the write's side.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a write straight into the record's own
-    /// file.
-    /// </para>
+    /// Windows renames a file over another only when nobody has the target open, whatever the reader shares, so a
+    /// write waits for a reader for at most <see cref="BackgroundRecord.WriteBound"/>.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AReaderOfTheRecordReadsItWholeWhateverAWriteDoes()
     {
@@ -400,8 +293,7 @@ internal sealed class BackgroundRecordTests
         var old = await File.ReadAllBytesAsync(path);
         string written;
 
-        // A reader that opened the record before the write, sharing it as widely as a
-        // reader can.
+        // A reader that opened the record before the write, sharing it as widely as a reader can.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous))
         {
             try
@@ -439,25 +331,6 @@ internal sealed class BackgroundRecordTests
             .IsEqualTo(Path.GetFileName(path)).Because("a write left a file of its own beside the record");
     }
 
-    /// <summary>
-    /// A write waits out a reader that has the record open and then goes through
-    /// whole, and one that cannot get through within the write bound gives up; neither
-    /// leaves anything beside the record.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The defect the arm above found</b>: Windows renames a file over another only
-    /// when nobody has the target open, so a relay or a person's start reading the
-    /// record at the moment the background wrote it made the write fail, and at the
-    /// background's start that failure ended the process with exit code 1.
-    /// <see cref="BackgroundRecord.WriteBound"/> covers a read that takes one call.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> with the rename tried once: the write gave up at
-    /// once while the reader held the record.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWriteWaitsOutAReaderAndOneThatCannotGetThroughLeavesNothingBesideTheRecord()
     {
@@ -469,8 +342,7 @@ internal sealed class BackgroundRecordTests
 
         Task<bool> ending;
 
-        // A reader that opened the record the way BackgroundRecord.Read does, held for a
-        // tenth of the bound.
+        // A reader that opened the record as BackgroundRecord.ReadAsync does, held for a tenth of the bound.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
             ending = Task.Run(() => BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Stopped, StartedAt.AddHours(1)));
@@ -485,8 +357,7 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Stopped);
         await Assert.That(Beside(path)).IsEqualTo(Path.GetFileName(path)).Because("a write that waited left a file of its own beside the record");
 
-        // A reader that holds it past the bound: the write gives up, the record is as it
-        // was, and nothing is left beside it.
+        // A reader that holds it past the bound: the write gives up and the record is as it was.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
             await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Update, StartedAt.AddHours(2))).IsFalse();
@@ -497,8 +368,6 @@ internal sealed class BackgroundRecordTests
     }
 
     /// <summary>Every name in the record's folder, joined.</summary>
-    /// <param name="path">The record's path.</param>
-    /// <returns>The names.</returns>
     private static string Beside(string path) =>
         string.Join(" | ", Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(path)!).Select(Path.GetFileName));
 }

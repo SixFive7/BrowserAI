@@ -12,23 +12,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The session folders the background hands its page: every session the index names and
-/// every one it holds, each weighed, and nothing touched.
+/// The session folders the background hands its page: every session the index names and every one it holds,
+/// each weighed, and nothing touched. The index and the folders are real ones in a scratch data root.
 /// </summary>
-/// <remarks>
-/// <b>43 b, the maintainer's choice of 2026-10-11</b>: the page may show each session
-/// folder's size and the session folders not open now, which the background passes to it.
-/// The index and the folders here are real ones in a scratch data root.
-/// </remarks>
 internal sealed class BackgroundPageFoldersTests
 {
     /// <summary>
-    /// A measurement lists every folder the index names that holds a session's record, and
-    /// every folder the background holds, each with what its files weigh, largest first; a
-    /// junction inside a folder is not followed, and a folder with no record, an entry whose
-    /// folder is gone and the target of the junction are left as they were.
+    /// The folders come largest first. A folder with no record, an entry whose folder is gone and the target of
+    /// the junction are left as they were.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryIndexedSessionAndEveryHeldOneIsWeighedAndAJunctionInsideOneIsNotFollowed()
     {
@@ -70,7 +62,7 @@ internal sealed class BackgroundPageFoldersTests
         await Assert.That(measured.Folders.Select(folder => folder.Id).ToArray())
             .IsEquivalentTo(ids);
 
-        // Nothing was touched: the junction's target, the stranger and every index entry are where they were.
+        // Nothing was touched.
         await Assert.That(File.Exists(Path.Combine(big, "large.bin"))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(stranger, "profile.bin"))).IsTrue();
         await Assert.That(Directory.Exists(Path.Combine(second, "link"))).IsTrue();
@@ -78,23 +70,8 @@ internal sealed class BackgroundPageFoldersTests
     }
 
     /// <summary>
-    /// The file-system thread is free between two folders of a measurement, so a move handed over
-    /// while the first is weighed is made before the second is.
+    /// One item for all folders would keep the page, and a click on BrowserAI, waiting for all of them.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> One item weighed every folder, and whatever else that thread was
-    /// asked for in the meantime, the page and a click on BrowserAI included, waited for all of
-    /// them.
-    /// </para>
-    /// <para>
-    /// <b>Red with one item for all of them</b>, <c>return await FileSystemThread.RunAsync(() =>
-    /// folders.Select(static directory => (directory, Weigh(directory))).ToList())</c> as the whole
-    /// of <c>BackgroundPageFolders.WeighEachAsync</c>: the second folder is asked for on that
-    /// thread itself, in the middle of its item.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheFileSystemThreadIsFreeBetweenTwoFoldersOfAMeasurement()
     {
@@ -127,7 +104,7 @@ internal sealed class BackgroundPageFoldersTests
             .IsEquivalentTo(new long?[] { 3_000 + Record.Length, 5_000 + 400 + Record.Length });
     }
 
-    /// <summary>What every scratch session's record holds: a stand-in, since only its presence is read.</summary>
+    /// <summary>What every scratch session's record holds. Only its presence is read.</summary>
     private static readonly byte[] Record = "a session's record"u8.ToArray();
 
     /// <summary>A folder holding a session's record and one file of the given weight.</summary>

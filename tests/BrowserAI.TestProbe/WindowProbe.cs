@@ -10,32 +10,19 @@ using System.Text.Json.Nodes;
 namespace BrowserAI.TestProbe;
 
 /// <summary>
-/// Publishes a message-only window in another process, so the cross-process
-/// window read can be measured against a window that is <b>trying to defeat
-/// it</b>.
+/// Publishes a message-only window in another process, for the tests of the cross-process window read.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The whole sweep rests on undocumented behaviour of a documented
-/// function</b>, and this is the discriminator that pins it.
-/// <c>GetWindowTextW</c>'s contract says a window with no caption returns a null
-/// string; a <c>Chrome_MessageWindow</c> has no caption and returns its name
-/// anyway, because cross-process the call never sends <c>WM_GETTEXT</c> at all --
-/// it reads the kernel-side name set at <c>CreateWindowExW</c>.
+/// The stray sweep relies on behaviour of <c>GetWindowTextW</c> that is not documented: for a window of
+/// another process it sends no <c>WM_GETTEXT</c> and reads the name the kernel kept from
+/// <c>CreateWindowExW</c>. A window whose procedure suppresses <c>WM_GETTEXT</c> proves that: it reads empty
+/// from its own process and with its real name from another.
 /// </para>
 /// <para>
-/// A window whose WndProc <b>suppresses</b> <c>WM_GETTEXT</c> is the sharpest
-/// available proof: same-process the read comes back empty, cross-process it
-/// comes back with the real name. Nothing but a bypass of the message queue can
-/// produce both answers about one window, and the probe reports the same-process
-/// half itself so the test does not have to take the suppression on trust.
-/// </para>
-/// <para>
-/// <b>It also stands in for a browser.</b> Window classes are per-process, so a
-/// plain console application can register <c>Chrome_MessageWindow</c> and publish
-/// any path it likes -- which is simultaneously how the sweep's attribution half
-/// is tested without a browser, and why attribution can never be allowed to
-/// decide anything on its own.
+/// It also stands in for a browser. Window classes are per process, so any program can register
+/// <c>Chrome_MessageWindow</c> and publish any path, which is why the window alone may never decide that a
+/// process is BrowserAI's.
 /// </para>
 /// </remarks>
 internal static partial class WindowProbe
@@ -47,69 +34,31 @@ internal static partial class WindowProbe
     /// <summary><c>QS_ALLINPUT</c>: any message wakes the wait.</summary>
     private const uint QsAllInput = 0x04FF;
 
-    // HWND_MESSAGE: the parent that makes a window message-only -- invisible,
-    // never enumerated by EnumWindows, and scoped to this window station and
-    // desktop.
+    // HWND_MESSAGE: the parent that makes a window message-only, so never shown and never found by
+    // EnumWindows.
     private static readonly nint HwndMessage = -3;
 
-    /// <remarks>
-    /// ⚠️ <b>Corrected 2026-08-18 (previously two minutes).</b> A self-destruct
-    /// backstop that can fire while its test is still running is a promptness
-    /// assertion on the test host wearing a leak guard's name. Containment is the
-    /// job object, not this; see <c>SessionProbe.Patience</c> for the full note.
-    /// </remarks>
+    /// <summary>
+    /// The longest the window lives. The test's job object is what ends it; see <c>SessionProbe.Patience</c>.
+    /// </summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(30);
 
     private static bool _suppressWindowText;
 
     /// <summary>
-    /// Registers two window classes, publishes one message-only window titled as
-    /// asked and one top-level window that is never shown, reports, and stays
-    /// alive.
+    /// Publishes one message-only window titled as asked and one top-level window that is never shown, writes the
+    /// report, and stays alive. With <c>suppress</c> the windows answer <c>WM_GETTEXT</c> with an empty string.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The second window was added 2026-08-18, and it exists to take a
-    /// property of the developer's screen out of an assertion.</b>
-    /// <c>MessageWindowTests.EnumWindowsFindsNoMessageWindowsAtAllWhileTheWalkFindsThem</c>
-    /// proved <c>EnumWindows</c> had really enumerated by requiring it to return
-    /// more than fifty windows -- true of a desktop somebody is using, and
-    /// <b>false on a CI agent with no interactive desktop</b>, where a service
-    /// window station holds a handful. <c>internals/kb/windows/detection.md</c> already
-    /// carried that floor as a <c>[MACHINE]</c> property.
-    /// </para>
-    /// <para>
-    /// A window of our own is the honest control: it is <b>ours</b>, so finding
-    /// it proves the enumeration ran, whatever else is on the machine. It takes
-    /// its own class, because the assertion beside it counts windows of the
-    /// singleton class that <c>EnumWindows</c> returns and requires zero -- a
-    /// second window of the same class would make that count one and the test
-    /// would be asserting the opposite of what it means.
-    /// </para>
-    /// <para>
-    /// <b>Never shown, and that is deliberate</b>: style zero carries no
-    /// <c>WS_VISIBLE</c> and no <c>WS_EX_APPWINDOW</c>, so nothing appears on a
-    /// screen or in a taskbar. The suite stopped putting windows in front of the
-    /// developer on purpose and this does not undo it.
-    /// </para>
+    /// The top-level window is the control for <c>EnumWindows</c>: finding it proves that the enumeration ran,
+    /// also on a PC with no desktop. It has a class of its own, because the test counts the windows of the
+    /// singleton class that <c>EnumWindows</c> returns and requires none. It is never shown, so nothing appears
+    /// on the screen or in the taskbar.
     /// </remarks>
-    /// <param name="className">The class to register. Per-process, so any name works.</param>
-    /// <param name="title">The window's kernel-side name.</param>
-    /// <param name="reportPath">Where to write what was created.</param>
-    /// <param name="suppress">
-    /// <c>suppress</c> to make the WndProc answer <c>WM_GETTEXT</c> with an empty
-    /// string; anything else to let <c>DefWindowProc</c> answer it.
-    /// </param>
-    /// <returns>Zero once it is asked to stop, or one if a window could not be made.</returns>
     public static Task<int> PublishAsync(string className, string title, string reportPath, string suppress) =>
         OnAWindowThreadAsync(reportPath, report => Publish(className, title, suppress, report));
 
     /// <summary>The window thread's half of <see cref="PublishAsync"/>.</summary>
-    /// <param name="className">The singleton class to register.</param>
-    /// <param name="title">The title it publishes.</param>
-    /// <param name="suppress">Whether the WndProc answers <c>WM_GETTEXT</c> with an empty string.</param>
-    /// <param name="report">Hands what was created to the caller, which writes it.</param>
-    /// <returns>Zero once it is asked to stop, or one if a window could not be made.</returns>
     private static unsafe int Publish(string className, string title, string suppress, Action<JsonObject> report)
     {
         _suppressWindowText = string.Equals(suppress, "suppress", StringComparison.Ordinal);
@@ -150,15 +99,8 @@ internal static partial class WindowProbe
             return 1;
         }
 
-        // The top-level half: parent NULL instead of HWND_MESSAGE, which is the
-        // entire difference between the two windows.
-        //
-        // Its own class, and a GUID in the name so the class is unique to THIS
-        // probe process. The suite runs unbounded-parallel and several tests
-        // publish a probe of the same singleton class at once; without the GUID,
-        // a count of windows carrying the control class is a count of however
-        // many probes happen to be alive, which is not a number a test can
-        // assert on.
+        // The GUID makes the class this process's alone: several tests publish a probe of the same singleton
+        // class at once, and a count of the control class would count all of them.
         var topLevelClassName = $"{className}_TopLevel_{Guid.NewGuid():N}";
         var topLevelClassBuffer = Marshal.StringToHGlobalUni(topLevelClassName);
 
@@ -202,23 +144,16 @@ internal static partial class WindowProbe
             ["title"] = title,
             ["suppressing"] = _suppressWindowText,
 
-            // The control window: top-level, never shown, and of a class nothing
-            // else on the machine registers.
+            // The control window: top-level, never shown, and of a class nothing else registers.
             ["topLevelWindow"] = topLevelWindow.ToInt64(),
             ["topLevelClassName"] = topLevelClassName,
 
-            // The same-process halves, measured here because they cannot be
-            // measured anywhere else: from this thread both of these DO go
-            // through the WndProc, so a suppressing one answers "" to both while
-            // a reader in another process still sees the real name.
+            // Read from the window's own thread, where both go through its procedure.
             ["sameProcessGetWindowText"] = SameProcessWindowText(window),
             ["sameProcessSendMessage"] = SameProcessSendMessage(window),
         });
 
-        // A pump, so the window behaves like a real one -- and so that a
-        // same-process SendMessage from a test would be answered instead of
-        // hanging. The probe exits on its own after Patience whatever happens to
-        // the host, on top of the job object the host holds it in.
+        // A pump, or a SendMessage to the window would hang.
         var clock = Stopwatch.StartNew();
 
         while (clock.Elapsed < Patience)
@@ -233,8 +168,7 @@ internal static partial class WindowProbe
                 _ = DispatchMessageW(ref message);
             }
 
-            // The window thread's wait for its next message, at most 10 ms, as the
-            // sleep it replaces was (2026-10-11, decision 54).
+            // Waits for the next message for at most 10 ms, so that the patience is still looked at.
             _ = MsgWaitForMultipleObjects(0, nint.Zero, waitAll: false, 10, QsAllInput);
         }
 
@@ -242,38 +176,17 @@ internal static partial class WindowProbe
     }
 
     /// <summary>
-    /// Shows one ordinary top-level window of a class the caller names, reports,
-    /// and stays alive -- the planted offence for the suite's own window watch.
+    /// Shows one ordinary top-level window, writes the report, and stays alive: what the suite's own window watch
+    /// has to catch.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The one mode in this probe that puts a window on a desktop, and it is
-    /// only ever started on a private one.</b> Its single caller is the child test
-    /// host <c>WindowWatchTests</c> starts on a desktop nobody is looking at, so the
-    /// window exists, is visible to that desktop's hooks, and never reaches the
-    /// screen. Everything else in this file creates windows that are never shown,
-    /// and that is still the rule: the suite stopped putting windows in front of
-    /// the developer on purpose.
-    /// </para>
-    /// <para>
-    /// <b>Shown with <c>SW_SHOWNOACTIVATE</c> and created without
-    /// <c>WS_VISIBLE</c></b>, so the show is one explicit call this code makes and
-    /// never asks for the foreground: what is planted is a window appearing, which
-    /// is enough to make the watch refuse the run.
-    /// </para>
+    /// Start it on a private desktop only, as <c>WindowWatchTests</c> does, so that it never reaches the screen.
+    /// It is created hidden and shown with <c>SW_SHOWNOACTIVATE</c>, so it never asks for the foreground.
     /// </remarks>
-    /// <param name="className">The class to register. A GUID in it makes it this run's alone.</param>
-    /// <param name="title">The window's caption.</param>
-    /// <param name="reportPath">Where to write what was shown.</param>
-    /// <returns>Zero once it is asked to stop, or one if the window could not be made.</returns>
     public static Task<int> ShowAsync(string className, string title, string reportPath) =>
         OnAWindowThreadAsync(reportPath, report => Show(className, title, report));
 
     /// <summary>The window thread's half of <see cref="ShowAsync"/>.</summary>
-    /// <param name="className">The class to register.</param>
-    /// <param name="title">The window's caption.</param>
-    /// <param name="report">Hands what was shown to the caller, which writes it.</param>
-    /// <returns>Zero once it is asked to stop, or one if the window could not be made.</returns>
     private static unsafe int Show(string className, string title, Action<JsonObject> report)
     {
         var classNameBuffer = Marshal.StringToHGlobalUni(className);
@@ -337,8 +250,7 @@ internal static partial class WindowProbe
                 _ = DispatchMessageW(ref message);
             }
 
-            // The window thread's wait for its next message, at most 10 ms, as the
-            // sleep it replaces was (2026-10-11, decision 54).
+            // Waits for the next message for at most 10 ms, so that the patience is still looked at.
             _ = MsgWaitForMultipleObjects(0, nint.Zero, waitAll: false, 10, QsAllInput);
         }
 
@@ -352,14 +264,9 @@ internal static partial class WindowProbe
     private const int ShowNoActivate = 4;
 
     /// <summary>
-    /// The WndProc, which lies about <c>WM_GETTEXT</c> when asked to.
+    /// The window procedure, which answers <c>WM_GETTEXT</c> with an empty string when asked to. Only a caller in
+    /// this process ever gets that answer.
     /// </summary>
-    /// <remarks>
-    /// Returning zero and writing a terminator is what a real hostile or
-    /// mid-crash owner does. It is answered from this thread for a same-process
-    /// caller and never consulted at all for a cross-process one, which is the
-    /// whole measurement.
-    /// </remarks>
     [UnmanagedCallersOnly]
     private static unsafe nint Procedure(nint window, uint message, nint wParam, nint lParam)
     {
@@ -401,19 +308,9 @@ internal static partial class WindowProbe
     }
 
     /// <summary>
-    /// Writes a report the host polls for, published by rename so a host that
-    /// reads the instant it appears cannot read a partly-written one.
+    /// Writes a report the host polls for. It is renamed into place, or the host could read it half-written, and
+    /// the rename is tried again: see <c>SessionProbe.PublishAsync</c>.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ <b>The rename is retried, added 2026-08-18</b>, for the reason spelled
-    /// out on <c>SessionProbe.PublishAsync</c>: a file this process has just closed is
-    /// briefly held by something outside this repository, and
-    /// <c>MOVEFILE_REPLACE_EXISTING</c> is refused <c>ACCESS_DENIED</c> and not
-    /// as a sharing violation. An unretried rename kills the probe and the
-    /// host reports the wrong cause.
-    /// </remarks>
-    /// <param name="path">Where the host is looking.</param>
-    /// <param name="report">What to write.</param>
     private static async Task WriteAsync(string path, JsonObject report)
     {
         var temp = $"{path}.writing";
@@ -443,18 +340,10 @@ internal static partial class WindowProbe
     }
 
     /// <summary>
-    /// Runs a window's whole life on a thread of its own, writes the report it hands
-    /// over, and completes with the window thread's exit code.
+    /// Runs a window's whole life on a thread of its own, writes the report it hands over, and completes with the
+    /// window thread's exit code. A window's messages go to the thread that made it, and the continuations of an
+    /// asynchronous <c>Main</c> run on any thread of the pool.
     /// </summary>
-    /// <remarks>
-    /// <b>A thread of its own since 2026-10-11</b>: a window's messages go to the thread
-    /// that made it, and <c>Main</c> is asynchronous since that day, so its continuations
-    /// run on whichever pool thread is free. The report is written by the caller, with
-    /// asynchronous writes, while the window thread goes on to pump.
-    /// </remarks>
-    /// <param name="reportPath">Where the report goes.</param>
-    /// <param name="body">The window thread's body, handed the way to report.</param>
-    /// <returns>The window thread's exit code.</returns>
     private static async Task<int> OnAWindowThreadAsync(string reportPath, Func<Action<JsonObject>, int> body)
     {
         var reported = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);

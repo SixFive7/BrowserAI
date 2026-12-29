@@ -8,65 +8,29 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The one path function: what it normalises, what it refuses, and what it
-/// deliberately does not spend on a path it did not ask for.
+/// The one path function: what it normalises, what it refuses, and which questions it does not ask.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every alias below is real.</b> A junction comes from <c>mklink /J</c>, a
-/// short name from <c>GetShortPathNameW</c>, and the <c>subst</c> and mapped
-/// drives from <c>DefineDosDeviceW</c> -- the same call <c>subst</c> and the
-/// multiple-UNC provider make. None of the four needs administrator rights, so
-/// none of them is skipped or asserted against a string the test wrote itself,
-/// which is the failure mode a predicate like this invites: a predicate tested
-/// only on inputs the test invented is a predicate tested against its own
-/// author's idea of the alias.
+/// Every alias is a real one that needs no administrator: a junction from <c>mklink /J</c>, a short name from
+/// <c>GetShortPathNameW</c>, and <c>subst</c> and mapped drives from <c>DefineDosDeviceW</c>.
 /// </para>
 /// <para>
-/// ⚠️ <b>This file replaces <c>SessionDirectoryGuardTests</c>, and the inversion
-/// is the point.</b> Until 2026-08-26 an aliased spelling was <i>refused</i> and
-/// the refusal named the spelling to use instead; every alias that can be
-/// resolved without touching a redirector is now <i>normalised</i>, and what is
-/// refused is the network and the shapes Windows would silently rewrite. The
-/// arms that asserted a refusal for <c>\\?\</c>, a junction and a <c>subst</c>
-/// are therefore assertions about a canonical form here, against the same real
-/// aliases, and not deletions.
+/// The refusals prevent a wait of 22 seconds on the network, and the tests assert which branch answered and
+/// never a time, because a loaded PC can fail a time while the product is right.
 /// </para>
 /// <para>
-/// ⚠️ <b>What is asserted is which branch answered, never the clock.</b> The
-/// failure these refusals prevent is a 22-second stall, so a stopwatch is the
-/// obvious assertion and it is the wrong one twice over: it is a promptness
-/// claim a loaded machine can fail while the product is correct, and no bound
-/// with headroom a full-suite run cannot reach is also tight enough to catch one
-/// 22-second stall. <see cref="TheNetworkRefusalDoesNotComeFromTheCallThatOpensThings"/>
-/// says what its substitute can and cannot establish.
-/// </para>
-/// <para>
-/// ⚠️⚠️ <b>EVERY TEST BELOW THAT COMPOSES A PATH RUNS TWICE, ONCE PER
-/// <see cref="DriveLetterCase"/>, AND THAT IS THE MECHANISM , NOT
-/// THOROUGHNESS.</b> The canonical form is read back out of the filesystem,
-/// which always answers <c>C:</c>, while a path composed in this process carries
-/// whatever casing the invoking shell handed the test host. The
-/// <see cref="DriveLetterCase.Lower"/> arm composes a spelling no Windows API
-/// ever returns, so a comparison that is not case-insensitive fails on
-/// <b>every</b> machine and in <b>every</b> shell.
+/// A test that composes a path runs once per <see cref="DriveLetterCase"/>. The filesystem always answers
+/// <c>C:</c>, and a composed path carries the casing of the shell that started the host, so a comparison
+/// that minds the case fails in the lower-case run everywhere.
 /// </para>
 /// </remarks>
 internal sealed class CanonicalPathTests
 {
     /// <summary>
-    /// A share that cannot be reached, chosen so that reaching it is cheap.
+    /// A share that cannot be reached: an address with no route, which fails in milliseconds. A hostname that
+    /// does not resolve costs 22 seconds, and one test below does open a path through the mapping.
     /// </summary>
-    /// <remarks>
-    /// <b>An unroutable ADDRESS, not a hostname that does not resolve,
-    /// and the difference is twenty-two seconds.</b> Measured 2026-08-19: a
-    /// dead hostname fails at DNS and costs <b>22,210 ms</b> through a mapped
-    /// letter, while this address failed in <b>12.8 ms</b>
-    /// ([kb](../../internals/kb/windows/detection.md#a-mapped-drive-letter-is-a-network-path-and-costs-the-same-22-seconds)).
-    /// One arm below deliberately DOES open a path through the mapping, to prove
-    /// that the opening call cannot answer there -- so the cheap one is the only
-    /// one this suite can afford.
-    /// </remarks>
     private const string UnreachableShare = @"10.255.255.1\share";
 
     [Test]
@@ -74,58 +38,36 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task EveryAliasPathGetFullPathLeavesAloneIsNormalisedToTheFilesystemsOwnSpelling(DriveLetterCase casing)
     {
-        // The inversion, stated as three assertions about one directory. Each
-        // spelling below was a refusal until 2026-08-26 and each carried the
-        // accepted form INSIDE the refusal string -- so normalising them costs
-        // no syscall that was not already being paid to compose that sentence.
+        // Three spellings of one directory, each normalised to the filesystem's own.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-aliases");
 
-        // A name with a space in it, so this volume's 8.3 generator has
-        // something to shorten.
+        // A name with a space in it, so that a volume with 8.3 names has something to shorten.
         var real = Path.Combine(casing.Spell(scratch.Path), "a real session directory");
         _ = Directory.CreateDirectory(real);
 
         var canonical = Named(real, "directory");
 
-        // 1. The device-namespace prefix. Needs no filesystem setup at all,
-        //    which is what makes it the one an unlucky caller reaches first --
-        //    and `Path.GetFullPath` passes an extended-length path through
-        //    untouched, so it arrives here exactly as the caller typed it.
+        // 1. The extended-length prefix, which `Path.GetFullPath` passes through untouched.
         await NormalisesTo(VolumeIdentity.ExtendedLengthPrefix + real, canonical);
 
-        // 2. A junction. mklink /J needs no privilege and no Developer Mode,
-        //    where Directory.CreateSymbolicLink needs SeCreateSymbolicLink.
+        // 2. A junction. mklink /J needs no privilege; Directory.CreateSymbolicLink does.
         var link = Path.Combine(casing.Spell(scratch.Path), "junction");
         await PathAliases.JunctionAsync(link, real);
         await NormalisesTo(link, canonical);
 
-        // 3. A subst drive. Answered off the object manager without a single
-        //    filesystem call, because the DOS device target IS the accepted
-        //    spelling.
+        // 3. A subst drive, answered from the object manager without a filesystem call.
         using var substituted = DosDeviceAlias.Substituting(real);
 
         await NormalisesTo(substituted.PathTo("a session"), Path.Combine(canonical, "a session"));
 
-        // And a leaf that does not exist yet under the junction, because that is
-        // what `init` actually names: the tail goes back on instead of the
-        // caller being sent to an ancestor.
+        // And a leaf that does not exist yet, which is what `init` names: the tail goes back on.
         await NormalisesTo(Path.Combine(link, "not", "created", "yet"), Path.Combine(canonical, "not", "created", "yet"));
     }
 
     /// <summary>
-    /// The part of a path that does not exist yet goes back on with one separator, also behind
-    /// the root of a volume, whose name ends with one.
+    /// The root of a volume ends with a separator of its own. This asks the joining itself, because a volume
+    /// mounted in a folder needs an administrator.
     /// </summary>
-    /// <remarks>
-    /// <b>Asked of the joining itself</b>: a volume mounted in a folder needs an administrator,
-    /// and a junction to a drive's root is not something to leave in a folder a run deletes. The
-    /// three callers that put a path together this way have no joining of their own.
-    /// </remarks>
-    /// <param name="final">The filesystem's name for the part that exists.</param>
-    /// <param name="path">The path asked about.</param>
-    /// <param name="existing">The part of it that exists.</param>
-    /// <param name="whole">The answer.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(@"D:\", @"C:\mounted\session", @"C:\mounted", @"D:\session")]
     [Arguments(@"D:\", @"C:\mounted\one\two", @"C:\mounted", @"D:\one\two")]
@@ -141,19 +83,13 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task EverySpellingOfOneDirectoryIsAdmittedUnderTheOneIdentity(DriveLetterCase casing)
     {
-        // THE INVARIANT, and it is strictly stronger than the one this replaced.
-        // Until 2026-08-26 it asserted only that no spelling was ADMITTED under a
-        // second key -- which a refusal satisfies. Nothing is refused here any
-        // more, so the claim is the whole one: every spelling is admitted, and
-        // every one of them hashes to the same identity.
+        // Every spelling is accepted, and all of them give the same identity.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-invariant");
 
         var real = Path.Combine(casing.Spell(scratch.Path), "one real session directory");
 
-        // The session is a LEAF beneath the aliased directory and not the
-        // aliased directory itself, so that every form below -- including the
-        // substituted drive, whose root is a volume root -- is a spelling of one
-        // and the same session.
+        // The session is a folder below the aliased directory, so that also the form on the substituted drive,
+        // whose root is a volume root, is a spelling of the same session.
         var session = Path.Combine(real, "the session");
         _ = Directory.CreateDirectory(session);
 
@@ -188,8 +124,7 @@ internal sealed class CanonicalPathTests
     [Test]
     public async Task ANetworkPathIsRefusedInEverySpellingItArrivesIn()
     {
-        // Four spellings, all of them fully qualified, none of them touched by
-        // Path.GetFullPath, and all four refused before any syscall at all.
+        // All fully qualified, none of them touched by Path.GetFullPath, and refused before any syscall.
         string[] spellings =
         [
             @"\\10.255.255.1\share\session",
@@ -205,7 +140,7 @@ internal sealed class CanonicalPathTests
             await Assert.That(verdict.Canonical).IsNull();
             await Assert.That(verdict.Refusal!).Contains("is on a network path");
 
-            // Named, so the caller can see which of several paths it was.
+            // Named, so that the caller can see which of several paths it was.
             await Assert.That(verdict.Refusal).Contains(spelling);
         }
     }
@@ -215,11 +150,8 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task AMappedDriveLetterIsRefusedAsANetworkPathThoughItIsSpelledLocally(DriveLetterCase casing)
     {
-        // THE WHOLE POINT OF THE PAIR ABOVE AND BELOW. `Z:\work` passes every
-        // string test there is -- it is a rooted local drive-letter path by
-        // every character in it -- and it resolves through the same redirector
-        // and costs the same 22 seconds. A guard that closed the UNC spelling
-        // and stopped there would read as complete and leave this open.
+        // `Z:\work` reads as a local path in every character, and goes through the same redirector at the same
+        // 22 seconds.
         using var mapped = DosDeviceAlias.MappedTo(UnreachableShare);
 
         var verdict = CanonicalPath.Of(mapped.PathTo("session"), PathOrigin.Named, "directory");
@@ -227,14 +159,10 @@ internal sealed class CanonicalPathTests
         await Assert.That(verdict.Canonical).IsNull();
         await Assert.That(verdict.Refusal!).Contains("is on a network path");
 
-        // The clause is what makes this fixable: told only "that is a network
-        // path" about a drive letter, a caller would reasonably think BrowserAI
-        // had it wrong.
+        // Without this clause a caller would think that BrowserAI had it wrong.
         await Assert.That(verdict.Refusal).Contains($"drive '{mapped.Letter}' is a mapped network drive");
 
-        // And the positive control, without which the assertion above proves
-        // only that SOMETHING was refused: the same shape on a local letter is
-        // accepted.
+        // The control: the same shape on a local letter is accepted.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-local-control");
 
         await Assert.That(CanonicalPath.Of(Path.Combine(casing.Spell(scratch.Path), "session"), PathOrigin.Named, "directory").Refusal).IsNull();
@@ -243,16 +171,9 @@ internal sealed class CanonicalPathTests
     [Test]
     public async Task ASubstOntoAMappedDriveIsRefusedAsNetworkRatherThanSentBackForASecondTurn()
     {
-        // ⚠️ The defect the design found by reading, closed by construction.
-        // The old guard answered `subst` by building the target spelling and
-        // refusing with it -- WITHOUT re-asking the volume question about the
-        // target -- so `subst X: Z:\dir` over a mapped Z: named a path that
-        // earns the NETWORK refusal on the very next turn. Two turns is exactly
-        // what this catalogue is built to prevent.
-        //
-        // Normalising cannot have that shape: the substitution rewrites the path
-        // and the whole sequence runs again, so the network question is asked of
-        // the target.
+        // A subst onto a mapped drive is rewritten to its target and asked again, so the network question is
+        // asked of the target. A refusal that named the target would send the caller to a path that is refused
+        // on the next turn.
         using var mapped = DosDeviceAlias.MappedTo(UnreachableShare);
         using var substituted = DosDeviceAlias.Substituting(mapped.PathTo("dir"));
 
@@ -261,35 +182,16 @@ internal sealed class CanonicalPathTests
         await Assert.That(verdict.Canonical).IsNull();
         await Assert.That(verdict.Refusal!).Contains("is on a network path");
 
-        // The half that says it is one turn and not two: nothing here offers
-        // a spelling to call back with, because there is no local one.
+        // So nothing here offers a spelling to call back with: there is no local one.
         await Assert.That(verdict.Refusal).DoesNotContain("Call the same tool again with");
     }
 
     [Test]
     public async Task TheNetworkRefusalDoesNotComeFromTheCallThatOpensThings()
     {
-        // ⚠️ **This is the arm a stopwatch would have been written for, and the
-        // stopwatch was deliberately not written.** What wants proving is that
-        // the sequence answers the network question BEFORE the one call in it
-        // that opens a directory -- and elapsed time is the only witness to an
-        // ordering, which makes it a promptness assertion a starved machine can
-        // fail while the product is correct. internals/TESTING.md's rule is that a
-        // duration is a hang detector taken from TestDefaults or it is a defect,
-        // and no hang detector with headroom a full-suite run cannot reach is
-        // also tight enough to catch a single 22-second stall.
-        //
-        // So what is asserted instead is WHICH BRANCH ANSWERED, decisively:
-        // through a mapped drive the opening call cannot produce an answer at
-        // all -- it returns null, which the walk treats as "accepted,
-        // unverified" -- so a refusal proves the object-manager branch is what
-        // produced it.
-        //
-        // What this still cannot say is that the open did not ALSO happen, 22
-        // seconds before the right answer arrived. That gap is real and is named
-        // here, not papered over; what stands against it is
-        // VolumeIdentity's own rule that FinalNameOf is never called on a path
-        // Of has not already found local, and the kb row that measures why.
+        // The network question has to be answered before the one call that opens a directory. That call cannot
+        // answer through a mapped drive: it returns null, which reads as accepted and unverified. So a refusal
+        // shows that the object manager answered. It does not show that the open was not made as well.
         using var mapped = DosDeviceAlias.MappedTo(UnreachableShare);
 
         var spelling = mapped.PathTo("session");
@@ -301,9 +203,7 @@ internal sealed class CanonicalPathTests
 
         await Assert.That(verdict.Refusal!).Contains("is on a network path");
 
-        // The control for the middle assertion: FinalNameOf really does answer
-        // for a directory it can open, so "it returned null" above is about the
-        // share and not about the call being broken.
+        // The control: FinalNameOf does answer for a directory it can open.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-final-name-control");
 
         await Assert.That(VolumeIdentity.FinalNameOf(scratch.Path)).IsNotNull();
@@ -314,14 +214,8 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task TheDeviceNamespaceIsRefusedWhileTheExtendedPrefixIsNormalised(DriveLetterCase casing)
     {
-        // ⚠️ THE TWO PREFIXES ARE NOT ONE THING, and this is the only place in
-        // the product that says so about a directory. `\\?\` is a length-and-
-        // parsing prefix over an ordinary path, so stripping it is free and
-        // loses nothing. `\\.\` is the DEVICE NAMESPACE, where `\\.\NUL` and
-        // `\\.\PhysicalDrive0` name devices and not directories -- and the
-        // deleted filename gate refused it for exactly that reason, in those
-        // words. Making the directory rule agree with the filename rule removes
-        // an asymmetry instead of adding a rule.
+        // `\\?\` is a prefix over an ordinary path, and stripping it loses nothing. `\\.\` is the device
+        // namespace, where `\\.\NUL` and `\\.\PhysicalDrive0` name devices.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-device-namespace");
 
         var real = Path.Combine(casing.Spell(scratch.Path), "device-namespace");
@@ -332,14 +226,10 @@ internal sealed class CanonicalPathTests
         await Assert.That(refused.Canonical).IsNull();
         await Assert.That(refused.Refusal!).Contains("the device namespace");
 
-        // One turn, by construction: the accepted form is the same string minus
-        // four characters, so the next call is this call with one argument
-        // replaced.
+        // The accepted form is the same string without the prefix, so the refusal hands the next call over.
         await Assert.That(refused.Refusal).Contains($"directory='{real}'", StringComparison.OrdinalIgnoreCase);
 
-        // And the pair that makes the distinction a distinction and not an
-        // inconsistency: the extended prefix over the same directory is not
-        // refused at all.
+        // The extended prefix over the same directory is not refused.
         await Assert.That(CanonicalPath.Of(VolumeIdentity.ExtendedLengthPrefix + real, PathOrigin.Named, "directory").Refusal).IsNull();
     }
 
@@ -348,21 +238,13 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task ANameWindowsWillNotKeepVerbatimIsRefusedBeforeAnythingCanSilentlyRewriteIt(DriveLetterCase casing)
     {
-        // ⚠️ THE ORDER IS THE ASSERTION. Every shape below is refused on the
-        // string BEFORE `Path.GetFullPath` is called, because GetFullPath does
-        // not reject them -- it REWRITES them, and a directory that comes back
-        // under a different name than the caller asked for is the two-spellings
-        // failure arriving by the other door.
-        //
-        // Measured 2026-08-26 on .NET 10.0.11, Windows 11 Pro 26200, and
-        // asserted here, not quoted, so a runtime that stopped doing it
-        // shows up as a red test and not as a stale comment:
+        // Refused on the string, before `Path.GetFullPath`, which rewrites these names and does not reject them:
+        // the caller would get a directory with another name than it asked for.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-hostile-names");
 
         var root = casing.Spell(scratch.Path);
 
-        // The positive controls first: this is what the product is protecting
-        // against, produced by the framework, not described.
+        // The controls: what the framework makes of them.
         await Assert.That(Path.GetFullPath(Path.Combine(root, "sess."))).IsEqualTo(Path.Combine(root, "sess"), StringComparison.OrdinalIgnoreCase);
         await Assert.That(Path.GetFullPath(Path.Combine(root, "sess "))).IsEqualTo(Path.Combine(root, "sess"), StringComparison.OrdinalIgnoreCase);
         await Assert.That(Path.GetFullPath(Path.Combine(root, "NUL"))).IsEqualTo(@"\\.\NUL");
@@ -385,9 +267,7 @@ internal sealed class CanonicalPathTests
             await Assert.That(verdict.Refusal!).Contains(because);
         }
 
-        // And the control that says the refusals above are about the NAMES: a
-        // dot inside a segment, a `..` segment and a space inside a segment are
-        // all ordinary and all accepted.
+        // And ordinary names are accepted: a dot or a space inside a segment, and a `..` segment.
         await Assert.That(CanonicalPath.Of(Path.Combine(root, "sess.one", "..", "sess two"), PathOrigin.Named, "directory").Refusal).IsNull();
     }
 
@@ -396,17 +276,13 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task AReadNeverAsksAQuestionThatCostsASyscallAndRefusesWhatThisBuildWouldNotHaveWritten(DriveLetterCase casing)
     {
-        // ⚠️ **`Read` is asserted by CONSTRUCTION, not by a clock**, and this is
-        // the decisive half: a mapped network drive is the one shape whose
-        // answer requires the object manager, so a `Read` that ACCEPTS one has
-        // provably not asked. An implementation that leaked the volume question
-        // into `Read` refuses here, and this arm is red.
+        // Only the object manager can tell that a mapped drive is on the network, so a `Read` that accepts one
+        // has not asked.
         using var mapped = DosDeviceAlias.MappedTo(UnreachableShare);
 
         await Assert.That(CanonicalPath.Of(mapped.PathTo("session"), PathOrigin.Read, "session").Refusal).IsNull();
 
-        // The same string under `Named` is refused, which is what makes the line
-        // above about the ORIGIN and not about the mapping being invisible.
+        // `Named` refuses the same string, so the line above is about the origin.
         await Assert.That(CanonicalPath.Of(mapped.PathTo("session"), PathOrigin.Named, "session").Refusal).IsNotNull();
 
         using var scratch = await ScratchDirectory.CreateAsync("canonical-read");
@@ -415,18 +291,13 @@ internal sealed class CanonicalPathTests
         var real = Path.Combine(root, "recorded");
         _ = Directory.CreateDirectory(real);
 
-        // What a stored path may be: the spelling this build writes, and that
-        // spelling with a separator a model appended. Nothing else.
+        // What a stored path may be: the spelling this build writes, and that spelling with a separator that a
+        // model appended.
         await Assert.That(CanonicalPath.Of(real, PathOrigin.Read, "session").Canonical).IsEqualTo(real);
         await Assert.That(CanonicalPath.Of(real + Path.DirectorySeparatorChar, PathOrigin.Read, "session").Canonical).IsEqualTo(real);
 
-        // ⚠️ A TILDE IS NOT REFUSED, and the design this was built from said it
-        // should be. Refusing one would make `Read` provably free of the 8.3
-        // expansion `Path.GetFullPath` performs -- but `Read` never calls
-        // GetFullPath at all, so the justification is circular, and a directory
-        // a person genuinely named `my~project` would become unfindable for the
-        // life of the session. The 8.3 spelling this would have caught cannot be
-        // in a record this build wrote, because the writer resolved it.
+        // A tilde is accepted: `Read` never calls GetFullPath, so it expands no short name, and a folder that a
+        // person named `my~project` has to stay findable.
         var tilde = Path.Combine(root, "my~project");
         _ = Directory.CreateDirectory(tilde);
 
@@ -456,23 +327,9 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task An83SpellingNeverReachesASecondIdentityOnEitherKindOfVolume(DriveLetterCase casing)
     {
-        // ⚠️ **Measured 2026-08-19 on .NET 10.** Finding A4 lists 8.3 short
-        // names among the things `Path.GetFullPath` "does not resolve". On this
-        // toolchain it does: `PathHelper.Normalize` expands a path containing
-        // `~` through the filesystem, and it expands the part that EXISTS while
-        // leaving a non-existent tail alone -- so a short spelling arrives
-        // already canonical.
-        //
-        // ⚠️⚠️ **AND 8.3 GENERATION IS A PER-VOLUME SETTING, WHICH THIS TEST
-        // FOUND OUT FROM CI , NOT FROM A DOCUMENT.** A volume with no 8.3
-        // names is a volume on which this hazard does not exist, and saying so
-        // is a real assertion -- so the second branch proves the BACKSTOP
-        // instead, which is available on every volume: a path the filesystem
-        // calls something else is answered with the name it does call it.
-        //
-        // Which branch ran is printed, not inferred, because a two-branch
-        // test whose branch nobody can see is a test that can quietly take the
-        // emptier one for ever.
+        // `Path.GetFullPath` expands a short name through the filesystem for the part that exists (.NET 10). But
+        // 8.3 names are a setting of each volume, so the second half holds what is true on every volume: a path
+        // that the filesystem calls something else is answered with that name. The run says which half it took.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-short-name");
 
         var real = Path.Combine(casing.Spell(scratch.Path), "a real session directory");
@@ -499,10 +356,7 @@ internal sealed class CanonicalPathTests
             return;
         }
 
-        // No short alias on this volume, so the claim is that there is none --
-        // asserted as a whole-string identity and not as "it did not
-        // contain a tilde", because a partially shortened path is the case a
-        // tilde test would let through.
+        // The whole string and not only a tilde, which a partly shortened path would get past.
         await Assert.That(shortName).IsEqualTo(real, StringComparison.OrdinalIgnoreCase);
 
         var link = Path.Combine(casing.Spell(scratch.Path), "short-name-backstop");
@@ -515,10 +369,7 @@ internal sealed class CanonicalPathTests
     [Arguments(DriveLetterCase.Lower)]
     public async Task CaseAndTrailingSeparatorsAreNotAliasesBecauseTheyAreOneSessionByDesign(DriveLetterCase casing)
     {
-        // The function sits in front of the identity chain and must not
-        // contradict it. SessionPathTests asserts that a case change and a
-        // trailing separator are ONE session; refusing them would make that
-        // assertion unreachable through the tools.
+        // A change of case and a trailing separator are the same session, so refusing them would be wrong.
         using var scratch = await ScratchDirectory.CreateAsync("canonical-case");
 
         var root = casing.Spell(scratch.Path);
@@ -540,8 +391,7 @@ internal sealed class CanonicalPathTests
 
             await Assert.That(verdict.Refusal).IsNull();
 
-            // The filesystem's own spelling, which is the one the directory was
-            // created under -- so every one of the five above lands on it.
+            // The filesystem's own spelling, which all five end at.
             await Assert.That(verdict.Canonical).IsEqualTo(directory, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -549,20 +399,13 @@ internal sealed class CanonicalPathTests
     [Test]
     public async Task AVolumeRootIsCanonicalForAListingAndStillNotASessionDirectory()
     {
-        // ⚠️ THE ONE SHAPE WHOSE ANSWER DEPENDS ON THE CALLER, and the reason
-        // the function and the identity are two types. `browserai_list` is
-        // pointed at a volume root to see everything on it; `browserai_init`
-        // taking a whole volume as a session directory is the accident that
-        // rule exists to stop. So the canonicaliser accepts it and
-        // `SessionPath.For` is what refuses it -- which is what let `list` stop
-        // being the one caller with a path chain of its own.
+        // `browserai_list` may be pointed at a whole volume and `browserai_init` may not take one as a session
+        // directory, so the path function accepts a root and `SessionPath.For` refuses it.
         var verdict = CanonicalPath.Of(@"C:\", PathOrigin.Named, "directory");
 
         await Assert.That(verdict.Refusal).IsNull();
 
-        // `C:` and `C:\` are different things and only one of them is a volume
-        // root: `C:` is drive-relative and means "the current directory on C",
-        // so a trim that produced it would be a silently different answer.
+        // `C:` means the current directory on C and is not the root.
         await Assert.That(verdict.Canonical).IsEqualTo(@"C:\");
 
         _ = Assert.Throws<ArgumentException>(() => _ = SessionPath.For(verdict.Canonical!));
@@ -571,75 +414,27 @@ internal sealed class CanonicalPathTests
     [Test]
     public async Task ThePrefixIsDerivedInExactlyOnePlaceAndCoversAWholeVolume()
     {
-        // W8. `SessionManager.Subtree` and `SessionManager.BeneathAsync` derived this
-        // separately -- upper-case, then append a separator -- while
-        // `SessionIndex.IsUnder`'s own remark forbade re-deriving the predicate
-        // in as many words. One derivation, and a tree-as-text scan in
-        // HouseRuleTests is what keeps it one.
+        // The one place that makes this prefix; HouseRuleTests keeps it the only one.
         await Assert.That(CanonicalPath.PrefixOf(@"C:\work")).IsEqualTo(@"C:\WORK\");
         await Assert.That(CanonicalPath.PrefixOf(@"C:\work\")).IsEqualTo(@"C:\WORK\");
 
-        // The volume root, which is the case a re-derivation gets wrong: `C:\`
-        // upper-cased already ends with a separator, so appending a second one
-        // produces a prefix nothing is ever under.
+        // A volume root already ends with a separator, and with a second one nothing is ever under it.
         await Assert.That(CanonicalPath.PrefixOf(@"C:\")).IsEqualTo(@"C:\");
     }
 
     /// <summary>
-    /// <c>PathVerdict.Unestablished</c> is reachable by DEPTH alone, and the
-    /// walk limit is exactly where it starts.
+    /// More levels that do not exist than <c>CanonicalPath.AncestorWalkLimit</c> exhaust the walk. The path is
+    /// then served in the caller's own spelling, with a note that quotes both it and the ancestor where the walk
+    /// stopped.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>This is the control the third verdict has never had, and the record
-    /// said it could not exist.</b> P5's could-not-check read <i>"Unestablished
-    /// unexercised (honest -- unreachable without <c>Create</c> failing too)"</i>.
-    /// That is false: more non-existent levels than
-    /// <c>CanonicalPath.AncestorWalkLimit</c> exhausts the walk, <c>final</c>
-    /// comes back <see langword="null"/>, and the path is served with the
-    /// caller's own spelling -- while .NET creates the tree happily, so the
-    /// session opens. Measured 2026-08-26 through the published binary with a
-    /// clean bisect: 60 levels, no note; 66 levels, the note <b>and</b> a session
-    /// that opened and was then destroyed. No ACL, no denied ancestor and no
-    /// exotic machine is needed.
-    /// </para>
-    /// <para>
-    /// <b>Both directions, at the boundary, because either one alone is
-    /// satisfiable by the wrong thing.</b> A walk that had stopped answering at
-    /// all would set the note on the shallow path too; a walk that never gave up
-    /// would set it on neither.
-    /// </para>
-    /// <para>
-    /// <b>The note quotes the ancestor the walk gave up on AND the caller's own
-    /// path, and that pairing is asserted, not left to read well.</b> The
-    /// ancestor on its own is an intermediate path that means nothing to a
-    /// caller; the caller's own path on its own does not say how far the walk
-    /// got. It was considered as a one-or-the-other and kept as both.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Composed under a folder of the profile's scratch since 2026-10-12, and never
-    /// under the checkout's.</b> <i>Corrected that day (previously the levels were composed
-    /// under <c>ScratchDirectory.CreateAsync</c>, the checkout's <c>.work\test-scratch</c>)</i>:
-    /// the path past the limit is <c>AncestorWalkLimit + 2</c> levels of two characters
-    /// each, and its last assertion hands it to <c>SessionPath.For</c>, which refuses a
-    /// directory longer than <c>SessionPath.LongestSessionDirectory</c>. Under
-    /// <c>.work\wt\release2</c> the checkout's scratch made that path 241 characters
-    /// against 240, and the first release run of 2.0.0 went red on it, where a checkout one
-    /// character shorter had passed. The room is asserted before the walk, so a base too
-    /// long says so in those words.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheAncestorWalkGivesUpExactlyPastItsLimitAndSaysSoWhileStillAnsweringAPath()
     {
-        // Under the profile's scratch and not the checkout's, so the arm does not pass or
-        // fail with the length of the path the repository was cloned to.
+        // Under the profile and not under the checkout: the path past the limit must stay within
+        // SessionPath.LongestSessionDirectory, and a longer checkout path would break it.
         using var scratch = await ScratchDirectory.CreateUnderProfileAsync("walk-limit");
 
-        // Composed from the product's own bound. A number written here would be
-        // a second copy of it, and the arm would stop testing the boundary the
-        // day somebody moved the constant.
+        // Composed from the product's own bound, so that it stays the boundary when the constant moves.
         var inside = Compose(scratch.Path, CanonicalPath.AncestorWalkLimit - 2);
         var past = Compose(scratch.Path, CanonicalPath.AncestorWalkLimit + 2);
 
@@ -654,31 +449,23 @@ internal sealed class CanonicalPathTests
 
         var deep = CanonicalPath.Of(past, PathOrigin.Named, "directory");
 
-        // Not a refusal. The path is served with the caller's own spelling and
-        // the reason it could not be verified travels beside it -- which is the
-        // whole of what the third outcome is for.
+        // No refusal: the path is served, and the reason it could not be verified travels beside it.
         await Assert.That(deep.Refusal).IsNull();
         await Assert.That(deep.Canonical).IsEqualTo(past, StringComparison.OrdinalIgnoreCase);
         await Assert.That(deep.Unestablished).IsNotNull();
         await Assert.That(deep.Unestablished!).Contains("would not say what it calls");
         await Assert.That(deep.Unestablished!).Contains(past, StringComparison.OrdinalIgnoreCase);
 
-        // The ancestor the walk gave up on, derived, not guessed: it
-        // climbed exactly AncestorWalkLimit levels from a path two deeper, so it
-        // stopped two levels above the root.
+        // The walk climbed AncestorWalkLimit levels from a path two deeper, so it stopped two levels beneath the
+        // scratch folder.
         await Assert.That(deep.Unestablished!)
             .Contains(Compose(scratch.Path, CanonicalPath.AncestorWalkLimit + 2 - CanonicalPath.AncestorWalkLimit), StringComparison.OrdinalIgnoreCase);
 
-        // And the note reaches a caller instead of stopping at the verdict:
-        // `SessionManager.SpellingNote` is what puts it in an `init` answer, and
-        // that path is exercised end to end by SessionToolTests.
+        // And the path is one a session accepts; SessionToolTests shows the note in an `init` answer.
         await Assert.That(SessionPath.For(deep.Canonical!).FullPath).IsEqualTo(past, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A path with a given number of levels that do not exist.</summary>
-    /// <param name="root">An existing directory.</param>
-    /// <param name="levels">How many non-existent levels to add.</param>
-    /// <returns>The composed path.</returns>
     private static string Compose(string root, int levels)
     {
         var path = root;
@@ -705,17 +492,11 @@ internal sealed class CanonicalPathTests
 
         await Assert.That(verdict.Refusal).IsNull();
 
-        // ⚠️ CASE-INSENSITIVE, AND THAT IS THE CORRECT COMPARISON , NOT A
-        // LOOSENING. The canonical form is read back through
-        // GetFinalPathNameByHandleW, which always reports the drive letter
-        // upper-case; `canonical` is composed in this process from a root
-        // carrying whatever case the invoking shell handed the test host.
-        // Compared ordinally the same directory fails to match itself from Git
-        // Bash and matches from PowerShell, which makes the assertion a property
-        // of the caller. See DriveLetterCase.
+        // Without regard to case: GetFinalPathNameByHandleW always reports the drive letter in upper case, and
+        // `canonical` carries the casing of the shell that started the host.
         await Assert.That(verdict.Canonical!).IsEqualTo(canonical, StringComparison.OrdinalIgnoreCase);
 
-        // And the claim the string comparison is standing in for: one identity.
+        // One identity.
         await Assert.That(SessionPath.For(verdict.Canonical!).Key).IsEqualTo(SessionPath.For(canonical).Key);
     }
 }

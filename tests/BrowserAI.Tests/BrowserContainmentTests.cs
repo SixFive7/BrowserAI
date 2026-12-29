@@ -12,58 +12,19 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The job-object containment contract's acceptance test against <b>real
-/// browsers</b>: Chromium and Firefox, every descendant in the job, nothing alive
-/// after the launcher is killed from outside, and every profile directory
-/// deleting cleanly afterwards.
+/// The job object holds a real browser, Chromium and Firefox: every descendant is in the job, nothing is
+/// alive after the launcher is killed from outside, and the profile folder deletes cleanly afterwards.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>This is the half a job-object test without a browser cannot reach.</b> The
-/// contract is stated as <i>16 runs, 106 processes, 0 escapees, 0 survivors</i>
-/// against real Chromium and Firefox trees
-/// ([kb](../../internals/kb/windows/job-objects.md));
-/// <see cref="JobContainmentTests"/> proves the flags, the ownership and
-/// containment through the bundled runtime, and this proves it through the thing
-/// the guarantee is actually about.
+/// On Windows every descendant started with <c>CreateProcess</c> inherits the job, and a process leaves it only
+/// when the job allows that. The chain holds jobs that do allow it: libuv makes one with
+/// <c>JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK</c>, and Firefox's launcher adds a second, so a wrong flag on
+/// BrowserAI's job would leak here first.
 /// </para>
 /// <para>
-/// <b>The intuition runs backwards, which is why this is measured, not
-/// argued.</b> On Windows, job membership is inherited automatically by every
-/// descendant created with <c>CreateProcess</c>, so a component that spawns
-/// children "the normal way" is precisely the case that works; escaping requires
-/// an explicit opt-in <b>that our job must grant</b>, and a process requesting
-/// <c>CREATE_BREAKAWAY_FROM_JOB</c> from a job that does not permit it fails with
-/// <c>ERROR_ACCESS_DENIED</c> instead of escaping. That is the inverse of Linux
-/// process-group semantics. It matters here because the production chain already
-/// contains a permissive job: libuv creates a global one with
-/// <c>JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK</c> and Playwright spawns the browser
-/// with <c>detached: false</c> on Windows, and Firefox's launcher stacks a second.
-/// Containment holding through both is the strongest available confirmation,
-/// because that is the exact configuration that would leak if our job were
-/// misconfigured.
-/// </para>
-/// <para>
-/// <b>Firefox is the harder arm and it is not decoration.</b> It stacks a second
-/// permissive job of its own on top of libuv's, and its background tasks and
-/// crash reporter are the only code in either browser family that asks to break
-/// away -- so it is the exact configuration that would leak if our job were
-/// misconfigured. BrowserAI does not create Firefox <i>sessions</i> yet
-/// ([TODO.md](../../TODO.md)); what is under test here is containment, which is
-/// <see cref="Interop.JobObject"/>'s and applies to anything the launcher starts.
-/// </para>
-/// <para>
-/// <b>The profile delete is the assertion a survivor count cannot make.</b> A
-/// process that is gone from the job's list but still holds a mapped file leaves
-/// a directory Windows refuses to remove, and that is the observable difference
-/// between "the kernel reported them dead" and "nothing is left".
-/// </para>
-/// <para>
-/// <b>Nothing here matches a process by image name at any step.</b> Every pid is
-/// recorded when it is spawned and re-validated against its recorded creation
-/// time before anything acts on it, and the one place an image is looked at --
-/// deciding whether a process came out of our own browsers root -- compares the
-/// full path.
+/// No process is matched by image name. Every pid is recorded when it starts and checked against its creation
+/// time before anything acts on it, and a browser is recognised by the full path of its image.
 /// </para>
 /// </remarks>
 internal sealed class BrowserContainmentTests
@@ -71,15 +32,13 @@ internal sealed class BrowserContainmentTests
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
     /// <summary>
-    /// How long the launcher gets to bring a browser up and report on it.
-    /// Generous: a cold Chromium on a loaded machine is the normal reason this is
-    /// slow, and a tight deadline reports as a containment failure.
+    /// How long the launcher gets to bring a browser up and report on it. A cold Chromium on a busy PC is slow, and
+    /// a tight limit would read as a containment failure.
     /// </summary>
     private static readonly TimeSpan ReportPatience = TestDefaults.BrowserHang;
 
     /// <summary>
-    /// How long every member of the tree gets to be gone. <c>KILL_ON_JOB_CLOSE</c>
-    /// is a kernel operation, so this is scheduling latency, not a
+    /// How long every member of the tree gets to be gone. The kernel ends them, so this covers scheduling and not a
     /// shutdown sequence.
     /// </summary>
     private static readonly TimeSpan TeardownPatience = TestDefaults.ProcessHang;
@@ -88,84 +47,24 @@ internal sealed class BrowserContainmentTests
     public async Task AChromiumTreeIsContainedAndItsProfileDeletesCleanly() =>
         await RunAsync("chromium", BrowserAiPaths.ExpectedChromiumExecutable);
 
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Not serialised against anything, and the history of that is worth
-    /// more than the current state.</b> This arm carried
-    /// <c>[NotInParallel("stray-sweep")]</c> until 2026-08-17 -- not for anything
-    /// it does, but because <see cref="FirefoxTests"/>' preflight test asked the
-    /// <i>machine</i> whether a Firefox had appeared, and this arm starts one.
-    /// Two rounds of narrowing that reading fixed it: first to the Firefox
-    /// executable instead of the browsers root, which stopped every Chromium in
-    /// the suite falsifying it, and then to a <b>direct child of the test
-    /// host</b>, which is what this arm's Firefox -- a grandchild of a probe, by
-    /// way of <c>node.exe</c> -- can never be.
-    /// </para>
-    /// <para>
-    /// <b>What that cost while it stood.</b> This test is
-    /// <b>13.05 s</b>, and the chain it was pinned into spanned <b>20.4 s of a
-    /// 20.6 s run</b> -- so one test's machine-wide question was the suite's
-    /// entire critical path. Serialising to protect an over-wide observation is
-    /// never free, and here the bill was most of the wall clock.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirefoxTreeIsContainedAndItsProfileDeletesCleanly() =>
         await RunAsync("firefox", BrowserAiPaths.FirefoxExecutable);
 
     /// <summary>
-    /// The driver lets go of <c>cli-stderr.log</c> when the child it was teeing
-    /// ends, so the one failure it can see itself does not leave the file held.
+    /// The driver lets go of <c>cli-stderr.log</c> when the child whose stderr it writes there ends. No browser
+    /// starts: the child is a few lines of JavaScript that answer two frames and leave.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>It lives in this class because <see cref="DriverScript"/> does</b>, and
-    /// it is the only test here that starts no browser: the child is a dozen
-    /// lines of JavaScript that answers two frames and leaves. What it drives is
-    /// the driver, in the tree shape the arms above use, with the browser taken
-    /// out -- so a change to the tee is caught in seconds instead of by a
-    /// containment run.
+    /// The log is read with <c>File.ReadAllTextAsync</c>, which a file with a live writer refuses, so a read that
+    /// succeeds shows that nothing holds the file. <see cref="LauncherWait.EvidenceAsync"/> shares everything and
+    /// could not tell the two apart.
     /// </para>
     /// <para>
-    /// <b>The observation is a plain <c>File.ReadAllText</c>, deliberately.</b>
-    /// That asks for <c>FileShare.Read</c>, which a live writer refuses, so the
-    /// read succeeding <i>is</i> the measurement that nothing is holding the
-    /// file. It is also the exact call
-    /// <see cref="LauncherWait.EvidenceAsync"/> used to make and no longer does --
-    /// the two halves of this pair meet here, and this one asserts the half the
-    /// other cannot: a reader that shares everything can no longer tell a closed
-    /// file from a held one.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The liveness assertion is not decoration.</b> A driver that died
-    /// would release the handle too, and then a green here would be saying
-    /// nothing at all. It is read after the wait and not before it, so the
-    /// case it exists for -- the driver dying <i>during</i> the wait -- is the case
-    /// it catches.
-    /// </para>
-    /// <para>
-    /// <b>Watched red 2026-08-30 against the committed driver</b>, twice over.
-    /// Through this arm, with the two handlers below deleted: <b>1 of 1 failed at
-    /// 10 m 00.4 s</b>, the whole of <see cref="TeardownPatience"/>, reporting
-    /// <i>"the driver was still holding ... with the child it was teeing long
-    /// gone"</i>. And by hand outside the suite, which is where the shape was
-    /// established first: the same child, the same four arguments,
-    /// <c>File.ReadAllText</c> refused for the whole wait with <i>"because it is
-    /// being used by another process"</i> while the driver stayed alive -- and the
-    /// enumerated length of that held file read <b>0</b> against 61 real bytes,
-    /// the same phantom the 2026-08-29 dump printed, arriving here out of the
-    /// driver's own tee.
-    /// </para>
-    /// <para>
-    /// <b>What this cannot reach is the failure the arms above are about</b>, and
-    /// no test can: the launcher kills the driver with <c>TerminateProcess</c>,
-    /// where no handler runs, and a browser that stalls forever never ends its
-    /// child at all. On both of those the file is still open when the dump reads
-    /// it. That is why the reader was fixed and why this is the smaller half.
+    /// A driver that had died would release the file as well, so the test asserts, after the wait, that it is alive.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheDriversStderrTeeIsClosedOnceTheChildItWasTeeingIsGone()
     {
@@ -189,16 +88,13 @@ internal sealed class BrowserContainmentTests
             driver,
             readyFile,
             child,
-            // The child ignores both, and they are passed anyway because the
-            // driver's argv is the contract under test.
+            // The child ignores both, and they are passed because the driver's arguments are part of what is tested.
             Path.Combine(scratch.Path, "playwright-mcp.config.json"),
             BrowserAiPaths.BrowsersDirectory);
 
         var created = ProcessIdentity.CreationTimeOf(launched.Id);
 
-        // The driver writes this once it has an answer, which is also when the
-        // child leaves -- so reaching it means the round trip happened instead
-        // of the child having failed to start.
+        // The driver writes this once it has an answer, so reaching it shows that the child started and answered.
         await LauncherWait.ForDoneAsync(readyFile, TeardownPatience, scratch.Path, launched.Id, created);
 
         var waited = Stopwatch.StartNew();
@@ -234,12 +130,8 @@ internal sealed class BrowserContainmentTests
 
     private static async Task RunAsync(string browser, string expectedExecutable)
     {
-        // ⚠️ The cost of the alternative, stated and not hidden: on a machine
-        // where this family has never been provisioned, the arm proves nothing
-        // and the guarantee for it would rest on the recorded measurement in
-        // internals/kb/windows/processes.md alone. So it reports as SKIPPED and not as
-        // a pass, and a release run refuses -- an unprovisioned family is the
-        // batteries-included premise being dead code with the suite green.
+        // A family that was never provisioned here makes the test SKIPPED and not passed, and a release run refuses
+        // that.
         if (browser is "firefox")
         {
             await SuiteEnvironment.RequireProvisionedFirefoxAsync();
@@ -266,8 +158,7 @@ internal sealed class BrowserContainmentTests
         await File.WriteAllTextAsync(driver, DriverScript);
         await File.WriteAllBytesAsync(configFile, Config(browser, profile, output, downloads));
 
-        // The suite's own job, so an assertion that throws below cannot leave a
-        // browser -- or anything under it -- running.
+        // The suite's own job, so that an assertion that throws below leaves no browser running.
         using var scope = new JobObjectScope();
 
         var launcher = await scope.LaunchAsync(
@@ -277,8 +168,7 @@ internal sealed class BrowserContainmentTests
                 "job-launcher",
                 scratch.Path,
                 readyFile,
-                // The launcher's ready-wait is this test's patience and nothing
-                // else, so there is one budget and not a hidden tighter one.
+                // The launcher waits as long as this test does, so that there is one limit and not a hidden tighter one.
                 ReportPatience.TotalSeconds.ToString(CultureInfo.InvariantCulture),
                 RepositoryPayload.Layout.NodeExecutable,
                 driver,
@@ -288,8 +178,8 @@ internal sealed class BrowserContainmentTests
                 BrowserAiPaths.BrowsersDirectory,
             ]);
 
-        // Recorded now, while the process is certainly the one we started. The
-        // pair (pid, creation time) is the identity from here on.
+        // Read while the process is certainly the one that was started: the pid and this time identify it from
+        // here on.
         var launcherCreated = ProcessIdentity.CreationTimeOf(launcher.Id);
 
         await LauncherWait.ForDoneAsync(donePath, ReportPatience, scratch.Path, launcher.Id, launcherCreated);
@@ -298,10 +188,8 @@ internal sealed class BrowserContainmentTests
         var report = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(reportPath))!;
         var walk = report["walk"]!.AsArray();
 
-        // ⚠️ 95 d, the maintainer's words of 2026-10-12 verbatim: "95 your recommendation".
-        // The red of that day read escapees 2 and named no process, and the report that
-        // named them went with the scratch directory. The count is asserted with its rows
-        // since, and a failure anywhere below copies the report out first.
+        // The report is copied out of the scratch folder before a failure removes it, because it names the
+        // processes and a count does not.
         var kept = ContainmentReport.KeptPathFor($"browser-containment-{browser}");
 
         try
@@ -316,18 +204,10 @@ internal sealed class BrowserContainmentTests
     }
 
     /// <summary>
-    /// Everything the arm asserts once the launcher's report is in: the report, the browser
-    /// under our root, its restart registration, the external kill and the profile delete.
+    /// Everything after the launcher's report: the report, the browser under BrowserAI's own root, its restart
+    /// registration, the kill from outside and the delete of the profile. A failure names
+    /// <paramref name="kept"/>, where the report is copied.
     /// </summary>
-    /// <param name="browser">The family.</param>
-    /// <param name="scratchPath">The arm's scratch directory, whose files a failure inlines.</param>
-    /// <param name="report">The launcher's report.</param>
-    /// <param name="walk">Its walk.</param>
-    /// <param name="kept">Where the report is copied if anything here fails.</param>
-    /// <param name="launcherId">The launcher's pid.</param>
-    /// <param name="launcherCreated">Its creation time.</param>
-    /// <param name="profile">The browser's profile directory.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task AssertTheReportAndTheTeardownAsync(
         string browser,
         string scratchPath,
@@ -338,36 +218,26 @@ internal sealed class BrowserContainmentTests
         long launcherCreated,
         string profile)
     {
-        // The flags, read back inside the launcher from the job that actually
-        // contained this browser.
+        // Read back inside the launcher from the job that held this browser.
         await Assert.That((uint)report["limitFlags"]!).IsEqualTo(0x00002000u);
         await Assert.That((uint)report["uiRestrictions"]!).IsEqualTo(0u);
         await Assert.That((bool)report["handleIsInheritable"]!).IsFalse();
 
-        // A tree that never came up would satisfy "no escapees" vacuously. A
-        // real browser is node + the browser + its helpers, so the floor is well
-        // above the two processes a failed launch would produce.
+        // A tree that never came up would have no escapees either. A real browser is node, the browser and its
+        // helpers, which is more than the two processes of a failed launch.
         await Assert.That(walk.Count).IsGreaterThanOrEqualTo(4).Because(ContainmentReport.Kept(kept));
         await Assert.That((int)report["escapees"]!).IsEqualTo(0).Because(ContainmentReport.EscapeesIn(walk, kept));
 
-        // ⚠️ EACH ROW'S OWN REPORT IS THE REASON OF ITS ASSERTIONS -- 2026-10-11. The
-        // hazard index's open row for this arm asked for the failing row of the next red,
-        // and the red of async-ps-4 that day, a row whose inJobProcessIdList was false,
-        // said only "Expected to be true but found False".
+        // Every assertion carries its row, or a red would not say which process it was.
         foreach (var row in walk)
         {
             var said = row!.ToJsonString() + Environment.NewLine + ContainmentReport.Kept(kept);
             var verdict = (string)row["verdict"]!;
 
-            // ⚠️ A ROW THAT HAD GONE BY ITS QUERY COUNTS NEITHER WAY AND OWES NO JOB LIST --
-            // 95 c, the maintainer's words of 2026-10-12 verbatim: "95 your recommendation".
-            // Chromium retires helpers while the walk runs, and a helper born after the first
-            // membership list and gone before the second is in neither, because the job's list
-            // leaves an exited member out even while a handle holds it (20 of 20, measured
-            // 2026-10-12, internals/kb/windows/job-objects.md). The launcher asks whether a process is
-            // still there before it asks the job, so such a row reads Exited, and the
-            // teardown below holds it to the only claim left: that it is not alive.
-            // JobContainmentTests keeps the stricter row, a static tree's.
+            // A row that had gone by its query counts neither way. Chromium ends helpers while the walk runs, and one
+            // that was born after the first job list and gone before the second is in neither, because the job's list
+            // leaves out an exited member even while a handle holds it (internals/kb/windows/job-objects.md). The
+            // teardown below still asks that it is not alive. JobContainmentTests has a static tree and is stricter.
             if (verdict is nameof(ProcessQueryVerdict.Verdict.Exited))
             {
                 await Assert.That((string)row["note"]!).Contains("between the walk and the query").Because(said);
@@ -380,41 +250,26 @@ internal sealed class BrowserContainmentTests
             await Assert.That((string)row["note"]!).IsEmpty().Because(said);
         }
 
-        // The cross-check in the other direction: a job member the walk never
-        // reached would mean the seeding failed.
+        // The other direction: a job member the walk never reached would mean that the walk started wrong.
         await Assert.That(report["jobMembersTheWalkMissed"]!.AsArray().Count).IsEqualTo(0).Because(ContainmentReport.Kept(kept));
 
-        // And the tree really is a browser out of BrowserAI's own root, not
-        // four processes that happened to start. Two independent facts:
-        // the driver navigated a real page, and at least one member of THIS
-        // job's walk is running an image under the browsers root -- intersected
-        // with the walk, so a browser another test has open cannot satisfy it.
+        // And the tree is a browser out of BrowserAI's own root: the driver loaded a page, and at least one process
+        // of this walk runs an image under the browsers root.
         var child = report["childReport"]!;
 
-        // ⚠️ The driver's own answer and the launcher's tree are inlined into
-        // this failure, because without them it says `Expected to be true but
-        // found False` and nothing else -- about a browser, in a scratch
-        // directory the test then deletes.
-        //
-        // Added 2026-08-18, after this arm failed at 3m04s with exactly that
-        // message. Three minutes is Playwright's own
-        // DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT, so the answer sitting unread in the
-        // report was upstream's account of a launch that did not happen -- the
-        // one thing worth having, and the one thing not printed.
+        // The driver's answer holds Playwright's account of a launch that did not happen, and the scratch folder
+        // is deleted after the test, so both are in the failure.
         await Assert.That((bool?)child["navigated"])
             .IsTrue()
             .Because(
                 $"the driver did not navigate. Its answer was: {(string?)child["answer"] ?? "<none>"}"
                 + Environment.NewLine + await LauncherWait.EvidenceAsync(scratchPath));
 
-        // By who each walked process is, pid and creation time, and not by its number:
-        // the launcher lets its handles go once the report is written, so a pid of the
-        // walk can name a browser of another arm by now, out of the same root (95 a,
-        // 2026-10-12).
+        // By pid and creation time: the launcher lets its handles go once the report is written, so a pid of the
+        // walk can belong to another test's browser by now, out of the same root.
         var walked = walk.Select(row => ((int)row!["pid"]!, (long)row["createdFileTime"]!)).ToHashSet();
 
-        // Matched on the full image PATH, which is the documented detection
-        // route; an image name would find the user's own Chrome just as readily.
+        // By the full image path. An image name would find the user's own Chrome as well.
         var fromOurRoot = BrowserProcesses.RunningFrom(BrowserAiPaths.BrowsersDirectory)
             .Where(process => walked.Contains((process.ProcessId, process.CreatedFileTime)))
             .ToList();
@@ -422,52 +277,29 @@ internal sealed class BrowserContainmentTests
         await Assert.That(fromOurRoot.Count).IsGreaterThan(0);
         await Assert.That(fromOurRoot.All(process => process.ImagePath.StartsWith(BrowserAiPaths.BrowsersDirectory, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
-        // ⚠️ Restart registration, asked of the live process and not argued
-        // from a length -- and the two browsers do NOT answer the same way.
-        // Windows resurrects a registered process after a reboot or an update,
-        // and [the maintainer's own browsers came back that
-        // way](../../internals/kb/chromium/resurrection.md): no session, no lock, nothing
-        // to attribute them to.
+        // Windows restarts a registered process after a reboot or an update, with no session and no lock, so the
+        // registration is asked of the live processes (internals/kb/chromium/resurrection.md).
         var registered = fromOurRoot
             .Select(process => (process.ProcessId, process.ImagePath, Result: RestartRegistration.Of(process.ProcessId)))
 
-            // A process of the walk that has exited since is no answer either way:
-            // red once at async-ps-1, 2026-10-11, on a Chromium process that had gone,
-            // and once in the first PowerShell half at 9c3466a5, 2026-10-14, on one that
-            // nothing held any more, whose pid no longer opened.
+            // A process of the walk that has exited since is no answer either way.
             .Where(entry => entry.Result is not (RestartRegistration.NotRegistered or RestartRegistration.Gone))
             .ToList();
 
         if (browser is "chromium")
         {
-            // The family BrowserAI actually launches, and the done-test's own
-            // bullet: every process answers ERROR_NOT_FOUND. The recorded reason
-            // is that Playwright's command line overshoots
-            // RegisterApplicationRestart's 1023-character limit so the
-            // registration fails -- that is an argument, and this is the
-            // observation. An upstream that trimmed its argument list would flip
-            // it with nothing else changing.
+            // Playwright's command line is longer than the 1023 characters that RegisterApplicationRestart takes, so
+            // Chromium's registration fails. A Playwright with a shorter command line would change that, and nothing
+            // else would show it.
             var offenders = registered.Select(entry => $"pid {entry.ProcessId} answered 0x{entry.Result:X8} rather than ERROR_NOT_FOUND: {entry.ImagePath}");
 
             await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
         }
         else
         {
-            // ⚠️ Measured 2026-08-16 and it contradicts the assumption the bullet
-            // was written under: **Firefox registers itself for restart** --
-            // exactly one process in the tree answers S_OK -- which is
-            // `toolkit.winRegisterApplicationRestart` doing what
-            // [kb](../../internals/kb/chromium/resurrection.md) says it does, on a build
-            // BrowserAI provisioned. Containment is unaffected, because
-            // KILL_ON_JOB_CLOSE happens now and Windows' restart happens after a
-            // reboot or an update -- but it means Firefox sessions cannot be
-            // offered without turning that pref off in the profile, or a machine
-            // update will resurrect a browser no session claims. That is what
-            // `FirefoxProfile` writes and `FirefoxTests` asserts; this arm
-            // launches Firefox WITHOUT it, which is why it still answers S_OK.
-            //
-            // Asserted, not merely noted, so the day Mozilla changes it
-            // this test says so instead of going quietly green.
+            // Firefox does register itself, which is `toolkit.winRegisterApplicationRestart`. BrowserAI switches that
+            // off in the profile of its own sessions (FirefoxProfile, held by FirefoxTests), and this test starts
+            // Firefox without it, so that a Mozilla that no longer registers shows here.
             await Assert.That(registered.Count).IsEqualTo(1);
         }
 
@@ -475,9 +307,8 @@ internal sealed class BrowserContainmentTests
             .Select(row => ((int)row!["pid"]!, (long)row["createdFileTime"]!))
             .ToList();
 
-        // The event under test. TerminateProcess, not a graceful stop: the
-        // launcher runs no code after this line, so nothing but the kernel
-        // closing its last job handle can be what cleans up.
+        // TerminateProcess: the launcher runs no code after this, so only the kernel, which closes its last job
+        // handle, can clean up.
         ProcessIdentity.Terminate(launcherId, launcherCreated);
         recorded.Add((launcherId, launcherCreated));
 
@@ -485,22 +316,15 @@ internal sealed class BrowserContainmentTests
 
         await Assert.That(string.Join(", ", survivors)).IsEmpty();
 
-        // ⚠️ The half a survivor count cannot make. A browser that is gone from
-        // the process table but still holds a mapped file leaves a directory
-        // Windows will not remove, so a profile that deletes cleanly is the
-        // observable difference between "reported dead" and "nothing is left".
-        // §E's own routine does the deleting, so this also exercises the
-        // per-node try/catch and not a second implementation.
+        // A process that is gone from the table and still holds a mapped file leaves a folder that Windows will not
+        // remove, which a count of survivors does not see.
         var failures = await ScratchDirectory.RemoveTreeWhenReleasedAsync(profile, TeardownPatience);
 
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(profile)).IsFalse();
 
-        // The run's own numbers, written where a person re-establishing
-        // [row 2a](../../internals/kb/re-verification.md) can read them. The
-        // assertions above are the gate; this is the evidence, and a measurement
-        // recorded in a document with no reproducible source is the tally this
-        // project keeps having to correct.
+        // The run's own numbers, for a person who checks internals/kb/windows/job-objects.md again. The assertions
+        // above are the gate.
         await RecordAsync(
             browser,
             walk.Count,
@@ -515,23 +339,10 @@ internal sealed class BrowserContainmentTests
             walk.Count(row => (string?)row!["verdict"] is nameof(ProcessQueryVerdict.Verdict.Exited)));
     }
 
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b><c>readyMilliseconds</c> is recorded on every run, including the
-    /// ones that pass, and that is the point of it.</b> A bound can only be
-    /// called too tight against a distribution, and a distribution cannot be
-    /// reconstructed from the runs that failed. Measured 2026-08-17 on this
-    /// machine: unloaded, this whole test is 5.3-5.7 s over eight consecutive
-    /// runs -- the launcher's ready-wait is a small fraction of that, against a
-    /// patience of 180 s.
-    /// </para>
-    /// <para>
-    /// <b>The three counts of 95 a and c are recorded the same way</b>, since 2026-10-12: how
-    /// many members the launcher held when the walk began, how many join messages held
-    /// nothing, and how many rows had gone by their query. They are what the probe's
-    /// churn is, on a passing run, and nothing asserts them.
-    /// </para>
-    /// </remarks>
+    /// <summary>
+    /// Writes the run's numbers to <c>.work</c>, on every run that passes: a limit can only be judged against all
+    /// the times it was met, and not against the failures alone. Nothing asserts them.
+    /// </summary>
     private static async Task RecordAsync(
         string browser,
         int processes,
@@ -568,64 +379,22 @@ internal sealed class BrowserContainmentTests
     }
 
     /// <summary>
-    /// The whole browser-driving half, as a script the bundled <c>node</c> runs
-    /// inside the launcher's job.
+    /// The script that drives a browser, run by the bundled <c>node</c> inside the launcher's job.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>It speaks MCP by hand over a pipe and imports nothing.</b>
-    /// What is under test is containment, so the fewer layers between the job and
-    /// the browser the better -- and this way the tree is exactly the production
-    /// shape with one extra node in front: launcher → driver → <c>cli.js</c> →
-    /// browser → helpers. An extra level makes the test stricter, never weaker.
+    /// It speaks MCP by hand over a pipe and imports nothing, so the tree is the product's own with one node in
+    /// front: launcher, driver, <c>cli.js</c>, browser, helpers.
     /// </para>
     /// <para>
-    /// It reports what it navigated and how many processes came out of the
-    /// browsers root, so the assertion that a real browser was up is made from
-    /// evidence and not from a process count that a failed launch could also
-    /// produce.
+    /// It writes the child's <c>stderr</c> to <c>cli-stderr.log</c> in the scratch folder, where
+    /// <see cref="LauncherWait.EvidenceAsync"/> finds it for a failure's message: it is Playwright's only account of
+    /// a launch that did not happen. A pipe that nobody reads also fills, and a child that writes into a full pipe
+    /// hangs.
     /// </para>
     /// <para>
-    /// ⚠️ <b>It reads the child's <c>stderr</c> and tees it to
-    /// <c>cli-stderr.log</c>, and until 2026-08-30 it did neither.</b> The
-    /// child was spawned with all three streams piped and only <c>stdout</c>
-    /// was ever read, so upstream's account of every launch that did not happen
-    /// went into a pipe nobody drained. That is the same gap
-    /// <see cref="BrowserAI.TestProbe.JobProbe"/> closed one level up on
-    /// 2026-08-17 -- its comment there says a discarded stream is "the whole
-    /// difference between a diagnosable failure and a three-minute mystery" --
-    /// and it was still open one level down, which is why the 2026-08-18 dump
-    /// could name a failure and not say why. It was open again on 2026-08-29:
-    /// a Firefox arm stalled 32 s between creating its profile database and
-    /// initialising NSS and then went silent for two minutes, on a machine four
-    /// independent instruments say was quiet, and the only account of it was in
-    /// that pipe.
-    /// </para>
-    /// <para>
-    /// <b>The file goes in the scratch directory and not through the host</b>,
-    /// because <see cref="LauncherWait.EvidenceAsync"/> already inlines every file it
-    /// finds there, truncated, into the failure message -- so a tee is the whole
-    /// change and nothing on the C# side needs to know this file exists.
-    /// </para>
-    /// <para>
-    /// <b>An unread pipe is a second failure mode and this closes that too.</b>
-    /// A pipe whose reader never reads it fills, and a child writing into a full
-    /// pipe blocks in its write and reports nothing -- so a sufficiently
-    /// chatty <c>cli.js</c> would have hung here in a way
-    /// indistinguishable from the browser stall this arm exists to catch.
-    /// Unobserved, not hypothetical: nothing in this tree has ever
-    /// measured how much upstream writes before it comes up.
-    /// </para>
-    /// <para>
-    /// <b>Added 2026-08-30: the tee is closed on the one failure this process
-    /// can see itself, and the comment beside it says why that is the smaller
-    /// half.</b> When the child ends, the handle goes; when the launcher kills
-    /// this process from outside -- which is the event the arms above are about --
-    /// nothing runs at all, so the file is still open when
-    /// <see cref="LauncherWait.EvidenceAsync"/> reads it. That is why the pair
-    /// exists and why the reader, not the writer, carries the weight of it. Held
-    /// by
-    /// <see cref="TheDriversStderrTeeIsClosedOnceTheChildItWasTeeingIsGone"/>.
+    /// It closes that file when the child ends. When the launcher is killed no code of the driver runs, so then the
+    /// file is still open, and the reader has to share it.
     /// </para>
     /// </remarks>
     private const string DriverScript = """
@@ -752,36 +521,19 @@ internal sealed class BrowserContainmentTests
         """;
 
     /// <summary>
-    /// What the stand-in child writes to <c>stderr</c>, and the only thing
-    /// <see cref="TheDriversStderrTeeIsClosedOnceTheChildItWasTeeingIsGone"/>
-    /// looks for in the tee.
+    /// What the stand-in child writes to <c>stderr</c>, and what
+    /// <see cref="TheDriversStderrTeeIsClosedOnceTheChildItWasTeeingIsGone"/> looks for.
     /// </summary>
     private const string TeeSentinel = "a child that answers and leaves: the account a stall would have taken with it";
 
     /// <summary>
-    /// A stand-in for <c>cli.js</c> that says one thing on <c>stderr</c>, answers
-    /// the frames the driver sends, and leaves.
+    /// A stand-in for <c>cli.js</c> that says one thing on <c>stderr</c>, answers the frames the driver sends, and
+    /// leaves. For a double of the MCP server see <see cref="FakePlaywrightChild"/>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>It is not a fake MCP server and must not become one.</b> All the driver
-    /// needs to reach its ready file is a reply carrying the id it sent; nothing
-    /// here reads a method or a parameter beyond deciding which frame is the last
-    /// one, and <see cref="FakePlaywrightChild"/> is where a real double lives.
-    /// </para>
-    /// <para>
-    /// <b><c>fs.writeSync(2, ...)</c> instead of <c>process.stderr.write</c>:</b>
-    /// stderr on a pipe is asynchronous in node and <c>process.exit</c> does not
-    /// wait for it, so the sentinel would be racing the exit below. That is the
-    /// driver's own reasoning about its tee, one level further down.
-    /// </para>
-    /// <para>
-    /// <b>The exit rides the write callback</b>, which fires once the reply is in
-    /// the OS, so leaving cannot truncate the answer the driver is waiting on.
-    /// That is a completion signal and not a delay -- there is no duration
-    /// anywhere in this script, which is what keeps the arm above a hang
-    /// detector and not a race.
-    /// </para>
+    /// <c>process.stderr.write</c> is asynchronous on a pipe and <c>process.exit</c> does not wait for it, so the
+    /// text goes out through <c>fs.writeSync</c>. The exit is in the write's callback, so that leaving cannot cut the
+    /// answer the driver waits for.
     /// </remarks>
     private const string ChildThatAnswersAndLeaves = $$"""
         const fs = require('fs');
@@ -806,18 +558,10 @@ internal sealed class BrowserContainmentTests
         });
         """;
 
-    /// <summary>The config the driven child is started with.</summary>
-    /// <remarks>
-    /// <b>Chromium uses the product's own generator</b>, so the Chromium arm
-    /// contains the browser BrowserAI would actually launch, with the
-    /// chromium-alias channel that makes the headless shell unreachable.
-    /// <b>Firefox does not, because there is nothing to reuse:</b> BrowserAI
-    /// creates no Firefox sessions at all yet ([TODO.md](../../TODO.md)), so this
-    /// arm spells the
-    /// minimum that selects it and nothing else -- the family, the profile and
-    /// headless. In particular no channel, because <c>chromiumAliases</c> is a
-    /// Chromium concept with no Firefox equivalent.
-    /// </remarks>
+    /// <summary>
+    /// The config of the driven child: for Chromium the product's own, so that the browser is the one BrowserAI
+    /// starts, and for Firefox the least that selects it.
+    /// </summary>
     private static byte[] Config(string browser, string profile, string output, string downloads)
     {
         if (browser is "chromium")

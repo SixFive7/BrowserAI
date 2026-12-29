@@ -9,24 +9,11 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>browserai_catch_up</c>: what the session was doing, and what is in its
-/// directory now.
+/// <c>browserai_catch_up</c>: what the session was doing, from its log, and what is in its folder now.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The test that matters is the disagreement one.</b> The two halves of this
-/// answer come from different places and are expected to differ -- a log-only
-/// answer would say <i>"no credential tools were used"</i> about a directory
-/// full of live session cookies, because cookies arrive from navigation and
-/// not from tools. So the arm below plants a cookie store the log knows nothing
-/// about and requires the answer to report it anyway.
-/// </para>
-/// <para>
-/// <b>And the read-only claim is asserted, not described.</b> The tool
-/// runs against a session this BrowserAI is driving, and the record is compared
-/// byte for byte before and after: a version that appended its own entry, or took
-/// the per-directory gate, would fail the one case the tool exists for.
-/// </para>
+/// The two halves come from different places and may disagree: cookies come from navigation and not from tools, so
+/// an answer from the log alone would say that a folder full of live cookies holds none.
 /// </remarks>
 internal sealed class CatchUpTests
 {
@@ -58,15 +45,12 @@ internal sealed class CatchUpTests
             ["why"] = "establishing that the page loads at all",
         });
 
-        // ⚠️ PLANTED BEHIND THE LOG'S BACK, which is the whole point: a browser
-        // writes a cookie store from NAVIGATION, so nothing in the log will ever
-        // mention it. A log-only answer reports "no credential tools were used"
-        // about exactly this directory.
+        // Written behind the log's back, as a browser does, so nothing in the log mentions it.
         var store = Path.Combine(directory, SessionLayout.ProfileFolderName, "Default", "Network");
         _ = Directory.CreateDirectory(store);
         await File.WriteAllBytesAsync(Path.Combine(store, "Cookies"), new byte[4096]);
 
-        // And a HAR, which is the file the answer has to call out by name.
+        // And an HTTP Archive, which the answer has to speak of.
         var har = Path.Combine(directory, SessionLayout.OutputFolderName, "network-2026-08-20.har");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(har)!);
         await File.WriteAllTextAsync(har, """{"log":{"entries":[]}}""");
@@ -77,8 +61,7 @@ internal sealed class CatchUpTests
             ["session"] = directory,
         }));
 
-        // The two halves are labelled and separate, because a reader has to know
-        // which source each fact came from before it can act on a disagreement.
+        // The halves are labelled, because a reader has to know where each fact came from.
         await Assert.That(text).Contains("WHAT WAS DONE HERE");
         await Assert.That(text).Contains("WHAT IS HERE NOW");
 
@@ -88,14 +71,13 @@ internal sealed class CatchUpTests
         await Assert.That(text).Contains("browser_navigate");
         await Assert.That(text).Contains("establishing that the page loads at all");
 
-        // ⚠️ THE DISAGREEMENT. Nothing in the log mentions a cookie, and the
-        // answer says the profile holds a cookie store anyway.
+        // Nothing in the log mentions a cookie, and the answer says all the same that the profile holds a cookie
+        // store.
         await Assert.That(text).DoesNotContain("browser_cookie");
         await Assert.That(text).Contains("CREDENTIALS");
         await Assert.That(text).Contains("cookies arrive from navigation");
 
-        // The HAR, with its folder and what it is and not only that it exists. Its own name is
-        // not given since the maintainer's 239.3 of 2026-12-28.
+        // The HTTP Archive, with its folder and what it holds, and without its own name.
         await Assert.That(text).Contains($"1 HTTP Archive (.har, 22 B) in the folder '{SessionLayout.OutputFolderName}'. It holds every request and response");
         await Assert.That(text).DoesNotContain("network-2026-08-20.har");
         await Assert.That(text).Contains("PLAINTEXT CREDENTIALS");
@@ -108,48 +90,23 @@ internal sealed class CatchUpTests
         await Assert.That(text).Contains("profile:");
         await Assert.That(text).Contains($"{SessionLayout.OutputFolderName} (unfiled):");
 
-        // ⚠️ Q100e. The output size, and the sentence that says whose decision
-        // retention is: nothing here is ever deleted on a schedule or at a size,
-        // so the number is the whole of what a caller has to act on.
+        // The size of the output, and that BrowserAI never deletes any of it: cleaning up is left to the caller.
         await Assert.That(text).Contains("output:");
         await Assert.That(text).Contains("BrowserAI never deletes any of it");
         await Assert.That(text).Contains(SessionToolSurface.Destroy);
 
-        // Every page says which one it is, how many there are, and where in the
-        // whole log its entries sit.
+        // Every page says which one it is and how many there are.
         await Assert.That(text).Contains("page 1 of 1");
 
-        // And whether anything is driving it right now, which is the fact that
-        // decides whether the caller may act on any of the above.
+        // Whether anything is driving it now decides whether the caller may act on the rest.
         await Assert.That(text).Contains("in use: YES");
     }
 
     /// <summary>
-    /// Every file that holds login data in clear text is spoken of: the saved login
-    /// <c>browser_storage_state</c> writes by its path, a Playwright trace and a transcript
-    /// by their folder -- and a file that only looks like one of them is not.
+    /// The control is a file that only looks like one of them. <c>browser_storage_state</c> writes under any name it is
+    /// given, so a saved login is recognised by what is in it, an object with a <c>cookies</c> array and an
+    /// <c>origins</c> array, and it is the only one that is spoken of by its path. The others are counted per folder.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Q365.4 a, decided 2026-10-03 by the maintainer, in his words: <i>"Now
-    /// about Q365.4. Let's mention all files."</i></b> Until then the answer named
-    /// the profile's cookie store and any HTTP Archive, and nothing else -- while a
-    /// saved login holds the cookie values, a trace's network log holds every
-    /// header, and a transcript holds every argument a call was given, so a typed
-    /// password. The three lines are asserted whole. ⚠️ <i>Corrected 2026-12-28 (previously
-    /// "are his approved wording"): since that day they say how many files of a kind there
-    /// are and where, the maintainer's 239.3, and the saved login alone keeps its name.</i>
-    /// </para>
-    /// <para>
-    /// <b>The saved login is recognised by what it holds and not by its
-    /// name</b>, because <c>browser_storage_state</c> writes whatever
-    /// <c>filename</c> it is given: Playwright's storage state is an object with a
-    /// <c>cookies</c> array and an <c>origins</c> array. The controls are a JSON
-    /// file of another shape and a <c>session.md</c> outside a
-    /// <c>session-&lt;milliseconds&gt;</c> folder.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryFileThatHoldsLoginDataInClearTextIsNamed()
     {
@@ -203,10 +160,7 @@ internal sealed class CatchUpTests
             $"  ⚠️ PLAINTEXT CREDENTIALS: 1 saved login written by browser_storage_state (.json, {Sizes.Describe(sizeOf(saved))}): '{Path.Combine(SessionLayout.OutputFolderName, "login-state.json")}'. "
             + "It holds the cookies and site storage needed to sign in as this session, in clear text. Treat it as a secret and delete it when you are done.\n");
 
-        // ⚠️ The trace's line names its action log since 2026-10-04, 4 a
-        // (previously "Its network log holds every request and response with their
-        // headers, so session cookies and tokens are in it in clear text."): the
-        // action log held the typed password in both families' runs that day.
+        // A trace's action log holds the text that was typed, passwords included, so its line says that as well.
         await Assert.That(text).Contains(
             $"  ⚠️ PLAINTEXT CREDENTIALS: 1 Playwright trace ({Sizes.Describe(traceBytes)} with all that belongs to it) in the folder '{Path.Combine(SessionLayout.OutputFolderName, "traces")}', named 'trace-*.trace'. "
             + TraceHolds + " Treat it as a secret and delete the whole folder when you are done.\n");
@@ -215,12 +169,8 @@ internal sealed class CatchUpTests
             $"  ⚠️ PLAINTEXT CREDENTIALS: 1 transcript (.md, {Sizes.Describe(sizeOf(transcript))}) in the folder '{SessionLayout.OutputFolderName}', named '{Path.Combine("session-*", "session.md")}'. "
             + "It holds every call's arguments, so text typed into the page, passwords included, in clear text. Treat it as a secret and delete it when you are done.\n");
 
-        // ⚠️ THE CONTROLS: a JSON of another shape is not a saved login and a
-        // session.md outside a transcript folder is not a transcript, and the trace
-        // is spoken of once and not once per file in it. *Since 2026-10-04 both
-        // controls are counted (previously "are not named"), as files saved under a
-        // name a call chose, which is what 4 a asks: every file that can hold
-        // something sensitive.*
+        // The controls: the other JSON and the other session.md are only counted, as files under a name a call
+        // chose, and the trace is spoken of once and not once per file in it.
         await Assert.That(text).DoesNotContain("report.json");
         await Assert.That(text).Contains(
             $"2 files under names a call or a page chose (.json and .md, {Sizes.Describe(sizeOf(Path.Combine(output, "report.json")) + sizeOf(Path.Combine(output, "notes", "session.md")))}) "
@@ -229,39 +179,19 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// Every kind of file in a session that can hold something sensitive is one line: how
-    /// many there are, where, and what can be in them.
+    /// One line for every kind of file that can hold something sensitive: how many there are, where, and what can be in
+    /// them.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>4 a, decided 2026-10-04 by the maintainer, in his words: <i>"1 a / 2 b /
-    /// 3 a / 4 a - is there not also sessions.md or other logs? Name everythign
-    /// sensitive."</i></b> One file of every kind BrowserAI and
-    /// <c>@playwright/mcp</c> 0.0.83 write into a session, laid out as they lay them
-    /// out and named as they name them, measured the same day against headless
-    /// Chromium and Firefox: the profile with its cookie store, an HTTP Archive, a
-    /// saved login, a trace, a transcript, a request the network tools saved, a
-    /// console log, two page snapshots, twelve screenshots, a PDF, a video, two
-    /// files saved by name, a download, and BrowserAI's own record.
+    /// The files are laid out and named as BrowserAI and <c>@playwright/mcp</c> 0.0.83 write them. 0.0.88 records a
+    /// Chromium video as <c>.mp4</c> and a Firefox one as <c>.webm</c>, so both are here.
     /// </para>
     /// <para>
-    /// <b>Two videos since 2026-12-21</b>, the WebM Firefox records and the MP4
-    /// Chromium records: <c>@playwright/mcp</c> 0.0.88 names a Chromium video
-    /// <c>video-&lt;moment&gt;.mp4</c> where it wrote <c>.webm</c> before, and an MP4
-    /// read as a file saved under a name of the caller's choosing until that day.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The files' names are gone since 2026-12-28</b>, the maintainer's 239.3, in his
-    /// words verbatim: <i>"239.3 can we also just name the container folder? or something
-    /// else generic? thoughts?"</i> and then <i>"239.3*"</i>: one line per kind with the
-    /// folder, how many there are and what can be in them, and a name for a saved login
-    /// alone, because it looks like any other <c>.json</c> file. His <i>"239.4*"</i> of the
-    /// same day keeps the two labels. <i>Corrected that day (previously "Twelve screenshots,
-    /// because ten are named by path and the rest by count").</i> The lock file is the
-    /// control: it holds a process id and nothing a page wrote, and it is not named.
+    /// Only a saved login is named, because it looks like any other <c>.json</c> file. The lock file is the control: it
+    /// holds a process id and nothing of a page.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryFileThatCanHoldSomethingSensitiveIsNamedKindByKind()
     {
@@ -357,10 +287,8 @@ internal sealed class CatchUpTests
 
         await Assert.That(string.Join(Environment.NewLine, missing)).IsEmpty();
 
-        // BrowserAI's own record, one thing however many files SQLite keeps it in,
-        // named by what it holds; and the lock beside it, which holds a process id,
-        // is not named. Its size is not asserted: the read writes the call's own row
-        // after the walk, so the record is larger once the answer is back.
+        // BrowserAI's own record is one line, however many files SQLite keeps it in. Its size is not asserted: the
+        // call writes its own row after it has looked, so the record is larger by now.
         var record = text.Split('\n').SingleOrDefault(line => line.StartsWith($"  ⚠️ SENSITIVE: '{SessionLayout.DataFileName}' is this session's record (", StringComparison.Ordinal));
 
         await Assert.That(record).IsNotNull();
@@ -370,17 +298,10 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// Hundreds of files of every kind are still one line per kind, with their folders and
-    /// not their names, and only a saved login is named, up to a bound of its own.
+    /// The answer has to stay below what Codex hands its model of one tool result, about 12,000 characters
+    /// (<c>internals/kb/mcp/protocol.md</c>), with a page of the log beside these lines. Only saved logins are named, up
+    /// to a bound of their own.
     /// </summary>
-    /// <remarks>
-    /// <b>239.3, 2026-12-28, the maintainer's words on
-    /// <see cref="EveryFileThatCanHoldSomethingSensitiveIsNamedKindByKind"/>.</b> What the
-    /// lines must stay under is what Codex hands its model of one tool result, about 12,000
-    /// characters measured 2026-10-03 (<c>internals/kb/mcp/protocol.md</c>), with a page of the log and
-    /// the rest of the answer beside them.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task HundredsOfFilesOfEveryKindAreOneLineEachWithTheirFoldersAndNoNames()
     {
@@ -441,7 +362,7 @@ internal sealed class CatchUpTests
         var lines = text.Split('\n').Where(line => line.StartsWith("  ⚠️ PLAINTEXT CREDENTIALS: ", StringComparison.Ordinal) || line.StartsWith("  ⚠️ SENSITIVE: ", StringComparison.Ordinal)).ToList();
         var logins = lines.Where(line => line.Contains($"{OfEach} saved logins", StringComparison.Ordinal)).ToList();
 
-        // Twelve kinds and the session's own record, and not one name of a file but the logins'.
+        // Twelve kinds and the session's own record, and no name of a file but the logins'.
         await Assert.That(lines.Count).IsEqualTo(13).Because(string.Join(Environment.NewLine, lines));
         await Assert.That(text).DoesNotContain("unlisted-");
         await Assert.That(text).DoesNotContain("trace-1791122541");
@@ -456,7 +377,7 @@ internal sealed class CatchUpTests
         // The endings a call chose, the first of them and a count of the rest.
         await Assert.That(text).Contains($"{OfEach} files under names a call or a page chose (.x0, .x1, .x2 and 2 more endings, ");
 
-        // The saved logins are named one by one until their bound, and the rest are counted.
+        // The saved logins are named one by one up to their bound, and the rest are counted.
         await Assert.That(logins.Count).IsEqualTo(1).Because(string.Join(Environment.NewLine, lines));
 
         var named = logins[0].Split($"'{output}").Length - 1;
@@ -470,24 +391,15 @@ internal sealed class CatchUpTests
 
         await Assert.That(here.Length).IsLessThan(CodexPassesOn / 2).Because($"what is here takes {here.Length} characters of an answer of {text.Length}");
 
-        // Seven folders of the callers' own fit in the breakdown, so each has its line and none is counted.
+        // The folders that the calls named fit in the breakdown, so each has its line and none is only counted.
         await Assert.That(Breakdown(text).Count(line => line.StartsWith($"  {Path.Combine(output, "round-")}", StringComparison.Ordinal))).IsEqualTo(5);
         await Assert.That(string.Join('\n', Breakdown(text))).DoesNotContain("more folder");
     }
 
     /// <summary>
-    /// Hundreds of folders under <c>output\</c> are ten lines and a count: the largest are
-    /// named, the rest are one line with their files and their size, and BrowserAI's own
-    /// folders keep their lines however small they are.
+    /// One line per folder would pass what Codex hands its model. The largest ten are named, the rest are one line with
+    /// their files and size, and BrowserAI's own folders keep their lines however small they are.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The lines about sensitive files were bounded that day by the
-    /// maintainer's 239.3, and the breakdown above them still had a line per folder, so a
-    /// session whose calls named a folder a round answered with more than Codex hands its
-    /// model of one tool result, about 12,000 characters measured 2026-10-03
-    /// (<c>internals/kb/mcp/protocol.md</c>).
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task HundredsOfFoldersAreTheLargestOfThemAndOneLineForTheRest()
     {
@@ -521,8 +433,8 @@ internal sealed class CatchUpTests
 
         static string named(int index) => $"customer-portal-walkthrough-round-{index:D3}";
 
-        // Every folder a snapshot and an image, and each a byte larger than the one before it,
-        // so which ten are the largest is known.
+        // Every folder a snapshot and an image, and each a byte larger than the one before it, so that it is known
+        // which ten are the largest.
         for (var index = 0; index < Folders; index++)
         {
             await write(Path.Combine(output, named(index), "page.yml"), Snapshot);
@@ -551,7 +463,7 @@ internal sealed class CatchUpTests
             .Select(place => Folders - 1 - place)
             .Select(index => $"  {Path.Combine(output, named(index))}: 2 file(s), {Sizes.Describe(Snapshot.Length + ImageBytes + index)}")));
 
-        // The rest, with everything that is in them, and after every line that names a folder.
+        // The rest, with everything that is in them, after every line that names a folder.
         var bytes = Enumerable.Range(0, left).Sum(index => (long)(Snapshot.Length + ImageBytes + index));
 
         await Assert.That(breakdown[^1]).IsEqualTo($"  {left} more folders: {2 * left} file(s), {Sizes.Describe(bytes)}").Because(text);
@@ -564,15 +476,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// A trace somebody saved in <c>output\</c> itself is one line, and the files beside it
-    /// keep theirs.
+    /// A trace counts with its whole folder. One that was saved in <c>output\</c> itself may not take the other files
+    /// there with it, such as a saved login.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28 with the maintainer's 239.3</b>: a trace takes its whole folder,
-    /// so one in <c>output\</c> took every file of the session with it, and a saved login
-    /// beside it was not spoken of at all.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ATraceInTheOutputFolderItselfHidesNothingBesideIt()
     {
@@ -609,19 +515,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// A profile with no cookie store is named too, for what else a profile holds;
-    /// and a profile with no file in it is not.
+    /// The history can hold a token from a page's address, and the tabs that the browser keeps can hold what was typed.
+    /// The control is a profile with no file in it.
     /// </summary>
-    /// <remarks>
-    /// <b>4 a, the maintainer's words of 2026-10-04: <i>"Name everythign
-    /// sensitive."</i></b> Until then a profile was named only beside its cookie
-    /// store, while history, the cache, the sites' storage and the tabs to restore
-    /// are not cookies: the run of 2026-10-04 found the token in a page's address
-    /// in Chromium's history, and the typed user name in the tabs it keeps to
-    /// restore. The control is a session whose profile holds no file, which
-    /// is still answered with the line that says nothing has signed in.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProfileWithNoCookieStoreIsNamedForWhatElseItHolds()
     {
@@ -678,27 +574,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// The browser's temporary folder is one of the session's folders: catch_up
-    /// names it with what it holds, and destroy removes it with the session.
+    /// Chromium leaves temporary files, pictures of pages among them, and a launch that is killed leaves an empty
+    /// <c>playwright-artifacts-*</c> folder. The control is a session whose temporary folder holds no file.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>4.1 a, the maintainer's words of 2026-10-10, verbatim: "4.1 a - but why
-    /// hidden? Keep it visible. It is a legitimate parts of the session."</b> The
-    /// privacy census of 2026-10-08 found three Chromium temporary files in the
-    /// folder a session's child was given, one of them a 160 by 160 picture a page
-    /// served, in a folder outside every session. The folder is the session's now,
-    /// so the answer that names every file in a session that can hold something
-    /// sensitive names this one too.
-    /// </para>
-    /// <para>
-    /// <b>The fixture is what was found</b>: a Chromium temporary file that is a
-    /// picture, one that is not, and an empty <c>playwright-artifacts-*</c> folder
-    /// beside them, the shape a killed launch leaves. The control is the second
-    /// session, whose temporary folder holds no file and is not named.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheBrowsersTemporaryFolderIsNamedWithWhatItHoldsAndGoesWithTheSession()
     {
@@ -723,7 +601,7 @@ internal sealed class CatchUpTests
 
         var temporary = Path.Combine(used, SessionLayout.TemporaryFolderName);
 
-        // The PNG signature and an IHDR, the 26 header bytes the census read.
+        // The PNG signature and an IHDR.
         byte[] picture = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 0xA0, 0, 0, 0, 0xA0, 8, 6];
 
         _ = Directory.CreateDirectory(Path.Combine(temporary, "playwright-artifacts-x1y2z3"));
@@ -760,18 +638,10 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// Page 1 stays within what Codex hands its model when a session has everything at once, a
-    /// long log, files of every kind and folders with very long names, and what is not on it is
-    /// said: the entries are on the pages after it, the folders counted and the names marked as
-    /// shortened.
+    /// A long log, every kind of file and folders with very long names, all at once. From an answer that is too long
+    /// Codex takes the middle out, where the files with credentials are named, and does not say what was there. So the
+    /// page shortens itself and says so.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The lines about files and the breakdown were bounded that day,
-    /// and the page was still past the limit with a hundred entries of ordinary reasons beside
-    /// them, and with ten folders whose names are long. Codex then takes the middle out, which
-    /// is where the files with credentials are named, and says nothing of what they were.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task PageOneStaysWithinWhatCodexPassesOnWhateverTheSessionHolds()
     {
@@ -818,8 +688,7 @@ internal sealed class CatchUpTests
             }
         }
 
-        // A log of ordinary length, written as the calls of a session write it. The last of
-        // them has no answer.
+        // A log of ordinary length, written as the calls of a session write it. The last of them has no answer.
         await using (var store = await SessionStore.OpenForWritingAsync(SessionPath.For(directory).DataFile))
         {
             for (var index = 0; index < Planted; index++)
@@ -860,7 +729,7 @@ internal sealed class CatchUpTests
         await Assert.That(first).DoesNotContain(longName).Because(first);
         await Assert.That(first).DoesNotContain("did not fit on this page").Because(first);
 
-        // Every entry is on one page, and on one only: the init, the planted ones and this look's own.
+        // Every entry is on one page and on one only: the init, the planted ones and this look's own.
         var pages = 1 + ((1 + Planted + 1 - Entries(first).Count + SessionManager.PageSize - 1) / SessionManager.PageSize);
         var numbers = new List<string>();
 
@@ -882,14 +751,8 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// An entry that is longer by itself than page 1 has room for stands on it with its text cut,
-    /// how much was left out and where the whole of it is.
+    /// The first entry of a session is its init, whose reason is the purpose, and a purpose has no limit.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-12-28.</b> The first entry of a session is its init, whose reason is the
-    /// purpose, and a purpose has no limit.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFirstEntryLongerThanPageOneSaysHowMuchOfItIsLeftOut()
     {
@@ -924,26 +787,19 @@ internal sealed class CatchUpTests
         await Assert.That(text).DoesNotContain("did not fit on this page").Because(text);
     }
 
-    /// <summary>
-    /// What the trace's line says it holds, since 4 a named its action log.
-    /// </summary>
+    /// <summary>What the line of a trace says it holds.</summary>
     private const string TraceHolds =
         "It holds every action with the text it typed, passwords included, what the pages showed and logged, every request with its headers, cookies included, and what the pages served, in clear text.";
 
-    /// <summary>How much of one tool result Codex hands its model, in characters, measured 2026-10-03 (<c>internals/kb/mcp/protocol.md</c>).</summary>
+    /// <summary>
+    /// About how many characters of one tool result Codex hands its model (<c>internals/kb/mcp/protocol.md</c>).
+    /// </summary>
     private const int CodexPassesOn = 12_000;
 
     /// <summary>
-    /// It changes nothing -- not the record, not the log -- and works on a session
-    /// something else is holding.
+    /// The guard file is compared byte for byte and by its time. An answer that took the session's gate and wrote the
+    /// same content back would still refuse a session that another BrowserAI holds.
     /// </summary>
-    /// <remarks>
-    /// <b>Byte-for-byte, because "the log did not grow" is a weaker claim.</b> An
-    /// implementation that took the per-directory gate and rewrote the record
-    /// with identical content would pass a count check, still refuse a session a
-    /// live peer holds, and still move the record's mtime.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ItIsReadOnlyAndAnswersForASessionSomethingElseIsDriving()
     {
@@ -962,15 +818,12 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // Read the way a bystander has to: the holder keeps the file open
-        // `FileShare.Read`, so `File.ReadAllBytes` -- which asks for a share
-        // mode of None -- is refused.
+        // The holder keeps the file open, so it is read with a share mode that allows that.
         var file = Path.Combine(directory, SessionLayout.LockFileName);
         var before = await ReadSharingAsync(file);
         var written = File.GetLastWriteTimeUtc(file);
 
-        // This BrowserAI is driving the session, so the per-directory gate is
-        // exactly what a writing implementation would have to contend for.
+        // This BrowserAI is driving the session, so an answer that wrote would need the gate that is held.
         var text = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
         {
             ["why"] = "the suite reading back what this session did",
@@ -981,12 +834,8 @@ internal sealed class CatchUpTests
         await Assert.That(await ReadSharingAsync(file)).IsEquivalentTo(before);
         await Assert.That(File.GetLastWriteTimeUtc(file)).IsEqualTo(written);
 
-        // ⚠️ AND THE LOG GAINS THE READ'S OWN ROW SINCE 2026-10-04, written after
-        // the answer was read so the answer does not report itself -- the
-        // maintainer's words of 2026-10-03: "browserai_catch_up should take a
-        // why." Previously the log gained nothing, and this arm asserted that.
-        // The guard file above is still untouched: the row goes into the record
-        // this BrowserAI already holds open.
+        // The log gets the call's own row, into the record that this BrowserAI holds open. It is written after the
+        // answer was read, so the answer does not report itself.
         var log = await RecordedSession.LogOfAsync(directory);
 
         await Assert.That(log.Count).IsEqualTo(2);
@@ -997,25 +846,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// <c>browserai_catch_up</c> refuses a call with no <c>why</c>, and a call with one
-    /// leaves its row also in a session this BrowserAI does not hold.
+    /// A <c>why</c> is required, as on every call that names a session, and its row goes into the session's own record,
+    /// whoever holds that session.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Decided 2026-10-03 by the maintainer, in his words:</b> <i>"browserai_catch_up
-    /// should take a why. All other tool calls are fine like they are now when it
-    /// comes to the why argument."</i> It is required, as on every other call that
-    /// names a session, and recorded on the session the way every call is.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The row is in the session's own record whoever holds it, since 2026-12-28</b>,
-    /// the maintainer's 239.2, whose words are on <see cref="SessionLookTests"/>.
-    /// <i>Corrected that day (previously "Only the holder writes a session's record, so a
-    /// session nobody in this process holds is read and not written: the why goes to this
-    /// BrowserAI's own log instead").</i>
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ItTakesARequiredWhyAndRecordsItInASessionItDoesNotHold()
     {
@@ -1063,30 +896,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// <c>browserai_init</c>'s purpose is printed <b>once</b>, in full, and
-    /// never a second time as a stump.
+    /// <c>browserai_init</c> takes no <c>why</c>, so its purpose is the reason. A second, shortened copy beside it would
+    /// read as another value.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The defect this holds against was not an aesthetic one.</b>
-    /// <c>browserai_init</c> is the one call whose <c>why</c> and whose
-    /// <c>purpose</c> are the same string -- it takes no separate <c>why</c>, so
-    /// the purpose <i>is</i> the why. The entry printed it in full under
-    /// <c>why:</c> and then again directly beneath under <c>with: purpose=...</c>,
-    /// cut at 200 characters with <c>(+N more characters)</c> after it.
-    /// <b>Two adjacent lines, the second one shorter and different</b>: nothing
-    /// in the answer said the second was a truncation of the first and not a
-    /// value that disagreed with it.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The mechanism that produced it is gone (2026-08-26): log rows carry
-    /// no arguments at all.</b> So this is kept as a regression and not as
-    /// the fix's own test -- what it now holds is that no cut marker of any kind
-    /// reaches this answer, which is the property a caller relies on when it
-    /// reads a <c>why</c> back and acts on it.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnInitPurposeIsPrintedInFullOnceAndNeverAgainAsATruncatedArgument()
     {
@@ -1100,9 +912,7 @@ internal sealed class CatchUpTests
             + "empty body, and it only happens for accounts whose default address is outside the billing country, "
             + "which is why the fixture needs a Norwegian address on a UK account";
 
-        // The precondition that made a failure possible at all: under the old
-        // 200-character argument cap this string was cut, and a shorter one
-        // would make this test pass against the defect it exists for.
+        // Long, because a short purpose would never be shortened.
         await Assert.That(Purpose.Length).IsGreaterThan(200);
 
         _ = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
@@ -1124,12 +934,11 @@ internal sealed class CatchUpTests
         // Printed, in full, as the row's own reason.
         await Assert.That(text).Contains($"why: {Purpose}");
 
-        // ⚠️ THE CLAIM. Nothing anywhere in the answer is a cut.
+        // Nothing in the answer is shortened.
         await Assert.That(text).DoesNotContain("more characters)");
         await Assert.That(text).DoesNotContain($"{SessionToolSurface.PurposeParameter}=");
 
-        // At the record, not only in the rendering: the row carries the whole
-        // string, so nothing downstream can print a stump of it either.
+        // The record holds the whole string as well.
         var log = await RecordedSession.LogOfAsync(directory);
 
         await Assert.That(log[0].Tool).IsEqualTo(SessionToolSurface.Init);
@@ -1137,29 +946,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// A purpose set by <c>browserai_resume</c> or <c>browserai_change_purpose</c>
-    /// is still recoverable, and still dated, from the record alone.
+    /// The rows of the log hold no arguments, so a new purpose is not in its row. The record keeps every purpose the
+    /// session has had, each with its time.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-08-26 (previously
-    /// <c>ResumeAndSetPurposeStillRecordPurposeBesideTheirOwnWhy</c>, asserting
-    /// a <c>with: purpose=...</c> line on the log entry).</b> Log rows carry no
-    /// arguments, so the new purpose is no longer <i>in</i> the entry -- and that
-    /// is the one thing the argument drop genuinely cost, named as a cost and
-    /// not glossed. What replaces it is the <c>purpose</c> statement history:
-    /// every value the session has been for, each with the instant it was
-    /// recorded, so its <b>position in the stream</b> survives as a timestamp
-    /// even though it is no longer a line beside the <c>why</c>.
-    /// </para>
-    /// <para>
-    /// <b>Both tools, because the standing description and the disposable reason
-    /// say different things</b> -- one lasts, one explains a moment -- and an
-    /// implementation that recorded only one of them would lose the fact that
-    /// the purpose moved.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ResumeAndSetPurposeRecordTheNewPurposeAsADatedStatement()
     {
@@ -1202,12 +991,11 @@ internal sealed class CatchUpTests
             ["session"] = directory,
         }));
 
-        // The disposable reasons, one per row.
+        // The reasons, one per row.
         await Assert.That(text).Contains("why: picking this up after the overnight run stopped");
         await Assert.That(text).Contains("why: the 500 turned out to be a redirect loop");
 
-        // And the standing descriptions, in the block that prints every field
-        // that has been more than one thing.
+        // And the purposes, in the block that prints every field that has had more than one value.
         await Assert.That(text).Contains("how this session got here");
         await Assert.That(text).Contains("and the same 500 on the mobile checkout");
         await Assert.That(text).Contains("tracking the checkout redirect loop on staging");
@@ -1221,47 +1009,25 @@ internal sealed class CatchUpTests
                 "tracking the checkout redirect loop on staging",
             ]);
 
-        // Dated, and in order, which is what carries "its position in the
-        // stream" now that it is not a line in the stream.
+        // Dated, and in order: the time is what places a purpose between the rows.
         foreach (var (earlier, later) in record.PurposeHistory.Zip(record.PurposeHistory.Skip(1)))
         {
             await Assert.That(earlier.At).IsLessThanOrEqualTo(later.At);
         }
 
-        // ⚠️ And the catch_up above, since 2026-10-04: it takes a why and writes
-        // its own row after it has read.
+        // The catch_up above is in it as well: it writes its own row after it has read.
         await Assert.That((await RecordedSession.LogOfAsync(directory)).Select(entry => entry.Tool).ToArray())
             .IsEquivalentTo([SessionToolSurface.Init, SessionToolSurface.Resume, SessionToolSurface.ChangePurpose, SessionToolSurface.CatchUp]);
     }
 
     /// <summary>
-    /// The log is paged, numbered from the OLDEST entry, and a page a caller has
-    /// already read never changes.
+    /// Entries are numbered from the oldest and only added at the end, so an earlier page never changes. Counted from
+    /// the newest, page 2 of a session at work would hold other entries on every call.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Oldest-first is what makes a page stable, and it is the whole reason
-    /// the numbering runs that way.</b> The log only ever grows at the newest
-    /// end and nothing evicts, so under this numbering an append can change the
-    /// last page and no other. Numbering from the newest end -- the shape the old
-    /// truncation used, which cut from the front -- shifts every boundary on
-    /// every call, so page 2 of a live session would be a different set of
-    /// entries each time it was fetched.
-    /// </para>
-    /// <para>
-    /// <b>The stability is asserted by appending between two fetches</b>, which
-    /// is the only way to tell a stable numbering from one that happens to have
-    /// been quiet.
-    /// </para>
-    /// <para>
-    /// <b>And the volatile half is on page 1 alone.</b> The inventory is a fresh
-    /// directory walk and the in-use line is a fresh probe, so repeating them
-    /// would let two pages of one answer disagree about one session in one
-    /// minute -- about information that has nothing to do with the page being
-    /// fetched.
-    /// </para>
+    /// What is in the folder and whether the session is in use are looked up again on every call, so they are on page 1
+    /// alone: two pages of one answer could otherwise disagree about them.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLogIsPagedFromTheOldestEndAndAnEarlierPageNeverMoves()
     {
@@ -1283,9 +1049,8 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // ⚠️ More than page 1 has room for and less than a page more, so there are exactly
-        // two pages (corrected 2026-12-28, previously "One past the page size"): page 1 holds
-        // as many of the first entries as fit beside the directory, and every other a hundred.
+        // More than page 1 has room for and less than a page more, so there are exactly two pages: page 1 holds as
+        // many of the first entries as fit beside the folder's half, and every other page a hundred.
         const int Calls = 120;
 
         for (var i = 0; i < Calls; i++)
@@ -1300,8 +1065,7 @@ internal sealed class CatchUpTests
 
         var first = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["why"] = "the suite reading back what this session did", ["session"] = directory }));
 
-        // Page 1 by default, and it says which page it is, how many there are,
-        // and the call that fetches the next.
+        // Page 1 by default. It says which page it is, how many there are, and the call that fetches the next.
         var onPageOne = Entries(first).Count;
 
         await Assert.That(onPageOne).IsGreaterThan(20);
@@ -1315,7 +1079,7 @@ internal sealed class CatchUpTests
         await Assert.That(first).Contains(SessionToolSurface.Init);
         await Assert.That(first).Contains("call number 0");
 
-        // The volatile half is here and nowhere else.
+        // What is looked up again on every call is here.
         await Assert.That(first).Contains("WHAT IS HERE NOW");
         await Assert.That(first).Contains("in use:");
         await Assert.That(first).Contains("created:");
@@ -1327,20 +1091,18 @@ internal sealed class CatchUpTests
             [SessionToolSurface.PageParameter] = 2,
         }));
 
-        // ⚠️ 122 and not 121 since 2026-10-04: each catch_up writes its own row
-        // AFTER it has read, so the first read above is the 122nd entry by now.
+        // 122 and not 121: a catch_up writes its own row after it has read, so the first one is an entry by now.
         await Assert.That(second).Contains("page 2 of 2");
         await Assert.That(second).Contains($"entries {onPageOne + 1}-122 of 122");
         await Assert.That(second).Contains("this is the last page");
         await Assert.That(second).Contains($"call number {(Calls - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
-        // ⚠️ AND NOT THE VOLATILE HALF. Two pages of one answer must not be able
-        // to disagree about one session in one minute.
+        // And not on this page.
         await Assert.That(second).DoesNotContain("WHAT IS HERE NOW");
         await Assert.That(second).DoesNotContain("in use:");
         await Assert.That(second).DoesNotContain("created:");
 
-        // ⚠️ THE STABILITY CLAIM, and it needs an append between the fetches.
+        // An entry is added between two looks at page 1.
         _ = await CallAsync(rig, "browser_navigate", new JsonObject
         {
             ["url"] = "data:text/html,ok",
@@ -1350,14 +1112,12 @@ internal sealed class CatchUpTests
 
         var again = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["why"] = "the suite reading back what this session did", ["session"] = directory }));
 
-        // The one thing on page 1 that MAY move is the total, because there is a
-        // new entry; the entries themselves are the same set in the same order.
+        // Only the total on page 1 may change; the entries are the same ones in the same order.
         await Assert.That(Entries(again)).IsEquivalentTo(Entries(first));
         await Assert.That(again).Contains($"entries 1-{onPageOne} of 124");
         await Assert.That(again).DoesNotContain("a call that lands after page 1 was read");
 
-        // Out of range is a refusal that names the range and says which end the
-        // numbering starts from.
+        // Out of range is a refusal that names the range and says at which end the numbering starts.
         var refused = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
         {
             ["why"] = "the suite reading back what this session did",
@@ -1371,27 +1131,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// A page number outside <c>int</c> is refused, quoting the number the
-    /// caller sent.
+    /// An unchecked cast would turn 4294967297 into 1 and serve a page that the caller did not ask for, and
+    /// 2147483648 into a negative number that the refusal would then quote.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠️ <b>It was narrowed with an unchecked cast until 2026-08-26, so an
-    /// out-of-range page was served as a DIFFERENT page.</b> Measured that day
-    /// through the published binary: <c>page=2</c> on a six-entry session was
-    /// correctly refused, and <c>page=4294967297</c> came back
-    /// <c>isError=false</c> reading <i>"page 1 of 1, entries 1-6 of 6"</i> --
-    /// 2^32 + 1 truncates to 1, and the range check then passed. A caller was
-    /// told it was reading the page it asked for.
-    /// </para>
-    /// <para>
-    /// <b>The mirror case is the one that makes this a refusal and not a
-    /// clamp:</b> <c>2147483648</c> wraps to <c>-2147483648</c>, so the refusal
-    /// quoted a number the caller never sent. Both arms are here because a fix
-    /// that only widened the comparison would still misquote.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APageNumberOutsideIntIsRefusedQuotingTheNumberTheCallerSent()
     {
@@ -1410,7 +1152,7 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // 2^32 + 1, which truncates to 1 -- the page that exists.
+        // 2^32 + 1, which a cast to int makes 1: the page that exists.
         var wrapped = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
         {
             ["why"] = "the suite reading back what this session did",
@@ -1422,8 +1164,7 @@ internal sealed class CatchUpTests
         await Assert.That(TextOf(wrapped)).Contains("4294967297");
         await Assert.That(TextOf(wrapped)).Contains("outside this session's log");
 
-        // int.MaxValue + 1, which wraps NEGATIVE. The refusal has to quote what
-        // arrived and not what the cast made of it.
+        // int.MaxValue + 1, which a cast makes negative. The refusal has to quote what arrived.
         var negative = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
         {
             ["why"] = "the suite reading back what this session did",
@@ -1435,9 +1176,7 @@ internal sealed class CatchUpTests
         await Assert.That(TextOf(negative)).Contains("2147483648");
         await Assert.That(TextOf(negative)).DoesNotContain("-2147483648");
 
-        // ⚠️ THE POSITIVE CONTROL. Page 1 of this session is still served, so a
-        // paging path that had started refusing everything would satisfy both
-        // arms above.
+        // The control: page 1 of this session is still served.
         var page1 = await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject
         {
             ["why"] = "the suite reading back what this session did",
@@ -1450,17 +1189,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// A row nothing settled renders as <i>no answer was recorded</i>, and a row
-    /// that failed carries what failed.
+    /// A row is written before its call is forwarded, so a call that hangs, a child that dies or a process that is
+    /// killed leaves it unsettled. To call that a success or a failure would be untrue.
     /// </summary>
-    /// <remarks>
-    /// <b>A stale <c>in-flight</c> row is the whole of what a hung call, a dead
-    /// child or a killed process leaves</b> -- the row is written before the call
-    /// is forwarded, precisely so that those three leave something. What a
-    /// reader must never be given is a <c>false</c> there, which is a lie, or a
-    /// <c>true</c>, which is worse.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AStaleInFlightRowSaysNoAnswerWasRecordedAndAFailureCarriesWhy()
     {
@@ -1479,10 +1210,7 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // ⚠️ Planted directly, because the state this renders is one no
-        // cooperating process produces: it is what is left when a call was
-        // forwarded and the process that forwarded it never returned. Writing it
-        // through the store is the same thing that would be on disk afterwards.
+        // Written through the store, because no process that works as it should leaves this behind.
         var path = SessionPath.For(directory);
 
         await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
@@ -1512,11 +1240,10 @@ internal sealed class CatchUpTests
             ["session"] = directory,
         }));
 
-        // ⚠️ THE CLAIM. Not "false", not "true", and not a blank: the true
-        // statement about a call whose answer nobody recorded.
+        // What is true of a call whose answer nobody recorded.
         await Assert.That(text).Contains("no answer was recorded");
 
-        // Added 2026-12-28: a session another conversation drives is read while it works.
+        // It can also be still running: a session that another conversation drives is read while it works.
         await Assert.That(text).Contains("the call is still running");
         await Assert.That(text).Contains("loading the page the process died on");
 
@@ -1524,25 +1251,14 @@ internal sealed class CatchUpTests
         await Assert.That(text).Contains("FAILED");
         await Assert.That(text).Contains("it failed with: Error: locator.click: no element matches '#submit'");
 
-        // And the control: the call that worked says so, and stores nothing.
+        // And the control: the call that worked says so.
         await Assert.That(text).Contains("✓");
     }
 
     /// <summary>
-    /// A resume the hold-back holds is an error to the client and <i>held back</i> in the
-    /// session's own record and in <c>browserai_catch_up</c>, never <i>failed</i>.
+    /// The hold-back holds a valid call once, so the client gets an error, and the session's own record says that it was
+    /// held back and not that it failed.
     /// </summary>
-    /// <remarks>
-    /// <b>The maintainer's 23.2 c of 2026-10-10, verbatim: <i>"23 b - explain 2 and
-    /// 3. ratify the rest"</i>, then <i>"23.2 c"</i></b>, as the root relayed them: a
-    /// resume held back by the hold-back stays flagged as an error in the protocol, but
-    /// the session's own record and <c>browserai_catch_up</c> list it as <i>held back</i>.
-    /// A hold-back is a valid call held once (F2 d), and until that day its row was
-    /// settled <c>failed</c> and listed <i>FAILED</i> beside the calls that really failed.
-    /// <b>Planted red 2026-10-10</b> against the row settled <c>failed</c>, which the store
-    /// read back and the answer listed as <i>FAILED</i>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AHeldBackResumeIsListedAsHeldBackAndNotAsFailed()
     {
@@ -1571,7 +1287,7 @@ internal sealed class CatchUpTests
             ["idleMinutes"] = 10,
         });
 
-        // The protocol half is unchanged: the client is told it did not go through.
+        // The client is told that it did not go through.
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).StartsWith(SettingsHoldBack.HeldBackOnce);
 
@@ -1598,9 +1314,7 @@ internal sealed class CatchUpTests
         await Assert.That(text).DoesNotContain("it failed with:");
     }
 
-    /// <summary>The numbered log lines of one page, for a stability comparison.</summary>
-    /// <param name="text">The page.</param>
-    /// <returns>Its entry lines.</returns>
+    /// <summary>The numbered log lines of one page.</summary>
     private static IReadOnlyList<string> Entries(string text) =>
         [.. text.Split('\n').Where(line => line.StartsWith("  ", StringComparison.Ordinal) && line.Contains(". 20", StringComparison.Ordinal))];
 
@@ -1629,20 +1343,10 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// The last file written is the newest file in the directory that is not one of
-    /// BrowserAI's own record files: the guard, the record and the files SQLite keeps beside
-    /// it. A file of the same name inside the profile is the browser's, and counts.
+    /// Reading the record writes the files SQLite keeps beside it, so with those counted every answer would say that the
+    /// session was written to just now. The record's files are the newest here. A file of the same name in the profile
+    /// is the browser's, and counts.
     /// </summary>
-    /// <remarks>
-    /// <b>86 a, the maintainer's words verbatim: <i>"86 a"</i></b>, after a measurement on
-    /// 2026-10-12 on the installed 1.1.1-alpha.0.346: <c>browserai_catch_up</c> on two closed
-    /// sessions with no browser said the last file was written 0 seconds ago, while the only
-    /// file written at that second was the record's shared-memory index, built by the read of
-    /// the record <c>browserai_catch_up</c> makes itself. The record's files are given the
-    /// newest times here, so the walk answers with the profile's time only when it leaves
-    /// them out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheLastFileWrittenLeavesOutBrowserAisOwnRecordFiles()
     {
@@ -1685,8 +1389,7 @@ internal sealed class CatchUpTests
         await Assert.That(contents.LastWritten).IsEqualTo(new DateTimeOffset(browsers, TimeSpan.Zero))
             .Because("every record file is newer than the profile, and none of them is the session's work");
 
-        // The positive control: the same name below the root is the browser's file, and it
-        // is the newest now.
+        // The control: the same name below the root is the browser's file, and it is the newest now.
         _ = Directory.CreateDirectory(Path.GetDirectoryName(sameNameInTheProfile)!);
         await File.WriteAllBytesAsync(sameNameInTheProfile, new byte[8]);
         File.SetLastWriteTimeUtc(sameNameInTheProfile, records);
@@ -1697,15 +1400,9 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>
-    /// <c>browserai_catch_up</c> on a session whose browser is closed reports the profile's
-    /// last write, however recently the session's own record files were written.
+    /// The same through the tool: the session is closed, its work is dated hours back, and the record's files are dated
+    /// now.
     /// </summary>
-    /// <remarks>
-    /// <b>86 a</b>, the case the maintainer's measurement met, through the tool: the session is
-    /// closed, every file of the session's work is dated hours back, and the record's files
-    /// are dated now, as a read of the record leaves its index.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task CatchUpOnAClosedSessionSaysWhenTheProfileWasLastWrittenAndNotTheRecord()
     {
@@ -1761,8 +1458,6 @@ internal sealed class CatchUpTests
     }
 
     /// <summary>Reads a file its holder has open.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Its bytes.</returns>
     private static async Task<byte[]> ReadSharingAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
