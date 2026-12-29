@@ -8,6 +8,16 @@ namespace BrowserAI.Proxy;
 /// <summary>Log messages for the proxy.</summary>
 internal static partial class ProxyLog
 {
+    /// <summary>How much of a text that a caller sent goes into one line, in characters. A refusal that quotes nothing long fits.</summary>
+    public const int LoggedCharacters = 2_000;
+
+    /// <summary>What a line holds of a text that a caller sent, or of a refusal that quotes one.</summary>
+    /// <remarks>
+    /// A call can carry a megabyte, and the log is one for every session. The answer and the session's own record have the
+    /// text as a whole.
+    /// </remarks>
+    public static string Short(string text) => text.Length <= LoggedCharacters ? text : text[..LoggedCharacters] + "...";
+
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,

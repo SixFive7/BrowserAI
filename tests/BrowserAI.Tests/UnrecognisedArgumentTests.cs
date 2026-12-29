@@ -7,6 +7,7 @@ using BrowserAI.Proxy;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Tests;
 
@@ -251,6 +252,61 @@ internal sealed class UnrecognisedArgumentTests
         _ = await CallAsync(rig, SessionToolSurface.Close, new() { ["session"] = Path.Combine(sessions.Root, "no-session-here") });
 
         await Assert.That(rig.Logs.Logged($"'{SessionToolSurface.Close}' was refused and nothing ran: {SessionErrors.WhyMissing(SessionToolSurface.Close)}")).IsTrue();
+    }
+
+    /// <summary>
+    /// A long text in a call that is refused is whole in the answer that quotes it, and in part in BrowserAI's own log, which
+    /// is one for every session.
+    /// </summary>
+    [Test]
+    public async Task ALongTextInARefusedCallIsWholeInTheAnswerAndInPartInTheLog()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        // Below this level, which is the lowest one that BrowserAI logs at, the MCP SDK writes whole messages.
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions, minimumLevel: LogLevel.Debug);
+
+        var text = new string('x', 100_000);
+        var folder = JsonSerializer.Serialize(Path.Combine(sessions.Root, "never-created"));
+
+        (string Tool, string Arguments, bool IsQuoted)[] calls =
+        [
+            // A browser, an argument, a tool and a session that do not exist.
+            (SessionToolSurface.Init, $@"""directory"":{folder},""purpose"":""p"",""headed"":false,""transcript"":false,""captureNetwork"":false,""idleMinutes"":10,""browser"":""{text}""", true),
+            (SessionToolSurface.Close, $@"""{text}"":1", true),
+            (text, @"""why"":""w""", true),
+            ("browser_navigate", $@"""session"":""{text}"",""why"":""w"",""url"":""data:text/html,x""", true),
+
+            // A tool with a reason that is no text, and with two of them.
+            (text, @"""why"":5", false),
+            (text, @"""why"":""v"",""why"":""w""", true),
+        ];
+
+        var wrong = new List<string>();
+        var id = 7_000;
+
+        foreach (var (tool, arguments, isQuoted) in calls)
+        {
+            var before = rig.Logs.Records.Count;
+
+            id++;
+            await rig.Client.SendRawAsync($@"{{""jsonrpc"":""2.0"",""id"":{id},""method"":""tools/call"",""params"":{{""name"":""{tool}"",""arguments"":{{{arguments}}}}}}}");
+
+            var answer = await rig.Client.AwaitAsync(id, "tools/call");
+            var said = answer.Result is { } result ? TextOf(result) : string.Empty;
+            var lines = rig.Logs.Records.Skip(before).Select(static record => record.Message).ToList();
+
+            // A line has two such texts at the most, and a sentence around them.
+            if ((bool?)answer.Result?["isError"] is not true
+                || said.Contains(text, StringComparison.Ordinal) != isQuoted
+                || !lines.Any(line => line.Contains(text[..ProxyLog.LoggedCharacters] + "...", StringComparison.Ordinal))
+                || lines.Any(static line => line.Length > (2 * ProxyLog.LoggedCharacters) + 200))
+            {
+                wrong.Add($"{tool[..Math.Min(tool.Length, 30)]}: an answer of {said.Length} characters, and lines of {string.Join(", ", lines.Select(static line => line.Length))}");
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
     }
 
     /// <summary>

@@ -282,7 +282,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         var refusal = SessionErrors.CallCannotBeRead(tool, at.Member, at.NameTwice);
         var logger = await RecordWithWhatCanBeReadAsync(request, refusal).ConfigureAwait(false);
 
-        ProxyLog.CallCannotBeRead(logger, tool ?? Unreadable);
+        ProxyLog.CallCannotBeRead(logger, ProxyLog.Short(tool ?? Unreadable));
         await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
@@ -316,7 +316,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             var named = WireJson.Text(WireJson.Member(parameters, "name")) ?? Unreadable;
             var logger = await RecordWithWhatCanBeReadAsync(request, wrongKind.Message).ConfigureAwait(false);
 
-            ProxyLog.CallRefused(logger, named, wrongKind.Message);
+            ProxyLog.CallRefused(logger, ProxyLog.Short(named), ProxyLog.Short(wrongKind.Message));
             await RefuseAsync(call, wrongKind.Message).ConfigureAwait(false);
             return;
         }
@@ -345,7 +345,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             var absent = SessionErrors.ToolDoesNotExist(named, signatures);
             var recordedIn = await RecordOnTheNamedSessionAsync(session, named, why, absent).ConfigureAwait(false);
 
-            ProxyLog.ToolDoesNotExist(recordedIn, named);
+            ProxyLog.ToolDoesNotExist(recordedIn, ProxyLog.Short(named));
             await RefuseAsync(call, absent).ConfigureAwait(false);
             return;
         }
@@ -357,7 +357,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             var refusal = SessionErrors.UnrecognisedArguments(signature.Name, unrecognised, signature);
             var logger = await RecordOnTheNamedSessionAsync(about, signature.Name, why, refusal).ConfigureAwait(false);
 
-            ProxyLog.UnrecognisedArguments(logger, signature.Name, string.Join(", ", unrecognised));
+            ProxyLog.UnrecognisedArguments(logger, signature.Name, ProxyLog.Short(string.Join(", ", unrecognised)));
             await RefuseAsync(call, refusal).ConfigureAwait(false);
             return;
         }
@@ -379,7 +379,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             {
                 var recordedIn = await RecordOnTheNamedSessionAsync(about, name!, why, authored.Text).ConfigureAwait(false);
 
-                ProxyLog.CallRefused(recordedIn, name!, authored.Text);
+                ProxyLog.CallRefused(recordedIn, name!, ProxyLog.Short(authored.Text));
             }
 
             // The answer that opened the window already ends with a longer hint about it.
@@ -409,7 +409,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
 
         if (_sessions.Find(session) is not { } live)
         {
-            ProxyLog.UnknownSession(_logger, tool, session);
+            ProxyLog.UnknownSession(_logger, tool, ProxyLog.Short(session));
             await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
             return;
         }
@@ -429,7 +429,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
             }
 
             case SessionClaim.Releasing:
-                ProxyLog.UnknownSession(_logger, tool, session);
+                ProxyLog.UnknownSession(_logger, tool, ProxyLog.Short(session));
                 await RefuseAsync(call, await SessionManager.ExplainUnknownSessionAsync(tool, session).ConfigureAwait(false)).ConfigureAwait(false);
                 return;
 

@@ -203,7 +203,7 @@ ToolVerdictTests 14
 TraceViewerTests 10
 TreeDeleteTests 4
 UnreadableBrowserInstallTests 2
-UnrecognisedArgumentTests 5
+UnrecognisedArgumentTests 7
 UpdatePageTests 23
 UpdateSourceTests 3
 UpdateTests 19
