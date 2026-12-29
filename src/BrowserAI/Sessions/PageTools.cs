@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
+using ModelContextProtocol.Protocol;
 using static BrowserAI.Sessions.CallArguments;
 
 namespace BrowserAI.Sessions;
@@ -176,14 +177,6 @@ internal static class PageTools
     private static bool IsKept(char character) =>
         char.IsAsciiLetterOrDigit(character) || character is '_' or '-';
 
-    /// <summary>
-    /// The two JSON-RPC methods that finding the page of a page tool sends to the child.
-    /// </summary>
-    private const string ToolsListMethod = "tools/list";
-
-    /// <inheritdoc cref="ToolsListMethod"/>
-    private const string ToolsCallMethod = "tools/call";
-
     /// <summary>The upstream tool that says which page a page tool would run in.</summary>
     /// <remarks>
     /// A name and an argument value of upstream's own, not a schema. When upstream renames the
@@ -230,7 +223,7 @@ internal static class PageTools
             return PageToolResolution.Refused(wrongShape.Message);
         }
 
-        var listed = await live.Child.AskAsync(ToolsListMethod, new JsonObject(), cancellationToken).ConfigureAwait(false);
+        var listed = await live.Child.AskAsync(RequestMethods.ToolsList, new JsonObject(), cancellationToken).ConfigureAwait(false);
 
         if (listed.Response?.Result is not JsonObject list)
         {
@@ -238,12 +231,12 @@ internal static class PageTools
                 SessionErrors.PageToolIsNotOnThePage(name, []));
         }
 
-        var present = PageTools.In(list);
+        var present = In(list);
 
         if (page is { Length: > 0 } expected)
         {
             var tabs = await live.Child.AskAsync(
-                ToolsCallMethod,
+                RequestMethods.ToolsCall,
                 new JsonObject
                 {
                     ["name"] = TabsTool,
@@ -253,7 +246,7 @@ internal static class PageTools
 
             var listing = WireJson.TextOf(tabs.Response?.Result);
 
-            if (PageTools.CurrentTabUrl(listing) is not { } actual)
+            if (CurrentTabUrl(listing) is not { } actual)
             {
                 return PageToolResolution.Refused(
                     SessionErrors.PageToolCurrentPageIsUnknown(
@@ -268,8 +261,8 @@ internal static class PageTools
             }
         }
 
-        var wanted = PageTools.WireNameFor(name);
-        var matches = present.Where(tool => PageTools.WireNameMatches(tool.WireName, wanted)).ToList();
+        var wanted = WireNameFor(name);
+        var matches = present.Where(tool => WireNameMatches(tool.WireName, wanted)).ToList();
 
         if (matches.Count is 0)
         {

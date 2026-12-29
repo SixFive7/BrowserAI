@@ -168,7 +168,7 @@ internal sealed partial class ForbiddenDependencyTests
 
     /// <summary>A call of <c>tools/call</c>, with the tool it names where that stands in the call.</summary>
     [GeneratedRegex(
-        @"(?:\bRequestMethods\.ToolsCall|\bToolsCallMethod|""tools/call"")\s*,(?:\s*(?:new\s+JsonObject\s*\{\s*\[""name""\]\s*=\s*|Call\()(?:\w+\.)*(?<tool>\w+|""[^""]*"")\s*[,}])?",
+        @"(?:\bRequestMethods\.ToolsCall|""tools/call"")\s*,(?:\s*(?:new\s+JsonObject\s*\{\s*\[""name""\]\s*=\s*|Call\()(?:\w+\.)*(?<tool>\w+|""[^""]*"")\s*[,}])?",
         RegexOptions.CultureInvariant)]
     private static partial Regex OwnCall();
 
