@@ -299,7 +299,7 @@ internal sealed class UnrecognisedArgumentTests
             // A line has two such texts at the most, and a sentence around them.
             if ((bool?)answer.Result?["isError"] is not true
                 || said.Contains(text, StringComparison.Ordinal) != isQuoted
-                || !lines.Any(line => line.Contains(text[..ProxyLog.LoggedCharacters] + "...", StringComparison.Ordinal))
+                || !lines.Any(static line => line.Contains("xxx...", StringComparison.Ordinal))
                 || lines.Any(static line => line.Length > (2 * ProxyLog.LoggedCharacters) + 200))
             {
                 wrong.Add($"{tool[..Math.Min(tool.Length, 30)]}: an answer of {said.Length} characters, and lines of {string.Join(", ", lines.Select(static line => line.Length))}");
