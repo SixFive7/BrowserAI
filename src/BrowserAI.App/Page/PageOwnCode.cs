@@ -20,7 +20,6 @@ namespace BrowserAI.App.Page;
 internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience patience, WritesInTurn writes, ILogger logger, Action<PageNote> say, Action push)
 {
     private readonly Lock _gate = new();
-    private OwnCodeReading? _last;
 
     /// <summary>The switch as it was last read, or <see langword="null"/> before the first time.</summary>
     public OwnCodeReading? Last
@@ -29,7 +28,15 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
         {
             lock (_gate)
             {
-                return _last;
+                return field;
+            }
+        }
+
+        private set
+        {
+            lock (_gate)
+            {
+                field = value;
             }
         }
     }
@@ -62,11 +69,7 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
     {
         var read = await setting.ReadAsync().ConfigureAwait(false);
 
-        lock (_gate)
-        {
-            _last = read;
-        }
-
+        Last = read;
         return read;
     }
 
