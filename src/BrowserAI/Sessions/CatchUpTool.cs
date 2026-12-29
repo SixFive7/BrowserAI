@@ -219,7 +219,11 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
     /// <param name="origin">The <see cref="SessionRecord.Origin"/> of the record the call began with.</param>
     /// <param name="skip">How many entries stand before the page.</param>
     /// <param name="page">The page's number, for a refusal.</param>
-    internal static async Task<IReadOnlyList<SessionLogRow>> PageOfAsync(SessionPath location, string origin, long skip, int page)
+    /// <param name="total">
+    /// How many entries the answer speaks of. One that was written after they were counted is on no page of it, or its
+    /// heading would name more entries than it counts.
+    /// </param>
+    internal static async Task<IReadOnlyList<SessionLogRow>> PageOfAsync(SessionPath location, string origin, long skip, int page, long total = long.MaxValue)
     {
         IReadOnlyList<SessionLogRow>? rows;
 
@@ -227,7 +231,7 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
         {
             rows = await SessionLock.ReadStoreAsync(
                 location,
-                opened => string.Equals(opened.Origin(), origin, StringComparison.Ordinal) ? SessionRecordReader.Log(opened, skip, PageSize) : null,
+                opened => string.Equals(opened.Origin(), origin, StringComparison.Ordinal) ? SessionRecordReader.Log(opened, skip, Math.Min(PageSize, total - skip)) : null,
                 RenameWindow.Budget).ConfigureAwait(false);
         }
         catch (SqliteException refused)
@@ -273,7 +277,7 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
         var page = (int)wanted;
         var skip = page is 1 ? 0 : onPageOne + ((long)(page - 2) * PageSize);
 
-        var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, record.Origin, skip, page).ConfigureAwait(false);
+        var rows = page is 1 ? [.. first.Take(onPageOne)] : await PageOfAsync(location, record.Origin, skip, page, total).ConfigureAwait(false);
 
         var text = page is 1
             ? PageOne(theLog, await LookAroundAsync(location, record).ConfigureAwait(false))

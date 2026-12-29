@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -74,6 +75,33 @@ internal sealed class SessionLookTests
 
         _ = await Assert.That(async () => await SessionStore.RecordLookAsync(gone, look, origin: string.Empty)).Throws<SqliteException>();
         await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A call can be written into the log while a look reads it. The page ends where the count of the answer ends, or
+    /// its heading would name an entry past its own total.
+    /// </summary>
+    [Test]
+    public async Task AnEntryWrittenDuringTheLookIsOnNoPageOfItsAnswer()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("look-beside-a-call");
+        var path = SessionPath.For(Path.Combine(scratch.Path, "in-use"));
+
+        SessionFolders.Create(path);
+
+        await using var held = (await SessionLock.TryAcquireAsync(
+            path,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session that is used while it is read" },
+            NullLogger.Instance)).Acquired!;
+
+        for (var call = 0; call < 3; call++)
+        {
+            _ = await held.AppendAsync("browser_snapshot", "a call");
+        }
+
+        // The answer counted two, and the third came after that.
+        await Assert.That((await CatchUpTool.PageOfAsync(path, held.Record.Origin, skip: 1, page: 2, total: 2)).Count).IsEqualTo(1);
+        await Assert.That((await CatchUpTool.PageOfAsync(path, held.Record.Origin, skip: 1, page: 2, total: 3)).Count).IsEqualTo(2);
     }
 
     /// <summary>

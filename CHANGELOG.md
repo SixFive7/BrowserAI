@@ -478,7 +478,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The same entries stay on the same page of a session's log.**
   An error that came in later could move entries from page 1 to page 2, so that a reader missed them.
-  A very long error is now shortened on page 1, with the number of characters left out.
+  A very long error is now shortened on page 1, with the number of characters left out. And a page no
+  longer shows a call that came after its entries were counted, as in "entries 2-3 of 2".
 
 - 🐛 **A session's last close, its purpose and its age are right after the PC's clock was set back.**
   And a close that came while the session was still opening no longer reads as a crash of BrowserAI.
