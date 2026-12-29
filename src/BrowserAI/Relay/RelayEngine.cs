@@ -71,7 +71,7 @@ internal sealed partial class RelayEngine
     /// Puts this process at Below Normal processor and Low disk priority: <see cref="Interop.ProcessPriority.Lower"/>
     /// in production. Zero says it is done, and anything else is Windows' refusal. Asked once in a relay's life.
     /// </param>
-    /// <param name="clock">The clock every countdown runs on.</param>
+    /// <param name="clock">The clock every countdown runs on. The type makes sure that its timestamp and its timers agree about sleep.</param>
     /// <param name="logger">Where the relay logs.</param>
     public RelayEngine(
         Stream clientInput,
@@ -83,7 +83,7 @@ internal sealed partial class RelayEngine
         RelayFacts facts,
         IToolListRecord toolListRecord,
         Func<int> giveWay,
-        TimeProvider clock,
+        AwakeClock clock,
         ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(clientInput);
@@ -110,6 +110,8 @@ internal sealed partial class RelayEngine
         _clock = clock;
         MadeAt = clock.GetUtcNow();
         _madeAtTimestamp = clock.GetTimestamp();
+        _idle = new IdleMoment(clock, MadeAt);
+        _reportedIdleAt = _idle.Planned;
         _logger = logger;
     }
 
@@ -145,7 +147,7 @@ internal sealed partial class RelayEngine
     /// <remarks>
     /// It is not the PC's clock: Windows can set that back, by an hour in the first minutes after a start, and
     /// every deadline would then lie an hour further away. What another process reads or what is written down is
-    /// <see cref="WallNow"/>.
+    /// <see cref="WallNow"/>. It stands still while the PC sleeps, as the background does whose answers it waits for.
     /// </remarks>
     private DateTimeOffset Now => MadeAt + _clock.GetElapsedTime(_madeAtTimestamp);
 
@@ -168,9 +170,6 @@ internal sealed partial class RelayEngine
         {
             throw new InvalidOperationException("A relay engine runs once.");
         }
-
-        _idleAt = WallNow;
-        _reportedIdleAt = _idleAt;
 
         using var stopping = new CancellationTokenSource();
         _stopping = stopping.Token;

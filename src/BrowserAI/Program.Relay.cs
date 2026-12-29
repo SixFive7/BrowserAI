@@ -86,7 +86,7 @@ internal static partial class Program
             // The relay lowers its own priority after its first tool list, so that the app does not wait longer
             // for it.
             ProcessPriority.Lower,
-            TimeProvider.System,
+            AwakeClock.OfThisPc,
             relayLogger);
 
         var end = await engine.RunAsync(stopping.Token).ConfigureAwait(false);

@@ -33,6 +33,7 @@ internal sealed class ManualClock : TimeProvider
     private readonly List<ManualTimer> _disposed = [];
 
     private long _now;
+    private long _asleep;
     private long _wallClockOffset;
     private int _created;
     private ManualTimer? _newest;
@@ -68,7 +69,10 @@ internal sealed class ManualClock : TimeProvider
     /// An action handed to <see cref="AtTheNextReading"/> runs here once, after the reading
     /// and before it is returned, as it does at <see cref="GetUtcNow"/>.
     /// </remarks>
-    public override long GetTimestamp()
+    public override long GetTimestamp() => AwakeTimestamp() + Volatile.Read(ref _asleep);
+
+    /// <summary>The timestamp without what <see cref="Sleep"/> added, which is what the timers go by.</summary>
+    public long AwakeTimestamp()
     {
         var now = Ticks;
         Interlocked.Exchange(ref _atTheNextReading, null)?.Invoke();
@@ -76,11 +80,17 @@ internal sealed class ManualClock : TimeProvider
     }
 
     /// <summary>
-    /// The Unix epoch plus the clock's ticks, and what <see cref="SetTheWallClock"/> added.
+    /// Lets the PC sleep, as <see cref="TimeProvider.System"/> shows it on Windows: the timestamp and the time of day
+    /// have gone on at the wake, and no timer has.
+    /// </summary>
+    public void Sleep(TimeSpan asleep) => _ = Interlocked.Add(ref _asleep, asleep.Ticks);
+
+    /// <summary>
+    /// The Unix epoch plus the clock's ticks, and what <see cref="Sleep"/> and <see cref="SetTheWallClock"/> added.
     /// </summary>
     public override DateTimeOffset GetUtcNow()
     {
-        var now = DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(Ticks + Volatile.Read(ref _wallClockOffset));
+        var now = DateTimeOffset.UnixEpoch + TimeSpan.FromTicks(Ticks + Volatile.Read(ref _asleep) + Volatile.Read(ref _wallClockOffset));
         Interlocked.Exchange(ref _atTheNextReading, null)?.Invoke();
         return now;
     }

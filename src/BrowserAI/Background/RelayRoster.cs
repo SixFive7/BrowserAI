@@ -195,7 +195,7 @@ internal sealed class RelayRoster : IUpdateRelays
         {
             _ = _arriving.Remove(greeting.Id);
             _ = _entries.TryGetValue(greeting.Id, out replaced);
-            _entries[greeting.Id] = new Entry(greeting, link) { IdleAt = idleAt, Process = process };
+            _entries[greeting.Id] = new Entry(greeting, link) { Idle = new IdleMoment(_clock, idleAt), Process = process };
         }
 
         replaced?.Process?.Dispose();
@@ -247,7 +247,7 @@ internal sealed class RelayRoster : IUpdateRelays
             {
                 if (notice.IdleAt is { } idleAt)
                 {
-                    entry.IdleAt = idleAt;
+                    entry.Idle = new IdleMoment(_clock, idleAt);
                 }
 
                 // The first thread named stays for the relay's life: one Codex server serves one thread.
@@ -399,7 +399,7 @@ internal sealed class RelayRoster : IUpdateRelays
         var idleAt = result["idleAt"] is JsonValue at
             && at.TryGetValue<string>(out var text)
             && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? parsed
+                ? new IdleMoment(_clock, parsed).At
                 : entry.IdleAt;
         var callInFlight = result["callInFlight"] is JsonValue busy && busy.TryGetValue<bool>(out var inFlight) && inFlight;
 
@@ -515,7 +515,10 @@ internal sealed class RelayRoster : IUpdateRelays
 
         public IRelayLink Link { get; } = link;
 
-        public DateTimeOffset IdleAt { get; set; }
+        /// <summary>When its countdown runs out, as it was last told.</summary>
+        public required IdleMoment Idle { get; set; }
+
+        public DateTimeOffset IdleAt => Idle.At;
 
         /// <summary>The thread of Codex's first call that named one, or <see langword="null"/>.</summary>
         public string? ThreadId { get; set; }

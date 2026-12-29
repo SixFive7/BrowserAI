@@ -698,7 +698,7 @@ internal static class HandWrittenRecord
     /// Writes a record. What is <see langword="null"/> is left out, except the build, which is then
     /// the rig's own.
     /// </summary>
-    public static async Task WriteAsync(string path, int processId, long createdFileTime, string? ended = null, int? exitCode = null, DateTimeOffset? exitedAt = null, string? build = null)
+    public static async Task WriteAsync(string path, int processId, long createdFileTime, string? ended = null, int? exitCode = null, DateTimeOffset? exitedAt = null, string? build = null, long? signedInAt = null)
     {
         var record = new JsonObject
         {
@@ -708,6 +708,11 @@ internal static class HandWrittenRecord
             ["build"] = build ?? BackgroundServerRig.Build,
             ["image"] = @"C:\Users\someone\BrowserAI\current\BrowserAI.exe",
         };
+
+        if (signedInAt is { } signedIn)
+        {
+            record["signedInAt"] = signedIn;
+        }
 
         if (ended is not null)
         {
@@ -732,6 +737,6 @@ internal static class HandWrittenRecord
     /// <summary>
     /// Writes the record of a background that is gone and recorded no clean end: a crash.
     /// </summary>
-    public static async Task GoneAsync(string path, int? exitCode = null, DateTimeOffset? exitedAt = null) =>
-        await WriteAsync(path, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: null, exitCode, exitedAt);
+    public static async Task GoneAsync(string path, int? exitCode = null, DateTimeOffset? exitedAt = null, long? signedInAt = null) =>
+        await WriteAsync(path, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: null, exitCode, exitedAt, build: null, signedInAt);
 }

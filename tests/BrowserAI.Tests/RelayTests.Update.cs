@@ -92,6 +92,32 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// The countdown is told as a moment on the PC's clock, which can be set back after it. The relay is ready to end
+    /// after ten quiet minutes all the same.
+    /// </summary>
+    [Test]
+    public async Task AClockSetBackDoesNotMakeTheCountdownLonger()
+    {
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+
+        var ranOut = RelayRig.At(RelayConstants.IdleCountdown - TimeSpan.FromHours(1));
+        var running = await AskAsync(background, "r1");
+
+        await Assert.That((bool?)running.Result!["ready"]).IsFalse();
+        await Assert.That(Json.Text(running.Result, "idleAt")).IsEqualTo(ranOut);
+
+        await rig.StepAsync(RelayConstants.IdleCountdown);
+        var ready = await AskAsync(background, "r2");
+
+        await Assert.That((bool?)ready.Result!["ready"]).IsTrue().Because(ready.Text);
+        await Assert.That(Json.Text(ready.Result, "idleAt")).IsEqualTo(ranOut);
+    }
+
+    /// <summary>
     /// After a yes, the relay holds what its client sends, and the first message sends one withdrawal,
     /// because it is activity and calls the update off for everyone. <c>ping</c> is still answered and
     /// withdraws nothing. When the update is called off, what was held goes on in order.

@@ -26,9 +26,9 @@ internal sealed partial class RelayEngine
     private readonly List<Deferred> _deferred = [];
 
     /// <summary>When the activity countdown runs out, on the PC's clock, as the background reads it.</summary>
-    private DateTimeOffset _idleAt;
+    private IdleMoment _idle;
 
-    /// <summary>The countdown the background was last told.</summary>
+    /// <summary>The countdown the background was last told, as it was planned.</summary>
     private DateTimeOffset _reportedIdleAt;
 
     /// <summary>When the background was last told it, for the spacing of reports.</summary>
@@ -49,7 +49,7 @@ internal sealed partial class RelayEngine
     /// <summary>The client did something other than <c>ping</c>: the countdown starts again, and the background hears of it.</summary>
     private void Activity()
     {
-        _idleAt = WallNow + RelayConstants.IdleCountdown;
+        _idle = new IdleMoment(_clock, WallNow + RelayConstants.IdleCountdown);
 
         if (!_agreed)
         {
@@ -62,8 +62,8 @@ internal sealed partial class RelayEngine
         if (!_withdrawn)
         {
             _withdrawn = true;
-            _link?.Send(RelayWire.Notification(RelayProtocol.Withdraw, new JsonObject { ["idleAt"] = RelayWire.Instant(_idleAt) }));
-            _reportedIdleAt = _idleAt;
+            _link?.Send(RelayWire.Notification(RelayProtocol.Withdraw, new JsonObject { ["idleAt"] = RelayWire.Instant(_idle.At) }));
+            _reportedIdleAt = _idle.Planned;
             _lastReportAt = Now;
             RelayLog.Withdrawn(_logger);
         }
@@ -75,7 +75,7 @@ internal sealed partial class RelayEngine
     /// </summary>
     private void ReportActivity()
     {
-        if (_phase is not LinkPhase.Ready || _agreed || _link is null || _reportedIdleAt == _idleAt)
+        if (_phase is not LinkPhase.Ready || _agreed || _link is null || _reportedIdleAt == _idle.Planned)
         {
             return;
         }
@@ -89,8 +89,8 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        _link.Send(RelayWire.Notification(RelayProtocol.Activity, new JsonObject { ["idleAt"] = RelayWire.Instant(_idleAt) }));
-        _reportedIdleAt = _idleAt;
+        _link.Send(RelayWire.Notification(RelayProtocol.Activity, new JsonObject { ["idleAt"] = RelayWire.Instant(_idle.At) }));
+        _reportedIdleAt = _idle.Planned;
         _lastReportAt = now;
     }
 
@@ -111,19 +111,20 @@ internal sealed partial class RelayEngine
             || _awaitingExplanation.Count > 0
             || _deferred.Exists(waiting => waiting.Frame.Kind is FrameKind.Request);
 
-        var ready = WallNow >= _idleAt && !callInFlight && _deferred.Count is 0;
+        var idleAt = _idle.At;
+        var ready = WallNow >= idleAt && !callInFlight && _deferred.Count is 0;
 
         var answer = new JsonObject
         {
             ["ready"] = ready,
-            ["idleAt"] = RelayWire.Instant(_idleAt),
+            ["idleAt"] = RelayWire.Instant(idleAt),
         };
 
         if (ready)
         {
             _agreed = true;
             _withdrawn = false;
-            RelayLog.Agreed(_logger, _idleAt);
+            RelayLog.Agreed(_logger, idleAt);
         }
         else
         {

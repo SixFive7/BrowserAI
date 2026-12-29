@@ -178,7 +178,7 @@ internal sealed partial class RelayEngine
             ["reconnect"] = NameOf(_reconnect),
             ["folder"] = _facts.Folder,
             ["dataRoot"] = _facts.DataRoot,
-            ["idleAt"] = RelayWire.Instant(_idleAt),
+            ["idleAt"] = RelayWire.Instant(_idle.At),
         };
 
         // Only when they were read: a client BrowserAI reads no records of has neither.
@@ -195,7 +195,7 @@ internal sealed partial class RelayEngine
         _link.Send(RelayWire.Request(Hello, RelayProtocol.Hello, greeting));
 
         // The greeting tells the background the countdown, so the next activity report is spaced from it.
-        _reportedIdleAt = _idleAt;
+        _reportedIdleAt = _idle.Planned;
         _lastReportAt = Now;
 
         UpdateProbing();

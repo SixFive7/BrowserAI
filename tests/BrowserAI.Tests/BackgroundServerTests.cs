@@ -213,6 +213,9 @@ internal sealed class BackgroundServerTests
             update.Clock,
             NullLogger.Instance);
 
+        // Both rigs stand for one PC, which has one clock.
+        rig.Clock.SetTheWallClock(update.Clock.GetUtcNow() - rig.Clock.GetUtcNow());
+
         // A relay in the middle of its countdown holds the update, so the person installs it.
         using var held = await rig.ConnectARelayAsync(update.Clock.GetUtcNow() + RelayConstants.IdleCountdown);
 
@@ -642,7 +645,8 @@ internal sealed class BackgroundServerTests
         var told = rig.Changes;
 
         // Activity moves the countdown, and the update core is told.
-        var moved = greeted + RelayConstants.IdleCountdown;
+        rig.Clock.Advance(TimeSpan.FromMinutes(1));
+        var moved = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
 
         await relay.SendAsync(Notification(RelayProtocol.Activity, moved));
         _ = await relay.ListAsync();
@@ -652,7 +656,8 @@ internal sealed class BackgroundServerTests
         await Assert.That(rig.Withdrawn).IsEmpty();
 
         // A withdrawn yes is told by the relay's name, and moves the countdown too.
-        var withdrawn = moved + RelayConstants.IdleCountdown;
+        rig.Clock.Advance(TimeSpan.FromMinutes(1));
+        var withdrawn = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
 
         await relay.SendAsync(Notification(RelayProtocol.Withdraw, withdrawn));
         _ = await relay.ListAsync();
@@ -674,6 +679,25 @@ internal sealed class BackgroundServerTests
 
         await Assert.That(list.Result).IsNotNull().Because(list.Text);
         await Assert.That(rig.Withdrawn.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A relay tells its countdown as a moment on the PC's clock, which can be set back after it. Its hold on an update
+    /// ends after ten minutes all the same.
+    /// </summary>
+    [Test]
+    public async Task AClockSetBackDoesNotMakeARelayHoldAnUpdateLonger()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+
+        var greeted = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
+        using var relay = await rig.ConnectARelayAsync(greeted);
+
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+        await Assert.That(rig.OnlyRelay().IdleAt).IsEqualTo(greeted - TimeSpan.FromHours(1));
+
+        rig.Clock.Advance(RelayConstants.IdleCountdown);
+        await Assert.That(rig.OnlyRelay().IdleAt).IsLessThanOrEqualTo(rig.Clock.GetUtcNow());
     }
 
     /// <summary>

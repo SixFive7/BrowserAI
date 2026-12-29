@@ -45,7 +45,7 @@ internal sealed class RelayRig : IAsyncDisposable
             facts ?? Facts,
             Record,
             giveWay ?? (static () => 0),
-            Clock,
+            new AwakeClock(Clock, Clock.AwakeTimestamp),
             _logs.CreateLogger(nameof(RelayEngine)));
 
         Running = Engine.RunAsync(_stop.Token);
