@@ -125,12 +125,29 @@
       The notices that Velopack and the others ask for have to ship with the program.
       Those of Node.js and Playwright are files in the payload; the packages compiled
       into BrowserAI.exe leave none behind, so this file is added on every publish.
+
+      The .NET runtime and ASP.NET Core are compiled in too. Their licence, and their
+      list of what they hold of others, come out of the packages that this publish
+      compiles, so a new version brings its own. For the runtime that is the package of
+      the ahead-of-time compiler, and not the one that the .NET SDK names beside it and
+      leaves out. They are always copied: a file that is left of another version may well
+      be the newer one.
     -->
-  <Target Name="AddNoticesToPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+  <Target Name="AddNoticesToPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolveFrameworkReferences">
     <ItemGroup>
+      <CompiledFramework Include="Microsoft.NETCore.App" Package="@(ResolvedTargetILCompilerPack->'%(PackageDirectory)')" />
+      <CompiledFramework Include="@(ResolvedFrameworkReference)" Exclude="Microsoft.NETCore.App" Package="%(ResolvedFrameworkReference.RuntimePackPath)" />
       <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)..\..\THIRD-PARTY-NOTICES.txt">
         <RelativePath>THIRD-PARTY-NOTICES.txt</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="%(CompiledFramework.Package)\LICENSE.txt">
+        <RelativePath>notices\%(CompiledFramework.Identity)\LICENSE.txt</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="%(CompiledFramework.Package)\THIRD-PARTY-NOTICES.txt">
+        <RelativePath>notices\%(CompiledFramework.Identity)\THIRD-PARTY-NOTICES.txt</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>

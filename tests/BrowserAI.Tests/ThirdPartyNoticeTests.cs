@@ -44,6 +44,10 @@ internal sealed class ThirdPartyNoticeTests
         ("playwright, its own third-party notices", @"payload\mcp\node_modules\playwright\ThirdPartyNotices.txt"),
         ("RegisterAI, whose licence is compiled into it and printed by its license verb", @"payload\registerai\RegisterAI.exe"),
         ("Velopack, ModelContextProtocol and Microsoft.Extensions.*, plus the trademark disclaimer", "THIRD-PARTY-NOTICES.txt"),
+        ("the .NET runtime, MIT, compiled into BrowserAI.exe", @"notices\Microsoft.NETCore.App\LICENSE.txt"),
+        ("the .NET runtime, what it holds of others", @"notices\Microsoft.NETCore.App\THIRD-PARTY-NOTICES.txt"),
+        ("ASP.NET Core, MIT, compiled into BrowserAI.exe", @"notices\Microsoft.AspNetCore.App\LICENSE.txt"),
+        ("ASP.NET Core, what it holds of others", @"notices\Microsoft.AspNetCore.App\THIRD-PARTY-NOTICES.txt"),
     ];
 
     /// <summary>
@@ -263,6 +267,85 @@ internal sealed class ThirdPartyNoticeTests
     }
 
     /// <summary>
+    /// A publish takes the licence of each framework that is compiled into the program, and its list of what
+    /// others made, from the package whose assemblies it compiles.
+    /// </summary>
+    /// <remarks>
+    /// MSBuild is asked which files a publish would copy and which assemblies it would compile, and compiles nothing.
+    /// It is told for which PC, as a publish is, because without that the .NET SDK takes no package of the runtime.
+    /// The SDK chooses the packages, and no lock file of this repository names them, so the texts cannot be compared
+    /// with a version here.
+    /// </remarks>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task APublishTakesTheNoticesOfEachFrameworkFromThePackageItCompiles()
+    {
+        var asked = await ChildRunner.RunAsync(
+            "dotnet",
+            [
+                "msbuild",
+                Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "BrowserAI.csproj"),
+                "-nologo",
+                "-p:Configuration=Release",
+                "-p:RuntimeIdentifier=win-x64",
+                "-p:SelfContained=true",
+                "-t:ResolveFrameworkReferences;SetupProperties;ResolveRuntimePackAssets;AddNoticesToPublish",
+                "-getItem:DefaultFrameworkAssemblies",
+                "-getItem:RuntimePackAsset",
+                "-getItem:ResolvedFileToPublish",
+            ],
+            RepositoryLayout.Root.FullName,
+            TestDefaults.ProcessHang);
+
+        await Assert.That(asked.ExitCode).IsEqualTo(0).Because(asked.StandardOutput + asked.StandardError);
+
+        using var said = JsonDocument.Parse(asked.StandardOutput);
+        var items = said.RootElement.GetProperty("Items");
+
+        // The .NET SDK names the assemblies of every framework, and those of the runtime once more for a program that is
+        // not compiled ahead of time. A publish puts the compiler's own in their place, by name.
+        var ofTheCompiler = items.GetProperty("DefaultFrameworkAssemblies").EnumerateArray().Select(static item => item.GetProperty("FullPath").GetString()!).ToList();
+        var replaced = ofTheCompiler.Select(static file => Path.GetFileName(file)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<string> compiled =
+        [
+            .. ofTheCompiler,
+            .. items.GetProperty("RuntimePackAsset").EnumerateArray()
+                .Where(static item => item.GetProperty("AssetType").GetString() is "runtime")
+                .Select(static item => item.GetProperty("FullPath").GetString()!)
+                .Where(file => !replaced.Contains(Path.GetFileName(file))),
+        ];
+
+        var copied = items.GetProperty("ResolvedFileToPublish").EnumerateArray()
+            .ToDictionary(static item => item.GetProperty("RelativePath").GetString()!, static item => item.GetProperty("FullPath").GetString()!, StringComparer.OrdinalIgnoreCase);
+
+        string[] frameworks = ["Microsoft.NETCore.App", .. await ProductFrameworkReferencesAsync()];
+
+        foreach (var framework in frameworks)
+        {
+            var licence = copied.GetValueOrDefault($@"notices\{framework}\LICENSE.txt");
+            var others = copied.GetValueOrDefault($@"notices\{framework}\THIRD-PARTY-NOTICES.txt");
+
+            await Assert.That(licence).IsNotNull().Because($"{framework} is compiled in, and a publish copies {string.Join(", ", copied.Keys)}");
+            await Assert.That(others).IsNotNull().Because($"{framework} is compiled in, and a publish copies {string.Join(", ", copied.Keys)}");
+
+            var package = Path.GetDirectoryName(licence!)! + Path.DirectorySeparatorChar;
+
+            await Assert.That(others!).StartsWith(package, StringComparison.OrdinalIgnoreCase);
+            await Assert.That(compiled.Count(file => file.StartsWith(package, StringComparison.OrdinalIgnoreCase))).IsGreaterThan(0)
+                .Because($"nothing that is compiled comes from {package}, but from {string.Join(", ", compiled.Select(static file => Path.GetDirectoryName(file)).Distinct())}");
+
+            // They are what they are called.
+            await Assert.That(await File.ReadAllTextAsync(licence!)).Contains("The MIT License (MIT)");
+            await Assert.That(await File.ReadAllTextAsync(others!)).Contains("License notice for ");
+        }
+
+        // Every assembly that is compiled in belongs to a package whose notices ship.
+        var packages = copied.Where(static file => file.Key.StartsWith(@"notices\", StringComparison.OrdinalIgnoreCase)).Select(static file => Path.GetDirectoryName(file.Value)! + Path.DirectorySeparatorChar).ToList();
+
+        await Assert.That(string.Join(Environment.NewLine, compiled.Where(file => !packages.Any(package => file.StartsWith(package, StringComparison.OrdinalIgnoreCase))))).IsEmpty();
+    }
+
+    /// <summary>
     /// The notices name every package the payload ships and every browser family the product provisions.
     /// </summary>
     /// <remarks>
@@ -283,6 +366,12 @@ internal sealed class ThirdPartyNoticeTests
 
         // The lock did parse to something.
         await Assert.That(packages.Count).IsGreaterThan(2);
+
+        // Whoever reads the file finds every other one from it.
+        offences.AddRange(Obligations
+            .Where(static obligation => obligation.Path is not "THIRD-PARTY-NOTICES.txt")
+            .Where(obligation => !notices.Contains(obligation.Path, StringComparison.Ordinal))
+            .Select(static obligation => $"'{obligation.Path}' ships ({obligation.Obligation}) and THIRD-PARTY-NOTICES.txt does not say where it is"));
 
         // As a whole word: `playwright` is a part of both `@playwright/mcp` and `playwright-core`.
         offences.AddRange(packages

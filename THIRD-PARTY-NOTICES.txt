@@ -17,6 +17,10 @@ Where each notice lives inside the artifact
                           payload\mcp\node_modules\playwright\ThirdPartyNotices.txt
   RegisterAI              payload\registerai\RegisterAI.exe, which prints it when
                           run as: RegisterAI.exe license
+  .NET runtime            notices\Microsoft.NETCore.App\LICENSE.txt
+                          notices\Microsoft.NETCore.App\THIRD-PARTY-NOTICES.txt
+  ASP.NET Core            notices\Microsoft.AspNetCore.App\LICENSE.txt
+                          notices\Microsoft.AspNetCore.App\THIRD-PARTY-NOTICES.txt
   Velopack                this file, below
   ModelContextProtocol    this file, below
   Microsoft.Extensions.*  this file, below
@@ -34,6 +38,12 @@ is by the author of BrowserAI and has a licence of its own,
 LicenseRef-RegisterAI-FSL-1.1-MIT-5yr: the Functional Source License 1.1 with
 MIT as its future licence, changed to a term of five years. The program holds
 the full text and prints it. Its version is in payload\payload.json.
+
+The .NET runtime and ASP.NET Core are compiled into BrowserAI.exe. Both are MIT.
+The files in the folder notices are Microsoft's own, from the packages that this
+BrowserAI.exe was built with. THIRD-PARTY-NOTICES.txt in each names what they hold
+of others, such as zlib-ng, Brotli and zstd, with its licence. RegisterAI.exe holds
+the .NET runtime too, under the same licence.
 
 The last three of the list have no file of their own in the installed program.
 They are compiled into BrowserAI.exe, so their licences are below in full.

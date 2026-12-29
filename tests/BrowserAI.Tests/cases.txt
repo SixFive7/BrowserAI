@@ -193,7 +193,7 @@ StraySweepLockTests 1
 StraySweepTests 31
 SuiteCasesTests 6
 SuiteCoverageTests 42
-ThirdPartyNoticeTests 9
+ThirdPartyNoticeTests 10
 ToastActivationTests 7
 ToastInteropTests 4
 ToastPageStartTests 1
