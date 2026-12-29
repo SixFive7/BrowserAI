@@ -116,10 +116,6 @@ puts each headline on the release page, with a link to its details.
   They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
   that is not closed by then can lose the last half minute of its logins.
 
-- 🐛 **When BrowserAI's page cannot start, BrowserAI says so and your browsers stay open.**
-  Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
-  with every browser an agent had open.
-
 - 🐛 **BrowserAI's log can no longer fill your disk.**
   A day takes 128 MB at most, and the last quarter of that is for warnings and errors, so that they
   are not lost when something else writes too much. A program on your PC that keeps sending wrong
@@ -145,6 +141,11 @@ puts each headline on the release page, with a link to its details.
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
   lost before. A BrowserAI process that stands still while it writes no longer holds up the others.
   And one old file that is open somewhere no longer keeps the other old files from being removed.
+
+- 🐛 **Your browsers stay open when BrowserAI's page cannot start.**
+  Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
+  with every browser an agent had open. Now your click ends at once, and BrowserAI's log has the reason.
+  The page also no longer waits for a small file of its own that Windows does not hand over.
 
 ## [2.1.0] - 2026-12-29
 

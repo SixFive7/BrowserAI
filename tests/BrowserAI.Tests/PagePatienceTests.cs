@@ -63,6 +63,36 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
+    /// A start gets its address while the record of the last one cannot be read. The page listens on a port
+    /// that Windows picks then.
+    /// </summary>
+    [Test]
+    public async Task AStartIsHandedItsAddressWhileTheRecordOfTheLastOneIsNotRead()
+    {
+        var memory = new HeldMemory { ReadHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+
+        memory.Hold.SetResult();
+
+        await using var rig = await PageRig.CreateAsync(memory: memory);
+
+        try
+        {
+            var handed = rig.HandOutAsync();
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, handed)).IsTrue().Because("a start that gets no answer ends the background with every browser");
+            await Assert.That(await handed).IsEqualTo(rig.Root + "?tab=1");
+            await Assert.That((await PageRig.GetAsync(await handed)).Status).IsEqualTo(200);
+        }
+        finally
+        {
+            memory.ReadHold.SetResult();
+        }
+
+        // What the late read brings changes nothing for the listener that is up.
+        await Assert.That(await rig.HandOutAsync()).IsEqualTo(rig.Root + "?tab=2");
+    }
+
+    /// <summary>
     /// A page is drawn from memory while the read of the sessions takes long, the read's result
     /// follows once it is in, and no second read runs beside the first.
     /// </summary>
@@ -570,15 +600,27 @@ internal sealed class PagePatienceTests
         return true;
     }
 
-    /// <summary>A listener's memory whose every write waits until the test lets go.</summary>
+    /// <summary>A listener's memory whose every write waits until the test lets go, and its reads where a test says so.</summary>
     private sealed class HeldMemory : IPageListenerMemory
     {
         public TaskCompletionSource Hold { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>While it is set, every read waits on it.</summary>
+        public TaskCompletionSource? ReadHold { get; init; }
+
         /// <summary>The tab number of each write, in the order the writes ended.</summary>
         public ConcurrentQueue<int> Written { get; } = new();
 
-        public Task<PageListenerRecall> ReadAsync() => Task.FromResult(new PageListenerRecall(null, 0));
+        public async Task<PageListenerRecall> ReadAsync()
+        {
+            if (ReadHold is not { } hold)
+            {
+                return new PageListenerRecall(null, 0);
+            }
+
+            await hold.Task;
+            return new PageListenerRecall(null, 40);
+        }
 
         public async Task WriteAsync(int port, int tab, string name)
         {

@@ -677,11 +677,11 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         // Every What is new link opens this page, so opening it counts as having seen the notice.
         if (kind is PageKind.Changelog)
         {
-            await MarkNoticeSeenAsync().ConfigureAwait(false);
+            _ = await InPatienceAsync(MarkNoticeSeenAsync()).ConfigureAwait(false);
         }
         else
         {
-            await EnsureNoticeAsync().ConfigureAwait(false);
+            await WaitForTheNoticeAsync().ConfigureAwait(false);
         }
 
         // The page is drawn with a first reading; the next ones come through its tab's stream.
@@ -899,7 +899,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         try
         {
-            await EnsureNoticeAsync().ConfigureAwait(false);
+            await WaitForTheNoticeAsync().ConfigureAwait(false);
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
 
@@ -1324,9 +1324,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>
     /// Reads the after-update notice's record, and after an update records the new version as one whose notice
     /// waits to be seen. The background calls it as it starts, so that this is written also when no page is
-    /// opened before the next start.
+    /// opened before the next start. It waits no longer than <see cref="ProcessBounds.PageReadPatience"/>, because
+    /// the background answers nobody before this returns.
     /// </summary>
-    public Task PrepareAsync() => EnsureNoticeAsync();
+    public Task PrepareAsync() => InPatienceAsync(EnsureNoticeAsync());
 
     /// <summary>Whether a page shows the CPU and memory figures.</summary>
     private static bool ShowsUsage(PageKind kind) => kind is PageKind.Status or PageKind.Sessions;
@@ -1388,6 +1389,26 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Waits for the notice's record, for no longer than <see cref="ProcessBounds.PageReadPatience"/>. A page that
+    /// is drawn without it gets the notice in a new state once the record is read.
+    /// </summary>
+    private async Task WaitForTheNoticeAsync()
+    {
+        var loading = EnsureNoticeAsync();
+
+        if (!await InPatienceAsync(loading).ConfigureAwait(false))
+        {
+            _ = pushAfterAsync(loading);
+        }
+
+        async Task pushAfterAsync(Task loaded)
+        {
+            await loaded.ConfigureAwait(false);
+            Push();
+        }
+    }
+
     /// <summary>Reads the notice's record once; every caller awaits the same read.</summary>
     private Task EnsureNoticeAsync()
     {
@@ -1404,6 +1425,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     private async Task LoadNoticeAsync(TaskCompletionSource loaded)
     {
+        // Opening a file holds the thread that asks, and the caller waits for this read only so long.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
         try
         {
             var record = await UpdateNoticeFile.ReadAsync(_facts.DataRoot).ConfigureAwait(false);
@@ -1937,12 +1961,26 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _ = StartRegistrationRead();
     }
 
-    /// <summary>What the listener of this data root last remembered, or nothing where that cannot be read.</summary>
+    /// <summary>What the listener of this data root last remembered, or nothing where that cannot be read in time.</summary>
+    /// <remarks>
+    /// The read runs on the thread pool, because opening a file holds the thread that asks. It is waited for no
+    /// longer than <see cref="ProcessBounds.PageRecallPatience"/>: a start left unanswered for
+    /// <see cref="ProcessBounds.PersonStartHungBound"/> ends the background with every browser. A listener that
+    /// starts without the record writes a new one, so what a late read brings is of no use.
+    /// </remarks>
     private async Task<PageListenerRecall> RecallAsync()
     {
         try
         {
-            return await Memory.ReadAsync().ConfigureAwait(false);
+            var read = Task.Run(Memory.ReadAsync, CancellationToken.None);
+
+            if (await WithinAsync(read, ProcessBounds.PageRecallPatience).ConfigureAwait(false))
+            {
+                return await read.ConfigureAwait(false);
+            }
+
+            PageServiceLog.MemorySlow(_logger, ProcessBounds.PageRecallPatience.TotalSeconds);
+            return new PageListenerRecall(null, 0);
         }
 #pragma warning disable CA1031 // A memory that cannot be read is a port Windows picks, never a page that does not open.
         catch (Exception failure)
@@ -2116,6 +2154,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         [LoggerMessage(EventId = 7018, Level = LogLevel.Warning, Message = "The page's last port could not be read, so its listener takes a port Windows picks.")]
         public static partial void MemoryUnread(ILogger logger, Exception failure);
+
+        [LoggerMessage(EventId = 7023, Level = LogLevel.Warning, Message = "The page's last port was not read within {Seconds} seconds, so its listener takes a port Windows picks.")]
+        public static partial void MemorySlow(ILogger logger, double seconds);
 
         [LoggerMessage(EventId = 7019, Level = LogLevel.Warning, Message = "The page's port could not be written down, so the next background may listen on another port, where a browser asks again before opening BrowserAI.")]
         public static partial void MemoryUnwritten(ILogger logger, Exception failure);

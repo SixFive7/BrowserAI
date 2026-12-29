@@ -182,6 +182,12 @@ internal static class ProcessBounds
     public static TimeSpan PageReadPatience { get; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
+    /// How long the start of the page's listener waits for the record of its last port. Longer than
+    /// <see cref="PageReadPatience"/>, because without the record the page gets another address.
+    /// </summary>
+    public static TimeSpan PageRecallPatience { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// How long an open tab waits between two tries to open its stream again after it ended. The page's
     /// script uses it.
     /// </summary>
