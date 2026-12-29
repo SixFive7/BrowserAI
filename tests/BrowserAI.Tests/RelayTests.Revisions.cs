@@ -234,7 +234,7 @@ internal sealed partial class RelayTests
 
         // Each client is told its own fix, and none that it was sent what it was not.
         await isToldAsync(ClaudeCode, "Your client re-dialled BrowserAI on its own, and the connection is live. Do not assume that this refreshed your list");
-        await isToldAsync("""{"name":"codex-mcp-client","version":"0.180.0"}""", "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. Then make the call again: it goes through.");
+        await isToldAsync("""{"name":"codex-mcp-client","version":"0.180.0"}""", "START A NEW THREAD if a tool you expected is missing: your client takes its tool list once per thread, and a new thread lists fresh. Until then, treat a missing tool as gone and not as a mistake of yours. Then make the call again: it is not held back for this a second time.");
         await isToldAsync(client: null, "Ask BrowserAI for its tool list before calling again, and call from the list that comes back");
 
         static async Task isToldAsync(string? client, string remedy)

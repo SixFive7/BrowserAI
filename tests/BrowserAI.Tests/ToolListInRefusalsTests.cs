@@ -111,8 +111,8 @@ internal sealed class ToolListInRefusalsTests
             }
         }
 
-        // Held back once only where the same call goes through when it is made again.
-        await Assert.That(refusals.Count(static refusal => refusal.StartsWith(SettingsHoldBack.HeldBackOnce, StringComparison.Ordinal) && refusal.Contains(" Then make the call again: it goes through.\n", StringComparison.Ordinal))).IsEqualTo(8);
+        // Held back once only where the same call gets past this when it is made again.
+        await Assert.That(refusals.Count(static refusal => refusal.StartsWith(SettingsHoldBack.HeldBackOnce, StringComparison.Ordinal) && refusal.Contains(" Then make the call again: it is not held back for this a second time.\n", StringComparison.Ordinal))).IsEqualTo(8);
         await Assert.That(refusals.Count(refusal => refusal.StartsWith($"'{name}' was not run and nothing was changed: this BrowserAI has no tool by that name, ", StringComparison.Ordinal) && refusal.Contains(" Then call one of the tools below.\n", StringComparison.Ordinal))).IsEqualTo(8);
 
         var longest = refusals.Max(refusal => refusal.Length);

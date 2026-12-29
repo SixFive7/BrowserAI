@@ -53,7 +53,7 @@ internal static class SessionErrors
     {
         var (opening, end) = tools is not null && tools.Find(tool) is null
             ? ($"'{tool}' was not run and nothing was changed: this BrowserAI has no tool by that name, and this connection has never asked it for its tool list.", "Then call one of the tools below.")
-            : ($"{SettingsHoldBack.HeldBackOnce} nothing was changed, because this connection has never asked BrowserAI for its tool list.", "Then make the call again: it goes through.");
+            : ($"{SettingsHoldBack.HeldBackOnce} nothing was changed, because this connection has never asked BrowserAI for its tool list.", "Then make the call again: it is not held back for this a second time.");
 
         return $"{opening} The BrowserAI serving you is version {version}, and it started after the tool list you are calling from was read, so that list came from a different BrowserAI and may name tools this one does not have, or be missing tools it does. "
             + $"{(announced ? Remedy(clientName) : RemedyWithNoNotification(clientName))} {end}"
