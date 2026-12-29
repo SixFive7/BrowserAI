@@ -152,9 +152,6 @@ internal static class SessionTimes
     /// </summary>
     public static TimeSpan FirefoxRestoreWait { get; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>Playwright's own idle timeout, in milliseconds, which no launch writes.</summary>
-    public const int UpstreamIdleTimeoutMilliseconds = 3_600_000;
-
     /// <summary>How long provisioning may make no progress at all before its job is closed.</summary>
     public static TimeSpan ProvisioningStallCap { get; } = TimeSpan.FromMinutes(10);
 

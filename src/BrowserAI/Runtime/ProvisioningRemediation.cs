@@ -13,7 +13,7 @@ namespace BrowserAI.Runtime;
 /// replaced; which browser is missing, and where it was expected, stays.
 /// </para>
 /// <para>
-/// This is the one place where a child's answer is not forwarded byte for byte. <c>BrowserProxy.Remediate</c> calls it only for an answer with
+/// This is the one place where the words of a child's answer are changed. <c>BrowserProxy.Remediate</c> calls it only for an answer with
 /// <c>isError: true</c>, because a page can hold the same sentence, and logs when it changes something.
 /// </para>
 /// </remarks>

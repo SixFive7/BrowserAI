@@ -160,14 +160,11 @@ internal static partial class JobLauncher
             startupInfo.StartupInfo.StdOutput = pipes.ChildStandardOutput;
             startupInfo.StartupInfo.StdError = pipes.ChildStandardError;
 
-            // Keeps a headed Chromium from taking the focus from the person at the computer. CREATE_NO_WINDOW
-            // below covers a console only.
-            // Chromium 1247 stays in the background with this flag and takes the foreground without it; Firefox
-            // 1553 takes it either way (internals/kb/windows.md). To check that again, the foreground
-            // window must belong to an ancestor of the launching process: Windows otherwise refuses every
-            // change of foreground, and both cases look the same.
-            // A private desktop is no way out, because the stray sweep would no longer find any browser's
-            // window.
+            // So that a program with windows does not take the focus from the person at the computer.
+            // CREATE_NO_WINDOW below covers a console only.
+            // It reaches the program started here and no further. A session's browser is started by Node, which
+            // asks Windows for an ordinary window, so a visible Chromium does come to the front
+            // (internals/HAZARDS.md). What the flag does to a browser is in internals/kb/windows.md.
             startupInfo.StartupInfo.ShowWindow = ShowNoActivate;
 
             // The one field without a flag: CreateProcessW reads it whenever it is not NULL, and NULL means
@@ -353,72 +350,6 @@ internal static partial class JobLauncher
         _ = TerminateProcess(information.Process, 1);
         _ = CloseHandle(information.Thread);
         _ = CloseHandle(information.Process);
-    }
-
-    /// <summary>
-    /// Starts <paramref name="command"/> inside <paramref name="job"/>, inheriting no handle and with
-    /// no redirected stream.
-    /// </summary>
-    /// <remarks>
-    /// For a child that lives for hours and must hold none of its parent's handles. Its output goes to
-    /// a console without a window that nothing reads. A pipe that nobody drains would stop the child as
-    /// soon as it is full.
-    /// </remarks>
-    public static async Task<JobMember> StartInJob(
-        JobObject job,
-        string command,
-        IReadOnlyList<string> arguments,
-        string workingDirectory,
-        IReadOnlyDictionary<string, string> environment)
-    {
-        ArgumentNullException.ThrowIfNull(job);
-        ArgumentNullException.ThrowIfNull(command);
-
-        // Before the other arguments are read, for the reason StartCore gives.
-        await RefuseWhatIsNotAProgramAsync(command).ConfigureAwait(false);
-
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(workingDirectory);
-        ArgumentNullException.ThrowIfNull(environment);
-
-        using var attributes = ProcessAttributeList.For(job, []);
-
-        var commandLine = BuildCommandLine(command, arguments);
-        var environmentBlock = BuildEnvironmentBlock(environment);
-
-        var startup = default(StartupInfoEx);
-        startup.StartupInfo.Cb = Unsafe.SizeOf<StartupInfoEx>();
-        startup.AttributeList = attributes.Pointer;
-
-        if (!CreateProcessW(
-                command,
-                commandLine,
-                nint.Zero,
-                nint.Zero,
-                bInheritHandles: false,
-                ExtendedStartupInfoPresent | CreateUnicodeEnvironment | CreateNoWindow,
-                environmentBlock,
-                workingDirectory,
-                ref startup,
-                out var information))
-        {
-            throw new Win32Exception(
-                Marshal.GetLastPInvokeError(),
-                $"CreateProcessW could not start '{command}' in '{workingDirectory}'.");
-        }
-
-        // After the call, for the reason StartCore gives.
-        GC.KeepAlive(job);
-
-        job.LowerTheDiskOf(information.Process, (int)information.ProcessId);
-
-        _ = CloseHandle(information.Thread);
-
-        var created = ProcessLiveness.TryCreationTimeOf(information.Process, out var creationFileTime) ? creationFileTime : 0;
-
-#pragma warning disable CA2000 // JobMember takes ownership of the handle, and the caller owns the member.
-        return new JobMember(new SafeProcessHandle(information.Process, ownsHandle: true), (int)information.ProcessId, created);
-#pragma warning restore CA2000
     }
 
     /// <summary>
@@ -881,26 +812,4 @@ internal static partial class JobLauncher
         int fileInformationClass,
         out FileAttributeTagInfo lpFileInformation,
         uint dwBufferSize);
-}
-
-/// <summary>
-/// A process <see cref="JobLauncher.StartInJob"/> started, with its handle held open to be waited
-/// on.
-/// </summary>
-/// <param name="handle">The process handle. This object owns it.</param>
-/// <param name="processId">The pid.</param>
-/// <param name="createdFileTime">
-/// Its creation time, which with the pid is its identity; zero when it could not be read.
-/// </param>
-internal sealed class JobMember(SafeProcessHandle handle, int processId, long createdFileTime) : IDisposable
-{
-    /// <summary>The process handle, which signals when the process exits.</summary>
-    public SafeProcessHandle Handle { get; } = handle;
-
-    public int ProcessId { get; } = processId;
-
-    public long CreatedFileTime { get; } = createdFileTime;
-
-    /// <inheritdoc />
-    public void Dispose() => Handle.Dispose();
 }

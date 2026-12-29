@@ -45,14 +45,6 @@ internal static partial class ProcessLiveness
             ? creation
             : throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read this process's own creation time.");
 
-    /// <summary>The creation time of a process the caller holds a handle to.</summary>
-    /// <remarks>
-    /// It answers <see langword="false"/> instead of throwing, because a time that cannot be read must
-    /// not cost the start of the process it is about.
-    /// </remarks>
-    public static bool TryCreationTimeOf(nint processHandle, out long createdFileTime) =>
-        GetProcessTimes(processHandle, out createdFileTime, out _, out _, out _);
-
     /// <summary>Whether the process with this pid and this creation time still runs.</summary>
     public static bool IsAlive(int processId, long createdFileTime)
     {

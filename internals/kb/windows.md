@@ -20,7 +20,7 @@ A process may break away only from a job with `JOB_OBJECT_LIMIT_BREAKAWAY_OK` or
 ### A child put in a job after its start has already let grandchildren out
 Between `Process.Start` and `AssignProcessToJobObject` the child runs, and what it starts then is in no job. `PROC_THREAD_ATTRIBUTE_JOB_LIST` puts it in the job at its creation. .NET has no way to ask for that, which is why BrowserAI calls `CreateProcessW` itself.
 - **Holds for:** build 26300
-- **Relied on by:** `JobLauncher.Start`, `JobLauncher.StartInJob`
+- **Relied on by:** `JobLauncher.Start`
 - **Check again:** `JobObjectTests.AChildIsAMemberOfTheJobBeforeItCanRunAnything`.
 
 ### A child inherits every inheritable handle in the process, unless the start lists them
@@ -54,9 +54,9 @@ So whether a browser is open is read by comparing the number of processes in the
 - **Check again:** `SessionCloseTests.ARealChildWithNoBrowserReadsAsNoneAndOneWithAPageReadsAsOne`.
 
 ### `SW_SHOWNOACTIVATE` keeps a visible Chromium from taking the foreground, and not Firefox
-It works only together with `STARTF_USESHOWWINDOW`. `CREATE_NO_WINDOW` does nothing for a program that has windows.
+It works only together with `STARTF_USESHOWWINDOW`. `CREATE_NO_WINDOW` does nothing for a program that has windows. It reaches the program that is started with it and nothing that this one starts: Node asks for an ordinary window for each browser, so a session's visible Chromium does take the foreground.
 - **Holds for:** build 26300.10253, Chromium 160.0.8195.19, Firefox 162.0
-- **Relied on by:** `JobLauncher`
+- **Relied on by:** `JobLauncher`, for Node and for the Chromium without a window that it starts itself. No session's browser relies on it.
 - **Check again:** bring a window to the front that belongs to an ancestor of the process that starts the browser. Without that, Windows' foreground lock refuses the change in both cases. Start a visible browser with and without the flag and read `GetForegroundWindow`.
 
 ### A program without a console, started without standard handles, reads end of input at once

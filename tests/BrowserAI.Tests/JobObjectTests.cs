@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
 using BrowserAI.TestProbe;
@@ -135,6 +136,49 @@ internal sealed partial class JobObjectTests
         // child, ours is no longer the last one, KILL_ON_JOB_CLOSE never fires, and every child survives.
         await Assert.That(job.HandleIsInheritable).IsFalse();
     }
+
+    /// <summary>
+    /// A job has no name, whoever makes it. Any program of the same user could open a named one and end
+    /// every browser in it.
+    /// </summary>
+    [Test]
+    public async Task TheJobHasNoName()
+    {
+        using var suites = JobObject.CreateKillOnClose();
+        using var products = JobObject.CreateKillOnCloseAtLowPriority(logger: null);
+
+        await Assert.That(NameOf(suites.Handle)).IsEqualTo(string.Empty);
+        await Assert.That(NameOf(products.Handle)).IsEqualTo(string.Empty);
+
+        // The control: Windows does give the name of an object that has one.
+        using var file = File.OpenHandle(typeof(JobObjectTests).Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous);
+
+        await Assert.That(NameOf(file)).EndsWith(Path.GetFileName(typeof(JobObjectTests).Assembly.Location), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>What the kernel calls the object behind a handle, or an empty string when it has no name.</summary>
+    private static unsafe string NameOf(SafeHandle handle)
+    {
+        const int ObjectNameInformation = 1;
+
+        var buffer = new nuint[8192];
+
+        fixed (nuint* start = buffer)
+        {
+            var status = NtQueryObject(handle.DangerousGetHandle(), ObjectNameInformation, start, (uint)(buffer.Length * sizeof(nuint)), null);
+            GC.KeepAlive(handle);
+
+            // A UNICODE_STRING: the length in bytes in its first two, and the address of the text in the
+            // second pointer.
+            return status < 0
+                ? throw new InvalidOperationException($"NtQueryObject answered 0x{status:X8}, so whether the object has a name is not known.")
+                : new string((char*)start[1], 0, (ushort)start[0] / sizeof(char));
+        }
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("ntdll.dll")]
+    private static unsafe partial int NtQueryObject(nint handle, int objectInformationClass, void* objectInformation, uint objectInformationLength, uint* returnLength);
 
     [Test]
     public async Task TheTransportsOwnJobIsConfiguredTheSameWay()

@@ -8,8 +8,8 @@ namespace BrowserAI.Protocol;
 /// <summary>The environment block a <c>@playwright/mcp</c> child is started with. A variable the child sees is one named here.</summary>
 /// <remarks>
 /// <para>
-/// It names what may pass and not what may not. Upstream reads <b>56</b> <c>PLAYWRIGHT_MCP_*</c> variables,
-/// three of them outside its own config mapping (<c>playwright-core</c> 1.67.0-alpha-2026-12-17), and an
+/// It names what may pass and not what may not. Upstream reads dozens of <c>PLAYWRIGHT_MCP_*</c> variables, some
+/// of them outside its own config mapping (<c>playwright-core</c> 1.67.0-alpha-2026-12-17), and an
 /// environment variable wins over the config file, so an inherited one would silently override a key that
 /// BrowserAI wrote. With this list the next variable upstream adds is absent by default.
 /// </para>

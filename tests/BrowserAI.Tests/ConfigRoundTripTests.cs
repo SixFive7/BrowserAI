@@ -64,12 +64,16 @@ internal sealed class ConfigRoundTripTests
         //
         // And each in this machine's own time zone and in another one. A Firefox session in the machine's own
         // zone is started without the zone's key, and only that one may miss it.
-        var elsewhere = RunOptions.Default with { TimeZone = BrowserConfiguration.HostTimeZone is "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo" };
+        //
+        // The machine's zone is read once, so that somebody who changes it meanwhile changes neither side.
+        var machine = BrowserConfiguration.HostTimeZone;
+        var here = RunOptions.Default with { TimeZone = machine };
+        var elsewhere = RunOptions.Default with { TimeZone = machine is "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo" };
 
         // On a machine whose monitor is larger than the page, where the screen's keys are required as well.
         var look = new WindowsLook(new ViewportSize(3840, 2160), Dark: true);
 
-        foreach (var (browser, run) in ProvisionedBrowsers.Families.SelectMany(family => new[] { (family, RunOptions.Default), (family, elsewhere) }))
+        foreach (var (browser, run) in ProvisionedBrowsers.Families.SelectMany(family => new[] { (family, here), (family, elsewhere) }))
         {
             var config = BrowserConfiguration.ForSession(
                 SessionPath.For(Path.Combine(await ScratchRoot.PathAsync(), "generator-shape")),
@@ -77,6 +81,7 @@ internal sealed class ConfigRoundTripTests
                 browser,
                 transcript: true,
                 run,
+                machineTimeZone: machine,
                 look: look);
 
             var written = config.Opinions
@@ -84,7 +89,7 @@ internal sealed class ConfigRoundTripTests
                 .ToHashSet(StringComparer.Ordinal);
 
             // The list is written down and not derived, because a derived list shrinks together with a deletion.
-            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser, run.TimeZone, look.Monitor)
+            var dropped = BrowserConfiguration.RequiredSessionOpinions(browser, run.TimeZone, machine, look.Monitor)
                 .Where(path => !written.Contains(path))
                 .ToList();
 

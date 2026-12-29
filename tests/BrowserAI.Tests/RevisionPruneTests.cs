@@ -316,6 +316,35 @@ internal sealed class RevisionPruneTests
     }
 
     [Test]
+    public async Task AProcessListThatCannotBeReadKeepsTheFolderAndTheLogNamesThatFolder()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var logs = new CapturingLoggerProvider();
+        using var scratch = await ScratchDirectory.CreateAsync("prune-census-refused");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var manifest = await BrowsersManifest.ReadAsync(RepositoryPayload.Layout);
+        var unknown = await PlantAsync(root, "chromium-1000", bytes: 1024);
+        var idle = await PlantAsync(root, "chromium-1001", bytes: 1024);
+
+        // Windows refuses the first question and answers the second.
+        static IReadOnlyList<RunningImage> census(string directory) =>
+            directory.EndsWith("1000", StringComparison.Ordinal) ? throw new System.ComponentModel.Win32Exception(5) : [];
+
+        var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, logs.CreateLogger("BrowserAI"), census: census);
+
+        await Assert.That(Directory.Exists(unknown)).IsTrue();
+        await Assert.That(Directory.Exists(idle)).IsFalse();
+        await Assert.That(report.Removed).IsEquivalentTo([idle]);
+
+        // About the one folder that was asked about: the other one was pruned.
+        var warning = logs.Records.Single(record => record.Level is LogLevel.Warning);
+
+        await Assert.That(warning.Message).IsEqualTo($"Could not read the machine's process list, so {unknown} cannot be shown to be idle and was left alone.");
+    }
+
+    [Test]
     public async Task ARevisionThatWouldNotDeleteSaysWhetherABrowserIsRunningOutOfIt()
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
@@ -354,7 +383,10 @@ internal sealed class RevisionPruneTests
 
         // And the report says that a live browser runs out of that tree, which is another matter than a
         // file a scanner holds.
-        await Assert.That(retained).Contains("RIGHT NOW");
+        await Assert.That(retained).Contains("what is left belongs to a running browser");
+
+        // With what to do about it. Nothing a person can start is called a prune.
+        await Assert.That(retained).Contains("the next start of BrowserAI's background removes the rest");
         await Assert.That(retained).Contains("4243");
         await Assert.That(asked).IsEqualTo(2);
     }

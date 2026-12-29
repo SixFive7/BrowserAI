@@ -360,9 +360,9 @@ internal static class RevisionPrune
         PruneLog.RevisionIsInUse(logger, name, pids);
 
         return Environment.NewLine
-            + $"⚠️ {holders.Count.ToString(CultureInfo.InvariantCulture)} process(es) are running out of '{candidate}' RIGHT NOW (pid {pids}), "
-            + "so those survivors are a live browser, not a stuck file -- and the parts of that tree which did delete are gone from underneath it. "
-            + "It was idle when this pass checked and is not now. Expect that browser to fail on its next resource load; close it and run the prune again.";
+            + $"{holders.Count.ToString(CultureInfo.InvariantCulture)} process(es) are running out of '{candidate}' now (pid {pids}), "
+            + "so what is left belongs to a running browser and is not stuck, and the files that did go are missing under it. "
+            + "Nothing ran there when this pass checked. Expect that browser to fail when it opens one of them. Close it; the next start of BrowserAI's background removes the rest.";
     }
 
     private static IReadOnlyList<string> Subdirectories(string browsersDirectory)
@@ -433,8 +433,8 @@ internal static partial class PruneLog
     [LoggerMessage(
         EventId = 85,
         Level = LogLevel.Warning,
-        Message = "Could not read the machine's process list, so nothing under {Root} can be shown to be idle and no superseded browser revision was pruned.")]
-    public static partial void CensusFailed(ILogger logger, string root, Exception failure);
+        Message = "Could not read the machine's process list, so {Directory} cannot be shown to be idle and was left alone.")]
+    public static partial void CensusFailed(ILogger logger, string directory, Exception failure);
 
     /// <summary>The pass after a download failed; the browser that was downloaded is not affected.</summary>
     [LoggerMessage(

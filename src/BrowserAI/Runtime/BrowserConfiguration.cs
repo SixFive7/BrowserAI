@@ -67,9 +67,6 @@ internal static class BrowserConfiguration
     /// </remarks>
     public const string FilePaths = "absolute";
 
-    /// <summary>Upstream's own idle timeout for a browser. No launch writes it: every launch writes <see cref="NoIdleTimeout"/>.</summary>
-    public const int IdleTimeoutMilliseconds = SessionTimes.UpstreamIdleTimeoutMilliseconds;
-
     /// <summary>What every launch writes for upstream's idle timeout. Zero means that upstream never closes an idle browser.</summary>
     /// <remarks>
     /// BrowserAI has its own countdown, which every call that names the session restarts and which an
@@ -249,9 +246,10 @@ internal static class BrowserConfiguration
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
     /// <param name="timeZone">The session's time zone, as its run was asked for it.</param>
+    /// <param name="machineTimeZone">This machine's time zone, as the launch was given it.</param>
     /// <param name="screen">The screen this launch gives a page, or <see langword="null"/> for none.</param>
     /// <returns>The keys, as dotted paths.</returns>
-    public static IReadOnlyList<string> RequiredSessionOpinions(string browser, string? timeZone, ViewportSize? screen) =>
+    public static IReadOnlyList<string> RequiredSessionOpinions(string browser, string? timeZone, string? machineTimeZone, ViewportSize? screen) =>
     [
         "browser.browserName",
         "browser.userDataDir",
@@ -285,7 +283,7 @@ internal static class BrowserConfiguration
 
         // Absent when the machine's zone has no IANA name, and for a Firefox session in the machine's own
         // zone; see BrowserConfigurationRequest.MachineTimeZone.
-        .. timeZone is null || (IsFirefox(browser) && timeZone == HostTimeZone) ? [] : new[] { "browser.contextOptions.timezoneId" },
+        .. timeZone is null || (IsFirefox(browser) && timeZone == machineTimeZone) ? [] : new[] { "browser.contextOptions.timezoneId" },
 
         "capabilities",
         "outputDir",

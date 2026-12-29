@@ -44,7 +44,6 @@ internal sealed partial class NotAProgramTests
     [Test]
     [Arguments(nameof(JobLauncher.Start))]
     [Arguments(nameof(JobLauncher.StartOutsideAnyJob))]
-    [Arguments(nameof(JobLauncher.StartInJob))]
     public async Task EachWayInRefusesAFileThatIsNotAProgramBeforeAnythingIsCreated(string way)
     {
         using var scratch = await ScratchDirectory.CreateAsync("not-a-program");
@@ -147,7 +146,7 @@ internal sealed partial class NotAProgramTests
         var file = RepositoryLayout.ProductSourceFiles.Single(candidate => candidate.Name is "JobLauncher.cs");
         var code = await RepositoryLayout.ReadCodeAsync(file);
 
-        await Assert.That(LaunchesIn(code).Count).IsEqualTo(2);
+        await Assert.That(LaunchesIn(code).Count).IsEqualTo(1);
         await Assert.That(string.Join(", ", LaunchesWithoutTheCheck(code))).IsEmpty();
 
         await Assert.That(LaunchesWithoutTheCheck(Synthetic(checks: false))).IsEquivalentTo(["Launch"]);
@@ -168,9 +167,6 @@ internal sealed partial class NotAProgramTests
                 break;
             case nameof(JobLauncher.StartOutsideAnyJob):
                 (await JobLauncher.StartOutsideAnyJob(command, [], directory, none)).Dispose();
-                break;
-            case nameof(JobLauncher.StartInJob):
-                (await JobLauncher.StartInJob(job, command, [], directory, none)).Dispose();
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(way), way, "not a way into JobLauncher");

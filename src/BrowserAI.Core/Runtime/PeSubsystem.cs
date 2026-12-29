@@ -104,18 +104,6 @@ internal static class PeSubsystem
         }
     }
 
-    /// <summary>Whether the file is a console-subsystem executable.</summary>
-    public static async Task<bool> IsConsoleAsync(string path) => await OfAsync(path).ConfigureAwait(false) is WindowsCui;
-
-    /// <summary>How a subsystem value reads in a refusal.</summary>
-    public static string Describe(int? subsystem) => subsystem switch
-    {
-        null => "no readable PE header at all",
-        WindowsGui => "a Windows-subsystem binary (2), which is never given a console",
-        WindowsCui => "a console-subsystem binary (3)",
-        _ => $"subsystem {subsystem.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
-    };
-
     private static async Task<ushort> ReadUInt16Async(SafeFileHandle file, long offset)
     {
         var buffer = new byte[2];
