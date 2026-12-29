@@ -273,13 +273,17 @@ internal sealed partial class FirefoxRestoreTests
         await Assert.That(text).Contains("Firefox had no tabs of this session to reopen, so the browser shows one blank page.");
     }
 
+    /// <summary>The start fails, as an error of the tool and as an error of the protocol.</summary>
     [Test]
-    public async Task AFirefoxResumeWhoseBrowserDoesNotStartSaysWhatTheBrowserServerAnswered()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AFirefoxResumeWhoseBrowserDoesNotStartSaysWhatTheBrowserServerAnswered(bool theToolSaysSo)
     {
-        var failing = new FakeToolBehaviour
-        {
-            RawResult = FakeFirefoxTabs.Error("TimeoutError: async initializeServer: Timeout 180000ms exceeded.\nCall log:\n  - <launching> firefox.exe"),
-        };
+        const string Said = "TimeoutError: async initializeServer: Timeout 180000ms exceeded.\nCall log:\n  - <launching> firefox.exe";
+
+        var failing = theToolSaysSo
+            ? new FakeToolBehaviour { RawResult = FakeFirefoxTabs.Error(Said) }
+            : new FakeToolBehaviour { ErrorCode = -32603, ErrorMessage = Said };
 
         await using var sessions = await FirefoxRigAsync(failing);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
@@ -291,7 +295,7 @@ internal sealed partial class FirefoxRestoreTests
         // The session is open: the resume did what it is for, and its browser is the next call's to start.
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
         await Assert.That(text).Contains(
-            "its browser did not start: TimeoutError: async initializeServer: Timeout 180000ms exceeded. The next browser call starts it again and acts on the blank page it starts on. "
+            $"its browser did not start: {(theToolSaysSo ? string.Empty : "Request failed (remote): ")}TimeoutError: async initializeServer: Timeout 180000ms exceeded. The next browser call starts it again and acts on the blank page it starts on. "
             + "A tab Firefox reopens appears in browser_tabs once it is up, with the blank page beside it.");
         await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived.Count(tool => tool == TabRestore.TabsTool)).IsEqualTo(1);
     }
