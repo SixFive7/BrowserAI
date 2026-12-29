@@ -87,15 +87,13 @@ internal sealed partial class BrowserProvisioner
                 }
             }
 
-            var acquisition = held.Acquisition;
-
             try
             {
-                if (AbandonedTreeIsUnusable(acquisition, directory))
+                if (held.Acquisition is MutexAcquisition.AcquiredAbandoned && !IsComplete(directory))
                 {
-                    // The holder died in the middle of its install. Installing over what it left would not repair it.
+                    // The holder died in the middle of its install. Said and not deleted here: what it left goes
+                    // where every install clears its folder, once it is certain that no session lies in it.
                     ProvisioningLog.AbandonedInstallFound(_logger, browser, directory);
-                    await TreeDelete.RemoveAsync(directory, []).ConfigureAwait(false);
                 }
 
                 // Looked at again, because another process may have finished in the meantime. The installer skips what
@@ -568,15 +566,6 @@ internal sealed partial class BrowserProvisioner
     /// <summary>A line that names an error the way Node and commander print one.</summary>
     [GeneratedRegex(@"^(?:[A-Za-z_$][A-Za-z0-9_$]*)?(?:Error|error)(?: \[[^\]]+\])?: \S", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorLine();
-
-    /// <summary>Whether a mutex whose holder died is a reason to delete the browser: only when the browser is not marked complete.</summary>
-    /// <remarks>
-    /// The holder keeps the mutex through <see cref="PruneAsync"/>, which is slow on a busy machine, so it
-    /// may well have died after the browser was complete. Deleting then would take a browser away from under
-    /// the sessions that use it.
-    /// </remarks>
-    internal static bool AbandonedTreeIsUnusable(MutexAcquisition acquisition, string directory) =>
-        acquisition is MutexAcquisition.AcquiredAbandoned && !IsComplete(directory);
 
     /// <summary>Weighs the browsers root through <see cref="WeighBrowsersRoot"/>, on the file-system thread.</summary>
     private Task<long> WeighAsync(long previous) => FileSystemThread.RunAsync(() => WeighBrowsersRoot(BrowsersDirectory, previous));

@@ -66,7 +66,7 @@ internal static partial class ProvisioningLog
     [LoggerMessage(
         EventId = 68,
         Level = LogLevel.Warning,
-        Message = "The process that was provisioning {Browser} died holding the mutex; removing whatever it left in {Directory} before starting again.")]
+        Message = "The process that was provisioning {Browser} died holding the mutex; whatever it left in {Directory} is removed before the next download, unless there is a session in it.")]
     public static partial void AbandonedInstallFound(ILogger logger, string browser, string directory);
 
     /// <summary>A reinstall deletes a folder.</summary>
@@ -145,4 +145,11 @@ internal static partial class ProvisioningLog
         Level = LogLevel.Warning,
         Message = "What an earlier install of {Browser} left in {Directory} could not all be removed before the download:\n{Kept}")]
     public static partial void LeftoversStay(ILogger logger, string browser, string directory, string kept);
+
+    /// <summary>A session lies in the folder the installer downloads into, so what is there stays.</summary>
+    [LoggerMessage(
+        EventId = 80,
+        Level = LogLevel.Warning,
+        Message = "{Directory} is not emptied before the download into it, because there is a BrowserAI session in it or it could not be looked through.")]
+    public static partial void DownloadFolderKept(ILogger logger, string directory);
 }

@@ -77,7 +77,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
         var downloads = await FileSystemThread.RunAsync(() =>
         {
             payload.Verify();
-            return DownloadDirectory(browsersDirectory, browser);
+            return DownloadDirectory(browsersDirectory, browser, logger);
         }).ConfigureAwait(false);
 
         var network = await InstallerNetwork.ReadAsync(ChildEnvironment.Build(), logger, windowsProxyFor).ConfigureAwait(false);
@@ -129,13 +129,22 @@ internal sealed class NodeInstallerRun : IInstallerRun
     /// <remarks>
     /// Emptied, because an installer that was stopped leaves its archive there, which would stay on the disk
     /// for nothing. One folder per family, so that the progress of one counts nothing of the other. What
-    /// cannot be deleted is ignored.
+    /// cannot be deleted is ignored. With a session in it, which older versions of BrowserAI let somebody make
+    /// there, nothing is deleted: the download goes into a folder of its own beside it.
     /// </remarks>
-    private static string DownloadDirectory(string browsersDirectory, string browser)
+    private static string DownloadDirectory(string browsersDirectory, string browser, ILogger logger)
     {
         var downloads = BrowserProvisioner.DownloadDirectoryOf(browsersDirectory, browser);
 
-        TreeDelete.RemoveHere(downloads, []);
+        if (SessionLayout.HoldsASessionHere(downloads))
+        {
+            ProvisioningLog.DownloadFolderKept(logger, downloads);
+        }
+        else
+        {
+            TreeDelete.RemoveHere(downloads, []);
+        }
+
         _ = FileSystemThread.Here.CreateDirectory(downloads);
 
         return downloads;

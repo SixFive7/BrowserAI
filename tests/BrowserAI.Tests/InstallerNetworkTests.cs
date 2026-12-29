@@ -113,13 +113,8 @@ internal sealed class InstallerNetworkTests
 
         using var scratch = await ScratchDirectory.CreateAsync("installer-network");
 
-        var payload = new PayloadLayout(Path.Combine(scratch.Path, "payload"));
-
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.PlaywrightMcpCli)!);
-        await PathAliases.JunctionAsync(Path.GetDirectoryName(payload.NodeExecutable)!, Path.GetDirectoryName(RepositoryPayload.Layout.NodeExecutable)!);
-
-        await File.WriteAllTextAsync(
-            payload.PlaywrightMcpCli,
+        var payload = await ScriptedPayload.CreateAsync(
+            Path.Combine(scratch.Path, "payload"),
             """
             const tls = require('node:tls');
             const trusted = new Set(tls.getCACertificates('default'));

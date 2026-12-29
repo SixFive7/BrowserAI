@@ -10,6 +10,7 @@ using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -521,6 +522,61 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains($"was not downloaded: there is a BrowserAI session in '{directory}'");
         await Assert.That(installs).IsEqualTo(0);
         await Assert.That(File.Exists(session)).IsTrue();
+    }
+
+    /// <summary>
+    /// A session of an older version in the folder that the installer downloads into is there after the
+    /// install. Without one, what an earlier download left there goes first.
+    /// </summary>
+    /// <remarks>The preparation is the product's own, with a script in the place of Playwright's.</remarks>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium, true)]
+    [Arguments(ProvisionedBrowsers.Chromium, false)]
+    [Arguments(ProvisionedBrowsers.Shared, true)]
+    [Arguments(ProvisionedBrowsers.Shared, false)]
+    public async Task ASessionInTheFolderForDownloadsIsThereAfterAnInstall(string target, bool withASession)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-session-in-downloads");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var helpers = BrowserAiPaths.SharedComponentDirectoriesIn(root);
+        var installed = target is ProvisionedBrowsers.Shared ? ProvisionedBrowsers.SharedInstallTarget : target;
+        var downloads = BrowserProvisioner.DownloadDirectoryOf(root, installed);
+        var session = Path.Combine(downloads, "mine");
+        var guard = Path.Combine(session, SessionLayout.LockFileName);
+        var saved = Path.Combine(session, SessionLayout.OutputFolderName, "saved.txt");
+        var residue = Path.Combine(downloads, "playwright-download-1", "half.zip");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(residue)!);
+        await File.WriteAllTextAsync(residue, "half an archive");
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        if (withASession)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+            await File.WriteAllTextAsync(guard, "somebody's session");
+            await File.WriteAllTextAsync(saved, "somebody's work");
+        }
+
+        var payload = await ScriptedPayload.CreateAsync(
+            Path.Combine(scratch.Path, "payload"),
+            ScriptedPayload.Bringing(helpers.Select(static helper => Path.GetFileName(helper)).Append(RigSessionEnvironment.ChromiumDirectoryName)));
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (browser, into) => NodeInstallerRun.StartAsync(payload, browser, into, NullLogger.Instance, static _ => null),
+            PruneRevisions = static _ => Task.CompletedTask,
+        };
+
+        var status = target is ProvisionedBrowsers.Shared
+            ? (await provisioner.ReinstallSharedAsync()).Status
+            : await provisioner.WaitAsync(target);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        await Assert.That(File.Exists(guard)).IsEqualTo(withASession);
+        await Assert.That(File.Exists(saved)).IsEqualTo(withASession);
+        await Assert.That(File.Exists(residue)).IsEqualTo(withASession);
     }
 
     /// <summary>
@@ -1716,33 +1772,83 @@ internal sealed partial class ProvisioningTests
         };
     }
 
-    /// <summary>An abandoned provisioning mutex is a reason to delete a tree only when the tree has no marker.</summary>
+    /// <summary>A holder of the provisioning mutex that dies after its browser was complete costs nobody that browser.</summary>
     /// <remarks>
-    /// The rule itself is tested, because a complete tree under an abandoned mutex cannot be staged:
-    /// the holder would have to die just after it wrote its marker. The next test drives the case that
-    /// can be.
+    /// The holder keeps the mutex while it fetches the helpers and removes old revisions, so it can die long
+    /// after the browser was complete, and sessions may be running from it. A helper is missing here, or no
+    /// install would start and nobody would take the mutex.
     /// </remarks>
     [Test]
-    public async Task AnAbandonedMutexIsOnlyAReasonToDeleteAnUnmarkedTree()
+    public async Task AnAbandonedMutexOverACompleteBrowserLeavesItAsItIs()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("provision-abandoned-predicate");
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-abandoned-complete");
 
-        var complete = Path.Combine(scratch.Path, "complete");
-        var unmarked = Path.Combine(scratch.Path, "unmarked");
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var program = Path.Combine(directory, "the-program.exe");
 
-        _ = Directory.CreateDirectory(complete);
-        _ = Directory.CreateDirectory(unmarked);
-        await File.WriteAllTextAsync(Path.Combine(complete, BrowsersManifest.InstallationCompleteMarker), string.Empty);
+        await InstallationMarker.WriteAsync(directory);
+        await File.WriteAllTextAsync(program, "not really a program");
 
-        // The holder died after its install was complete, and many processes may run from this tree.
-        await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.AcquiredAbandoned, complete)).IsFalse();
+        using var keepAlive = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium));
 
-        // The case the deletion is for.
-        await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.AcquiredAbandoned, unmarked)).IsTrue();
+        await AbandonInAProbeAsync(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium), scratch.Path);
 
-        // A mutex that was let go normally is never a reason to delete anything.
-        await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.Acquired, unmarked)).IsFalse();
-        await Assert.That(BrowserProvisioner.AbandonedTreeIsUnusable(MutexAcquisition.Acquired, complete)).IsFalse();
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingForAll(BrowserAiPaths.SharedComponentDirectoriesIn(root), TimeSpan.Zero)),
+            PruneRevisions = static _ => Task.CompletedTask,
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
+        await Assert.That(File.Exists(program)).IsTrue();
+    }
+
+    /// <summary>
+    /// What an install that died left is not removed when a session of an older version lies in it, and
+    /// nothing is downloaded over it.
+    /// </summary>
+    [Test]
+    public async Task AnAbandonedMutexOverAFolderWithASessionDeletesNothing()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-abandoned-session");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var guard = Path.Combine(directory, "mine", SessionLayout.LockFileName);
+        var saved = Path.Combine(directory, "mine", SessionLayout.OutputFolderName, "saved.txt");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+        await File.WriteAllTextAsync(guard, "somebody's session");
+        await File.WriteAllTextAsync(saved, "somebody's work");
+
+        using var keepAlive = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium));
+
+        await AbandonInAProbeAsync(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium), scratch.Path);
+
+        var installs = 0;
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) =>
+            {
+                installs++;
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
+            },
+            PruneRevisions = static _ => Task.CompletedTask,
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(status.Detail).Contains($"was not downloaded: there is a BrowserAI session in '{directory}'");
+        await Assert.That(installs).IsEqualTo(0);
+        await Assert.That(File.Exists(guard)).IsTrue();
+        await Assert.That(File.Exists(saved)).IsTrue();
     }
 
     [Test]
