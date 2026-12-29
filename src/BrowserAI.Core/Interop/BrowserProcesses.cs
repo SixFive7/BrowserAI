@@ -199,39 +199,16 @@ internal static partial class BrowserProcesses
         // well.
         var spellings = ImageSpellings.Of(images);
         var wanted = spellings.Matched;
-        var candidates = new List<HeldProcess>();
-        var enumerated = 0;
+        var processIds = ProcessIds();
         var opened = 0;
 
-        try
-        {
-            foreach (var processId in ProcessIds())
-            {
-                enumerated++;
-
-                if (OpenWhere(processId, ToEnd, IsWanted) is { } process)
-                {
-                    candidates.Add(process);
-                }
-            }
-        }
-        catch
-        {
-            foreach (var candidate in candidates)
-            {
-                candidate.Dispose();
-            }
-
-            throw;
-        }
-
-        return new StrayScan(candidates, enumerated, opened, spellings);
-
-        bool IsWanted(HeldProcess process)
+        var candidates = HoldEach(processIds, ToEnd, process =>
         {
             opened++;
             return wanted.Contains(process.ImagePath);
-        }
+        });
+
+        return new StrayScan(candidates, processIds.Length, opened, spellings);
     }
 
     /// <summary>The file name of Velopack's updater, directly under the install root.</summary>
@@ -248,7 +225,14 @@ internal static partial class BrowserProcesses
     /// disposes it.
     /// </summary>
     /// <remarks>Opened to be named and for nothing else, because this only looks.</remarks>
-    public static HeldProcess? FirstRunning(string image) => Running(image, ProcessQueryLimitedInformation).FirstOrDefault();
+    public static HeldProcess? FirstRunning(string image)
+    {
+        var runsIt = Runs(image);
+
+        return ProcessIds()
+            .Select(processId => OpenWhere(processId, ProcessQueryLimitedInformation, runsIt))
+            .FirstOrDefault(static process => process is not null);
+    }
 
     /// <summary>
     /// Holds the process that has a pid now, or <see langword="null"/> when it cannot be opened. For the
@@ -265,7 +249,7 @@ internal static partial class BrowserProcesses
     /// Every live process that runs exactly one executable, each held open to be waited on and never to
     /// be ended. The caller disposes them; one that Windows does not let this process open is left out.
     /// </summary>
-    public static IReadOnlyList<HeldProcess> HoldRunning(string image) => [.. Running(image, ToWaitOn)];
+    public static IReadOnlyList<HeldProcess> HoldRunning(string image) => HoldEach(ProcessIds(), ToWaitOn, Runs(image));
 
     /// <summary>
     /// Every process a job holds at this moment, each held open to be waited on and never to be ended.
@@ -279,17 +263,7 @@ internal static partial class BrowserProcesses
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        var held = new List<HeldProcess>();
-
-        foreach (var processId in job.ProcessIds())
-        {
-            if (OpenWhere(processId, ToWaitOn, process => job.Holds(process.SafeWaitHandle)) is { } member)
-            {
-                held.Add(member);
-            }
-        }
-
-        return held;
+        return HoldEach(job.ProcessIds(), ToWaitOn, process => job.Holds(process.SafeWaitHandle));
     }
 
     /// <summary>
@@ -418,19 +392,32 @@ internal static partial class BrowserProcesses
         return null;
     }
 
-    /// <summary>Every live process that runs exactly one executable. The caller disposes each one it takes.</summary>
-    private static IEnumerable<HeldProcess> Running(string image, uint rights)
+    /// <summary>Whether a process runs exactly one executable.</summary>
+    private static Func<HeldProcess, bool> Runs(string image)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(image);
 
         var wanted = ImageSpellings.Of([image]).Matched;
+        return process => wanted.Contains(process.ImagePath);
+    }
 
-        foreach (var processId in ProcessIds())
+    /// <summary>
+    /// Holds each of these processes that <paramref name="wanted"/> says yes to. When the question fails, all
+    /// that was held is let go.
+    /// </summary>
+    private static List<HeldProcess> HoldEach(IEnumerable<int> processIds, uint rights, Func<HeldProcess, bool> wanted)
+    {
+        var held = new List<HeldProcess>();
+
+        try
         {
-            if (OpenWhere(processId, rights, process => wanted.Contains(process.ImagePath)) is { } running)
-            {
-                yield return running;
-            }
+            held.AddRange(processIds.Select(processId => OpenWhere(processId, rights, wanted)).OfType<HeldProcess>());
+            return held;
+        }
+        catch
+        {
+            held.ForEach(static process => process.Dispose());
+            throw;
         }
     }
 
