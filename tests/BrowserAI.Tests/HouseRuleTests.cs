@@ -661,6 +661,9 @@ internal sealed partial class HouseRuleTests
         await Assert.That(OverridesTheEnvironment(string.Join('\n', throughAFactory))).IsTrue();
         await Assert.That(Offences(string.Join('\n', throughAFactory)).Count).IsEqualTo(1);
 
+        // And one that the scope makes itself.
+        await Assert.That(OverridesTheEnvironment("        using var without = " + Sandbox + ".WithoutProxies();")).IsTrue();
+
         // A variable set without the scope counts as well.
         string[] direct = ["    [Test]", "    public async Task AnArmThatSetsOne()", "    {", "        " + DirectSetter + "Variable, value);", "    }"];
         string[] unmarked = ["internal sealed class Synthetic", "{", .. direct, "}"];
@@ -706,6 +709,7 @@ internal sealed partial class HouseRuleTests
         code.Split('\n').Any(line =>
             line.Contains(DirectSetter, StringComparison.Ordinal)
             || line.Contains("new " + Sandbox + "(", StringComparison.Ordinal)
+            || line.Contains(Sandbox + ".", StringComparison.Ordinal)
             || (line.Contains(Sandbox, StringComparison.Ordinal) && line.Contains("new(", StringComparison.Ordinal)));
 
     /// <summary>The tests in a file that are not held apart from the whole suite.</summary>

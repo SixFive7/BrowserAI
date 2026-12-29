@@ -39,6 +39,15 @@ internal sealed class EnvironmentScope : IDisposable
         }
     }
 
+    /// <summary>
+    /// Takes away every proxy that whoever runs the tests has set. One in the environment wins over the proxy that
+    /// a test hands to the browser installer, and that test would show nothing.
+    /// </summary>
+    public static EnvironmentScope WithoutProxies() =>
+        new(Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(static name => name.EndsWith("_PROXY", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(static name => name, static _ => (string?)null));
+
     public void Dispose()
     {
         foreach (var (name, value) in _previous)

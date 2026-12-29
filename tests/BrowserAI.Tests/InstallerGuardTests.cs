@@ -158,6 +158,8 @@ internal sealed partial class InstallerGuardTests
     [Test]
     public async Task NoOtherRequestLeavesTheInstaller()
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         using var scratch = await ScratchDirectory.CreateAsync("installer-guard-others");
         await using var stranger = LocalServer.Answering(Download());
 
@@ -205,6 +207,8 @@ internal sealed partial class InstallerGuardTests
     [Test]
     public async Task TheSitesAreThoseOfThePlaywrightInThePayload()
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         var bundle = await File.ReadAllTextAsync(Path.Combine(RepositoryPayload.Layout.Root, "mcp", "node_modules", "playwright-core", "lib", "coreBundle.js"));
         var module = await File.ReadAllTextAsync(RepositoryLayout.ProductFile("Runtime", InstallerGuard.FileName).FullName);
 
@@ -303,6 +307,9 @@ internal sealed partial class InstallerGuardTests
     /// <summary>Installs Chromium with Playwright's real installer behind a proxy.</summary>
     private static async Task<ProvisioningStatus> InstallAsync(string root, Uri proxy)
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var without = EnvironmentScope.WithoutProxies();
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {

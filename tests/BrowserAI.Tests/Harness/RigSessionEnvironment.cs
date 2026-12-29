@@ -407,6 +407,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <summary>Marks the rig's browser and its helpers complete the way Playwright does, the marker last.</summary>
     private async Task SeedAsync()
     {
+        // Every session that opens reads the payload's list of browsers, a stand-in's too.
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         if (_seededChromium is { } chromium)
         {
             await InstallationMarker.WriteAsync(chromium);

@@ -16,6 +16,8 @@ internal static class ScriptedPayload
     /// <param name="script">What stands in Playwright's place.</param>
     public static async Task<PayloadLayout> CreateAsync(string root, string script)
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         var payload = new PayloadLayout(root);
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.PlaywrightMcpCli)!);

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -19,6 +18,7 @@ namespace BrowserAI.Tests;
 /// here downloads a browser: the installer is a script of the test's own, or meets a proxy on this PC that
 /// lets nothing through.
 /// </remarks>
+[NotInParallel]
 internal sealed class InstallerNetworkTests
 {
     private static readonly IReadOnlyDictionary<string, string> NothingSet = new Dictionary<string, string>();
@@ -108,7 +108,11 @@ internal sealed class InstallerNetworkTests
     [Test]
     public async Task TheInstallersProcessTrustsWindowsCertificatesAndGetsItsProxy()
     {
-        await RequireNoProxyInTheEnvironmentAsync();
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        // As on a PC whose own proxies are set, which this one may not be.
+        using var ofThePerson = new EnvironmentScope(new Dictionary<string, string?> { ["HTTPS_PROXY"] = "http://127.0.0.1:1", ["NO_PROXY"] = "localhost" });
+        using var without = EnvironmentScope.WithoutProxies();
 
         using var scratch = await ScratchDirectory.CreateAsync("installer-network");
 
@@ -159,8 +163,9 @@ internal sealed class InstallerNetworkTests
     [Test]
     public async Task ARealInstallerGoesThroughTheProxyAndASignInThatFailsIsExplained()
     {
-        await RequireNoProxyInTheEnvironmentAsync();
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
+        using var without = EnvironmentScope.WithoutProxies();
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var scratch = await ScratchDirectory.CreateAsync("installer-proxy");
         await using var proxy = LocalServer.Answering(
@@ -190,10 +195,4 @@ internal sealed class InstallerNetworkTests
         await Assert.That(status.Detail).Contains($"The proxy {proxy.Address.Authority} asks for a sign-in").Because(status.Detail);
         await Assert.That(status.Detail).Contains($"HTTPS_PROXY of your Windows account to http://name:password@{proxy.Address.Authority}");
     }
-
-    /// <summary>A proxy in the environment of the test run wins over the stand-in, and these two tests would prove nothing.</summary>
-    private static async Task RequireNoProxyInTheEnvironmentAsync() =>
-        await Assert.That(ChildEnvironment.Build().Keys.Where(name => name.EndsWith("_PROXY", StringComparison.OrdinalIgnoreCase)))
-            .IsEmpty()
-            .Because("a proxy in the environment wins over the one of Windows, so this run cannot show that Windows' one is used");
 }

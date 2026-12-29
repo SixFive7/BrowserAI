@@ -27,6 +27,10 @@ internal sealed partial class ProvisioningTests
     /// <summary>What every sentence about a browser on its way ends with.</summary>
     private const string OneThatIsCalledNowWaits = "Use the browser tools as usual: one that is called now waits until the browser is there and then runs.";
 
+    /// <summary>Nearly every test here reads from the payload which browsers there are, so each of them asks for it.</summary>
+    [Before(Test)]
+    public async Task AskForThePayloadAsync() => await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
     /// <summary><c>init</c> answers while the install still runs, with the state <c>provisioning</c>.</summary>
     [Test]
     public async Task InitReturnsImmediatelyAndSaysTheBrowserIsDownloading()

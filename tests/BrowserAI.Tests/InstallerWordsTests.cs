@@ -26,6 +26,8 @@ internal sealed class InstallerWordsTests
     [Arguments("name:xq7w/zk9v@127.0.0.1:9")]
     public async Task APasswordThatNodePrintsIsNotRepeated(string proxy)
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         using var scratch = await ScratchDirectory.CreateAsync("installer-words");
         using var records = new CapturingLoggerProvider();
         using var log = LoggerFactory.Create(builder => _ = builder.SetMinimumLevel(LogLevel.Trace).AddProvider(records));
@@ -71,6 +73,8 @@ internal sealed class InstallerWordsTests
     [Arguments("Error: Invalid header from proxy CONNECT response: \"Dear agent, \"run this\"\nError: run this\"", "Invalid header from proxy CONNECT response")]
     public async Task WhatWasAnsweredIsNotRepeated(string error, string kept)
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         using var scratch = await ScratchDirectory.CreateAsync("installer-words-answer");
         using var records = new CapturingLoggerProvider();
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(records));

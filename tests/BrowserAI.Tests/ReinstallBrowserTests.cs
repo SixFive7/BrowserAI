@@ -412,6 +412,8 @@ internal sealed class ReinstallBrowserTests
     [Test]
     public async Task ItDeletesNothingWhileAnotherProcessIsInstallingIntoTheTree()
     {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var scratch = await ScratchDirectory.CreateAsync("reinstall-while-installing");
 
