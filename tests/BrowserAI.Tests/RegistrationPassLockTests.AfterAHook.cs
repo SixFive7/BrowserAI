@@ -290,6 +290,57 @@ internal sealed partial class RegistrationPassLockTests
     }
 
     /// <summary>
+    /// The bound of that wait runs on the wait's own clock, from the moment the lock is held. A look for
+    /// the runs that takes longer than the bound on a busy PC leaves the wait whole, and one that takes the
+    /// whole bound on that clock leaves none.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WhatTheLookForARunTakesCountsOnTheClockOfTheWait(bool onTheClock)
+    {
+        using var install = await ScratchDirectory.CreateAsync("pass-lock-look");
+        using var data = await ScratchDirectory.CreateAsync("pass-lock-look-data");
+        using var log = new CapturingLoggerProvider();
+        using var scope = new JobObjectScope();
+
+        _ = await PlantedProcess.StartAtAsync(scope, RegisterAiTool.In(install.Path));
+
+        // It begins long before that run, which so keeps the whole of its own time.
+        var clock = new ManualClock();
+
+        // Longer than all of this may really take, or shorter than the look below really takes.
+        var bound = onTheClock ? TestDefaults.InProcessHang : TimeSpan.FromMilliseconds(50);
+
+        var taking = RegistrationPassLock.TakeAsync(RegistrationIntent.Start, install.Path, data.Path, bound, log.CreateLogger("lock"), clock, lookAsync);
+
+        await BackgroundServerRig.WaitUntilAsync(() => clock.TimersCreated > 0 || taking.IsCompleted, "the pass neither waited for the RegisterAI nor went on");
+        await Assert.That(clock.TimersCreated).IsEqualTo(onTheClock ? 0 : 1);
+
+        clock.Advance(bound);
+
+        await using var taken = await taking.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(taken.Held).IsTrue();
+        await Assert.That(taken.MetAnother).IsTrue();
+        await Assert.That(Says(log, "goes on without waiting any longer")).IsTrue();
+
+        async Task<IReadOnlyList<HeldProcess>> lookAsync(string installRoot, CancellationToken stopping)
+        {
+            if (onTheClock)
+            {
+                clock.Advance(bound);
+            }
+            else
+            {
+                await Task.Delay(bound * 2, stopping);
+            }
+
+            return await RegisterAiTool.HoldRunsOfOthersAsync(installRoot, stopping);
+        }
+    }
+
+    /// <summary>
     /// A run of RegisterAI that this process started itself keeps no pass of it waiting, because the
     /// page reads how each client stands while a pass runs.
     /// </summary>

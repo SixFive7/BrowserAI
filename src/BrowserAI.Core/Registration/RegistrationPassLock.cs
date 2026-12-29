@@ -270,6 +270,11 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
     {
         var left = new List<HeldProcess>();
 
+        // What the wait for another pass left of the bound. From here on the time runs on the clock of the
+        // waits below, or a slow look for the runs would leave them none.
+        var bound = _bound - Waited;
+        var held = _clock.GetTimestamp();
+
         try
         {
             left.AddRange(await runsOfOthers(installRoot, _stopping).ConfigureAwait(false));
@@ -285,7 +290,8 @@ internal sealed class RegistrationPassLock : IAsyncDisposable
                     continue;
                 }
 
-                var wait = Left() < itsOwn ? Left() : itsOwn;
+                var ofTheBound = bound - _clock.GetElapsedTime(held);
+                var wait = ofTheBound <= TimeSpan.Zero ? TimeSpan.Zero : ofTheBound < itsOwn ? ofTheBound : itsOwn;
 
                 MetAnother = true;
                 RegistrationLog.RunLeftBehind(_logger, run.ProcessId, started, _intent, wait.TotalSeconds);

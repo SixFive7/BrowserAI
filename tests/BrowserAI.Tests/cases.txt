@@ -134,7 +134,7 @@ RealInstallerTests 10
 RegisterAiPayloadTests 5
 RegisterAiTests 20
 RegistrationBudgetTests 10
-RegistrationPassLockTests 25
+RegistrationPassLockTests 27
 RegistrationTests 23
 ReinstallBrowserTests 23
 RelayTests 99
