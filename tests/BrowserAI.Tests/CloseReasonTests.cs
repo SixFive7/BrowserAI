@@ -289,7 +289,7 @@ internal sealed class CloseReasonTests
         await WaitUntilSettledAsync(directory);
         released.TrySetResult();
 
-        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory.Single().Value.Cause).IsEqualTo(SessionCloseCause.Caller);
+        await Assert.That(Closes((await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!)).IsEquivalentTo(AskedAndConfirmed(SessionCloseCause.Caller));
         await Assert.That(EndsDuringACall(rig)).IsEmpty();
     }
 
@@ -487,9 +487,10 @@ internal sealed class CloseReasonTests
 
         await Assert.That(TextOf(refused)).Contains($"by a {SessionToolSurface.Close} call from this conversation, which gave the reason \"done with the checkout page\".");
 
-        var close = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory.Single().Value;
+        var record = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
+        var close = record.ClosedHistory[^1].Value;
 
-        await Assert.That(close.Cause).IsEqualTo(SessionCloseCause.Caller);
+        await Assert.That(Closes(record)).IsEquivalentTo(AskedAndConfirmed(SessionCloseCause.Caller));
         await Assert.That(close.Why).IsEqualTo("done with the checkout page");
 
         // The conversation's client and folder, and never a pid. This client has no folder.
@@ -589,9 +590,10 @@ internal sealed class CloseReasonTests
                 await rig.Host.DisposeAsync();
             }
 
-            var close = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.ClosedHistory.Single().Value;
+            var record = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
+            var close = record.ClosedHistory[^1].Value;
 
-            await Assert.That(close.Cause).IsEqualTo(recorded);
+            await Assert.That(Closes(record)).IsEquivalentTo(AskedAndConfirmed(recorded));
 
 #pragma warning disable CA2000 // Disposed on every path by the await using; the rule does not follow an awaited factory inside a loop.
             await using (var sessions = await SessionsAsync())
@@ -947,6 +949,13 @@ internal sealed class CloseReasonTests
         WaitUntilAsync(
             async () => (await RecordedSession.LogOfAsync(directory)).Any(row => row.Tool == tool && row.Outcome != SessionStore.InFlight),
             $"the row of the held '{tool}' call in the session's record was never settled");
+
+    /// <summary>Every close in a record, with whether nothing had confirmed it when it was written.</summary>
+    private static IEnumerable<(SessionCloseCause Cause, bool Unconfirmed)> Closes(SessionRecord record) =>
+        record.ClosedHistory.Select(static close => (close.Value.Cause, close.Value.Unconfirmed));
+
+    /// <summary>The two statements of one close by BrowserAI: from before the browser is asked, and from its answer.</summary>
+    private static (SessionCloseCause Cause, bool Unconfirmed)[] AskedAndConfirmed(SessionCloseCause cause) => [(cause, true), (cause, false)];
 
     /// <summary>Every line the sessions wrote that says a browser ended during a call.</summary>
     private static List<LogRecord> EndsDuringACall(McpTestHarness rig) =>

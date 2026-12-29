@@ -436,7 +436,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **When a browser does not confirm that it closed, the answer says so.**
   The next resume and the session's log say it too, so that an agent checks the login it made last.
-  Before, a close that failed or was cut short read like any other.
+  Before, a close that failed or was cut short read like any other, also one during which BrowserAI itself
+  ended. And a `browserai_close` that comes while the session is closing by itself waits for that and says
+  how it ended. It answered at once that the session was closed, while the browser was still saving.
 
 - 🐛 **A stop or an update no longer ends a browser that was just about to save its logins.**
   A session that closed by itself in the same moment could lose what it wrote last.

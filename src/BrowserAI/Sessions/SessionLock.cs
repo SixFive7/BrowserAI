@@ -1379,11 +1379,11 @@ internal static partial class SessionLog
         Message = "The outcome of log row {Id} in {Directory} could not be written; the call itself was answered.")]
     public static partial void OutcomeNotRecorded(ILogger logger, long id, string directory, Exception failure);
 
-    /// <summary>The idle close could not write its row. It goes on, because refusing it would leave the browser open for as long as the session lives.</summary>
+    /// <summary>A close that BrowserAI makes itself could not write its row. It goes on, because refusing it would leave the browser open for as long as the session lives.</summary>
     [LoggerMessage(
         EventId = 11,
         Level = LogLevel.Warning,
-        Message = "The idle browser close for {Directory} could not be recorded; the browser was closed anyway, so the log will not show it.")]
+        Message = "BrowserAI's own close of the browser for {Directory} could not be recorded; the browser was closed anyway, so the log will not show it.")]
     public static partial void IdleCloseNotRecorded(ILogger logger, string directory, Exception failure);
 
     /// <summary>A destroy could not record that it had begun, and goes on: a full volume causes this, and the destroy is what frees the room.</summary>

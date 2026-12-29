@@ -299,6 +299,15 @@ internal sealed class CatchUpTool(ConcurrentDictionary<string, LiveSession> live
         var held = _live.ContainsKey(location.Key) || SessionLock.ProbeLiveness(location).State is not SessionLiveness.NotHeld;
         var lastClose = held ? (record.ClosedHistory.Count is 0 ? null : record.ClosedHistory[^1]) : record.LastClose;
 
+        // Until the browser has answered, the record says that nothing confirmed the close. This process knows
+        // whether the browser failed to, or still has its time.
+        if (record.LastClose is { Value.Unconfirmed: true } asked
+            && _live.TryGetValue(location.Key, out var live)
+            && live.Closed is { Unconfirmed: false })
+        {
+            lastClose = asked with { Value = asked.Value with { Unconfirmed = false } };
+        }
+
         return new SessionAtOneMoment
         {
             Location = location,

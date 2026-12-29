@@ -968,9 +968,9 @@ internal sealed class SessionManager : IAsyncDisposable
         {
             string answer;
 
-            if (live.Closed is { } closure)
+            if (live.Closed is not null)
             {
-                answer = AlreadyClosed(CloseReasons.Of(closure, connection));
+                answer = await HowItWasClosedAsync(live, connection, cancellationToken).ConfigureAwait(false);
             }
             else if (live.Child.ChildHasGone)
             {
@@ -990,9 +990,8 @@ internal sealed class SessionManager : IAsyncDisposable
                     AgentClose.ServerEnded => ClosedWhenTheServerEnded + AboutTheCapture(live),
                     AgentClose.Failed => ClosedWhenTheCloseFailed + AboutTheCapture(live),
 
-                    // Another close got there first. `Closed` is set then, and nothing sets it
-                    // back.
-                    _ => AlreadyClosed(CloseReasons.Of(live.Closed!, connection)),
+                    // Another close got there first.
+                    _ => await HowItWasClosedAsync(live, connection, cancellationToken).ConfigureAwait(false),
                 };
             }
 
@@ -1015,6 +1014,30 @@ internal sealed class SessionManager : IAsyncDisposable
                     Encoding.UTF8.GetBytes("The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was.")).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// What <c>browserai_close</c> answers for a session that something else closed, once that close is over.
+    /// </summary>
+    /// <remarks>
+    /// A session counts as closed from the moment its close begins, and only the browser's answer tells
+    /// whether a login or the capture is on disk. A caller who was answered before that would read a file that
+    /// is still being written.
+    /// </remarks>
+    private static async Task<string> HowItWasClosedAsync(LiveSession live, CallerConnection connection, CancellationToken cancellationToken)
+    {
+        if (live.CloseIsInFlight)
+        {
+            IdleLog.CloseWaitsForTheClose(live.Logger, live.Location.FullPath, SessionTimes.BrowserCloseCap);
+
+            await live.WaitForTheCloseInFlightAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // Read after the wait, which can have found that nothing confirmed the close. Nothing sets it back to
+        // null.
+        var closure = live.Closed!;
+
+        return AlreadyClosed(CloseReasons.Of(closure, connection)) + (closure.Unconfirmed ? AboutTheCapture(live) : string.Empty);
     }
 
     /// <summary>

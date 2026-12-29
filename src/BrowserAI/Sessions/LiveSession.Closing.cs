@@ -243,9 +243,7 @@ internal sealed partial class LiveSession
         try
         {
             // No row here: the call has a row of its own.
-            await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
-
-            if (!BrowserIsOpen)
+            if (!await RecordBeforeItIsAskedAsync(closure).ConfigureAwait(false))
             {
                 await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
                 return AgentClose.NothingWasOpen;
@@ -306,19 +304,18 @@ internal sealed partial class LiveSession
         {
             var answer = await close.WaitAsync(SessionTimes.BrowserCloseCap, _clock).ConfigureAwait(false);
 
-            if (Confirms(answer))
-            {
-                return AgentClose.Closed;
-            }
+            var confirmed = Confirms(answer);
 
-            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+            await RecordHowItEndedAsync(closure, confirmed).ConfigureAwait(false);
 
-            return answer.TransportFailure is null ? AgentClose.Failed : AgentClose.ServerEnded;
+            return confirmed ? AgentClose.Closed
+                : answer.TransportFailure is null ? AgentClose.Failed
+                : AgentClose.ServerEnded;
         }
         catch (TimeoutException)
         {
             IdleLog.CallersCloseUnanswered(Logger, Location.FullPath, SessionTimes.BrowserCloseCap, TheCaptureThatIsLost);
-            await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+            await RecordHowItEndedAsync(closure, confirmed: false).ConfigureAwait(false);
 
             return AgentClose.CapRanOut;
         }
@@ -359,17 +356,22 @@ internal sealed partial class LiveSession
         {
             // Recorded first, and also with no browser up, so that whoever opens the session next
             // can say why it was closed.
-            await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
-
             if (!BrowserIsOpen)
             {
+                await RecordAsync(closure, writeRow: true).ConfigureAwait(false);
                 return;
             }
 
-            if (!await AskTheBrowserToCloseAsync(IdleLog.ShutdownCloseUnanswered).ConfigureAwait(false))
+            var isUp = await RecordBeforeItIsAskedAsync(closure).ConfigureAwait(false);
+            var row = await AppendRowAsync(CloseReasons.Of(closure, asking: null)).ConfigureAwait(false);
+            var confirmed = !isUp || await AskTheBrowserToCloseAsync(IdleLog.ShutdownCloseUnanswered).ConfigureAwait(false);
+
+            if (isUp)
             {
-                await TheCloseWasNotConfirmedAsync(closure).ConfigureAwait(false);
+                await RecordHowItEndedAsync(closure, confirmed).ConfigureAwait(false);
             }
+
+            await SettleAsync(row, confirmed).ConfigureAwait(false);
         }
         finally
         {
@@ -444,33 +446,18 @@ internal sealed partial class LiveSession
         {
             // The row is written below, before the close, so that a teardown that hangs shows as a
             // call without an answer.
-            await RecordAsync(idle, writeRow: false).ConfigureAwait(false);
+            var isUp = await RecordBeforeItIsAskedAsync(idle).ConfigureAwait(false);
+            var row = await AppendRowAsync(IdleCloseWhy).ConfigureAwait(false);
+            var confirmed = !isUp || await AskTheBrowserToCloseAsync(IdleLog.IdleCloseUnanswered).ConfigureAwait(false);
 
-            long? row = null;
-
-            try
+            if (isUp)
             {
-                row = await Lock.AppendAsync(CloseReasons.LogRowTool, IdleCloseWhy).ConfigureAwait(false);
-            }
-            catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
-            {
-                SessionLog.IdleCloseNotRecorded(Lock.Logger, Lock.Location.FullPath, failure);
-            }
-
-            var confirmed = await AskTheBrowserToCloseAsync(IdleLog.IdleCloseUnanswered).ConfigureAwait(false);
-
-            if (!confirmed)
-            {
-                await TheCloseWasNotConfirmedAsync(idle).ConfigureAwait(false);
+                await RecordHowItEndedAsync(idle, confirmed).ConfigureAwait(false);
             }
 
             await EndTheChildAndLetTheBrowsersGoAsync().ConfigureAwait(false);
 
-            await SettleAsync(
-                Lock,
-                row,
-                confirmed ? SessionStore.Successful : SessionStore.Failed,
-                confirmed ? null : Encoding.UTF8.GetBytes(CloseReasons.NotConfirmed)).ConfigureAwait(false);
+            await SettleAsync(row, confirmed).ConfigureAwait(false);
 
             return new BrowserCloseResult(before, ProcessesInTheJob());
         }
@@ -528,9 +515,28 @@ internal sealed partial class LiveSession
         }
     }
 
-    /// <summary>Settles the idle close's row, when one was written.</summary>
-    private static Task SettleAsync(SessionLock sessionLock, long? row, string outcome, byte[]? failure) =>
-        row is { } id ? sessionLock.SettleAsync(id, outcome, failure) : Task.CompletedTask;
+    /// <summary>
+    /// Writes the row of a close of BrowserAI's own, before the browser is asked. A record that takes none
+    /// does not stop the close.
+    /// </summary>
+    private async Task<long?> AppendRowAsync(string why)
+    {
+        try
+        {
+            return await Lock.AppendAsync(CloseReasons.LogRowTool, why).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is SqliteException or ObjectDisposedException)
+        {
+            SessionLog.IdleCloseNotRecorded(Lock.Logger, Lock.Location.FullPath, failure);
+            return null;
+        }
+    }
+
+    /// <summary>Settles that row, when one was written.</summary>
+    private Task SettleAsync(long? row, bool confirmed) =>
+        row is not { } id ? Task.CompletedTask
+            : confirmed ? Lock.SettleAsync(id, SessionStore.Successful, failure: null)
+            : Lock.SettleAsync(id, SessionStore.Failed, Encoding.UTF8.GetBytes(CloseReasons.NotConfirmed));
 
     /// <summary>
     /// Sends the browser server its <c>browser_close</c>, and answers for a server that has gone.
@@ -577,26 +583,52 @@ internal sealed partial class LiveSession
     }
 
     /// <summary>
-    /// Records that the browser was asked to close and did not say that it had, so that whoever opens
-    /// the session next is told to read a stored value back.
+    /// Records a close before the browser is asked for it, and answers whether there is a browser to ask.
     /// </summary>
     /// <remarks>
-    /// The close itself was recorded before it was asked for, so this is a second statement, and the
-    /// newest one holds. Called before the close is marked over: a resume that waits for it reads
-    /// <see cref="Closed"/> next. After a destroy cut the close short there is nobody to tell.
+    /// With a browser up it is recorded as one that nothing confirmed. BrowserAI can end before the browser
+    /// has answered, and then this is all that the next resume has to say whether something may be lost.
     /// </remarks>
-    private async Task TheCloseWasNotConfirmedAsync(SessionClosure closure)
+    private async Task<bool> RecordBeforeItIsAskedAsync(SessionClosure closure)
+    {
+        var isUp = BrowserIsOpen;
+
+        await RecordAsync(closure with { Unconfirmed = isUp }, writeRow: false).ConfigureAwait(false);
+
+        // Asked again, because the write can wait for the disk, and a close that is sent with no browser up
+        // starts one.
+        if (!isUp || BrowserIsOpen)
+        {
+            return isUp;
+        }
+
+        await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>
+    /// Records what came of the close that the browser was asked for, so that whoever opens the session next
+    /// is told to read a stored value back when the browser did not say that it had closed.
+    /// </summary>
+    /// <remarks>
+    /// The record holds the close as unconfirmed already, so only a confirmation is written there: a second
+    /// statement, and the newest one holds. Called before the close is marked over: a resume that waits for
+    /// it reads <see cref="Closed"/> next. After a destroy cut the close short there is nobody to tell.
+    /// </remarks>
+    private async Task RecordHowItEndedAsync(SessionClosure closure, bool confirmed)
     {
         if (_cutShortToken.IsCancellationRequested)
         {
             return;
         }
 
-        var unconfirmed = closure with { Unconfirmed = true };
+        if (confirmed)
+        {
+            await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
+            return;
+        }
 
-        _ = Interlocked.CompareExchange(ref _closed, unconfirmed, closure);
-
-        await RecordAsync(unconfirmed, writeRow: false).ConfigureAwait(false);
+        _ = Interlocked.CompareExchange(ref _closed, closure with { Unconfirmed = true }, closure);
     }
 
     /// <summary>

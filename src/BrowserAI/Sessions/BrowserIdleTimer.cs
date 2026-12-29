@@ -434,6 +434,12 @@ internal static partial class IdleLog
     public static partial void ReopenWaitsForTheClose(ILogger logger, string session, TimeSpan cap);
 
     [LoggerMessage(
+        EventId = 95,
+        Level = LogLevel.Information,
+        Message = "A close of the session at {Session} waits up to {Cap} for its browser to finish the close in flight, and then says how that one ended.")]
+    public static partial void CloseWaitsForTheClose(ILogger logger, string session, TimeSpan cap);
+
+    [LoggerMessage(
         EventId = 67,
         Level = LogLevel.Information,
         Message = "The session at {Session} is being torn down and waits up to {Cap} for its browser to finish the close in flight before its child is ended.")]

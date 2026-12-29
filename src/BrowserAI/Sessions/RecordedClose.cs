@@ -14,7 +14,7 @@ namespace BrowserAI.Sessions;
 /// <param name="ExitCode">The browser's exit code, when the browser ended without BrowserAI closing it.</param>
 /// <param name="OpenedAt">For <see cref="SessionCloseCause.Unrecorded"/>: when the opening that no close followed was made.</param>
 /// <param name="Detail">A clause of BrowserAI's own about this close, for a cause that has one.</param>
-/// <param name="Unconfirmed">Whether the browser was asked to close and did not say that it had. It is known only after the close was recorded, so it comes in a second statement, which is the newest and so the one that holds.</param>
+/// <param name="Unconfirmed">Whether the browser was asked to close and did not say that it had. A close is recorded so before the browser is asked, in case BrowserAI ends before the answer. The answer brings a second statement without it, which is the newest and so the one that holds.</param>
 internal sealed record RecordedClose(
     SessionCloseCause Cause,
     string? By = null,
