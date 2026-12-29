@@ -15,8 +15,8 @@
          records it.
       2. The version comes from the git tag through MinVer. 0.0.0 is refused, and
          so is a pre-release suffix unless -AllowPreRelease is given.
-      3. The version is higher than the newest one in the local feed:
-         Test-ReleaseVersion.ps1.
+      3. The version is higher than what the feed and the archive hold, or is that of
+         a release that was cut and never published: Test-ReleaseVersion.ps1.
       4. The native compiler ran (Test-IlcFullPass.ps1) and said nothing. ILC
          reports a method that always throws as plain text, neither a warning nor
          an error, so no build property fails on it and this script reads the log.
@@ -44,7 +44,9 @@
     Where full packages are kept. Defaults to `Releases/archive`.
 
 .PARAMETER PackDir
-    The publish output to pack. Defaults to a publish this script makes itself.
+    With -SkipPublish, the publish to pack; nothing in it is changed. Without it, the
+    folder this script gathers what it packs in, which has to be empty or not there:
+    the script empties that folder itself only when it is its own, under `artifacts`.
 
 .PARAMETER AllowPreRelease
     Permits a version with a pre-release suffix, for trying the update path.
@@ -52,7 +54,8 @@
 
 .PARAMETER SkipPublish
     Packs the existing -PackDir. The compiler and version-string checks are
-    skipped with the publish, and the script says so.
+    skipped with the publish, and the script says so. Not with -TestPackOnly, which
+    chooses the publish it packs itself.
 
 .PARAMETER PackVersion
     The version to pack in place of the one derived from the tag.
@@ -70,7 +73,7 @@
 .PARAMETER FromReleasePublish
     With -TestPackOnly: packs from the release publish, `artifacts\publish-release`.
     The release drivers pass it, so the installer tests of a release install the
-    bytes that ship. SuiteCoverageTests.EveryGateDriverPacksTheSuitesInstallerFromTheTreeBeforeItsRun
+    bytes that ship. GateDriverTests.ADriverHoldsTheLockFromItsFirstReadingToItsLast
     holds that the release drivers pass it and the ordinary ones do not.
 
 .PARAMETER DriftCheckFile
@@ -111,6 +114,26 @@ $PSStyle.OutputRendering = 'PlainText'
 $ErrorView = 'NormalView'
 
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+
+# --- What was asked for goes together ------------------------------------------
+# Before anything is deleted: a test pack and a publish both begin with emptying the
+# folder they gather what they pack in, and a folder that somebody named can hold
+# files of theirs.
+if ($FromReleasePublish -and -not $TestPackOnly) {
+    Write-Error "-FromReleasePublish chooses where a TEST pack is packed from, and means nothing without -TestPackOnly. A release packs from its own publish already."
+    exit 1
+}
+
+if ($TestPackOnly -and $SkipPublish) {
+    Write-Error "-SkipPublish packs the publish in -PackDir, and -TestPackOnly packs the publish that the tests drive, or the release's with -FromReleasePublish. Give one of the two. Nothing was deleted."
+    exit 1
+}
+
+if ($PackDir -and -not $SkipPublish -and (Test-Path -LiteralPath $PackDir) -and
+    @(Get-ChildItem -LiteralPath $PackDir -Force | Select-Object -First 1).Count -gt 0) {
+    Write-Error "'$PackDir' is not empty, and this script would empty it before it gathers there what it packs. Name a folder that is empty or not there yet, or pass -SkipPublish to pack what is in it. Nothing was deleted."
+    exit 1
+}
 
 # --- 0. Every dependency is the latest, checked today --------------------------
 # First, so that a refusal costs nothing. Each rule of this script that can refuse
@@ -204,9 +227,10 @@ $downloadSuffix = if ($Channel -eq $defaultChannel) { '' } else { "-$Channel" }
 # --- 1. vpk and Velopack must agree ------------------------------------------
 # The library's version comes from the lock file; Directory.Packages.props says `*`.
 $lock = Get-Content -LiteralPath (Join-Path $root 'src' 'BrowserAI' 'packages.lock.json') -Raw | ConvertFrom-Json
-$velopack = $lock.dependencies.PSObject.Properties.Value | ForEach-Object {
-    $_.PSObject.Properties | Where-Object Name -eq 'Velopack'
-} | Select-Object -First 1
+$velopack = $lock.dependencies.PSObject.Properties.Value |
+    ForEach-Object { $_.PSObject.Properties['Velopack'] } |
+    Where-Object { $_ } |
+    Select-Object -First 1
 
 if (-not $velopack) {
     Write-Error "The Velopack package is not in src/BrowserAI/packages.lock.json, so there is nothing to check the vpk tool against. Restore first."
@@ -279,16 +303,11 @@ if ($TestPackOnly) {
 else {
     $feedManifest = Join-Path $OutputDir "releases.$Channel.json"
     $decision = & (Join-Path $PSScriptRoot 'Test-ReleaseVersion.ps1') `
-        -Manifest $feedManifest -Version $PackVersion
+        -Manifest $feedManifest -Archive $ArchiveDir -Version $PackVersion
 
     if ($LASTEXITCODE -ne 0) { exit 1 }
 
     Write-Host "Release validation: $decision."
-}
-
-if ($FromReleasePublish -and -not $TestPackOnly) {
-    Write-Error "-FromReleasePublish chooses where a TEST pack is packed from, and means nothing without -TestPackOnly. A release packs from its own publish already."
-    exit 1
 }
 
 # --- 4/5. Publish, read the compiler's output, and scan the linked binary ------
@@ -319,7 +338,7 @@ if ($TestPackOnly) {
         else {
             $bin = Join-Path (Split-Path -Parent $publish.Project) 'bin' 'Release'
             $found = Get-ChildItem -Path $bin -Filter $publish.Exe -Recurse -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Directory.Name -eq 'publish' -and $_.Directory.Parent.Name -eq 'win-x64' } |
+                Where-Object { $_.DirectoryName -like '*\win-x64\publish' } |
                 Sort-Object LastWriteTimeUtc -Descending |
                 Select-Object -First 1
 
@@ -381,10 +400,17 @@ elseif (-not $SkipPublish) {
             $publishArgs += "-p:MinVerVersionOverride=$PackVersion"
         }
 
-        # -v:normal shows ILC's own lines whatever the default is. To a file and not through
-        # a pipe: a process the publish leaves behind keeps a pipe open after it ended.
-        & dotnet publish @publishArgs *>&1 | Tee-Object -FilePath $ilcLog | Out-Null
-        $publishExit = $LASTEXITCODE
+        # -v:normal shows ILC's own lines whatever the default is. cmd.exe gives the publish the
+        # log itself as its output. PowerShell reads a program through a pipe, with `*>` as well,
+        # and a process the publish leaves behind keeps that pipe open after the publish ended.
+        $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $env:SystemRoot 'System32' 'cmd.exe'))
+        $start.Arguments = '/d /s /c "dotnet publish ' + (($publishArgs | ForEach-Object { '"' + $_ + '"' }) -join ' ') + ' > "' + $ilcLog + '" 2>&1"'
+        $start.WorkingDirectory = (Get-Location).ProviderPath
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $publishRun = [System.Diagnostics.Process]::Start($start)
+        $publishRun.WaitForExit()
+        $publishExit = $publishRun.ExitCode
 
         $ilc = Get-Content -LiteralPath $ilcLog
 

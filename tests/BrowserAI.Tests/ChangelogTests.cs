@@ -813,6 +813,14 @@ internal sealed partial class ChangelogTests
         await Assert.That(await File.ReadAllTextAsync(body)).DoesNotContain("second paragraph");
         await Assert.That(await File.ReadAllTextAsync(body)).DoesNotContain("read more");
         await Assert.That(await File.ReadAllTextAsync(body)).DoesNotContain("plain=1");
+
+        // Headlines that are too long as well are refused, and what stands at the destination stays.
+        var before = await File.ReadAllTextAsync(body);
+        var tooLong = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body, "-Limit", "100");
+
+        await Assert.That(tooLong.ExitCode).IsNotEqualTo(0).Because(tooLong.StandardOutput);
+        await Assert.That(tooLong.StandardError).Contains($"is {before.Length} characters with the headlines alone, and 100 is the limit").Because(tooLong.StandardError);
+        await Assert.That(await File.ReadAllTextAsync(body)).IsEqualTo(before);
     }
 
     /// <summary>
@@ -987,6 +995,23 @@ internal sealed partial class ChangelogTests
         await Assert.That(proseRun.ExitCode).IsNotEqualTo(0);
         await Assert.That(proseRun.StandardError).Contains("A paragraph that belongs in the preamble.");
         await Assert.That(proseRun.StandardError).Contains("preamble");
+
+        // The same paragraph after an entry, with and without a blank line between the two.
+        foreach (var gap in (string[])["\n", "\n\n"])
+        {
+            var after = await WriteAsync(
+                scratch,
+                "AFTER.md",
+                Lf(Fixture).Replace(
+                    "- 🐛 **An old thing was wrong.**",
+                    $"- 🐛 **An old thing was wrong.**{gap}A paragraph that is no part of the entry.",
+                    StringComparison.Ordinal));
+
+            var afterRun = await RunScriptAsync(NotesScript, "-Path", after, "-Version", "9.9.9", "-Destination", body);
+
+            await Assert.That(afterRun.ExitCode).IsNotEqualTo(0);
+            await Assert.That(afterRun.StandardError).Contains("A paragraph that is no part of the entry.");
+        }
 
         // The control: the unchanged fixture has a preamble and an entry with a second paragraph, and is
         // accepted.

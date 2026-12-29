@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -15,7 +16,7 @@ namespace BrowserAI.Tests;
 /// under <c>payload/</c> ask <see cref="SuiteEnvironment"/> for it first, because a scan of a
 /// tree that is not there passes.
 /// </remarks>
-internal sealed class PayloadTests
+internal sealed partial class PayloadTests
 {
     private static readonly string[] ExpectedDependencies = ["@playwright/mcp"];
 
@@ -158,6 +159,51 @@ internal sealed class PayloadTests
         await Assert.That(Directory.Exists(Path.Combine(layout.Root, "node", ".links"))).IsFalse();
         await Assert.That(File.Exists(Path.Combine(layout.Root, "node", "LICENSE"))).IsTrue();
     }
+
+    /// <summary>
+    /// The payload goes to every user, so nothing the build writes into it names a folder of the
+    /// person who built it.
+    /// </summary>
+    /// <remarks>
+    /// The files read are the build's own record, the package file with its lock, and npm's note of what
+    /// it installed. What Node, the npm packages and RegisterAI ship is not the build's to change.
+    /// </remarks>
+    [Test]
+    public async Task NoFileTheBuildWritesIntoThePayloadNamesAUsersFolder()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        var root = RepositoryPayload.Layout.Root;
+        var mcp = Path.Combine(root, "mcp");
+
+        string[] files =
+        [
+            .. Directory.EnumerateFiles(root),
+            .. Directory.EnumerateFiles(mcp),
+            .. Directory.EnumerateFiles(Path.Combine(mcp, "node_modules")),
+        ];
+
+        // Without these the scan reads something other than the payload.
+        await Assert.That(files.Select(Path.GetFileName)).Contains("payload.json");
+        await Assert.That(files.Select(Path.GetFileName)).Contains("package-lock.json");
+
+        foreach (var file in files)
+        {
+            await Assert.That(UsersFolder().Match(await File.ReadAllTextAsync(file)).Value).IsEmpty()
+                .Because($"'{Path.GetRelativePath(root, file)}' ships, so it names no user's folder; build/Build-Payload.ps1 writes the payload anew");
+        }
+    }
+
+    [Test]
+    [Arguments("""{"root": "C:\\Users\\someone\\AppData"}""")]
+    [Arguments("""{"root": "C:/Users/someone/AppData"}""")]
+    [Arguments("""{"root": "/c/users/someone"}""")]
+    [Arguments("""{"root": "file:///C:/Users/someone"}""")]
+    public async Task AUsersFolderIsFoundInEverySpelling(string text) =>
+        await Assert.That(UsersFolder().IsMatch(text)).IsTrue();
+
+    [GeneratedRegex(@"\b[a-z]:?[\\/]+users[\\/]", RegexOptions.IgnoreCase)]
+    private static partial Regex UsersFolder();
 
     [Test]
     public async Task TheBrowsersRootHoldsFullChromiumAndNoHeadlessShell()

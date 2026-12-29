@@ -28,7 +28,7 @@ Do nothing else on this PC while the tests run.
 
 ## 1. Check the dependencies
 
-A release contains the newest version of everything. `build/New-Release.ps1` refuses to pack when [`drift-check.json`](../drift-check.json) does not carry today's date or says of any row that there is something newer.
+A release contains the newest version of everything. `build/New-Release.ps1` refuses to pack when [`drift-check.json`](../drift-check.json) does not carry today's date or says of any row that there is something newer. It also refuses a row whose two versions differ, whatever the row says.
 
 - [ ] **Look up every row** of `drift-check.json`, those under `resolved` and the one under `vendored`, in the way its `how` says. Write down what you found, and set `lastChecked` to today. The scripts believe that date: they cannot see whether anybody looked.
 - [ ] **Take what is newer**, through [the review](UPSTREAM-REVIEW.md). SQLite is not an upstream that floats: follow the `how` of its own row. Leaving a dependency behind is for the owner to decide, never for an agent.
@@ -98,7 +98,8 @@ The version of the program comes from this tag. Without it the build makes somet
 - a dependency was not checked today, or is behind;
 - `vpk` and the library Velopack are not the same version;
 - there is no tag, or the version is not a plain `major.minor.patch`;
-- the feed in `Releases` holds this version, a higher one or a pre-release;
+- the feed in `Releases` holds this version, a higher one or a pre-release, or `Releases/archive` holds the package of a higher one;
+- `Releases/archive` holds the package of this version and its tag is pushed, because then it is published;
 - the native compiler did not run, or said that something will always fail;
 - the program calls itself anything but exactly the version.
 
@@ -111,7 +112,7 @@ What it leaves in `Releases`:
 | `releases.win.json` | The feed: which version is the newest | Yes |
 | `BrowserAI.zip`, `RELEASES`, `assets.win.json` | What `vpk` makes as well | No |
 | `archive` | A copy of the package of every release | No, keep it |
-| `archive\BrowserAI-<version>-manifest` | What the release was made from: the lock files, Playwright's list of browsers, the tool verdicts. The text of the release is in it too | Only the text |
+| `archive\BrowserAI-<version>-manifest` | What the release was made from: the lock files, Playwright's list of browsers, the tool verdicts. The text of the release is in it too | Only the text. Step 8 commits the rest |
 | `test-pack` | The copy that the tests install | Never |
 
 An update is always the full package. There is no package with differences only: a user can be several versions behind, and the full one always works.
@@ -128,7 +129,7 @@ An update is always the full package. There is no package with differences only:
   nohup bash build/invoke-release-gate.sh > .work/suite/rel-bash-driver.log 2>&1 </dev/null &
   ```
 
-- [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that it stopped early.
+- [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that something is wrong, and [the lines above it](TESTING.md#how-to-run-the-suite) say what. A red run ends the three.
 - [ ] In each of the six logs, `.work/suite/rel-ps-1.log` and so on, **nothing failed and nothing was skipped**.
 - [ ] In each of them the row `release cut` says `THE CUT`, with the same tag and commit in all six, and the row `drive letter` says `UPPER` three times and `LOWER` three times.
 
@@ -174,7 +175,15 @@ From here nothing can be taken back.
 
 ## 8. Write down what follows
 
-- [ ] **Keep `Releases/archive`.** Git ignores it, so the record of what a release was made from exists on this PC alone.
+- [ ] **Commit what the release was made from**, in [`internals/releases`](releases), one folder for each version. In PowerShell:
+
+  ```powershell
+  $null = New-Item -ItemType Directory internals/releases/2.2.0
+  Copy-Item Releases/archive/BrowserAI-2.2.0-manifest/*.json internals/releases/2.2.0
+  ```
+
+  Nine files. The text of the release stays out: GitHub shows it, and the changelog holds it. The commit is pushed without a new tag.
+- [ ] **Keep `Releases/archive`.** Git ignores it.
 - [ ] **Correct the pages that name a version of this program.** The sizes of the browser downloads go with [the review](UPSTREAM-REVIEW.md) that brings the new browsers.
 - [ ] **Put what you found on the way** in [`TODO.md`](../TODO.md) or [the hazards](HAZARDS.md), and correct this page where it was wrong.
 
@@ -186,7 +195,7 @@ Before step 7 everything can be done again. A red test is never run again until 
 2. Find the cause, and write the test that shows it.
 3. Take the stamp and the seal back out with `git revert`, so that the fix lands in `## [Unreleased]`.
 4. Repair it and test it as any other change.
-5. Start again at step 1. The new commit gets the same version, so move the tag: `git tag -f v2.2.0`. That is allowed because it was never pushed. Delete the four kinds of files of step 4 again, or the script refuses to pack one version twice.
+5. Start again at step 1. The new commit gets the same version, so move the tag: `git tag -f v2.2.0`. That is allowed because it was never pushed. Delete the four kinds of files of step 4 again, or the script refuses to pack one version twice. The package in `Releases/archive` can stay: as long as the tag is not pushed, the new one takes its place.
 6. All six runs again. A run of an earlier commit says nothing about this one.
 
 When it is past midnight by then, the check of step 1 and the date of the stamp are those of the new day.
@@ -197,7 +206,7 @@ When it is past midnight by then, the check of step 1 and the date of the stamp 
 - **A published version is never replaced and never lowered.** An installed copy only goes up, and an older browser throws away a profile that a newer one wrote, with the logins in it. A bad release is followed by a better one with a higher number. To give users older code back, release that code under a higher number, with the browsers of the newer version.
 - **The mark `Latest` stays on the newest release.** Giving it to an older one does nothing for whoever already updated.
 - **The name `BrowserAI.app` and the address of the feed do not change.** Installed copies look there and nowhere else.
-- **`Releases/archive` is never emptied.** It holds the only record of what each release was made from, and the only copies of the packages beside GitHub's.
+- **`Releases/archive` is never emptied.** It holds the only copies of the packages beside GitHub's, and `build/Test-ReleaseVersion.ps1` reads in it which versions there were.
 
 ## Practising a release
 
@@ -227,7 +236,7 @@ Each says at its top what it does and how it is called.
 | `build/Test-DriftCheck.ps1` | Refuses when the dependencies were not checked today or one is behind |
 | `build/Get-ReleaseNotes.ps1` | Prints the unreleased section, and stamps it |
 | `build/New-Release.ps1` | Publishes, checks and packs, with the scripts below |
-| `build/Test-ReleaseVersion.ps1` | Refuses a version that is not higher than the feed's |
+| `build/Test-ReleaseVersion.ps1` | Refuses a version that is not higher than what the feed and the archive hold |
 | `build/Test-IlcFullPass.ps1` | Refuses a publish in which the native compiler did not run |
 | `build/Write-ReleaseManifest.ps1` | Writes down what the release was made from |
 | `build/New-ReleaseNotes.ps1` | Writes the text of the release from the changelog |

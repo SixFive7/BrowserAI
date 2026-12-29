@@ -119,9 +119,9 @@ if ($FromLock) {
 }
 
 # For everything of upstream's that runs below.
-#   - No browser download from an install script during `npm install`. The explicit
-#     install-browser call below still downloads, checked with playwright-core 1.63; if
-#     that changes, the check for chrome.exe fails.
+#   - No browser download by anything but the install-browser call below, which downloads
+#     with this variable set as well, checked with playwright-core 1.63. If that changes, the
+#     check for chrome.exe fails.
 #   - No collection of old browsers: Playwright's collector deletes every browser folder
 #     it has no `.links` entry for, also one another program put there. The product sets
 #     the same variable on every child (ChildEnvironment.Forced).
@@ -131,7 +131,7 @@ $env:PLAYWRIGHT_SKIP_BROWSER_GC = '1'
 
 Push-Location $mcpDir
 try {
-    & $npm install --omit=dev --no-audit --no-fund
+    & $npm install --omit=dev --ignore-scripts --no-audit --no-fund
     Assert-ExitCode 'npm install'
 }
 finally {
@@ -165,14 +165,15 @@ if ($declaredCore -ne $coreVersion) {
     throw "@playwright/mcp $mcpVersion declares playwright-core '$declaredCore' but the tree resolved $coreVersion. Upstream's pin is no longer exact; see internals/UPSTREAM-REVIEW.md before proceeding."
 }
 
-# An install script would run on the build PC, so a tree that brings one is a decision
-# for internals/UPSTREAM-REVIEW.md. Optional packages for other systems are left out.
+# No install script ran, because of --ignore-scripts, so a package that has one may miss what
+# the script makes. A tree that brings one is a decision for internals/UPSTREAM-REVIEW.md. The
+# lock also names the optional packages for other systems, which npm did not put on the disk.
 $scripted = @($packages.GetEnumerator() |
     Where-Object {
         $entry = $_.Value
         $entry.ContainsKey('hasInstallScript') -and
         $entry['hasInstallScript'] -and
-        -not ($entry.ContainsKey('optional') -and $entry['optional'])
+        (Test-Path -LiteralPath (Join-Path $mcpDir $_.Key))
     } |
     ForEach-Object { $_.Key })
 
@@ -187,7 +188,7 @@ Write-Step 'Verifying the lock reproduces the tree on its own'
 
 Push-Location $mcpDir
 try {
-    & $npm ci --omit=dev --no-audit --no-fund
+    & $npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     Assert-ExitCode 'npm ci'
 }
 finally {
@@ -378,8 +379,8 @@ $manifest = [ordered]@{
         'playwright-core' = $coreVersion
         bytes             = Get-TreeSize -Path $mcpDir
     }
+    # No folder of this PC: this file goes to every user, and into the record of a release.
     browsers         = [ordered]@{
-        root      = $BrowsersPath
         installed = -not $SkipBrowser.IsPresent
         chromium  = [ordered]@{
             revision       = $chromium.revision

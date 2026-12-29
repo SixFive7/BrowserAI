@@ -11,8 +11,10 @@
     needs the network and judgement, so it is not repeated here. This script refuses
     unless the file
 
-      * is stamped today, by the local clock, and
-      * has no row in `resolved` or `vendored` that records a drift.
+      * is stamped today, by the local clock,
+      * has no row in `resolved` or `vendored` that records a drift, and
+      * names in each of those rows the version upstream is at and the one the tree
+        has, `reviewed` or `pinned`, and the two are the same.
 
     A drift is taken through internals/UPSTREAM-REVIEW.md, or for the vendored SQLite
     through the steps in the row's own `how`, and the check is then taken again.
@@ -72,8 +74,11 @@ if ($stamped -ne $Today) {
 
 $rows = 0
 
+# The field with the version the tree has, for each section.
+$ownVersion = [ordered]@{ resolved = 'reviewed'; vendored = 'pinned' }
+
 # The message's first line names the file, so the reasons do not repeat it.
-foreach ($section in @('resolved', 'vendored')) {
+foreach ($section in $ownVersion.Keys) {
     if ($names -notcontains $section) {
         $reasons.Add("There is no '$section' section, so its rows were never read.")
         continue
@@ -83,19 +88,29 @@ foreach ($section in @('resolved', 'vendored')) {
         $rows++
         $fields = $row.Value.PSObject.Properties.Name
 
-        if ($fields -notcontains 'drift') {
-            $reasons.Add("The $section row '$($row.Name)' does not say whether it drifted, so it says nothing about being the latest.")
+        if ($fields -notcontains 'drift' -or $row.Value.drift -isnot [bool]) {
+            $reasons.Add("The $section row '$($row.Name)' does not say whether it drifted, as true or false, so it says nothing about being the latest.")
             continue
         }
 
+        $own = $ownVersion[$section]
+        $upstream = if ($fields -contains 'resolved') { [string] $row.Value.resolved } else { '' }
+        $tree = if ($fields -contains $own) { [string] $row.Value.$own } else { '' }
+
         # A row without the two versions still gives a whole sentence.
-        if ($row.Value.drift -ne $false) {
-            $known = [System.Collections.Generic.List[string]]::new()
-            if ($fields -contains 'resolved') { $known.Add("upstream is at $($row.Value.resolved)") }
-            if ($fields -contains 'reviewed') { $known.Add("the tree is reviewed at $($row.Value.reviewed)") }
-            elseif ($fields -contains 'pinned') { $known.Add("the tree is pinned at $($row.Value.pinned)") }
+        $known = [System.Collections.Generic.List[string]]::new()
+        if ($upstream) { $known.Add("upstream is at $upstream") }
+        if ($tree) { $known.Add("the tree is $own at $tree") }
+
+        if ($row.Value.drift) {
             $said = if ($known.Count -gt 0) { ": " + ($known -join ', ') } else { ', and names neither the version upstream is at nor the one the tree has' }
             $reasons.Add("The $section row '$($row.Name)' records a drift$said. Adopt it first: internals/UPSTREAM-REVIEW.md for an upstream, the row's own 'how' for the vendored source.")
+        }
+        elseif (-not $upstream -or -not $tree) {
+            $reasons.Add("The $section row '$($row.Name)' says it did not drift and leaves out a version: it needs 'resolved' and '$own'.")
+        }
+        elseif ([string]::CompareOrdinal($upstream, $tree) -ne 0) {
+            $reasons.Add("The $section row '$($row.Name)' says it did not drift, and it names two versions: $($known -join ', '). Look again, and adopt the newer one or correct the row.")
         }
     }
 }

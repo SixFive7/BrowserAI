@@ -81,6 +81,26 @@ internal sealed class ReleaseScriptTests
         await Assert.That(silentExit).IsNotEqualTo(0);
         await Assert.That(silentSaid).Contains("The resolved row 'Velopack' does not say whether it drifted");
 
+        // The flag is written by hand beside two versions, so a row that contradicts itself is refused
+        // whatever its flag says. The versions are compared as text.
+        (string Name, Action<JsonNode> Change, string Said)[] contradictions =
+        [
+            ("newer", check => check["resolved"]!["Velopack"]!["resolved"] = "9.9.9", "The resolved row 'Velopack' says it did not drift, and it names two versions: upstream is at 9.9.9, the tree is reviewed at "),
+            ("spelling", check => check["resolved"]!["node"]!["reviewed"] = "V1.2.3", "The resolved row 'node' says it did not drift, and it names two versions: "),
+            ("vendored-newer", check => check["vendored"]!["sqlite-amalgamation"]!["resolved"] = "9.9.9", "The vendored row 'sqlite-amalgamation' says it did not drift, and it names two versions: upstream is at 9.9.9, the tree is pinned at "),
+            ("blank", check => check["resolved"]!["Velopack"]!["resolved"] = string.Empty, "The resolved row 'Velopack' says it did not drift and leaves out a version: it needs 'resolved' and 'reviewed'."),
+            ("word", check => check["resolved"]!["Velopack"]!["drift"] = "false", "The resolved row 'Velopack' does not say whether it drifted, as true or false"),
+        ];
+
+        foreach (var (name, change, expected) in contradictions)
+        {
+            var contradiction = await WriteDriftCheckAsync(scratch.Path, name, Today, change);
+            var (contradictionExit, _, contradictionSaid) = await RunAsync(DriftCheckScript, "-DriftCheck", contradiction, "-Today", Today);
+
+            await Assert.That(contradictionExit).IsNotEqualTo(0).Because(name);
+            await Assert.That(contradictionSaid).Contains(expected).Because(contradictionSaid);
+        }
+
         // Each reason has to read as a sentence whatever a row leaves out, and to name the file that
         // was read.
         var sectionless = await WriteDriftCheckAsync(scratch.Path, "sectionless", Today, check => _ = check.AsObject().Remove("vendored"));
@@ -261,6 +281,12 @@ internal sealed class ReleaseScriptTests
             Path.Combine(build, "New-Release.ps1"),
             "$ErrorActionPreference = 'Stop'\nWrite-Host 'The planted release script starts.'\nthrow 'The planted release script stops with an error.'\n");
 
+        // A clean PC, or the driver would stop before it packs.
+        await File.WriteAllTextAsync(
+            Path.Combine(build, "Get-ClearanceSnapshot.ps1"),
+            "param([string] $Tag)\n$null = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '..' '.work' 'clearance')\n"
+            + "Set-Content -LiteralPath (Join-Path $PSScriptRoot '..' '.work' 'clearance' \"$Tag.txt\") -Value 'a clean machine'\nexit 0\n");
+
         var (exit, _, said) = await RunAsync(Path.Combine(build, driver));
 
         await Assert.That(said).Contains(aborted).Because(said);
@@ -286,7 +312,7 @@ internal sealed class ReleaseScriptTests
 
     /// <summary>
     /// Writes a copy of the real <c>drift-check.json</c> with the stamp <paramref name="stamped"/>,
-    /// every row set to no drift, and then one change made to it, and returns the copy's path.
+    /// every row set to no drift and to one version, and then one change made to it, and returns the copy's path.
     /// </summary>
     private static async Task<string> WriteDriftCheckAsync(string directory, string name, string stamped, Action<JsonNode> change)
     {
@@ -299,6 +325,7 @@ internal sealed class ReleaseScriptTests
             foreach (var (_, row) in check[section]!.AsObject())
             {
                 row!["drift"] = false;
+                row[section == "resolved" ? "reviewed" : "pinned"] = row["resolved"]!.GetValue<string>();
             }
         }
 
@@ -319,7 +346,7 @@ internal sealed class ReleaseScriptTests
     public async Task AnEmptyChannelAcceptsTheFirstRelease()
     {
         using var scratch = await ScratchDirectory.CreateAsync("release-first");
-        var (exit, verdict, _) = await RunAsync(ValidationScript, "-Manifest", Path.Combine(scratch.Path, "releases.win.json"), "-Version", "0.1.0");
+        var (exit, verdict, _) = await ValidateAsync(Path.Combine(scratch.Path, "releases.win.json"), "0.1.0");
 
         await Assert.That(exit).IsEqualTo(0);
         await Assert.That(verdict.Trim()).IsEqualTo("first");
@@ -331,7 +358,7 @@ internal sealed class ReleaseScriptTests
         using var scratch = await ScratchDirectory.CreateAsync("release-monotonic");
         var manifest = await WriteFeedAsync(scratch.Path, "0.9.0");
 
-        var (exit, verdict, _) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.1");
+        var (exit, verdict, _) = await ValidateAsync(manifest, "0.9.1");
 
         await Assert.That(exit).IsEqualTo(0);
         await Assert.That(verdict.Trim()).IsEqualTo("monotonic");
@@ -350,7 +377,7 @@ internal sealed class ReleaseScriptTests
 
         foreach (var lower in (string[])["0.9.0", "0.8.0", "0.9.1-alpha.0.3"])
         {
-            var (exit, verdict, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", lower);
+            var (exit, verdict, output) = await ValidateAsync(manifest, lower);
 
             await Assert.That(exit).IsNotEqualTo(0).Because($"{lower} is older than 0.9.1");
             await Assert.That(verdict.Trim()).IsEmpty();
@@ -359,7 +386,7 @@ internal sealed class ReleaseScriptTests
         }
 
         // There is no switch for it: PowerShell refuses the name.
-        var (switchedExit, switchedVerdict, switchedOutput) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.0", "-RollbackRepublish");
+        var (switchedExit, switchedVerdict, switchedOutput) = await ValidateAsync(manifest, "0.9.0", "-RollbackRepublish");
 
         await Assert.That(switchedExit).IsNotEqualTo(0);
         await Assert.That(switchedVerdict.Trim()).IsEmpty();
@@ -367,6 +394,233 @@ internal sealed class ReleaseScriptTests
 
         // And the script that cuts a release has no parameter for it either.
         await Assert.That(await File.ReadAllTextAsync(ReleaseScript)).DoesNotContain("RollbackRepublish");
+    }
+
+    /// <summary>
+    /// A lower version than one whose package is in the archive is refused, also without a feed. The feed
+    /// is emptied before every release, so at a real release the archive is the only one of the two that
+    /// can say it.
+    /// </summary>
+    [Test]
+    public async Task ALowerVersionThanAnArchivedReleaseIsRefusedAlsoWithoutAFeed()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-archive");
+        var archive = Directory.CreateDirectory(Path.Combine(scratch.Path, "archive")).FullName;
+        var noFeed = Path.Combine(scratch.Path, "releases.win.json");
+
+        // Two ids, and names that are no release: a pre-release, a package set aside and a manifest.
+        foreach (var name in (string[])["BrowserAI-1.0.0-full.nupkg", "BrowserAI.app-2.2.0-full.nupkg", "BrowserAI.app-2.10.0-alpha.0.3-full.nupkg", "BrowserAI.app-2.3.0-first-cut-full.nupkg", "BrowserAI-9.9.9-manifest.zip"])
+        {
+            await File.WriteAllTextAsync(Path.Combine(archive, name), string.Empty);
+        }
+
+        var (lowerExit, lowerVerdict, lowerSaid) = await ValidateAgainstAsync(noFeed, archive, "2.1.1");
+
+        await Assert.That(lowerExit).IsNotEqualTo(0);
+        await Assert.That(lowerVerdict.Trim()).IsEmpty();
+        await Assert.That(lowerSaid).Contains("2.2.0").Because(lowerSaid);
+        await Assert.That(lowerSaid).Contains("BrowserAI only goes forward").Because(lowerSaid);
+
+        // The highest of both counts: a feed that is behind the archive lets nothing older through.
+        var behind = await WriteFeedAsync(Path.Combine(scratch.Path, "behind"), "1.0.0");
+        var (behindExit, _, behindSaid) = await ValidateAgainstAsync(behind, archive, "2.1.1");
+
+        await Assert.That(behindExit).IsNotEqualTo(0);
+        await Assert.That(behindSaid).Contains("2.2.0").Because(behindSaid);
+
+        // A higher one passes.
+        var (higherExit, higherVerdict, higherSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.1");
+
+        await Assert.That(higherExit).IsEqualTo(0).Because(higherSaid);
+        await Assert.That(higherVerdict.Trim()).IsEqualTo("monotonic");
+
+        // The release script hands its archive over.
+        await Assert.That(await File.ReadAllTextAsync(ReleaseScript)).Contains("-Manifest $feedManifest -Archive $ArchiveDir -Version $PackVersion");
+    }
+
+    /// <summary>
+    /// A version whose package is in the archive can be cut again until its tag is pushed, and not after:
+    /// the second cut would write over the only record of a published release.
+    /// </summary>
+    /// <remarks>
+    /// The checkout is a scratch one with a scratch repository beside it as its <c>origin</c>. A tag that is
+    /// only in the checkout is the state of a cut that is not published yet.
+    /// </remarks>
+    [Test]
+    public async Task AnArchivedReleaseIsCutAgainOnlyWhileItIsNotPublished()
+    {
+        await SuiteEnvironment.RequireGitAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("release-published");
+        var archive = Directory.CreateDirectory(Path.Combine(scratch.Path, "archive")).FullName;
+        var noFeed = Path.Combine(scratch.Path, "releases.win.json");
+        var origin = Path.Combine(scratch.Path, "origin");
+        var checkout = Path.Combine(scratch.Path, "checkout");
+
+        await File.WriteAllTextAsync(Path.Combine(archive, "BrowserAI.app-2.2.0-full.nupkg"), string.Empty);
+
+        await gitAsync("init", "--quiet", "--bare", origin);
+        await gitAsync("init", "--quiet", checkout);
+        await gitAsync("-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "a commit");
+        await gitAsync("-C", checkout, "-c", "tag.gpgsign=false", "tag", "v2.2.0");
+
+        // Nobody could be asked, so the answer is not known and nothing goes on.
+        var (unknownExit, unknownVerdict, unknownSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.0", "-Repository", checkout);
+
+        await Assert.That(unknownExit).IsNotEqualTo(0);
+        await Assert.That(unknownVerdict.Trim()).IsEmpty();
+        await Assert.That(unknownSaid).Contains("could not be asked whether 2.2.0 is published").Because(unknownSaid);
+
+        await gitAsync("-C", checkout, "remote", "add", "origin", origin);
+
+        var (againExit, againVerdict, againSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.0", "-Repository", checkout);
+
+        await Assert.That(againExit).IsEqualTo(0).Because(againSaid);
+        await Assert.That(againVerdict.Trim()).IsEqualTo("monotonic");
+
+        await gitAsync("-C", checkout, "push", "--quiet", "origin", "v2.2.0");
+
+        var (publishedExit, publishedVerdict, publishedSaid) = await ValidateAgainstAsync(noFeed, archive, "2.2.0", "-Repository", checkout);
+
+        await Assert.That(publishedExit).IsNotEqualTo(0);
+        await Assert.That(publishedVerdict.Trim()).IsEmpty();
+        await Assert.That(publishedSaid).Contains("2.2.0 is published").Because(publishedSaid);
+
+        async Task gitAsync(params string[] arguments)
+        {
+            var (exit, said) = await RunGitAsync(scratch.Path, arguments);
+            await Assert.That(exit).IsEqualTo(0).Because(said);
+        }
+    }
+
+    /// <summary>
+    /// The release script empties no folder that somebody named, and refuses switches that do not go
+    /// together before it deletes anything.
+    /// </summary>
+    [Test]
+    public async Task TheReleaseScriptEmptiesNoFolderThatSomebodyNamed()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-named-folder");
+        var named = Directory.CreateDirectory(Path.Combine(scratch.Path, "my publish")).FullName;
+        var kept = Path.Combine(named, "kept.txt");
+        await File.WriteAllTextAsync(kept, "mine");
+
+        (string[] Switches, string Said)[] cases =
+        [
+            (["-TestPackOnly", "-SkipPublish", "-PackDir", named], "Give one of the two."),
+            (["-TestPackOnly", "-PackDir", named], "is not empty"),
+            (["-PackDir", named], "is not empty"),
+            (["-FromReleasePublish", "-PackDir", named], "means nothing without -TestPackOnly"),
+        ];
+
+        foreach (var (switches, expected) in cases)
+        {
+            // The version ends a run that gets past the refusal before it deletes, so a tree without the
+            // refusal loses nothing here.
+            var (exit, _, said) = await RunAsync(
+                ReleaseScript,
+                [.. switches, "-PackVersion", "0.0.0", "-OutputDir", Path.Combine(scratch.Path, "Releases")]);
+
+            await Assert.That(exit).IsNotEqualTo(0);
+            await Assert.That(said).Contains(expected).Because(said);
+            await Assert.That(said).DoesNotContain("matches Velopack").Because(said);
+            await Assert.That(await File.ReadAllTextAsync(kept)).IsEqualTo("mine");
+        }
+    }
+
+    /// <summary>
+    /// A process that the publish leaves behind does not hold the release script up.
+    /// </summary>
+    /// <remarks>
+    /// The script runs for real in a scratch tree, with stand-ins for <c>vpk</c> and <c>dotnet</c>. The
+    /// publish starts a process that inherits its output and lives on. The next step of the script is a
+    /// stand-in as well, and says whether that process is still there: a script that waited for it finds it
+    /// gone.
+    /// </remarks>
+    [Test]
+    public async Task AProcessThatThePublishLeavesBehindDoesNotHoldTheReleaseUp()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-left-behind");
+        var build = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "build")).FullName;
+        var standIn = Directory.CreateDirectory(Path.Combine(scratch.Path, "bin")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "src", "BrowserAI")).FullName;
+        var left = Path.Combine(scratch.Path, "left.txt");
+
+        foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1"])
+        {
+            await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", name), Path.Combine(build, name));
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(project, "packages.lock.json"), """{"dependencies":{"net":{"Velopack":{"resolved":"1.2.3"}}}}""");
+        await File.WriteAllTextAsync(Path.Combine(standIn, "vpk.cmd"), "@echo Velopack CLI 1.2.3, for distributing applications\r\n");
+        await File.WriteAllTextAsync(Path.Combine(standIn, "dotnet.cmd"), "@pwsh -NoProfile -NonInteractive -File \"%~dp0publish.ps1\"\r\n@exit /b %errorlevel%\r\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(standIn, "publish.ps1"),
+            $$"""
+            $left = Start-Process (Join-Path $env:SystemRoot 'System32' 'PING.EXE') -ArgumentList '-n', '60', '127.0.0.1' -NoNewWindow -PassThru
+            Set-Content -LiteralPath '{{left}}' -Value $left.Id
+            'the publish wrote this line'
+            """);
+        await File.WriteAllTextAsync(
+            Path.Combine(build, "Test-IlcFullPass.ps1"),
+            $$"""
+            param([string] $Log)
+            $left = Get-Process -Id (Get-Content -LiteralPath '{{left}}') -ErrorAction SilentlyContinue
+            $alive = $null -ne $left -and $left.Path -eq (Join-Path $env:SystemRoot 'System32' 'PING.EXE')
+            Write-Host "the process left behind is alive: $alive"
+            if ($alive) { $left.Kill() }
+            Get-Content -LiteralPath $Log | Where-Object { $_ -match 'the publish wrote' } | Write-Host
+            exit 1
+            """);
+
+        const string Today = "2026-10-10";
+
+        var run = await ChildRunner.RunAsync(
+            "pwsh",
+            [
+                "-NoProfile", "-NonInteractive", "-File", Path.Combine(build, "New-Release.ps1"),
+                "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }),
+                "-DriftCheckToday", Today,
+                "-PackVersion", "9.9.9",
+                "-OutputDir", Path.Combine(scratch.Path, "Releases"),
+            ],
+            scratch.Path,
+            TestDefaults.ProcessHang,
+            new Dictionary<string, string?> { ["PATH"] = standIn + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH") });
+
+        var said = run.StandardOutput + run.StandardError;
+
+        await Assert.That(said).Contains("the process left behind is alive: True").Because(said);
+        await Assert.That(said).Contains("the publish wrote this line").Because(said);
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(said);
+    }
+
+    /// <summary>
+    /// The payload build lets no package run an install script, and still refuses a package that has one.
+    /// </summary>
+    /// <remarks>
+    /// The build takes the newest version of what it vendors, so a script of a bad version would run with the
+    /// rights of whoever makes the release. The lock says which package has a script, so the refusal needs no
+    /// script to have run. The payload that ships is held to have none as well: with a package that relies on
+    /// its script, the switch would leave something out.
+    /// </remarks>
+    [Test]
+    public async Task ThePayloadBuildRunsNoInstallScriptAndRefusesAPackageThatHasOne()
+    {
+        var script = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Build-Payload.ps1"));
+        var calls = script.Split('\n').Where(line => line.TrimStart().StartsWith("& $npm ", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(calls.Count).IsEqualTo(2);
+        await Assert.That(calls.TrueForAll(line => line.Contains(" --ignore-scripts", StringComparison.Ordinal))).IsTrue().Because(string.Join("; ", calls));
+
+        // An optional package counts when npm put it on the disk, which it does not for one of another system.
+        await Assert.That(script).Contains("$entry['hasInstallScript'] -and");
+        await Assert.That(script).Contains("(Test-Path -LiteralPath (Join-Path $mcpDir $_.Key))");
+
+        var packages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "payload", "package-lock.json")))!["packages"]!.AsObject();
+
+        await Assert.That(packages.Count).IsGreaterThan(1);
+        await Assert.That(packages.Where(package => package.Value?["hasInstallScript"] is not null).Select(package => package.Key)).IsEmpty();
     }
 
     /// <summary>
@@ -384,7 +638,7 @@ internal sealed class ReleaseScriptTests
         using var scratch = await ScratchDirectory.CreateAsync("release-stale-feed");
         var manifest = await WriteFeedAsync(scratch.Path, "1.0.0", "1.0.1-alpha.0.2", "1.0.1-alpha.0.19");
 
-        var (exit, _, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "1.0.0");
+        var (exit, _, output) = await ValidateAsync(manifest, "1.0.0");
 
         await Assert.That(exit).IsNotEqualTo(0);
 
@@ -404,21 +658,21 @@ internal sealed class ReleaseScriptTests
 
         // Control 1: a lower version than a published release is refused in that rule's own words.
         var released = await WriteFeedAsync(Path.Combine(scratch.Path, "b"), "1.0.0", "1.0.1");
-        var (lowerExit, _, lowerOutput) = await RunAsync(ValidationScript, "-Manifest", released, "-Version", "1.0.0");
+        var (lowerExit, _, lowerOutput) = await ValidateAsync(released, "1.0.0");
 
         await Assert.That(lowerExit).IsNotEqualTo(0);
         await Assert.That(lowerOutput).Contains("BrowserAI only goes forward");
 
         // Control 2: a pre-release over the same feed is the ordinary gate pack. It is newer, so it
         // passes.
-        var (gateExit, gateVerdict, _) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "1.0.1-alpha.0.20");
+        var (gateExit, gateVerdict, _) = await ValidateAsync(manifest, "1.0.1-alpha.0.20");
 
         await Assert.That(gateExit).IsEqualTo(0);
         await Assert.That(gateVerdict.Trim()).IsEqualTo("monotonic");
 
         // Control 3: a release over a feed with only older pre-releases passes.
         var behind = await WriteFeedAsync(Path.Combine(scratch.Path, "c"), "0.9.0", "0.9.1-alpha.0.3");
-        var (cutExit, cutVerdict, _) = await RunAsync(ValidationScript, "-Manifest", behind, "-Version", "1.0.0");
+        var (cutExit, cutVerdict, _) = await ValidateAsync(behind, "1.0.0");
 
         await Assert.That(cutExit).IsEqualTo(0);
         await Assert.That(cutVerdict.Trim()).IsEqualTo("monotonic");
@@ -430,7 +684,7 @@ internal sealed class ReleaseScriptTests
         using var scratch = await ScratchDirectory.CreateAsync("release-same");
         var manifest = await WriteFeedAsync(scratch.Path, "0.9.1");
 
-        var (exit, _, output) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.1");
+        var (exit, _, output) = await ValidateAsync(manifest, "0.9.1");
 
         await Assert.That(exit).IsNotEqualTo(0);
         await Assert.That(output).Contains("already the newest release");
@@ -447,11 +701,11 @@ internal sealed class ReleaseScriptTests
         using var scratch = await ScratchDirectory.CreateAsync("release-shape");
         var manifest = Path.Combine(scratch.Path, "releases.win.json");
 
-        var (fourPartExit, _, fourPartOutput) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.9.1.0");
+        var (fourPartExit, _, fourPartOutput) = await ValidateAsync(manifest, "0.9.1.0");
         await Assert.That(fourPartExit).IsNotEqualTo(0);
         await Assert.That(fourPartOutput).Contains("four-part");
 
-        var (noTagExit, _, noTagOutput) = await RunAsync(ValidationScript, "-Manifest", manifest, "-Version", "0.0.0-alpha.0.71");
+        var (noTagExit, _, noTagOutput) = await ValidateAsync(manifest, "0.0.0-alpha.0.71");
         await Assert.That(noTagExit).IsNotEqualTo(0);
         await Assert.That(noTagOutput).Contains("no git tag");
     }
@@ -829,7 +1083,7 @@ internal sealed class ReleaseScriptTests
         var script = await File.ReadAllTextAsync(ReleaseScript);
 
         var cleared = script.IndexOf("-Filter 'native' -Recurse -Directory", StringComparison.Ordinal);
-        var published = script.IndexOf("& dotnet publish @publishArgs", StringComparison.Ordinal);
+        var published = script.IndexOf("\"dotnet publish ' + (($publishArgs", StringComparison.Ordinal);
         // The call and not the name, which the script's own description says first.
         var checked_ = script.IndexOf("'Test-IlcFullPass.ps1') -Log", StringComparison.Ordinal);
         var scanned = script.IndexOf("$ilcComplaints = $ilc", StringComparison.Ordinal);
@@ -1202,6 +1456,34 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
+    /// A file that names a user's folder refuses the manifest and writes nothing, because the manifest
+    /// is committed. The refusal names the file.
+    /// </summary>
+    [Test]
+    public async Task AFileThatNamesAUsersFolderRefusesTheManifestAndWritesNothing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-manifest-personal");
+        var root = await SyntheticRootAsync(scratch.Path);
+
+        await File.WriteAllTextAsync(Path.Combine(root, "payload", "payload.json"), """
+            {"node":{"version":"v24.0.0","lts":"Synthetic","sha256":"abc123"},
+             "npm":{"@playwright/mcp":"0.0.777"},
+             "browsers":{"root":"C:\\Users\\someone\\AppData\\Local\\BrowserAI\\browsers"},
+             "registerai":{"version":"9.0.9","tag":"v9.0.9","source":"release","sha256":"def789"}}
+            """);
+
+        var destination = Path.Combine(scratch.Path, "manifest");
+
+        var (exit, _, output) = await RunAsync(
+            ManifestScript, "-Root", root, "-Destination", destination, "-Version", "0.9.1");
+
+        await Assert.That(exit).IsNotEqualTo(0);
+        await Assert.That(output).Contains("payload/payload.json names a user's folder");
+        await Assert.That(output).DoesNotContain("tool-verdicts.json");
+        await Assert.That(Directory.Exists(destination)).IsFalse();
+    }
+
+    /// <summary>
     /// The manifest states whether a dependency was held back for the release, and an ordinary release
     /// says <c>null</c>. A key that is left out would also be what a build writes that cannot say.
     /// </summary>
@@ -1372,6 +1654,13 @@ internal sealed class ReleaseScriptTests
 
         return root;
     }
+
+    /// <summary>Asks the version check about a feed, with an archive that holds nothing.</summary>
+    private static Task<(int Exit, string Verdict, string Everything)> ValidateAsync(string manifest, string version, params string[] more) =>
+        ValidateAgainstAsync(manifest, Path.Combine(Path.GetDirectoryName(manifest)!, "archive"), version, more);
+
+    private static Task<(int Exit, string Verdict, string Everything)> ValidateAgainstAsync(string manifest, string archive, string version, params string[] more) =>
+        RunAsync(ValidationScript, ["-Manifest", manifest, "-Archive", archive, "-Version", version, .. more]);
 
     private static async Task<string> WriteFeedAsync(string directory, params string[] versions)
     {

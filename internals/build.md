@@ -128,8 +128,8 @@ The hooks of the installer read three variables, once, while it installs. They e
 
 | Variable | What it sets |
 |---|---|
-| `BROWSERAI_ROOT` | Another data folder than `%LocalAppData%\BrowserAI`. The installer that users download ignores it |
-| `BROWSERAI_UPDATE_FEED` | Another place to look for updates: a folder or an address |
+| `BROWSERAI_ROOT` | Another data folder than `%LocalAppData%\BrowserAI`. The installer that users download ignores it. The test installer without it takes `%LocalAppData%\BrowserAI.app.test.data` |
+| `BROWSERAI_UPDATE_FEED` | Another place to look for updates: a folder or an address. The installer that users download ignores it |
 | `BROWSERAI_HARNESS_HOMES` | Other settings folders for all AI apps, so that a test changes nothing in yours. The installer that users download ignores it |
 
 The values are written into the sign-in task as arguments, `--data-root`, `--update-source` and a `--harness-home` for each folder. An app's own entry for BrowserAI gets `--data-root` when there is another data folder.

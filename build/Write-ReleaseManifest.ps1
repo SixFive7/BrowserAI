@@ -17,7 +17,9 @@
     there, because a missing key says nothing.
 
     A missing file stops the script and is named: a manifest with seven of the eight
-    files looks complete to somebody who reads it a year later.
+    files looks complete to somebody who reads it a year later. A file that names a user's
+    folder stops it too, because the .json files of this folder are committed as
+    internals/releases/<version>.
 
 .PARAMETER Root
     The repository root the files are read from. Defaults to this script's parent.
@@ -127,6 +129,14 @@ if (-not ($payloadRecord.PSObject.Properties.Name -contains 'registerai')) {
     exit 1
 }
 
+$personal = @($wanted.Values | Where-Object {
+    (Get-Content -LiteralPath (Join-Path $Root $_) -Raw) -match '\b[a-z]:?[\\/]+users[\\/]'
+})
+if ($personal) {
+    Write-Error (($personal -join ', ') + " names a user's folder, and the manifest goes into the repository. The payload is built anew with build/Build-Payload.ps1, which writes no such folder.")
+    exit 1
+}
+
 $null = New-Item -ItemType Directory -Force -Path $Destination
 $destination = [System.IO.Path]::GetFullPath($Destination)
 
@@ -226,7 +236,7 @@ if ($statedParts.Count -eq 5) {
 
 $manifest = [ordered]@{
     '_what_this_is' = 'The versions this release was made from. Copied, never typed over: every version below was read back out of the file beside it.'
-    '_override'     = 'null means this release took the newest resolve. A block means a HUMAN held an upstream back -- internals/DECISIONS.md, "Every release builds against the latest Playwright, and only a human may say otherwise". The key is always present, because an absent key is not a statement.'
+    '_override'     = 'null means this release took the newest resolve. A block means a HUMAN held an upstream back -- internals/DECISIONS.md, "Making a release". The key is always present, because an absent key is not a statement.'
     '_pulledForward' = 'THE OPPOSITE OF `override`, and the two are never the same thing. `override` is a dependency HELD BACK from what a resolve returned; this is a dependency the payload ships PULLED FORWARD of what the packages in it declare for themselves, which is what an npm `overrides` entry in build/payload/package.json does. null means no override was in force. A block names, per overridden package, the version that SHIPPED (read from payload.package-lock.json), the version the override PINNED TO (read from payload.package.json) and what each package in the lock DECLARES for itself -- and a declared version at or above the pin is the exit condition, the day the override is deleted. The key is always present, for the same reason `override` is. npm writes no `overrides` block into the lock it produces, so the copied payload.package.json beside this file is the only record that one was in force.'
     writtenUtc      = (Get-Date).ToUniversalTime().ToString('o')
     version         = $Version

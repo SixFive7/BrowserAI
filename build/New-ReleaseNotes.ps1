@@ -20,7 +20,8 @@
 
     GitHub accepts a body of 125,000 characters and refuses a longer one. Above that the
     links are left out and only the headlines remain; the script says which of the two it
-    wrote. Check the limit again by sending a longer body with `gh release create --draft`
+    wrote. When the headlines alone are too long as well, it refuses and writes nothing.
+    Check the limit again by sending a longer body with `gh release create --draft`
     in a repository of your own.
 
     The link to the section uses the heading's anchor by GitHub's rule, the same one
@@ -37,7 +38,8 @@
     Where the body is written, as UTF-8 without a byte order mark and with line feeds.
 
 .PARAMETER Limit
-    The size above which the links are left out. Defaults to 125,000.
+    The size above which the links are left out, and the largest body that is written.
+    Defaults to 125,000.
 
 .PARAMETER Repository
     The repository the links point into.
@@ -264,8 +266,9 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 
             continue
         }
+
+        # Text that is not indented is no part of the entry above it, and is refused below.
         Complete-Entry
-        continue
     }
 
     if ($null -eq $group) {
@@ -370,6 +373,11 @@ $shape = 'linked'
 if ($body.Length -gt $Limit) {
     $body = New-Body -Linked $false
     $shape = 'headlines'
+
+    if ($body.Length -gt $Limit) {
+        Write-Error "The release body for $Version is $($body.Length) characters with the headlines alone, and $Limit is the limit. Make the text above the first group or the headlines at least $($body.Length - $Limit) characters shorter. Nothing was written."
+        exit 1
+    }
 }
 
 $Destination = [System.IO.Path]::GetFullPath($Destination)
