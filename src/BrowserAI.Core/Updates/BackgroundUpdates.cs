@@ -70,7 +70,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     private Phase _phase;
     private UpdateCandidate? _held;
     private string? _downloading;
-    private Attempt? _attempt;
+    private UpdateAttempt? _attempt;
     private DateTimeOffset? _tickAt;
     private bool _silent;
 
@@ -234,7 +234,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <summary>Stops every timer and abandons a check or a download in flight.</summary>
     public void Dispose()
     {
-        Attempt? attempt;
+        UpdateAttempt? attempt;
 
         lock (_gate)
         {
@@ -441,7 +441,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         string? waiting = null;
         UpdateCandidate? unasked = null;
         IBackgroundUpdateClient? client = null;
-        Attempt? asking = null;
+        UpdateAttempt? asking = null;
         string? toLookFor = null;
 
         lock (_gate)
@@ -493,7 +493,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
                 }
                 else
                 {
-                    asking = new Attempt(_held, relays);
+                    asking = new UpdateAttempt(_held, relays);
                     _attempt = asking;
                     _phase = Phase.Asking;
                 }

@@ -44,7 +44,7 @@ internal sealed partial class BackgroundUpdates
 
         UpdateCandidate? candidate = null;
         IBackgroundUpdateClient? client = null;
-        Attempt? superseded = null;
+        UpdateAttempt? superseded = null;
         string? refusal;
 
         lock (_gate)
