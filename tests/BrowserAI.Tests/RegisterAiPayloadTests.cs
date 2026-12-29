@@ -91,6 +91,49 @@ internal sealed partial class RegisterAiPayloadTests
     }
 
     /// <summary>
+    /// With <c>-FromLock</c> only the file the committed record names is taken, and the record stays as it
+    /// is.
+    /// </summary>
+    [Test]
+    public async Task FromTheLockOnlyTheRegisterAiTheRecordNamesIsTaken()
+    {
+        var exe = await RequireTheRegisterAiThePayloadCarriesAsync();
+
+        using var scratch = await ScratchDirectory.CreateAsync("registerai-from-lock");
+
+        var from = Directory.CreateDirectory(Path.Combine(scratch.Path, "release")).FullName;
+        var payload = Directory.CreateDirectory(Path.Combine(scratch.Path, "payload")).FullName;
+        var stamp = Path.Combine(scratch.Path, "registerai.json");
+        var placed = Path.Combine(payload, "registerai", "RegisterAI.exe");
+        var hash = await HashAsync(exe);
+
+        await TestFiles.CopyAsync(exe, Path.Combine(from, "RegisterAI.exe"));
+        await File.WriteAllTextAsync(Path.Combine(from, "SHA256SUMS"), hash + "  RegisterAI.exe\n");
+
+        string[] arguments = ["-FromLock", "-From", from, "-PayloadRoot", payload, "-StampPath", stamp];
+
+        // A record of another file than the one that matches its own list.
+        await File.WriteAllTextAsync(stamp, $$"""{ "tag": "v9.9.9", "sha256": "{{new string('0', 64)}}" }""");
+
+        var other = await RunAsync(arguments);
+
+        await Assert.That(other.Exit).IsNotEqualTo(0);
+        await Assert.That(other.Everything).Contains("Nothing was put in the payload");
+        await Assert.That(File.Exists(placed)).IsFalse();
+
+        // The record of this file.
+        var record = $$"""{ "tag": "v9.9.9", "sha256": "{{hash}}" }""";
+
+        await File.WriteAllTextAsync(stamp, record);
+
+        var taken = await RunAsync(arguments);
+
+        await Assert.That(taken.Exit).IsEqualTo(0).Because(taken.Everything);
+        await Assert.That(await HashAsync(placed)).IsEqualTo(hash);
+        await Assert.That(await File.ReadAllTextAsync(stamp)).IsEqualTo(record);
+    }
+
+    /// <summary>
     /// With no folder named, the newest release is read and its two files are downloaded with no sign-in,
     /// as a build on any other PC does it.
     /// </summary>

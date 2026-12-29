@@ -38,6 +38,10 @@
 .PARAMETER StampPath
     The committed record of what was taken.
 
+.PARAMETER FromLock
+    Take the release that StampPath names, in place of the newest one, and refuse a file
+    with another hash than it names. StampPath is not written then.
+
 .EXAMPLE
     pwsh -File build/Get-RegisterAi.ps1
 .EXAMPLE
@@ -48,7 +52,8 @@ param(
     [string] $PayloadRoot = (Join-Path $PSScriptRoot '..' 'payload'),
     [string] $From = '',
     [string] $Repository = 'SixFive7/RegisterAI',
-    [string] $StampPath = (Join-Path $PSScriptRoot 'payload' 'registerai.json')
+    [string] $StampPath = (Join-Path $PSScriptRoot 'payload' 'registerai.json'),
+    [switch] $FromLock
 )
 
 Set-StrictMode -Version Latest
@@ -60,6 +65,7 @@ $fileName = 'RegisterAI.exe'
 $sumsName = 'SHA256SUMS'
 $PayloadRoot = [System.IO.Path]::GetFullPath($PayloadRoot)
 $StampPath = [System.IO.Path]::GetFullPath($StampPath)
+$recorded = $FromLock ? (Get-Content -LiteralPath $StampPath -Raw | ConvertFrom-Json -AsHashtable) : $null
 
 # Taken out of the environment at once, so that nothing started below inherits it.
 $token = $env:REGISTERAI_GITHUB_TOKEN
@@ -78,7 +84,7 @@ if ($From) {
 }
 else {
     # Unsigned unless a token was handed over. The downloads below are always unsigned.
-    $api = "https://api.github.com/repos/$Repository/releases/latest"
+    $api = "https://api.github.com/repos/$Repository/releases/$($FromLock ? "tags/$($recorded['tag'])" : 'latest')"
     $headers = @{ Accept = 'application/vnd.github+json' }
     $how = 'with no sign-in'
 
@@ -152,6 +158,10 @@ if (-not $expected) {
 $actual = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) {
     throw "$exe hashed $actual and $sumsName says $expected. Nothing was put in the payload."
+}
+
+if ($FromLock -and $actual -ne $recorded['sha256']) {
+    throw "$exe hashed $actual and $StampPath says $($recorded['sha256']). Nothing was put in the payload."
 }
 
 Write-Host "sha256: $actual (matches $sumsName)"
@@ -230,7 +240,7 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
 }
 
 $stamp = [ordered]@{
-    '_what_this_is' = 'What the last payload build put at payload\registerai\RegisterAI.exe, written by build/Get-RegisterAi.ps1. A provenance stamp like package-lock.json beside it, not a target: nothing reads it back to pin anything.'
+    '_what_this_is' = 'What the last payload build put at payload\registerai\RegisterAI.exe, written by build/Get-RegisterAi.ps1. A record like package-lock.json beside it, which holds no version back: only a build with -FromLock reads it.'
     '_license'      = 'LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman'
 }
 
@@ -238,7 +248,9 @@ foreach ($key in $record.Keys) {
     $stamp[$key] = $record[$key]
 }
 
-$stamp | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StampPath -Encoding utf8NoBOM
+if (-not $FromLock) {
+    $stamp | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StampPath -Encoding utf8NoBOM
+}
 
 Write-Host "RegisterAI.exe: $target"
 Write-Host "Stamp: $StampPath"

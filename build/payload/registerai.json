@@ -1,5 +1,5 @@
 {
-  "_what_this_is": "What the last payload build put at payload\\registerai\\RegisterAI.exe, written by build/Get-RegisterAi.ps1. A provenance stamp like package-lock.json beside it, not a target: nothing reads it back to pin anything.",
+  "_what_this_is": "What the last payload build put at payload\\registerai\\RegisterAI.exe, written by build/Get-RegisterAi.ps1. A record like package-lock.json beside it, which holds no version back: only a build with -FromLock reads it.",
   "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
   "version": "1.0.1",
   "tag": "v1.0.1",

@@ -220,8 +220,7 @@ internal sealed class PayloadTests
     /// <remarks>
     /// A publish copies the payload beside the executable, so without this the tests would drive an
     /// old payload that reads as fresh. The list of watched files is asserted, because a freshness
-    /// check says nothing about a file it does not watch. The walk of the repository leaves out every
-    /// directory named <c>payload</c>, so the lock has to be added to the list by its exact path.
+    /// check says nothing about a file it does not watch.
     /// </remarks>
     [Test]
     public async Task TheFreshnessCheckWatchesThePayloadsProvenanceStamp()
@@ -244,6 +243,88 @@ internal sealed class PayloadTests
             .IsTrue()
             .Because("a missing file never reads as newer than the binary, so a freshness input that is not there is indistinguishable from one that never fires");
     }
+
+    /// <summary>
+    /// With <c>-FromLock</c> the payload build installs from the committed lock, asks for the Node the
+    /// commit records, and leaves the lock as it is. Without it, npm resolves anew and its lock replaces
+    /// the committed one.
+    /// </summary>
+    /// <remarks>
+    /// A copy of the script runs in a scratch folder with an npm of its own, which writes the newest lock
+    /// at every install and keeps the one it is handed at <c>npm ci</c>. The proxy is an address nobody
+    /// listens on, so the script ends at its first read from nodejs.org.
+    /// </remarks>
+    [Test]
+    public async Task FromTheLockThePayloadBuildTakesWhatTheCommitRecords()
+    {
+        const string Committed = "1.0.0";
+        const string Newest = "2.0.0";
+
+        var recorded = await runAsync("from-lock", "-FromLock");
+
+        await Assert.That(recorded.Installed).Contains(Committed);
+        await Assert.That(recorded.Installed).DoesNotContain(Newest);
+        await Assert.That(recorded.Kept).IsEqualTo(LockOf(Committed));
+        await Assert.That(recorded.Output).Contains("Taking Node v20.0.0");
+
+        var resolved = await runAsync("newest");
+
+        await Assert.That(resolved.Installed).Contains(Newest);
+        await Assert.That(resolved.Kept).IsEqualTo(LockOf(Newest));
+        await Assert.That(resolved.Output).Contains("Resolving the newest Node LTS");
+
+        static async Task<(string Installed, string Kept, string Output)> runAsync(string label, params string[] arguments)
+        {
+            using var scratch = await ScratchDirectory.CreateAsync("payload-" + label);
+
+            var build = Directory.CreateDirectory(Path.Combine(scratch.Path, "build", "payload")).Parent!.FullName;
+            var tools = Directory.CreateDirectory(Path.Combine(scratch.Path, "tools")).FullName;
+            var snapshots = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream-snapshots")).FullName;
+            var script = Path.Combine(build, "Build-Payload.ps1");
+            var kept = Path.Combine(build, "payload", "package-lock.json");
+
+            await TestFiles.CopyAsync(Path.Combine(RepositoryLayout.Root.FullName, "build", "Build-Payload.ps1"), script);
+            await File.WriteAllTextAsync(Path.Combine(build, "payload", "package.json"), "{}");
+            await File.WriteAllTextAsync(kept, LockOf(Committed));
+            await File.WriteAllTextAsync(Path.Combine(snapshots, "tools-list.json"), "{\"resolvedFrom\":{\"node\":\"v20.0.0\"}}");
+            await File.WriteAllTextAsync(Path.Combine(tools, "newest.json"), LockOf(Newest));
+            await File.WriteAllTextAsync(
+                Path.Combine(tools, "npm.cmd"),
+                "@echo off\r\n"
+                + "if \"%1\"==\"install\" copy /y \"%~dp0newest.json\" package-lock.json >nul\r\n"
+                + "if \"%1\"==\"ci\" copy /y package-lock.json \"%~dp0installed.json\" >nul\r\n"
+                + "exit /b 0\r\n");
+
+            var run = await ChildRunner.RunAsync(
+                "pwsh",
+                ["-NoProfile", "-NonInteractive", "-File", script, "-SkipBrowser", "-BrowsersPath", Path.Combine(scratch.Path, "browsers"), .. arguments],
+                scratch.Path,
+                TestDefaults.ProcessHang,
+                new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
+                    ["HTTPS_PROXY"] = "http://127.0.0.1:9",
+                    ["NO_PROXY"] = null,
+                });
+            var output = run.StandardOutput + run.StandardError;
+            var installed = Path.Combine(tools, "installed.json");
+
+            await Assert.That(File.Exists(installed)).IsTrue().Because($"the script never came to `npm ci`: {output}");
+
+            return (await File.ReadAllTextAsync(installed), await File.ReadAllTextAsync(kept), output);
+        }
+    }
+
+    /// <summary>A lock with one version of <c>@playwright/mcp</c> and the <c>playwright-core</c> it asks for.</summary>
+    private static string LockOf(string version) => $$$"""
+        {
+          "packages": {
+            "": {},
+            "node_modules/@playwright/mcp": { "version": "{{{version}}}", "dependencies": { "playwright-core": "{{{version}}}" } },
+            "node_modules/playwright-core": { "version": "{{{version}}}" }
+          }
+        }
+        """;
 
     private static async Task<(int ExitCode, string Output)> RunAsync(string executable, string[] arguments)
     {

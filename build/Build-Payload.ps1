@@ -17,6 +17,11 @@
 
     No version is written down here. npm's `latest` and nodejs.org's list decide.
 
+    With -FromLock the versions come from the commit that is checked out: the npm packages
+    from build/payload/package-lock.json, Node from upstream-snapshots/tools-list.json and
+    RegisterAI from build/payload/registerai.json. That is the payload to build an older
+    commit with. No committed file changes then.
+
 .PARAMETER PayloadRoot
     Where the payload is put together. Ignored by git.
 
@@ -35,8 +40,13 @@
     A folder with RegisterAI.exe and SHA256SUMS, used in place of the newest release; see
     Get-RegisterAi.ps1.
 
+.PARAMETER FromLock
+    Take the versions the commit records, in place of the newest ones.
+
 .EXAMPLE
     pwsh -File build/Build-Payload.ps1 -SeedBrowsersFrom "$env:LOCALAPPDATA\ms-playwright"
+.EXAMPLE
+    pwsh -File build/Build-Payload.ps1 -FromLock
 #>
 [CmdletBinding()]
 param(
@@ -44,7 +54,8 @@ param(
     [string] $BrowsersPath = (Join-Path $env:LOCALAPPDATA 'BrowserAI' 'browsers'),
     [string] $SeedBrowsersFrom = '',
     [switch] $SkipBrowser,
-    [string] $RegisterAiFrom = ''
+    [string] $RegisterAiFrom = '',
+    [switch] $FromLock
 )
 
 Set-StrictMode -Version Latest
@@ -89,10 +100,10 @@ Write-Host "  payload root : $PayloadRoot"
 Write-Host "  browsers root: $BrowsersPath"
 
 # ---------------------------------------------------------------------------
-# 1. The JavaScript tree, resolved from nothing.
+# 1. The JavaScript tree, resolved from nothing, or from the lock with -FromLock.
 # ---------------------------------------------------------------------------
 
-Write-Step 'Resolving @playwright/mcp from the npm `latest` dist-tag'
+Write-Step ($FromLock ? 'Taking the npm packages of the committed lock' : 'Resolving @playwright/mcp from the npm `latest` dist-tag')
 
 $npm = (Get-Command 'npm.cmd' -CommandType Application).Source
 Write-Host "npm: $npm"
@@ -101,6 +112,11 @@ New-Item -ItemType Directory -Force -Path $mcpDir | Out-Null
 Remove-Item -LiteralPath (Join-Path $mcpDir 'node_modules') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $mcpDir 'package-lock.json') -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath (Join-Path $sourceDir 'package.json') -Destination $mcpDir -Force
+
+$committedLock = Join-Path $sourceDir 'package-lock.json'
+if ($FromLock) {
+    Copy-Item -LiteralPath $committedLock -Destination $mcpDir -Force
+}
 
 # For everything of upstream's that runs below.
 #   - No browser download from an install script during `npm install`. The explicit
@@ -123,6 +139,12 @@ finally {
 }
 
 $lockPath = Join-Path $mcpDir 'package-lock.json'
+if ($FromLock) {
+    # `npm install` can write a lock anew in the form of its own npm. `npm ci` below installs
+    # from exactly the committed one.
+    Copy-Item -LiteralPath $committedLock -Destination $lockPath -Force
+}
+
 $resolvedLock = Get-Content -LiteralPath $lockPath -Raw
 # -AsHashtable, because npm keys the root project on the empty string.
 $lock = $resolvedLock | ConvertFrom-Json -AsHashtable
@@ -176,7 +198,9 @@ if ((Get-Content -LiteralPath $lockPath -Raw) -ne $resolvedLock) {
     throw 'npm ci rewrote package-lock.json, so the lock did not describe the tree it produced.'
 }
 
-Copy-Item -LiteralPath $lockPath -Destination (Join-Path $sourceDir 'package-lock.json') -Force
+if (-not $FromLock) {
+    Copy-Item -LiteralPath $lockPath -Destination $committedLock -Force
+}
 
 # `.links` holds full paths of the PC that installed a browser. playwright-core writes it
 # into the browsers folder only; this holds the payload free of it if that changes.
@@ -190,15 +214,23 @@ foreach ($stray in $strays) {
 # 2. node.exe, and Node's full LICENSE.
 # ---------------------------------------------------------------------------
 
-Write-Step 'Resolving the newest Node LTS'
+$recordedNode = $null
+if ($FromLock) {
+    $snapshot = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' 'upstream-snapshots' 'tools-list.json') -Raw | ConvertFrom-Json -AsHashtable
+    $recordedNode = $snapshot['resolvedFrom']['node']
+    Write-Step "Taking Node $recordedNode, which upstream-snapshots/tools-list.json records"
+}
+else {
+    Write-Step 'Resolving the newest Node LTS'
+}
 
 $index = Invoke-RestMethod -Uri 'https://nodejs.org/dist/index.json'
 $release = $index |
-    Where-Object { $_.PSObject.Properties['lts'] -and $_.lts } |
+    Where-Object { $_.PSObject.Properties['lts'] -and $_.lts -and (-not $FromLock -or $_.version -ceq $recordedNode) } |
     Select-Object -First 1
 
 if ($null -eq $release) {
-    throw 'nodejs.org/dist/index.json returned no entry carrying an lts field.'
+    throw ($FromLock ? "nodejs.org/dist/index.json holds no LTS release '$recordedNode'." : 'nodejs.org/dist/index.json returned no entry carrying an lts field.')
 }
 
 $nodeVersion = $release.version
@@ -368,11 +400,11 @@ Write-Step 'Fetching RegisterAI and checking it against its release''s SHA256SUM
 
 # After payload.json is written, because the script adds a block to it. A file that does
 # not match its list stops this build.
-& (Join-Path $PSScriptRoot 'Get-RegisterAi.ps1') -PayloadRoot $PayloadRoot -From $RegisterAiFrom
+& (Join-Path $PSScriptRoot 'Get-RegisterAi.ps1') -PayloadRoot $PayloadRoot -From $RegisterAiFrom -FromLock:$FromLock
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
 $manifest | ConvertTo-Json -Depth 6 | Write-Host
 Write-Host ''
 Write-Host "Manifest: $manifestPath"
-Write-Host "Lock: $(Join-Path $sourceDir 'package-lock.json')"
+Write-Host "Lock: $committedLock"
 Write-Host "Elapsed: $([int]([datetime]::UtcNow - $startedUtc).TotalSeconds)s"
