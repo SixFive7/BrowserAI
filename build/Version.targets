@@ -1,0 +1,20 @@
+<!-- SPDX-FileCopyrightText: 2026 Jori Huisman -->
+<!-- SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr -->
+<Project>
+
+  <!--
+      0.0.0 is what MinVer gives when no tag can be reached: a clone without tags, a
+      shallow clone, a source archive. Such a build cannot be told from any other, so
+      it fails here, and in a build already, so that no test runs against it.
+
+      The program and both libraries import it: BuildVersion reads the version from
+      BrowserAI.Core.
+    -->
+  <Target Name="RefuseAVersionDerivedFromNoTag" AfterTargets="MinVer">
+    <Error Condition="'$(MinVerVersion)' == ''"
+           Text="MinVer produced no version at all, so this build cannot say what it is. Check that the MinVer package restored and that this project is inside a git working tree." />
+    <Error Condition="$(MinVerVersion.StartsWith('0.0.0'))"
+           Text="This build derived the version $(MinVerVersion) from git, and a version beginning 0.0.0 means MinVer found no '$(MinVerTagPrefix)*' tag to count from. A binary that does not know what it is cannot be updated or bisected against, so the build is refused, not stamped. Fetch the tags: 'git fetch --tags', or on a CI checkout set fetch-depth to 0 (a shallow clone carries no tags and fails exactly here)." />
+  </Target>
+
+</Project>

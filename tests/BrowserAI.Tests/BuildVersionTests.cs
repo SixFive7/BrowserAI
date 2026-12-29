@@ -106,10 +106,11 @@ internal sealed partial class BuildVersionTests
     public async Task TheBuildRefusesAVersionDerivedFromNoTag()
     {
         // The refusal is an MSBuild error that needs a tree with no tag to provoke, so this holds that it is still
-        // in the project file.
-        var project = await TestFiles.LoadXmlAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "BrowserAI.csproj"));
+        // in its file.
+        var version = Path.Combine(RepositoryLayout.Root.FullName, "build", "Version.targets");
+        var targets = await TestFiles.LoadXmlAsync(version);
 
-        var target = project.Descendants()
+        var target = targets.Descendants()
             .FirstOrDefault(element => element.Name.LocalName is "Target"
                 && element.Attribute("Name")?.Value is "RefuseAVersionDerivedFromNoTag");
 
@@ -129,6 +130,29 @@ internal sealed partial class BuildVersionTests
         // The remedy is in the message, because nobody who reads 0.0.0 can guess `fetch-depth`.
         var messages = string.Join(" ", refusals.Select(error => error.Attribute("Text")?.Value));
         await Assert.That(messages).Contains("fetch-depth");
+
+        // Every project that takes its version from MinVer takes the file in, whatever its configuration.
+        var versioned = 0;
+
+        foreach (var file in RepositoryLayout.ProjectFiles)
+        {
+            var project = await TestFiles.LoadXmlAsync(file.FullName);
+
+            if (!project.Descendants().Any(element => element.Name.LocalName is "PackageReference" && element.Attribute("Include")?.Value is "MinVer"))
+            {
+                continue;
+            }
+
+            versioned++;
+
+            var imports = project.Descendants()
+                .Where(element => element.Name.LocalName is "Import" && element.Attribute("Condition") is null && element.Parent?.Attribute("Condition") is null)
+                .Select(element => Path.GetFullPath(Path.Combine(file.DirectoryName!, element.Attribute("Project")?.Value ?? string.Empty)));
+
+            await Assert.That(imports).Contains(version).Because($"{file.Name} would be built with a version that says nothing");
+        }
+
+        await Assert.That(versioned).IsEqualTo(3);
     }
 
     [Test]
