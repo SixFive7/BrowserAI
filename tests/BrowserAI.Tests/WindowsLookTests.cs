@@ -251,8 +251,10 @@ internal sealed partial class WindowsLookTests
             [SessionToolSurface.WhyParameter] = "the suite done with the session",
         });
 
+        // The window that code of an AI's own opens is tried in OwnCodeSwitchTests: that tool waits for the person's
+        // switch, and the program started here reads the switch of the person at this PC.
         await Assert.That(site.Requests.Select(request => request.Name).Where(name => name.StartsWith("by-", StringComparison.Ordinal)))
-            .IsEquivalentTo((string[])["by-a-click", "by-evaluate", "by-run-code"]);
+            .IsEquivalentTo((string[])["by-a-click", "by-evaluate"]);
     }
 
     /// <summary>The config of one launch on a PC with this monitor and theme.</summary>
