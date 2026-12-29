@@ -369,6 +369,39 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// A record without an opening does not say where the session was last opened. A change of purpose writes the folder
+    /// it finds into it, and must not make a session that somebody else made look like one that was always here.
+    /// </summary>
+    [Test]
+    public async Task ASessionFromElsewhereIsHeldBackAlsoAfterAChangeOfItsPurpose()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var theirs = await PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
+        var received = Path.Combine(sessions.Root, "received");
+
+        Directory.Move(theirs.FullPath, received);
+
+        _ = await ThroughAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = received,
+            ["purpose"] = "what its maker asked to call it",
+            ["why"] = "the suite naming the session before it opens it",
+        });
+
+        var record = (await SessionLock.ReadRecordAsync(SessionPath.For(received)))!;
+
+        await Assert.That(record.OpenedHistory.Count).IsEqualTo(0);
+        await Assert.That(record.Directory).IsEqualTo(received);
+
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, Resume(received))))
+            .StartsWith(SessionErrors.SessionFromElsewhereHeldBack(received, theirs.FullPath));
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(received));
+    }
+
+    /// <summary>
     /// Every use of a session writes its index entry again when it was lost, also a resume that finds the session
     /// open.
     /// </summary>

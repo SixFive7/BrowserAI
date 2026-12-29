@@ -79,9 +79,13 @@ internal sealed class SessionRecord
     /// <summary>The path the newest <c>directory</c> statement names.</summary>
     public string Directory => Newest(DirectoryHistory) ?? string.Empty;
 
-    /// <summary>The path the session was at when it was last opened, which is what its last user knew.</summary>
-    /// <remarks>A change of purpose and an opening that failed write the path they find as well, and open nothing.</remarks>
-    public string DirectoryWhenLastOpened => AtTheLastOpening(DirectoryHistory);
+    /// <summary>The path the session was at when it was last opened, which is what its last user knew. The first one when no opening is recorded.</summary>
+    /// <remarks>
+    /// A change of purpose and an opening that failed write the path they find as well, and open nothing. So without an
+    /// opening only the first path is sure to be no such one: taken for the last, a session that somebody else made would
+    /// look like one that was always here.
+    /// </remarks>
+    public string DirectoryWhenLastOpened => OpenedHistory.Count is 0 && DirectoryHistory.Count > 0 ? DirectoryHistory[0].Value : AtTheLastOpening(DirectoryHistory);
 
     /// <summary>The build that last opened the session, by the same rule.</summary>
     public string BrowserAiVersionWhenLastOpened => AtTheLastOpening(BrowserAiVersionHistory);
