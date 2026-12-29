@@ -128,11 +128,13 @@ Closing the server's standard input closes the browser cleanly and ends the serv
 
 ### Its server runs and loads nothing from its working folder
 
-That folder is the session's `output`, where downloads arrive. Node looks for modules, `package.json` and `.env` files beside the script or on request, and the server reads no settings but the file that BrowserAI names. Its other commands do look in the working folder: `codegen` reads `playwright.env`, and the browser tool for a terminal reads `.playwright/cli.config.json`. The programs it starts, a browser and ffmpeg, get the same working folder. Windows has every library that Node and ffmpeg name in System32 and looks there first. Chromium and Firefox name libraries that Windows does not have, and take none from the working folder.
+That folder is the session's `output`, where downloads arrive. Node looks for modules, `package.json` and `.env` files beside the script or on request, and the server reads no settings but the file that BrowserAI names. Its other commands do look in the working folder: `codegen` reads `playwright.env`, and the browser tool for a terminal reads `.playwright/cli.config.json`. The programs it starts, a browser and ffmpeg, get the same working folder. Windows has every library that Node and ffmpeg name in System32 and looks there first. Chromium and Firefox name libraries that Windows does not have, and take none from the working folder: Chromium first makes its own program folder the working folder, and Firefox takes the working folder out of the search, with `SetDllDirectory` and an empty name. Firefox does ask whether files with the names of its loaded libraries are there, and opens none.
+
+A Node that crashes loads no library from there either. Windows then looks there for the symbol files of its own libraries, such as `combase.pdb`, and reads one that it finds as data.
 
 - **Holds for:** `@playwright/mcp` 0.0.88, Node.js 26.15.1, Chromium 160.0.8195.19, Firefox 162.0
 - **Relied on by:** `ChildLaunch`, which gives the server that folder
-- **Check again:** `OutputFolderTests.NothingInTheOutputFolderIsRunOrLoadedByASession`. `killProcessTree` in the bundle is the one place that starts a program by its bare name.
+- **Check again:** `OutputFolderTests.NothingInTheOutputFolderIsRunOrLoadedByASession` plants the names that are known. For the others, record Windows' file events (`Microsoft-Windows-Kernel-File`) while a session draws a page and while Node runs `process.abort()` in a folder of its own, and look for `.dll` in the working folder. First ask for a library that is nowhere: the record has to show it. `killProcessTree` in the bundle is the one place that starts a program by its bare name.
 
 ### A browser is listed for other programs only on request
 
