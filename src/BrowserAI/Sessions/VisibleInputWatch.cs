@@ -7,113 +7,62 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Sessions;
 
-/// <summary>
-/// A visible session as the input watch sees it: which process owns its browser's
-/// window, and what to do when a person used that window.
-/// </summary>
+/// <summary>A visible session as the input watch sees it.</summary>
 internal interface IVisibleWindowOwner
 {
-    /// <summary>
-    /// The pid of the session's browser main process, or <see langword="null"/> while
-    /// none is known.
-    /// </summary>
+    /// <summary>The process id of the session's browser, or <see langword="null"/> while none is known, which matches no window.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>A bare pid, and safe only because it is pinned.</b> The session found that
-    /// process inside its own job by full image path and holds it open
-    /// (<see cref="BrowserExitWatch.Browser"/>), so Windows cannot hand the number to
-    /// another process while the session is registered, and a window whose owner
-    /// answers it is the browser's. A <see langword="null"/> is never matched, by
-    /// any window.
-    /// </para>
-    /// <para>
-    /// Read outside the watch's lock, and only on a check that saw new input, so it
-    /// must be a plain read that takes no lock of its own.
-    /// </para>
+    /// A bare process id is safe here only because the session holds that process open
+    /// (<see cref="BrowserExitWatch.Browser"/>), so Windows cannot reuse the number. It is read outside the
+    /// watch's lock and must not take a lock of its own.
     /// </remarks>
     int? WindowProcessId { get; }
 
     /// <summary>A person used this session's window since the previous check.</summary>
-    /// <remarks>
-    /// Called on the thread that ran the check, outside the watch's lock: the timer's
-    /// thread-pool thread, or the caller of <see cref="VisibleInputWatch.Tick"/>.
-    /// An exception is logged and goes no further.
-    /// </remarks>
+    /// <remarks>Called outside the watch's lock, on the thread that ran the check. An exception is logged and goes no further.</remarks>
     void PersonWasActive();
 }
 
-/// <summary>
-/// The four Windows reads one check makes, behind a seam the suite can count.
-/// </summary>
+/// <summary>The four Windows reads one check makes, behind an interface so that a test can count them.</summary>
 internal interface IInputProbe
 {
-    /// <summary><c>GetForegroundWindow</c>.</summary>
-    /// <returns>The window in front, or zero.</returns>
+    /// <summary><c>GetForegroundWindow</c>: the window in front, or zero.</summary>
     nint ForegroundWindow();
 
-    /// <summary><c>GetWindowThreadProcessId</c>.</summary>
-    /// <param name="window">The window.</param>
-    /// <param name="processId">The owning pid.</param>
-    /// <returns>The creating thread's id, or zero when Windows did not answer.</returns>
+    /// <summary><c>GetWindowThreadProcessId</c>: the thread that created the window, or zero when Windows did not answer.</summary>
     uint WindowThread(nint window, out int processId);
 
-    /// <summary><c>GetLastInputInfo</c>'s <c>dwTime</c>.</summary>
-    /// <param name="tick">The tick count of the last input this session received.</param>
-    /// <returns>Whether Windows answered.</returns>
+    /// <summary>The tick count of the last input, from <c>GetLastInputInfo</c>. False when Windows did not answer.</summary>
     bool LastInput(out uint tick);
 
     /// <summary><c>GetTickCount</c>.</summary>
-    /// <returns>The tick count now.</returns>
     uint TickCount();
 }
 
-/// <summary>
-/// Counts a person's keyboard or mouse input in a visible session's browser window as
-/// activity for that session: one shared timer for the whole process, running only
-/// while a visible session is registered, and four Windows reads a check whatever the
-/// number of sessions.
-/// </summary>
+/// <summary>Counts a person's keyboard or mouse input in a session's browser window as activity of that session.</summary>
 /// <remarks>
 /// <para>
-/// <b>F4 a, decided 2026-10-08 by the maintainer, his conditions verbatim:</b>
-/// <i>"f4 a - but only if this is easy"</i>, <i>"Make sure the keyboard and mouse
-/// input check does not lag the system."</i>, and <i>"Make sure these reads happen
-/// at the same pace regardless of how many visible windows there are. No 100x fold
-/// checks just because there are 100 windows open."</i> So there are no input hooks
-/// of any kind (<see cref="InputActivity"/> says why), there is one timer however
-/// many sessions are visible, and a check never asks Windows anything per session.
+/// One timer serves the whole process and runs only while a visible session is registered. A check costs four
+/// Windows reads, however many windows are open. There are no input hooks, because those can slow the whole
+/// system down.
 /// </para>
 /// <para>
-/// <b>One check, in this order.</b> The window in front, and the process that owns
-/// it; a NULL window or a zero thread is <i>unknown</i>, and unknown attributes
-/// nothing. Then the tick count and the last-input tick, <b>on every check</b>,
-/// whatever the first two said, so the baseline never goes stale: input made in
-/// another window, or behind a lock screen, is not attributed later to a browser
-/// window a person merely switched to. New input since the previous check is
-/// <c>now - lastInput &lt; now - previousCheck</c> in unsigned 32-bit arithmetic,
-/// which holds across <c>GetTickCount</c>'s 49.7-day wrap and refuses a
-/// <c>SendInput</c> tick from the past or the future. The tick count is read
-/// before the last-input tick, so input that lands between the two reads carries a
-/// tick no older than this check's and is counted by this check or the next; read
-/// the other way round, it would carry a tick no newer than the new baseline and be
-/// lost. A session whose browser owns the window in front is told, through
-/// <see cref="IVisibleWindowOwner.PersonWasActive"/>, once per check.
+/// Every check reads the last input, also when the window in front is unknown or somebody else's. Otherwise
+/// input made elsewhere would count later for a browser window a person only switched to.
 /// </para>
 /// <para>
-/// <b>What it cannot see, stated and not implied.</b> Input made in a session's
-/// window and followed, before the next check, by a switch to another window is
-/// not attributed, because the window in front is read at the check and not at the
-/// input. And input in the same millisecond tick as the previous check's tick count
-/// but after it is not attributed either, when nothing follows it before the next
-/// check, because the comparison is strict; <c>GetTickCount</c> moves in steps of
-/// the system timer, so that is a window of about one step after each check.
+/// The current tick is read before the last input. Input that lands between the two reads is then counted by
+/// this check or the next; read the other way round it would be lost. The unsigned 32-bit comparison stays
+/// right when <c>GetTickCount</c> wraps after 49.7 days, and it passes over a <c>SendInput</c> with a made-up
+/// time.
 /// </para>
 /// <para>
-/// <b>The sessions are told outside the lock.</b> The lock serializes the reads, the
-/// baseline and the registrations; the sessions are told after it is released, on the
-/// thread that ran the check, so a session that takes a lock of its own in
-/// <see cref="IVisibleWindowOwner.PersonWasActive"/>, and calls
-/// <see cref="Tick"/> while holding it, cannot deadlock against the timer.
+/// Not seen: input in a session's window when the person switches to another window before the next check, and
+/// input within the same timer step as the previous check.
+/// </para>
+/// <para>
+/// The sessions are told after the lock is released, so a session that calls <see cref="Tick"/> while it
+/// holds a lock of its own cannot deadlock with the timer.
 /// </para>
 /// </remarks>
 internal sealed class VisibleInputWatch : IDisposable
@@ -130,11 +79,7 @@ internal sealed class VisibleInputWatch : IDisposable
 
     /// <summary>Creates a watch with nothing registered and no timer.</summary>
     /// <param name="probe">The four reads.</param>
-    /// <param name="startPeriodic">
-    /// Starts the periodic timer that calls the given action, and answers what stops
-    /// it. Called when the first session registers and whenever no timer is running
-    /// at a registration, never otherwise.
-    /// </param>
+    /// <param name="startPeriodic">Starts a timer that calls the given action, and answers what stops it.</param>
     /// <param name="logger">Where the watch reports.</param>
     public VisibleInputWatch(IInputProbe probe, Func<Action, IDisposable> startPeriodic, ILogger logger)
     {
@@ -147,7 +92,7 @@ internal sealed class VisibleInputWatch : IDisposable
         _logger = logger;
     }
 
-    /// <summary>Whether the periodic timer is running.</summary>
+    /// <summary>Whether the timer is running.</summary>
     public bool IsRunning
     {
         get
@@ -159,25 +104,14 @@ internal sealed class VisibleInputWatch : IDisposable
         }
     }
 
-    /// <summary>
-    /// The product's watch: the reads of this desktop, and a coalescable timer at
-    /// <see cref="SessionTimes.VisibleInputCheckInterval"/> that Windows may run up to
-    /// <see cref="SessionTimes.VisibleInputCheckTolerance"/> late.
-    /// </summary>
-    /// <param name="logger">Where the watch reports.</param>
-    /// <returns>The watch, with nothing registered and no timer.</returns>
+    /// <summary>The product's watch: it reads this desktop, on a timer that Windows may run a little late to save power.</summary>
     public static VisibleInputWatch ForThisDesktop(ILogger logger) =>
         new(
             new DesktopInput(),
             static tick => CoalescableTimer.Start(SessionTimes.VisibleInputCheckInterval, SessionTimes.VisibleInputCheckTolerance, tick),
             logger);
 
-    /// <summary>
-    /// Registers a visible session. The first registration starts the timer, and
-    /// disposing the last one stops it.
-    /// </summary>
-    /// <param name="owner">The session.</param>
-    /// <returns>The registration, which the session disposes when it stops being visible.</returns>
+    /// <summary>Registers a visible session until the answer is disposed. The first registration starts the timer and the last one to go stops it.</summary>
     public IDisposable Watch(IVisibleWindowOwner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -192,7 +126,7 @@ internal sealed class VisibleInputWatch : IDisposable
 
             if (_registrations.Count is 1)
             {
-                // The baseline: input older than the first visible session is nobody's.
+                // The baseline: input from before the first visible session is nobody's.
                 _previousCheck = _probe.TickCount();
             }
 
@@ -205,9 +139,7 @@ internal sealed class VisibleInputWatch : IDisposable
                 }
                 catch (Win32Exception failure)
                 {
-                    // An addition to a visible session, never a condition of one: the
-                    // session is registered and runs, and the next registration tries
-                    // again.
+                    // The session runs without this. The next registration tries again.
                     VisibleInputLog.CouldNotStart(_logger, failure);
                 }
             }
@@ -216,14 +148,7 @@ internal sealed class VisibleInputWatch : IDisposable
         return registration;
     }
 
-    /// <summary>
-    /// One check, now. The timer calls this once an interval, and a session's countdown
-    /// may call it just before it would close a visible session, so input in the last
-    /// seconds before the deadline is not missed.
-    /// </summary>
-    /// <remarks>
-    /// Does nothing at all, and reads nothing, while no session is registered.
-    /// </remarks>
+    /// <summary>One check, now. The timer calls it, and so can a session that is about to close a visible window, to catch the input of the last seconds.</summary>
     public void Tick()
     {
         IVisibleWindowOwner[] owners;
@@ -299,7 +224,7 @@ internal sealed class VisibleInputWatch : IDisposable
         {
             Tick();
         }
-#pragma warning disable CA1031 // A thread-pool callback: an exception escaping it would end the process, where a failed check costs one check.
+#pragma warning disable CA1031 // On a thread-pool callback an exception ends the process; a failed check costs one check.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -358,54 +283,33 @@ internal sealed class VisibleInputWatch : IDisposable
     }
 }
 
-/// <summary>Source-generated log messages for the input watch.</summary>
-/// <remarks>
-/// <b>Event ids start at 100</b>, a range of their own, so that a person scanning
-/// <c>[nn]</c> in the one machine-wide file does not meet two meanings under one
-/// number. <i>Corrected 2026-12-21 (previously "a range of their own after
-/// <c>ReapLog</c>'s 90s, for the reason that one gives"): <c>ReapLog</c> went with the
-/// registry reaper, and its 90 to 92 stay unused, because the file keeps what older
-/// versions wrote under them.</i>
-/// </remarks>
+/// <summary>The input watch's log messages. Their event ids start at 100, because every message of the product shares one log file.</summary>
 internal static partial class VisibleInputLog
 {
-    /// <summary>The first visible session registered, and the timer started.</summary>
-    /// <param name="logger">Where it goes.</param>
     [LoggerMessage(
         EventId = 100,
         Level = LogLevel.Information,
         Message = "A visible session is open, so the check for a person's keyboard or mouse input in visible windows has started; one timer serves every visible session in this process.")]
     public static partial void Started(ILogger logger);
 
-    /// <summary>The last visible session went, and the timer stopped.</summary>
-    /// <param name="logger">Where it goes.</param>
     [LoggerMessage(
         EventId = 101,
         Level = LogLevel.Information,
         Message = "No visible session is left, so the check for a person's input has stopped and its timer is gone.")]
     public static partial void Stopped(ILogger logger);
 
-    /// <summary>Windows would not create or set the timer.</summary>
-    /// <param name="logger">Where it goes.</param>
-    /// <param name="failure">What Windows said.</param>
     [LoggerMessage(
         EventId = 102,
         Level = LogLevel.Warning,
         Message = "The check for a person's input in visible sessions could not start its timer, so that input does not count as activity until the next visible session opens and the timer is tried again. The sessions themselves run as before.")]
     public static partial void CouldNotStart(ILogger logger, Exception failure);
 
-    /// <summary>A session threw when it was told a person had used its window.</summary>
-    /// <param name="logger">Where it goes.</param>
-    /// <param name="failure">What it threw.</param>
     [LoggerMessage(
         EventId = 103,
         Level = LogLevel.Warning,
         Message = "A visible session threw when it was told a person had used its window. The other sessions were still told, and the next check runs at its interval.")]
     public static partial void SessionFailed(ILogger logger, Exception failure);
 
-    /// <summary>A check failed before any session was told.</summary>
-    /// <param name="logger">Where it goes.</param>
-    /// <param name="failure">What it threw.</param>
     [LoggerMessage(
         EventId = 104,
         Level = LogLevel.Warning,

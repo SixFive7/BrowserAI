@@ -7,40 +7,17 @@ using BrowserAI.Proxy;
 
 namespace BrowserAI.Sessions;
 
-/// <summary>
-/// Upstream's half of the tool list, compiled into this binary: what
-/// <c>tools/list</c> is answered from, and what each session's child is checked
-/// against.
-/// </summary>
+/// <summary>Playwright's half of the tool list, compiled into this binary: <c>tools/list</c> is answered from it, and each session's browser server is checked against it.</summary>
 /// <remarks>
 /// <para>
-/// <b>Step 1 of the one-binary plan, built 2026-10-08.</b> The maintainer's words
-/// of 2026-10-04, verbatim: <i>"I'd argue that the relay always answers the tool
-/// list from the binary. I see no reason why it would ever defer to Playwright, as
-/// the Playwright version is bound to that binary version is it not?"</i> It is:
-/// the payload and the binary are packed together and replaced together, so the
-/// list compiled in and the Playwright it describes cannot come from two versions.
-/// Until that day a child of the run's own, started with every capability before
-/// the handshake was answered, was asked <c>tools/list</c> on every call to it.
+/// The source is <c>upstream-snapshots/tools-list.json</c>, which <c>build/upstream-snapshots.mjs</c> writes
+/// from the bundled Playwright. The two are shipped together, so the list and the Playwright it describes
+/// are one version.
 /// </para>
 /// <para>
-/// <b>The source is <c>upstream-snapshots/tools-list.json</c></b>, which
-/// <c>build/upstream-snapshots.mjs</c> writes from the payload's own child and the
-/// build compares with the payload on every run. Its <c>tools</c> member is what the
-/// child answered, in the child's order, written by <c>JSON.stringify</c> with an
-/// indent of two. The child writes the same value with no indent, so taking the
-/// indentation out gives the child's own bytes: measured 2026-10-08 at
-/// <c>@playwright/mcp</c> 0.0.83, five session configurations, Chromium and Firefox,
-/// headless and headed, a transcript and a network capture, each answered the
-/// 45,612 bytes this produces, byte for byte
-/// ([kb](../../../internals/kb/playwright/tools-and-artifacts.md#the-list-compiled-into-the-binary-is-the-childs-own-bytes----measured-2026-10-08)).
-/// </para>
-/// <para>
-/// <b>So the check is byte for byte</b>: each session's child is asked
-/// <c>tools/list</c> right after its handshake, before it has opened a page, and the
-/// result bytes it wrote are compared with <see cref="ResultBytes"/>. A page's own
-/// tools never take part, because no page exists when the question is asked. A
-/// difference is a broken install, and the session does not open.
+/// The file is the server's own answer with an indent of two; without the indent it is the server's own
+/// bytes (checked with <c>@playwright/mcp</c> 0.0.83, see <c>internals/kb/playwright/tools-and-artifacts.md</c>).
+/// So the check compares bytes. Any difference is a broken install, and the session does not open.
 /// </para>
 /// </remarks>
 internal sealed class UpstreamToolList
@@ -75,20 +52,10 @@ internal sealed class UpstreamToolList
     /// <summary>How many tools it holds.</summary>
     public int Count => _tools.Length;
 
-    /// <summary>The bytes a correctly installed child writes as its <c>tools/list</c> result.</summary>
+    /// <summary>The bytes a correctly installed browser server writes as its <c>tools/list</c> result.</summary>
     public ReadOnlySpan<byte> ResultBytes => _result;
 
-    /// <summary>Reads a list from a snapshot document or a <c>tools/list</c> result.</summary>
-    /// <remarks>
-    /// <b>Either shape, because both carry the tools as a root member named
-    /// <c>tools</c></b>: the committed snapshot carries counts and provenance beside
-    /// it, and a result carries nothing else. Every other member is ignored, and the
-    /// value of <c>tools</c> is kept as written with the whitespace outside its
-    /// strings taken out.
-    /// </remarks>
-    /// <param name="json">The document.</param>
-    /// <param name="origin">What to call it in a failure.</param>
-    /// <returns>The list.</returns>
+    /// <summary>Reads a list from a snapshot file or a <c>tools/list</c> result: the root's <c>tools</c> array, without the whitespace outside its strings. Other members are ignored.</summary>
     /// <exception cref="InvalidOperationException">There is no <c>tools</c> array at the root.</exception>
     public static UpstreamToolList Parse(ReadOnlySpan<byte> json, string origin)
     {
@@ -109,15 +76,9 @@ internal sealed class UpstreamToolList
     }
 
     /// <summary>A fresh copy of the result, for the rewrite to change.</summary>
-    /// <returns>The result, parsed from the bytes and shared with nothing.</returns>
     public JsonObject Result() => JsonNode.Parse(_result)!.AsObject();
 
-    /// <summary>
-    /// Where a child's own <c>tools/list</c> result differs from this list, or
-    /// <see langword="null"/> when the two are the same bytes.
-    /// </summary>
-    /// <param name="childResult">The result bytes exactly as the child wrote them.</param>
-    /// <returns>The first difference, naming a tool, or <see langword="null"/>.</returns>
+    /// <summary>Where a browser server's own <c>tools/list</c> result differs from this list, naming a tool, or <see langword="null"/> when the bytes are the same.</summary>
     public string? FirstDifference(ReadOnlySpan<byte> childResult)
     {
         if (childResult.SequenceEqual(_result))
@@ -158,26 +119,13 @@ internal sealed class UpstreamToolList
                 : $"'{_names[index]}', where the browser server lists '{name}'";
         }
 
-        // ⚠️ Corrected 2026-10-10, the texts polish, page #52 (previously "the list around
-        // the tools, which hold the same bytes"): where the difference is, and that the
-        // tools are the same.
         return "in the answer outside the tools, which are the same";
     }
 
-    /// <summary>
-    /// Asks a session's child for its tools, and refuses the session when its answer
-    /// is not this list byte for byte.
-    /// </summary>
-    /// <remarks>
-    /// <b>Right after the child's handshake and before any call</b>, so no page
-    /// exists and none of a page's own tools can be in the answer.
-    /// </remarks>
-    /// <param name="child">The child, its handshake done and no call made.</param>
-    /// <param name="session">The session directory, for the refusal.</param>
-    /// <param name="cancellationToken">The caller's token.</param>
-    /// <returns>A task that completes when the child's list is this list.</returns>
-    /// <exception cref="InstallIsBrokenException">The child lists different tools.</exception>
-    /// <exception cref="InvalidOperationException">The child did not answer with a result.</exception>
+    /// <summary>Asks a session's browser server for its tools, and refuses the session when the answer is not this list byte for byte.</summary>
+    /// <remarks>Call it right after the handshake. No page exists then, so no tools of a page can be in the answer.</remarks>
+    /// <exception cref="InstallIsBrokenException">The server lists different tools.</exception>
+    /// <exception cref="InvalidOperationException">The server did not answer with a result.</exception>
     public async Task CheckSessionChildAsync(ChildConnection child, string session, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(child);
@@ -200,8 +148,7 @@ internal sealed class UpstreamToolList
 
     private static UpstreamToolList FromResource()
     {
-        // Copied out of the image's memory, never read through a stream: see
-        // EmbeddedResource (2026-10-11, previously Stream.CopyTo into a MemoryStream).
+        // Copied out of the image's memory and not read through a stream; EmbeddedResource says why.
         var bytes = Hosting.EmbeddedResource.BytesOf(typeof(UpstreamToolList).Assembly, ResourceName)
             ?? throw new InvalidOperationException($"This BrowserAI was built without its tool list: the resource '{ResourceName}' is not in the binary.");
 
@@ -296,10 +243,7 @@ internal sealed class UpstreamToolList
         return null;
     }
 
-    /// <summary>
-    /// The bytes with every whitespace byte outside a string taken out; every byte
-    /// inside a string, escapes included, kept as it was.
-    /// </summary>
+    /// <summary>The bytes without the whitespace outside strings. Inside a string every byte stays, escapes included.</summary>
     private static byte[] Compact(ReadOnlySpan<byte> json)
     {
         var output = new List<byte>(json.Length);
@@ -340,25 +284,13 @@ internal sealed class UpstreamToolList
     }
 }
 
-/// <summary>
-/// A session's child lists tools that differ from the list this binary was built
-/// with, so the install is broken and the session does not open.
-/// </summary>
-/// <remarks>
-/// The message is the refusal itself, <see cref="SessionErrors.InstallIsBroken"/>,
-/// which is what <c>SessionManager</c> answers the caller with.
-/// </remarks>
+/// <summary>A session's browser server lists other tools than this binary was built with, so the install is broken. The message is the refusal the caller gets.</summary>
 internal sealed class InstallIsBrokenException : Exception
 {
-    /// <summary>
-    /// The first difference, as <see cref="UpstreamToolList.FirstDifference"/> words it,
-    /// for the background's notice (10 b, 2026-10-10); <see langword="null"/> when the
-    /// thrower named none.
-    /// </summary>
+    /// <summary>The first difference, as <see cref="UpstreamToolList.FirstDifference"/> words it, or <see langword="null"/> when none was named.</summary>
     public string? Difference { get; init; }
 
     /// <summary>Creates one carrying the refusal.</summary>
-    /// <param name="message">The refusal.</param>
     public InstallIsBrokenException(string message)
         : base(message)
     {
@@ -371,8 +303,6 @@ internal sealed class InstallIsBrokenException : Exception
     }
 
     /// <summary>Creates one carrying the refusal and its cause.</summary>
-    /// <param name="message">The refusal.</param>
-    /// <param name="innerException">The cause.</param>
     public InstallIsBrokenException(string message, Exception innerException)
         : base(message, innerException)
     {

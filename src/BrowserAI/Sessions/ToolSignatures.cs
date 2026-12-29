@@ -8,41 +8,16 @@ using System.Text.Json.Nodes;
 
 namespace BrowserAI.Sessions;
 
-/// <summary>
-/// The arguments every tool in the surface takes, read off the surface a caller
-/// was given and from nowhere else.
-/// </summary>
+/// <summary>The arguments every tool takes, so that a call with an argument its tool does not have is refused.</summary>
 /// <remarks>
 /// <para>
-/// <b>Decided 2026-10-03 by the maintainer, in his words:</b> <i>"I'd expect that
-/// any call carrying any parameter or argument that we do not recognize would be
-/// refused actively with a syntax error. This would teach the LLM it has somethign
-/// wrong. Also, I do not like us keeping history and translating certen arguments
-/// for historical sake. The product is what it is and the llm needs to learn to use
-/// it."</i> Measured 2026-10-03 through the published binary at <c>d8a0101a</c>,
-/// before this existed: an argument no schema has was dropped without a word by
-/// <c>browserai_list</c> and by <c>browser_navigate</c>, and the call went ahead.
+/// It is read from the same rewritten <c>tools/list</c> the caller got, and never from a table in code: a
+/// table would go on accepting what Playwright removed.
 /// </para>
 /// <para>
-/// ⚠️ <b>Read from the REWRITTEN <c>tools/list</c>, never written by hand.</b> A
-/// forwarded tool's schema is upstream's, with <c>session</c> and <c>why</c>
-/// added by <see cref="SessionToolSurface.Rewrite"/>, and an authored tool's is
-/// BrowserAI's own -- both arrive in the one list, so the check and the list a
-/// model read cannot disagree. The scope rule forbids a hand-written upstream
-/// schema anywhere in the product, and this is the reason it would matter here:
-/// a table typed into C# would go on accepting what upstream removed.
-/// </para>
-/// <para>
-/// <b>Names, and never <c>required</c>.</b> Upstream's schemas mark a parameter
-/// that has a default as required -- <c>browser_take_screenshot</c>'s
-/// <c>scale</c> is one, in the snapshot read 2026-10-04 -- so refusing a call for
-/// leaving one out would refuse calls upstream accepts. What is checked is that
-/// every name a call carries is a name its schema lists.
-/// </para>
-/// <para>
-/// <b>Each tool keeps its whole definition</b>, as the list carried it, so that a
-/// refusal can be given a block generated from the live list if that is ever
-/// wanted. It is a copy: the list itself goes to the caller.
+/// Only names are checked, and never whether a required argument is there. Playwright's schemas mark an
+/// argument that has a default as required, such as <c>scale</c> of <c>browser_take_screenshot</c>, and
+/// accept a call without it.
 /// </para>
 /// </remarks>
 internal sealed class ToolSignatures
@@ -61,22 +36,10 @@ internal sealed class ToolSignatures
         InOrder = inOrder;
     }
 
-    /// <summary>Every tool, in the order the list carries them.</summary>
-    /// <remarks>
-    /// The order is the list's own: BrowserAI's tools first, then upstream's in the
-    /// order the child gave them, which is what a model reading the list saw.
-    /// </remarks>
+    /// <summary>Every tool, in the order of the list: BrowserAI's first, then Playwright's in its own order.</summary>
     public IReadOnlyList<ToolSignature> InOrder { get; }
 
-    // ⚠️ DELETED 2026-10-08: `CarriesTheChildsTools`, which was false when the
-    // run's own child could not be asked for its list, so a forwarded tool was
-    // then judged by the verdicts file alone and the catalogue was left empty.
-    // The list is compiled into the binary since that day, and there is no child
-    // to ask and none that can fail to answer.
-
-    /// <summary>Reads a <c>tools/list</c> result.</summary>
-    /// <param name="result">The result, as BrowserAI answers it -- rewritten.</param>
-    /// <returns>Every tool it names, with what it takes.</returns>
+    /// <summary>Reads a <c>tools/list</c> result as BrowserAI answers it, after the rewrite.</summary>
     public static ToolSignatures From(JsonObject result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -122,37 +85,16 @@ internal sealed class ToolSignatures
         return new ToolSignatures(tools.ToFrozenDictionary(StringComparer.Ordinal), inOrder);
     }
 
-    /// <summary>
-    /// Every tool in the list, one line each: its name and what it does.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Decided 2026-10-04 by the maintainer, 2 b</b>: the refusal for a tool
-    /// BrowserAI does not have, and Q261 b's refusal for a tool list read before this
-    /// server started, carry every current tool's name and one line saying what it
-    /// does. He had first chosen the whole list with every definition (Q369.3 c and
-    /// Q371.6 c), and measured on 2026-10-03 no client hands a model an error result
-    /// that long whole.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Corrected 2026-10-08 (previously "<b>Empty when the list did not carry
-    /// the child's tools</b>, because a block naming BrowserAI's eight alone would
-    /// tell a model that the browser tools are gone")</i>: the list is compiled into
-    /// the binary, so it always carries them.
-    /// </para>
-    /// </remarks>
-    /// <returns>The lines, joined by line breaks.</returns>
+    /// <summary>Every tool in the list, one line each: its name and what it does. A refusal carries this and not the full definitions, because AI apps cut an error result that long.</summary>
     public string Catalogue() =>
         string.Join('\n', InOrder.Select(tool => tool.WhatItDoes() is { Length: > 0 } said ? $"- {tool.Name}: {said}" : $"- {tool.Name}"));
 
     /// <summary>One tool's signature, or <see langword="null"/> when the list does not carry it.</summary>
-    /// <param name="tool">The name a call carried.</param>
-    /// <returns>The signature, or <see langword="null"/>.</returns>
     public ToolSignature? Find(string? tool) =>
         tool is not null && _tools.TryGetValue(tool, out var signature) ? signature : null;
 }
 
-/// <summary>What one tool in the surface takes.</summary>
+/// <summary>What one tool takes.</summary>
 internal sealed record ToolSignature
 {
     /// <summary>The tool's name, as the list spells it.</summary>
@@ -167,37 +109,14 @@ internal sealed record ToolSignature
     /// <summary>The tool's whole definition, as the list carried it.</summary>
     public required JsonObject Definition { get; init; }
 
-    /// <summary>
-    /// Every argument a call carried that this tool does not take, in the order
-    /// the call carried them.
-    /// </summary>
-    /// <param name="arguments">The call's arguments.</param>
-    /// <returns>The names its schema does not list; empty when there are none.</returns>
+    /// <summary>Every argument a call carried that this tool does not take, in the order the call carried them.</summary>
     public IReadOnlyList<string> Unrecognised(JsonObject? arguments) =>
         arguments is null
             ? []
             : [.. arguments.Select(argument => argument.Key).Where(name => !Arguments.Contains(name, StringComparer.Ordinal))];
 
-    /// <summary>
-    /// The tool's definition as text: its description, then every argument with
-    /// what its schema says of it.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Q371.5 b, decided by the maintainer on 2026-10-03</b>: the refusal of an
-    /// argument a schema does not have carries the tool's whole current
-    /// definition, as <c>tools/list</c> serves it. Every word below comes out of
-    /// <see cref="Definition"/>: the description, and per argument whether it is
-    /// required, its type, its allowed values, its default and its own
-    /// description. Nothing is added and nothing is reworded.
-    /// </para>
-    /// <para>
-    /// <b>Required is as the schema says</b>, and upstream's schemas mark an
-    /// argument with a default as required; the default is printed beside it, so
-    /// a reader can see the two together.
-    /// </para>
-    /// </remarks>
-    /// <returns>The definition, one argument per line, with no trailing line break.</returns>
+    /// <summary>The tool's definition as text: its description, then a line for every argument. Every word comes from <see cref="Definition"/>.</summary>
+    /// <remarks>An argument with a default is often marked required as well, so both are shown.</remarks>
     public string Rendered()
     {
         var text = new StringBuilder(Name);
@@ -257,24 +176,12 @@ internal sealed record ToolSignature
         return text.ToString();
     }
 
-    /// <summary>One line saying what the tool does.</summary>
+    /// <summary>One line saying what the tool does, or the empty string when its definition says nothing.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The tool's own title where it has one</b>, which BrowserAI's tools do and
-    /// say it in a sentence. <b>Otherwise the first sentence of its description</b>,
-    /// up to the first full stop followed by a space or the end of the first line:
-    /// upstream's titles sit in <c>annotations</c> and are too short to tell tools
-    /// apart, so <c>browser_click</c> and <c>browser_mouse_click_xy</c> are both
-    /// "Click" there and "Perform click on a web page" and "Click mouse button at a
-    /// given position" here. A note BrowserAI appends to a description starts on a
-    /// line of its own and is never part of this.
-    /// </para>
-    /// <para>
-    /// <b>Nothing is written here.</b> Every word comes from the definition the list
-    /// carried, so a tool upstream rewords is reworded in the refusal too.
-    /// </para>
+    /// The tool's own title, or else the first sentence of its description. Playwright's titles are in
+    /// <c>annotations</c> and come last, because they do not tell its tools apart: <c>browser_click</c> and
+    /// <c>browser_mouse_click_xy</c> are both "Click" there.
     /// </remarks>
-    /// <returns>The line, or the empty string when the definition says nothing.</returns>
     public string WhatItDoes()
     {
         if (Text(Definition["title"]) is { Length: > 0 } title)
@@ -293,15 +200,10 @@ internal sealed record ToolSignature
         return Text(Definition["annotations"]?["title"])?.Trim() ?? string.Empty;
     }
 
-    /// <summary>A node's string value, or <see langword="null"/> when it is not a string.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The string, or <see langword="null"/>.</returns>
     private static string? Text(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() is JsonValueKind.String ? value.GetValue<string>() : null;
 
     /// <summary>A value as a reader writes it: a string in quotes, anything else as its JSON.</summary>
-    /// <param name="node">The value.</param>
-    /// <returns>The text.</returns>
     private static string Shown(JsonNode? node) =>
         Text(node) is { } text ? $"'{text}'" : node?.ToJsonString() ?? "null";
 }
