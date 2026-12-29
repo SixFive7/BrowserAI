@@ -11,14 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.App;
 
-internal enum PersonStartOutcome
-{
-    Shown,
-
-    /// <summary>No tab. The log says why.</summary>
-    NotShown,
-}
-
 /// <summary>What a person's start needs to reach or start the background.</summary>
 internal sealed record PersonStartSettings
 {
@@ -32,9 +24,8 @@ internal sealed record PersonStartSettings
     public required string DataRoot { get; init; }
 
     /// <summary>
-    /// This build's own full path, for the line that tells a build that is not installed how to start one.
-    /// A bare <c>BrowserAI.exe</c> is found through the PATH, which leads to the installed build, and that
-    /// one's background serves another pipe.
+    /// This build's own full path, for the command that a build that is not installed is told
+    /// (<see cref="WhyNoPage.CommandFor"/>).
     /// </summary>
     public required string Executable { get; init; }
 
@@ -47,6 +38,9 @@ internal sealed record PersonStartSettings
     /// <summary>The Task Scheduler, which the suite replaces.</summary>
     public required ILogonTasks Tasks { get; init; }
 
+    /// <summary>Reads where the task stands when it did not run, because the scheduler's own words do not say what to do.</summary>
+    public Func<string, Task<ScheduledTaskReading>> ReadTask { get; init; } = ScheduledTasks.StateOfAsync;
+
     /// <summary>How long the person sees nothing while a background does not answer <c>show</c>, before a box says so.</summary>
     public TimeSpan HandOutBound { get; init; } = PageStart.HandOutBound;
 
@@ -56,11 +50,13 @@ internal sealed record PersonStartSettings
     /// <summary>
     /// Shows the person a box with a title and a text, and completes once it is closed, or
     /// <see langword="null"/> for a start that nobody watches. It is called at most twice: after
-    /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and to say that no page came,
-    /// after that box, when the background refused, or when only the person can change the reason. Only the
-    /// second is waited for.
+    /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and to say why no page came. Only
+    /// the second is waited for.
     /// </summary>
     public required Func<string, string, Task>? TellThePerson { get; init; }
+
+    /// <summary>Opens the address of a tab in the person's own browser, and says whether that worked.</summary>
+    public required Func<string, Task<bool>> OpenAddress { get; init; }
 
     public required string LogPath { get; init; }
 
@@ -136,47 +132,77 @@ internal static partial class PersonStart
     public const string StartedAfterAnUpdate = "after-update";
 
     /// <summary>
-    /// Opens a tab on the background's page, starting the background first when none runs. The address is
-    /// <see langword="null"/> when none was handed out, and a <paramref name="page"/> of
-    /// <see langword="null"/> is the status page.
+    /// Opens a tab on the background's page, starting the background first when none runs, and says whether it
+    /// opened. A <paramref name="page"/> of <see langword="null"/> is the status page.
     /// </summary>
-    public static async Task<(PersonStartOutcome Outcome, string? Address)> ShowAsync(PersonStartSettings settings, string? page, ILogger logger)
+    /// <remarks>
+    /// Every start without a page ends here, whatever went wrong, and here the person is told why. So nothing
+    /// below shows that box itself.
+    /// </remarks>
+    public static async Task<bool> OpenAsync(PersonStartSettings settings, string? page, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var box = new WaitingBox(settings, logger);
-        var shown = await ShowAsync(settings, page, box, logger).ConfigureAwait(false);
+        PersonStartEnd end;
 
-        if (shown.Outcome is not PersonStartOutcome.Shown)
+        try
         {
-            await box.SayThatNoPageCameAsync().ConfigureAwait(false);
+            end = await EndOfAsync(settings, page, logger).ConfigureAwait(false);
+
+            if (end is PersonStartEnd.Page tab && !await settings.OpenAddress(tab.Address).ConfigureAwait(false))
+            {
+                end = WhyNoPage.NotOpened(settings.LogPath);
+            }
+        }
+#pragma warning disable CA1031 // The person who clicked sees nothing else, so a failure that nobody thought of is told as well.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            PersonStartLog.Failed(logger, failure);
+            end = WhyNoPage.Unexpected(settings.LogPath);
         }
 
-        return shown;
+        if (end is not PersonStartEnd.NoPage why)
+        {
+            return true;
+        }
+
+        await TellAsync(why, settings.TellThePerson).ConfigureAwait(false);
+        return false;
     }
 
-    private static async Task<(PersonStartOutcome Outcome, string? Address)> ShowAsync(PersonStartSettings settings, string? page, WaitingBox box, ILogger logger)
+    /// <summary>
+    /// Tells the person why there is no page. It completes once the box is closed, because this process ends
+    /// after it and takes the box along.
+    /// </summary>
+    /// <param name="why">What the person reads.</param>
+    /// <param name="tell">Shows a title and a text, or <see langword="null"/> where nobody watches.</param>
+    internal static Task TellAsync(PersonStartEnd.NoPage why, Func<string, string, Task>? tell) =>
+        tell is null ? Task.CompletedTask : tell(NoPageTitle, why.Text);
+
+    private static async Task<PersonStartEnd> EndOfAsync(PersonStartSettings settings, string? page, ILogger logger)
     {
         var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
+        var box = new WaitingBox(settings, logger);
         var answer = await AskForThePageAsync(settings, parameters, box, endsAHungOne: settings.InstallRoot is not null).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {
             case BackgroundAnswerOutcome.Answered:
-                return (PersonStartOutcome.Shown, answer.ResultMember("address"));
+                return TheBackgroundAnswered(answer, settings, logger);
 
             case BackgroundAnswerOutcome.Refused:
-                return TheBackgroundRefused(answer, box, logger);
+                return TheBackgroundRefused(answer, settings, logger);
 
             case BackgroundAnswerOutcome.NotOurs:
                 // Nothing is started: a background of this user finds the name taken and ends.
-                return ThePipeIsNotOurs(answer, box, logger);
+                return ThePipeIsNotOurs(answer, logger);
 
             case BackgroundAnswerOutcome.NoAnswer:
-                if (!await EndTheHungBackgroundAsync(settings, answer.ServerProcessId, answer.Sentence, logger).ConfigureAwait(false))
+                if (await EndTheHungBackgroundAsync(settings, answer.ServerProcessId, answer.Sentence, logger).ConfigureAwait(false) is { } why)
                 {
-                    return (PersonStartOutcome.NotShown, null);
+                    return why;
                 }
 
                 break;
@@ -189,24 +215,32 @@ internal static partial class PersonStart
         return await StartThroughTheTaskAsync(settings, parameters, box, logger).ConfigureAwait(false);
     }
 
-    /// <summary>The start ends here, and the box says what the background said: the person clicked and sees nothing else.</summary>
-    private static (PersonStartOutcome Outcome, string? Address) TheBackgroundRefused(BackgroundAnswer answer, WaitingBox box, ILogger logger)
+    private static PersonStartEnd TheBackgroundAnswered(BackgroundAnswer answer, PersonStartSettings settings, ILogger logger)
     {
-        PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
-        box.Refused(answer.Sentence);
+        if (answer.ResultMember("address") is { Length: > 0 } address)
+        {
+            return new PersonStartEnd.Page(address);
+        }
 
-        return (PersonStartOutcome.NotShown, null);
+        PersonStartLog.NoAddress(logger);
+
+        return WhyNoPage.NoAddress(settings.LogPath);
     }
 
-    /// <summary>The start ends here, and the box says why: only the person can find out what the other account runs.</summary>
-    private static (PersonStartOutcome Outcome, string? Address) ThePipeIsNotOurs(BackgroundAnswer answer, WaitingBox box, ILogger logger)
+    private static PersonStartEnd.NoPage TheBackgroundRefused(BackgroundAnswer answer, PersonStartSettings settings, ILogger logger)
     {
-        var why = answer.Sentence ?? "The pipe of BrowserAI's background is not this user's.";
+        PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
 
-        PersonStartLog.PipeNotOurs(logger, why);
-        box.OnlyThePersonCanHelp(why);
+        return WhyNoPage.Refused(answer.Sentence, settings.LogPath);
+    }
 
-        return (PersonStartOutcome.NotShown, null);
+    private static PersonStartEnd.NoPage ThePipeIsNotOurs(BackgroundAnswer answer, ILogger logger)
+    {
+        var whose = answer.Sentence ?? "The pipe of BrowserAI's background is not this user's.";
+
+        PersonStartLog.PipeNotOurs(logger, whose);
+
+        return WhyNoPage.PipeNotOurs(whose);
     }
 
     /// <summary>
@@ -252,19 +286,10 @@ internal static partial class PersonStart
         }
     }
 
-    /// <summary>What one start shows the person: one box while it waits, and a last one when no page came.</summary>
+    /// <summary>The one box that a start shows while it waits, however often it waits.</summary>
     private sealed class WaitingBox(PersonStartSettings settings, ILogger logger)
     {
         private bool _shown;
-
-        /// <summary>What the last box says, also when there was no box before it, or <see langword="null"/>.</summary>
-        private string? _last;
-
-        /// <summary>Has the last box say why no page can come until the person has done something.</summary>
-        public void OnlyThePersonCanHelp(string why) => _last = BlockedSentence(why);
-
-        /// <summary>Has the last box say what the background refused with.</summary>
-        public void Refused(string? why) => _last = why is { Length: > 0 } ? RefusedSentence(why, settings.LogPath) : NoPageSentence(settings.LogPath);
 
         /// <summary>
         /// Tells the person that the background has not answered, once <see cref="PersonStartSettings.HandOutBound"/>
@@ -294,27 +319,7 @@ internal static partial class PersonStart
             // with this process.
             _ = tell(SlowTitle, SlowSentence(settings.HungBound, endsAHungOne));
         }
-
-        /// <summary>
-        /// Says that no page came, to a person who was told that it would, who was refused, or who has to do
-        /// something first. It waits until that box is closed, because this process ends after it and takes both
-        /// boxes along.
-        /// </summary>
-        public Task SayThatNoPageCameAsync() => (_last, settings.TellThePerson) switch
-        {
-            ({ } sentence, { } tell) => tell(NoPageTitle, sentence),
-            (null, { } tell) when _shown => tell(NoPageTitle, NoPageSentence(settings.LogPath)),
-            _ => Task.CompletedTask,
-        };
     }
-
-    internal static string BlockedSentence(string why) =>
-        $"{why}\n\nEnd the program of that account, or restart the PC. Then start BrowserAI from the Start Menu again.";
-
-    /// <summary>What the background refused with, and the log's place, because the sentence can point at the log.</summary>
-    internal static string RefusedSentence(string why, string logPath) => $"{why}\n\nBrowserAI's log:\n\n{logPath}";
-
-    internal static string NoPageSentence(string logPath) => $"BrowserAI could not open its page, and its log says why:\n\n{logPath}";
 
     internal static string SlowSentence(TimeSpan hungBound, bool endsAHungOne)
     {
@@ -325,26 +330,26 @@ internal static partial class PersonStart
             : Waiting;
     }
 
-    private static async Task<(PersonStartOutcome Outcome, string? Address)> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, WaitingBox box, ILogger logger)
+    private static async Task<PersonStartEnd> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, WaitingBox box, ILogger logger)
     {
         if (settings.InstallRoot is not { } installRoot)
         {
             PersonStartLog.NotInstalled(logger, settings.Executable, settings.DataRoot);
-            return (PersonStartOutcome.NotShown, null);
+            return WhyNoPage.NotInstalled(WhyNoPage.CommandFor(settings.Executable, settings.DataRoot));
         }
 
         if (settings.TaskName is not { Length: > 0 } taskName)
         {
-            // It is installed, but with no pack id there is no name for its task.
             PersonStartLog.NoTaskName(logger, installRoot);
-            return (PersonStartOutcome.NotShown, null);
+            return WhyNoPage.NoTaskName();
         }
 
         if (!await TheUpdaterHasGoneAsync(settings, installRoot, logger).ConfigureAwait(false))
         {
-            return (PersonStartOutcome.NotShown, null);
+            return WhyNoPage.TheUpdaterStillRuns();
         }
 
+        var asked = TimeProvider.System.GetUtcNow();
         var run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
 
         if (run.Change is TaskChange.NotRegistered)
@@ -354,7 +359,7 @@ internal static partial class PersonStart
             if (definition is null)
             {
                 PersonStartLog.NoDefinition(logger, taskName);
-                return (PersonStartOutcome.NotShown, null);
+                return WhyNoPage.NoSavedTask();
             }
 
             var registered = await settings.Tasks.RegisterAsync(taskName, definition).ConfigureAwait(false);
@@ -362,7 +367,7 @@ internal static partial class PersonStart
             if (registered.Change is not TaskChange.Registered)
             {
                 PersonStartLog.NotRegisteredAgain(logger, taskName, registered.Detail);
-                return (PersonStartOutcome.NotShown, null);
+                return WhyNoPage.TaskNotRegistered(registered.Detail);
             }
 
             PersonStartLog.Registered(logger, taskName);
@@ -371,10 +376,8 @@ internal static partial class PersonStart
 
         if (run.Change is not TaskChange.Started)
         {
-            // A disabled task stays disabled. This line carries what the Task Scheduler said; how to enable the
-            // task is in the sentence that every relay answers its calls with (RelayErrors.NotRunning).
             PersonStartLog.TaskNotRun(logger, run.Detail);
-            return (PersonStartOutcome.NotShown, null);
+            return await WhyTheTaskDidNotRunAsync(settings, taskName, run.Detail).ConfigureAwait(false);
         }
 
         var deadline = Environment.TickCount64 + (long)settings.StartBound.TotalMilliseconds;
@@ -386,25 +389,51 @@ internal static partial class PersonStart
             switch (answer.Outcome)
             {
                 case BackgroundAnswerOutcome.Answered:
-                    return (PersonStartOutcome.Shown, answer.ResultMember("address"));
+                    return TheBackgroundAnswered(answer, settings, logger);
 
                 case BackgroundAnswerOutcome.Refused:
-                    return TheBackgroundRefused(answer, box, logger);
+                    return TheBackgroundRefused(answer, settings, logger);
 
                 case BackgroundAnswerOutcome.NotOurs:
-                    return ThePipeIsNotOurs(answer, box, logger);
+                    return ThePipeIsNotOurs(answer, logger);
 
                 case BackgroundAnswerOutcome.NoAnswer:
                     PersonStartLog.NewBackgroundHung(logger, answer.Sentence ?? "no reason given");
-                    return (PersonStartOutcome.NotShown, null);
+                    return WhyNoPage.TheNewOneHangs(settings.LogPath);
             }
 
             await Task.Delay(LookInterval).ConfigureAwait(false);
         }
 
         PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
-        return (PersonStartOutcome.NotShown, null);
+        return await WhyNoneCameAsync(settings, asked).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Why the task did not run. The scheduler names a disabled task by a number and does not say what to do, so
+    /// the task is looked at.
+    /// </summary>
+    private static async Task<PersonStartEnd.NoPage> WhyTheTaskDidNotRunAsync(PersonStartSettings settings, string taskName, string said)
+    {
+        var task = await settings.ReadTask(taskName).ConfigureAwait(false);
+
+        return task.State switch
+        {
+            // It stays disabled: BrowserAI does not undo what a person did.
+            ScheduledTaskState.Disabled => WhyNoPage.TaskDisabled(taskName),
+            ScheduledTaskState.NotOurs => WhyNoPage.TaskNotOurs(taskName, task.Detail),
+            _ => WhyNoPage.TaskNotRun(said, settings.LogPath),
+        };
+    }
+
+    /// <summary>
+    /// Why the task ran and no background opened its pipe: what a background that refused its roots wrote in the
+    /// record, or only that none was ready. A refusal from before this start is not this start's reason.
+    /// </summary>
+    private static async Task<PersonStartEnd.NoPage> WhyNoneCameAsync(PersonStartSettings settings, DateTimeOffset asked) =>
+        await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal, EndedAt: { } at } && at >= asked
+            ? WhyNoPage.RootRefused(refusal)
+            : WhyNoPage.NotReadyInTime(settings.StartBound, settings.LogPath);
 
     /// <summary>
     /// Waits until this install's updater does not run, for <see cref="PersonStartSettings.StartBound"/> at
@@ -489,7 +518,8 @@ internal static partial class PersonStart
     /// <summary>A reason without its own full stop, for a log line that puts one behind it.</summary>
     private static string Clause(string why) => why.TrimEnd().TrimEnd('.');
 
-    private static async Task<bool> EndTheHungBackgroundAsync(PersonStartSettings settings, int? processId, string? why, ILogger logger)
+    /// <summary>Ends a hung background. Answers <see langword="null"/> when it was ended, and otherwise what the person reads.</summary>
+    private static async Task<PersonStartEnd.NoPage?> EndTheHungBackgroundAsync(PersonStartSettings settings, int? processId, string? why, ILogger logger)
     {
         var record = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
 
@@ -499,27 +529,27 @@ internal static partial class PersonStart
 
         PersonStartLog.Hung(logger, asked ?? 0, Clause(why ?? "no reason given"));
 
+        if (settings.InstallRoot is not { } root)
+        {
+            PersonStartLog.HungNotEnded(logger, asked ?? 0, "this build is not installed, so there is no install root its image could be verified against");
+            return WhyNoPage.HungAndNotInstalled(WhyNoPage.CommandFor(settings.Executable, settings.DataRoot));
+        }
+
         if (record is null || asked is not { } pid || record.ProcessId != pid)
         {
             PersonStartLog.HungNotEnded(logger, asked ?? 0, "its pid is not the one the background's record names, so it is not known to be BrowserAI's");
-            return false;
-        }
-
-        if (settings.InstallRoot is not { } root)
-        {
-            PersonStartLog.HungNotEnded(logger, pid, "this build is not installed, so there is no install root its image could be verified against");
-            return false;
+            return WhyNoPage.HungAndNotEnded(settings.LogPath);
         }
 
         if (settings.EndProcess(pid, record.CreatedFileTime, root) is { } refusal)
         {
             PersonStartLog.HungNotEnded(logger, pid, Clause(refusal));
-            return false;
+            return WhyNoPage.HungAndNotEnded(settings.LogPath);
         }
 
         await ClearAsync(settings, record, logger).ConfigureAwait(false);
         PersonStartLog.HungEnded(logger, pid);
-        return true;
+        return null;
     }
 
     /// <summary>
@@ -592,6 +622,12 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6116, Level = LogLevel.Warning, Message = "This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.")]
     public static partial void UpdaterNotChecked(ILogger logger, Exception failure);
+
+    [LoggerMessage(EventId = 6121, Level = LogLevel.Warning, Message = "The background answered and gave no address for its page, so no tab was opened.")]
+    public static partial void NoAddress(ILogger logger);
+
+    [LoggerMessage(EventId = 6120, Level = LogLevel.Error, Message = "This start met something that BrowserAI does not expect, so it opens no page.")]
+    public static partial void Failed(ILogger logger, Exception failure);
 
     [LoggerMessage(EventId = 6119, Level = LogLevel.Warning, Message = "The record of a background that is gone could not be cleared, so it stays until the next background writes its own.")]
     public static partial void RecordNotCleared(ILogger logger, Exception failure);

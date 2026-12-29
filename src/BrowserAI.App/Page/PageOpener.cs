@@ -24,16 +24,10 @@ internal static partial class PageOpener
     public const string WriteAddressArgument = "--write-address";
 
     /// <summary>Opens a tab's address, or writes it where it was asked to go, and says whether it got there. The log never gets the token.</summary>
-    public static async Task<bool> DeliverAsync(string? address, string? writeTo, Func<string, Task<bool>> open, ILogger logger)
+    public static async Task<bool> DeliverAsync(string address, string? writeTo, Func<string, Task<bool>> open, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(logger);
-
-        if (address is not { Length: > 0 })
-        {
-            OpenerLog.NoAddress(logger);
-            return false;
-        }
 
         // The shell starts whatever an address names, so nothing but the page goes to it, whoever
         // answered on the pipe.
@@ -90,10 +84,10 @@ internal static partial class PageOpener
         [LoggerMessage(EventId = 7032, Level = LogLevel.Information, Message = "Wrote the address of BrowserAI's page on port {Port} to {Path}, as asked, and opened nothing.")]
         public static partial void Written(ILogger logger, string port, string path);
 
-        [LoggerMessage(EventId = 7033, Level = LogLevel.Warning, Message = "No address was handed out for BrowserAI's page, so no tab was opened.")]
-        public static partial void NoAddress(ILogger logger);
-
         [LoggerMessage(EventId = 7034, Level = LogLevel.Warning, Message = "The address handed out is not one of BrowserAI's own page, so nothing was opened.")]
         public static partial void NotThePage(ILogger logger);
+
+        // Id 7033 belonged to another event in released versions. Do not use it again, or a query over older logs
+        // mixes the two.
     }
 }

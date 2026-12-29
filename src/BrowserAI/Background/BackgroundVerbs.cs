@@ -10,7 +10,7 @@ namespace BrowserAI.Background;
 /// <param name="logger">Where it reports.</param>
 internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 {
-    private const string Stops = "BrowserAI's background is stopping, so it opens no page now.";
+    private const string Stops = "BrowserAI's background is stopping, so it opens no page now. Start it again in a minute.";
 
     private int _state = (int)BackgroundState.Serving;
 
@@ -70,7 +70,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 #pragma warning restore CA1031
         {
             VerbsLog.PageNotOpened(logger, failure);
-            return (null, "BrowserAI's page could not start its listener; the log says why.");
+            return (null, "BrowserAI's page could not start its listener; the log says why. Start BrowserAI again, and restart the PC when that does not help.");
         }
     }
 

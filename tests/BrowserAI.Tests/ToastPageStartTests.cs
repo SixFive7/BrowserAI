@@ -3,6 +3,7 @@
 
 using BrowserAI.App;
 using BrowserAI.App.Page;
+using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
 
@@ -45,5 +46,24 @@ internal sealed class ToastPageStartTests
         await Assert.That(StartModes.ArgumentsFor("nonsense")).IsEmpty();
         await Assert.That(BrowserAI.App.Program.PageNameOf(StartModes.ArgumentsFor("nonsense"))).IsNull();
         await Assert.That(PageNames.Parse(null)).IsEqualTo(PageKind.Status);
+    }
+
+    /// <summary>
+    /// A click that Windows did not hand over, or that asks for nothing this BrowserAI knows, is told to the
+    /// person, who sees nothing happen otherwise. Every other click does what it asks for and shows no box.
+    /// </summary>
+    [Test]
+    public async Task AClickThatDidNotArriveIsToldToThePerson()
+    {
+        const string Lost = "BrowserAI was started by a click on its notification and could not tell what was clicked."
+            + "\n\nStart BrowserAI from the Start Menu. Its page shows what the notification was about.";
+
+        await Assert.That(WhyNoPage.OfAClick(null)?.Text).IsEqualTo(Lost);
+        await Assert.That(WhyNoPage.OfAClick(new ToastClick(ToastAction.None, "1.2.0"))?.Text).IsEqualTo(Lost);
+
+        foreach (var known in Enum.GetValues<ToastAction>().Where(static action => action is not ToastAction.None))
+        {
+            await Assert.That(WhyNoPage.OfAClick(new ToastClick(known, "1.2.0"))).IsNull().Because($"{known}");
+        }
     }
 }

@@ -83,7 +83,7 @@ internal sealed class BackgroundVerbsTests
         var (address, refusal) = await verbs.ShowAsync(page: null);
 
         await Assert.That(address).IsNull();
-        await Assert.That(refusal).IsEqualTo("BrowserAI's page could not start its listener; the log says why.");
+        await Assert.That(refusal).IsEqualTo("BrowserAI's page could not start its listener; the log says why. Start BrowserAI again, and restart the PC when that does not help.");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 21 && record.Exception is ArgumentOutOfRangeException)).IsEqualTo(1);
         await Assert.That(verbs.State).IsEqualTo(BackgroundState.Serving);
 
@@ -97,7 +97,7 @@ internal sealed class BackgroundVerbsTests
         (address, refusal) = await verbs.ShowAsync(page: null);
 
         await Assert.That(address).IsNull();
-        await Assert.That(refusal).IsEqualTo("BrowserAI's background is stopping, so it opens no page now.");
+        await Assert.That(refusal).IsEqualTo("BrowserAI's background is stopping, so it opens no page now. Start it again in a minute.");
     }
 
     /// <summary>

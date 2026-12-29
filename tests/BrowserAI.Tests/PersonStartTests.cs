@@ -7,9 +7,11 @@ using System.Globalization;
 using BrowserAI.App;
 using BrowserAI.App.Page;
 using BrowserAI.Coordination;
+using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
@@ -44,11 +46,11 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks();
         using var logs = new CapturingLoggerProvider();
 
-        var sessions = await ShowAsync(scratch.Settings(tasks), "sessions", logs);
-        var status = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        var sessions = await OpenAsync(scratch.Settings(tasks), "sessions", logs);
+        var status = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
-        await Assert.That(sessions).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress));
-        await Assert.That(status).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress));
+        await Assert.That(sessions).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
+        await Assert.That(status).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
         await Assert.That(string.Join(" | ", background.Verbs.Pages.Select(page => page ?? "(status)"))).IsEqualTo("sessions | (status)");
         await Assert.That(tasks.Events).IsEmpty();
     }
@@ -86,9 +88,9 @@ internal sealed class PersonStartTests
                 },
             };
 
-            var refused = await ShowAsync(settings, page: null, logs);
+            var refused = await OpenAsync(settings, page: null, logs);
 
-            await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+            await Assert.That(refused).IsNull();
             await Assert.That(string.Join(" | ", told)).IsEqualTo($"BrowserAI could not open its page: {verbs.Refusal}\n\nBrowserAI's log:\n\n{LogPath}");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6101 && record.Message.Contains(verbs.Refusal, StringComparison.Ordinal))).IsEqualTo(1);
             await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(runs ? string.Empty : $"run {TaskName} {PersonStart.StartedByPerson}");
@@ -120,11 +122,11 @@ internal sealed class PersonStartTests
         using var notInstalled = new CapturingLoggerProvider();
         using var unnamed = new CapturingLoggerProvider();
 
-        var noRoot = await ShowAsync(scratch.Settings(tasks) with { InstallRoot = null }, page: null, notInstalled);
-        var noTask = await ShowAsync(scratch.Settings(tasks) with { TaskName = null }, page: null, unnamed);
+        var noRoot = await OpenAsync(scratch.Settings(tasks) with { InstallRoot = null }, page: null, notInstalled);
+        var noTask = await OpenAsync(scratch.Settings(tasks) with { TaskName = null }, page: null, unnamed);
 
-        await Assert.That(noRoot).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
-        await Assert.That(noTask).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(noRoot).IsNull();
+        await Assert.That(noTask).IsNull();
         await Assert.That(tasks.Events).IsEmpty();
 
         await Assert.That(Lines(notInstalled, 6102)).IsEqualTo(
@@ -164,9 +166,9 @@ internal sealed class PersonStartTests
         try
         {
             using var logs = new CapturingLoggerProvider();
-            var shown = await ShowAsync(scratch.Settings(tasks) with { Definition = () => SignInTask.SavedDefinitionAsync(scratch.InstallRoot) }, "update", logs);
+            var shown = await OpenAsync(scratch.Settings(tasks) with { Definition = () => SignInTask.SavedDefinitionAsync(scratch.InstallRoot) }, "update", logs);
 
-            await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress));
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
             await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson} | register {TaskName} | run {TaskName} {PersonStart.StartedByPerson}");
             await Assert.That(tasks.Registered[TaskName]).IsEqualTo(saved).Because("the task was registered from something other than the definition the install saved");
             await Assert.That(started.Count).IsEqualTo(1);
@@ -201,9 +203,9 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks();
         using var logs = new CapturingLoggerProvider();
 
-        var refused = await ShowAsync(scratch.Settings(tasks) with { Definition = () => SignInTask.SavedDefinitionAsync(scratch.InstallRoot) }, page: null, logs);
+        var refused = await OpenAsync(scratch.Settings(tasks) with { Definition = () => SignInTask.SavedDefinitionAsync(scratch.InstallRoot) }, page: null, logs);
 
-        await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(refused).IsNull();
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6103)).IsEqualTo(1);
     }
@@ -222,9 +224,9 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, Disabled) };
         using var logs = new CapturingLoggerProvider();
 
-        var refused = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        var refused = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
-        await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(refused).IsNull();
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
         await Assert.That(tasks.Registered).IsEmpty();
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6105 && record.Message.Contains(Disabled, StringComparison.Ordinal))).IsEqualTo(1);
@@ -244,9 +246,9 @@ internal sealed class PersonStartTests
         var tasks = new RefusingScheduler(Refused);
         using var logs = new CapturingLoggerProvider();
 
-        var refused = await ShowAsync(scratch.Settings(tasks) with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }, page: null, logs);
+        var refused = await OpenAsync(scratch.Settings(tasks) with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }, page: null, logs);
 
-        await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(refused).IsNull();
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson} | register {TaskName}");
         await Assert.That(Lines(logs, 6104)).IsEmpty().Because("a task the scheduler refused was said to be registered again");
         await Assert.That(Lines(logs, 6113)).IsEqualTo($"The task '{TaskName}' was missing and was not registered again, so no background was started. {Refused}");
@@ -265,9 +267,9 @@ internal sealed class PersonStartTests
 
         using var logs = new CapturingLoggerProvider();
 
-        var shown = await ShowAsync(scratch.Settings(tasks) with { StartBound = PersonStart.LookInterval }, page: null, logs);
+        var shown = await OpenAsync(scratch.Settings(tasks) with { StartBound = PersonStart.LookInterval }, page: null, logs);
 
-        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(shown).IsNull();
         await Assert.That(Lines(logs, 6106)).IsEqualTo(
             $"The task '{TaskName}' was started, and no background opened its pipe within {PersonStart.LookInterval.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds. "
             + "The background's own lines in this log, and the task's last run result in Task Scheduler, say why.");
@@ -283,10 +285,10 @@ internal sealed class PersonStartTests
         using var logs = new CapturingLoggerProvider();
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath);
-        _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath, exitCode: -1073741819);
-        _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await Assert.That(Lines(logs, 6107)).IsEqualTo(
             $"The background's record says pid {Environment.ProcessId} crashed (exit code unknown); this start clears the record and starts a new background."
@@ -323,9 +325,9 @@ internal sealed class PersonStartTests
             },
         };
 
-        var hung = await ShowAsync(settings, page: null, logs);
+        var hung = await OpenAsync(settings, page: null, logs);
 
-        await Assert.That(hung).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(hung).IsNull();
         await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {pid}) is judged hung: No answer came within 0.1 s.");
         await Assert.That(Lines(logs, 6109)).IsEqualTo($"The hung background (pid {pid}) was not ended: pid {pid} could not be opened: Access is denied.");
         await Assert.That(string.Join(" | ", asked)).IsEqualTo(string.Create(CultureInfo.InvariantCulture, $"{pid} {created} {scratch.InstallRoot}"));
@@ -369,7 +371,7 @@ internal sealed class PersonStartTests
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath, exitCode: 3);
 
-        _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await Assert.That(string.Join(" | ", recordAtTheRun)).IsEqualTo("False").Because("the task was asked while the crash was still recorded");
         await Assert.That(File.Exists(scratch.RecordPath)).IsFalse();
@@ -379,14 +381,14 @@ internal sealed class PersonStartTests
         _ = await BackgroundRecord.StartedAsync(scratch.RecordPath, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
         var alive = await File.ReadAllBytesAsync(scratch.RecordPath);
 
-        _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(alive)).IsTrue();
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.Stopped));
         var clean = await File.ReadAllBytesAsync(scratch.RecordPath);
 
-        _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(clean)).IsTrue();
         await Assert.That(string.Join(" | ", recordAtTheRun)).IsEqualTo("False | True | True");
@@ -415,7 +417,7 @@ internal sealed class PersonStartTests
         // As a relay reads it: others may read it at that moment, and nobody may delete it.
         await using (new FileStream(scratch.RecordPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous))
         {
-            _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+            _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
         }
 
         await Assert.That(asked).IsEqualTo(1);
@@ -440,9 +442,9 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks();
         using var logs = new CapturingLoggerProvider();
 
-        var hung = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
+        var hung = await OpenAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
 
-        await Assert.That(hung).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(hung).IsNull();
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108)).IsEqualTo(1).Because("the start did not judge the background hung");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6109)).IsEqualTo(1).Because("the start did not say why it ended nothing");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6110)).IsEqualTo(0);
@@ -502,9 +504,9 @@ internal sealed class PersonStartTests
                     return Task.CompletedTask;
                 },
             };
-            var shown = await ShowAsync(settings, page: null, logs);
+            var shown = await OpenAsync(settings, page: null, logs);
 
-            await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress)
                 .Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
             await Assert.That(string.Join(" | ", told)).IsEqualTo($"{PersonStart.SlowTitle}: {PersonStart.SlowSentence(settings.HungBound, endsAHungOne: true)}")
                 .Because("the person sees one box while the start waits, and the page after it");
@@ -548,7 +550,7 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks();
         using var logs = new CapturingLoggerProvider();
 
-        var shown = await ShowAsync(
+        var shown = await OpenAsync(
             scratch.Settings(tasks) with
             {
                 HandOutBound = PersonStart.LookInterval,
@@ -567,7 +569,7 @@ internal sealed class PersonStartTests
             page: null,
             logs);
 
-        await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
+        await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress)
             .Because(string.Join(Environment.NewLine, logs.Records.Select(line => line.Message)));
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
@@ -610,14 +612,14 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
         using var logs = new CapturingLoggerProvider();
 
-        var shown = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
+        var shown = await OpenAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
 
         await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {standIn.Id}) is judged hung: No answer came within 0.1 s, because every place on its pipe was taken.");
         await Assert.That(Lines(logs, 6110)).IsEqualTo($"The hung background (pid {standIn.Id}) was ended, and a new one is started through the task.");
         await Assert.That(await standIn.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         await Assert.That(File.Exists(scratch.RecordPath)).IsFalse();
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
-        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(shown).IsNull();
     }
 
     /// <summary>
@@ -660,14 +662,18 @@ internal sealed class PersonStartTests
             },
         };
 
-        var shown = await ShowAsync(settings, page: null, logs);
+        var shown = await OpenAsync(settings, page: null, logs);
 
-        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(shown).IsNull();
         await Assert.That(closed).Contains(PersonStart.NoPageTitle).Because("the last box would go with the process before anybody has read it");
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI has not answered yet: BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
             + (installed ? "\n\nIf there is no answer within 1 seconds of your click, BrowserAI is restarted, which closes every browser it drives." : string.Empty)
-            + $" | BrowserAI could not open its page: BrowserAI could not open its page, and its log says why:\n\n{LogPath}");
+            + " | BrowserAI could not open its page: "
+            + (installed
+                ? $"BrowserAI was started and does not answer.\n\nStart BrowserAI from the Start Menu again. That start ends the one that does not answer and starts another.\n\nBrowserAI's log:\n\n{LogPath}"
+                : "BrowserAI is running and does not answer. This copy of it is not installed, so this start does not end it."
+                    + $"\n\nEnd it in Task Manager. Then start its background with this command, and start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\""));
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(installed ? 2 : 1).Because("an installed start waits a second time, for the background the task was asked for");
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(installed ? $"run {TaskName} {PersonStart.StartedByPerson}" : string.Empty);
     }
@@ -705,9 +711,9 @@ internal sealed class PersonStartTests
         };
 
         var whose = BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner());
-        var shown = await ShowAsync(settings, page: null, logs);
+        var shown = await OpenAsync(settings, page: null, logs);
 
-        await Assert.That(shown).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(shown).IsNull();
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             $"BrowserAI could not open its page: {whose}\n\nEnd the program of that account, or restart the PC. Then start BrowserAI from the Start Menu again.");
         await Assert.That(Lines(logs, 6118)).IsEqualTo($"This start opens no page and starts no background. {whose}");
@@ -732,9 +738,9 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
         using var logs = new CapturingLoggerProvider();
 
-        var updating = await ShowAsync(scratch.Settings(tasks) with { FindUpdater = static _ => new MemoryStream(), StartBound = TimeSpan.FromSeconds(1) }, page: null, logs);
+        var updating = await OpenAsync(scratch.Settings(tasks) with { FindUpdater = static _ => new MemoryStream(), StartBound = TimeSpan.FromSeconds(1) }, page: null, logs);
 
-        await Assert.That(updating).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(updating).IsNull();
         await Assert.That(tasks.Events).IsEmpty().Because("the updater would have ended the background the task started");
         await Assert.That(Lines(logs, 6115)).IsEqualTo("BrowserAI's updater is running, so this start waits up to 1 s for it to end before it starts a background.");
         await Assert.That(Lines(logs, 6117)).IsEqualTo("BrowserAI's updater still runs after 1 s, so this start opens no page and starts no background. BrowserAI starts again by itself once an update is installed.");
@@ -742,7 +748,7 @@ internal sealed class PersonStartTests
         // An updater that is gone at the third look, as the one behind Velopack's stub is.
         var looked = new ConcurrentQueue<string>();
 
-        _ = await ShowAsync(
+        _ = await OpenAsync(
             scratch.Settings(tasks) with
             {
                 FindUpdater = root =>
@@ -758,7 +764,7 @@ internal sealed class PersonStartTests
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
         tasks.Events.Clear();
 
-        _ = await ShowAsync(scratch.Settings(tasks) with { FindUpdater = static _ => throw new Win32Exception(5) }, page: null, logs);
+        _ = await OpenAsync(scratch.Settings(tasks) with { FindUpdater = static _ => throw new Win32Exception(5) }, page: null, logs);
 
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
         await Assert.That(Lines(logs, 6116)).IsEqualTo("This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.");
@@ -796,7 +802,7 @@ internal sealed class PersonStartTests
         {
             using var logs = new CapturingLoggerProvider();
 
-            var shown = await ShowAsync(
+            var shown = await OpenAsync(
                 scratch.Settings(tasks) with
                 {
                     HandOutBound = PersonStart.LookInterval,
@@ -807,7 +813,7 @@ internal sealed class PersonStartTests
                 page: null,
                 logs);
 
-            await Assert.That(shown).IsEqualTo((PersonStartOutcome.Shown, (string?)FakeBackgroundVerbs.DefaultAddress))
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress)
                 .Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108 or 6109 or 6110)).IsEqualTo(0);
             await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
@@ -822,6 +828,188 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
+    /// Every start that gives no page says in a box what is the matter and what to do about it, because the
+    /// person who clicked sees nothing else.
+    /// </summary>
+    /// <remarks>
+    /// A background's own refusal, another account's pipe and a page that Windows does not open have a test of
+    /// their own. No case waits long enough for the box that says that BrowserAI has not answered yet.
+    /// </remarks>
+    [Test]
+    public async Task EveryStartThatGivesNoPageSaysWhatIsTheMatterAndWhatToDo()
+    {
+        const string Log = $"\n\nBrowserAI's log:\n\n{LogPath}";
+        const string Again = "Start BrowserAI from the Start Menu again, and restart the PC when that does not help." + Log;
+        const string Reinstall = "Install BrowserAI again, which registers the task.";
+        const string Scheduler = "The Task Scheduler could not start 'the task': the scheduler did not answer within 5 s.";
+
+        var wrong = new List<string>();
+        var rigs = new ConcurrentQueue<BackgroundServerRig>();
+
+        async Task<BackgroundServerRig> SilentAsync(StartScratch scratch)
+        {
+            var rig = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
+            rigs.Enqueue(rig);
+            return rig;
+        }
+
+        async Task CaseAsync(string name, Func<StartScratch, Task<PersonStartSettings>> how, Func<StartScratch, string> sentence)
+        {
+            using var scratch = await StartScratch.CreateAsync("person-start-no-page");
+            using var logs = new CapturingLoggerProvider();
+
+            var told = await ToldAsync(await how(scratch), logs);
+            var expected = $"BrowserAI could not open its page: {sentence(scratch)}";
+
+            if (!string.Equals(told, expected, StringComparison.Ordinal))
+            {
+                wrong.Add($"{name}\n  told: {(told.Length is 0 ? "(nothing)" : told)}\n  want: {expected}");
+            }
+
+            if (!logs.Records.Any(static record => record.Level >= LogLevel.Warning))
+            {
+                wrong.Add($"{name}\n  the log has no line about it");
+            }
+        }
+
+        static ScriptedLogonTasks Refusing() => new() { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, Scheduler) };
+
+        static ScriptedLogonTasks Starting(Func<Task>? started = null)
+        {
+            var tasks = new ScriptedLogonTasks { Started = started is null ? null : (_, _) => started() };
+            tasks.Registered[TaskName] = "the suite's task";
+            return tasks;
+        }
+
+        static Func<string, Task<ScheduledTaskReading>> Reads(ScheduledTaskState state, string? detail = null) =>
+            _ => Task.FromResult(new ScheduledTaskReading(state, detail));
+
+        try
+        {
+            await CaseAsync(
+                "a task that somebody disabled",
+                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.Disabled) }),
+                _ => $"The task that starts BrowserAI, '{TaskName}', is disabled, and BrowserAI leaves it so.\n\nEnable it in Task Scheduler, under Task Scheduler Library. Then start BrowserAI from the Start Menu again.");
+
+            await CaseAsync(
+                "a task that is another account's",
+                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.NotOurs, @"That account is 'PC\ann'.") }),
+                _ => $@"The task that starts BrowserAI, '{TaskName}', belongs to another Windows account on this PC, so BrowserAI leaves it alone. That account is 'PC\ann'."
+                    + "\n\nDelete it in Task Scheduler, under Task Scheduler Library, which takes administrator rights. Then start BrowserAI from the Start Menu again, which registers BrowserAI's own.");
+
+            await CaseAsync(
+                "a scheduler that does not answer",
+                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.Unknown, Scheduler) }),
+                _ => $"Windows did not start BrowserAI. {Scheduler}\n\n{Again}");
+
+            await CaseAsync(
+                "an updater that still runs",
+                scratch => Task.FromResult(scratch.Settings(Starting()) with { FindUpdater = static _ => new MemoryStream(), StartBound = PersonStart.LookInterval }),
+                _ => "BrowserAI's updater is still running, so BrowserAI has not started.\n\nBrowserAI starts by itself once the update is installed. Start it from the Start Menu then to see its page. When nothing has happened after a few minutes, restart the PC.");
+
+            await CaseAsync(
+                "a missing task without its saved copy",
+                scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => Task.FromResult<string?>(null) }),
+                _ => $"The task that starts BrowserAI is missing, and the copy of it that the install saved could not be read.\n\n{Reinstall}");
+
+            await CaseAsync(
+                "a missing task that Windows does not register again",
+                scratch => Task.FromResult(scratch.Settings(new RefusingScheduler("The Task Scheduler could not register 'the task': 0x80070005, Access is denied."))
+                    with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }),
+                _ => $"The task that starts BrowserAI is missing, and Windows did not register it again. The Task Scheduler could not register 'the task': 0x80070005, Access is denied.\n\n{Reinstall}");
+
+            await CaseAsync(
+                "an install without the name of its task",
+                scratch => Task.FromResult(scratch.Settings(Starting()) with { TaskName = null }),
+                _ => $"BrowserAI is not running, and this install does not know the name of the task that starts it.\n\n{Reinstall}");
+
+            await CaseAsync(
+                "a copy that is not installed",
+                scratch => Task.FromResult(scratch.Settings(Starting()) with { InstallRoot = null }),
+                scratch => "BrowserAI is not running, and this copy of it is not installed, so nothing starts it."
+                    + $"\n\nStart its background with this command, and then start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\"");
+
+            await CaseAsync(
+                "a background that never opens its pipe",
+                scratch => Task.FromResult(scratch.Settings(Starting()) with { StartBound = PersonStart.LookInterval }),
+                _ => $"BrowserAI was started and was not ready within 0.1 seconds.\n\n{Again}");
+
+            await CaseAsync(
+                "a background that refuses its data root",
+                scratch => Task.FromResult(scratch.Settings(Starting(() => RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow()))) with { StartBound = PersonStart.LookInterval }),
+                _ => @"BrowserAI does not start, because it will not serve out of its data root 'D:\shared': it is outside this user's profile."
+                    + "\n\nTo put that right, give BrowserAI a data root under 'C:\\Users\\ann'.");
+
+            await CaseAsync(
+                "a refusal of a background that was started long before",
+                async scratch =>
+                {
+                    await RefusesItsRootAsync(scratch, HandWrittenRecord.StartedAt);
+                    return scratch.Settings(Starting()) with { StartBound = PersonStart.LookInterval };
+                },
+                _ => $"BrowserAI was started and was not ready within 0.1 seconds.\n\n{Again}");
+
+            await CaseAsync(
+                "a hung background that cannot be ended",
+                async scratch =>
+                {
+                    _ = await SilentAsync(scratch);
+                    await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+                    return scratch.Settings(Starting()) with { HungBound = PersonStart.LookInterval, EndProcess = static (_, _, _) => "the suite ends nothing" };
+                },
+                _ => $"BrowserAI is running and does not answer, and this start could not end it.\n\nRestart the PC, which ends it. Then start BrowserAI from the Start Menu again.{Log}");
+
+            await CaseAsync(
+                "a hung background of a copy that is not installed",
+                async scratch =>
+                {
+                    _ = await SilentAsync(scratch);
+                    await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+                    return scratch.Settings(Starting()) with { InstallRoot = null, HungBound = PersonStart.LookInterval };
+                },
+                scratch => "BrowserAI is running and does not answer. This copy of it is not installed, so this start does not end it."
+                    + $"\n\nEnd it in Task Manager. Then start its background with this command, and start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\"");
+
+            await CaseAsync(
+                "a new background that hangs as well",
+                scratch => Task.FromResult(scratch.Settings(Starting(async () => _ = await SilentAsync(scratch))) with { HungBound = PersonStart.LookInterval }),
+                _ => $"BrowserAI was started and does not answer.\n\nStart BrowserAI from the Start Menu again. That start ends the one that does not answer and starts another.{Log}");
+
+            await CaseAsync(
+                "a background that gives no address",
+                async scratch =>
+                {
+                    rigs.Enqueue(await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { Address = string.Empty }));
+                    return scratch.Settings(Starting());
+                },
+                _ => $"BrowserAI answered and did not say where its page is.\n\n{Again}");
+
+            await CaseAsync(
+                "a failure that nobody thought of",
+                scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => throw new InvalidOperationException("The suite's own failure.") }),
+                _ => $"BrowserAI met something it did not expect, so its page did not open.\n\n{Again}");
+        }
+        finally
+        {
+            foreach (var rig in rigs)
+            {
+                await rig.DisposeAsync();
+            }
+        }
+
+        await Assert.That(string.Join("\n", wrong)).IsEmpty();
+    }
+
+    /// <summary>Writes the record of a background that would not serve out of its data root.</summary>
+    private static async Task RefusesItsRootAsync(StartScratch scratch, DateTimeOffset at) =>
+        _ = await BackgroundRecord.RefusedAsync(
+            scratch.RecordPath,
+            BackgroundServerRig.Build,
+            "image",
+            new RootRefusal(JudgedRoot.Data, @"D:\shared", "it is outside this user's profile", @"give BrowserAI a data root under 'C:\Users\ann'."),
+            at);
+
+    /// <summary>
     /// A start whose address Windows would not open fails and says so, with the log that says why. Where nobody
     /// watches it only fails.
     /// </summary>
@@ -830,30 +1018,36 @@ internal sealed class PersonStartTests
     [Arguments(false)]
     public async Task AStartWhosePageWindowsDoesNotOpenFailsAndSaysSo(bool watched)
     {
-        const string Address = "http://127.0.0.1:1/token/name/?tab=1";
-
+        using var scratch = await StartScratch.CreateAsync("person-start-not-opened");
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
         using var logs = new CapturingLoggerProvider();
-        var told = new List<(string Title, string Sentence)>();
 
-        Func<string, string, Task>? tell = !watched ? null : (title, sentence) =>
+        var opens = false;
+        var logger = logs.CreateLogger("start");
+        var told = new ConcurrentQueue<string>();
+        var settings = scratch.Settings(new ScriptedLogonTasks()) with
         {
-            told.Add((title, sentence));
-            return Task.CompletedTask;
+            OpenAddress = address => PageOpener.DeliverAsync(address, writeTo: null, _ => Task.FromResult(opens), logger),
+            TellThePerson = !watched ? null : (title, message) =>
+            {
+                told.Enqueue($"{title}: {message}");
+                return Task.CompletedTask;
+            },
         };
 
-        await Assert.That(await App.Program.OpenAsync(Address, writeTo: null, static _ => Task.FromResult(false), tell, LogPath, logs.CreateLogger("start"))).IsEqualTo(1);
-        await Assert.That(told.Count).IsEqualTo(watched ? 1 : 0);
-
-        if (watched)
-        {
-            await Assert.That(told[0]).IsEqualTo((PersonStart.NoPageTitle, PersonStart.NoPageSentence(LogPath)));
-        }
+        await Assert.That(await PersonStart.OpenAsync(settings, page: null, logger).WaitAsync(TestDefaults.InProcessHang)).IsFalse();
+        await Assert.That(string.Join(" | ", told)).IsEqualTo(!watched
+            ? string.Empty
+            : "BrowserAI could not open its page: BrowserAI's page did not open in a browser."
+                + "\n\nLook in Windows Settings, under Apps, Default apps, whether a web browser is chosen. Then start BrowserAI from the Start Menu again."
+                + $"\n\nBrowserAI's log:\n\n{LogPath}");
 
         // The control: a page that opened is no failure, and nothing is said.
+        opens = true;
         told.Clear();
 
-        await Assert.That(await App.Program.OpenAsync(Address, writeTo: null, static _ => Task.FromResult(true), tell, LogPath, logs.CreateLogger("start"))).IsEqualTo(0);
-        await Assert.That(told.Count).IsEqualTo(0);
+        await Assert.That(await PersonStart.OpenAsync(settings, page: null, logger).WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+        await Assert.That(told).IsEmpty();
     }
 
     /// <summary>A folder that Explorer does not open for the page is in the log, and so is a call that throws. The page is told of both.</summary>
@@ -875,9 +1069,56 @@ internal sealed class PersonStartTests
         await Assert.That(Lines(logs, 7021)).IsNotEmpty();
     }
 
-    /// <summary>Runs a person's start, with a hang detector over it.</summary>
-    private static async Task<(PersonStartOutcome Outcome, string? Address)> ShowAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs) =>
-        await PersonStart.ShowAsync(settings, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang);
+    /// <summary>
+    /// Every box a start shows, as <c>title: text</c>, in order, joined with <c> | </c>. A start that opens a
+    /// page after all adds that.
+    /// </summary>
+    private static async Task<string> ToldAsync(PersonStartSettings settings, CapturingLoggerProvider logs)
+    {
+        var told = new ConcurrentQueue<string>();
+        var watched = settings with
+        {
+            TellThePerson = (title, message) =>
+            {
+                told.Enqueue($"{title}: {message}");
+                return Task.CompletedTask;
+            },
+        };
+
+        if (await PersonStart.OpenAsync(watched, page: null, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang))
+        {
+            told.Enqueue("(a page opened)");
+        }
+
+        return string.Join(" | ", told);
+    }
+
+    /// <summary>
+    /// Runs a person's start with a hang detector over it, and answers the address it opened, or
+    /// <see langword="null"/> when it says that no page opened.
+    /// </summary>
+    private static async Task<string?> OpenAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs)
+    {
+        string? address = null;
+
+        var recording = settings with
+        {
+            OpenAddress = handedOut =>
+            {
+                address = handedOut;
+                return Task.FromResult(true);
+            },
+        };
+
+        var opened = await PersonStart.OpenAsync(recording, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(opened).IsEqualTo(address is not null);
+
+        // A test's double that throws is told to the person as any failure, so it would pass for an ordinary end.
+        await Assert.That(Lines(logs, 6120)).IsEmpty();
+
+        return address;
+    }
 
     /// <summary>Every line one event wrote, in order, joined with <c> | </c>.</summary>
     private static string Lines(CapturingLoggerProvider logs, int eventId) =>
@@ -944,9 +1185,11 @@ internal sealed class PersonStartTests
             TaskName = TaskName,
             Definition = static () => throw new InvalidOperationException("The suite's start asked for a definition it was not given."),
             Tasks = tasks,
+            ReadTask = static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Unknown, null)),
 
             // Nobody is told anything unless a test says how: a box would be on the person's screen.
             TellThePerson = null,
+            OpenAddress = static _ => throw new InvalidOperationException("The suite's start opened a page and was not told where it goes."),
             LogPath = LogPath,
         };
 
