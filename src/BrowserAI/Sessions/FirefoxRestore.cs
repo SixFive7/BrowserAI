@@ -618,16 +618,16 @@ internal sealed record UpstreamTab(int Index, bool IsCurrent, string Title, stri
     public string Line =>
         $"- {Index.ToString(CultureInfo.InvariantCulture)}:{(IsCurrent ? CurrentMark : string.Empty)} [{OneLine(Title)}{TitleThenAddress}{OneLine(Url)}){(Crashed ? CrashedMark : string.Empty)}";
 
-    /// <summary>The tabs of a <c>browser_tabs</c> answer.</summary>
-    /// <remarks>
-    /// An answer can hold two lists, when a tab changed while it was built (<c>playwright-core</c>
-    /// 1.67.0-alpha-2026-12-17). Each counts from 0, so a tab 0 starts the later list and the
     /// <summary>
     /// Whether the line can be read in one way only. A title and an address are the page's own, and
     /// when one of them holds the mark between the two, nobody can tell where the address begins.
     /// </summary>
     public bool AddressIsCertain { get; init; } = true;
 
+    /// <summary>The tabs of a <c>browser_tabs</c> answer.</summary>
+    /// <remarks>
+    /// An answer can hold two lists, when a tab changed while it was built (<c>playwright-core</c>
+    /// 1.67.0-alpha-2026-12-17). Each counts from 0, so a tab 0 starts the later list and the
     /// earlier one is dropped.
     /// </remarks>
     public static List<UpstreamTab> ParseList(string text)
