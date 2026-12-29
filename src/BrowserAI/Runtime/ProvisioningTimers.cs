@@ -23,7 +23,7 @@ internal sealed record ProvisioningTimers
     /// that meets it waits that long without writing anything and then fails. BrowserAI never starts two
     /// installers over one root, but a BrowserAI of before that rule can still have one running there. The
     /// download is counted too, because it goes into
-    /// <see cref="BrowserProvisioner.DownloadDirectoryName"/> inside the root (internals/kb/playwright.md).
+    /// <see cref="BrowserProvisioner.DownloadDirectoryName"/> inside the root (internals/facts/playwright-files.md).
     /// </para>
     /// </remarks>
     public TimeSpan StallCap { get; init; } = SessionTimes.ProvisioningStallCap;
