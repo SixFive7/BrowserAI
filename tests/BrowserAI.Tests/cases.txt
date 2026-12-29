@@ -178,7 +178,7 @@ SettingsHoldBackTests 18
 SettingsRegistrationTests 45
 SignInTaskTests 20
 SlowCallTests 23
-SqliteStorageTests 14
+SqliteStorageTests 15
 SqliteTargetsTests 1
 SqliteTests 5
 StackProfilerTests 1

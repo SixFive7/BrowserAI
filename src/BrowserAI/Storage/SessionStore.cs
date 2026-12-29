@@ -319,6 +319,10 @@ internal sealed partial class SessionStoreConnection
                     + "and every other journal mode blocks those readers at each commit. A session directory on a network share is the usual cause.");
             }
 
+            // A commit does not wait for the disk: a power cut can lose the last calls and never the record. The library
+            // in the program does this by itself (build/Sqlite.targets); the one of a test host waits at every commit.
+            database.Execute("PRAGMA synchronous=NORMAL;");
+
             var version = CheckedVersionOf(database);
             var opened = new SessionStoreConnection(database, thread);
 
@@ -710,6 +714,15 @@ internal sealed partial class SessionStoreConnection
     {
         Require();
         _database.Dispose();
+    }
+
+    /// <summary>How far a commit of this connection waits for the disk, as SQLite numbers it: 1 is <c>NORMAL</c>, 2 is <c>FULL</c>.</summary>
+    /// <exception cref="SqliteException">SQLite refused.</exception>
+    public long SynchronousLevel()
+    {
+        Require();
+
+        return _database.QueryInt64("PRAGMA synchronous;") ?? 0;
     }
 
     /// <summary>The recorded schema version, or zero for a database nothing has stamped.</summary>

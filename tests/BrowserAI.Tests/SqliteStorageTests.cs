@@ -112,6 +112,7 @@ internal sealed class SqliteStorageTests
             (nameof(SessionStoreConnection.AppendLog), () => _ = escaped.AppendLog(at, "browser_click", "made off the store's thread", SessionStore.InFlight)),
             (nameof(SessionStoreConnection.Settle), () => _ = escaped.Settle(1, SessionStore.Successful, at, failure: null)),
             (nameof(SessionStoreConnection.RecordAcquisition), () => escaped.RecordAcquisition([new StoredStatement("purpose", at, "made off the store's thread")])),
+            (nameof(SessionStoreConnection.SynchronousLevel), () => _ = escaped.SynchronousLevel()),
         };
 
         foreach (var (statement, make) in statements)
@@ -149,6 +150,34 @@ internal sealed class SqliteStorageTests
 
         // The mode's name alone does not prove it; the log file beside the store does.
         await Assert.That(File.Exists(path + "-wal")).IsTrue();
+    }
+
+    /// <summary>A commit of a store that is written does not wait for the disk, in a new store and in one that was there.</summary>
+    /// <remarks>
+    /// The library in the program is compiled that way and the one of this test host is not, so without a word from
+    /// BrowserAI the two would write in different ways, and every test that writes would wait for the disk.
+    /// </remarks>
+    [Test]
+    public async Task ACommitDoesNotWaitForTheDiskWhicheverLibraryWritesIt()
+    {
+        const long Normal = 1;
+
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-synchronous");
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+
+        foreach (var which in new[] { "a new store", "a store that was there" })
+        {
+            await using var store = await SessionStore.OpenForWritingAsync(path);
+
+            await Assert.That(await store.RunAsync(static connection => connection.SynchronousLevel())).IsEqualTo(Normal).Because(which);
+        }
+
+        // The control: the same question to a connection that does wait has another answer.
+        using var raw = SqliteDatabase.OpenForWriting(path);
+
+        raw.Execute("PRAGMA synchronous=FULL;");
+
+        await Assert.That(raw.QueryInt64("PRAGMA synchronous;")).IsNotEqualTo(Normal);
     }
 
     /// <summary>
