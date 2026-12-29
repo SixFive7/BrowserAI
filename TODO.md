@@ -72,7 +72,7 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 **What:** run the whole suite on every change on a machine that is not the owner's PC.
 
-**Why:** two things are missing without it. A machine with few processors, an empty cache, no desktop or a disk without short file names finds faults that the owner's PC cannot show, and has done so. And the change of a contributor is not tested before it is merged.
+**Why:** two things are missing without it. A machine with few processors, an empty cache, no desktop or a disk without short file names finds faults that the owner's PC cannot show, and has done so. And the change of a contributor is tested on the owner's PC alone before it goes in, [as he promises](CONTRIBUTING.md).
 
 **Waits for:** machines of the owner's own to run it on, and the owner's choice of where the repository is hosted. Do not take GitHub Actions for granted.
 

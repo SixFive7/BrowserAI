@@ -91,7 +91,7 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 | No dates and no history in comments and documents. | `HouseRuleTests.NoCommentOrDocumentTellsItsHistory` |
 | No stock phrases, and no characters that people do not type. | `HouseRuleTests.NoMaintainedProseCarriesATell`, `HouseRuleTests.NoTextFileCarriesACharacterAPersonDoesNotType` |
 | Every source file opens with the two licence lines. | `HouseRuleTests.EverySourceFileCarriesTheTwoLineSpdxHeader` |
-| Every link leads somewhere and is spelled as the file is, and every type, member and page that a document, a comment or a script names exists. | `DocumentationLinkTests`, `DocumentedSymbolTests` |
+| Every link leads somewhere and is spelled as the file is, and every type, member and page that a document, a comment or a script names exists. The links in the published sections of a changelog are left out: they name the files of that release. | `DocumentationLinkTests`, `DocumentedSymbolTests` |
 | One thing has one name on every page. [The list of words](internals/README.md#words-and-their-names-in-the-code) says which. | `HouseRuleTests.EveryPageCallsAThingByItsOneName` |
 | A page for builders has at most 400 lines, and one that is a table 600. A longer one is divided by subject. | `BuildersPagesTests` |
 | Nothing is stated on an assumption. What is not checked yet is marked `[ASSUMED]`, and that marker has to be gone before the change is done: check the claim, name its source, or take it out. | `HouseRuleTests.NoClaimInTheTreeIsMarkedAssumed` |

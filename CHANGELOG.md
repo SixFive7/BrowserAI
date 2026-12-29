@@ -12,8 +12,10 @@ Everything a user of BrowserAI notices, version by version, the newest first. Th
 it. The heading of a section has the bare number, the tag has a `v` before it.
 
 **An entry is written together with the change it describes.** `build/release/Get-ReleaseNotes.ps1` refuses
-a release whose `[Unreleased]` section is empty. A published section never changes: its links open
-the files as they were in that release.
+a release whose `[Unreleased]` section is empty. A published section never changes. Its links name
+the files of that release, and some of those have moved since. To follow them, read the section at
+[the tag of its version](https://github.com/SixFive7/BrowserAI/tags), or under *What is new* on
+BrowserAI's own page.
 
 **An entry is one icon, a bold headline of one sentence, and then the details.** The icon says what
 the entry is, also when it stands in another group. [`build/release/New-ReleaseNotes.ps1`](build/release/New-ReleaseNotes.ps1)
