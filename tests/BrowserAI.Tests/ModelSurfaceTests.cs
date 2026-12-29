@@ -1183,6 +1183,7 @@ internal sealed class ModelSurfaceTests
             "src/BrowserAI/Runtime/BrowserConfiguration.cs",
             "src/BrowserAI/Sessions/SessionErrors.cs",
             "src/BrowserAI/Proxy/BrowserProxy.cs",
+            "src/BrowserAI/Proxy/BrowserProxy.Forwarding.cs",
             "src/BrowserAI/Proxy/ServerInstructions.cs",
         ];
 
