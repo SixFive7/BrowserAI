@@ -153,6 +153,14 @@ The script asks for `-v:normal`. At that level the command line of the C# compil
 - **Relied on by:** `build/release/New-Release.ps1`
 - **Check again:** publish a small native program that uses a package whose dependency is missing, and look for the line and the exit code.
 
+### The thread pool of Windows can end a native program
+
+A native program does its reads and writes on the thread pool of Windows, unless `UseWindowsThreadPool` is `false`. .NET takes the record for each of them from a list that several threads share, and two threads can get the same record. When many reads and writes run at once, one of them then finds its record gone, and the process ends with a `NullReferenceException` in `Win32ThreadPoolNativeOverlapped.CompleteWithCallback`, exit code `0xC0000409`. No code of ours is in the stack. It ended the background once, while the tests had every session and browser open that BrowserAI is made for. With the property on `false`, .NET's own thread pool is used, and the native compiler leaves the other one out.
+
+- **Holds for:** .NET 11.0.1. [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737) describes the race, with a program that shows it. The repair is in the main branch only, for .NET 12.
+- **Relied on by:** `BrowserAI.csproj`, `AppBinaryTests.ThePublishedExecutableRunsOnTheThreadPoolOfDotNet`
+- **Check again:** read `AllocateNew` in `Win32ThreadPoolNativeOverlapped.cs` at the tag of the newest .NET 11. The race is there as long as it takes the first record of the free list with one `CompareExchange` on a plain pointer.
+
 ### A publish with nothing changed does not run the native compiler
 
 MSBuild skips the target `IlcCompile`, and then the log says nothing about a method that always throws. So the release script deletes the compiler's intermediate files first, and a log counts only when it holds the lines `IlcCompile:` and `Generating native code`.

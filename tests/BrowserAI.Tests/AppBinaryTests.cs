@@ -82,6 +82,26 @@ internal sealed class AppBinaryTests
         await Assert.That(Names(Encoding.Unicode.GetBytes(elsewhereSpelled), repository)).IsTrue();
     }
 
+    /// <summary>
+    /// The race that <c>UseWindowsThreadPool</c> in <c>BrowserAI.csproj</c> keeps out is in the record that .NET
+    /// makes for each read and write on the thread pool of Windows. The native compiler leaves out the pool that
+    /// is not used, and the names of the types it compiled are in the executable, for its stack traces.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Program")]
+    public async Task ThePublishedExecutableRunsOnTheThreadPoolOfDotNet()
+    {
+        PublishedSlice.EnsureFresh();
+
+        var binary = await File.ReadAllBytesAsync(PublishedSlice.Executable);
+
+        await Assert.That(binary.AsSpan().IndexOf("Win32ThreadPoolNativeOverlapped"u8) >= 0).IsFalse()
+            .Because("the published program does its reads and writes on the thread pool of Windows");
+
+        // The control: the same search finds the pool that is used.
+        await Assert.That(binary.AsSpan().IndexOf("PortableThreadPool"u8) >= 0).IsTrue();
+    }
+
     /// <summary>The PDB paths an executable's debug directory gives.</summary>
     private static async Task<List<string>> PdbPathsOfAsync(string executable)
     {

@@ -15,6 +15,7 @@ Each item says what has to be done, why, and what it waits for. When an item is 
 | [Let network capture and isolated tabs go together](#let-network-capture-and-isolated-tabs-go-together) | Playwright |
 | [Take out the limit on tall screenshots](#take-out-the-limit-on-tall-screenshots) | Chromium |
 | [Read the answers to two security reports](#read-the-answers-to-two-security-reports) | Microsoft |
+| [Go back to the thread pool of Windows](#go-back-to-the-thread-pool-of-windows) | .NET, and nothing here needs it |
 | [Run the tests on a second PC again](#run-the-tests-on-a-second-pc-again) | the owner's choice of where |
 | [Look at Velopack's support for console programs](#look-at-velopacks-support-for-console-programs) | Velopack, and nothing here needs it |
 
@@ -67,6 +68,14 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 **Why:** BrowserAI ships Playwright. It does not start that dashboard: the tool that would, `browser_annotate`, is denied.
 
 **Waits for:** mail from Microsoft's security team to the owner. By its source, `playwright-core` 1.67.0-alpha-2026-12-17 has a repair for the first of the two; that was read and not tried.
+
+## Go back to the thread pool of Windows
+
+**What:** when a .NET that BrowserAI is built with has the repair, take `UseWindowsThreadPool` out of `BrowserAI.csproj`, with its test in `AppBinaryTests` and [the fact](internals/facts/toolchain.md#the-thread-pool-of-windows-can-end-a-native-program).
+
+**Why:** a setting that differs from what everybody uses needs a reason, and the reason is then gone.
+
+**Waits for:** a .NET release with the repair of [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737), which is in [#137800](https://github.com/dotnet/runtime/pull/137800) and [#139212](https://github.com/dotnet/runtime/pull/139212). It is planned for .NET 12, and .NET 11 can still get it.
 
 ## Run the tests on a second PC again
 

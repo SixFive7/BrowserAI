@@ -64,6 +64,13 @@
     <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+
+    <!--
+          A native program uses the thread pool of Windows unless this says otherwise.
+          .NET 11.0.1 has a race there: when many files and pipes are read and written at
+          once, it can end the process. .NET's own thread pool does not have that code.
+        -->
+    <UseWindowsThreadPool>false</UseWindowsThreadPool>
   </PropertyGroup>
 
   <ItemGroup>

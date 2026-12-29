@@ -88,6 +88,11 @@ puts each headline on the release page, with a link to its details.
 
 ### Fixed
 
+- 🐛 **BrowserAI no longer crashes on a fault in .NET when very many files and connections are busy at once.**
+  A crash ends every browser session on the PC. It is rare: we saw it once, with as many sessions and
+  browsers open as BrowserAI is made for. BrowserAI now uses the part of .NET that does not have
+  [the fault](https://github.com/dotnet/runtime/issues/137737).
+
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**
   This is on BrowserAI's own page. A file that was renamed since opened in its newest form, which may
   say something else.
