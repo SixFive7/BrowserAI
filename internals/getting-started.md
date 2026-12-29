@@ -105,7 +105,13 @@ Do that after every update of the .NET SDK too, or the product and the tests end
 
 ## Run the tests
 
-For ordinary work a change counts as tested after one full run from each shell:
+While you work, the quick check gives a first answer within a few minutes. It compiles the tests, runs those that need nothing else, and [names the tests that your change also asks for](testing.md#while-you-work-the-quick-check):
+
+```powershell
+pwsh -File build/Invoke-QuickCheck.ps1
+```
+
+A change counts as tested after one full run from each shell:
 
 ```powershell
 pwsh -File build/Invoke-OrdinaryGate.ps1
@@ -114,8 +120,6 @@ pwsh -File build/Invoke-OrdinaryGate.ps1
 ```bash
 bash build/invoke-ordinary-gate.sh
 ```
-
-While you work, `pwsh -File build/Invoke-QuickCheck.ps1` gives [a first answer within a few minutes](testing.md#while-you-work-the-quick-check).
 
 Read [how the tests are run](testing.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
 

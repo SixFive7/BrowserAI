@@ -42,11 +42,15 @@ internal sealed partial class BuildersPagesTests
     {
         var section = SectionOf(await PageAsync("internals/getting-started.md"), "### When to publish again");
 
-        // The version counts the commits, so a commit makes a publish old without a file that changed.
-        var makesItOld = PublishedSlice.FreshnessInputs.Select(file => HowThePageNames(Relative(file)))
-            .Append("every commit")
+        // What the tests look for in the record of a publish, and what the program's project writes into it by name.
+        var recorded = PublishInput().Matches(await PageAsync("src/BrowserAI/BrowserAI.csproj")).Select(static match => match.Groups["file"].Value.Replace('\\', '/')).ToList();
+        var makesItOld = PublishedSlice.FreshnessInputs.Select(Relative)
+            .Concat(recorded)
+            .Select(HowThePageNames)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+
+        await Assert.That(string.Join(", ", recorded)).Contains("assets/BrowserAI.ico");
 
         await Assert.That(Unnamed(makesItOld, section)).IsEmpty();
         await Assert.That(makesItOld.Count).IsGreaterThan(5);
@@ -167,7 +171,7 @@ internal sealed partial class BuildersPagesTests
         await Assert.That(hooks.Count).IsGreaterThan(1);
 
         await Assert.That(string.Join(", ", WrongPagesIn("$reason = @'\nThis directory has its own AGENTS.md. Read it.\n'@\n"))).IsEqualTo("AGENTS.md");
-        await Assert.That(string.Join(", ", WrongPagesIn("$reason = @'\nRead src/BrowserAI.Core/Interop/AGENTS.md.\n'@\n"))).IsEqualTo("src/BrowserAI.Core/Interop/AGENTS.md");
+        await Assert.That(string.Join(", ", WrongPagesIn("$reason = @'\nRead src/BrowserAI.Core/Updates/AGENTS.md.\n'@\n"))).IsEqualTo("src/BrowserAI.Core/Updates/AGENTS.md");
         await Assert.That(WrongPagesIn("# The rules stand in AGENTS.md.\n$reason = @'\nRead src/BrowserAI/Interop/AGENTS.md.\n'@\n")).IsEmpty();
         await Assert.That(WrongPagesIn("$reason = 'nothing to read'\n")).IsNotEmpty();
     }
@@ -232,7 +236,8 @@ internal sealed partial class BuildersPagesTests
 
         await Assert.That(begins).IsGreaterThan(0);
 
-        var exceptions = ignore[begins..].Split('\n').Where(static line => line.StartsWith('!', StringComparison.Ordinal)).Select(static line => line[1..]).ToList();
+        // A slash in front ties the line to the root, and the names from git have none.
+        var exceptions = ignore[begins..].Split('\n').Where(static line => line.StartsWith('!', StringComparison.Ordinal)).Select(static line => line[1..].TrimStart('/')).ToList();
 
         await Assert.That(string.Join(", ", exceptions.Where(path => !IsHeld(path, held)))).IsEmpty();
         await Assert.That(exceptions.Count).IsGreaterThan(1);
@@ -333,8 +338,7 @@ internal sealed partial class BuildersPagesTests
     /// <summary>The words by which the page about building covers a file, and its own path for a file of no known kind.</summary>
     private static string HowThePageNames(string file) => Path.GetExtension(file) switch
     {
-        ".cs" when file.StartsWith("src/", StringComparison.Ordinal) => "C# file under `src/`",
-        ".csproj" => "(`.csproj`)",
+        _ when file.StartsWith("src/", StringComparison.Ordinal) => "a file under `src/`",
         ".props" or ".targets" when file.StartsWith("build/", StringComparison.Ordinal) => "`.targets` file under `build/`",
         _ when file.StartsWith("third-party/", StringComparison.Ordinal) => "`third-party/`",
         _ => $"`{file}`",
@@ -410,6 +414,10 @@ internal sealed partial class BuildersPagesTests
 
     [GeneratedRegex(@"const string \w*Argument = ""(?<name>--?[A-Za-z][A-Za-z-]*)"";")]
     private static partial Regex ArgumentConstant();
+
+    /// <summary>A file that the program's project names, and not a pattern, among what a publish is made from.</summary>
+    [GeneratedRegex(@"(?<=<PublishInput Include=""[^""]*)\$\(PublishInputRoot\)(?<file>[^;""*]+)(?=[;""])")]
+    private static partial Regex PublishInput();
 
     [GeneratedRegex(@"\bBROWSERAI_[A-Z]+(?:_[A-Z]+)*\b")]
     private static partial Regex Variable();

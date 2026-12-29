@@ -108,9 +108,9 @@ When a rule can be a failing test, an analyzer or a compiler error, make it one.
 
 ### Running the tests
 
-[`testing.md`](internals/testing.md) has the commands. What goes wrong most often:
+**While you work, run `pwsh -File build/Invoke-QuickCheck.ps1`.** It gives a first answer within a few minutes and names the tests that your change asks for besides. [`testing.md`](internals/testing.md) has the other commands. What goes wrong most often:
 
-- **Publish first, also after a commit.** Many tests drive the published program, and refuse one that does not belong to the files here. [When to publish again](internals/getting-started.md#when-to-publish-again) lists what makes it too old.
+- **Publish first.** Many tests drive the published program, and refuse one that was made from other files than those here. [When to publish again](internals/getting-started.md#when-to-publish-again) lists which files count.
 - **One full run from PowerShell and one from Git Bash** before a change counts as tested. The two spell the drive letter differently, and that has been a source of faults. A release takes three of each.
 - **Part of the tests is for working, not for proof.** A run with a filter can leave out tests that you meant to include, and still say that all passed.
 - **One run at a time on a PC.** The browsers, the session list and the log belong to the user account and not to the checkout, so two runs disturb each other.

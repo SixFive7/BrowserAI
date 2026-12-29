@@ -106,6 +106,7 @@ The four scripts set what they need. The rest is for you, or for a test.
 | `BROWSERAI_RELEASE_RUN` | The two scripts of a release | With `1`, a test that would be skipped fails, and so does a run with a filter or outside a release |
 | `BROWSERAI_DRIVE_CASE` | All four scripts | `upper` or `lower`: how the script spelled the drive letter. The run is red when it got the other spelling |
 | `BROWSERAI_INSTALLER_LOCK_HELD` | All four scripts | Says that the script holds the installer lock, so that the run does not wait for it |
+| `BROWSERAI_QUICK_CHECK` | [The quick check](#while-you-work-the-quick-check) | With `1`, the run takes no installer lock and does not look at what the PC holds. It fails when it has no filter, or when it is a release run too |
 | `BROWSERAI_FIRST_RUN_CACHE` | You | With `off`, the test of a first start downloads its browser, whatever the cache holds |
 | `BROWSERAI_RELEASE_PACKAGE`, `BROWSERAI_RELEASE_FEED` | You | A packed `.nupkg`, or a folder with an installer and its feed, to test in place of those in `Releases` |
 | `BROWSERAI_EXPECTED_ABSENT` | Nobody today | What this PC cannot have, or `none`. Anything else that is missing then fails the run |
