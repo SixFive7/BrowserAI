@@ -216,6 +216,67 @@ internal sealed class ProgramInTheWayTests
     }
 
     /// <summary>
+    /// An update never goes on over a program folder that was not looked through for sessions, however often the look
+    /// runs out of time. A session that was seen there stays in the way until a look that got to its end does not find
+    /// it.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnUpdateNeverGoesOnBeforeTheFolderWasLookedThroughForSessions(bool seen)
+    {
+        const string Session = @"C:\app\current\work\one";
+
+        using var rig = Staged();
+
+        rig.Folder.Session = seen ? Session : null;
+        rig.Folder.NeverAnswers = !seen;
+
+        var updates = await rig.StartAsync();
+
+        if (seen)
+        {
+            await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(Session);
+
+            rig.Folder.NeverAnswers = true;
+            rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+        }
+
+        for (var look = 1; look <= UpdateBudgets.UnfinishedLooks + 2; look++)
+        {
+            var wanted = look;
+
+            rig.Clock.Advance(UpdateBudgets.InstallFolderLookBound);
+
+            // The bound ends the wait on a thread of the pool.
+            await WaitUntilAsync(
+                () => rig.Log.Records.Count(static record => record.EventId.Id is 79) == wanted && updates.ReadCountdown().InTheWay is not null,
+                $"look {look} was not given up, or the update went on after it");
+
+            await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(seen ? Session : null);
+            await Assert.That(OtherThanChecks(rig)).IsEmpty();
+
+            rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+        }
+
+        // The disk answers again.
+        rig.Folder.Session = Session;
+        rig.Folder.NeverAnswers = false;
+        rig.Clock.Advance(UpdateBudgets.InstallFolderLookBound);
+        await WaitUntilAsync(() => rig.Log.Records.Count(static record => record.EventId.Id is 79) == UpdateBudgets.UnfinishedLooks + 3, "the last look was not given up");
+        rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+
+        await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(Session);
+        await Assert.That(OtherThanChecks(rig)).IsEmpty();
+
+        // And the session has been moved.
+        rig.Folder.Session = null;
+        rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// A program that "Install now" finds in the way while the apps are being asked calls that question off:
     /// no app loses BrowserAI, and the yes that comes afterwards starts nothing.
     /// </summary>

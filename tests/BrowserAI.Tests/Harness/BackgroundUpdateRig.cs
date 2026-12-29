@@ -577,33 +577,44 @@ internal sealed class ScriptedFolderLook : IInstallFolderLook
     /// <summary>The folder of a session it finds in the program folder, if any.</summary>
     public string? Session { get; set; }
 
-    /// <summary>Whether it gets to its end.</summary>
+    /// <summary>Whether the look for a program gets to its end.</summary>
     public bool Finishes { get; set; } = true;
 
+    /// <summary>What the look for a program fails with, if anything.</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Whether the disk is so slow that neither look gives an answer.</summary>
+    public bool NeverAnswers { get; set; }
+
     /// <summary>
-    /// The look's own task, for a test that ends it itself or never, or <see langword="null"/>.
+    /// The task of the look for a program, for a test that ends it itself or never, or <see langword="null"/>.
     /// </summary>
     public TaskCompletionSource<InstallFolderReading>? Waits { get; set; }
 
-    /// <summary>What happens while the look is made, if anything.</summary>
+    /// <summary>What happens while the look for a program is made, if anything.</summary>
     public Action? During { get; set; }
 
+    /// <summary>How often it looked for a program.</summary>
     public int Looks { get; private set; }
 
     public CancellationToken Token { get; private set; }
 
     /// <inheritdoc />
-    public Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken)
+    public Task<InstallFolderReading> LookForASessionAsync(CancellationToken cancellationToken) =>
+        NeverAnswers ? new TaskCompletionSource<InstallFolderReading>().Task
+            : Task.FromResult(Session is null ? InstallFolderReading.Clear : new InstallFolderReading(Program: null, Session, Finished: false));
+
+    /// <inheritdoc />
+    public Task<InstallFolderReading> LookForAProgramAsync(CancellationToken cancellationToken)
     {
         Looks++;
         Token = cancellationToken;
         During?.Invoke();
 
-        return Failure is { } failure ? Task.FromException<InstallFolderReading>(failure)
+        return NeverAnswers ? new TaskCompletionSource<InstallFolderReading>().Task
+            : Failure is { } failure ? Task.FromException<InstallFolderReading>(failure)
             : Waits is { } waits ? waits.Task
-            : Task.FromResult(new InstallFolderReading(InTheWay, Session, Finishes));
+            : Task.FromResult(new InstallFolderReading(InTheWay, Session: null, Finishes));
     }
 }
 

@@ -57,12 +57,13 @@ internal static class UpdateBudgets
     /// <summary>How long after another program was found in the way of an update BrowserAI looks again.</summary>
     public static TimeSpan InstallFolderLookAgain => TimeSpan.FromMinutes(10);
 
-    /// <summary>How long one look for a program in the way may take. One that takes longer did not get to its end.</summary>
+    /// <summary>How long one look for a session or a program in the way may take. One that takes longer did not get to its end.</summary>
     public static TimeSpan InstallFolderLookBound => TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// After how many looks in a row that did not get to their end the update goes on without one, so
-    /// that a folder that cannot be looked at does not keep updates away for good.
+    /// After how many looks for a program in a row that did not get to their end the update goes on without
+    /// one, so that a folder that cannot be looked at does not keep updates away for good. A look for a
+    /// session has no such number.
     /// </summary>
     public const int UnfinishedLooks = 3;
 

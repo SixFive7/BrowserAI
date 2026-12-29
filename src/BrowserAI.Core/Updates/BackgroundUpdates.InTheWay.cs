@@ -15,7 +15,7 @@ internal sealed partial class BackgroundUpdates
     /// <summary>What the last look found in the way, or an unfinished look, and when that was.</summary>
     private (InstallFolderReading Reading, DateTimeOffset At)? _inTheWay;
 
-    /// <summary>How many looks in a row did not get to their end.</summary>
+    /// <summary>How many looks for a program in a row did not get to their end.</summary>
     private int _unfinishedLooks;
 
     /// <summary>
@@ -69,49 +69,47 @@ internal sealed partial class BackgroundUpdates
     }
 
     /// <summary>
-    /// Asks once whether another program would keep the update from installing, and keeps the answer for
-    /// the page. A question that is out to the relays is called off for it.
+    /// Asks once whether a session in the program folder would be deleted by the update, or another program
+    /// would keep it from installing, and keeps the answer for the page. A question that is out to the relays
+    /// is called off for it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A look that did not get to its end is no clear folder, so the update waits for the next look too.
-    /// After <see cref="UpdateBudgets.UnfinishedLooks"/> in a row it goes on: the try itself then meets
-    /// what was not seen.
+    /// After <see cref="UpdateBudgets.UnfinishedLooks"/> in a row for a program it goes on: the try itself then
+    /// meets what was not seen.
+    /// </para>
+    /// <para>
+    /// A look for a session never gives up like that. Nothing would stop the install that deletes a closed
+    /// session, so a session that was seen stays in the way until a look that got to its end does not find it.
+    /// </para>
     /// </remarks>
     private async Task<UpdateObstacle?> LookForAProgramInTheWayAsync(string version)
     {
         var began = _clock.GetUtcNow();
-        var reading = InstallFolderReading.Unfinished;
-
-        using (var abandoned = CancellationTokenSource.CreateLinkedTokenSource(_ending))
-        {
-            try
-            {
-                reading = await _folder.LookAsync(abandoned.Token).WaitAsync(UpdateBudgets.InstallFolderLookBound, _clock, _ending).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                await abandoned.CancelAsync().ConfigureAwait(false);
-                BackgroundUpdateLog.InstallFolderLookTooLong(_logger, UpdateBudgets.InstallFolderLookBound.TotalSeconds);
-            }
-#pragma warning disable CA1031 // A look that fails is one that did not get to its end, and a log line.
-            catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
-#pragma warning restore CA1031
-            {
-                BackgroundUpdateLog.SeamFailed(_logger, "Looking for a program that has a file of BrowserAI's open", failure);
-            }
-        }
+        var sessions = await ReadTheFolderAsync(_folder.LookForASessionAsync, "Looking for a session in BrowserAI's own folder").ConfigureAwait(false);
+        var reading = sessions.Finished
+            ? await ReadTheFolderAsync(_folder.LookForAProgramAsync, "Looking for a program that has a file of BrowserAI's open").ConfigureAwait(false)
+            : sessions;
 
         var now = _clock.GetUtcNow();
-        var found = reading.Program is not null || reading.Session is not null;
         int unfinished;
         UpdateObstacle? obstacle;
 
         lock (_gate)
         {
-            _unfinishedLooks = reading.Finished || found ? 0 : _unfinishedLooks + 1;
+            if (sessions.Finished)
+            {
+                _unfinishedLooks = reading.Finished || reading.Program is not null ? 0 : _unfinishedLooks + 1;
+            }
+            else
+            {
+                reading = sessions with { Session = sessions.Session ?? _inTheWay?.Reading.Session };
+            }
+
             unfinished = _unfinishedLooks;
 
-            if (found || unfinished is > 0 and < UpdateBudgets.UnfinishedLooks)
+            if (!sessions.Finished || reading.Program is not null || unfinished is > 0 and < UpdateBudgets.UnfinishedLooks)
             {
                 _inTheWay = (reading, now);
 
@@ -156,5 +154,29 @@ internal sealed partial class BackgroundUpdates
 
         ScheduleTick();
         return obstacle;
+    }
+
+    /// <summary>One look over the program folder, within its bound. One that takes longer, or fails, did not get to its end.</summary>
+    private async Task<InstallFolderReading> ReadTheFolderAsync(Func<CancellationToken, Task<InstallFolderReading>> look, string what)
+    {
+        using var abandoned = CancellationTokenSource.CreateLinkedTokenSource(_ending);
+
+        try
+        {
+            return await look(abandoned.Token).WaitAsync(UpdateBudgets.InstallFolderLookBound, _clock, _ending).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            await abandoned.CancelAsync().ConfigureAwait(false);
+            BackgroundUpdateLog.InstallFolderLookTooLong(_logger, UpdateBudgets.InstallFolderLookBound.TotalSeconds);
+        }
+#pragma warning disable CA1031 // A look that fails is one that did not get to its end, and a log line.
+        catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            BackgroundUpdateLog.SeamFailed(_logger, what, failure);
+        }
+
+        return InstallFolderReading.Unfinished;
     }
 }

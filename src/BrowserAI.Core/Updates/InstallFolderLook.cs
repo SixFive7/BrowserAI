@@ -28,10 +28,17 @@ internal sealed record InstallFolderReading(ProgramInTheWay? Program, string? Se
 }
 
 /// <summary>Looks whether something would keep an update from being installed, or would be lost with it.</summary>
+/// <remarks>
+/// Two looks, because they weigh differently. A program that was not seen makes the installer fail, and the update is
+/// tried again. A session that was not seen is deleted, because nothing holds a closed one.
+/// </remarks>
 internal interface IInstallFolderLook
 {
-    /// <summary>Looks once.</summary>
-    Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken);
+    /// <summary>Looks once for a session, which an install would delete. It opens no file, so it is quick.</summary>
+    Task<InstallFolderReading> LookForASessionAsync(CancellationToken cancellationToken);
+
+    /// <summary>Looks once for a program that has something open.</summary>
+    Task<InstallFolderReading> LookForAProgramAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -46,7 +53,7 @@ internal interface IInstallFolderLook
 /// <para>
 /// Windows does not let BrowserAI open a process of a service, such as a virus scanner, so where that
 /// one runs from stays unknown. It counts for what is refused as in use, and it is named by its file
-/// name. The folder of a session counts too, because an install deletes everything in <c>current\</c>.
+/// name.
 /// </para>
 /// <para>
 /// Asking Windows who has a path open takes about 0.25 s, so each entry is first opened with no
@@ -63,12 +70,59 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
     private const int SystemProcess = 4;
 
     /// <inheritdoc />
-    public Task<InstallFolderReading> LookAsync(CancellationToken cancellationToken) =>
+    public Task<InstallFolderReading> LookForASessionAsync(CancellationToken cancellationToken) =>
         installRoot is null
             ? Task.FromResult(InstallFolderReading.Clear)
-            : FileSystemThread.RunAsync(() => Look(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName), [installRoot, dataRoot], cancellationToken));
+            : FileSystemThread.RunAsync(() => LookForASession(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName), cancellationToken));
 
-    private static InstallFolderReading Look(string top, string[] ownRoots, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public Task<InstallFolderReading> LookForAProgramAsync(CancellationToken cancellationToken) =>
+        installRoot is null
+            ? Task.FromResult(InstallFolderReading.Clear)
+            : FileSystemThread.RunAsync(() => LookForAProgram(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName), [installRoot, dataRoot], cancellationToken));
+
+    private static InstallFolderReading LookForASession(string top, CancellationToken cancellationToken)
+    {
+        var folders = new Stack<string>([top]);
+        var finished = true;
+
+        while (folders.TryPop(out var folder))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            IReadOnlyList<FileSystemInfo> entries;
+
+            try
+            {
+                entries = FileSystemThread.Here.Entries(folder, int.MaxValue);
+            }
+            catch (Exception failure) when (failure is DirectoryNotFoundException or UnauthorizedAccessException)
+            {
+                // Gone since it was listed, or closed to this user, who then has no session in it. Such a folder
+                // stays closed, and a look that never got to its end would keep every update away.
+                continue;
+            }
+            catch (IOException)
+            {
+                finished = false;
+                continue;
+            }
+
+            if (entries.Any(static entry => entry is FileInfo && string.Equals(entry.Name, SessionLayout.LockFileName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new InstallFolderReading(Program: null, folder, Finished: false);
+            }
+
+            foreach (var entry in entries.Where(static entry => entry is DirectoryInfo && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+            {
+                folders.Push(entry.FullName);
+            }
+        }
+
+        return finished ? InstallFolderReading.Clear : InstallFolderReading.Unfinished;
+    }
+
+    private static InstallFolderReading LookForAProgram(string top, string[] ownRoots, CancellationToken cancellationToken)
     {
         string[] own = [.. ownRoots
             .SelectMany(static root => ImageSpellings.OfDirectory(root).Matched)
@@ -101,13 +155,6 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             {
                 finished = false;
                 continue;
-            }
-
-            // Before anything in it is opened: a session has thousands of files, and its folder alone keeps the
-            // update waiting.
-            if (entries.Any(static entry => entry is FileInfo && string.Equals(entry.Name, SessionLayout.LockFileName, StringComparison.OrdinalIgnoreCase)))
-            {
-                return new InstallFolderReading(Program: null, folder, Finished: false);
             }
 
             foreach (var entry in entries)

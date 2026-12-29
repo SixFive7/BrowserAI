@@ -93,14 +93,18 @@ internal sealed class InstallFolderLookTests
         }
 
         await File.WriteAllTextAsync(Path.Combine(beside, SessionLayout.LockFileName), "{}");
-        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
+        await Assert.That(await install.SessionAsync()).IsEqualTo(InstallFolderReading.Clear);
 
         await File.WriteAllTextAsync(Path.Combine(inside, SessionLayout.LockFileName), "{}");
-        await Assert.That((await install.ReadAsync()).Session).IsEqualTo(inside);
-        await Assert.That((await install.ReadAsync()).Program).IsNull();
+        await Assert.That((await install.SessionAsync()).Session).IsEqualTo(inside);
+        await Assert.That((await install.SessionAsync()).Program).IsNull();
+        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
     }
 
-    /// <summary>A folder that Windows does not let BrowserAI list leaves the look unfinished.</summary>
+    /// <summary>
+    /// A folder that Windows does not let BrowserAI list leaves the look for a program unfinished. No session of this
+    /// user is in it, so the look for one gets to its end: it would keep every update away otherwise.
+    /// </summary>
     [Test]
     public async Task AFolderThatCannotBeListedLeavesTheLookUnfinished()
     {
@@ -116,6 +120,7 @@ internal sealed class InstallFolderLookTests
         try
         {
             await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Unfinished);
+            await Assert.That(await install.SessionAsync()).IsEqualTo(InstallFolderReading.Clear);
         }
         finally
         {
@@ -187,7 +192,7 @@ internal sealed class InstallFolderLookTests
 
         var elsewhere = new InstallFolderLook(install.Root, Path.Combine(scratch.Path, "another-data-root"));
 
-        await Assert.That((await elsewhere.LookAsync(CancellationToken.None)).Program).IsEqualTo(new ProgramInTheWay(Probe, payload));
+        await Assert.That((await elsewhere.LookForAProgramAsync(CancellationToken.None)).Program).IsEqualTo(new ProgramInTheWay(Probe, payload));
     }
 
     /// <summary>
@@ -237,8 +242,13 @@ internal sealed class InstallFolderLookTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-none");
 
-        await Assert.That(await new InstallFolderLook(null, scratch.Path).LookAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
-        await Assert.That(await new InstallFolderLook(Path.Combine(scratch.Path, "app"), scratch.Path).LookAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
+        foreach (var root in new[] { null, Path.Combine(scratch.Path, "app") })
+        {
+            var look = new InstallFolderLook(root, scratch.Path);
+
+            await Assert.That(await look.LookForAProgramAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
+            await Assert.That(await look.LookForASessionAsync(CancellationToken.None)).IsEqualTo(InstallFolderReading.Clear);
+        }
     }
 
     /// <summary>
@@ -277,7 +287,11 @@ internal sealed class InstallFolderLookTests
     {
         public string Current { get; } = Path.Combine(Root, RegistrationTarget.CurrentDirectoryName);
 
-        public Task<InstallFolderReading> ReadAsync() => new InstallFolderLook(Root, Data).LookAsync(CancellationToken.None);
+        /// <summary>The look for a program.</summary>
+        public Task<InstallFolderReading> ReadAsync() => new InstallFolderLook(Root, Data).LookForAProgramAsync(CancellationToken.None);
+
+        /// <summary>The look for a session.</summary>
+        public Task<InstallFolderReading> SessionAsync() => new InstallFolderLook(Root, Data).LookForASessionAsync(CancellationToken.None);
 
         public async Task<ProgramInTheWay?> LookAsync() => (await ReadAsync()).Program;
     }
