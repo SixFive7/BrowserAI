@@ -50,6 +50,12 @@ internal sealed class SessionPath
             1 + SessionLayout.DataFileName.Length + WalIndexSuffix.Length,
             1 + SessionLayout.OutputFolderName.Length);
 
+    /// <summary>
+    /// The order in which <c>browserai_list</c> and the page give sessions: by the path of their folder, without
+    /// regard to case. A reader finds a session where it stood, and one that opens or closes moves no other.
+    /// </summary>
+    public static StringComparer ByFolder => StringComparer.OrdinalIgnoreCase;
+
     private SessionPath(string fullPath)
     {
         FullPath = fullPath;

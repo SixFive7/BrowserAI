@@ -10,6 +10,7 @@ using BrowserAI.Coordination;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -1443,6 +1444,62 @@ internal sealed class BackgroundServerTests
 
         // Reading the page ended no relay.
         await Assert.That(rig.Roster.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The sessions stand by their folder in the listing, on the page and in what an update waits for, so that a
+    /// reader finds one where it stood, and one that opens moves no other.
+    /// </summary>
+    [Test]
+    public async Task SessionsStandByTheirFolderInTheListingAndOnThePage()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync();
+        using var relay = await rig.ConnectARelayAsync();
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        // Eight of them, because any other order agrees with this one by chance once in forty thousand times.
+        string[] open = [.. new[] { "delta", "Bravo", "golf", "alpha", "Foxtrot", "echo" }.Select(name => Path.Combine(rig.Sessions.Root, name))];
+        string[] closed = [Path.Combine(rig.Sessions.Root, "hotel"), Path.Combine(rig.Sessions.Root, "Charlie")];
+
+        foreach (var directory in open)
+        {
+            var opened = await relay.RequestAsync("tools/call", Init(directory));
+
+            await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+        }
+
+        var index = new SessionIndex(rig.Sessions.Environment.Paths, NullLogger.Instance);
+
+        foreach (var directory in closed)
+        {
+            var path = SessionPath.For(directory);
+
+            SessionFolders.Create(path);
+            await (await SessionLock.TryAcquireAsync(
+                path,
+                new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "closed before the listing" },
+                NullLogger.Instance)).Acquired!.DisposeAsync();
+            await index.RecordAsync(path);
+        }
+
+        var listed = await relay.RequestAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.List,
+            ["arguments"] = new JsonObject { ["directory"] = rig.Sessions.Root },
+        });
+
+        var page = await new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock).ReadAsync(hang.Token);
+
+        // Together, so that one list in another order does not hide the next.
+        using (Assert.Multiple())
+        {
+            await Assert.That(string.Join('\n', listed.ToolText.Split('\n').Where(line => line.StartsWith(rig.Sessions.Root, StringComparison.OrdinalIgnoreCase)))).IsEqualTo(byFolder(open.Concat(closed)));
+            await Assert.That(string.Join('\n', page.Sessions.Select(static session => session.Directory))).IsEqualTo(byFolder(open));
+            await Assert.That(string.Join('\n', PageBoard.Of(page).Conversations.Single().Sessions.Select(static session => session.Directory))).IsEqualTo(byFolder(open));
+            await Assert.That(string.Join('\n', new BackgroundSessions(rig.Host).Countdowns().Select(static session => session.Directory))).IsEqualTo(byFolder(open));
+        }
+
+        static string byFolder(IEnumerable<string> directories) => string.Join('\n', directories.Order(StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>

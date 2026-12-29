@@ -313,6 +313,10 @@ puts each headline on the release page, with a link to its details.
   BrowserAI looked for the end of an answer from its first letter again at every piece that came in.
   An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one.
 
+- 🐛 **`browserai_list` and BrowserAI's page give the sessions by the path of their folder.**
+  Their order looked random, and on the page it could change when another session opened. The page
+  **Storage** still begins with the largest.
+
 - 🐛 **The log of an open session has the calls to it that BrowserAI refused.**
   A `browserai_close` without its reason, or with an argument it does not take, left no trace there. The
   same went for BrowserAI's other tools, and for a resume, a destroy or a change of the purpose by a chat

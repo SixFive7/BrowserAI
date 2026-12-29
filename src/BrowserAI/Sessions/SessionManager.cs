@@ -136,11 +136,11 @@ internal sealed class SessionManager : IAsyncDisposable
     public Task DetachAsync(CallerConnection connection) => _claims.DetachAsync(connection);
 
     /// <summary>
-    /// Every session this process holds, in no particular order. Read from memory without a lock,
-    /// so that it never waits on a session.
+    /// Every session this process holds, by folder. Read from memory without a lock, so that it never
+    /// waits on a session.
     /// </summary>
     public IReadOnlyList<Coordination.HeldSession> Held() =>
-        [.. _live.Values.Select(static live =>
+        [.. HeldByFolder().Select(static live =>
         {
             var driving = live.AttachedTo;
 
@@ -168,11 +168,15 @@ internal sealed class SessionManager : IAsyncDisposable
         [.. _live.Values.Select(static live => (live.Location.FullPath, live.Child.Job))];
 
     /// <summary>
-    /// Every open session's idle countdown, for the updater and the dashboard. Read from memory,
-    /// because it is asked every second. A closed session is not listed.
+    /// Every open session's idle countdown, by folder, for the updater and the page. Read from
+    /// memory, because it is asked every second. A closed session is not listed.
     /// </summary>
     public IReadOnlyList<SessionCountdown> Countdowns() =>
-        [.. _live.Values.Select(static live => live.Countdown()).OfType<SessionCountdown>()];
+        [.. HeldByFolder().Select(static live => live.Countdown()).OfType<SessionCountdown>()];
+
+    /// <summary>The sessions this process holds in the order a reader gets them. The dictionary's own is that of a hash.</summary>
+    private IOrderedEnumerable<LiveSession> HeldByFolder() =>
+        _live.Values.OrderBy(static live => live.Location.FullPath, SessionPath.ByFolder);
 
     /// <summary>
     /// A call named a session: when this process has it open, its countdown starts again. Called
@@ -1045,7 +1049,10 @@ internal sealed class SessionManager : IAsyncDisposable
         var lines = new List<string>();
         var found = 0;
 
-        var followed = await _index.FollowUnderAsync(prefix).ConfigureAwait(false);
+        // The index gives them by their key, which is a hash.
+        var followed = (await _index.FollowUnderAsync(prefix).ConfigureAwait(false))
+            .OrderBy(static entry => entry.Session?.FullPath, SessionPath.ByFolder)
+            .ToList();
         var listed = followed
             .Where(static entry => entry.Session is not null && entry.Record is not null)
             .Select(static entry => (Session: entry.Session!, Record: entry.Record!))

@@ -95,7 +95,7 @@ A session whose log shows no login can still hold one, because cookies come from
 
 Lists the sessions under a folder that BrowserAI knows. Argument: **`directory`**. A drive such as `C:\` lists those on the whole drive. A copy that no agent has opened yet is not known.
 
-For each session it gives the browser, the purpose, when it was made and last used, its size, and whether it is in use: `YES`, `no`, or `UNKNOWN` with the reason. It does not say who uses it. A session whose record cannot be read is named with the reason.
+For each session it gives the browser, the purpose, when it was made and last used, its size, and whether it is in use: `YES`, `no`, or `UNKNOWN` with the reason. It does not say who uses it. A session whose record cannot be read is named with the reason. The sessions stand by the path of their folder, and those that cannot be read come last.
 
 ## browserai_change_purpose
 
