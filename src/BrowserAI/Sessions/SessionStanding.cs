@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
-using BrowserAI.Storage;
 
 namespace BrowserAI.Sessions;
 
@@ -25,7 +24,7 @@ internal sealed class SessionStanding(ConcurrentDictionary<string, LiveSession> 
     /// <summary>
     /// Whether a <c>browserai_destroy</c> has touched a session that is still there.
     /// </summary>
-    public enum DestroyStands
+    internal enum DestroyStands
     {
         /// <summary>None has.</summary>
         None,
@@ -41,7 +40,7 @@ internal sealed class SessionStanding(ConcurrentDictionary<string, LiveSession> 
     /// A destroy of this process, in <c>_destroying</c> from the moment it takes the session apart
     /// until the last file it can delete is gone.
     /// </summary>
-    public sealed class DestroyMark(ConcurrentDictionary<string, DestroyMark> destroying, string key) : IDisposable
+    internal sealed class DestroyMark(ConcurrentDictionary<string, DestroyMark> destroying, string key) : IDisposable
     {
         /// <summary>Says that the destroy has begun. A second call changes nothing.</summary>
         public void Begin() => destroying[key] = this;

@@ -172,7 +172,7 @@ internal sealed class ReinstallTool(
     {
         var provisioner = _environment.Provisioner;
         var shared = ProvisionedBrowsers.IsShared(target);
-        IReadOnlyList<string> directories = shared
+        var directories = shared
             ? await provisioner.SharedComponentDirectoriesAsync().ConfigureAwait(false)
             : [await provisioner.DirectoryForAsync(target).ConfigureAwait(false)];
         var (user, tree) = shared ? ("anything", "a tree") : ("a browser", "a browser tree");

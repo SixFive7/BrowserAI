@@ -251,7 +251,7 @@ internal sealed class ReinstallBrowserTests
         await using var sessions = await InstalledAsync(clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        IReadOnlyList<string> directories = target == ProvisionedBrowsers.Shared ? await SharedDirectoriesInAsync(sessions) : [sessions.ChromiumDirectory];
+        var directories = target == ProvisionedBrowsers.Shared ? await SharedDirectoriesInAsync(sessions) : [sessions.ChromiumDirectory];
 
         using var scope = new JobObjectScope();
         var (running, _) = await PlantedProcess.StartInAsync(scope, Path.Combine(directories[^1], "in-use"), directories[^1]);

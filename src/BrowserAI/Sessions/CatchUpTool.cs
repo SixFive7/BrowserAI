@@ -10,8 +10,6 @@ using BrowserAI.Storage;
 using Microsoft.Extensions.Logging;
 using static BrowserAI.Sessions.CallArguments;
 using static BrowserAI.Sessions.CatchUpText;
-using static BrowserAI.Sessions.SessionAnswers;
-using static BrowserAI.Sessions.SessionStanding;
 
 namespace BrowserAI.Sessions;
 

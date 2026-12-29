@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.Runtime;
-
 namespace BrowserAI.Sessions;
 
 /// <summary>The settings of one run that <c>browserai_init</c> and <c>browserai_resume</c> take, as a call spells them.</summary>
