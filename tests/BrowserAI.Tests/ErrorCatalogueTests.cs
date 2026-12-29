@@ -2869,7 +2869,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(71);
+        await Assert.That(rows.Count).IsEqualTo(72);
     }
 
     /// <summary>
