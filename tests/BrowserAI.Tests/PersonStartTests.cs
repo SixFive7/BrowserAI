@@ -842,18 +842,19 @@ internal sealed class PersonStartTests
         const string Again = "Start BrowserAI from the Start Menu again, and restart the PC when that does not help." + Log;
         const string Reinstall = "Install BrowserAI again, which registers the task.";
         const string Scheduler = "The Task Scheduler could not start 'the task': the scheduler did not answer within 5 s.";
+        const string NotRegistered = "The Task Scheduler could not register 'the task': 0x80070005, Access is denied.";
 
         var wrong = new List<string>();
         var rigs = new ConcurrentQueue<BackgroundServerRig>();
 
-        async Task<BackgroundServerRig> SilentAsync(StartScratch scratch)
+        async Task<BackgroundServerRig> silentAsync(StartScratch scratch)
         {
             var rig = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
             rigs.Enqueue(rig);
             return rig;
         }
 
-        async Task CaseAsync(string name, Func<StartScratch, Task<PersonStartSettings>> how, Func<StartScratch, string> sentence)
+        async Task caseAsync(string name, Func<StartScratch, Task<PersonStartSettings>> how, Func<StartScratch, string> sentence)
         {
             using var scratch = await StartScratch.CreateAsync("person-start-no-page");
             using var logs = new CapturingLoggerProvider();
@@ -872,119 +873,118 @@ internal sealed class PersonStartTests
             }
         }
 
-        static ScriptedLogonTasks Refusing() => new() { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, Scheduler) };
+        static ScriptedLogonTasks refusing() => new() { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, Scheduler) };
 
-        static ScriptedLogonTasks Starting(Func<Task>? started = null)
+        static ScriptedLogonTasks starting(Func<Task>? started = null)
         {
             var tasks = new ScriptedLogonTasks { Started = started is null ? null : (_, _) => started() };
             tasks.Registered[TaskName] = "the suite's task";
             return tasks;
         }
 
-        static Func<string, Task<ScheduledTaskReading>> Reads(ScheduledTaskState state, string? detail = null) =>
+        static Func<string, Task<ScheduledTaskReading>> reads(ScheduledTaskState state, string? detail = null) =>
             _ => Task.FromResult(new ScheduledTaskReading(state, detail));
 
         try
         {
-            await CaseAsync(
+            await caseAsync(
                 "a task that somebody disabled",
-                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.Disabled) }),
+                scratch => Task.FromResult(scratch.Settings(refusing()) with { ReadTask = reads(ScheduledTaskState.Disabled) }),
                 _ => $"The task that starts BrowserAI, '{TaskName}', is disabled, and BrowserAI leaves it so.\n\nEnable it in Task Scheduler, under Task Scheduler Library. Then start BrowserAI from the Start Menu again.");
 
-            await CaseAsync(
+            await caseAsync(
                 "a task that is another account's",
-                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.NotOurs, @"That account is 'PC\ann'.") }),
+                scratch => Task.FromResult(scratch.Settings(refusing()) with { ReadTask = reads(ScheduledTaskState.NotOurs, @"That account is 'PC\ann'.") }),
                 _ => $@"The task that starts BrowserAI, '{TaskName}', belongs to another Windows account on this PC, so BrowserAI leaves it alone. That account is 'PC\ann'."
                     + "\n\nDelete it in Task Scheduler, under Task Scheduler Library, which takes administrator rights. Then start BrowserAI from the Start Menu again, which registers BrowserAI's own.");
 
-            await CaseAsync(
+            await caseAsync(
                 "a scheduler that does not answer",
-                scratch => Task.FromResult(scratch.Settings(Refusing()) with { ReadTask = Reads(ScheduledTaskState.Unknown, Scheduler) }),
+                scratch => Task.FromResult(scratch.Settings(refusing()) with { ReadTask = reads(ScheduledTaskState.Unknown, Scheduler) }),
                 _ => $"Windows did not start BrowserAI. {Scheduler}\n\n{Again}");
 
-            await CaseAsync(
+            await caseAsync(
                 "an updater that still runs",
-                scratch => Task.FromResult(scratch.Settings(Starting()) with { FindUpdater = static _ => new MemoryStream(), StartBound = PersonStart.LookInterval }),
+                scratch => Task.FromResult(scratch.Settings(starting()) with { FindUpdater = static _ => new MemoryStream(), StartBound = PersonStart.LookInterval }),
                 _ => "BrowserAI's updater is still running, so BrowserAI has not started.\n\nBrowserAI starts by itself once the update is installed. Start it from the Start Menu then to see its page. When nothing has happened after a few minutes, restart the PC.");
 
-            await CaseAsync(
+            await caseAsync(
                 "a missing task without its saved copy",
                 scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => Task.FromResult<string?>(null) }),
                 _ => $"The task that starts BrowserAI is missing, and the copy of it that the install saved could not be read.\n\n{Reinstall}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a missing task that Windows does not register again",
-                scratch => Task.FromResult(scratch.Settings(new RefusingScheduler("The Task Scheduler could not register 'the task': 0x80070005, Access is denied."))
-                    with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }),
-                _ => $"The task that starts BrowserAI is missing, and Windows did not register it again. The Task Scheduler could not register 'the task': 0x80070005, Access is denied.\n\n{Reinstall}");
+                scratch => Task.FromResult(scratch.Settings(new RefusingScheduler(NotRegistered)) with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }),
+                _ => $"The task that starts BrowserAI is missing, and Windows did not register it again. {NotRegistered}\n\n{Reinstall}");
 
-            await CaseAsync(
+            await caseAsync(
                 "an install without the name of its task",
-                scratch => Task.FromResult(scratch.Settings(Starting()) with { TaskName = null }),
+                scratch => Task.FromResult(scratch.Settings(starting()) with { TaskName = null }),
                 _ => $"BrowserAI is not running, and this install does not know the name of the task that starts it.\n\n{Reinstall}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a copy that is not installed",
-                scratch => Task.FromResult(scratch.Settings(Starting()) with { InstallRoot = null }),
+                scratch => Task.FromResult(scratch.Settings(starting()) with { InstallRoot = null }),
                 scratch => "BrowserAI is not running, and this copy of it is not installed, so nothing starts it."
                     + $"\n\nStart its background with this command, and then start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\"");
 
-            await CaseAsync(
+            await caseAsync(
                 "a background that never opens its pipe",
-                scratch => Task.FromResult(scratch.Settings(Starting()) with { StartBound = PersonStart.LookInterval }),
+                scratch => Task.FromResult(scratch.Settings(starting()) with { StartBound = PersonStart.LookInterval }),
                 _ => $"BrowserAI was started and was not ready within 0.1 seconds.\n\n{Again}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a background that refuses its data root",
-                scratch => Task.FromResult(scratch.Settings(Starting(() => RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow()))) with { StartBound = PersonStart.LookInterval }),
+                scratch => Task.FromResult(scratch.Settings(starting(() => RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow()))) with { StartBound = PersonStart.LookInterval }),
                 _ => @"BrowserAI does not start, because it will not serve out of its data root 'D:\shared': it is outside this user's profile."
                     + "\n\nTo put that right, give BrowserAI a data root under 'C:\\Users\\ann'.");
 
-            await CaseAsync(
+            await caseAsync(
                 "a refusal of a background that was started long before",
                 async scratch =>
                 {
                     await RefusesItsRootAsync(scratch, HandWrittenRecord.StartedAt);
-                    return scratch.Settings(Starting()) with { StartBound = PersonStart.LookInterval };
+                    return scratch.Settings(starting()) with { StartBound = PersonStart.LookInterval };
                 },
                 _ => $"BrowserAI was started and was not ready within 0.1 seconds.\n\n{Again}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a hung background that cannot be ended",
                 async scratch =>
                 {
-                    _ = await SilentAsync(scratch);
+                    _ = await silentAsync(scratch);
                     await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
-                    return scratch.Settings(Starting()) with { HungBound = PersonStart.LookInterval, EndProcess = static (_, _, _) => "the suite ends nothing" };
+                    return scratch.Settings(starting()) with { HungBound = PersonStart.LookInterval, EndProcess = static (_, _, _) => "the suite ends nothing" };
                 },
                 _ => $"BrowserAI is running and does not answer, and this start could not end it.\n\nRestart the PC, which ends it. Then start BrowserAI from the Start Menu again.{Log}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a hung background of a copy that is not installed",
                 async scratch =>
                 {
-                    _ = await SilentAsync(scratch);
+                    _ = await silentAsync(scratch);
                     await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
-                    return scratch.Settings(Starting()) with { InstallRoot = null, HungBound = PersonStart.LookInterval };
+                    return scratch.Settings(starting()) with { InstallRoot = null, HungBound = PersonStart.LookInterval };
                 },
                 scratch => "BrowserAI is running and does not answer. This copy of it is not installed, so this start does not end it."
                     + $"\n\nEnd it in Task Manager. Then start its background with this command, and start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\"");
 
-            await CaseAsync(
+            await caseAsync(
                 "a new background that hangs as well",
-                scratch => Task.FromResult(scratch.Settings(Starting(async () => _ = await SilentAsync(scratch))) with { HungBound = PersonStart.LookInterval }),
+                scratch => Task.FromResult(scratch.Settings(starting(async () => _ = await silentAsync(scratch))) with { HungBound = PersonStart.LookInterval }),
                 _ => $"BrowserAI was started and does not answer.\n\nStart BrowserAI from the Start Menu again. That start ends the one that does not answer and starts another.{Log}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a background that gives no address",
                 async scratch =>
                 {
                     rigs.Enqueue(await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { Address = string.Empty }));
-                    return scratch.Settings(Starting());
+                    return scratch.Settings(starting());
                 },
                 _ => $"BrowserAI answered and did not say where its page is.\n\n{Again}");
 
-            await CaseAsync(
+            await caseAsync(
                 "a failure that nobody thought of",
                 scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => throw new InvalidOperationException("The suite's own failure.") }),
                 _ => $"BrowserAI met something it did not expect, so its page did not open.\n\n{Again}");
@@ -1099,25 +1099,25 @@ internal sealed class PersonStartTests
     /// </summary>
     private static async Task<string?> OpenAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs)
     {
-        string? address = null;
+        var addresses = new ConcurrentQueue<string>();
 
         var recording = settings with
         {
-            OpenAddress = handedOut =>
+            OpenAddress = address =>
             {
-                address = handedOut;
+                addresses.Enqueue(address);
                 return Task.FromResult(true);
             },
         };
 
         var opened = await PersonStart.OpenAsync(recording, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang);
 
-        await Assert.That(opened).IsEqualTo(address is not null);
+        await Assert.That(addresses.Count).IsEqualTo(opened ? 1 : 0);
 
         // A test's double that throws is told to the person as any failure, so it would pass for an ordinary end.
         await Assert.That(Lines(logs, 6120)).IsEmpty();
 
-        return address;
+        return addresses.SingleOrDefault();
     }
 
     /// <summary>Every line one event wrote, in order, joined with <c> | </c>.</summary>
