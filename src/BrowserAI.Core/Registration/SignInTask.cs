@@ -282,16 +282,9 @@ internal static partial class SignInTask
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
 
-        try
-        {
-            var saved = await File.ReadAllTextAsync(Path.Combine(installRoot, SavedDefinitionFileName)).ConfigureAwait(false);
+        var saved = (await TextRecord.ReadAsync(Path.Combine(installRoot, SavedDefinitionFileName)).ConfigureAwait(false)).Text;
 
-            return string.IsNullOrWhiteSpace(saved) ? null : saved;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        return string.IsNullOrWhiteSpace(saved) ? null : saved;
     }
 
     /// <summary>What one installer hook does to the task: register it, bring it up to date, or remove it.</summary>
@@ -407,10 +400,7 @@ internal static partial class SignInTask
                 // Saved whatever the scheduler said: a task the hook could not register is exactly the one a
                 // person's start will find missing. Moved into place, so that a full disk or a hook that is ended
                 // meanwhile leaves the old copy or the new one, and never an empty one.
-                var temporary = saved + ".partial";
-
-                await File.WriteAllTextAsync(temporary, written).ConfigureAwait(false);
-                await FileSystemThread.ReplaceFileAsync(temporary, saved, ProcessBounds.SavedTaskPatience).ConfigureAwait(false);
+                await TextRecord.WriteAsync(saved, written, ProcessBounds.SavedTaskPatience).ConfigureAwait(false);
             }
             else
             {

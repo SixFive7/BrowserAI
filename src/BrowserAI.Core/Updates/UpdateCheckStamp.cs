@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
-using BrowserAI.Runtime;
+using BrowserAI.Hosting;
 
 namespace BrowserAI.Updates;
 
@@ -56,27 +56,11 @@ internal sealed class UpdateCheckStampFile(string path) : IUpdateCheckStamp
     /// <inheritdoc />
     public async Task<UpdateCheckStampReading> ReadAsync()
     {
-        string text;
+        var (text, unreadable) = await TextRecord.ReadAsync(path).ConfigureAwait(false);
 
-        try
+        if (text is null)
         {
-            text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-        }
-        catch (FileNotFoundException)
-        {
-            return default;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return default;
-        }
-        catch (IOException failure)
-        {
-            return new UpdateCheckStampReading(null, failure.Message);
-        }
-        catch (UnauthorizedAccessException failure)
-        {
-            return new UpdateCheckStampReading(null, failure.Message);
+            return new UpdateCheckStampReading(null, unreadable);
         }
 
         var line = text.Trim();
@@ -87,14 +71,8 @@ internal sealed class UpdateCheckStampFile(string path) : IUpdateCheckStamp
     }
 
     /// <inheritdoc />
-    /// <remarks>Written beside itself and moved into place, so a reader never meets half a line.</remarks>
-    public async Task WriteAsync(DateTimeOffset at)
-    {
-        var temporary = path + ".partial";
-
-        await File.WriteAllTextAsync(temporary, at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) + "\n").ConfigureAwait(false);
-        await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
-    }
+    public Task WriteAsync(DateTimeOffset at) =>
+        TextRecord.WriteAsync(path, at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) + "\n");
 
     /// <summary>Enough of an unreadable record to recognise it, and no more.</summary>
     private static string Quoted(string line) =>

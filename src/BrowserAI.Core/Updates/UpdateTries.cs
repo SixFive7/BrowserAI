@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Updates;
@@ -87,27 +88,11 @@ internal sealed class UpdateTriesFile(string path) : IUpdateTries
     /// <inheritdoc />
     public async Task<UpdateTriesReading> ReadAsync()
     {
-        string text;
+        var (text, unreadable) = await TextRecord.ReadAsync(path).ConfigureAwait(false);
 
-        try
+        if (text is null)
         {
-            text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-        }
-        catch (FileNotFoundException)
-        {
-            return default;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return default;
-        }
-        catch (IOException failure)
-        {
-            return new UpdateTriesReading(null, failure.Message);
-        }
-        catch (UnauthorizedAccessException failure)
-        {
-            return new UpdateTriesReading(null, failure.Message);
+            return new UpdateTriesReading(null, unreadable);
         }
 
         var line = text.Trim();
@@ -121,16 +106,11 @@ internal sealed class UpdateTriesFile(string path) : IUpdateTries
     }
 
     /// <inheritdoc />
-    /// <remarks>Written beside itself and moved into place, so a reader never meets half a line.</remarks>
-    public async Task WriteAsync(UpdateTry made)
+    public Task WriteAsync(UpdateTry made)
     {
         ArgumentNullException.ThrowIfNull(made);
 
-        var temporary = path + ".partial";
-        var line = string.Create(CultureInfo.InvariantCulture, $"{made.Version} {made.Count} {made.At.ToUniversalTime():O}\n");
-
-        await File.WriteAllTextAsync(temporary, line).ConfigureAwait(false);
-        await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
+        return TextRecord.WriteAsync(path, string.Create(CultureInfo.InvariantCulture, $"{made.Version} {made.Count} {made.At.ToUniversalTime():O}\n"));
     }
 
     /// <inheritdoc />

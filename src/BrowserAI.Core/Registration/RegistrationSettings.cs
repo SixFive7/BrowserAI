@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Registration;
@@ -199,30 +200,11 @@ internal sealed class RegistrationSettingsFile(string path)
     /// <summary>Reads the settings: the defaults when there is no file, or why a file could not be used.</summary>
     public async Task<RegistrationSettingsReading> ReadAsync()
     {
-        string text;
+        var (text, unreadable) = await TextRecord.ReadAsync(path).ConfigureAwait(false);
 
-        try
-        {
-            text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-        }
-        catch (FileNotFoundException)
-        {
-            return new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
-        }
-        catch (IOException failure)
-        {
-            return new RegistrationSettingsReading(null, $"'{path}' could not be read: {failure.Message}");
-        }
-        catch (UnauthorizedAccessException failure)
-        {
-            return new RegistrationSettingsReading(null, $"'{path}' could not be read: {failure.Message}");
-        }
-
-        return Parse(text, path);
+        return text is not null ? Parse(text, path)
+            : unreadable is not null ? new RegistrationSettingsReading(null, $"'{path}' could not be read: {unreadable}")
+            : new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
     }
 
     /// <summary>Writes the settings, beside the file and then moved over it, so a reader never meets half a file.</summary>

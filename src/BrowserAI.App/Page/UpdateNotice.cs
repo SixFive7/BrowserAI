@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.App.Page;
@@ -34,13 +35,7 @@ internal static class UpdateNoticeFile
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
 
-        string text;
-
-        try
-        {
-            text = await File.ReadAllTextAsync(Path.Combine(dataRoot, FileName)).ConfigureAwait(false);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        if ((await TextRecord.ReadAsync(Path.Combine(dataRoot, FileName)).ConfigureAwait(false)).Text is not { } text)
         {
             return null;
         }
@@ -52,11 +47,10 @@ internal static class UpdateNoticeFile
             : null;
     }
 
-    /// <summary>Writes the record beside itself and then moves it into place.</summary>
+    /// <summary>Writes the record, and makes the folder first when it is not there.</summary>
     /// <remarks>
-    /// The move waits for a reader that holds the file (<see cref="FileSystemThread.ReplaceFileAsync"/>).
-    /// Without that wait a read at that instant makes the write fail, and a notice marked seen comes back
-    /// after the next start.
+    /// <see cref="TextRecord.WriteAsync"/> waits for a reader that holds the file. Without that wait a read at that
+    /// instant makes the write fail, and a notice marked seen comes back after the next start.
     /// </remarks>
     /// <exception cref="IOException">The record could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The record could not be written.</exception>
@@ -65,11 +59,7 @@ internal static class UpdateNoticeFile
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         ArgumentNullException.ThrowIfNull(notice);
 
-        var path = Path.Combine(dataRoot, FileName);
-        var temporary = path + ".partial";
-
         _ = await FileSystemThread.CreateDirectoryAsync(dataRoot).ConfigureAwait(false);
-        await File.WriteAllTextAsync(temporary, notice.Version + " " + (notice.Seen ? Seen : Waiting) + "\n").ConfigureAwait(false);
-        await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
+        await TextRecord.WriteAsync(Path.Combine(dataRoot, FileName), notice.Version + " " + (notice.Seen ? Seen : Waiting) + "\n").ConfigureAwait(false);
     }
 }

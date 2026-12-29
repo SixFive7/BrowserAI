@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
-using BrowserAI.Runtime;
+using BrowserAI.Hosting;
 
 namespace BrowserAI.App.Page;
 
@@ -46,13 +46,7 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
     /// <inheritdoc />
     public async Task<PageListenerRecall> ReadAsync()
     {
-        string text;
-
-        try
-        {
-            text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        if ((await TextRecord.ReadAsync(path).ConfigureAwait(false)).Text is not { } text)
         {
             return new PageListenerRecall(null, 0);
         }
@@ -92,15 +86,7 @@ internal sealed class PageListenerMemoryFile(string path) : IPageListenerMemory
     }
 
     /// <inheritdoc />
-    /// <remarks>
-    /// Written beside the file and moved over it, so that a reader never meets half of it. One background
-    /// serves a data root at a time, so nobody else uses the temporary name.
-    /// </remarks>
-    public async Task WriteAsync(int port, int tab, string name)
-    {
-        var temporary = path + ".partial";
-
-        await File.WriteAllTextAsync(temporary, string.Create(CultureInfo.InvariantCulture, $"port {port}\ntab {tab}\nname {name}\n")).ConfigureAwait(false);
-        await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
-    }
+    /// <remarks>One background serves a data root at a time, so nobody else writes the part beside the file.</remarks>
+    public Task WriteAsync(int port, int tab, string name) =>
+        TextRecord.WriteAsync(path, string.Create(CultureInfo.InvariantCulture, $"port {port}\ntab {tab}\nname {name}\n"));
 }

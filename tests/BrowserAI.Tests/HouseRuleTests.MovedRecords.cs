@@ -23,6 +23,12 @@ internal sealed partial class HouseRuleTests
     /// <summary>The waiting move, composed so that this file does not match its own scan.</summary>
     private const string WaitingMove = "Replace" + "FileAsync(";
 
+    /// <summary>The file with the writer that several records share, which makes the waiting move for them.</summary>
+    private const string RecordWriterFile = @"BrowserAI.Core\Hosting\TextRecord.cs";
+
+    /// <summary>A record written through that writer, which is a move into place that waits.</summary>
+    private const string RecordWrite = "TextRecord.Write" + "Async(";
+
     /// <summary>The move that replaces a file and waits for nothing.</summary>
     private const string BareMove = "Move" + "FileAsync(";
 
@@ -77,9 +83,13 @@ internal sealed partial class HouseRuleTests
         // Not vacuous: the waiting move's own call.
         await Assert.That(moves.Count(move => move.Writer == WaitingMoveFile)).IsEqualTo(1);
 
+        // The writer that several records share is no record itself, and makes one move: the waiting one.
+        await Assert.That(moves.Where(move => move.Writer == RecordWriterFile).Select(move => move.Call.StartsWith(WaitingMove, StringComparison.Ordinal))).IsEquivalentTo([true]);
+
         // The controls.
         string[] bare = ["        await FileSystemThread." + BareMove + "temporary, path, " + Replacing + ").ConfigureAwait(false);"];
         string[] waiting = ["        await FileSystemThread." + WaitingMove + "temporary, path).ConfigureAwait(false);"];
+        string[] shared = ["        await " + RecordWrite + "path, text).ConfigureAwait(false);"];
         string[] renaming = ["        await FileSystemThread." + BareMove + "temporary, path, overwrite: false).ConfigureAwait(false);"];
 
         // A writer of a row that replaces its record without waiting is named.
@@ -88,6 +98,10 @@ internal sealed partial class HouseRuleTests
         // A move into place in a file with no row is named, and so is a row whose file moves nothing.
         await Assert.That(MoveOffences([.. Rows(waiting, MovedRecords), (@"BrowserAI\Somewhere\New.cs", MovesIntoPlace(waiting[0])[0])]).Count).IsEqualTo(1);
         await Assert.That(MoveOffences([.. Rows(waiting, MovedRecords[1..])]).Count).IsEqualTo(1);
+
+        // A record that goes through the shared writer waits, and needs a row like any other.
+        await Assert.That(MoveOffences([.. Rows(shared, MovedRecords)])).IsEmpty();
+        await Assert.That(MoveOffences([.. Rows(shared, MovedRecords), (@"BrowserAI\Somewhere\New.cs", MovesIntoPlace(shared[0])[0])]).Count).IsEqualTo(1);
 
         // A rename that replaces nothing is not a move into place.
         await Assert.That(MovesIntoPlace(renaming[0])).IsEmpty();
@@ -199,13 +213,14 @@ internal sealed partial class HouseRuleTests
         [.. rows.SelectMany(row => MovesIntoPlace(string.Join('\n', lines)).Select(call => (row.Writer, call)))];
 
     /// <summary>
-    /// Every move into place in one file's code: the waiting move, and a move that replaces.
+    /// Every move into place in one file's code: the waiting move, a record written through the shared writer, and
+    /// a move that replaces.
     /// </summary>
     private static List<string> MovesIntoPlace(string code)
     {
         var calls = new List<string>();
 
-        foreach (var needle in new[] { WaitingMove, BareMove })
+        foreach (var needle in new[] { WaitingMove, RecordWrite, BareMove })
         {
             for (var at = code.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = code.IndexOf(needle, at + 1, StringComparison.Ordinal))
             {
@@ -213,7 +228,7 @@ internal sealed partial class HouseRuleTests
                 var call = code[at..(MatchingAt(code, open, '(', ')') + 1)];
                 var declared = code[..at].TrimEnd().EndsWith("Task", StringComparison.Ordinal);
 
-                if (!declared && (needle == WaitingMove || call.Contains(Replacing, StringComparison.Ordinal)))
+                if (!declared && (needle != BareMove || call.Contains(Replacing, StringComparison.Ordinal)))
                 {
                     calls.Add(call);
                 }
@@ -246,7 +261,7 @@ internal sealed partial class HouseRuleTests
     {
         var offences = new List<string>();
 
-        foreach (var (writer, call) in moves.Where(static move => move.Writer != WaitingMoveFile))
+        foreach (var (writer, call) in moves.Where(static move => move.Writer is not (WaitingMoveFile or RecordWriterFile)))
         {
             var row = Array.Find(MovedRecords, record => string.Equals(record.Writer, writer, StringComparison.OrdinalIgnoreCase));
 
@@ -254,7 +269,7 @@ internal sealed partial class HouseRuleTests
             {
                 offences.Add($"{writer}: '{call}' moves a record into place, and no row of HouseRuleTests.MovedRecords names the file, the reader a poll asks or the names its path is given");
             }
-            else if (row.Keeps is null && !call.StartsWith(WaitingMove, StringComparison.Ordinal))
+            else if (row.Keeps is null && !call.StartsWith(WaitingMove, StringComparison.Ordinal) && !call.StartsWith(RecordWrite, StringComparison.Ordinal))
             {
                 offences.Add($"{writer}: '{call}' replaces the record and takes the first refusal for the answer; move it through FileSystemThread.{WaitingMove}...) so a reader holding it is waited out");
             }
