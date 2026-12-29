@@ -141,8 +141,8 @@ internal sealed partial class RunOptionTests
 
     /// <summary>
     /// Every launch gets an archive file of its own at the root of the output folder. Playwright
-    /// truncates the path it is given, so a fixed name would destroy the previous run's capture when a
-    /// session is resumed. The timestamp in the name prevents that, so the name's form is asserted.
+    /// truncates the path it is given, so a name that was used before would destroy an earlier run's
+    /// capture when a session is resumed.
     /// </summary>
     [Test]
     public async Task EveryLaunchGetsItsOwnArchiveFilenameAtTheOutputRoot()
@@ -163,6 +163,11 @@ internal sealed partial class RunOptionTests
             .IsEqualTo(Path.Combine(session.FullPath, SessionLayout.OutputFolderName));
 
         await Assert.That(TimestampedArchive().IsMatch(Path.GetFileName(config.HarPath!))).IsTrue();
+
+        // Also when the clock shows the same moment again, as it does when summer time ends.
+        var moment = DateTimeOffset.Now;
+
+        await Assert.That(BrowserConfiguration.NewHarName(moment)).IsNotEqualTo(BrowserConfiguration.NewHarName(moment));
 
         // The folder is created with the rest of the config's directories, so a missing one cannot fail
         // a launch.
@@ -304,7 +309,7 @@ internal sealed partial class RunOptionTests
         return JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
     }
 
-    [GeneratedRegex(@"^network-\d{8}-\d{9}\.har$")]
+    [GeneratedRegex(@"^network-\d{8}-\d{9}-[0-9a-f]{8}\.har$")]
     private static partial Regex TimestampedArchive();
 
     private static async Task<JsonObject> CallAsync(McpTestHarness rig, string tool, JsonObject arguments) =>

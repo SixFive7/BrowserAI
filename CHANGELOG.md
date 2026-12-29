@@ -100,6 +100,9 @@ puts each headline on the release page, with a link to its details.
   BrowserAI now also ends one of an earlier version, and a Firefox when the data folder is reached through
   a link. A session inside the `profile` folder of another one no longer costs that one its browser.
 
+- 🐛 **A network recording never takes the place of an older one.**
+  Its name had the local time and nothing else, and that comes twice when the clock is set back.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

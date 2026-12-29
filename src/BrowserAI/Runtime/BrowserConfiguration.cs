@@ -371,13 +371,18 @@ internal static class BrowserConfiguration
             // Firefox has no such switch and needs none.
             UserAgent = IsFirefox(browser) ? null : device is not null ? device.UserAgent : headed ? null : hiddenUserAgent,
 
-            // A new name per launch: the whole archive is written over the file it is given when the context
-            // closes, so with a fixed name a resumed session would destroy the capture of the run before it.
-            HarPath = run.CaptureNetwork
-                ? Path.Combine(output, $"network-{DateTimeOffset.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}{HarExtension}")
-                : null,
+            HarPath = run.CaptureNetwork ? Path.Combine(output, NewHarName(DateTimeOffset.Now)) : null,
         });
     }
+
+    /// <summary>A new name for the archive of one launch, which says when it started.</summary>
+    /// <remarks>
+    /// The whole archive is written over the file it is given when the context closes, so with a name that was
+    /// there before a resumed session would destroy the capture of an earlier run. The time alone does not
+    /// prevent that: a clock shows the same time twice when summer time ends or when it is set back.
+    /// </remarks>
+    internal static string NewHarName(DateTimeOffset started) =>
+        $"network-{started.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}-{Guid.NewGuid().ToString("N")[..8]}{HarExtension}";
 
     /// <summary>
     /// The config of the run in which Chromium keeps a session's tabs for a phone or a tablet: the
