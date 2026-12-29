@@ -10,31 +10,12 @@ using BrowserAI.Updates;
 namespace BrowserAI.Background;
 
 /// <summary>
-/// The sessions page, read from the background's own memory: the sessions it holds
-/// and the relays connected to it.
+/// The page's sessions and connections, read from the background's own memory.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The design's "What moves", 2026-10-08</b>: the tab reads sessions and
-/// connections in memory, so no process needs a pipe of its own to be described. The
-/// page's model is kept as it was, a list of servers with their sessions: the
-/// background stands where the session host stood, holding every session, and each
-/// relay stands where a front stood, with its client's name and folder and no
-/// session of its own (<see cref="ServerDescription.Roles.Relay"/>). So the page
-/// draws them the way it drew option c's host and fronts.
-/// </para>
-/// <para>
-/// <b>The page closes nothing</b>: a relay ends with its client, or for an update
-/// through the agreement, and the background has no message that ends one relay
-/// alone. <i>Corrected 2026-10-10 (previously "The page's close answers with a sentence
-/// that says so")</i>: the maintainer's 17 a took the page's close away, and with it the
-/// refusal this answered every close with.
-/// </para>
-/// <para>
-/// <b>Each relay carries its conversation's name and its VS Code window</b>, added
-/// 2026-10-10 by the maintainer's 1.2 a and 1.5 a, read from the client's own records
-/// each time the page is read (<see cref="RelayRoster.NamedAsync"/>).
-/// </para>
+/// The page's model is a list of servers with their sessions. The background is the one server that
+/// holds every session, and each relay is one with its client's name and folder and no session
+/// (<see cref="ServerDescription.Roles.Relay"/>).
 /// </remarks>
 /// <param name="host">The sessions.</param>
 /// <param name="roster">The relays.</param>
@@ -56,12 +37,10 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
     /// <inheritdoc />
     public async Task<SessionsSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
-        // Named, so the page shows each conversation as the person sees it, read from the
-        // client's records now (1.2 a, 1.3 c, 2026-10-10).
+        // Named, so the page shows each conversation as the person sees it.
         var named = await roster.NamedAsync().ConfigureAwait(false);
         var held = host.Sessions.Held();
 
-        // Each held session's traces, listed on the file-system thread (80 b).
         await ListTracesAsync(held).ConfigureAwait(false);
 
         return Compose(held, [.. named.Select(static relay => (relay.Greeting, relay.CallInFlight, (ConversationName?)relay.Reading.Name))]);
@@ -69,12 +48,9 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
 
     /// <inheritdoc />
     /// <remarks>
-    /// <b>Reads no client's records</b>, 46 a, 2026-10-11: the watch asks this once a
-    /// second while a tab is open, and a conversation's name is read when a state is drawn.
-    /// <b>And waits for no listing</b>, since 2026-12-28 (previously it listed every held
-    /// session's traces first, on the file-system thread, where a walk over every session folder
-    /// or the delete of a large one can be ahead of it): it answers with the traces last listed
-    /// and has them listed again behind it, so a new trace is seen a peek later.
+    /// The page's watch asks this once a second, so it reads no client's records and waits for no
+    /// listing: a walk over every session folder can be ahead of it on the file-system thread. It answers
+    /// with the traces last listed and has them listed again behind it.
     /// </remarks>
     public Task<SessionsSnapshot> PeekAsync()
     {
@@ -116,7 +92,6 @@ internal sealed class BackgroundPageSessions(SessionHost host, RelayRoster roste
     /// <summary>The page's snapshot from the sessions and the relays given, and the traces last listed.</summary>
     /// <param name="held">The sessions held.</param>
     /// <param name="relays">Each relay's greeting, whether a call of its client runs, and its conversation's name when it was read.</param>
-    /// <returns>The snapshot.</returns>
     private SessionsSnapshot Compose(IReadOnlyList<HeldSession> held, IReadOnlyList<(RelayGreeting Greeting, bool CallInFlight, ConversationName? Name)> relays)
     {
         var background = new ServerDescription(

@@ -4,28 +4,18 @@
 namespace BrowserAI.Runtime;
 
 /// <summary>
-/// A thread of its own that runs the work it is handed, one item at a time and in the
-/// order it was handed over, for callers that await it.
+/// A thread of its own that runs the work it is handed, one item at a time and in order, for
+/// callers that await it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>For the calls Windows offers only synchronously</b>, decided 2026-10-12 by the
-/// maintainer, in his words verbatim: <i>"78-82 your recommendation"</i>. The relay's
-/// standard output (78 b), the process's walks over many files and its file and directory
-/// changes (80 b and 81 c), and each session store's statements (82 b) each run on such a
-/// thread: the caller awaits, and the thread that waits in the call is this one, which is
+/// For the calls Windows offers only synchronously: the relay's standard output, walks over many
+/// files, each session store's statements. The thread that waits in such a call is this one and
 /// never a pool worker.
 /// </para>
 /// <para>
-/// <b>The thread waits for its next item on its own queue's monitor, and that is the
-/// type's one kept wait.</b> A pool worker never waits here:
-/// <see cref="RunAsync{T}(Func{T})"/> queues and returns, and the item's task completes
-/// with its continuations run off this thread, so a caller's code never runs where the
-/// next item is waited for.
-/// </para>
-/// <para>
-/// <b>An item handed over from this thread runs at once</b>, inline, because queuing it
-/// behind the item that is running would wait for itself.
+/// An item handed over from this thread runs at once, inline: queued behind the item that is
+/// running, it would wait for itself.
 /// </para>
 /// </remarks>
 internal sealed class DedicatedThread : IDisposable
@@ -36,8 +26,7 @@ internal sealed class DedicatedThread : IDisposable
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _completed;
 
-    /// <summary>Starts the thread, which waits for its first item.</summary>
-    /// <param name="name">The thread's name, which a dump and a debugger show.</param>
+    /// <summary>Starts the thread, which waits for its first item. A dump and a debugger show <paramref name="name"/>.</summary>
     public DedicatedThread(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -58,9 +47,6 @@ internal sealed class DedicatedThread : IDisposable
     public Task Ended => _ended.Task;
 
     /// <summary>Runs <paramref name="work"/> on this thread, after every item handed over before it.</summary>
-    /// <typeparam name="T">What the work returns.</typeparam>
-    /// <param name="work">The work, which runs synchronously on this thread.</param>
-    /// <returns>Its result, or its exception.</returns>
     /// <exception cref="ObjectDisposedException">The thread was told to end.</exception>
     public Task<T> RunAsync<T>(Func<T> work)
     {
@@ -84,8 +70,6 @@ internal sealed class DedicatedThread : IDisposable
     }
 
     /// <summary>Runs <paramref name="work"/> on this thread, after every item handed over before it.</summary>
-    /// <param name="work">The work, which runs synchronously on this thread.</param>
-    /// <returns>Its completion, or its exception.</returns>
     /// <exception cref="ObjectDisposedException">The thread was told to end.</exception>
     public Task RunAsync(Action work)
     {
@@ -98,10 +82,7 @@ internal sealed class DedicatedThread : IDisposable
         });
     }
 
-    /// <summary>
-    /// Takes no more work: the thread runs what it holds and then ends. Calling it again
-    /// does nothing.
-    /// </summary>
+    /// <summary>Takes no more work: the thread runs what it holds and then ends. Calling it again does nothing.</summary>
     public void Complete()
     {
         lock (_gate)
@@ -117,7 +98,7 @@ internal sealed class DedicatedThread : IDisposable
         }
     }
 
-    /// <summary>The same as <see cref="Complete"/>: the thread runs what it holds and then ends.</summary>
+    /// <summary>The same as <see cref="Complete"/>.</summary>
     public void Dispose() => Complete();
 
     private static Task<T> Inline<T>(Func<T> work)
@@ -145,7 +126,7 @@ internal sealed class DedicatedThread : IDisposable
             {
                 while (_items.Count is 0)
                 {
-#pragma warning disable RS0030 // Kept at the maintainer's 78 b, 80 b and 82 b: a thread of its own waits for its next item, and it is never a pool worker.
+#pragma warning disable RS0030 // A thread of its own waits for its next item, never a pool worker.
                     _ = Monitor.Wait(_gate);
 #pragma warning restore RS0030
                 }
@@ -180,7 +161,7 @@ internal sealed class DedicatedThread : IDisposable
         }
     }
 
-    /// <summary>One item, and the task its caller awaits.</summary>
+    /// <summary>One item, and the task its caller awaits. Continuations run off this thread.</summary>
     private sealed class Item<T>(Func<T> work) : Item
     {
         private readonly TaskCompletionSource<T> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);

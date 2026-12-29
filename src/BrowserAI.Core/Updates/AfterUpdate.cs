@@ -19,27 +19,17 @@ internal enum AfterUpdateOutcome
     NotAVersion,
 }
 
-/// <summary>
-/// The start Velopack makes once an apply has run: <c>--after-update &lt;version&gt;</c>.
-/// </summary>
+/// <summary>The start Velopack makes once an apply has run: <c>--after-update &lt;version&gt;</c>.</summary>
 /// <remarks>
 /// <para>
-/// <b>The after-update work happens in Velopack's restart and never in
-/// <c>--veloapp-updated</c></b>, RESOLUTIONS of 2026-10-08: the hook runs inside
-/// a 15-second limit and anything it starts from the install root is ended by the
-/// kill pass that follows it, measured 2026-10-08 at Velopack 1.2.161, 3 runs of
-/// 3 (step 0 of the one-binary build, <c>.work/step0-velopack/FINDINGS.md</c>).
-/// The restart comes after that pass.
+/// The work after an update happens in this start and never in the <c>--veloapp-updated</c> hook:
+/// Velopack 1.2 gives that hook 15 seconds and ends everything it started from the install root.
 /// </para>
 /// <para>
-/// ⚠️ <b>A failed apply starts the OLD version with the SAME arguments</b>, and
-/// with the same <c>VELOPACK_RESTART=true</c>, measured the same day 3 runs of 3:
-/// nothing in the arguments or the environment says which way it went. So the
-/// background puts the version it is installing into the arguments
-/// (<see cref="RestartArguments"/>), and this start compares it with its own:
-/// the same version is an install, any other is a failure. <b>Every BrowserAI
-/// process is gone either way</b>, so the start asks the Task Scheduler for the
-/// background in both outcomes.
+/// A failed apply starts the old version with the same arguments and the same
+/// <c>VELOPACK_RESTART=true</c>. So the arguments carry the version being installed, and this
+/// start compares it with its own. Every BrowserAI process is gone either way, so it asks for the
+/// background in every outcome.
 /// </para>
 /// </remarks>
 internal static class AfterUpdate
@@ -48,17 +38,13 @@ internal static class AfterUpdate
     public const string Argument = "--after-update";
 
     /// <summary>What the background hands Velopack to start BrowserAI with after an apply.</summary>
-    /// <param name="version">The version being installed.</param>
-    /// <returns><c>--after-update</c> and the version.</returns>
     public static IReadOnlyList<string> RestartArguments(string version)
     {
         ArgumentException.ThrowIfNullOrEmpty(version);
         return [Argument, version];
     }
 
-    /// <summary>The version an after-update start was told to expect.</summary>
-    /// <param name="arguments">The process's arguments.</param>
-    /// <returns>The value after <see cref="Argument"/>, or <see langword="null"/> when it is absent or has no value.</returns>
+    /// <summary>The value after <see cref="Argument"/>, or <see langword="null"/> when it is absent or has no value.</summary>
     public static string? TargetIn(IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
@@ -75,22 +61,13 @@ internal static class AfterUpdate
     }
 
     /// <summary>
-    /// The version a start is an after-update start for: the one its argument names, or,
-    /// for a restart Velopack made with no such argument, this build's own.
+    /// The version a start is an after-update start for: the one its argument names, or, for a restart
+    /// Velopack made without that argument, this build's own.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// ⚠️ <b>The maintainer's 20, 2026-10-10, in his words verbatim: <i>"20 nothing except
-    /// for the toast"</i></b>: after an update no dashboard tab opens, and the installed
-    /// toast, with its <i>Changelog</i> button, is what the person gets. A restart Velopack
-    /// makes after an apply carries <c>VELOPACK_RESTART</c>, and the background puts
-    /// <see cref="Argument"/> into its own; a restart with none came from an apply that
-    /// another build made, such as 1.1.0 applying this one. The process it starts is the
-    /// new version, since a failed apply starts the old one and its code is not this, so
-    /// it is this build's install. <i>Until that day such a start went on as a person's
-    /// start and opened a tab, the tab Q338 of 2026-10-01 had asked for after every
-    /// update.</i>
-    /// </para>
+    /// An older build that applies this one hands over no such argument. The process is the new version
+    /// then, because a failed apply starts the old one. Taken for a person's start, it would open the
+    /// page after an update.
     /// </remarks>
     /// <param name="arguments">The process's arguments.</param>
     /// <param name="restarted">Whether Velopack's restart started this process, as <c>VELOPACK_RESTART</c> said before it was cleared.</param>
@@ -104,17 +81,7 @@ internal static class AfterUpdate
         return TargetIn(arguments) ?? (restarted ? thisBuild : null);
     }
 
-    /// <summary>Tells an install from a failure.</summary>
-    /// <remarks>
-    /// <b>Compared the way Velopack compares versions</b>, through its own
-    /// <see cref="SemanticVersion"/>: equal when the four numbers and the
-    /// pre-release labels are, the labels without regard to case and build metadata
-    /// ignored (Velopack 1.2.161, <c>SemanticVersion.cs</c>, <c>CompareTo</c> and
-    /// <c>Equals</c>).
-    /// </remarks>
-    /// <param name="target">The version the apply was for.</param>
-    /// <param name="running">The version this process is.</param>
-    /// <returns>What the start found.</returns>
+    /// <summary>Tells an install from a failure, by Velopack's own comparison, which ignores build metadata and the case of a label.</summary>
     public static AfterUpdateOutcome Judge(string target, string running)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -128,16 +95,7 @@ internal static class AfterUpdate
         return wanted == current ? AfterUpdateOutcome.Installed : AfterUpdateOutcome.Failed;
     }
 
-    /// <summary>Where Velopack writes its own account of an apply for one pack.</summary>
-    /// <remarks>
-    /// <c>%LocalAppData%\velopack\velopack_&lt;packId&gt;.log</c>, read at Velopack
-    /// 1.2.161 (<c>src/lib-rust/src/logging.rs:57-72</c>), and a failed apply's
-    /// account was found at the end of it on 2026-10-08, 3 runs of 3 (step 0 of the
-    /// one-binary build, <c>.work/step0-velopack/FINDINGS.md</c>).
-    /// </remarks>
-    /// <param name="localAppData">The user's local application data folder.</param>
-    /// <param name="packId">The pack id the install came from.</param>
-    /// <returns>The log's path.</returns>
+    /// <summary>Where Velopack writes its own account of an apply for one pack. A failed apply is at the end of it.</summary>
     public static string VelopackLogPath(string localAppData, string packId)
     {
         ArgumentException.ThrowIfNullOrEmpty(localAppData);
@@ -147,8 +105,8 @@ internal static class AfterUpdate
     }
 
     /// <summary>
-    /// Raises the installed or the failed toast for an after-update start, then asks
-    /// for the background.
+    /// Raises the installed or the failed toast for an after-update start, then asks for the
+    /// background.
     /// </summary>
     /// <param name="target">The version the apply was for.</param>
     /// <param name="running">The version this process is.</param>

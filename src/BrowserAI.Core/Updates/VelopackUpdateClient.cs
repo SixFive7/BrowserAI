@@ -9,37 +9,18 @@ using Velopack.Locators;
 namespace BrowserAI.Updates;
 
 /// <summary>
-/// The real <see cref="IUpdateClient"/>: the only type in the product that
-/// constructs an <see cref="UpdateManager"/>.
+/// The real <see cref="IUpdateClient"/>, and the only type that makes an <see cref="UpdateManager"/>.
+/// Making one is cheap and sends no request.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>The channel reaches Velopack through
-/// <see cref="UpdateOptions.ExplicitChannel"/> and through nothing else</b>, and
+/// The channel reaches Velopack through <see cref="UpdateOptions.ExplicitChannel"/> alone.
 /// <see cref="UpdateFeed"/> has already refused a base URL that carries one.
-/// Two independent guards on the same hazard, because it is the one that cannot
-/// be recovered from in the field.
 /// </para>
 /// <para>
-/// ⚠️ <b><see cref="UpdateOptions.AllowVersionDowngrade"/> stays off</b>, his question
-/// 265 of 2026-12-28, in his words verbatim: <i>"265*"</i>. BrowserAI only goes forward: a
-/// source whose newest version is older than the installed one offers nothing, and a bad
-/// release is followed by a repaired one with a higher version. The release script has the
-/// same rule, <c>build/Test-ReleaseVersion.ps1</c>, which refuses a lower version with no
-/// switch to allow it. It is written out here, although it is Velopack's default, because it is
-/// a decision. <i>Corrected 2026-12-28 (previously on, as the client's half of a rollback):</i>
-/// BrowserAI went back by itself when its source did.
-/// </para>
-/// <para>
-/// <b>Constructing this is cheap and issues no request.</b> The landmine list
-/// this product was built against said an <c>UpdateManager</c> touches
-/// the network on construction; that never applied to 1.2.0 and does not apply at
-/// the resolved 1.2.158 either, re-read 2026-09-23 -- the constructor
-/// only assigns fields
-/// ([kb](../../../internals/kb/packaging/velopack.md#5-reading-the-installed-version-must-not-touch-the-network)).
-/// The installed version is still read from
-/// <see cref="InstallLocation"/> and not from here, because that is the type
-/// that owns the locator.
+/// BrowserAI only goes forward, so <see cref="UpdateOptions.AllowVersionDowngrade"/> is off, and it
+/// is written out although that is Velopack's default. A bad release is followed by a repaired one
+/// with a higher version. <c>build/Test-ReleaseVersion.ps1</c> holds the same rule for a release.
 /// </para>
 /// </remarks>
 internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
@@ -50,7 +31,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 
     /// <summary>Builds a client against a feed.</summary>
     /// <param name="feed">The feed, already validated.</param>
-    /// <param name="locator">Where this install is, or <see langword="null"/> for Velopack's own reading of it: the suite's seam.</param>
+    /// <param name="locator">Where this install is, or <see langword="null"/> for Velopack's own reading of it: for tests.</param>
     public VelopackUpdateClient(UpdateFeed feed, IVelopackLocator? locator = null)
     {
         ArgumentNullException.ThrowIfNull(feed);
@@ -75,10 +56,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // CheckForUpdatesAsync takes no token. The caller's timers are what bound
-        // it, and they bound it by abandoning the wait and not by cancelling
-        // the request -- which is honest about what this API can do, instead of
-        // passing a token that is ignored.
+        // CheckForUpdatesAsync takes no token. The caller bounds it by no longer waiting for it.
         var info = await _manager.CheckForUpdatesAsync().ConfigureAwait(false);
 
         return info is null
@@ -105,18 +83,8 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// <b>No request is made.</b> <c>UpdatePendingRestart</c> reads the packages
-    /// directory through the locator and compares versions, read at Velopack
-    /// 1.2.158 (<c>UpdateManager.cs</c>); in a process that is not installed the
-    /// installed version is unknown and the answer is always none.
-    /// </para>
-    /// <para>
-    /// ⚠️ <i>Corrected 2026-10-10 by addition: this was <c>Pending</c>, the
-    /// coordinator's name for the reading, and <c>Staged</c> answered through it.
-    /// <c>Pending</c> was deleted with <c>IStagedUpdates</c>, by the maintainer's
-    /// decision "9 a", and the background's update core asks this one.</i>
-    /// </para>
+    /// It sends no request: <c>UpdatePendingRestart</c> reads the packages folder. In a process that is
+    /// not installed the answer is always none.
     /// </remarks>
     public UpdateCandidate? Staged() =>
         _manager.UpdatePendingRestart is { } asset
@@ -130,20 +98,6 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             }
             : null;
 
-    // ⚠️ DELETED 2026-10-10, by the maintainer's decision "9 a":
-    // ApplyAfterThisProcessExits, WaitExitThenApplyUpdates with silent: true and
-    // restart: false, which took a candidate from a feed check (UpdateInfo) or from
-    // the packages directory (VelopackAsset). A server's own update lane and the
-    // coordinator called it, both went with S a on 2026-10-08, and nothing called it
-    // after that day. The background applies with a restart, below.
-
-    // ⚠️ DELETED 2026-10-10 too, by the same decision: ApplyAndRestart,
-    // WaitExitThenApplyUpdates with silent: true and restart: true and no arguments,
-    // the configuration app's own install and then the browser tab's (Q310 a), which
-    // took a candidate from a feed check or a package already on disk. Its one
-    // caller, the page's VelopackPageUpdates, was deleted the same day in c79af928,
-    // so nothing called it after that commit.
-
     /// <inheritdoc />
     public void ApplyAndRestartAfterThisProcessExits(UpdateCandidate candidate, IReadOnlyList<string> restartArguments)
     {
@@ -152,15 +106,11 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 
         var asset = AssetOf(candidate) ?? throw new InvalidOperationException("This candidate did not come from the Velopack client and cannot be applied by it.");
 
-        // silent: no window and no dialog, the background has nobody at a
-        // keyboard. restart: true, so Velopack starts BrowserAI again after the
-        // apply, and after a failed one too, which is the only way a failure is
-        // ever told. waitPid is this process, supplied by Velopack itself.
+        // silent, because the background has no person in front of it. With a restart, so that BrowserAI
+        // starts again after a failed install too, which is the only way anybody hears of the failure.
         //
-        // At Normal processor priority since 2026-12-26, and at Normal disk priority as this
-        // process's own is Low since 2026-12-28: the updater runs the hooks of the old and the
-        // new version, which Velopack ends after 15 s each and gives no priority of their own,
-        // and they take the updater's. The start it makes afterwards lowers itself.
+        // At Normal priority, because the updater runs the hooks of the old and the new version, which take
+        // its priority and which Velopack ends after 15 s each. What it starts afterwards lowers itself.
         _ = ProcessPriority.AtNormal(() =>
         {
             _manager.WaitExitThenApplyUpdates(asset, silent: true, restart: true, restartArgs: [.. restartArguments]);
@@ -170,8 +120,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
 
     /// <inheritdoc />
     /// <remarks>
-    /// <b>Its file name and nothing in front of it</b>, in the folder Velopack put it in
-    /// (<c>VelopackLocatorExtensions.GetLocalPackagePath</c>, 1.2.161), so a name a feed made up
+    /// Only the package's file name counts, in Velopack's own folder, so a name that a feed made up
     /// deletes nothing anywhere else.
     /// </remarks>
     public Task DropAsync(UpdateCandidate candidate)
@@ -186,9 +135,7 @@ internal sealed class VelopackUpdateClient : IBackgroundUpdateClient
             : Task.CompletedTask;
     }
 
-    /// <summary>Velopack's own description of a candidate's package.</summary>
-    /// <param name="candidate">The candidate.</param>
-    /// <returns>It, or <see langword="null"/> for a candidate this client did not make.</returns>
+    /// <summary>Velopack's own description of a candidate's package, or <see langword="null"/> for a candidate this client did not make.</summary>
     private static VelopackAsset? AssetOf(UpdateCandidate candidate) => candidate.Native switch
     {
         UpdateInfo info => info.TargetFullRelease,

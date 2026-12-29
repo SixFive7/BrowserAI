@@ -9,30 +9,13 @@ using BrowserAI.Runtime;
 namespace BrowserAI.Background;
 
 /// <summary>
-/// The page's CPU and memory, read by the background from Windows: itself, each relay and
-/// each open session's job.
+/// The page's CPU and memory, read from Windows: the background itself, each relay, and each open
+/// session's job, which holds the node child, its console host and every browser process it started.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 59 b, 62 a and 65 a, 2026-10-11</b>, and his words verbatim: <i>"Show
-/// this all with realtime updates. Show the separate process memory and the shared base
-/// separately. The page has to show it all clearly."</i> What a session uses is what its
-/// job holds: the node child, its console host and every browser process it started, and
-/// nothing else, since a job is one session's. A relay is read through its process, which the
-/// roster holds from its connection. The background reads itself.
-/// </para>
-/// <para>
-/// <b>A browser is told from its server by its full image path</b>, under the browsers
-/// root in any spelling Windows answers with, the way <see cref="BrowserProcesses.RunningFrom"/>
-/// matches one, and never by an image name. A member's image is read once, the first
-/// reading that meets the process, and kept by its pid and creation time.
-/// </para>
-/// <para>
-/// <b>Every reading runs on a thread of its own</b>, <c>BrowserAI usage</c>: none of the
-/// calls has an asynchronous form, and the page awaits the reading, so no pool worker waits
-/// in one (54). What a reading costs is in
-/// <see href="../../../internals/kb/windows/processes.md">the kb</see>.
-/// </para>
+/// A browser is told from its server by its full image path, under the browsers root, and never by an
+/// image name. The readings run on a thread of their own, because none of the calls has an
+/// asynchronous form. What one costs is in <c>internals/kb/windows/processes.md</c>.
 /// </remarks>
 internal sealed class BackgroundPageUsage : IPageUsage, IDisposable
 {
@@ -74,8 +57,8 @@ internal sealed class BackgroundPageUsage : IPageUsage, IDisposable
     /// <summary>One reading, on the reading's thread.</summary>
     private UsageReading Read()
     {
-        // A Windows that will not report this process will not report any: the figures are
-        // then not measured, and never zero.
+        // A Windows that will not report this process will not report any: the figures are then not
+        // measured, and never zero.
         if (ProcessUsage.OfThisProcess() is not { } self)
         {
             return new UsageReading(default, [], [], Environment.ProcessorCount) { Unreadable = true };

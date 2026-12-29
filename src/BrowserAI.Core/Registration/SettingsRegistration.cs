@@ -8,92 +8,53 @@ namespace BrowserAI.Registration;
 /// <summary>What one pass that follows the settings concluded.</summary>
 /// <param name="Intent">What asked for it: a start, or a setting changed on the page.</param>
 /// <param name="At">When it ran.</param>
-/// <param name="NotFollowed">
-/// Why no app was looked at, or <see langword="null"/> when RegisterAI was run: the settings
-/// could not be read, this build is not installed, an uninstall is under way, or the background
-/// is stopping.
-/// </param>
+/// <param name="NotFollowed">Why no app was looked at, or <see langword="null"/> when RegisterAI was run.</param>
 /// <param name="Clients">One per app RegisterAI answered about, in its order; empty when <paramref name="NotFollowed"/> is set, and where <paramref name="Problem"/> covers them all.</param>
 /// <param name="Wrote">Whether the pass had something to say, which is also when the record was written.</param>
-/// <param name="Problem">Why the run, or part of it, says nothing about any app (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>. Added 2026-12-26.</param>
+/// <param name="Problem">Why the run, or part of it, says nothing about any app (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>.</param>
 internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset At, string? NotFollowed, IReadOnlyList<ClientRegistration> Clients, bool Wrote, string? Problem = null)
 {
     /// <summary>What the pass concluded for one app, or <see langword="null"/>.</summary>
-    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
-    /// <returns>The app's part of the pass.</returns>
     public ClientRegistration? For(string key) =>
         Clients.FirstOrDefault(client => string.Equals(client.Key, key, StringComparison.Ordinal));
 }
 
 /// <summary>
-/// Makes each app's entry what BrowserAI's settings say: at every start of the background,
-/// and when a person changes a setting on the page.
+/// Makes each app's entry what BrowserAI's settings say: at every start of the background, and
+/// when a person changes a setting on the page.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>229, 231 b and 232 b.</b> The maintainer's words of 2026-12-15, verbatim: <i>"229 I want
-/// registration (if enabled in the browserai settings and by default it is) to make sure the
-/// registration is re-done if need be on every install, update and launch so that it follows
-/// the settings as set in browserai."</i> And of 2026-12-21, verbatim: <i>"231 I want this true
-/// for everything RegisterAI registers. All mcp servers all tools, all projects."</i>
+/// One <c>register</c>, with no reading before it: RegisterAI reads every app and writes only
+/// what differs. RegisterAI 1.0.0 took 0.8 s with three apps where nothing changed, and 2.8 s
+/// where it wrote all three. Where a person switched an app off, <see cref="RegistrationRuns"/>
+/// asks which apps there are first, and takes our entry out of that app afterwards.
 /// </para>
 /// <para>
-/// ⚠️ <b>One <c>register</c>, and nothing read before it, since 2026-12-26.</b> RegisterAI reads
-/// every app, writes only what differs, and answers in under a second when nothing does, so
-/// asking it to register is asking it to look. Measured with three apps on one PC: 0.8 s where
-/// nothing changed, on 2026-12-27, and 2.8 s where it wrote all three, the day before. Where a
-/// person switched an app off, <see cref="RegistrationRuns"/> asks which apps there are before it,
-/// and takes an entry of ours out of that app after it.
-/// <i>Previously a start ran <c>status</c>, judged each app here, and ran a <c>register</c> or an
-/// <c>unregister</c> for those that differed.</i>
+/// Only one thing is remembered between starts: that BrowserAI still has to be taken out of an
+/// app (<see cref="RegistrationSettings.ToTakeOut"/>), which no app's own settings can say. An
+/// app that takes a write of an approval and does not keep it would cost a write at every start.
 /// </para>
 /// <para>
-/// ⚠️ <b>One thing is remembered from one start to the next, since 2026-12-27: that BrowserAI still
-/// has to be taken out of an app a person switched off</b>
-/// (<see cref="RegistrationSettings.ToTakeOut"/>), which no app's own settings can say. <i>Corrected
-/// that day (previously "Nothing is remembered from one start to the next, since the same day").</i>
-/// An approval an app did not keep is not remembered since 2026-12-26. <i>Previously
-/// the record held an approval an app had not kept, by that app's executable, and a start did not
-/// ask for it again until something changed (<c>approvalNotKept</c>)</i>, because asking cost a
-/// start of that app each time. RegisterAI 1.0.0 answers such a run without writing: 0.9 s where a
-/// person's own rule wins, measured with a deny rule in one app's settings. The build's choice, for
-/// his review. <b>Not measured</b>: an app that takes a write and does not keep it, which would cost a
-/// write at every start.
+/// Never <c>--replace</c>: without it RegisterAI keeps an entry of ours that names this server
+/// and writes only the setting that differs, so a rule a person wrote for one tool survives.
 /// </para>
 /// <para>
-/// <b>A start that changed nothing says nothing</b>, by RegisterAI's own rule
-/// (<see cref="McpRegistrar.ChangedNothing"/>): one line in the log, no record, and nothing on the
-/// page that a reading of each app does not show as well. Everything else is in the record, in the
-/// log and on the page, a removal that was finished included.
-/// </para>
-/// <para>
-/// <b>Never <c>--replace</c></b>: a register over an entry of ours that names this server keeps
-/// it, and RegisterAI writes only the setting that differs, so a rule a person wrote for one tool
-/// survives a start.
-/// </para>
-/// <para>
-/// <b>Every run with RegisterAI's own budget</b>, <see cref="RegistrationBudget.Unbounded"/>,
-/// and no run is ended by BrowserAI's stop: a stop only keeps the next run from starting
-/// (<see cref="SettingsFollower"/>).
-/// </para>
-/// <para>
-/// <b>Never throws.</b> A pass that could not do something is a sentence in its outcome and a
-/// line in the log, so a start is never held up and never fails for it.
+/// A pass never throws. What it could not do is a sentence in its outcome and a line in the log.
+/// One that changed nothing (<see cref="McpRegistrar.ChangedNothing"/>) is one line in the log
+/// and no record.
 /// </para>
 /// </remarks>
 internal static class SettingsRegistration
 {
-    /// <summary>The file an uninstall writes into the install root before it stops the background.</summary>
-    /// <remarks>
-    /// <b>A pass that meets it follows nothing</b>, so that a background started while an
-    /// uninstall runs cannot put back an entry the uninstall takes out. It goes with the install
-    /// root, and an install takes it away (<see cref="HookRegistration"/>).
-    /// </remarks>
+    /// <summary>
+    /// The file an uninstall writes into the install root before it stops the background. A pass that
+    /// meets it follows nothing, so a background started while an uninstall runs cannot put back an
+    /// entry the uninstall takes out. An install takes it away (<see cref="HookRegistration"/>).
+    /// </summary>
     public const string UninstallMarkerFileName = "uninstalling";
 
     /// <summary>Where the marker of an uninstall under way is.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <returns>The path.</returns>
     public static string UninstallMarkerIn(string installRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
@@ -101,8 +62,6 @@ internal static class SettingsRegistration
     }
 
     /// <summary>Whether an uninstall is under way in an install root.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <returns>Whether its marker is there.</returns>
     public static bool UninstallUnderWayIn(string installRoot) => File.Exists(UninstallMarkerIn(installRoot));
 
     /// <summary>Makes each app's entry follow BrowserAI's settings.</summary>
@@ -135,7 +94,7 @@ internal static class SettingsRegistration
 
         try
         {
-            // A test pack handed no folders of the apps' settings starts no RegisterAI at all (HarnessHomes).
+            // A test pack handed no folders of the apps' settings starts no RegisterAI at all.
             if (tool is RefusingRegisterAi refusing)
             {
                 RegistrationLog.NotFollowed(logger, intent, refusing.Why);
@@ -156,8 +115,7 @@ internal static class SettingsRegistration
 
             if (resolution.Target is not { } target)
             {
-                // A build that is not installed: nothing of it is ever registered, and no
-                // RegisterAI is started to read either.
+                // A build that is not installed: nothing of it is ever registered, and no RegisterAI is started to read either.
                 RegistrationLog.NotInstalledFollowsNothing(logger, resolution.Refusal);
                 return NotFollowed(intent, at, resolution.Refusal);
             }
@@ -209,17 +167,12 @@ internal static class SettingsRegistration
 
     /// <summary>
     /// Writes into the settings which apps BrowserAI still has to be taken out of, where a pass has
-    /// changed that (<see cref="RegistrationSettings.ToTakeOut"/>).
+    /// changed that. Never throws: after a failure the file still names the app, and the next start
+    /// takes BrowserAI out of it once more.
     /// </summary>
-    /// <param name="dataRoot">The data root, where the settings are.</param>
-    /// <param name="pass">The pass.</param>
-    /// <param name="logger">Where a failure is said.</param>
-    /// <returns>The write. Never throws: the file then still names the app, and the next start takes BrowserAI out of it once more.</returns>
     /// <remarks>
-    /// <b>The file is read again first</b>, so that what is written is the settings as they stand and
-    /// this one thing. Every change on the page takes the gate and the lock this pass holds
-    /// (<see cref="SettingsFollower"/>), so nothing changes them in between but a hook that did not
-    /// wait any longer.
+    /// The file is read again first, because a hook that did not wait any longer for the lock may
+    /// have changed it.
     /// </remarks>
     internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger)
     {
@@ -246,8 +199,6 @@ internal static class SettingsRegistration
     }
 
     /// <summary>What a pass concludes when it meets the marker of an uninstall under way.</summary>
-    /// <param name="installRoot">The install root.</param>
-    /// <returns>The sentence.</returns>
     internal static string UninstallingSentence(string installRoot) => $"BrowserAI is being uninstalled from '{installRoot}', so nothing was set up or removed.";
 
     /// <summary>Why a pass may not go on, or <see langword="null"/> when it may.</summary>

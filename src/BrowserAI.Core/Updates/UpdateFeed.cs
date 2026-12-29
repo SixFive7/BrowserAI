@@ -6,49 +6,21 @@ using System.Globalization;
 namespace BrowserAI.Updates;
 
 /// <summary>
-/// Where updates come from, and on which channel -- with the one arrangement
-/// that bricks a fleet made impossible to express.
+/// Where updates come from and on which channel. It refuses every combination that would answer 404
+/// for good, because a client that cannot reach its feed cannot be given a repaired version either:
+/// every install would need a manual reinstall.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>The channel must never appear in the feed URL. This is the worst of the
-/// Velopack hazards</b>
-/// ([kb](../../../internals/kb/packaging/velopack.md#1-the-channel-must-not-go-in-the-feed-url)),
-/// because it is close to unrecoverable in
-/// the field: a client that cannot reach the feed cannot be told to roll back
-/// either, so every install already shipped needs a manual reinstall.
-/// <c>SimpleWebSource</c> composes the request as
-/// <c>{BaseUrl}/releases.{channel}.json</c>, so a base URL built as
-/// <c>{BaseUrl}/{channel}</c> fetches <c>{BaseUrl}/{channel}/releases.{channel}.json</c>.
-/// A shipped Velopack product did exactly that and lost auto-update for three
-/// releases; the only recovery was a manual reinstall of every client.
+/// Velopack asks for <c>{BaseUrl}/releases.{channel}.json</c>. So the channel may not be the last
+/// part of the URL. It may not be empty, because Velopack takes an empty one as it is and asks for
+/// <c>releases..json</c>. And it has to be lower-case, because <c>vpk pack</c> writes it lower-case
+/// and the client does not.
 /// </para>
 /// <para>
-/// <b>Three refusals, each from a measured failure</b>
-/// ([kb](../../../internals/kb/packaging/velopack.md#channel----the-charters-reason-was-wrong)):
-/// a base URL whose last segment is the channel is the bug above and is refused;
-/// an empty channel is refused because <c>ExplicitChannel = ""</c> is
-/// <b>not</b> the same as unset -- the code null-coalesces, so it yields
-/// <c>releases..json</c> and a 404; and a channel that is not already lower-case
-/// is refused because <c>vpk pack</c> lower-cases it while the client does not,
-/// so <c>Beta</c> passes on NTFS and 404s on a case-sensitive object store.
-/// </para>
-/// <para>
-/// <b>A 404 is catchable but is not by itself a misconfiguration signal.</b>
-/// 1.2.0 throws <c>HttpRequestException ... 404</c> instead of failing silently --
-/// but a legitimately empty channel returns the same 404, with the same message at
-/// 1.2.161, so the answer cannot tell the two apart. ⚠️ <i>Corrected 2026-12-26
-/// (previously "so nothing here alarms on one. That discrimination needs a second
-/// signal and is not attempted", which was true of this type and not of the
-/// product)</i>: <see cref="BackgroundUpdates"/> writes the Warning <i>The update check
-/// failed</i>, event 64, for either, at every check, and does nothing else about it: no
-/// toast, and the next check at its time, held by
-/// <c>BackgroundUpdatesTests.AFeedThatThrowsCostsThatPassAndTheNextCheckRunsAtItsTime</c>.
-/// <b>It stays a Warning, every time</b>, the build's choice, for his review: a page says
-/// when the last check began and not that it failed, so that line is the only sign that
-/// an install's updates have stopped, and the channel an install follows is not empty:
-/// GitHub's latest release carried its manifest when it was read on 2026-12-26, so a 404
-/// there is a wrong address or a release without its manifest.
+/// A 404 does not say which it is: an empty channel answers the same. So
+/// <see cref="BackgroundUpdates"/> writes a warning at every failed check, the only sign that the
+/// updates of an install have stopped. More in <c>internals/kb/packaging/velopack.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class UpdateFeed
@@ -60,59 +32,30 @@ internal sealed class UpdateFeed
     }
 
     /// <summary>
-    /// The single track BrowserAI publishes on.
+    /// The one channel BrowserAI publishes on. Named although Velopack falls back to it on Windows: an
+    /// install that came from another channel's installer would otherwise go on checking that one.
     /// </summary>
-    /// <remarks>
-    /// <c>win</c> is what Velopack falls back to on Windows -- the OS short
-    /// name, <c>VelopackRuntimeInfo.SystemOs.GetOsShortName()</c>, read
-    /// 2026-09-23 from velopack/velopack@1.2.158
-    /// (<c>src/lib-csharp/VelopackRuntimeInfo.cs</c>). <b>It is the fallback and
-    /// not the first answer</b>: <c>UpdateManager.DefaultChannel</c> is
-    /// <c>Locator?.Channel ?? ...GetOsShortName()</c>, so an install stamped with
-    /// another channel resolves to that one, and
-    /// <c>Channel = options?.ExplicitChannel ?? DefaultChannel</c> is what
-    /// overrides it. Naming it here therefore costs nothing on an ordinary
-    /// install and buys the property that matters: an install that came from some
-    /// other channel's <c>Setup.exe</c> still checks this one.
-    /// *Corrected 2026-09-23 (previously "<c>win</c> is Velopack's own default
-    /// for Windows -- the OS short name, stamped into <c>sq.version</c> and read
-    /// back by the locator", which had the locator and the fallback the wrong way
-    /// round and so mis-stated why the override is load-bearing.)*
-    /// </remarks>
     public const string DefaultChannel = "win";
 
     /// <summary>The feed's base URL, with no channel anywhere in it.</summary>
     public string BaseUrl { get; }
 
-    /// <summary>
-    /// The channel, which reaches Velopack through
-    /// <c>UpdateOptions.ExplicitChannel</c> and through nothing else.
-    /// </summary>
+    /// <summary>The channel, which reaches Velopack through <c>UpdateOptions.ExplicitChannel</c> and nothing else.</summary>
     public string Channel { get; }
 
-    /// <summary>
-    /// The manifest URL Velopack will compose from
-    /// <see cref="BaseUrl"/> and <see cref="Channel"/>.
-    /// </summary>
-    /// <remarks>
-    /// Reported, never requested by this type. It exists so a health check, a
-    /// log line and a test can all say the same thing about where the client is
-    /// actually looking -- the shipped failure above was invisible precisely
-    /// because nothing ever printed the composed URL.
-    /// </remarks>
+    /// <summary>The manifest URL Velopack will compose. For the log, where a wrong address has to be visible.</summary>
     public string ManifestUrl => $"{BaseUrl}/releases.{Channel}.json";
 
     /// <summary>Builds a feed, or refuses to.</summary>
     /// <param name="baseUrl">The feed root. A trailing slash is trimmed.</param>
     /// <param name="channel">The channel, lower-case and non-empty.</param>
     /// <returns>The feed.</returns>
-    /// <exception cref="ArgumentException">The URL or the channel is one of the three shapes that 404.</exception>
+    /// <exception cref="ArgumentException">The URL or the channel is one that 404s.</exception>
     public static UpdateFeed Create(string baseUrl, string channel = DefaultChannel)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseUrl);
 
-        // Empty is not unset. Velopack null-coalesces ExplicitChannel, so ""
-        // reaches the composer and produces `releases..json`.
+        // Empty is not unset: Velopack would ask for `releases..json`.
         if (string.IsNullOrWhiteSpace(channel))
         {
             throw new ArgumentException(
@@ -120,12 +63,8 @@ internal sealed class UpdateFeed
                 nameof(channel));
         }
 
-        // ⚠️ CA1308 says to normalise upward. It is wrong here and the reason is
-        // not a preference: `vpk pack` writes the channel LOWER-cased into the
-        // manifest file name while the client composes the request from the
-        // string it was given, so lower-case is the only form that resolves on a
-        // case-sensitive object store. Normalising upward to satisfy the rule
-        // would produce exactly the 404 this check exists to prevent.
+        // The rule wants upper-case. Here lower-case is the only form that resolves on a case-sensitive
+        // server, because `vpk pack` writes the file name that way.
 #pragma warning disable CA1308
         var lowered = channel.ToLowerInvariant();
 #pragma warning restore CA1308
@@ -158,11 +97,7 @@ internal sealed class UpdateFeed
                 nameof(baseUrl));
         }
 
-        // A local directory source composes paths differently and passes where
-        // production 404s, which is why the release gate requires the REAL feed
-        // URL to be resolved over HTTP (internals/TESTING.md, and `UpdateTests`). Both are
-        // accepted here -- the local one is how the update lane is exercised at
-        // all -- but which is which must be visible.
+        // A folder is read without composing a URL, so it works where the real feed could answer 404.
         if (!parsed.IsFile && parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
         {
             throw new ArgumentException(
@@ -173,15 +108,6 @@ internal sealed class UpdateFeed
         return new UpdateFeed(trimmed, channel);
     }
 
-    /// <summary>
-    /// Whether this feed is a local directory and not a served one.
-    /// </summary>
-    /// <remarks>
-    /// <b>Load-bearing for what a green test means.</b> A local-directory source
-    /// reads <c>releases.{channel}.json</c> out of the folder and never composes
-    /// a URL, so it cannot fail the way landmine 1 fails -- an update lane proven
-    /// only against a directory has proven the packaging and the apply, and
-    /// <i>not</i> the feed.
-    /// </remarks>
+    /// <summary>Whether this feed is a local directory. One proves nothing about the feed's URL, because none is composed.</summary>
     public bool IsLocalDirectory => !BaseUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase);
 }

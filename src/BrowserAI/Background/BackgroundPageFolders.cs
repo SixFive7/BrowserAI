@@ -8,33 +8,13 @@ using BrowserAI.Sessions;
 namespace BrowserAI.Background;
 
 /// <summary>
-/// The session folders the page shows, read by the background: every folder the session
-/// index names, every session the background holds, and what each weighs.
+/// The session folders and what each weighs: every folder the session index names and every session
+/// the background holds. The page and <c>browserai_list</c> both read it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 43 b, 2026-10-11</b>: the page may show each session folder's size
-/// and the session folders not open now, which the background passes to it.
-/// </para>
-/// <para>
-/// <b>Read and nothing else.</b> The index is walked at
-/// <see cref="SessionIndexDepth.Presence"/>, which opens no session's store and probes no
-/// lock, so a session an agent is using right now is not touched; a folder is weighed by
-/// listing its files, and a junction or a symbolic link inside it is not followed, so a
-/// folder linked into a session is never counted as part of it. Nothing here writes,
-/// moves or deletes anything (41 a).
-/// </para>
-/// <para>
-/// ⚠️ <b>The one measurement since 2026-10-12</b>, decided by the maintainer, 80 c, in his
-/// words verbatim: <i>"78-82 your recommendation"</i>, and his condition, <i>"Reuse the
-/// dashboard's folder measurement, so there is one measurement and not two"</i>. The
-/// session manager makes this, the page and <c>browserai_list</c> both read it, and the
-/// newest result is kept: a measurement asked for while one runs joins it, so two askers
-/// at once cost one walk. The same listing weighs each folder's <c>output</c> folder,
-/// which the listing reports beside the folder's size. <i>Corrected that day (previously
-/// the page's alone, each measurement its asker's own, and <c>browserai_list</c> walked
-/// every session it listed on every call, following a junction inside one).</i>
-/// </para>
+/// It only reads. It opens no session's store and tries no lock, so a session in use is not touched,
+/// and it follows no junction or link, so a folder linked into a session is not counted as part of
+/// it. One measurement runs at a time, and who asks meanwhile joins it.
 /// </remarks>
 /// <param name="index">The session index of the background's data root.</param>
 /// <param name="held">The folders of the sessions the background holds now.</param>
@@ -57,7 +37,6 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     public FolderMeasure? Latest => Volatile.Read(ref _latest);
 
     /// <summary>Measures every folder, or joins the measurement already running.</summary>
-    /// <returns>The measurement.</returns>
     public Task<FolderMeasure> MeasureAsync()
     {
         TaskCompletionSource<FolderMeasure> mine;
@@ -78,14 +57,10 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     }
 
     /// <summary>
-    /// The measurement <c>browserai_list</c> answers from: the newest, and a new one started
-    /// behind it when it is older than <paramref name="freshFor"/>, which the answer after
-    /// this one reads. Waited for only when no measurement has weighed one of
-    /// <paramref name="sessions"/> yet.
+    /// The measurement <c>browserai_list</c> answers from: the newest. When that is older than
+    /// <paramref name="freshFor"/> a new one is started, for the next answer to read. It is waited for
+    /// only when no measurement has met one of <paramref name="sessions"/> yet.
     /// </summary>
-    /// <param name="sessions">The sessions the listing names.</param>
-    /// <param name="freshFor">How old a measurement may be and still be the one answered from without a new one.</param>
-    /// <returns>The measurement.</returns>
     public async Task<FolderMeasure> ForAsync(IReadOnlyCollection<SessionPath> sessions, TimeSpan freshFor)
     {
         ArgumentNullException.ThrowIfNull(sessions);
@@ -99,8 +74,8 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
 
         if (clock.GetUtcNow() - latest.MeasuredAt > freshFor)
         {
-            // Not awaited: the answer is this measurement, said with its age, and the next
-            // one reads the new measurement. A failed one is the next asker's to meet.
+            // Not awaited: the answer is the newest measurement, said with its age. Its failure is read here so
+            // that it does not count as unobserved.
             _ = MeasureAsync().ContinueWith(
                 static measured => _ = measured.Exception,
                 CancellationToken.None,
@@ -113,7 +88,6 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
 
     /// <summary>Runs one measurement, keeps it, and lets the next asker start another.</summary>
     /// <param name="mine">What every asker of this measurement awaits.</param>
-    /// <returns>The measurement's end, which never fails.</returns>
     private async Task FinishAsync(TaskCompletionSource<FolderMeasure> mine)
     {
         try
@@ -141,8 +115,6 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
         }
     }
 
-    /// <summary>Finds the folders and weighs each on the file-system thread.</summary>
-    /// <returns>The measurement.</returns>
     private async Task<FolderMeasure> MeasureNowAsync()
     {
         var folders = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -176,14 +148,10 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
             ]);
     }
 
-    /// <summary>Weighs folders on the file-system thread, one item for each.</summary>
-    /// <remarks>
-    /// <b>One item for each folder since 2026-12-28</b> (previously one for all of them): the
-    /// thread runs its items in order, so with one item every other creation, rename and listing
-    /// waited until the last folder was weighed, and now it waits for one folder at most.
-    /// </remarks>
-    /// <param name="folders">The folders, each asked for once the one before it is weighed.</param>
-    /// <returns>Each folder with what it weighs.</returns>
+    /// <summary>
+    /// Weighs folders on the file-system thread, one item for each: that thread runs its items in order,
+    /// so any other creation, rename or listing waits for one folder at most and not for all.
+    /// </summary>
     internal static async Task<IReadOnlyList<(string Directory, (long? Bytes, long OutputBytes, int OutputFiles) Weight)>> WeighEachAsync(IEnumerable<string> folders)
     {
         ArgumentNullException.ThrowIfNull(folders);
@@ -212,8 +180,8 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     }
 
     /// <summary>
-    /// What a folder's files weigh together, or <see langword="null"/> when it could not be
-    /// listed, and what its <c>output</c> folder holds, out of the same listing.
+    /// What a folder's files weigh together, or <see langword="null"/> when it could not be listed, and
+    /// what its <c>output</c> folder holds, out of the same listing.
     /// </summary>
     private static (long? Bytes, long OutputBytes, int OutputFiles) Weigh(string directory)
     {

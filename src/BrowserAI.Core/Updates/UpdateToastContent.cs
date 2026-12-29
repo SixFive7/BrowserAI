@@ -13,22 +13,19 @@ internal enum ToastAction
     /// <summary>Nothing BrowserAI knows.</summary>
     None,
 
-    /// <summary>Open the dashboard's update page: <i>Install now</i>, or a click on the ready toast itself.</summary>
+    /// <summary>Open the page's update view: <i>Install now</i>, or a click on the ready toast itself.</summary>
     UpdatePage,
 
     /// <summary><i>Wait for inactivity</i>: the toast closes and the update installs by itself once BrowserAI is idle.</summary>
     Wait,
 
-    /// <summary>Open the dashboard's changelog page.</summary>
+    /// <summary>Open the page's changelog view.</summary>
     Changelog,
 
     /// <summary><i>Dismiss</i>: the toast closes and nothing else happens.</summary>
     Dismiss,
 
-    /// <summary>
-    /// Open the dashboard's status page, which says how to reinstall a broken install:
-    /// the broken install's toast and its button (10 b, 2026-10-10).
-    /// </summary>
+    /// <summary>Open the page's status view, which says how to reinstall: the broken install's toast and its button.</summary>
     StatusPage,
 }
 
@@ -49,47 +46,22 @@ internal sealed record ToastRequest(string Xml, IReadOnlyDictionary<string, stri
 /// <param name="Length">How long that countdown had left when the bar started on it.</param>
 internal readonly record struct CountdownTrack(DateTimeOffset? Ends, TimeSpan Length);
 
-/// <summary>
-/// The update toasts' words and data, as pure functions of what holds the update.
-/// </summary>
+/// <summary>The update toasts' words and data, as pure functions of what holds the update.</summary>
 /// <remarks>
 /// <para>
-/// <b>Four toasts, decided 2026-10-08 by the maintainer (T):</b> ready, installing,
-/// installed and failed. <b>Every one is a reminder</b>, his words verbatim:
-/// <i>"Make sure the toasts have no timeout."</i> A reminder stays on screen until
-/// the person acts, and the stricter of Microsoft's two pages ignores the scenario
+/// Every toast is a reminder, which stays on screen until the person acts. Windows may ignore that
 /// unless a button activates in the background, so every button here does.
 /// </para>
 /// <para>
-/// <b>The countdown lives in the progress element's four bound fields</b>, the one
-/// form measured on 2026-10-08 to update in place: 60 updates of 60 succeeded,
-/// each changing only the progress line, with no new banner and no sound
-/// ([kb](../../../internals/kb/windows/notifications.md#a-toast-that-counts-down-in-place-stays-until-acted-on-and-is-replaced----read-and-measured-2026-10-08)). The holders are its title, which changes
-/// as agents go idle and browsers close. <b>No plain text line is bound</b>,
-/// because that form was not measured: the reconnect line is written when the
-/// toast is raised and does not change after.
+/// The countdown is in the four bound fields of the progress element, which Windows updates in
+/// place, with no new banner and no sound. The reconnect line is plain text, written when the toast
+/// is raised, and does not change after.
 /// </para>
 /// <para>
-/// ⚠️ <b>Each toast has a tag of its own, and raising one removes the others
-/// first.</b> Measured 2026-10-08: a replacement under the same tag and group is
-/// always in place in the Notification Centre, and on screen the old banner goes at
-/// once while the new one popped up in only 4 of 6 replacements, with no pattern by
-/// order or content. A toast under a tag not yet shown is a first show, and a first
-/// show popped up in every run.
-/// </para>
-/// <para>
-/// ⚠️ <b>And the design itself was measured the same night, and kept by 2.1 a:
-/// the maintainer's words of 2026-10-10, verbatim, "1.1-2.3 I accept all your
-/// recommendations."</b> <i>Corrected that day
-/// (previously "That removing one tag and showing another pops up every time is the
-/// reading, not a measurement.").</i> Raised as this class composes the toasts and
-/// <see cref="UpdateToasts"/> raises them, a removal followed by a show under a tag
-/// of its own put a banner on screen 85 times of 86 while the old banner was still
-/// showing, and 2 of 2 with none showing; a first show managed 111 of 112, so that
-/// is as good as Windows gets. A replacement under one tag managed 58 of 77, and the
-/// quiet raise again after <i>Wait for inactivity</i> 0 of 8, as meant. No event
-/// reports the one miss, so nothing here retries
-/// (<c>internals/kb/windows/notifications.md</c>, <c>internals/evidence/2026-10-08-toast-popup</c>).
+/// Each toast has a tag of its own, and raising one removes the others first. That put a banner on
+/// screen 85 times of 86. Replacing a toast under one tag did so 58 times of 77, and no event says
+/// when the banner is missing. The measurements are in
+/// <c>internals/kb/windows/notifications.md</c>.
 /// </para>
 /// </remarks>
 internal static class UpdateToastContent
@@ -112,26 +84,17 @@ internal static class UpdateToastContent
     /// <summary>Every update toast's tag, so raising one can remove the others.</summary>
     public static IReadOnlyList<string> Tags { get; } = [ReadyTag, InstallingTag, InstalledTag, FailedTag];
 
-    /// <summary>The bound field the holders are in: the progress element's title.</summary>
+    /// <summary>The bound field that says what uses BrowserAI: the progress element's title.</summary>
     public const string HoldersField = "progressTitle";
 
     /// <summary>
-    /// The most characters the holders line may take and still show whole in the
-    /// banner, which <c>UpdateToastContentTests</c> holds every realistic count to.
+    /// The most characters the line about what uses BrowserAI may take and still show whole in the
+    /// banner.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Measured 2026-10-08 on the maintainer's screen</b>: in the 362 px banner
-    /// the line <i>In use by 3 agents, 2 hidden browsers and 1 visible window</i>
-    /// showed its first 54 characters whole and was cut inside the 55th, at about
-    /// 331 px of text (<c>internals/kb/numbers.md</c>, and
-    /// <c>internals/kb/windows/notifications.md</c> for the measurement).
-    /// </para>
-    /// <para>
-    /// <b>A count of characters stands in for a width</b>, and it holds only for
-    /// text like the line it was measured on: digits, lower-case words, commas and
-    /// spaces, which is all a holders line is. Fifty-four capital Ws would not fit.
-    /// </para>
+    /// Measured in a banner of 362 px, which cut the line inside its 55th character
+    /// (<c>internals/kb/windows/notifications.md</c>). A count of characters stands in for a width only
+    /// for a line like this one: digits, small letters, commas and spaces.
     /// </remarks>
     public const int HoldersLineCharacters = 54;
 
@@ -147,10 +110,9 @@ internal static class UpdateToastContent
     private const string ActionKey = "action";
     private const string VersionKey = "version";
 
-    /// <summary>The ready toast.</summary>
+    /// <summary>The ready toast's XML.</summary>
     /// <param name="version">The version that waits.</param>
-    /// <param name="holds">What holds it when the toast is raised, which the reconnect line is written from.</param>
-    /// <returns>Its XML.</returns>
+    /// <param name="holds">What holds it when the toast is raised, for the reconnect line.</param>
     public static string Ready(string version, UpdateHoldSnapshot holds)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -171,9 +133,7 @@ internal static class UpdateToastContent
             ("Wait for inactivity", Arguments(ToastAction.Wait, version)));
     }
 
-    /// <summary>The installing toast.</summary>
-    /// <param name="version">The version being installed.</param>
-    /// <returns>Its XML.</returns>
+    /// <summary>The installing toast's XML.</summary>
     public static string Installing(string version)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -185,24 +145,15 @@ internal static class UpdateToastContent
             ("Dismiss", Arguments(ToastAction.Dismiss, null)));
     }
 
-    /// <summary>The installed toast.</summary>
-    /// <param name="version">The version now installed.</param>
-    /// <returns>Its XML.</returns>
+    /// <summary>The installed toast's XML, with no reconnect line.</summary>
     public static string Installed(string version) => Installed(version, null);
 
-    /// <summary>The installed toast, with the reconnect line for what the ended relays need.</summary>
-    /// <remarks>
-    /// <b>52 b, the maintainer's answer of 2026-10-11, in his words verbatim: <i>"52 b"</i></b>:
-    /// the toast says what a Claude Code terminal or a Codex conversation needs once the update
-    /// has ended its relay, in the ready toast's own sentence (H1-T a), counted and never named,
-    /// because the background hands over one word per relay and no conversation's name. A relay
-    /// whose client starts BrowserAI again by itself adds nothing, so with only Claude Code in VS
-    /// Code connected there is no line. It is the toast's one line under its title, so it may
-    /// take the four the banner gives its description.
-    /// </remarks>
+    /// <summary>
+    /// The installed toast's XML, with the reconnect line for what the ended relays need. It counts them
+    /// and names none, because the background hands over one word per relay and no conversation's name.
+    /// </summary>
     /// <param name="version">The version now installed.</param>
     /// <param name="ended">What each relay the update ended needed, or <see langword="null"/> when nothing was recorded.</param>
-    /// <returns>Its XML.</returns>
     public static string Installed(string version, IReadOnlyList<RelayReconnect>? ended)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -222,34 +173,21 @@ internal static class UpdateToastContent
             ("Dismiss", Arguments(ToastAction.Dismiss, null)));
     }
 
-    /// <summary>How many lines of the banner the installed toast's reconnect line may take: four, the whole description.</summary>
-    /// <remarks>
-    /// <b>Microsoft's four, read 2026-10-10</b>, as <see cref="ReconnectLines"/> reads them: the
-    /// installed toast has no second line before it, so it keeps all four.
-    /// </remarks>
+    /// <summary>How many lines of the banner the installed toast's reconnect line may take: all four that Windows gives the text below the title.</summary>
     public const int InstalledReconnectLines = 4;
 
-    /// <summary>What the ended relays needed, as the relays of a snapshot the reconnect line reads.</summary>
-    /// <param name="ended">One need per relay.</param>
-    /// <returns>The snapshot, with no session and no name in it.</returns>
+    /// <summary>What the ended relays needed, in the form the reconnect line reads: relays with a need and nothing else.</summary>
     private static UpdateHoldSnapshot EndedRelays(IReadOnlyList<RelayReconnect> ended) =>
         new(DateTimeOffset.MinValue, UpdateHoldState.None, null, [], [], [.. ended.Select(need => new HoldingRelay(string.Empty, null, DateTimeOffset.MinValue, CallInFlight: false, need))]);
 
-    /// <summary>The failed toast.</summary>
-    /// <remarks>
-    /// <b>The third line names the two folders the logs are in</b>, since #60 of the texts
-    /// review of 2026-10-10. <i>What happened is in Velopack's log,
-    /// %LocalAppData%\velopack\velopack_BrowserAI.app.log, and in BrowserAI's log in
-    /// %LocalAppData%\BrowserAI\logs.</i>, whose path to Velopack's log is wider than a
-    /// line by itself, counts four lines below the second line's one where the banner has
-    /// four in all, as <c>UpdateToastContentTests</c> counts them, breaking at spaces only.
-    /// On screen on 2026-10-08 the same line with a shorter file name took three.
-    /// </remarks>
+    /// <summary>
+    /// The failed toast's XML. It names the folders the two logs are in and not the files: the path of
+    /// Velopack's log is wider than a line, and the text below the title gets four lines.
+    /// </summary>
     /// <param name="version">The version that did not install.</param>
     /// <param name="running">The version still installed, which raises it.</param>
     /// <param name="velopackLog">Where Velopack's log is; the toast names the folder it is in.</param>
     /// <param name="browserAiLog">Where BrowserAI's log is.</param>
-    /// <returns>Its XML.</returns>
     public static string Failed(string version, string running, string velopackLog, string browserAiLog)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -268,24 +206,13 @@ internal static class UpdateToastContent
             ("Dismiss", Arguments(ToastAction.Dismiss, null)));
     }
 
-    /// <summary>How many names one part of the reconnect line spells out before it counts the rest: two.</summary>
-    /// <remarks>
-    /// <b>Chosen 2026-10-10, and weighed against no measurement</b>: a banner shows a few
-    /// lines of a toast's text and no more, and two titles cut to a tab's width already
-    /// make a long line, so the rest of a kind are counted.
-    /// </remarks>
+    /// <summary>How many names one part of the reconnect line spells out before it counts the rest. A choice, not a measurement: two titles already make a long line.</summary>
     public const int NamesSpelledOut = 2;
 
-    /// <summary>How many lines of the banner the reconnect line may take: three.</summary>
-    /// <remarks>
-    /// <b>Microsoft's four less one, read 2026-10-10</b>: the banner gives a toast's
-    /// second and third lines four
-    /// lines between them, in Microsoft's words <i>"up to 4 lines (combined) for the two
-    /// additional description elements"</i>, read that day in <i>App notification
-    /// content</i> on Microsoft Learn, and the failed toast showed all four on the
-    /// maintainer's screen on 2026-10-08. The ready toast's second line takes one of them
-    /// (<c>internals/kb/windows/notifications.md</c>), which <c>UpdateToastContentTests</c> measures.
-    /// </remarks>
+    /// <summary>
+    /// How many lines of the banner the ready toast's reconnect line may take. Windows gives the texts
+    /// below the title four lines together, and the second text takes one.
+    /// </summary>
     public const int ReconnectLines = 3;
 
     /// <summary>The command the reconnect line tells a Claude Code terminal's person to type.</summary>
@@ -294,70 +221,36 @@ internal static class UpdateToastContent
     /// <summary>The ready toast's second line.</summary>
     public const string InstallsWhenIdle = "It installs by itself once BrowserAI has been idle.";
 
-    /// <summary>How many characters a line of the reconnect line is counted to hold when names are weighed: 50.</summary>
+    /// <summary>
+    /// How many characters a line of the banner is counted to hold when the reconnect line is composed.
+    /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Chosen 2026-10-10 against the banner measured on 2026-10-08</b>: the longest
-    /// line of a toast's description the banner showed whole held 52 characters, <i>After
-    /// the update: 1 Claude Code terminal needs /mcp,</i>, and a line of a path held 49.
-    /// Names are spelled out while the line, broken into lines of this many characters
-    /// where the banner breaks one, takes at most <see cref="ReconnectLines"/> and puts no
-    /// line end inside a quoted name; otherwise
-    /// each kind names one, and otherwise none, so a crowded update is counted and not cut.
-    /// </para>
-    /// <para>
-    /// <b>A count of characters stands in for a width only for text like a title</b>, so
-    /// <c>UpdateToastContentTests</c> measures every line this lets through, at every
-    /// count and with names of every kind, against the width the banner wraps at, and
-    /// looks for a line end inside every command, version and quoted name. <i>Added
-    /// 2026-10-10 by addition, after that day's on-screen check</i>: the banner breaks a line
-    /// after a slash or a hyphen that a letter follows as well as at a space, so this
-    /// does too, which it did not until then (<see cref="LineStartsAt"/>).
-    /// </para>
+    /// A little under the 52 characters of the longest line a banner was seen to show whole. A count of
+    /// characters stands in for a width, so <c>UpdateToastContentTests</c> measures every line this lets
+    /// through against the width the banner wraps at.
     /// </remarks>
     public const int DescriptionLineCharacters = 50;
 
-    /// <summary>The reconnects the update will cost, as one sentence, or <see langword="null"/> when it costs none.</summary>
+    /// <summary>
+    /// The reconnects the ready toast says the update will cost, as one sentence, or
+    /// <see langword="null"/> when it costs none.
+    /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Every relay counts, holding the update or not</b>: each one ends when the
-    /// update installs (H1), and the person is told before it does which clients will
-    /// not come back by themselves (H1-T a, 2026-10-08).
+    /// Every relay counts, holding the update or not, because each one ends when the update installs. A
+    /// conversation is named as the person sees it: a title in quotes as its VS Code tab cuts it, or
+    /// BrowserAI's own words for one without a title. The first <see cref="NamesSpelledOut"/> of a kind
+    /// are named and the rest counted.
     /// </para>
     /// <para>
-    /// <b>Each one is named the way the person sees it</b>, added 2026-10-10 by the
-    /// maintainer's 1.2 a: a title as its VS Code tab cuts it, in quotes, or BrowserAI's
-    /// own words for a conversation it could not name, such as <i>Codex in BrowserAI</i>.
-    /// The first <see cref="NamesSpelledOut"/> of each kind are spelled out and the rest
-    /// counted, and a client BrowserAI names nothing of is counted as before.
-    /// </para>
-    /// <para>
-    /// <b>And the line shows whole in the banner</b>, since #47 of the texts review of
-    /// 2026-10-10: names are spelled out while the line fits the lines it is given, at
-    /// <see cref="DescriptionLineCharacters"/> a line, and counted when it would not.
-    /// Counted, a Codex conversation needs <i>a new one</i> and an unplaced client <i>a
-    /// reconnect</i>.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>No line ends inside the command or a quoted name, since 2026-10-10</b>, when
-    /// that day's on-screen check found the banner putting <i>need /</i> on one line and
-    /// <i>mcp, BrowserAI, Reconnect</i> on the next, and broke a title in two. <b>The
-    /// command comes first</b>, <i>After the update: run /mcp, BrowserAI, Reconnect in</i>
-    /// and then who needs it, so it always starts at the same place on the first line;
-    /// <i>corrected that day (previously "After the update: 1 Claude Code terminal needs
-    /// /mcp, BrowserAI, Reconnect", where the command followed a count or names of any
-    /// length)</i>. A form whose names a line would end inside is passed over for the
-    /// next, as a form that takes too many lines is.
+    /// The banner cuts what does not fit. So fewer names are spelled out, and in the end none, until the
+    /// sentence fits its lines and no line ends inside the command or inside a quoted name. The command
+    /// comes first, so that it always stands at the same place on the first line.
     /// </para>
     /// </remarks>
-    /// <param name="holds">What holds the update.</param>
-    /// <returns>The sentence, at the three lines the ready toast's own second line leaves it.</returns>
     public static string? Reconnects(UpdateHoldSnapshot holds) => Reconnects(holds, ReconnectLines);
 
-    /// <summary>The reconnects the update will cost, in at most so many lines.</summary>
-    /// <param name="holds">What holds the update.</param>
-    /// <param name="lines">How many lines of the banner the sentence may take.</param>
-    /// <returns>The sentence, or <see langword="null"/> when the update costs no reconnect.</returns>
+    /// <summary>The same sentence, in at most so many lines of the banner.</summary>
     internal static string? Reconnects(UpdateHoldSnapshot holds, int lines)
     {
         ArgumentNullException.ThrowIfNull(holds);
@@ -374,24 +267,13 @@ internal static class UpdateToastContent
     }
 
     /// <summary>How many lines a text takes, broken into lines of so many characters where the banner breaks one.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="characters">How many characters a line holds.</param>
-    /// <returns>The lines; a piece longer than a line takes as many as it fills.</returns>
     internal static int LinesAt(string text, int characters) => LineStartsAt(text, characters).Count;
 
     /// <summary>
-    /// Where each line of a text begins, broken into lines of so many characters where the
-    /// banner breaks one: at a space, which goes, and after a slash or a hyphen that a
-    /// letter follows, which stays at the end of its line.
+    /// The index in the text at which each line begins, the first included. The banner breaks a line at
+    /// a space, which goes, and after a slash or a hyphen that a letter follows, which stays at the end
+    /// of its line.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-10</b>, after that day's on-screen check: until then the line was
-    /// counted broken at spaces only, and the banner of that day broke after the slash of
-    /// <i>/mcp</i> and after the hyphen of a pre-release version.
-    /// </remarks>
-    /// <param name="text">The text.</param>
-    /// <param name="characters">How many characters a line holds.</param>
-    /// <returns>The index in the text each line begins at, the first line's included.</returns>
     internal static List<int> LineStartsAt(string text, int characters)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -444,7 +326,6 @@ internal static class UpdateToastContent
     /// <param name="text">The text.</param>
     /// <param name="whole">What must show on one line: the command and every quoted name.</param>
     /// <param name="lines">How many lines it may take.</param>
-    /// <returns>Whether it fits.</returns>
     private static bool Fits(string text, IReadOnlyList<string> whole, int lines)
     {
         var starts = LineStartsAt(text, DescriptionLineCharacters);
@@ -472,8 +353,8 @@ internal static class UpdateToastContent
     /// <param name="holds">What holds the update.</param>
     /// <param name="spelledOut">How many names of each kind it spells out; none counts every kind.</param>
     /// <returns>
-    /// The sentence and what in it must show on one line, or <see langword="null"/> when
-    /// the update costs no reconnect.
+    /// The sentence and what in it must show on one line, or <see langword="null"/> when the update costs
+    /// no reconnect.
     /// </returns>
     private static (string Text, List<string> Whole)? Line(UpdateHoldSnapshot holds, int spelledOut)
     {
@@ -482,7 +363,7 @@ internal static class UpdateToastContent
 
         if (Part(holds, RelayReconnect.McpReconnect, spelledOut, whole) is { } terminals)
         {
-            // ⚠️ The command first, so it starts at the same place every time (4 a).
+            // The command first, so that no line of the banner ends inside it.
             parts.Add($"run {McpCommand}, BrowserAI, Reconnect in {terminals.Who(one: "1 Claude Code terminal", many: "Claude Code terminals")}");
             whole.Add(McpCommand);
         }
@@ -500,7 +381,7 @@ internal static class UpdateToastContent
         return parts.Count is 0 ? null : ("After the update: " + string.Join("; ", parts) + ".", whole);
     }
 
-    /// <summary>One kind's relays as the reconnect line names them: the names it spells out and how many there are.</summary>
+    /// <summary>One kind's relays as the reconnect line names them.</summary>
     /// <param name="holds">What holds the update.</param>
     /// <param name="reconnect">The kind.</param>
     /// <param name="spelledOut">How many names it spells out.</param>
@@ -522,18 +403,16 @@ internal static class UpdateToastContent
         return new ReconnectPart([.. spelled.Select(name => name.ShownAsATab())], relays.Count);
     }
 
-    /// <summary>One kind's part of the reconnect line: the names it spells out, and how many relays the kind has.</summary>
+    /// <summary>One kind's part of the reconnect line.</summary>
     /// <param name="Spelled">The names spelled out, as the toast shows them.</param>
     /// <param name="Count">How many relays are of the kind.</param>
     private sealed record ReconnectPart(IReadOnlyList<string> Spelled, int Count)
     {
-        /// <summary>Whether the part names any of them.</summary>
         public bool Named => Spelled.Count > 0;
 
         /// <summary>Who the part is about: its names and how many more, or its count.</summary>
         /// <param name="one">What one relay of the kind is called when none is named, with its count.</param>
         /// <param name="many">What several are called, after their count.</param>
-        /// <returns>The words.</returns>
         public string Who(string one, string many)
         {
             if (Spelled.Count is 0)
@@ -553,7 +432,7 @@ internal static class UpdateToastContent
     /// <param name="holds">What holds the update.</param>
     /// <param name="now">The moment.</param>
     /// <param name="zone">The time zone the install time is said in.</param>
-    /// <param name="track">The bar's state from the last second; the next second's comes back.</param>
+    /// <param name="track">The bar's state from the last second.</param>
     /// <returns>The values, and the bar's state to carry on.</returns>
     public static (IReadOnlyDictionary<string, string> Values, CountdownTrack Track) ReadyData(
         UpdateHoldSnapshot holds,
@@ -574,8 +453,8 @@ internal static class UpdateToastContent
             case { Wait: UpdateWait.Counting or UpdateWait.ProgramInTheWay, Ends: { } ends }:
                 var left = ends - now;
 
-                // The bar starts again whenever activity moves the end later; an
-                // end that moves earlier only jumps the bar forward.
+                // The bar starts again whenever activity moves the end later; an end that moves earlier only
+                // jumps the bar forward.
                 track = track.Ends is { } previous && ends <= previous && track.Length > TimeSpan.Zero
                     ? new CountdownTrack(ends, track.Length)
                     : new CountdownTrack(ends, left);
@@ -620,8 +499,6 @@ internal static class UpdateToastContent
     }
 
     /// <summary>How long is left, in whole seconds rounded up: <c>9:30</c>, or <c>1:02:03</c> from an hour on.</summary>
-    /// <param name="left">What is left.</param>
-    /// <returns>The words.</returns>
     public static string Remaining(TimeSpan left)
     {
         var seconds = left <= TimeSpan.Zero ? 0 : (long)Math.Ceiling(left.TotalSeconds);
@@ -634,14 +511,9 @@ internal static class UpdateToastContent
     }
 
     /// <summary>The arguments a click carries back to the activator.</summary>
-    /// <param name="action">What it asks for.</param>
-    /// <param name="version">The version it names, or <see langword="null"/>.</param>
-    /// <returns>The arguments.</returns>
     public static string Arguments(ToastAction action, string? version) => Arguments(action, version, null);
 
     /// <summary>Reads a click back from the arguments its button or the toast itself carried.</summary>
-    /// <param name="arguments">The arguments, as Windows hands them to the activator.</param>
-    /// <returns>The click.</returns>
     public static ToastClick Parse(string? arguments)
     {
         string? action = null;
@@ -686,20 +558,7 @@ internal static class UpdateToastContent
         return read is ToastAction.None ? new ToastClick(ToastAction.None, null) : new ToastClick(read, version);
     }
 
-    /// <summary>What uses BrowserAI now, as the progress element's title.</summary>
-    /// <remarks>
-    /// <b>The counts alone, joined by commas: 2.3 a</b>, the maintainer's answer of
-    /// 2026-10-10, verbatim: <i>"1.1-2.3 I accept all your recommendations"</i>, which
-    /// took the direction to shorten the wording, <i>"for example '3 agents, 2 hidden
-    /// browsers, 1 window'"</i>. The line was
-    /// <i>In use by 3 agents, 2 hidden browsers and 1 visible window</i> until that
-    /// day, and the 2026-10-08 measurement found it cut in the 362 px banner after
-    /// <i>1 visible wi</i>. <see cref="HoldersLineCharacters"/> is what the shorter
-    /// line is held to.
-    /// </remarks>
-    /// <param name="holds">What holds the update.</param>
-    /// <param name="now">The moment.</param>
-    /// <returns>The words.</returns>
+    /// <summary>What uses BrowserAI now, as counts joined by commas, short enough for <see cref="HoldersLineCharacters"/>.</summary>
     private static string Holders(UpdateHoldSnapshot holds, DateTimeOffset now)
     {
         var agents = holds.HoldingRelaysAt(now).Count();
@@ -720,8 +579,8 @@ internal static class UpdateToastContent
             parts.Add(holds.VisibleWindows.Count is 1 ? "1 window" : $"{holds.VisibleWindows.Count} windows");
         }
 
-        // One with no browser up, which is neither of the two above it (2026-12-28): in the
-        // page's words where the line holds them, and in the count alone where it does not.
+        // A session with no browser up: in the page's words where the line has room for them, and as a
+        // count alone where it has not.
         if (holds.SessionsWithNoBrowser.Count is > 0 and var idle)
         {
             var counted = idle is 1 ? "1 session" : $"{idle} sessions";
@@ -737,7 +596,6 @@ internal static class UpdateToastContent
     /// <param name="action">What it asks for.</param>
     /// <param name="version">The version it names, or <see langword="null"/>.</param>
     /// <param name="spelling">The word, when it is not the action's own.</param>
-    /// <returns>The arguments.</returns>
     private static string Arguments(ToastAction action, string? version, string? spelling)
     {
         var word = spelling ?? action switch
@@ -756,15 +614,10 @@ internal static class UpdateToastContent
     }
 
     /// <summary>One toast's XML: a reminder, its lines, an optional progress element, and its buttons.</summary>
-    /// <remarks>
-    /// <b>Internal since 2026-10-10</b> (previously private), so the broken install's
-    /// toast (<see cref="InstallToastContent"/>) is a reminder of the same shape.
-    /// </remarks>
     /// <param name="launch">What a click on the toast itself carries.</param>
     /// <param name="texts">Its top-level lines, the first being its title.</param>
     /// <param name="progress">The progress element, or <see langword="null"/>.</param>
     /// <param name="buttons">Each button's label and arguments.</param>
-    /// <returns>The XML.</returns>
     internal static string Toast(string launch, IReadOnlyList<string> texts, string? progress, params (string Label, string Arguments)[] buttons)
     {
         var xml = new StringBuilder();
@@ -789,9 +642,7 @@ internal static class UpdateToastContent
         return xml.Append("</actions></toast>").ToString();
     }
 
-    /// <summary>The folder a log file is in, as its path names it, or the path itself when it names none.</summary>
-    /// <param name="path">The path.</param>
-    /// <returns>The folder.</returns>
+    /// <summary>The folder a log file is in, or the path itself when it names none.</summary>
     private static string FolderOf(string path) => path.LastIndexOf('\\', StringComparison.Ordinal) is > 0 and var cut ? path[..cut] : path;
 
     private static string Escape(string text) => SecurityElement.Escape(text);

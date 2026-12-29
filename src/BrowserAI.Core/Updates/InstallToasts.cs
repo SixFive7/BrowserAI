@@ -5,14 +5,11 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Updates;
 
-/// <summary>What a session's open learned about the install, as the background is told it.</summary>
-/// <remarks>
-/// <b>The maintainer's 10 b, 2026-10-10.</b> Each session's browser server is asked for
-/// its tool list right after its handshake and held to the list compiled into the binary
-/// (step 1 of the one-binary plan): a difference refuses that session as a broken install.
-/// The session host tells this seam what each open found, so the person is told as well as
-/// the model.
-/// </remarks>
+/// <summary>
+/// What a session's open learned about the install, as the background is told it. Each session's
+/// browser server is asked for its tool list and held to the list compiled into the binary. A
+/// difference refuses the session as a broken install, and through here the person hears of it too.
+/// </summary>
 internal interface IInstallHealth
 {
     /// <summary>A session's browser server listed different tools: the install is broken.</summary>
@@ -20,28 +17,14 @@ internal interface IInstallHealth
     /// <returns>The notice, which never faults.</returns>
     Task BrokenAsync(string difference);
 
-    /// <summary>A session's browser server listed the tools this binary was built with.</summary>
-    /// <returns>The notice, which never faults.</returns>
+    /// <summary>A session's browser server listed the tools this binary was built with. Never faults.</summary>
     Task IntactAsync();
 }
 
-/// <summary>The broken install's toast: its words, its tag and what a click on it asks for.</summary>
-/// <remarks>
-/// <para>
-/// <b>The maintainer's 10 b, 2026-10-10, as it was asked for</b>: one toast per
-/// background run, through the update toasts' machinery, under a tag of its own, with no
-/// timeout like the update toasts, and a button that opens the dashboard's explanation of
-/// how to reinstall: download <c>BrowserAI.exe</c> from the latest release and run it, and the
-/// data is kept. <i>Corrected 2026-10-10 (previously "run <c>BrowserAI-win-Setup.exe</c>
-/// again"): the release ships the installer as <c>BrowserAI.exe</c>, and README's recovery
-/// note names it that way.</i>
-/// </para>
-/// <para>
-/// <b>Its own tag and its own group</b>, so raising an update toast, which removes the
-/// other update toasts first, never takes this one with it, and this one never takes an
-/// update toast.
-/// </para>
-/// </remarks>
+/// <summary>
+/// The broken install's toast. A tag and a group of its own, because an update toast removes the
+/// other update toasts first and would take this one with it.
+/// </summary>
 internal static class InstallToastContent
 {
     /// <summary>The group the broken install's toast carries.</summary>
@@ -50,18 +33,14 @@ internal static class InstallToastContent
     /// <summary>The broken install's toast's tag.</summary>
     public const string Tag = "install-broken";
 
-    /// <summary>The toast that says BrowserAI needs reinstalling.</summary>
-    /// <returns>Its XML.</returns>
+    /// <summary>The toast that says BrowserAI needs reinstalling, as XML.</summary>
     public static string Broken() =>
         UpdateToastContent.Toast(
             UpdateToastContent.Arguments(ToastAction.StatusPage, null),
             [
                 "BrowserAI needs reinstalling",
-                // ⚠️ Corrected 2026-10-10, the texts polish, page #78 (previously "...
-                // so no browser session can open. Download BrowserAI.exe from the latest
-                // release and run it; ..."): an install that takes its updates from a
-                // folder on this computer is not reinstalled from the release, and the
-                // status page the button opens says how for both.
+                // No word here on how to reinstall: an install that takes its updates from a folder is not
+                // reinstalled from the release. The page the button opens says it for both.
                 "Part of this install does not match the rest, so no browser session opens. Reinstall BrowserAI the way you installed it; your sessions and their files are kept.",
             ],
             null,
@@ -70,22 +49,12 @@ internal static class InstallToastContent
 }
 
 /// <summary>
-/// The broken install as the person meets it: one toast per background run, and the
-/// difference the dashboard shows for as long as the condition stands.
+/// The broken install as the person meets it: one toast per background run, and the difference the
+/// page shows for as long as the condition stands.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 10 b, 2026-10-10.</b> The first session refused as a broken
-/// install raises the toast; every later one only updates the difference, because the
-/// install is the same install and one toast already says what to do. A session whose
-/// browser server lists the tools this binary was built with again ends the condition: the
-/// notice goes from the dashboard, and the toast goes too, since what it says is no longer
-/// true. The toast is not raised a second time in the same run.
-/// </para>
-/// <para>
-/// <b>Nothing here throws into its caller</b>, which is a session's open: a toast Windows
-/// refuses is a log record, and the refusal the model reads goes out either way.
-/// </para>
+/// A later session whose browser server lists the right tools ends the condition, and the toast goes.
+/// Nothing here throws into its caller, which is a session's open.
 /// </remarks>
 internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
 {
@@ -101,7 +70,7 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
     /// <summary>The notice for one background run.</summary>
     /// <param name="surface">What shows the toast, or <see langword="null"/> in a process that runs under no application id and raises none.</param>
     /// <param name="logger">Where a toast Windows refuses is recorded.</param>
-    /// <param name="owned">What this disposes with itself: the product's surface, which the background made for it.</param>
+    /// <param name="owned">What this disposes with itself: the surface, when the background made it for this.</param>
     public BrokenInstallNotice(IToastSurface? surface, ILogger logger, IDisposable? owned = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
@@ -111,7 +80,7 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
         _owned = owned;
     }
 
-    /// <summary>Called whenever the condition starts, changes or ends: the dashboard sends every open tab its new state.</summary>
+    /// <summary>Called whenever the condition starts, changes or ends, so that the page can tell every open tab.</summary>
     public Action? Changed { get; set; }
 
     /// <summary>The first difference the latest refused session met, or <see langword="null"/> while the install is not known to be broken.</summary>
@@ -207,7 +176,7 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
         {
             Changed?.Invoke();
         }
-#pragma warning disable CA1031 // A dashboard that could not be told is a log record; the condition is kept all the same.
+#pragma warning disable CA1031 // A page that could not be told is a log record; the condition is kept all the same.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
@@ -215,11 +184,8 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
         }
     }
 
-    /// <summary>The broken install toast's records.</summary>
     private static partial class InstallToastsLog
     {
-        // The texts polish, 2026-10-10, pages #236 and #239 (previously "... was raised."
-        // and "The dashboard could not be told ..."): the words 7202 and the pages use.
         [LoggerMessage(EventId = 7201, Level = LogLevel.Warning, Message = "This install is broken ({Difference}), and the toast that says BrowserAI needs reinstalling was shown.")]
         public static partial void Shown(ILogger logger, string difference);
 

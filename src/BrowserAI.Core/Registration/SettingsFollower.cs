@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Registration;
 
-/// <summary>What asking for BrowserAI's settings to go back to their defaults came to; with nothing set, the settings could be read and stayed.</summary>
+/// <summary>What asking for BrowserAI's settings to go back to their defaults came to. With nothing set, the settings could be read and stayed.</summary>
 internal sealed record SettingsReset
 {
     /// <summary>Where the file that could not be read is now, or <see langword="null"/> when it was not moved.</summary>
@@ -27,31 +27,20 @@ internal sealed record SettingsReset
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One pass at a time</b>, through one gate, so that a start's pass and a change on the page,
-/// or two changes, never run RegisterAI at once; a pass reads every client afresh, so the last
-/// one follows the last setting. Two backgrounds never both follow: the second start of one
-/// install and data root is refused at the pipe before it serves anything.
+/// One pass at a time: a gate in this process, and inside it <see cref="RegistrationPassLock"/>,
+/// which every hook takes around its own work. Both are held before the settings or an entry are
+/// read, so the last pass follows the last setting. A build that is not installed takes no lock,
+/// because it registers nothing.
 /// </para>
 /// <para>
-/// <b>And one pass at a time across processes, since 2026-12-25</b>: inside the gate a pass
-/// takes <see cref="RegistrationPassLock"/>, which every hook takes around its own work,
-/// before it reads the settings or an entry, and begins no sooner than Velopack has ended the
-/// install's processes after a hook. A build that is not installed takes none,
-/// because it registers nothing. A start's pass that did not get it waits again until it has,
-/// so no start ends with an entry against the settings; a change on the page that did not get
-/// it is refused before anything is written, and says so.
+/// A start's pass that did not get the lock waits again until it has, so no start ends with an
+/// entry against the settings. A change on the page that did not get it is refused before
+/// anything is written, and says so.
 /// </para>
 /// <para>
-/// <b>A start is never held up</b>: the background asks for the start's pass after it serves,
-/// and it runs on the thread pool while the background goes on.
-/// </para>
-/// <para>
-/// <b>A stop ends no run of RegisterAI.</b> It keeps the next pass and the next run from
-/// starting and waits for the run under way, which RegisterAI's own budget bounds
-/// (<see cref="RegistrationBudget.Unbounded"/>): RegisterAI ended in the middle of a change ends
-/// the app's own program with it, which can leave the change half made and a lock of the app's
-/// behind. <i>Corrected 2026-12-27 for RegisterAI 1.0.0 (previously "RegisterAI ended inside a
-/// client's start leaves that client suspended", which an older one does).</i>
+/// A stop ends no run of RegisterAI. It keeps the next one from starting and waits for the run
+/// under way: a RegisterAI that is ended in the middle of a change ends the app's own program
+/// with it, which can leave the change half made and a lock of the app's behind.
 /// </para>
 /// </remarks>
 internal sealed class SettingsFollower : IAsyncDisposable
@@ -73,15 +62,10 @@ internal sealed class SettingsFollower : IAsyncDisposable
     private int _disposed;
     private int _waiting;
 
-    /// <summary>The follower for one background.</summary>
-    /// <param name="imagePath">The running image.</param>
-    /// <param name="tool">RegisterAI.</param>
-    /// <param name="dataRoot">The data root, where the settings and the record are.</param>
-    /// <param name="packId">The pack id.</param>
-    /// <param name="version">This BrowserAI's version.</param>
-    /// <param name="logger">Where each pass reports.</param>
-    /// <param name="clock">The clock, or <see langword="null"/> for the system's.</param>
-    /// <param name="passWait">How long a pass of another process is waited for, or <see langword="null"/> for <see cref="RegistrationPassLock.BackgroundWait"/>: the suite's seam, for the arms in which it never comes free.</param>
+    /// <summary>
+    /// The follower for one background. <paramref name="passWait"/> is a seam for tests in which
+    /// another process's pass never ends; <see langword="null"/> is <see cref="RegistrationPassLock.BackgroundWait"/>.
+    /// </summary>
     public SettingsFollower(string? imagePath, IRegisterAi tool, string dataRoot, string? packId, string version, ILogger logger, TimeProvider? clock = null, TimeSpan? passWait = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
@@ -122,18 +106,19 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
     }
 
-    /// <summary>How many passes and changes wait now for the one under way.</summary>
-    /// <remarks>Read by the suite, which holds that a change made while a pass runs waits for it.</remarks>
+    /// <summary>How many passes and changes wait now for the one under way. For the tests.</summary>
     internal int Waiting => Volatile.Read(ref _waiting);
 
     /// <summary>The settings file this follower reads.</summary>
     public RegistrationSettingsFile Settings => RegistrationSettingsFile.In(_dataRoot);
 
-    /// <summary>Asks for a start's pass and returns at once.</summary>
-    /// <returns>The pass, for a caller that wants to wait for it; it never throws.</returns>
+    /// <summary>
+    /// Asks for a start's pass and returns at once, so a start is never held up. The returned pass
+    /// never throws.
+    /// </summary>
     /// <remarks>
-    /// <b>It waits for a hook's pass as often as it has to</b>, one bounded wait after another,
-    /// because nothing else follows the settings until the next start or the next change.
+    /// It waits for a hook's pass as often as it has to, because nothing else follows the settings
+    /// until the next start or the next change.
     /// </remarks>
     public Task<FollowOutcome> FollowAfterStartingAsync() => Task.Run(async () =>
     {
@@ -148,9 +133,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
     });
 
-    /// <summary>Runs one pass, after any under way.</summary>
-    /// <param name="intent">What asks for it.</param>
-    /// <returns>What it concluded. Never throws.</returns>
+    /// <summary>Runs one pass, after any under way. Never throws.</summary>
     public async Task<FollowOutcome> FollowAsync(RegistrationIntent intent) =>
         (await FollowOnceAsync(intent).ConfigureAwait(false)).Outcome;
 
@@ -174,13 +157,11 @@ internal sealed class SettingsFollower : IAsyncDisposable
         }
     }
 
-    /// <summary>Changes the settings, writes them when they changed, and makes the entries follow.</summary>
-    /// <param name="change">What the person changed.</param>
-    /// <returns>What the pass concluded. Never throws.</returns>
-    /// <remarks>
-    /// <b>Through the same gate and lock</b>, so that the settings a pass reads are the last a person set.
-    /// Settings that cannot be read are not written over: the person is told, and nothing changes.
-    /// </remarks>
+    /// <summary>
+    /// Changes the settings, writes them when they changed, and makes the entries follow. Never
+    /// throws. Settings that cannot be read are not written over: the person is told, and nothing
+    /// changes.
+    /// </summary>
     public async Task<FollowOutcome> ChangeAsync(Func<RegistrationSettings, RegistrationSettings> change)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -228,17 +209,10 @@ internal sealed class SettingsFollower : IAsyncDisposable
     }
 
     /// <summary>
-    /// Puts settings that cannot be read back to their defaults and makes the entries follow them
-    /// at once: the file is kept under another name, and then no file says anything else.
+    /// Puts settings that cannot be read back to their defaults and makes the entries follow them at
+    /// once, because without that pass the apps stay as they are until the next start, which can be
+    /// days away. Settings that can be read by then are left alone.
     /// </summary>
-    /// <returns>What it came to. A file that could not be moved is one of the answers.</returns>
-    /// <remarks>
-    /// <b>Added 2026-12-28</b>, the maintainer's words verbatim: <i>"260.5 would it not be better to
-    /// offer the user to reset to defaults?"</i> Through the same gate and lock as a switch, and with
-    /// the same pass after it: without one the apps stayed as they were until the next start of
-    /// BrowserAI, which can be days. Settings that can be read by then are left alone
-    /// (<see cref="RegistrationSettingsFile.SetAsideAsync"/>).
-    /// </remarks>
     public async Task<SettingsReset> ResetAsync()
     {
         var entry = await EnterAsync(RegistrationIntent.Settings).ConfigureAwait(false);
@@ -287,14 +261,13 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// settings change first, when they do, and the change is handed them as they are after it.
     /// </summary>
     /// <typeparam name="T">What the change concludes.</typeparam>
-    /// <param name="change">How the settings change first, or <see langword="null"/> to leave them as they are.</param>
+    /// <param name="change">
+    /// How the settings change first, or <see langword="null"/>. A set-up turns its app's switch on
+    /// here, so that no start takes away what a person just set up.
+    /// </param>
     /// <param name="run">The change itself, handed the settings it follows.</param>
-    /// <param name="refused">What the change concludes when it cannot run, handed why: BrowserAI is stopping or being uninstalled, a hook's pass did not end in time, or the settings cannot be read.</param>
+    /// <param name="refused">What the change concludes when it cannot run, handed why.</param>
     /// <returns>What the change concluded. Never throws.</returns>
-    /// <remarks>
-    /// <b>A set-up on the page turns its app's switch on</b>, so that no start takes away what a
-    /// person just set up, and every register on the page carries the approval the settings say.
-    /// </remarks>
     public async Task<T> RunAsync<T>(Func<RegistrationSettings, RegistrationSettings>? change, Func<RegistrationSettings, Task<T>> run, Func<string, T> refused)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -311,8 +284,8 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
         try
         {
-            // A set-up runs RegisterAI itself and not through a pass, so the marker a pass
-            // reads is read here: an entry added now would outlive the uninstall.
+            // A set-up runs RegisterAI itself and not through a pass, so the marker a pass reads is read
+            // here: an entry added now would outlive the uninstall.
             if (entry.InstallRoot is { } root && SettingsRegistration.UninstallUnderWayIn(root))
             {
                 var uninstalling = SettingsRegistration.UninstallingSentence(root);
@@ -361,7 +334,6 @@ internal sealed class SettingsFollower : IAsyncDisposable
     }
 
     /// <summary>Keeps every pass and run from starting, and waits for the run under way.</summary>
-    /// <returns>When nothing of this follower runs.</returns>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) is not 0)
@@ -379,13 +351,10 @@ internal sealed class SettingsFollower : IAsyncDisposable
     }
 
     /// <summary>
-    /// Takes the gate and then the lock of <see cref="RegistrationPassLock"/>, unless the
-    /// follower is stopping or a pass of another process did not end in time.
+    /// Takes the gate and then the lock, unless the follower is stopping or a pass of another process
+    /// did not end in time. In that order, so that at most one pass of this process waits for another
+    /// process.
     /// </summary>
-    /// <remarks>
-    /// <b>In that order</b>, so that at most one pass of this process waits for another
-    /// process, and <see cref="LeaveAsync"/> lets them go in the other one.
-    /// </remarks>
     private async Task<Entry> EnterAsync(RegistrationIntent intent)
     {
         if (Volatile.Read(ref _disposed) is not 0)
@@ -436,7 +405,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
                 return new Entry(null, null, null, MayComeFree: false);
             }
 
-#pragma warning disable CA2000 // The entry this answers with disposes it, and the finally below when there is none, by an await the rule's dataflow does not follow.
+#pragma warning disable CA2000 // The entry this answers with disposes it, and otherwise the finally below, by an await the rule does not follow.
             held = await RegistrationPassLock.TakeAsync(intent, root, _dataRoot, _passWait, _logger, _clock, _stopping.Token).ConfigureAwait(false);
 #pragma warning restore CA2000
 
@@ -476,22 +445,17 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <summary>Waits out what follows a hook, before the first run of RegisterAI and with the lock held.</summary>
     /// <remarks>
     /// <para>
-    /// <b>Velopack ends every process of the install once a hook has returned</b>, this one
-    /// and a RegisterAI it started included, and with a RegisterAI ends the app's own program it
-    /// has at work, in the middle of a change. A pass that began the moment the hook let the
-    /// lock go would be in exactly that place, so it begins only when that moment is over.
+    /// Velopack ends every process of the install once a hook has returned, this one and a
+    /// RegisterAI it started included, in the middle of a change. So a pass begins only when that
+    /// moment is over.
     /// </para>
     /// <para>
-    /// <b>Whether it waited for the hook or began after it.</b> A pass that waited for another
-    /// one, or took over from one that died, waits the whole
-    /// <see cref="ProcessBounds.AfterAnotherPass"/>, because the other may have been a hook and
-    /// Velopack may have ended it at its limit; any other waits what is left of it since the
-    /// last hook ended (<see cref="HookEnd"/>), which is nothing at almost every pass.
-    /// <i>Corrected 2026-12-26 (previously only a pass that had waited)</i>.
+    /// A pass that waited for another one, or took over from one that died, waits the whole
+    /// <see cref="ProcessBounds.AfterAnotherPass"/>, because the other may have been a hook. Any
+    /// other waits what is left of it since the last hook ended (<see cref="HookEnd"/>), which is
+    /// nearly always nothing.
     /// </para>
     /// </remarks>
-    /// <param name="intent">What the pass is for.</param>
-    /// <param name="wait">How long; zero for not at all.</param>
     private async Task LetVelopackEndThisProcessAsync(RegistrationIntent intent, TimeSpan wait)
     {
         if (wait <= TimeSpan.Zero)
@@ -522,7 +486,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         _ = _gate.Release();
     }
 
-    /// <summary>What a pass that did not run concludes: published when it says something of the clients, and not when the background stops.</summary>
+    /// <summary>What a pass that did not run concludes. Published, except when the background stops.</summary>
     private FollowOutcome Refused(RegistrationIntent intent, string why)
     {
         var outcome = new FollowOutcome(intent, _clock.GetLocalNow(), why, [], Wrote: false);

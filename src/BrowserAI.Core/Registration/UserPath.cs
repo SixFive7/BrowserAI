@@ -6,30 +6,24 @@ using Microsoft.Win32;
 
 namespace BrowserAI.Registration;
 
-/// <summary>A PATH value as the registry holds it: the text unexpanded, and its kind.</summary>
-/// <param name="Text">The value, exactly as stored.</param>
+/// <summary>A PATH value as the registry holds it.</summary>
+/// <param name="Text">The value, exactly as stored, unexpanded.</param>
 /// <param name="Kind"><see cref="RegistryValueKind.ExpandString"/> or <see cref="RegistryValueKind.String"/>.</param>
 internal sealed record UserPathValue(string Text, RegistryValueKind Kind);
 
-/// <summary>Where the user's PATH lives, and how a change to it is announced.</summary>
-/// <remarks>
-/// <b>A seam for the one reason every other seam in this namespace has one</b>: the
-/// hook body is the same code in the product and in the suite, and the suite's
-/// in-process arms must not write the person's own PATH. The product passes
-/// <see cref="RegistryUserPathStore.User"/>; nothing else in the product passes
-/// anything.
-/// </remarks>
+/// <summary>
+/// Where the user's PATH lives, and how a change to it is announced. A seam, so that a test never
+/// writes the person's own PATH; the product uses <see cref="RegistryUserPathStore.User"/>.
+/// </summary>
 internal interface IUserPathStore
 {
     /// <summary>Where this store is, for a log line.</summary>
     string Where { get; }
 
     /// <summary>The value, or <see langword="null"/> when there is none.</summary>
-    /// <returns>The value.</returns>
     UserPathValue? Read();
 
     /// <summary>Writes the value, text and kind.</summary>
-    /// <param name="value">The value.</param>
     void Write(UserPathValue value);
 
     /// <summary>Removes the value.</summary>
@@ -121,48 +115,22 @@ internal enum UserPathChange
 internal sealed record UserPathReport(UserPathChange Change, string Entry, string Detail);
 
 /// <summary>
-/// The install's <c>current\</c> folder on the user's PATH: put there by the install
-/// and update hooks, and taken off by the uninstall hook.
+/// The install's <c>current\</c> folder on the user's PATH: put there by the install and update
+/// hooks, and taken off by the uninstall hook.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ⚠️ <b>Q294, decided 2026-09-24 by the maintainer, verbatim: <i>"Q294 b"</i>.</b>
-/// Codex expands no variable in a server's command -- measured 0 of 48, and read in
-/// its source -- so a committed project entry cannot name this install portably the
-/// way Claude Code's <c>${LOCALAPPDATA}</c> spelling does. It names the executable
-/// alone, <c>BrowserAI.exe --mcp</c> since 2026-10-08 (previously
-/// <c>BrowserAI.Server.exe</c>), and Codex finds that through the PATH it hands the
-/// server, which it takes from its own environment. So the install puts its folder
-/// there.
+/// Needed by the project files people have that name <c>BrowserAI.exe</c> alone. Codex expands no
+/// variable in a server's command, so a shared file cannot name this install's folder; both Codex
+/// and Claude Code find the bare name through the PATH.
 /// </para>
 /// <para>
-/// ⚠️ <b>The entry stays although BrowserAI writes no project file since 2026-12-25</b>, the
-/// maintainer's 235: the project files people already have name <c>BrowserAI.exe</c> alone, in
-/// Codex and in Claude Code, and they keep working only while this folder is on the PATH.
+/// Each install adds and removes only its own entry, spelled as the absolute path of its own
+/// folder, so a test pack under a scratch root never touches the real install's entry.
 /// </para>
 /// <para>
-/// <b>Each install root adds and removes only its own entry</b>, spelled as the
-/// absolute path of its own <c>current\</c> folder and matched exactly: the suite's
-/// test pack, installed under a scratch root, can never touch the real install's
-/// entry, and an entry a person wrote in another spelling is never taken off.
-/// <b>The value's kind is kept</b>, and a value that did not exist is created as
-/// <c>REG_EXPAND_SZ</c>.
-/// </para>
-/// <para>
-/// <b>The reading half went to RegisterAI on 2026-10-03</b>, with the Codex ownership
-/// check it served: RegisterAI looks a bare name up on the PATH a new program gets
-/// and reports what it finds as <c>resolvesTo</c>. <i>Previously this type also read the
-/// machine's and the user's PATH from the registry and resolved a bare name over
-/// them.</i> The writer stays, by the maintainer's decision Q348, verbatim <i>"a by
-/// default - the tool reports it when it is missing however. Then presents option b as
-/// well."</i>: the installer keeps its own PATH edit, and RegisterAI reports a missing
-/// folder and offers its own <c>path add</c> and <c>path remove</c>.
-/// </para>
-/// <para>
-/// ⚠️ <b>Appended, and appended after a separator even when the value already ends
-/// in one</b>, so that taking the entry off again gives back the value it was added
-/// to, byte for byte -- the property the gate's clearance reading holds across every
-/// run that installs the test pack.
+/// Appended after a separator even when the value already ends in one, so that taking the entry
+/// off gives back the value it was added to, byte for byte. The value's kind is kept.
 /// </para>
 /// </remarks>
 internal static class UserPath
@@ -171,8 +139,6 @@ internal static class UserPath
     private const char Separator = ';';
 
     /// <summary>The folder an install puts on the PATH: the one its server is in.</summary>
-    /// <param name="target">The install, resolved from the running image.</param>
-    /// <returns>The folder.</returns>
     public static string EntryFor(RegistrationTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -181,10 +147,7 @@ internal static class UserPath
             ?? throw new ArgumentException($"'{target.Command}' has no folder.", nameof(target));
     }
 
-    /// <summary>Puts an entry on the PATH, unless it is there already.</summary>
-    /// <param name="store">Where the PATH is.</param>
-    /// <param name="entry">The folder.</param>
-    /// <returns>What happened. Never throws.</returns>
+    /// <summary>Puts an entry on the PATH, unless it is there already. Never throws.</summary>
     public static UserPathReport Add(IUserPathStore store, string entry)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -212,10 +175,7 @@ internal static class UserPath
         }
     }
 
-    /// <summary>Takes an entry off the PATH, exactly as <see cref="Add"/> wrote it.</summary>
-    /// <param name="store">Where the PATH is.</param>
-    /// <param name="entry">The folder.</param>
-    /// <returns>What happened. Never throws.</returns>
+    /// <summary>Takes an entry off the PATH, as <see cref="Add"/> wrote it. Never throws.</summary>
     public static UserPathReport Remove(IUserPathStore store, string entry)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -236,9 +196,8 @@ internal static class UserPath
                 return new UserPathReport(UserPathChange.NotThere, entry, $"'{entry}' was not on the PATH at {store.Where}, so nothing was written.");
             }
 
-            // A value that held this entry and nothing else was created by Add, and
-            // goes the way it came; a value that is now empty text was empty text
-            // with the entry appended, and stays.
+            // A value that held this entry and nothing else was created by Add, and goes. A value that is
+            // empty text now was empty text before the entry was appended, and stays.
             if (kept.Count is 0)
             {
                 store.Delete();
@@ -258,9 +217,7 @@ internal static class UserPath
         }
     }
 
-    /// <summary>A PATH value's entries, empty ones included.</summary>
-    /// <param name="text">The value.</param>
-    /// <returns>The entries, in order.</returns>
+    /// <summary>A PATH value's entries in order, empty ones included.</summary>
     public static List<string> Segments(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -268,10 +225,7 @@ internal static class UserPath
         return [.. text.Split(Separator)];
     }
 
-    /// <summary>Whether a PATH entry is exactly this folder: case and a trailing separator aside.</summary>
-    /// <param name="segment">One entry, as stored.</param>
-    /// <param name="entry">The folder.</param>
-    /// <returns>Whether it names it.</returns>
+    /// <summary>Whether a PATH entry is exactly this folder, case and a trailing separator aside.</summary>
     public static bool Names(string segment, string entry) =>
         string.Equals(Trimmed(segment), Trimmed(entry), StringComparison.OrdinalIgnoreCase);
 

@@ -9,13 +9,13 @@ internal enum UpdateChecks
     /// <summary>The background asks its source, at most once every <see cref="BackgroundUpdates.CheckInterval"/>.</summary>
     Checking,
 
-    /// <summary>This build is not installed, so it checks nothing (D11).</summary>
+    /// <summary>This build is not installed, so it checks nothing.</summary>
     NotInstalled,
 
     /// <summary>The install's arguments named a source this build refused, so it checks nothing.</summary>
     SourceRefused,
 
-    /// <summary>A pre-release build whose source is a URL, which it never asks (H2).</summary>
+    /// <summary>A pre-release build whose source is a URL, which it never asks.</summary>
     PreReleaseUrl,
 
     /// <summary>Nothing reported it: a reader that is not the background's update core.</summary>
@@ -39,21 +39,14 @@ internal enum UpdateSourceKind
 }
 
 /// <summary>
-/// Where the background's updates come from, whether it asks there, and when it last
-/// did: two of the three facts the maintainer's 43 b lets the page show.
+/// Where the background's updates come from, whether it asks there, and when it last did, for the
+/// page.
 /// </summary>
-/// <remarks>
-/// <b>43 b, the maintainer's choice of 2026-10-11</b>, in his words verbatim
-/// <i>"40-46 your recommendations"</i>: the page may show where updates come from and
-/// when BrowserAI last checked, which the background passes to it. The last check is
-/// the moment the last check began, as the stamp under the data root records it
-/// (<see cref="IUpdateCheckStamp"/>), and it survives a restart the way the stamp does.
-/// </remarks>
 /// <param name="Checks">Whether the background asks its source.</param>
 /// <param name="Source">What kind of place the updates come from.</param>
 /// <param name="Location">The folder or the URL, or <see langword="null"/> for GitHub's releases and for no source.</param>
 /// <param name="Refusal">Why the install's argument was refused, or <see langword="null"/>.</param>
-/// <param name="LastCheck">When the last check began, or <see langword="null"/> when none is recorded.</param>
+/// <param name="LastCheck">When the last check began, in this process or an earlier one, or <see langword="null"/> when none is recorded.</param>
 internal sealed record UpdateWatch(
     UpdateChecks Checks,
     UpdateSourceKind Source,

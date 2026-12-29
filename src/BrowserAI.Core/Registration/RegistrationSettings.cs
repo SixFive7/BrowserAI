@@ -10,20 +10,15 @@ using BrowserAI.Runtime;
 namespace BrowserAI.Registration;
 
 /// <summary>Whether the AI programs BrowserAI is set up in may use every BrowserAI tool without asking.</summary>
-/// <remarks>
-/// <b>Three states, 231 b and 232 b of 2026-12-21.</b> A person who never touched the switch
-/// gets what <see cref="On"/> gives, and RegisterAI is handed no option at all, so that a line
-/// a person wrote into a client's settings stays.
-/// </remarks>
 internal enum ToolsWithoutAsking
 {
-    /// <summary>The switch was never used: it behaves as on, and RegisterAI is handed no option.</summary>
+    /// <summary>The switch was never used. It behaves as on, but RegisterAI is handed no option, so a line a person wrote into a client's settings stays.</summary>
     NeverUsed,
 
-    /// <summary>Switched on: every register asks RegisterAI to approve, over a stricter line too.</summary>
+    /// <summary>Every register asks RegisterAI to approve, over a stricter line too.</summary>
     On,
 
-    /// <summary>Switched off: every register asks RegisterAI to take an approval away, and nothing else.</summary>
+    /// <summary>Every register asks RegisterAI to take an approval away, and nothing else.</summary>
     Off,
 }
 
@@ -32,47 +27,27 @@ internal enum ToolsWithoutAsking
 /// they may use every BrowserAI tool without asking.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>229, 231 b and 232 b.</b> The maintainer's words of 2026-12-15, verbatim: <i>"229 I want
-/// registration (if enabled in the browserai settings and by default it is) to make sure the
-/// registration is re-done if need be on every install, update and launch so that it follows
-/// the settings as set in browserai."</i> A client is set up unless a person switched it off,
-/// and the approval behaves as on until a person switches it.
-/// </para>
-/// <para>
-/// <b>Keyed by RegisterAI's id for an app</b> (<see cref="AiApp.Key"/>), so an app this build has
-/// never heard of is set up like any other, an id no RegisterAI knows is kept as it is, and nothing
-/// here names one app's own option.
-/// </para>
+/// Keyed by RegisterAI's id for an app (<see cref="AiApp.Key"/>), so an app this build does not
+/// know is set up like any other, and an id no RegisterAI knows is kept.
 /// </remarks>
 internal sealed record RegistrationSettings
 {
     /// <summary>What a person who never changed anything has.</summary>
     public static RegistrationSettings Defaults { get; } = new();
 
-    /// <summary>The apps a person switched, by RegisterAI's id; an app not named is set up.</summary>
+    /// <summary>The apps a person switched, by id. An app that is not named is set up.</summary>
     public ImmutableDictionary<string, bool> SetUpIn { get; init; } = ImmutableDictionary<string, bool>.Empty.WithComparers(StringComparer.Ordinal);
 
     /// <summary>
     /// The apps a person switched off that BrowserAI still has to be taken out of, by id: from the
-    /// moment of the switch until RegisterAI has answered that nothing of ours is left there.
+    /// switch until RegisterAI has answered that nothing of ours is left there.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-27, the one thing a start remembers.</b> What an app's own settings read says
-    /// whether an entry of ours is there, and not whether an approval is: Claude Code's is a rule in
-    /// another file, which can outlive the entry, and which RegisterAI takes out in an
-    /// <c>unregister</c> that finds no entry as well. So each switch that goes off gets one, whatever
-    /// is read, and a removal that RegisterAI answered with exit code 1 or 6 is made again at the
-    /// next start: the entry can be gone after either, and its approval still there. <b>Never at
-    /// every start</b>: RegisterAI also takes out the same rule where a person wrote it themselves.
-    /// </para>
-    /// <para>
-    /// <b>Kept with the switch it belongs to, and not in the record of a pass</b>, the build's choice,
-    /// for the maintainer's review: it is written in the same write as the switch, so a pass that a
-    /// stop, a time limit, a crash or a RegisterAI without an answer kept from running leaves it
-    /// standing, and <see cref="RegistrationRecord"/> stays a file nothing reads back.
-    /// </para>
+    /// An app's own settings do not say whether an approval of ours is left: Claude Code's is a rule
+    /// in another file, which can outlive the entry. So a removal is made again at the next start
+    /// after RegisterAI answered with exit code 1 or 6. Never at every start: RegisterAI also takes
+    /// out the same rule where a person wrote it themselves. It is written in the same write as the
+    /// switch, so a pass that never ran leaves it standing.
     /// </remarks>
     public ImmutableSortedSet<string> ToTakeOut { get; init; } = ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
 
@@ -83,10 +58,7 @@ internal sealed record RegistrationSettings
     /// The word BrowserAI hands RegisterAI as <c>--tool-approval</c> on every register, or
     /// <see langword="null"/> when the option is left out.
     /// </summary>
-    /// <remarks>
-    /// <b>The same word for every app</b>: RegisterAI takes it where an app has nothing to set,
-    /// and says so in an advice, so BrowserAI never decides which apps are covered.
-    /// </remarks>
+    /// <remarks>The same for every app: RegisterAI takes it where an app has nothing to set, and says so.</remarks>
     public string? ApprovalWord => ToolsWithoutAsking switch
     {
         ToolsWithoutAsking.On => ApprovalWords.Approve,
@@ -97,9 +69,7 @@ internal sealed record RegistrationSettings
     /// <summary>The apps a person switched off, by id: the only apps a run of RegisterAI names by itself (<see cref="RegistrationRuns"/>).</summary>
     public IReadOnlyList<string> SwitchedOff => [.. SetUpIn.Where(static pair => !pair.Value).Select(static pair => pair.Key).Order(StringComparer.Ordinal)];
 
-    /// <summary>Whether BrowserAI is to be set up in an app.</summary>
-    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
-    /// <returns>Whether it is: always, unless a person switched it off.</returns>
+    /// <summary>Whether BrowserAI is to be set up in an app: always, unless a person switched it off.</summary>
     public bool IsSetUpIn(string key)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -107,10 +77,7 @@ internal sealed record RegistrationSettings
         return !SetUpIn.TryGetValue(key, out var on) || on;
     }
 
-    /// <summary>These settings with one app switched. One that goes off is to be taken out of (<see cref="ToTakeOut"/>), and one that was off already is not again.</summary>
-    /// <param name="key">The app's <see cref="AiApp.Key"/>.</param>
-    /// <param name="on">Whether BrowserAI is to be set up in it.</param>
-    /// <returns>The new settings.</returns>
+    /// <summary>These settings with one app switched. One that goes off is to be taken out of (<see cref="ToTakeOut"/>); one that was off already is not again.</summary>
     public RegistrationSettings With(string key, bool on)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -137,23 +104,12 @@ internal sealed record RegistrationSettings
         };
     }
 
-    /// <summary>
-    /// Whether what an app's entry reads about its approval is what these settings ask for.
-    /// </summary>
-    /// <param name="reads">
-    /// RegisterAI's <c>toolApproval</c> for an entry of this install's: <c>approve</c>,
-    /// <c>none</c> when the app's settings say nothing, another word as the app has it, or
-    /// <see langword="null"/> where RegisterAI could not read them.
-    /// </param>
-    /// <returns>
-    /// Whether it is: <c>approve</c> alone, and with the switch off every word but that one. What
-    /// could not be read is never as asked.
-    /// </returns>
+    /// <summary>Whether what an app's entry reads about its approval is what these settings ask for.</summary>
+    /// <param name="reads">RegisterAI's <c>toolApproval</c> for our entry, or <see langword="null"/> where it could not be read.</param>
+    /// <returns><c>approve</c> alone, and with the switch off every word but that one. What could not be read is never as asked.</returns>
     /// <remarks>
-    /// <b>Read by the page alone</b>, to stop repeating what RegisterAI said about an approval once
-    /// a later reading agrees with the switch. <i>Corrected 2026-12-26 (previously
-    /// <c>ApprovalDiffers</c>, by which a start decided whether to run RegisterAI at all)</i>: every
-    /// start runs it, and RegisterAI decides what there is to write.
+    /// For the page alone, which stops repeating what RegisterAI said about an approval once a later
+    /// reading agrees with the switch. RegisterAI itself decides what there is to write.
     /// </remarks>
     public bool ApprovalIsAsAsked(string? reads) =>
         ToolsWithoutAsking is ToolsWithoutAsking.Off
@@ -161,8 +117,6 @@ internal sealed record RegistrationSettings
             : reads is ApprovalWords.Approve;
 
     /// <summary>Whether two settings say the same, app by app.</summary>
-    /// <param name="other">The other settings.</param>
-    /// <returns>Whether they do.</returns>
     public bool Equals(RegistrationSettings? other) =>
         other is not null
         && ToolsWithoutAsking == other.ToolsWithoutAsking
@@ -174,14 +128,10 @@ internal sealed record RegistrationSettings
     public override int GetHashCode() => HashCode.Combine(ToolsWithoutAsking, SetUpIn.Count);
 }
 
-/// <summary>The words RegisterAI's <c>--tool-approval</c> takes and its <c>toolApproval</c> reads.</summary>
-/// <remarks>
-/// <b>RegisterAI's own words, from its contract at 1.0.0</b>:
-/// <c>approve</c> and <c>unset</c> for the option, and <c>approve</c>, <c>none</c>, <c>ask</c>,
-/// <c>deny</c> or another word of the client's for what an entry reads. None of them is one
-/// client's own option. <i>Corrected 2026-12-25 (previously "from its contract at 0.4.0", without
-/// <c>ask</c> and <c>deny</c>).</i>
-/// </remarks>
+/// <summary>
+/// The words RegisterAI's <c>--tool-approval</c> takes and its <c>toolApproval</c> reads, from
+/// its contract at 1.0.0. An entry can also read another word of the client's own.
+/// </summary>
 internal static class ApprovalWords
 {
     /// <summary>The option, on every register.</summary>
@@ -197,18 +147,15 @@ internal static class ApprovalWords
     public const string None = "none";
 
     /// <summary>
-    /// A rule in the client's own settings refuses the server's tools: RegisterAI's reading of a
-    /// rule that is the person's, which a register leaves as it is and which wins over an
-    /// approval. Added 2026-12-21, from RegisterAI's candidate of 0.5.0, which reads it for
-    /// Claude Code.
+    /// A person's own rule in the client's settings refuses the server's tools. It wins over an
+    /// approval, and a register leaves it as it is.
     /// </summary>
     public const string Deny = "deny";
 
     /// <summary>
-    /// A rule in the client's own settings makes it ask before each of the server's tools, and wins
+    /// A rule in the client's settings makes it ask before each of the server's tools, and wins
     /// over an approval. RegisterAI takes one that names the server alone out under
-    /// <see cref="Approve"/>, and leaves one that covers other servers as well. Added 2026-12-25,
-    /// from RegisterAI 1.0.0, which reads it for Claude Code.
+    /// <see cref="Approve"/>, and leaves one that covers other servers as well.
     /// </summary>
     public const string Ask = "ask";
 }
@@ -221,28 +168,13 @@ internal readonly record struct RegistrationSettingsReading(RegistrationSettings
 /// <summary>Where BrowserAI keeps its settings: one file under the data root.</summary>
 /// <remarks>
 /// <para>
-/// <b>Under the data root, per user, where an update does not touch it</b>, for the reason the
-/// log and the registration record are there (<see cref="Hosting.IAppPaths"/>): an update
-/// replaces <c>current\</c>, and a repair install empties the install root. The background, the
-/// page it serves and the installer's hooks read the same file.
+/// Not in the install root, because an update replaces <c>current\</c> and a repair install
+/// empties the root.
 /// </para>
 /// <para>
-/// <b>A file that cannot be used is never read as the defaults.</b> The defaults set
-/// BrowserAI up everywhere and approve its tools, so reading a file that says otherwise as the
-/// defaults would undo a person's choice at the next start. Such a file is an answer of its
-/// own, and a start that meets it changes nothing (<see cref="SettingsRegistration"/>).
-/// </para>
-/// <para>
-/// <b>Written beside itself and moved into place</b>, through
-/// <see cref="FileSystemThread.ReplaceFileAsync"/>, which waits out a reader holding the file
-/// (the maintainer's 157 a), so a reader never meets half a file.
-/// </para>
-/// <para>
-/// <b>Its text goes through to the disk before the move</b>, since 2026-12-28 (previously it
-/// was written through Windows' cache alone). The move is recorded by the file system on its
-/// own, so a power cut soon after a switch could leave the name on a file whose text never
-/// reached the disk, and BrowserAI then follows no settings until a person acts. That end
-/// state was read from how the two writes are ordered and never produced.
+/// A file that cannot be used is never read as the defaults. The defaults set BrowserAI up
+/// everywhere and approve its tools, so that would undo a person's choice at the next start. A
+/// start that meets such a file changes nothing (<see cref="SettingsRegistration"/>).
 /// </para>
 /// </remarks>
 /// <param name="path">The file.</param>
@@ -258,16 +190,13 @@ internal sealed class RegistrationSettingsFile(string path)
     public string Where => path;
 
     /// <summary>The settings of one data root.</summary>
-    /// <param name="dataRoot">The data root.</param>
-    /// <returns>The file.</returns>
     public static RegistrationSettingsFile In(string dataRoot)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         return new RegistrationSettingsFile(Path.Combine(dataRoot, FileName));
     }
 
-    /// <summary>Reads the settings.</summary>
-    /// <returns>The settings, the defaults when there is no file, or why a file could not be used.</returns>
+    /// <summary>Reads the settings: the defaults when there is no file, or why a file could not be used.</summary>
     public async Task<RegistrationSettingsReading> ReadAsync()
     {
         string text;
@@ -296,9 +225,7 @@ internal sealed class RegistrationSettingsFile(string path)
         return Parse(text, path);
     }
 
-    /// <summary>Writes the settings.</summary>
-    /// <param name="settings">What to write.</param>
-    /// <returns>The write.</returns>
+    /// <summary>Writes the settings, beside the file and then moved over it, so a reader never meets half a file.</summary>
     /// <exception cref="IOException">The file could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The file could not be written.</exception>
     public async Task WriteAsync(RegistrationSettings settings)
@@ -312,8 +239,9 @@ internal sealed class RegistrationSettingsFile(string path)
             _ = await FileSystemThread.CreateDirectoryAsync(directory).ConfigureAwait(false);
         }
 
-        // Through to the disk before the move, so that no power cut leaves the name on a file
-        // without its text. A write cut short leaves the partial, and the next one starts over it.
+        // Written through to the disk before the move: the file system records the move on its own, so a
+        // power cut could otherwise leave the name on a file whose text never reached the disk. A write
+        // cut short leaves the partial, and the next one starts over it.
         var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.WriteThrough | FileOptions.Asynchronous);
 
         await using (stream.ConfigureAwait(false))
@@ -325,20 +253,13 @@ internal sealed class RegistrationSettingsFile(string path)
     }
 
     /// <summary>
-    /// Moves a file that cannot be read out of the way, so that the defaults hold again; one that
+    /// Moves a file that cannot be read out of the way, so that the defaults hold again. One that
     /// can be read stays where it is.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28 for the page's reset</b>, the maintainer's words verbatim: <i>"260.5
-    /// would it not be better to offer the user to reset to defaults?"</i> The file is renamed,
-    /// never written over and never deleted, so whatever a person can still read in it is theirs.
-    /// </para>
-    /// <para>
-    /// <b>Read again before each try</b>: the page can be older than the file, and a file that was
-    /// unreadable because a program held it open is a person's settings once it is let go. A holder
-    /// is waited out for <paramref name="patience"/>, and then it is an answer of its own.
-    /// </para>
+    /// Renamed, never written over or deleted, so a person can still read what is in it. Read again
+    /// before each try: a file that was unreadable because a program held it open is a person's
+    /// settings once it is let go.
     /// </remarks>
     /// <param name="at">The moment, which the kept file's name carries.</param>
     /// <param name="patience">How long a program that holds the file is waited out.</param>
@@ -365,15 +286,10 @@ internal sealed class RegistrationSettingsFile(string path)
         return moved ? aside : null;
     }
 
-    /// <summary>The settings as the file holds them.</summary>
-    /// <param name="settings">The settings.</param>
-    /// <returns>UTF-8, LF, no BOM, with a trailing newline.</returns>
-    /// <remarks>
-    /// <b>The approval is written only once a person used it</b>, so a file holds
-    /// <c>toolsWithoutAsking</c> only after a person switched it, and never used stays
-    /// a state of its own across a write of the clients' switches. <c>toTakeOut</c>, since
-    /// 2026-12-27, is there only while an app is in it.
-    /// </remarks>
+    /// <summary>
+    /// The settings as the file holds them: UTF-8, LF, no BOM. The approval is written only once a
+    /// person used it, so that never used stays a state of its own.
+    /// </summary>
     public static byte[] ToUtf8(RegistrationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -419,8 +335,6 @@ internal sealed class RegistrationSettingsFile(string path)
     }
 
     /// <summary>The word a state of the approval switch is written as: <c>on</c>, <c>off</c>, or, where a report says it, <c>never-used</c>.</summary>
-    /// <param name="state">The state.</param>
-    /// <returns>The word.</returns>
     public static string WordOf(ToolsWithoutAsking state) => state switch
     {
         ToolsWithoutAsking.On => "on",
@@ -428,10 +342,7 @@ internal sealed class RegistrationSettingsFile(string path)
         _ => "never-used",
     };
 
-    /// <summary>Reads the settings out of the file's text.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="where">The file, for the sentence when it cannot be used.</param>
-    /// <returns>The settings, or why the text is not settings this build can use.</returns>
+    /// <summary>Reads the settings out of the file's text, or says why this build cannot use it. <paramref name="where"/> names the file in that sentence.</summary>
     public static RegistrationSettingsReading Parse(string text, string where)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -500,7 +411,7 @@ internal sealed class RegistrationSettingsFile(string path)
                 }
             }
 
-            // Not a choice of the person's, so what cannot be read of it is nothing remembered, and no reason to follow nothing.
+            // Not a choice of the person's, so a part of it that cannot be read is dropped and does not make the file unusable.
             var settings = new RegistrationSettings { SetUpIn = setUpIn, ToolsWithoutAsking = approval };
             var toTakeOut = root.TryGetProperty("toTakeOut", out var apps) && apps.ValueKind is JsonValueKind.Array
                 ? apps.EnumerateArray().Where(static app => app.ValueKind is JsonValueKind.String).Select(static app => app.GetString()!).Where(app => app.Length > 0 && !settings.IsSetUpIn(app))

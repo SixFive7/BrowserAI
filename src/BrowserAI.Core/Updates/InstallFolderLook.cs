@@ -15,34 +15,25 @@ internal sealed record ProgramInTheWay(string Program, string Held);
 /// <summary>Looks whether another program would keep an update from being installed.</summary>
 internal interface IInstallFolderLook
 {
-    /// <summary>Looks once.</summary>
-    /// <param name="cancellationToken">Ends a look nobody waits for any more.</param>
-    /// <returns>The first program found in the way, or <see langword="null"/> when none was.</returns>
+    /// <summary>Looks once. Answers with the first program found in the way, or <see langword="null"/>.</summary>
     Task<ProgramInTheWay?> LookAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// The look over <c>current\</c>, the folder the installer renames away and replaces.
+/// The look over <c>current\</c>, the folder the installer renames away and replaces. It ends
+/// nothing, and it comes before any relay or browser is closed for an install that cannot succeed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>His question 260 of 2026-12-28, in his words verbatim: <i>"Why do we need to interrupt
-/// all browserai sessions if 1 blocks the results anyway?"</i></b> A program that has a file
-/// or a folder of <c>current\</c> open makes the install fail, and that showed only after every
-/// relay had ended and every browser had closed. This looks first, and ends nothing.
+/// BrowserAI's own processes do not count, because an install ends them: every program under the
+/// install root, or under the data root, where its browsers are. What cannot be read does not count
+/// either.
 /// </para>
 /// <para>
-/// <b>BrowserAI's own processes do not count</b>, found by where their program is: under the
-/// install root, or under the data root, where the browsers it downloaded are. An install ends
-/// all of them. <b>What cannot be read does not count either</b>: a process of another user, or
-/// a file Windows will say nothing about, is met by the try as it always was.
-/// </para>
-/// <para>
-/// <b>Every entry is first asked for alone, and Windows is asked who has it only where that is
-/// refused</b>, because the exact question takes about 0.25 s for each path
-/// ([kb](../../../internals/kb/windows/processes.md#what-keeps-a-folder-from-being-renamed-and-who-holds-it----measured-2026-12-28)).
-/// A program's own file is the exception and is asked about straight away: a file that is asked
-/// for alone cannot be started in that instant, and a chat may be starting BrowserAI.
+/// Asking Windows who has a path open takes about 0.25 s, so each entry is first opened with no
+/// sharing, and the question is asked only where that is refused. A program's own file is asked
+/// about straight away: opened that way it cannot be started in that instant, and a chat may be
+/// starting BrowserAI. More in <c>internals/kb/windows/processes.md</c>.
 /// </para>
 /// </remarks>
 /// <param name="installRoot">The folder that holds <c>current\</c>, or <see langword="null"/> when this BrowserAI is not installed.</param>
@@ -61,8 +52,8 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             .SelectMany(static root => ImageSpellings.OfDirectory(root).Matched)
             .Select(static spelling => Path.TrimEndingDirectorySeparator(spelling) + Path.DirectorySeparatorChar)];
 
-        // The folder itself is renamed and not deleted, so whoever shares its deletion, as an
-        // Explorer window does, is not in the way. Of what is inside it, everybody is.
+        // The folder itself is renamed and not deleted, so whoever shares its deletion, as an Explorer
+        // window does, is not in the way. Whoever has something inside it open is.
         if (FileUsers.IsHeldInPlace(top) && OtherProgramWith(top, own) is { } atTheTop)
         {
             return atTheTop;

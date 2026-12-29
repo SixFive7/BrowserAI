@@ -11,79 +11,40 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Updates;
 
 /// <summary>
-/// The update core of the one resident background: when to check, what to hold,
-/// when to ask the relays, and how to hand over to the installer.
+/// The update core of the background: when to check, what to hold, when to ask the relays, and how
+/// to hand over to the installer.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Only the background checks for updates, on a timer, at most once every
-/// <see cref="CheckInterval"/></b> (D9, decided 2026-10-08). The time of each check
-/// is kept in <see cref="IUpdateCheckStamp"/>, so a crash or a restart adds no
-/// check: a start reads it and waits out the rest of the interval.
+/// A downloaded update is held while anything uses BrowserAI: a listed session whose countdown has
+/// not run out, or a connected relay whose own countdown runs or whose client has a call in flight.
+/// Nothing ends for an update that is held.
 /// </para>
 /// <para>
-/// <b>A downloaded update is HELD while anything uses BrowserAI</b> (H1 as
-/// adjusted, RESOLUTIONS 13). Every listed session holds it while its countdown
-/// has not run out, whether or not its browser has started, and so does one an
-/// agent set never to close; every connected relay holds it while its own
-/// ten-minute countdown runs or while a call of its client is in flight. Nothing
-/// ends for an update that is held.
+/// When nothing holds it, all relays are asked at once whether they may end. A no, a missing
+/// answer, a relay that withdraws its yes, or a newcomer calls the update off for every relay. Only
+/// when all said yes do they end, does the package go to <c>Update.exe</c>, and does the background
+/// exit.
 /// </para>
 /// <para>
-/// <b>When nothing holds, the relays are asked, all at once, whether they may
-/// end</b>, each answer bounded by <see cref="ReadyToEndBound"/>. Any no, any
-/// missing answer, a relay that withdraws its yes, or a relay or a holder that
-/// appears while the question is out calls the update off for every relay, and
-/// nothing ends. Only when every relay said yes does every relay end, the package
-/// go to <c>Update.exe</c> with <see cref="AfterUpdate.RestartArguments"/>, and the
-/// background exit. With no relay connected there is nobody to ask, and it
-/// installs. <i>Corrected 2026-10-11 (previously "Only when every relay said yes
-/// does the installing toast go up, every relay end, ..."), by 49 b below.</i>
+/// The ready toast goes up only once the update has to wait. One that installs at once shows the
+/// person a single message, the installed toast of the start after it.
 /// </para>
 /// <para>
-/// <b>The ready toast goes up only once the update has to wait</b> (49 b, decided
-/// 2026-10-11 by the maintainer, in his words verbatim: <i>"49 b"</i>). An update
-/// that installs at once, because nothing holds it and every relay agrees or none
-/// is connected, raises no toast here, and the after-update start's installed toast
-/// is the only one the person sees. One that has to wait raises the ready toast at
-/// the first look that finds it waiting, where the person can see what holds it and
-/// choose Install now; when it then installs, the installing toast takes the ready
-/// one's place in the Notification Centre with no banner of its own
-/// (<see cref="UpdateToasts.InstallingAsync"/>). Until that day the ready toast went up as
-/// soon as a package was staged and the installing toast just before every
-/// hand-over, so an update nothing held put three banners up in six seconds.
+/// A version that did not install is not installed unasked again until a wait has passed, which
+/// doubles with every try. The start after a failed apply finds the same package on disk, so
+/// without the wait an update that some program blocks would be tried again every few seconds. The
+/// try is recorded before the hand-over (<see cref="IUpdateTries"/>), because that ends this
+/// process. <i>Install now</i> does not wait.
 /// </para>
 /// <para>
-/// ⚠️ <b>A version that did not install is not installed unasked again until a wait has
-/// passed</b>, since 2026-12-28: ten minutes, and twice as long after every further try of that
-/// version, up to <see cref="UpdateBudgets.FailedUpdateLongestWait"/>. Every hand-over is
-/// recorded in the data root before it is made (<see cref="IUpdateTries"/>), because it ends
-/// this process, and the old version that Velopack starts after a failure asks for a new
-/// background, which finds the same package. <i>Previously</i> that background handed it over
-/// at once, so an update that a program outside BrowserAI blocked was tried again about every
-/// fifteen seconds, with a message each time, for as long as that program stayed open. While
-/// the wait runs BrowserAI serves as always, no toast is raised, so that the failed one
-/// stands, and the page and the toast count down to its end with every other deadline
-/// (<see cref="UpdateHoldSnapshot.NotBefore"/>). The person's <i>Install now</i> does not wait,
-/// and neither does another version.
+/// Before anything is ended, <see cref="IInstallFolderLook"/> looks whether another program has a
+/// file of the program folder open, which would make the install fail.
 /// </para>
 /// <para>
-/// <b>And before anything is ended it looks whether another program has a file or a folder of
-/// the program folder open</b> (<see cref="IInstallFolderLook"/>), since 2026-12-28, his
-/// question 260: just before the relays are asked, or the install begins with none to ask, and
-/// again when the person chooses <i>Install now</i>. With a program in the way no relay is
-/// asked, no session closes, no try is counted and no toast is raised; the page names the
-/// program and what it has open, and the look is made again after
-/// <see cref="UpdateBudgets.InstallFolderLookAgain"/>. A look that fails or takes too long
-/// stops nothing.
-/// </para>
-/// <para>
-/// <b>The core runs on its own clock.</b> <see cref="Changed"/> and
-/// <see cref="RelayWithdrew"/> record what they were told and return; the work
-/// they cause, and every timer, runs as a callback of the
-/// <see cref="TimeProvider"/> the core was given. No seam is ever called while
-/// the core holds its lock, which is what lets the background call into it from
-/// inside its own bookkeeping.
+/// No seam is called while the core holds its lock, and <see cref="Changed"/> and
+/// <see cref="RelayWithdrew"/> only record what they were told. The work they cause runs on the
+/// core's own clock, so the background may call them from inside its own bookkeeping.
 /// </para>
 /// </remarks>
 internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
@@ -113,7 +74,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <summary>The last try to install an update, of this run or of one before it, as far as it is known.</summary>
     private UpdateTry? _lastTry;
 
-    /// <summary>When a hand-over of this run last threw, and what it said, for the page (<see cref="LastFailure"/>).</summary>
+    /// <summary>When a hand-over of this run last threw, and what it said, for the page.</summary>
     private (DateTimeOffset At, string Why)? _handOverFailure;
 
     private IBackgroundUpdateClient? _client;
@@ -138,7 +99,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private bool _started;
     private bool _disposed;
 
-    /// <summary>When the last check began, as this run recorded it or found it recorded (43 b).</summary>
+    /// <summary>When the last check began, as this run recorded it or found it recorded.</summary>
     private DateTimeOffset? _lastCheck;
 
     /// <summary>Builds the core. Nothing runs until <see cref="StartAsync"/>.</summary>
@@ -153,21 +114,15 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <param name="stamp">The record of the last check.</param>
     /// <param name="installing">
     /// Told <see langword="true"/> as an install begins, before any relay is told to end, and
-    /// <see langword="false"/> when it came to nothing and the background serves on: from the
-    /// one to the other, or to the exit, the background takes no new relay.
+    /// <see langword="false"/> when it came to nothing. In between the background takes no new relay.
     /// </param>
     /// <param name="requestExit">
-    /// Asks the background to exit once the package is handed over. <b>It must be
-    /// gone within 60 s</b>, the longest <c>Update.exe</c> waits for it. <i>Awaited since
-    /// 2026-10-11 (previously an <c>Action</c>): the background writes its record first,
-    /// asynchronously.</i>
+    /// Asks the background to exit once the package is handed over. It must be gone within 60 s, the
+    /// longest <c>Update.exe</c> waits for it.
     /// </param>
     /// <param name="clock">Every timer and every reading of the time.</param>
     /// <param name="logger">Where the core reports.</param>
-    /// <param name="budgets">
-    /// The check's and the download's bounds, or <see langword="null"/> for the
-    /// product's own; a test passes others to ask which bound fired.
-    /// </param>
+    /// <param name="budgets">The check's and the download's bounds, or <see langword="null"/> for the product's own.</param>
     public BackgroundUpdates(
         UpdateInstall install,
         UpdateSourceReading source,
@@ -248,62 +203,26 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// How often the background asks its update source: <b>at most once every ten
-    /// minutes</b>, across crashes and restarts.
+    /// How often the background asks its update source at most, across crashes and restarts. Velopack
+    /// keeps no time of its own, so this and <see cref="IUpdateCheckStamp"/> are the whole rate limit.
+    /// It is also the longest the core waits before it looks at a held update again.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>D9, decided 2026-10-08 by the maintainer, in his words verbatim:</b>
-    /// <i>"Managed from the background only on a timer and at max once per 10 min.
-    /// even across crashes and restarts."</i> It replaces Q225 b of 2026-09-22, one
-    /// check per server start with nothing stored.
-    /// </para>
-    /// <para>
-    /// <b>Nothing in Velopack does this for BrowserAI.</b> It never checks on its
-    /// own, keeps no time and does not debounce: every <c>CheckForUpdatesAsync</c>
-    /// reads the source once (<c>UpdateManager.cs:128-170</c>), read in Velopack
-    /// 1.2.161's source twice on 2026-10-08, in step 0 of the one-binary build
-    /// (<c>.work/step0-research/FINDINGS.md</c> A4 and
-    /// <c>.work/step0-velopack/FINDINGS.md</c> item 5). So this timer and
-    /// <see cref="IUpdateCheckStamp"/> are the whole rate limit.
-    /// </para>
-    /// <para>
-    /// <b>It is also the slowest the core ever looks at a held update</b>: every
-    /// check ends by looking at what holds the update again, so a countdown longer
-    /// than this is looked at again before it runs out, and nothing waits on a
-    /// timer longer than this one.
-    /// </para>
-    /// </remarks>
     public static TimeSpan CheckInterval { get; } = UpdateBudgets.CheckInterval;
 
     /// <summary>
-    /// How long each relay's answer to <i>ready to end?</i> is waited for, and how
-    /// long the relays are given to end: <b>10 s</b>.
+    /// How long each relay's answer to <i>ready to end?</i> is waited for, and how long the relays are
+    /// given to end. A relay answers from memory, so one that has not answered by then will not. It
+    /// calls the update off, which costs a later install and never a relay ended by mistake.
     /// </summary>
-    /// <remarks>
-    /// <b>The same bound for the same reason as
-    /// <see cref="Coordination.CoordinatorProtocol.HandOutBound"/></b>: it is a hang
-    /// detector for a peer that answers out of its own memory over a pipe on this
-    /// machine, and a relay that has not answered by then is not going to. A
-    /// relay that does not answer calls the update off, so the cost of the bound
-    /// being reached is a later install, never a relay ended by mistake.
-    /// </remarks>
     public static TimeSpan ReadyToEndBound { get; } = UpdateBudgets.ReadyToEndBound;
 
     /// <summary>
-    /// Decides whether this build checks at all, holds a package an earlier run left
-    /// staged, and arms the first check.
+    /// Decides whether this build checks at all, holds a package an earlier run left staged, and arms
+    /// the first check.
     /// </summary>
-    /// <remarks>
-    /// <b>Three things stop every check</b>, each said once in the log: a build that
-    /// is not installed (D11), an update source the install's argument named and
-    /// this build refused, and a pre-release build whose source is a URL. A
-    /// pre-release build checks a folder (H2, decided 2026-10-08).
-    /// </remarks>
     /// <param name="afterAnUpdate">
-    /// Whether the start Velopack makes after an apply asked for this background. A package
-    /// that is still there then did not install a moment ago, whatever the record of the last
-    /// try says or fails to say.
+    /// Whether the start Velopack makes after an apply asked for this background. A package that is
+    /// still there then did not install a moment ago, whatever the record of the last try says.
     /// </param>
     /// <returns>The start, once the first check is armed.</returns>
     public async Task StartAsync(bool afterAnUpdate = false)
@@ -339,13 +258,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// The background says something the hold depends on changed: a relay connected,
-    /// disconnected, started or ended a call, or a session opened, closed or moved
-    /// its countdown.
+    /// The background says something the hold depends on changed: a relay connected, disconnected,
+    /// started or ended a call, or a session opened, closed or moved its countdown. Returns at once.
     /// </summary>
-    /// <remarks>
-    /// Returns at once; the core looks again on its own clock.
-    /// </remarks>
     public void Changed()
     {
         lock (_gate)
@@ -357,13 +272,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// A relay that said yes heard from its client before every relay had agreed:
-    /// the update is called off for everyone (RESOLUTIONS 13).
+    /// A relay that said yes heard from its client before every relay had agreed: the update is called
+    /// off for everyone. After the commit this is ignored, and the relay answers that message with the
+    /// update sentence itself.
     /// </summary>
-    /// <remarks>
-    /// After the commit this is ignored, and the relay answers that message with the
-    /// update sentence itself (U2).
-    /// </remarks>
     /// <param name="relay">The relay's <see cref="RelayState.Id"/>.</param>
     public void RelayWithdrew(string relay)
     {
@@ -391,39 +303,14 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>
-    /// <b>From memory, with no waits.</b> The state and the version are the core's
-    /// own; the sessions and the relays are what the background's two seams hold.
-    /// </para>
-    /// <para>
-    /// <b>Every connected relay is listed, holding or not</b>, with what its client
-    /// needs once the update ends it. Codex needs a new conversation, measured
-    /// 2026-10-03 (<see cref="RelayReconnect"/>). ⚠️ <i>Corrected 2026-10-08
-    /// (previously "Claude Code is reported as Unknown ... whether a relay can tell
-    /// them apart from what it observes has not been measured yet")</i>: it was
-    /// measured that day over 41 runs, and the relay judges it from its client's name,
-    /// the command line of the process that started it and the entrypoint variable,
-    /// the measurement's option d, and sends the answer in its greeting
-    /// (<see cref="RelayState.Reconnect"/>). The client's name alone, which is all this
-    /// core reads, still answers <see cref="RelayReconnect.Unknown"/> for Claude Code
-    /// when a relay sent no answer.
-    /// </para>
-    /// <para>
-    /// <b>Each relay's conversation is named</b>, added 2026-10-10: this snapshot is what
-    /// the dashboard and the toast draw, so it is the read that reads the clients' own
-    /// records (1.3 c), through <see cref="IUpdateRelays.ConnectedWithNamesAsync"/>; the core's
-    /// own passes and the toast's countdown read none.
-    /// </para>
+    /// The page and the toast draw this one, so it reads the conversations' names from the clients' own
+    /// files. The core's passes and the toast's countdown read no file. Every connected relay is
+    /// listed, holding or not, with what its client needs once the update ends it.
     /// </remarks>
     public async Task<UpdateHoldSnapshot> ReadAsync() => Snapshot(await _relays.ConnectedWithNamesAsync().ConfigureAwait(false));
 
     /// <inheritdoc />
-    /// <remarks>
-    /// <b>43 b, the maintainer's choice of 2026-10-11</b>: where the updates come from and
-    /// when BrowserAI last checked, from what this core was started with and what it keeps
-    /// in memory; a page's draw reads no file. Whether it checks follows the same reading as
-    /// <see cref="MayCheck"/>, in the same order, without its log lines.
-    /// </remarks>
+    /// <remarks>From memory. The order of the reasons is <see cref="MayCheck"/>'s.</remarks>
     public UpdateWatch Watch()
     {
         var source = _source.Source;
@@ -453,8 +340,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     public UpdateHoldSnapshot ReadCountdown() => Snapshot(_relays.Connected());
 
     /// <summary>What holds the update now, with the relays as they were read, named or not.</summary>
-    /// <param name="connected">The relays, each conversation named or left unread.</param>
-    /// <returns>The snapshot.</returns>
     private UpdateHoldSnapshot Snapshot(IReadOnlyList<RelayState> connected)
     {
         var now = _clock.GetUtcNow();
@@ -484,8 +369,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         foreach (var session in _sessions.Countdowns())
         {
-            // With no browser up nothing closes once the countdown has run out, and the session
-            // holds nothing from then on (Holding.Of), so it is not listed.
+            // With no browser up nothing closes once the countdown has run out, and the session holds nothing
+            // from then on (Holding.Of), so it is not listed.
             if (session.BrowserIsOpen || session.ClosesAt is not { } closes || closes > now)
             {
                 (!session.BrowserIsOpen ? withNoBrowser : session.Visible ? visible : hidden).Add(new HoldingSession(session.Directory, session.Purpose, session.ClosesAt));
@@ -521,21 +406,16 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <inheritdoc />
     /// <remarks>
     /// <para>
-    /// <b>With another program in the way nothing ends</b>, since 2026-12-28: the answer names
-    /// the program and what it has open, and the look is made again as it is for an update that
-    /// installs by itself.
+    /// With another program in the way nothing ends, and the answer names the program and what it has
+    /// open.
     /// </para>
     /// <para>
-    /// <b>Every relay ends first, then every session closes cleanly</b>, each within
-    /// <see cref="SessionTimes.BrowserCloseCap"/>; then the installing toast, the
-    /// hand-over and the exit. The relays go first so that no client can open a
-    /// session while the others close; a relay answers its calls in flight and what
-    /// it held with the update sentence itself.
+    /// Every relay ends first and then every session closes, so that no client can open a session while
+    /// the others close.
     /// </para>
     /// <para>
-    /// <b>Once it has begun it runs to the end</b>, and
-    /// <paramref name="cancellationToken"/> ends only the caller's wait: an install
-    /// stopped half way would leave the relays ended and the update not installed.
+    /// Once begun it runs to the end, and <paramref name="cancellationToken"/> ends only the caller's
+    /// wait: an install stopped half way would leave the relays ended and the update not installed.
     /// </para>
     /// </remarks>
     public async Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken)
@@ -610,24 +490,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         _lifetime.Dispose();
     }
 
-    /// <summary>What the dashboard shows for a relay's client.</summary>
-    /// <remarks>
-    /// <b>The sessions page's own wording since 2026-10-10</b>, through
-    /// <see cref="ClientNames"/>, so the two pages call one client one thing.
-    /// </remarks>
-    /// <param name="relay">The relay.</param>
-    /// <returns>Its name and version, its name alone, or <see cref="ClientNames.Unnamed"/>.</returns>
+    /// <summary>What the page shows for a relay's client, in the wording every page uses.</summary>
     internal static string ClientOf(RelayState relay) => ClientNames.Of(relay.ClientName, relay.ClientVersion);
 
     /// <summary>What a client needs once an update has ended its relay, as far as its name tells.</summary>
-    /// <param name="clientName">What the client put in <c>clientInfo.name</c>.</param>
-    /// <returns><see cref="RelayReconnect.NewConversation"/> for Codex, and otherwise <see cref="RelayReconnect.Unknown"/>.</returns>
     internal static RelayReconnect ReconnectOf(string? clientName) =>
         KnownClients.Matches(clientName, KnownClients.Codex) ? RelayReconnect.NewConversation : RelayReconnect.Unknown;
 
-    /// <summary>Whether this build checks at all, said once in the log when it does not.</summary>
-    /// <param name="source">The source it checks, when it does.</param>
-    /// <returns>Whether it checks.</returns>
+    /// <summary>
+    /// Whether this build checks at all, said once in the log when it does not: not installed, an
+    /// update source that was refused, or a pre-release build whose source is a URL and no folder.
+    /// </summary>
     private bool MayCheck([NotNullWhen(true)] out UpdateSource? source)
     {
         source = _source.Source;
@@ -654,7 +527,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>When the first check of this run is due, said in the log with the reason.</summary>
-    /// <returns>Now, or the end of the interval the last recorded check began.</returns>
     private async Task<DateTimeOffset> FirstCheckDueAsync()
     {
         var reading = await _stamp.ReadAsync().ConfigureAwait(false);
@@ -678,7 +550,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             return now;
         }
 
-        // An earlier run's check is the last check until this run makes one (43 b).
+        // An earlier run's check is the last check until this run makes one.
         lock (_gate)
         {
             _lastCheck ??= last;
@@ -697,7 +569,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Arms the check timer for a moment, or not at all once the update installs.</summary>
-    /// <param name="due">When the check is due.</param>
     private void ArmCheck(DateTimeOffset due)
     {
         lock (_gate)
@@ -715,17 +586,11 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <summary>Asks the core to look again now, on its own clock.</summary>
     private void ScheduleTick() => WakeAt(_clock.GetUtcNow());
 
-    /// <summary>
-    /// Asks the core to look again at a moment, unless it is already due to look
-    /// sooner.
-    /// </summary>
+    /// <summary>Asks the core to look again at a moment, unless it is already due to look sooner.</summary>
     /// <remarks>
-    /// <b>Never later than a look already armed, and armed under the lock</b>: two
-    /// threads arming one timer outside it could leave the later moment standing
-    /// over the sooner one, and a change the background reported would then wait
-    /// for a countdown it had nothing to do with.
+    /// Armed under the lock: two threads arming one timer outside it could leave the later moment
+    /// standing over the sooner one.
     /// </remarks>
-    /// <param name="at">When.</param>
     private void WakeAt(DateTimeOffset at)
     {
         lock (_gate)
@@ -742,8 +607,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Re-arms a timer once, quietly when the core has already stopped.</summary>
-    /// <param name="timer">The timer.</param>
-    /// <param name="due">When it fires, or <see cref="Timeout.InfiniteTimeSpan"/> for never.</param>
     private static void Arm(ITimer timer, TimeSpan due)
     {
         try
@@ -759,11 +622,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     /// <summary>The check timer's callback.</summary>
     private void OnCheckDue() => _ = RunPassAsync();
 
-    /// <summary>
-    /// One check, and the download it may lead to. Never two at once, and none once
-    /// the update installs.
-    /// </summary>
-    /// <returns>The pass; it never faults.</returns>
+    /// <summary>One check, and the download it may lead to. Never two at once, and none once the update installs. Never faults.</summary>
     private async Task RunPassAsync()
     {
         IBackgroundUpdateClient? client;
@@ -811,22 +670,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Records that a check starts now, <b>before</b> it asks anything.
+    /// Records that a check starts now, before it asks anything, so that a check the process dies in
+    /// counts too and a restart does not check again at once. A record that cannot be written is a
+    /// warning.
     /// </summary>
-    /// <remarks>
-    /// <b>Before and not after, and the difference is a crash.</b> A record written
-    /// once the check returned would be missing for a check the process died in, and
-    /// the restart would check again at once, which is the extra check D9 rules out.
-    /// Written first, every check that began counts whatever became of it. A record
-    /// that cannot be written is a warning: within this run the timer still keeps the
-    /// interval, and only a restart before it runs out could check early.
-    /// </remarks>
-    /// <param name="at">When the check starts.</param>
-    /// <returns>The write, which never faults on a record that cannot be written.</returns>
     private async Task RecordCheckAsync(DateTimeOffset at)
     {
-        // What the page says as the last check (43 b), kept whether or not the record
-        // below can be written, because the check begins either way.
+        // Kept for the page whether or not the record below can be written.
         lock (_gate)
         {
             _lastCheck = at;
@@ -847,8 +697,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Asks the source, and downloads what it offers when the core may hold it.</summary>
-    /// <param name="client">The Velopack client.</param>
-    /// <returns>The pass.</returns>
     private async Task PassAsync(IBackgroundUpdateClient client)
     {
         BackgroundUpdateLog.Checking(_logger, client.ManifestUrl);
@@ -857,9 +705,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         try
         {
-            // Bounded by WAITING and not by the token: Velopack's own check takes
-            // no token, so past the point where the client calls it the token is
-            // inert, and an abandoned check writes nothing but the staging id.
+            // Bounded by waiting and not by the token: Velopack's own check takes none. An abandoned check
+            // writes nothing but the staging id.
             candidate = await client.CheckAsync(_ending).WaitAsync(_budgets.Check, _clock, _ending).ConfigureAwait(false);
         }
         catch (TimeoutException)
@@ -919,12 +766,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
             if (downloaded)
             {
-                // ⚠️ THE STAGE ALREADY CHANGED THE INSTALL. Velopack's download
-                // rewrites Update.exe and deletes every other package, the installed
-                // version's own included: UpdateManager.cs:290-313 at 1.2.161, read
-                // by the step-0 measurements of 2026-10-08
-                // (.work/step0-velopack/FINDINGS.md). A package that is staged and
-                // held has touched the install although nothing is applied.
+                // The install is changed already: Velopack 1.2.161 rewrites Update.exe at the end of a download
+                // and deletes every other package, the installed version's own included.
                 BackgroundUpdateLog.Staged(_logger, candidate.Version);
                 Hold(candidate);
             }
@@ -935,10 +778,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Downloads a candidate within the absolute and the stall bound.</summary>
-    /// <param name="client">The Velopack client.</param>
-    /// <param name="candidate">What the source offered.</param>
-    /// <returns>Whether the package is on disk.</returns>
+    /// <summary>Downloads a candidate within the absolute and the stall bound. Answers whether the package is on disk.</summary>
     private async Task<bool> DownloadAsync(IBackgroundUpdateClient client, UpdateCandidate candidate)
     {
         using var deadlines = new DownloadDeadlines(_clock, _budgets.Absolute, _budgets.Stall, _ending);
@@ -946,8 +786,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         void onProgress(int percent)
         {
-            // THE RESET IS THE MECHANISM: a stall bound the download does not push
-            // back is an absolute bound under a second name.
+            // Without this reset the stall bound is a second absolute one.
             deadlines.Progressed();
 
             var decile = percent / 10;
@@ -971,17 +810,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>
-    /// Whether a candidate may be downloaded, held or applied: <b>only the
-    /// installed pack</b>.
-    /// </summary>
-    /// <remarks>
-    /// <i>Corrected 2026-12-28 (previously "..., and never a version whose hand-over failed in
-    /// this run")</i>: such a version is downloaded again, which writes <c>Update.exe</c> anew,
-    /// and waits as every version does that did not install (<see cref="WaitAfterTheLastTry"/>).
-    /// </remarks>
-    /// <param name="candidate">What a source or the packages directory offered.</param>
-    /// <returns>Whether it is admitted; a refusal is a log line.</returns>
+    /// <summary>Whether a candidate may be downloaded, held or applied: only the installed pack. A refusal is a log line.</summary>
     private bool Admit(UpdateCandidate candidate)
     {
         if (candidate.PackId is null
@@ -996,25 +825,20 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Until when the held version is not installed unasked, because its last try installed
-    /// nothing, or <see langword="null"/>. Under <see cref="_gate"/>.
+    /// Until when the held version is not installed unasked, because its last try installed nothing, or
+    /// <see langword="null"/>. Under <see cref="_gate"/>.
     /// </summary>
-    /// <param name="now">The moment.</param>
-    /// <returns>The end of the wait, or <see langword="null"/> when none runs.</returns>
     private DateTimeOffset? WaitAfterTheLastTry(DateTimeOffset now) =>
         _held is { } held && _lastTry is { } last && last.IsOf(held.Version) ? last.WaitsUntil(now) : null;
 
     /// <summary>
-    /// The last try of the held version, or, with nothing held, the last hand-over of this run
-    /// that failed: what the page says of it. Under <see cref="_gate"/>.
+    /// The last try of the held version, or, with nothing held, the last hand-over of this run that
+    /// failed: what the page says of it. Under <see cref="_gate"/>.
     /// </summary>
     /// <remarks>
-    /// <b>A try is known to have failed by the version that runs</b>: the record of one that
-    /// installed is removed at the start after it. A try later than now is a clock that was set
-    /// back, and says nothing.
+    /// That a try is still recorded says that it failed: the start after one that installed removes the
+    /// record. A try later than now is a clock that was set back, and says nothing.
     /// </remarks>
-    /// <param name="now">The moment.</param>
-    /// <returns>The try, or <see langword="null"/>.</returns>
     private FailedUpdateTry? LastFailure(DateTimeOffset now)
     {
         if (_phase is Phase.Installing || _lastTry is not { } last || last.At > now)
@@ -1030,16 +854,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Reads the last try an earlier run recorded, and removes the record of the version that
-    /// runs now: that one installed.
+    /// Reads the last try an earlier run recorded, and removes the record when it is about the version
+    /// that runs now: that one installed.
     /// </summary>
     /// <remarks>
-    /// <b>A record that cannot be read makes nothing wait</b>, so it can never keep an update
-    /// away for good. What that costs is one try too soon, and a failure of that one is known to
-    /// the next background without any record
-    /// (<see cref="HoldWhatIsOnDisk"/>).
+    /// A record that cannot be read makes nothing wait, so it can never keep an update away for good. It
+    /// costs one try too soon.
     /// </remarks>
-    /// <returns>The reading, which never faults on the record.</returns>
     private async Task ReadTheLastTryAsync()
     {
         var reading = await _tries.ReadAsync().ConfigureAwait(false);
@@ -1078,8 +899,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Counts a try of a version now, in memory.</summary>
-    /// <param name="version">The version.</param>
-    /// <returns>The try.</returns>
     private UpdateTry CountATry(string version)
     {
         var now = _clock.GetUtcNow();
@@ -1092,15 +911,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Records a try <b>before</b> the package is handed over, because the hand-over ends this
-    /// process and nothing else may come back from it.
+    /// Records a try before the package is handed over, because the hand-over ends this process. A
+    /// record that cannot be written stops nothing.
     /// </summary>
-    /// <remarks>
-    /// A record that cannot be written stops nothing: the update installs, and when it does not,
-    /// the background that comes after it waits the first wait from its own start.
-    /// </remarks>
-    /// <param name="version">The version that is handed over.</param>
-    /// <returns>The write, which never faults on a record that cannot be written.</returns>
     private async Task RecordATryAsync(string version)
     {
         var made = CountATry(version);
@@ -1117,14 +930,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Holds a staged package, and looks at once at whether it has to wait.</summary>
-    /// <remarks>
-    /// <b>No toast is raised here</b> (49 b): the look this schedules raises the ready
-    /// toast when the update has to wait, and an update that installs at once raises
-    /// none. <i>Corrected 2026-10-11 (previously "Holds a staged package, raising the
-    /// ready toast once per version", here).</i>
-    /// </remarks>
-    /// <param name="candidate">The package.</param>
+    /// <summary>Holds a staged package, and looks at once at whether it has to wait. That look raises the ready toast, not this.</summary>
     private void Hold(UpdateCandidate candidate)
     {
         var now = _clock.GetUtcNow();
@@ -1157,7 +963,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Raises the ready toast for a version that has to wait, once per version in this run.</summary>
-    /// <param name="version">The version that waits.</param>
     private void RaiseReadyOnce(string version)
     {
         bool raise;
@@ -1169,23 +974,16 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         if (raise)
         {
-            // Not awaited: the look goes on while Windows shows it, and the raise
-            // records its own failure.
+            // Not awaited: the look goes on while Windows shows it, and the raise records its own failure.
             _ = RaiseAsync(static (toasts, version) => toasts.HeldAsync(version), version, "ready");
         }
     }
 
     /// <summary>
-    /// Hands the toasts what each connected relay's client needs once the update ends it,
-    /// for the installed toast the after-update start raises (52 b).
+    /// Hands the toasts what each connected relay's client needs once the update ends it, for the
+    /// installed toast the start after the update raises. Relays that cannot be read cost that toast
+    /// its line.
     /// </summary>
-    /// <remarks>
-    /// <b>What a relay needs is read as <see cref="ReadAsync"/> reads it</b>: its own answer, or
-    /// what its client's name tells when it gave none. Relays that could not be read hand
-    /// over nothing, and the installed toast then carries no line.
-    /// </remarks>
-    /// <param name="version">The version that installs.</param>
-    /// <returns>The write.</returns>
     private async Task KeepWhatTheRelaysNeedAsync(string version)
     {
         IReadOnlyList<RelayReconnect> needs;
@@ -1205,12 +1003,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         await RaiseAsync((toasts, installing) => toasts.EndingAsync(installing, needs), version, "installed").ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Raises the installing toast for an update whose ready toast this run raised, and
-    /// nothing for one that installs at once (49 b).
-    /// </summary>
-    /// <param name="version">The version that installs.</param>
-    /// <returns>The raise.</returns>
+    /// <summary>Raises the installing toast for an update whose ready toast this run raised, and nothing for one that installs at once.</summary>
     private async Task RaiseInstallingIfItWaitedAsync(string version)
     {
         bool waited;
@@ -1227,21 +1020,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Holds what is staged on disk, or lets go of what was held when nothing is:
-    /// <b>what is held is what is on disk</b>.
+    /// Holds what is staged on disk, or lets go of what was held when nothing is.
     /// </summary>
     /// <remarks>
-    /// Read at the start of a run, and after a download that did not finish, because
-    /// Velopack deletes every other package once a download ends, finished or not
-    /// (<c>CleanPackagesExcept</c> in <c>DownloadUpdatesAsync</c>'s <c>finally</c>,
-    /// Velopack 1.2.161): a package held before it may be gone.
+    /// Also after a download that did not finish: Velopack 1.2.161 deletes every other package once a
+    /// download ends, finished or not, so a package held before it may be gone.
     /// </remarks>
     /// <param name="client">The Velopack client.</param>
     /// <param name="atStart">Whether this is the first look of the run.</param>
     /// <param name="afterAnUpdate">
-    /// Whether an apply has just run. What is staged then is the package it did not install, so
-    /// where the record of that try makes nothing wait, because it could not be written or read,
-    /// the try is counted now.
+    /// Whether an apply has just run. What is staged then is the package it did not install, so the try
+    /// is counted now when no record of it makes the version wait.
     /// </param>
     private void HoldWhatIsOnDisk(IBackgroundUpdateClient client, bool atStart, bool afterAnUpdate = false)
     {
@@ -1294,8 +1083,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Whether the last try that is known makes a version wait now.</summary>
-    /// <param name="version">The version.</param>
-    /// <returns>Whether it does.</returns>
     private bool WaitsAlready(string version)
     {
         var now = _clock.GetUtcNow();
@@ -1306,11 +1093,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Raises one toast; a toast that fails is a log line and stops nothing.</summary>
-    /// <param name="raise">The call.</param>
-    /// <param name="version">Its version.</param>
-    /// <param name="which">Which toast, for the log.</param>
-    /// <returns>The raise, which never faults.</returns>
+    /// <summary>Raises one toast. A toast that fails is a log line and stops nothing.</summary>
     private async Task RaiseAsync(Func<IUpdateToasts, string, Task> raise, string version, string which)
     {
         try
@@ -1367,13 +1150,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Takes the question once it is over, for <see cref="Settle"/> to act on outside
-    /// the lock.
+    /// Takes the question once it is over, for <see cref="Settle"/> to act on outside the lock. No
+    /// question comes back while none is over or the asking is still being sent.
     /// </summary>
-    /// <returns>
-    /// The question and whether every relay agreed, or no question when none is over
-    /// or the asking is still being sent.
-    /// </returns>
     private (Attempt? Attempt, bool Agreed) TakeSettled()
     {
         lock (_gate)
@@ -1401,7 +1180,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Returns from a question to holding. Under <see cref="_gate"/>.</summary>
-    /// <param name="attempt">The question.</param>
     private void EndAttempt(Attempt attempt)
     {
         _attempt = null;
@@ -1411,7 +1189,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Tells every relay the update is off. Nothing ends.</summary>
-    /// <param name="attempt">The question that was called off.</param>
     private void CallOff(Attempt attempt)
     {
         BackgroundUpdateLog.CalledOff(_logger, attempt.Version, attempt.CalledOff ?? "it was called off");
@@ -1427,16 +1204,12 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             BackgroundUpdateLog.SeamFailed(_logger, "Calling the update off", failure);
         }
 
-        // After the call off and not before it: the relays hear that it is over
-        // even if ending the asks still waiting were to fail.
+        // After the call off, so that the relays hear that it is over even if ending the asks still waiting
+        // fails.
         attempt.Dispose();
     }
 
-    /// <summary>
-    /// Every relay said yes: one last look at what holds, then the commit, after
-    /// which nothing calls the update off.
-    /// </summary>
-    /// <param name="attempt">The question every relay agreed to.</param>
+    /// <summary>Every relay said yes: one last look at what holds, then the commit, after which nothing calls the update off.</summary>
     private void Commit(Attempt attempt)
     {
         var began = WhatBeganToHold(attempt);
@@ -1478,9 +1251,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         attempt.Dispose();
     }
 
-    /// <summary>What began to hold while the question was out, or <see langword="null"/>.</summary>
-    /// <param name="attempt">The question.</param>
-    /// <returns>One clause for the log, or <see langword="null"/> when nothing did.</returns>
+    /// <summary>What began to hold while the question was out, as one clause for the log, or <see langword="null"/>.</summary>
     private string? WhatBeganToHold(Attempt attempt)
     {
         if (!TryRead(out var sessions, out var relays))
@@ -1501,17 +1272,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         return holding.Any ? $"{holding.Summary} began to hold while the question was out" : null;
     }
 
-    /// <summary>The program in the way, while BrowserAI has not yet to look for it again. Under <see cref="_gate"/>.</summary>
-    /// <param name="now">The moment. One before the look is a clock that was set back, and keeps nothing waiting.</param>
-    /// <returns>The program and when BrowserAI looks again, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// The program in the way, for as long as BrowserAI does not look for it again. Under
+    /// <see cref="_gate"/>. A moment before the look is a clock that was set back, and keeps nothing
+    /// waiting.
+    /// </summary>
     private UpdateObstacle? ObstacleAt(DateTimeOffset now) =>
         _inTheWay is { } found && found.At <= now && now - found.At < UpdateBudgets.InstallFolderLookAgain
             ? new UpdateObstacle(found.By, found.At + UpdateBudgets.InstallFolderLookAgain)
             : null;
 
-    /// <summary>Looks for a program in the way, for the tick that follows this look and nothing else.</summary>
-    /// <param name="version">The version held.</param>
-    /// <returns>The look; it never faults.</returns>
+    /// <summary>Looks for a program in the way, for the tick that follows this look and nothing else. Never faults.</summary>
     private async Task LookThenGoOnAsync(string version)
     {
         try
@@ -1539,16 +1310,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>
-    /// Asks once whether another program would keep the update from installing, and keeps the
-    /// answer for the page.
+    /// Asks once whether another program would keep the update from installing, and keeps the answer for
+    /// the page. A look that fails or takes too long counts as nobody: the try itself then meets what
+    /// it did not see.
     /// </summary>
-    /// <remarks>
-    /// <b>A look that fails, or that is not done within
-    /// <see cref="UpdateBudgets.InstallFolderLookBound"/>, is answered as nobody</b>: what it
-    /// did not see is met by the try, as everything was before it existed.
-    /// </remarks>
-    /// <param name="version">The version that would install, for the log.</param>
-    /// <returns>The program, or <see langword="null"/> when none was found.</returns>
     private async Task<ProgramInTheWay?> LookForAProgramInTheWayAsync(string version)
     {
         ProgramInTheWay? found = null;
@@ -1564,7 +1329,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 await abandoned.CancelAsync().ConfigureAwait(false);
                 BackgroundUpdateLog.InstallFolderLookTooLong(_logger, UpdateBudgets.InstallFolderLookBound.TotalSeconds);
             }
-#pragma warning disable CA1031 // A look that fails saw nobody, and the update goes on as it did before there was one; it is a log line.
+#pragma warning disable CA1031 // A look that fails saw nobody, and the update goes on; it is a log line.
             catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
 #pragma warning restore CA1031
             {
@@ -1590,15 +1355,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
     /// <summary>Looks at what holds the update, and asks or installs when nothing does.</summary>
     /// <remarks>
-    /// <b>A look that finds the update waiting raises the ready toast</b>, once per
-    /// version (49 b): something holds it, a relay's no carried a countdown still
-    /// running, or a relay did not answer. A look that asks the relays raises nothing
-    /// yet, because their agreement installs at once, and a no comes back to a look
-    /// that finds the update waiting.
-    /// <b>And neither does one that finds the wait after a failed try still running</b>
-    /// (2026-12-28): the ready toast takes the failed one's place, and one failed try is one
-    /// message. <b>Nor one that finds another program in the way</b>, since the same day: the
-    /// page says that, and it is looked at again.
+    /// Only a look that finds the update held, or a relay that did not agree, raises the ready toast.
+    /// During the wait after a failed try it would take the failed toast's place, and a program in the
+    /// way is said on the page.
     /// </remarks>
     private void Evaluate()
     {
@@ -1627,7 +1386,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
         lock (_gate)
         {
-            // The answer of a look is as old as the tick it asked for, and no older.
+            // The answer of a look is good for the tick it asked for, and no other.
             var clear = _clear;
             _clear = false;
 
@@ -1657,9 +1416,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 }
                 else if (_silent)
                 {
-                    // A relay did not answer: the next change the background reports,
-                    // or the next check, asks again. Asking again at once would keep
-                    // every other relay holding its client's messages for nothing.
+                    // A relay did not answer: the next change the background reports, or the next check, asks again.
+                    // Asking again at once would keep every other relay holding its client's messages for nothing.
                     waiting = _held.Version;
                 }
                 else if (!clear)
@@ -1717,13 +1475,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>
-    /// While the question is out, a holder or a relay that was not asked calls it off.
-    /// Under <see cref="_gate"/>.
-    /// </summary>
-    /// <param name="holding">What holds now.</param>
-    /// <param name="relays">Every connected relay.</param>
-    /// <returns>Whether this call called it off.</returns>
+    /// <summary>While the question is out, a holder or a relay that was not asked calls it off. Answers whether this call did. Under <see cref="_gate"/>.</summary>
     private bool CallOffForNewcomers(Holding holding, IReadOnlyList<RelayState> relays)
     {
         if (_attempt is not { CalledOff: null } attempt)
@@ -1750,8 +1502,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Asks every relay at once, under one deadline.</summary>
-    /// <param name="attempt">The question.</param>
-    /// <param name="relays">The relays, in the order the background listed them.</param>
     private void Ask(Attempt attempt, IReadOnlyList<RelayState> relays)
     {
         BackgroundUpdateLog.Asking(_logger, attempt.Version, relays.Count);
@@ -1762,10 +1512,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             _ = AskOneAsync(attempt, relay.Id);
         }
 
-        // ⚠️ ONLY NOW MAY THE QUESTION SETTLE. Every relay has been asked, so a call
-        // off sent from here reaches each one after its question, never before it,
-        // and no relay is left holding its client's messages for a question that
-        // was already over.
+        // Only now may the question settle. A call off sent from here reaches each relay after its question,
+        // so none is left holding its client's messages for a question that was already over.
         lock (_gate)
         {
             attempt.Dispatched = true;
@@ -1774,10 +1522,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         ScheduleTick();
     }
 
-    /// <summary>Asks one relay and records its answer.</summary>
-    /// <param name="attempt">The question.</param>
-    /// <param name="relay">The relay.</param>
-    /// <returns>The ask; it never faults.</returns>
+    /// <summary>Asks one relay and records its answer. Never faults.</summary>
     private async Task AskOneAsync(Attempt attempt, string relay)
     {
         RelayReadiness? answer;
@@ -1801,10 +1546,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         Answered(attempt, relay, answer);
     }
 
-    /// <summary>Records one relay's answer.</summary>
-    /// <param name="attempt">The question.</param>
-    /// <param name="relay">The relay.</param>
-    /// <param name="answer">Its answer, or <see langword="null"/> when asking it failed.</param>
+    /// <summary>Records one relay's answer. <see langword="null"/> is an ask that failed.</summary>
     private void Answered(Attempt attempt, string relay, RelayReadiness? answer)
     {
         var now = _clock.GetUtcNow();
@@ -1824,8 +1566,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             }
             else if (!answer.Ready || answer.CallInFlight || answer.IdleAt > now)
             {
-                // A yes that contradicts itself, a call in flight or a countdown
-                // still running, is read as the no it describes.
+                // A yes that contradicts itself, a call in flight or a countdown still running, is read as the no
+                // it describes.
                 attempt.CalledOff = $"relay {relay} said no";
                 attempt.RetryAt = answer.IdleAt > now ? answer.IdleAt : null;
             }
@@ -1845,7 +1587,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>The question's deadline: whoever has not answered by now has not answered.</summary>
-    /// <param name="attempt">The question.</param>
     private void OnAskDeadline(Attempt attempt)
     {
         try
@@ -1880,10 +1621,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Reads both seams, or says why it could not.</summary>
-    /// <param name="sessions">The sessions.</param>
-    /// <param name="relays">The relays.</param>
-    /// <returns>Whether both were read; when not, nothing is asked and nothing installs.</returns>
+    /// <summary>Reads both seams. When one cannot be read, nothing is asked and nothing installs.</summary>
     private bool TryRead(out IReadOnlyList<ListedSession> sessions, out IReadOnlyList<RelayState> relays)
     {
         try
@@ -1903,29 +1641,17 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>
-    /// Why the person's install-now cannot start, as one sentence, or
-    /// <see langword="null"/>. Under <see cref="_gate"/>.
-    /// </summary>
-    /// <param name="version">The version the page showed.</param>
-    /// <returns>The sentence, or <see langword="null"/>.</returns>
+    /// <summary>Why the person's install-now cannot start, as one sentence, or <see langword="null"/>. Under <see cref="_gate"/>.</summary>
     private string? WhyNotNow(string version)
     {
-        // ⚠️ No tab hears this one, said 2026-10-10 for round 2 of the texts review, #125:
-        // only Dispose sets the flag, and the background disposes its page first, after
-        // telling every tab that it stops (Program.Background: the page's using
-        // declaration follows this one's). It stays because a click that raced the stop
-        // must not reach a disposed client, and the refusal is also the log's
-        // InstallNowRefused line.
+        // No tab hears this one, because the background disposes its page first. It keeps a click that raced
+        // the stop from reaching a disposed client, and it is in the log.
         if (_disposed)
         {
             return "BrowserAI is shutting down, so it installs nothing now.";
         }
 
-        // The phase is Installing only while a package is held: _held goes back to null
-        // only where the phase goes back to Idle. Corrected 2026-10-10, round 2 of the
-        // texts review, #124 (previously a second form, "BrowserAI is already installing
-        // an update.", for an Installing phase with nothing held, which nothing reaches).
+        // The phase is Installing only while a package is held.
         if (_phase is Phase.Installing)
         {
             return $"BrowserAI is already installing update {_held!.Version}.";
@@ -1936,16 +1662,10 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             return "No update is downloaded and waiting, so there is nothing to install.";
         }
 
-        // Corrected 2026-10-10, round 2 of the texts review, #122 (previously "..., so
-        // reload the page to see what is waiting now."): every open tab is sent the new
-        // version within a second of its arriving, so the page has already moved on, and
-        // a reload would show this note again.
+        // No word on reloading: every open tab is sent the new version by itself.
         if (!string.Equals(held.Version, version, StringComparison.OrdinalIgnoreCase))
         {
-            // ⚠️ And the texts polish of the same day, page #124 (previously it went on
-            // "This page shows {waiting} now, with its own button."): the note stays until
-            // the next Install now, so that sentence goes false, and the page under it
-            // shows the waiting version with its own button.
+            // Nor on what the page shows: this note stays until the next Install now, so that would go false.
             return $"The update waiting is {held.Version}, not {version}, so nothing was installed.";
         }
 
@@ -1954,25 +1674,18 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
             : null;
     }
 
-    /// <summary>Ends the relays, closes the sessions when the person asked, and hands over.</summary>
-    /// <param name="candidate">The package.</param>
-    /// <param name="client">The Velopack client.</param>
-    /// <param name="route">Which way the install began.</param>
-    /// <returns><see langword="null"/> once the package is handed over, and otherwise why it was not.</returns>
+    /// <summary>Ends the relays, closes the sessions when the person asked, and hands over. Answers why the package was not handed over, or <see langword="null"/>.</summary>
     private async Task<string?> InstallAsync(UpdateCandidate candidate, IBackgroundUpdateClient client, InstallRoute route)
     {
         var version = candidate.Version;
 
-        // ⚠️ BEFORE any relay is told to end, 2026-12-28 (previously nothing said it, and the
-        // background took a new relay until the hand-over): the relays that end below are the
-        // ones connected now, so one that connected after them would meet the exit untold.
+        // Before any relay is told to end: the relays that end below are the ones connected now, so one that
+        // connected after them would meet the exit untold.
         _installing(true);
 
         try
         {
-            // The installing toast only for an update that waited (49 b): one that
-            // installs at once shows the installed toast alone, and that one says what
-            // the relays ended here need (52 b), kept before they end.
+            // What the relays need is kept before they end, for the installed toast.
             if (route is InstallRoute.Person)
             {
                 await KeepWhatTheRelaysNeedAsync(version).ConfigureAwait(false);
@@ -1991,19 +1704,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
         {
-            // ⚠️ No tab hears this one either, said 2026-10-10 for round 2 of the texts
-            // review, #126: only Dispose cancels _ending, after the page has gone, so the
-            // sentence goes back to an install-now nobody shows. It stays as the answer a
-            // stop that raced the install owes its caller, beside the log's own line.
+            // No tab hears this one either, because the page has gone by then. It answers the caller.
             BackgroundUpdateLog.InstallAbandoned(_logger, version);
             return "BrowserAI stopped before the update could be handed to the installer, so nothing was installed.";
         }
     }
 
     /// <summary>Ends every relay, waiting for them at most <see cref="ReadyToEndBound"/>.</summary>
-    /// <param name="version">The version that installs.</param>
-    /// <param name="now">Whether the person's install-now asked for it.</param>
-    /// <returns>The wait.</returns>
     private async Task EndRelaysAsync(string version, bool now)
     {
         try
@@ -2023,7 +1730,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Closes every session, waiting at most <see cref="SessionTimes.BrowserCloseCap"/>.</summary>
-    /// <returns>The wait.</returns>
     private async Task CloseSessionsAsync()
     {
         try
@@ -2042,18 +1748,16 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
     }
 
-    /// <summary>Hands the package to <c>Update.exe</c> and asks the background to exit.</summary>
+    /// <summary>
+    /// Hands the package to <c>Update.exe</c> and asks the background to exit. Answers why it was not
+    /// handed over, or <see langword="null"/>.
+    /// </summary>
     /// <remarks>
-    /// <b>A hand-over that throws deletes the package</b>, since 2026-12-28, so that the next
-    /// check downloads it again and Velopack writes <c>Update.exe</c> anew
-    /// (<see cref="IBackgroundUpdateClient.DropAsync"/>). <i>Previously the package stayed</i>,
-    /// every later download found it and wrote nothing, and an <c>Update.exe</c> that was cut
-    /// off half way stopped every update until a newer version came. The package goes while the
-    /// core still counts as installing, so no download meets the deletion.
+    /// A hand-over that throws deletes the package, so that the next check downloads it again and
+    /// Velopack writes <c>Update.exe</c> anew. An <c>Update.exe</c> that was cut off half way would
+    /// otherwise stop every update. The package goes while the core still counts as installing, so no
+    /// download meets the deletion.
     /// </remarks>
-    /// <param name="candidate">The package.</param>
-    /// <param name="client">The Velopack client.</param>
-    /// <returns><see langword="null"/> once handed over, and otherwise why it was not.</returns>
     private async Task<string?> HandOverAsync(UpdateCandidate candidate, IBackgroundUpdateClient client)
     {
         var version = candidate.Version;
@@ -2107,10 +1811,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         return null;
     }
 
-    /// <summary>Deletes a package that could not be handed over; one that cannot be deleted is a log line.</summary>
-    /// <param name="candidate">The package.</param>
-    /// <param name="client">The Velopack client.</param>
-    /// <returns>The deletion, which never faults.</returns>
+    /// <summary>Deletes a package that could not be handed over. One that cannot be deleted is a log line.</summary>
     private async Task DropAsync(UpdateCandidate candidate, IBackgroundUpdateClient client)
     {
         try
@@ -2138,11 +1839,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         /// <summary>One clause for the log.</summary>
         public string Summary => string.Create(CultureInfo.InvariantCulture, $"{Sessions} session(s) and {Relays} relay(s)");
 
-        /// <summary>Reads the holders out of the two seams' lists.</summary>
-        /// <param name="now">The moment.</param>
-        /// <param name="sessions">Every listed session.</param>
-        /// <param name="relays">Every connected relay.</param>
-        /// <returns>What holds.</returns>
+        /// <summary>Reads the holders out of every listed session and every connected relay.</summary>
         public static Holding Of(DateTimeOffset now, IReadOnlyList<ListedSession> sessions, IReadOnlyList<RelayState> relays)
         {
             var bySessions = 0;
@@ -2220,7 +1917,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         }
 
         /// <summary>One bound ran out: the download is cancelled once.</summary>
-        /// <param name="why">Which, as a clause.</param>
         private void Expire(string why)
         {
             if (Interlocked.CompareExchange(ref _expired, why, null) is not null)
@@ -2247,8 +1943,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         private int _disposed;
 
         /// <summary>Opens a question about one package to a set of relays.</summary>
-        /// <param name="candidate">The package.</param>
-        /// <param name="relays">The relays asked.</param>
         public Attempt(UpdateCandidate candidate, IReadOnlyList<RelayState> relays)
         {
             Candidate = candidate;
@@ -2290,9 +1984,6 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         public bool Silent { get; set; }
 
         /// <summary>Arms the deadline every answer must beat.</summary>
-        /// <param name="clock">The core's clock.</param>
-        /// <param name="expired">What runs when it passes.</param>
-        /// <param name="after">How long from now.</param>
         public void StartDeadline(TimeProvider clock, TimerCallback expired, TimeSpan after) =>
             _deadline = clock.CreateTimer(expired, this, after, Timeout.InfiniteTimeSpan);
 
