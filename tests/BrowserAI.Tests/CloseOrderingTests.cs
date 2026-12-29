@@ -1049,6 +1049,61 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
+    /// A destroy that another session in the folder stops deletes nothing, so the close that is under way has a profile
+    /// to save and gets to its end.
+    /// </summary>
+    [Test]
+    public async Task InTheHostADestroyThatIsRefusedLeavesTheCloseToFinish()
+    {
+        var clock = new ManualClock();
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await HostSessionsAsync(answer.Task, clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var going = await rig.ConnectAsync("the client that goes during the close");
+        var next = await rig.ConnectAsync("the client that asks for the destroy");
+        var directory = await OpenAsync(going.Client, sessions, "refused-while-closing");
+        var inner = SessionPath.For(Directory.CreateDirectory(Path.Combine(directory, "work", "inner")).FullName);
+
+        // Without a profile, so that the look reads its record, which leaves a file beside it that the test sees.
+        await (await SessionLock.TryAcquireAsync(
+            inner,
+            new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session in another" },
+            NullLogger.Instance)).Acquired!.DisposeAsync();
+
+        _ = await NavigateOkAsync(going.Client, directory);
+
+        var child = sessions.SessionChildren.Single();
+
+        await IdleUntilTheCloseIsHeldAsync(clock, child);
+
+        var ending = going.EndAsync();
+
+        await WaitUntilAsync(() => rig.Logs.Logged(TeardownWaits), "the client's end never waited for the close");
+
+        var destroying = next.CallAsync(SessionToolSurface.Destroy, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite destroying a session with another one in it while its browser closes",
+        });
+
+        await WaitUntilAsync(
+            () => File.Exists($"{inner.DataFile}-shm") || child.MethodsReceived.Contains("notifications/cancelled"),
+            "the destroy never looked through the folder");
+
+        answer.SetResult();
+
+        await ending.WaitAsync(TestDefaults.InProcessHang);
+
+        var refused = await destroying.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(directory, [inner.FullPath]));
+        await Assert.That(child.MethodsReceived).DoesNotContain("notifications/cancelled");
+        await Assert.That(rig.Logs.Logged(CutShort)).IsFalse();
+    }
+
+    /// <summary>
     /// The suite's probe holds the child's <c>browser_close</c> until the test writes a file, so the close is in
     /// flight when the resume arrives. The cookie was written less than 30 s earlier, which is how long Chromium
     /// waits before it saves a cookie by itself, so only a clean close keeps it.

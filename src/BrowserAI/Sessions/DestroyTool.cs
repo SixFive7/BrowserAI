@@ -77,10 +77,18 @@ internal sealed class DestroyTool(
 
         while (true)
         {
+            // Before the claim, which ends the close of a session that is being let go. With another session
+            // in the folder nothing is deleted, and that close still has a profile to save. Only a folder
+            // that is a session itself is looked through: any other is refused below, however large it is.
+            var others = File.Exists(location.DataFile)
+                && await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false) is { Inside: { Count: > 0 } inTheWay }
+                    ? SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, inTheWay)
+                    : null;
+
             // A session that another open client drives is refused. One whose client went is taken
             // over and destroyed, and one that is being let go is waited for, after which the path
             // below finds the folder free.
-            var claimed = await claims.ClaimAsync(SessionToolSurface.Destroy, why, location, connection, cutTheCloseShort: true, origin, CancellationToken.None).ConfigureAwait(false);
+            var claimed = await claims.ClaimAsync(SessionToolSurface.Destroy, why, location, connection, cutTheCloseShort: others is null, origin, CancellationToken.None).ConfigureAwait(false);
 
             if (claimed.Refusal is { } refused)
             {
@@ -89,13 +97,9 @@ internal sealed class DestroyTool(
 
             (live, origin) = (claimed.Live, claimed.Origin);
 
-            // Before the session is torn down, so that this refusal changes nothing. Only a folder that is
-            // a session itself is looked through: any other is refused below, however large it is.
-            if (File.Exists(location.DataFile)
-                && await NestedSessions.InTheWayOfADestroyAsync(location, _index).ConfigureAwait(false) is { Inside: { Count: > 0 } inTheWay })
+            // Before the session is torn down, so that this refusal changes nothing.
+            if (others is not null)
             {
-                var others = SessionErrors.SessionsInTheWayOfADestroy(location.FullPath, inTheWay);
-
                 if (live is not null)
                 {
                     await SessionClaims.RecordTheRefusalAsync(live.Lock, live.Logger, SessionToolSurface.Destroy, why, others).ConfigureAwait(false);
@@ -104,8 +108,8 @@ internal sealed class DestroyTool(
                 return new ToolOutcome(others, IsError: true);
             }
 
-            // Exactly the session that was claimed. When another call closed it or opened one while
-            // the folder was looked through, this begins again.
+            // Exactly the session that was claimed. When another call closed it or opened one meanwhile,
+            // this begins again.
             if (live is null ? !_live.ContainsKey(location.Key) : _live.TryRemove(new KeyValuePair<string, LiveSession>(location.Key, live)))
             {
                 break;
