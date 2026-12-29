@@ -1939,7 +1939,7 @@ internal sealed partial class ProvisioningTests
     public async Task APollTickThatArrivesAfterItsTickerIsDisposedDoesNothing()
     {
         var clock = new ManualClock();
-        var ticker = new BrowserProvisioner.PollTicker(clock, SessionTimes.ProvisioningPoll);
+        var ticker = new PollTicker(clock, SessionTimes.ProvisioningPoll);
 
         ticker.Dispose();
 
