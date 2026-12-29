@@ -1582,14 +1582,18 @@ internal sealed partial class ProvisioningTests
         await Assert.That(Directory.Exists(directory)).IsFalse();
     }
 
+    /// <summary>Two BrowserAIs over one browsers root make one install together, also when one of them comes to it through a link.</summary>
     [Test]
-    public async Task TwoProvisionersOverOneRootProduceOneInstall()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoProvisionersOverOneRootProduceOneInstall(bool throughALink)
     {
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var scratch = await ScratchDirectory.CreateAsync("provision-one-install");
 
         var root = Path.Combine(scratch.Path, "browsers");
         var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var asTheSecondSpellsIt = await SpelledAsync(root, throughALink);
 
         // Counted here and not in FakeInstaller, because other tests make doubles at the same time.
         var starts = 0;
@@ -1605,7 +1609,7 @@ internal sealed partial class ProvisioningTests
             },
         };
 
-        using var second = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        using var second = new BrowserProvisioner(RepositoryPayload.Layout, asTheSecondSpellsIt, log, Quick())
         {
             StartInstaller = (_, _) =>
             {
@@ -1631,8 +1635,11 @@ internal sealed partial class ProvisioningTests
     /// before a slow download of the other browser has ended. Two provisioners, because the two calls may
     /// come from two BrowserAI processes.
     /// </remarks>
+    /// <param name="throughALink">Whether the second comes to the browsers root through a link.</param>
     [Test]
-    public async Task OneBrowserIsInstalledAtATimeIntoOneBrowsersRoot()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OneBrowserIsInstalledAtATimeIntoOneBrowsersRoot(bool throughALink)
     {
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var scratch = await ScratchDirectory.CreateAsync("provision-one-at-a-time");
@@ -1643,6 +1650,7 @@ internal sealed partial class ProvisioningTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firefoxStarts = 0;
+        var asTheSecondSpellsIt = await SpelledAsync(root, throughALink);
 
         using var first = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
         {
@@ -1654,7 +1662,7 @@ internal sealed partial class ProvisioningTests
             PruneRevisions = _ => Task.CompletedTask,
         };
 
-        using var second = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        using var second = new BrowserProvisioner(RepositoryPayload.Layout, asTheSecondSpellsIt, log, Quick())
         {
             StartInstaller = (_, _) =>
             {
@@ -2009,6 +2017,9 @@ internal sealed partial class ProvisioningTests
 
         // Case-folded, because Windows paths are.
         await Assert.That(BrowserProvisioner.MutexNameFor(@"C:\A\Browsers", "Chromium")).IsEqualTo(oneRoot);
+
+        // Another version of BrowserAI over the same root has to take the same mutex: SHA-256 of "C:\A\BROWSERS|CHROMIUM".
+        await Assert.That(oneRoot).EndsWith("-C2CE6EA0AA538C7CC2EDF6400CB7C1D6");
     }
 
     [Test]
@@ -2211,6 +2222,21 @@ internal sealed partial class ProvisioningTests
 
             await Task.Delay(20);
         }
+    }
+
+    /// <summary>The browsers root as the second of two BrowserAIs spells it: as it is, or through a link that is made for it.</summary>
+    private static async Task<string> SpelledAsync(string root, bool throughALink)
+    {
+        if (!throughALink)
+        {
+            return root;
+        }
+
+        var link = root + "-by-another-name";
+
+        _ = Directory.CreateDirectory(root);
+        await PathAliases.JunctionAsync(link, root);
+        return link;
     }
 
     private static ProvisioningTimers Quick() => new()

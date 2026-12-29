@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
@@ -57,16 +58,18 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// <summary>The machine-wide name of the mutex for installs of one browser into one browsers root.</summary>
     /// <remarks>
     /// The root is part of it: two roots cannot harm each other, and a process waiting on the other root's
-    /// install would wait for a marker that never appears in its own. It is a <c>Global\</c> name, because
-    /// a name per logon session would let a Remote Desktop session and the console install into one folder
-    /// at once.
+    /// install would wait for a marker that never appears in its own. It is the root as Windows calls it, with
+    /// every link resolved, because a second BrowserAI can come to the same folder through a link, and as it is
+    /// spelled when Windows does not say. It is a <c>Global\</c> name, because a name per logon session would let
+    /// a Remote Desktop session and the console install into one folder at once.
     /// </remarks>
     public static string MutexNameFor(string browsersDirectory, string browser)
     {
         ArgumentNullException.ThrowIfNull(browsersDirectory);
         ArgumentNullException.ThrowIfNull(browser);
 
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{browsersDirectory.ToUpperInvariant()}|{browser.ToUpperInvariant()}"));
+        var root = VolumeIdentity.DosSpellingOf(browsersDirectory, CanonicalPath.AncestorWalkLimit).Spelling ?? browsersDirectory;
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{root.ToUpperInvariant()}|{browser.ToUpperInvariant()}"));
 
         return MutexPrefix + Convert.ToHexString(digest)[..LockScopes.PerDirectoryHashLength];
     }
