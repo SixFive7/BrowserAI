@@ -92,16 +92,9 @@ internal static partial class RestartManager
         uint capacity = 0;
         var sized = RmGetList(session, out var needed, ref capacity, null, out _);
 
-        if (sized is ErrorSuccess || needed is 0)
+        if (NobodyHolds(sized, path))
         {
             return [];
-        }
-
-        if (sized is not ErrorMoreData)
-        {
-            throw new Win32Exception(
-                sized,
-                $"The Windows Restart Manager would not list the processes holding '{path}'.");
         }
 
         if (needed > MaximumHolders)
@@ -148,6 +141,22 @@ internal static partial class RestartManager
 
         return holders;
     }
+
+    /// <summary>
+    /// Whether the first answer, which was given no room for a list, means that nobody holds the file.
+    /// </summary>
+    /// <param name="result">What <c>RmGetList</c> returned.</param>
+    /// <param name="path">The file, for the message.</param>
+    /// <returns><see langword="true"/> for nobody, <see langword="false"/> when there is a list to read.</returns>
+    /// <exception cref="Win32Exception">
+    /// The question was refused. The count that comes with a refusal is zero, and that is no answer.
+    /// </exception>
+    internal static bool NobodyHolds(int result, string path) => result switch
+    {
+        ErrorSuccess => true,
+        ErrorMoreData => false,
+        _ => throw new Win32Exception(result, $"The Windows Restart Manager would not list the processes holding '{path}'."),
+    };
 
     /// <summary>What Windows calls a holder. Text for a person; never choose a process by it.</summary>
     private static unsafe string NameOf(RmProcessInfo entry)
