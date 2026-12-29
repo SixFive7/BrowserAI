@@ -158,6 +158,27 @@ internal sealed class PersonStartTests
         }
     }
 
+    /// <summary>A saved copy without text, as an interrupted write leaves it, is the same as none: the start says so and registers nothing.</summary>
+    [Test]
+    [Arguments("")]
+    [Arguments(" \r\n")]
+    public async Task AMissingTaskWithAnEmptySavedCopyIsSaidAndNothingIsRegistered(string text)
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-empty-copy");
+
+        _ = Directory.CreateDirectory(scratch.InstallRoot);
+        await File.WriteAllTextAsync(Path.Combine(scratch.InstallRoot, SignInTask.SavedDefinitionFileName), text);
+
+        var tasks = new ScriptedLogonTasks();
+        using var logs = new CapturingLoggerProvider();
+
+        var refused = await ShowAsync(scratch.Settings(tasks) with { Definition = () => SignInTask.SavedDefinitionAsync(scratch.InstallRoot) }, page: null, logs);
+
+        await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6103)).IsEqualTo(1);
+    }
+
     /// <summary>
     /// A disabled task stays disabled: the start is not shown, registers nothing, because registering
     /// enables it again, and logs the Task Scheduler's own sentence.
@@ -325,6 +346,36 @@ internal sealed class PersonStartTests
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(clean)).IsTrue();
         await Assert.That(string.Join(" | ", recordAtTheRun)).IsEqualTo("False | True | True");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6107)).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A record that another program has open does not stop a person's start: the task is asked for a new
+    /// background all the same.
+    /// </summary>
+    [Test]
+    public async Task ARecordThatIsOpenInAnotherProgramDoesNotStopTheStart()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-record-open");
+
+        var asked = 0;
+        var tasks = new ScriptedLogonTasks
+        {
+            RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything."),
+            Asked = (_, _) => asked++,
+        };
+        using var logs = new CapturingLoggerProvider();
+
+        await HandWrittenRecord.GoneAsync(scratch.RecordPath, exitCode: 3);
+
+        // As a relay reads it: others may read it at that moment, and nobody may delete it.
+        await using (new FileStream(scratch.RecordPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous))
+        {
+            _ = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        }
+
+        await Assert.That(asked).IsEqualTo(1);
+        await Assert.That(File.Exists(scratch.RecordPath)).IsTrue();
+        await Assert.That(Lines(logs, 6119)).IsEqualTo("The record of a background that is gone could not be cleared, so it stays until the next background writes its own.");
     }
 
     /// <summary>
@@ -517,7 +568,7 @@ internal sealed class PersonStartTests
         var shown = await ShowAsync(scratch.Settings(tasks) with { HungBound = PersonStart.LookInterval }, page: null, logs);
 
         await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {standIn.Id}) is judged hung: No answer came within 0 s, because every place on its pipe was taken.");
-        await Assert.That(Lines(logs, 6110)).IsEqualTo($"The hung background (pid {standIn.Id}) was ended, its record cleared, and a new one is started through the task.");
+        await Assert.That(Lines(logs, 6110)).IsEqualTo($"The hung background (pid {standIn.Id}) was ended, and a new one is started through the task.");
         await Assert.That(await standIn.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         await Assert.That(File.Exists(scratch.RecordPath)).IsFalse();
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
@@ -874,6 +925,9 @@ internal sealed class PersonStartTests
             Events.Enqueue($"register {name}");
             return Task.FromResult(new TaskReport(TaskChange.Failed, refusal));
         }
+
+        /// <inheritdoc />
+        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition) => throw new InvalidOperationException("A person's start replaces no task.");
 
         /// <inheritdoc />
         public Task<TaskReport> RemoveAsync(string name) => throw new InvalidOperationException("A person's start removes no task.");

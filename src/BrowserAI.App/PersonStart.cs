@@ -452,7 +452,23 @@ internal static partial class PersonStart
             logger,
             record.ProcessId,
             record.ExitCode is { } code ? code.ToString(CultureInfo.InvariantCulture) : "unknown");
-        await BackgroundRecord.ClearAsync(settings.RecordPath).ConfigureAwait(false);
+        await ClearAsync(settings, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Clears the record of a background that is gone. One that cannot be cleared stays, and the start goes on: the
+    /// next background writes its own record over it.
+    /// </summary>
+    private static async Task ClearAsync(PersonStartSettings settings, ILogger logger)
+    {
+        try
+        {
+            await BackgroundRecord.ClearAsync(settings.RecordPath).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            PersonStartLog.RecordNotCleared(logger, failure);
+        }
     }
 
     /// <summary>A reason without its own full stop, for a log line that puts one behind it.</summary>
@@ -486,7 +502,7 @@ internal static partial class PersonStart
             return false;
         }
 
-        await BackgroundRecord.ClearAsync(settings.RecordPath).ConfigureAwait(false);
+        await ClearAsync(settings, logger).ConfigureAwait(false);
         PersonStartLog.HungEnded(logger, pid);
         return true;
     }
@@ -535,7 +551,7 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6109, Level = LogLevel.Error, Message = "The hung background (pid {ProcessId}) was not ended: {Why}.")]
     public static partial void HungNotEnded(ILogger logger, int processId, string why);
 
-    [LoggerMessage(EventId = 6110, Level = LogLevel.Warning, Message = "The hung background (pid {ProcessId}) was ended, its record cleared, and a new one is started through the task.")]
+    [LoggerMessage(EventId = 6110, Level = LogLevel.Warning, Message = "The hung background (pid {ProcessId}) was ended, and a new one is started through the task.")]
     public static partial void HungEnded(ILogger logger, int processId);
 
     [LoggerMessage(EventId = 6111, Level = LogLevel.Error, Message = "The background the task started is judged hung too: {Why}")]
@@ -561,4 +577,7 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6116, Level = LogLevel.Warning, Message = "This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.")]
     public static partial void UpdaterNotChecked(ILogger logger, Exception failure);
+
+    [LoggerMessage(EventId = 6119, Level = LogLevel.Warning, Message = "The record of a background that is gone could not be cleared, so it stays until the next background writes its own.")]
+    public static partial void RecordNotCleared(ILogger logger, Exception failure);
 }
