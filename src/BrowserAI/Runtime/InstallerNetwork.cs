@@ -30,8 +30,8 @@ internal sealed record InstallerNetwork
     /// <summary>The variable it falls back to.</summary>
     private const string ProxyForAllVariable = "ALL_PROXY";
 
-    /// <summary>What Playwright's download says when a proxy wants to know who is asking.</summary>
-    private const string SignInWanted = "server returned code 407";
+    /// <summary>What <see cref="InstallerGuard"/> says when a proxy wants to know who is asking.</summary>
+    private const string SignInWanted = "answered by itself, with code 407";
 
     /// <summary>The first of Playwright's mirrors. Windows can have another proxy per address, so it is asked about this one.</summary>
     public static Uri DownloadSite { get; } = new("https://cdn.playwright.dev/");
@@ -127,7 +127,9 @@ internal sealed record InstallerNetwork
             ? $"Windows is set to the proxy {unused}, and the installer can use only an HTTP proxy. If your network has one, set the environment variable {ProxyVariable} of your Windows account to it, as http://host:port, and sign out of Windows and in again."
             : Proxy is { } proxy && output.Contains(SignInWanted, StringComparison.Ordinal)
                 ? $"The proxy {proxy} asks for a sign-in, and the installer cannot use the one of Windows. If the proxy takes a name and a password, set the environment variable {ProxyVariable} of your Windows account to http://name:password@{proxy}, and sign out of Windows and in again."
-                : null;
+                : InstallerGuard.RefusalIn(output) is { } refusal
+                    ? refusal + (Proxy is { } between ? $" The proxy is {between}. Whoever manages it can let the download through, or the PC can use another network." : string.Empty)
+                    : null;
     }
 
     /// <summary>The proxy that the environment names for an https address, as Playwright's download reads it.</summary>

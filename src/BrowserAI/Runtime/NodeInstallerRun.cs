@@ -80,6 +80,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
             return DownloadDirectory(browsersDirectory, browser, logger);
         }).ConfigureAwait(false);
 
+        var guard = await InstallerGuard.WriteAsync(downloads).ConfigureAwait(false);
         var network = await InstallerNetwork.ReadAsync(ChildEnvironment.Build(), logger, windowsProxyFor).ConfigureAwait(false);
         var job = JobObject.CreateKillOnCloseAtLowPriority(logger);
 
@@ -89,6 +90,10 @@ internal sealed class NodeInstallerRun : IInstallerRun
                 job,
                 payload.NodeExecutable,
                 [
+                    // The process that upstream downloads in gets it too.
+                    "--require",
+                    guard,
+
                     payload.PlaywrightMcpCli,
                     "install-browser",
                     browser,

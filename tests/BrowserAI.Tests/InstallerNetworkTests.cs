@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Runtime;
@@ -26,6 +22,9 @@ namespace BrowserAI.Tests;
 internal sealed class InstallerNetworkTests
 {
     private static readonly IReadOnlyDictionary<string, string> NothingSet = new Dictionary<string, string>();
+
+    /// <summary>What <c>installer-guard.cjs</c> has the installer say when a proxy asks for a sign-in.</summary>
+    private const string SignInWanted = "Error: BrowserAI refused this download: the proxy did not connect to cdn.playwright.dev and answered by itself, with code 407.";
 
     /// <summary>Playwright puts <c>https://</c> before a proxy without a scheme, so the scheme goes along.</summary>
     [Test]
@@ -60,7 +59,7 @@ internal sealed class InstallerNetworkTests
 
         // The name and the password stay out of everything that is said or logged.
         await Assert.That(network.Proxy).IsEqualTo("given.example:3128");
-        await Assert.That(network.Explain("Error: Download failed: server returned code 407 body ''.")!).DoesNotContain("secret");
+        await Assert.That(network.Explain(SignInWanted)!).DoesNotContain("secret");
     }
 
     [Test]
@@ -69,7 +68,7 @@ internal sealed class InstallerNetworkTests
         var network = await InstallerNetwork.ReadAsync(NothingSet, NullLogger.Instance, _ => null);
 
         await Assert.That(network.Variables.Select(entry => entry.Key)).IsEquivalentTo(["NODE_USE_SYSTEM_CA"]);
-        await Assert.That(network.Explain("Error: Download failed: server returned code 407 body ''.")).IsNull();
+        await Assert.That(network.Explain("Error: getaddrinfo ENOTFOUND cdn.playwright.dev")).IsNull();
     }
 
     /// <summary>Playwright's download knows no SOCKS, so the proxy is not handed over, and a failure says why.</summary>
@@ -164,7 +163,8 @@ internal sealed class InstallerNetworkTests
 
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
         using var scratch = await ScratchDirectory.CreateAsync("installer-proxy");
-        await using var proxy = AskingProxy.Start();
+        await using var proxy = LocalServer.Answering(
+            "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
 
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, Path.Combine(scratch.Path, "browsers"), log)
         {
@@ -196,92 +196,4 @@ internal sealed class InstallerNetworkTests
         await Assert.That(ChildEnvironment.Build().Keys.Where(name => name.EndsWith("_PROXY", StringComparison.OrdinalIgnoreCase)))
             .IsEmpty()
             .Because("a proxy in the environment wins over the one of Windows, so this run cannot show that Windows' one is used");
-
-    /// <summary>A proxy on this PC that lets nothing through and asks everybody for a sign-in.</summary>
-    private sealed class AskingProxy : IAsyncDisposable
-    {
-        private readonly TcpListener _listener;
-        private readonly CancellationTokenSource _stopping = new();
-        private readonly ConcurrentQueue<string> _asked = new();
-        private readonly Task _serving;
-
-        private AskingProxy(TcpListener listener)
-        {
-            _listener = listener;
-            Address = new Uri($"http://{listener.LocalEndpoint}");
-            _serving = ServeAsync();
-        }
-
-        public Uri Address { get; }
-
-        /// <summary>The first line of every request.</summary>
-        public IReadOnlyCollection<string> Asked => _asked;
-
-        public static AskingProxy Start()
-        {
-            var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-
-            return new AskingProxy(listener);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _stopping.CancelAsync();
-
-            try
-            {
-                await _serving.WaitAsync(TestDefaults.InProcessHang);
-            }
-            catch (Exception failure) when (failure is OperationCanceledException or SocketException)
-            {
-                // The stop is how the loop ends.
-            }
-
-            // After the loop, which would otherwise ask a listener that has stopped for the next client.
-            _listener.Stop();
-            _stopping.Dispose();
-        }
-
-        private async Task ServeAsync()
-        {
-            while (true)
-            {
-                using var client = await _listener.AcceptTcpClientAsync(_stopping.Token);
-
-                try
-                {
-                    await AnswerAsync(client.GetStream());
-                }
-                catch (IOException)
-                {
-                    // The installer hung up first, which is its right.
-                }
-            }
-        }
-
-        private async Task AnswerAsync(NetworkStream stream)
-        {
-            var buffer = new byte[8_192];
-            var request = new StringBuilder();
-
-            while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
-            {
-                var read = await stream.ReadAsync(buffer, _stopping.Token);
-
-                if (read is 0)
-                {
-                    return;
-                }
-
-                _ = request.Append(Encoding.ASCII.GetString(buffer, 0, read));
-            }
-
-            _asked.Enqueue(request.ToString().Split("\r\n")[0]);
-
-            await stream.WriteAsync(
-                "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(),
-                _stopping.Token);
-        }
-    }
 }

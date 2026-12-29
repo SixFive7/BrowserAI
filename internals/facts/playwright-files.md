@@ -211,13 +211,17 @@ An install removes every browser folder that no file in `.links` accounts for, u
 
 ### Chromium has one address to come from, the rest have three
 
-An install tries five times and takes the next address each time. For Chromium there is one, `cdn.playwright.dev`; for Firefox, `ffmpeg` and `winldd` there are three. `PLAYWRIGHT_DOWNLOAD_HOST` and the three variants for one browser would send the download elsewhere, and only the length of the file is checked, never a checksum. So BrowserAI refuses all four. `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS` work and are passed on.
+An install tries five times and takes the next address each time. For Chromium there is one, `cdn.playwright.dev`; for Firefox, `ffmpeg` and `winldd` there are three, on that site and on `playwright.download.prss.microsoft.com`. `cdn.playwright.dev` sends every download of Chromium on to `https://storage.googleapis.com/chrome-for-testing-public/`, with code 307. Anybody can have a folder on that site.
 
-The download knows no other proxy than one in the environment, `HTTPS_PROXY` and else `ALL_PROXY`, and Node trusts only its own certificates. So BrowserAI asks Windows for its proxy and sets `HTTPS_PROXY` to that, and sets `NODE_USE_SYSTEM_CA=1`, with which Node trusts those of Windows as well. A proxy that wants a sign-in answers 407, and the error of the installer then has `server returned code 407`.
+`PLAYWRIGHT_DOWNLOAD_HOST` and the three variants for one browser would send the download elsewhere, and only the length of the file is checked, never a checksum. So BrowserAI refuses all four. `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS` work and are passed on.
 
-- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses, the names and the proxy; Node 26.15.1 for the certificates
-- **Relied on by:** `ChildEnvironment.Refused`, `ChildEnvironment.InheritedWhenSet`, `InstallerNetwork`, `ProvisioningTests.TheInstallerInheritsNoDownloadHostAndNoStallTimeoutOverride`
-- **Check again:** `cftUrl`, `PLAYWRIGHT_CDN_MIRRORS`, `_downloadURLs` and `getProxyForUrl` in the bundle. For the certificates, count `tls.getCACertificates('default')` in the payload's Node with the variable and without it.
+**The download believes a proxy.** When a proxy answers `CONNECT` with anything but 200, the download takes that answer for the site's own: it follows a redirect in it, also to plain `http://`, and it takes a whole file when `100 Continue` stands before that. So `installer-guard.cjs`, which Node loads first, lets requests out to the two sites only, and to the exact address where one of them sent the installer. An answer counts only when it came through the encrypted connection that Node checked the certificate of.
+
+The download knows no other proxy than one in the environment, `HTTPS_PROXY` and else `ALL_PROXY`, and Node trusts only its own certificates. So BrowserAI asks Windows for its proxy and sets `HTTPS_PROXY` to that, and sets `NODE_USE_SYSTEM_CA=1`, with which Node trusts those of Windows as well. A proxy that wants a sign-in answers 407, which `installer-guard.cjs` turns into an error that names the code.
+
+- **Holds for:** `@playwright/mcp` 0.0.88 for the addresses, the names and the proxy; Node 26.15.1 for the certificates and for `--require`, which a process started with `fork` gets too; December 2026 for where the site sends Chromium
+- **Relied on by:** `ChildEnvironment.Refused`, `ChildEnvironment.InheritedWhenSet`, `InstallerNetwork`, `InstallerGuard`, `ProvisioningTests.TheInstallerInheritsNoDownloadHostAndNoStallTimeoutOverride`
+- **Check again:** `InstallerGuardTests` compares the sites and tries the proxy. For the rest `cftUrl`, `PLAYWRIGHT_CDN_MIRRORS`, `_downloadURLs`, `getProxyForUrl` and `httpRequest` in the bundle, and `curl -I` on an address that the installer prints. For the certificates, count `tls.getCACertificates('default')` in the payload's Node with the variable and without it.
 
 ### A silent connection is given up after 30 seconds
 

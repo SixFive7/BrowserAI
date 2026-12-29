@@ -165,6 +165,11 @@
                       LogicalName="BrowserAI.tool-verdicts.json" />
   </ItemGroup>
 
+  <!-- What Node loads before the browser installer. InstallerGuard writes it to the disk. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Runtime\installer-guard.cjs" LogicalName="BrowserAI.installer-guard.cjs" />
+  </ItemGroup>
+
   <!--
       An older payload folder may still hold a copy of the verdicts, which nothing
       reads. It is removed, so that it does not ship.

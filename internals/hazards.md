@@ -41,6 +41,13 @@ The five that can cost a user the most:
 - **Why it stays:** each Playwright version works with exactly one build of each browser, so BrowserAI cannot take a newer browser alone.
 - **What softens it:** the daily look at the upstreams proposes a release within a week of a newer Chromium. An installed BrowserAI looks for an update every ten minutes and installs it as soon as nobody uses it. A session that never closes by itself, or a call that runs, holds it back; then the page offers to install it now.
 
+### A downloaded browser is known by its site and not by its content
+
+- **You notice:** nothing. The browser works, and it is another one than Playwright made.
+- **When:** somebody broke into a site that the browsers come from, or a program made Windows trust a certificate of its own and sits between the PC and that site.
+- **Why it stays:** Playwright names no checksum for its downloads, and BrowserAI records none.
+- **What softens it:** `installer-guard.cjs` takes a download only from the sites that Playwright names, or from the address where one of them sends it, and only through an encrypted connection. So a stranger's network or proxy cannot do this.
+
 ### On a full disk an update asks for administrator rights
 
 - **You notice:** a Windows prompt for administrator rights that makes no sense. Both answers leave the old version in place.

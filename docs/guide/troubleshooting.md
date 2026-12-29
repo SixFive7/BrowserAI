@@ -52,6 +52,7 @@ Read the answer first: for some faults in the list below a new download does not
 - **A download that writes nothing for ten minutes** is stopped. A slow one goes on.
 - **A company's proxy or certificate** needs nothing from you when it is set in Windows: the download uses it, and the browsers do too. Only a SOCKS proxy does not work for the download.
 - **A proxy that asks for a name and password** stops the download. Set the environment variable `HTTPS_PROXY` of your Windows account to `http://name:password@host:port`, and sign out of Windows and in again.
+- **The answer says that BrowserAI refused the download**: the network or its proxy did not let BrowserAI through to the site, and answered in its place. BrowserAI takes a browser only from the sites of Playwright. Use another network, or ask whoever manages the proxy.
 - **The answer names a folder in a policy**, `UserDataDir`: an administrator has set one profile folder for every Chrome for Testing on the PC. All sessions would then share one set of logins, so BrowserAI refuses to work with such a browser. Only whoever manages the PC can change it. Firefox is not affected.
 - **The answer says that the session's profile folder cannot be used**: it has what Windows said about that folder. Give your account its rights back, or use a new session.
 

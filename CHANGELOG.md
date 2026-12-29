@@ -107,7 +107,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A browser can be downloaded behind a company's proxy, or with a company's own certificate.**
   The download now uses the proxy and the certificates that are set in Windows, also a proxy that a script
   chooses. It knew neither, so on such a PC no browser arrived at all. When the proxy asks for a name and a
-  password, the answer says what to set.
+  password, the answer says what to set. A proxy or a network that gives another file in the place of the
+  browser is refused, and the answer names it.
 
 - 🐛 **Chromium and Firefox can both be missing without the second download failing.**
   On a slow connection the second one waited behind the first until it gave up, and it could end the
