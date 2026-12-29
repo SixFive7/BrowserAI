@@ -77,6 +77,42 @@ internal sealed class CallTurnsTests
         await thirdBack.Comes.WaitAsync(TestDefaults.InProcessHang);
     }
 
+    /// <summary>
+    /// A call that finds in its turn what an earlier one still waits for sees that one until it has gone, also when it is
+    /// back in the line, and goes behind it by stepping aside as well.
+    /// </summary>
+    [Test]
+    public async Task ACallSeesAnEarlierOneThatSteppedAsideUntilThatOneHasGone()
+    {
+        var (first, second, third) = ThreeCalls();
+
+        await Assert.That(first.OneStoodAsideBefore).IsFalse();
+
+        var firstAside = await first.StepAsideAsync(CancellationToken.None).WaitAsync(TestDefaults.InProcessHang);
+
+        await second.Comes.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(second.OneStoodAsideBefore).IsTrue();
+
+        // Behind the second call, which would go first if it did not ask.
+        var firstBack = await firstAside.StepBackAsync(CancellationToken.None).WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(second.OneStoodAsideBefore).IsTrue();
+
+        var secondAside = await second.StepAsideAsync(CancellationToken.None).WaitAsync(TestDefaults.InProcessHang);
+        var secondBack = await secondAside.StepBackAsync(CancellationToken.None).WaitAsync(TestDefaults.InProcessHang);
+
+        third.Pass();
+        await firstBack.Comes.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(secondBack.Comes.IsCompleted).IsFalse().Because("the second call came before the first one, which stepped aside earlier");
+
+        firstBack.Pass();
+        firstBack.Pass();
+        await secondBack.Comes.WaitAsync(TestDefaults.InProcessHang);
+        secondBack.Pass();
+
+        await Assert.That(third.OneStoodAsideBefore).IsFalse().Because("both calls that stepped aside have gone");
+    }
+
     private static (CallTurn First, CallTurn Second, CallTurn Third) ThreeCalls()
     {
         var turns = new CallTurns();

@@ -58,6 +58,11 @@ internal sealed partial class BrowserProxy
         if (!waitsForItsBrowser)
         {
             await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+
+            if (alsoNeeds is not null)
+            {
+                await call.LetsThoseAsideGoFirstAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         try
@@ -271,7 +276,8 @@ internal sealed partial class BrowserProxy
     /// <summary>Waits until the session's browser is there, and after that until what this call alone needs beside it is.</summary>
     /// <remarks>
     /// The calls behind this one wait for the browser too, so it keeps its place for that. They do not need the recorder,
-    /// which can be minutes later, so for that one it steps aside.
+    /// which can be minutes later, so for that one it steps aside. A recorder that is there by the time of its turn costs
+    /// it nothing: a page that was to be recorded would otherwise be opened before the recording begins.
     /// </remarks>
     /// <param name="call">The call.</param>
     /// <param name="live">The session it named.</param>
@@ -293,6 +299,19 @@ internal sealed partial class BrowserProxy
         if (alsoNeeds is null)
         {
             return null;
+        }
+
+        // By its turn every earlier call has gone or stands aside.
+        await call.ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!call.OneStoodAsideBefore)
+        {
+            var (waitsFor, noRecorder) = await _sessions.Browsers.LookForTheBrowserAsync(tool, alsoNeeds, live).ConfigureAwait(false);
+
+            if (waitsFor is null)
+            {
+                return noRecorder;
+            }
         }
 
         await call.StepsAsideAsync(cancellationToken).ConfigureAwait(false);

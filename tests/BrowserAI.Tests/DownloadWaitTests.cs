@@ -233,6 +233,74 @@ internal sealed class DownloadWaitTests
     }
 
     /// <summary>
+    /// A recording that waited for the browser alone keeps its place, so the page that it is to record is opened after it
+    /// begins.
+    /// </summary>
+    [Test]
+    public async Task ARecordingWhoseRecorderIsThereGoesBeforeTheCallsBehindIt()
+    {
+        await using var rig = await DownloadRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        await InstallationMarker.WriteHelpersAsync(rig.Sessions.Environment.Paths.BrowsersDirectory);
+
+        var directory = await rig.OpenAsync(relay, "records-the-first-page");
+
+        await relay.SendAsync(Request("webm", Recording(directory, "clip.webm")));
+        await RowSaysAsync(directory, Record, SessionStore.InFlight);
+        await SendAndWaitAsync(relay, "behind", directory, Navigate);
+        await Assert.That(rig.Received(Record)).IsEqualTo(0).Because("the browser server was asked before its browser was there");
+
+        rig.TheBrowserLands();
+
+        var (navigated, recorded) = await BothAsync(relay, "behind", "webm");
+
+        await Assert.That(navigated.Text).IsEqualTo(FrameOf("behind", RawAnswer));
+        await Assert.That(recorded.Text).IsEqualTo(FrameOf("webm", RawAnswer));
+        await Assert.That(string.Join(' ', rig.Sessions.SessionChildren.Single().ToolCallsReceived)).IsEqualTo($"{Record} {Navigate}");
+    }
+
+    /// <summary>
+    /// A recording that finds the recorder there goes behind an earlier one that still waits for it, because the wait looks
+    /// once a second and a call that comes between two looks knows more. It holds up nothing else meanwhile.
+    /// </summary>
+    [Test]
+    public async Task ARecordingGoesBehindAnEarlierOneThatHasNotSeenItsRecorderYet()
+    {
+        var downloads = new ManualClock();
+
+        await using var rig = await DownloadRig.StartAsync(
+            static (directory, lands) => FakeInstaller.BringingTheHelpersLater(directory, lands),
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), LongestLook = TimeSpan.FromHours(1), Clock = downloads });
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var root = rig.Sessions.Environment.Paths.BrowsersDirectory;
+
+        await InstallationMarker.WriteAsync(Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName));
+
+        var directory = await rig.OpenAsync(relay, "records-between-two-looks");
+
+        await WaitUntilAsync(() => downloads.TimersCreated is 1, "the install of the recorder was never watched");
+        await relay.SendAsync(Request("one", Recording(directory, "one.webm")));
+        await WaitUntilAsync(() => downloads.TimersCreated is 2, "the first recording never waited for the recorder");
+
+        // The recorder is there, and the first recording sees it at its next look.
+        await InstallationMarker.WriteHelpersAsync(root);
+        await relay.SendAsync(Request("two", Recording(directory, "two.webm")));
+
+        await Assert.That((await relay.RequestAsync("tools/call", CallOf(directory, Navigate))).ToolText).IsEqualTo("done");
+        await Assert.That(string.Join(' ', rig.Recorded())).IsEmpty().Because("the second recording went before the first");
+
+        downloads.Advance(TimeSpan.FromMinutes(1));
+
+        var (second, first) = await BothAsync(relay, "two", "one");
+
+        await Assert.That(first.Text).IsEqualTo(FrameOf("one", RawAnswer));
+        await Assert.That(second.Text).IsEqualTo(FrameOf("two", RawAnswer));
+        await Assert.That(string.Join(' ', rig.Recorded())).IsEqualTo("one.webm two.webm");
+    }
+
+    /// <summary>
     /// The recordings that wait go to the browser in the order they came. One that is cancelled meanwhile is not made and
     /// holds up neither the other tools nor the recording behind it.
     /// </summary>

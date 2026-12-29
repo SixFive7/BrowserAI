@@ -169,6 +169,24 @@ internal sealed class CallInHand
     /// <summary>Lets the session's next call go to the browser.</summary>
     public void PassesItsTurn() => _turn?.Pass();
 
+    /// <summary>Whether an earlier call to the same session stepped aside and has not gone to the browser yet. Asked in this call's turn.</summary>
+    public bool OneStoodAsideBefore => _turn is { OneStoodAsideBefore: true };
+
+    /// <summary>
+    /// Goes behind the earlier calls that stepped aside, for a call that needs what those waited for. Called in its turn,
+    /// and it returns in its turn.
+    /// </summary>
+    /// <remarks>It steps aside too and does not wait in the line, because the ones it lets go first come back behind it there.</remarks>
+    public async Task LetsThoseAsideGoFirstAsync(CancellationToken cancellationToken)
+    {
+        if (OneStoodAsideBefore)
+        {
+            await StepsAsideAsync(cancellationToken).ConfigureAwait(false);
+            await StepsBackAsync(cancellationToken).ConfigureAwait(false);
+            await ItsTurnAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Lets the calls behind this one go first, while it waits for something that they do not need.</summary>
     public async Task StepsAsideAsync(CancellationToken cancellationToken)
     {
