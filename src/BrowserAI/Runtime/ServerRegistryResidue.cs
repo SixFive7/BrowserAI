@@ -7,78 +7,35 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Runtime;
 
 /// <summary>
-/// Removes the descriptors older BrowserAI versions left in Playwright's server
-/// registry for browsers that have gone.
+/// Removes the browser descriptors that older BrowserAI versions left in Playwright's server
+/// registry, once their browsers have gone.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What it removes, and why nothing else will.</b> Up to <c>@playwright/mcp</c>
-/// 0.0.85, the payload of BrowserAI 2.0.0, every browser a session opened was bound,
-/// and binding writes one JSON descriptor into <c>%LOCALAPPDATA%\ms-playwright\b</c>.
-/// <c>playwright-core</c> deletes it at the close only for a browser whose profile is
-/// not persistent, and every browser BrowserAI opens has a persistent one, so BrowserAI
-/// started upstream's own reaper after every close to collect them.
-/// <c>@playwright/mcp</c> 0.0.88 binds a browser only when its configuration asks for
-/// it, and BrowserAI's does not: measured 2026-12-21 by <c>PlaywrightRegistryTests</c>
-/// in Chromium and in Firefox, which found one descriptor naming the session's profile
-/// with the 0.0.85 payload and none with the 0.0.88 one. So the reaper went, and the
-/// files an older version wrote stay until something removes them.
+/// Up to <c>@playwright/mcp</c> 0.0.85, every browser with a persistent profile got a JSON file in
+/// <c>%LOCALAPPDATA%\ms-playwright\b</c> that nothing deleted. 0.0.88 writes one only when its
+/// configuration asks for it, and BrowserAI's does not.
 /// </para>
 /// <para>
-/// <b>A file goes only when it is BrowserAI's and its browser has gone.</b> It is
-/// BrowserAI's when its <c>title</c> is <see cref="ClientName"/>, the name BrowserAI
-/// gives itself to its child, which upstream gives the browser, and its
-/// <c>playwrightLib</c> ends in <see cref="PayloadLibrarySuffix"/>, where every BrowserAI
-/// keeps its <c>playwright-core</c>: both are what every tagged version from v0.1.0 to
-/// v2.0.0 wrote, read at those tags on 2026-12-21. Its browser has gone when its
-/// <c>endpoint</c> is a named pipe that a listing of <c>\\.\pipe\</c>, taken after the
-/// registry's own, does not hold: upstream starts the pipe's server before it writes
-/// the descriptor, so a pipe a listed descriptor names and the later listing does not
-/// was closed. The listing opens no pipe, so it attaches to no browser, which is what
-/// connecting to each one to ask would do. Everything else stays: another program's
-/// descriptor, a WebSocket endpoint, a file that is not a descriptor, and the
-/// descriptor of a browser that is still up, which a later start removes once it has
-/// gone.
-/// </para>
-/// <para>
-/// <b>At the end of every stray sweep pass that had the gate</b>, so one background at a
-/// time reads the directory, and a later start finds nothing to remove unless an older
-/// version is still binding browsers on the machine. The listings and the deletes are
-/// the file-system thread's. Nothing here throws: a file that could not be removed is a
-/// record, and the next start tries it again.
+/// A file goes only when its title and library say that a BrowserAI wrote it, and its endpoint is a
+/// named pipe that no longer exists. The pipes are listed and never opened, because opening one
+/// would attach to somebody's browser.
 /// </para>
 /// </remarks>
-/// <param name="directory">The registry directory: <see cref="DefaultDirectory"/> in the product, scratch in the suite.</param>
-/// <param name="logger">
-/// The <b>process</b> log and never a session's own, because the registry is
-/// machine-wide, the same reason the stray sweep records there.
-/// </param>
 internal sealed class ServerRegistryResidue(string directory, ILogger logger)
 {
-    /// <summary>
-    /// The title upstream gave a BrowserAI session's browser: the client name BrowserAI
-    /// sends its child at <c>initialize</c>.
-    /// </summary>
+    /// <summary>The title that BrowserAI versions gave their browsers in the registry.</summary>
     /// <remarks>
-    /// <b>A literal of its own and not a reference to the name the child is sent
-    /// today</b>, because what it has to match is what older versions wrote, and a rename
-    /// of today's name would not change one byte of their files. Upstream spells a second
-    /// client of the same server <c>BrowserAI (2)</c>, which
-    /// <see cref="IsBrowserAIs"/> also takes.
+    /// A literal of its own: it has to match what older versions wrote, also when BrowserAI's
+    /// client name changes.
     /// </remarks>
     public const string ClientName = "BrowserAI";
 
-    /// <summary>
-    /// The end of the <c>playwrightLib</c> path of every BrowserAI payload: the
-    /// <c>playwright-core</c> under <c>payload\mcp\node_modules</c> beside its executable.
-    /// </summary>
+    /// <summary>How the <c>playwrightLib</c> path of every BrowserAI payload ends.</summary>
     public static readonly string PayloadLibrarySuffix =
         Path.Combine(@"\payload", "mcp", "node_modules", "playwright-core");
 
-    /// <summary>
-    /// The directory <c>playwright-core</c> keeps its registry in on Windows:
-    /// <c>ms-playwright\b</c> under the user's local application data.
-    /// </summary>
+    /// <summary>Where <c>playwright-core</c> keeps its registry on Windows.</summary>
     public static string DefaultDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         "ms-playwright",
@@ -87,8 +44,10 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
     /// <summary>Where Windows lists the named pipes that exist.</summary>
     private const string PipeDirectory = @"\\.\pipe\";
 
-    /// <summary>Removes every descriptor an older BrowserAI left for a browser that has gone.</summary>
-    /// <returns>How many files the directory held, how many were removed, and how many could not be.</returns>
+    /// <summary>
+    /// Removes every descriptor an older BrowserAI left for a browser that has gone. It never
+    /// throws; the next start tries again what failed here.
+    /// </summary>
     public async Task<ServerRegistryResidueResult> RemoveAsync()
     {
         IReadOnlyList<string> files;
@@ -103,8 +62,8 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
             return default;
         }
 
-        // Read before the pipes are listed, so that a pipe a descriptor names was
-        // listening before the listing below was taken.
+        // The files are read before the pipes are listed. Playwright starts the pipe before it
+        // writes the descriptor, so a pipe missing from the later listing has closed.
         var candidates = new List<(string File, string Pipe)>();
 
         foreach (var file in files)
@@ -158,9 +117,6 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
         return new ServerRegistryResidueResult(files.Count, removed, failed);
     }
 
-    /// <summary>The files directly in the registry directory, none when it does not exist.</summary>
-    /// <param name="registry">The registry directory.</param>
-    /// <returns>Their paths.</returns>
     private static IReadOnlyList<string> FilesIn(string registry)
     {
         try
@@ -174,11 +130,9 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
     }
 
     /// <summary>
-    /// The pipe a BrowserAI descriptor names, or <see langword="null"/> for a file that is
-    /// not one, or that is gone or unreadable.
+    /// The pipe a BrowserAI descriptor names, or <c>null</c> for any other file and for one that
+    /// cannot be read.
     /// </summary>
-    /// <param name="file">The file.</param>
-    /// <returns>The full pipe name, or <see langword="null"/>.</returns>
     private static async Task<string?> PipeOfAsync(string file)
     {
         string text;
@@ -196,11 +150,9 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
     }
 
     /// <summary>
-    /// The pipe a descriptor's text names, when the text is a BrowserAI descriptor whose
-    /// endpoint is a named pipe; <see langword="null"/> for anything else.
+    /// The pipe a descriptor's text names, or <c>null</c> when it is not BrowserAI's or its
+    /// endpoint is no named pipe.
     /// </summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>The full pipe name, or <see langword="null"/>.</returns>
     internal static string? PipeOf(string text)
     {
         try
@@ -226,10 +178,10 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
     private static string? StringOf(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
 
-    /// <summary>Whether a descriptor's title and library are a BrowserAI session's.</summary>
-    /// <param name="title">The descriptor's <c>title</c>, or <see langword="null"/>.</param>
-    /// <param name="library">The descriptor's <c>playwrightLib</c>, or <see langword="null"/>.</param>
-    /// <returns>Whether both are what a BrowserAI wrote.</returns>
+    /// <summary>
+    /// Whether a title and a library path are a BrowserAI's. Playwright names a second client of
+    /// the same server <c>BrowserAI (2)</c>.
+    /// </summary>
     internal static bool IsBrowserAIs(string? title, string? library)
     {
         if (title is null || library is null)
@@ -248,14 +200,13 @@ internal sealed class ServerRegistryResidue(string directory, ILogger logger)
 /// <summary>What one removal found and did.</summary>
 /// <param name="Listed">How many files the registry directory held.</param>
 /// <param name="Removed">How many of them were removed.</param>
-/// <param name="Failed">How many were a BrowserAI descriptor of a browser that had gone and could not be removed.</param>
+/// <param name="Failed">How many should have gone and could not be removed.</param>
 internal readonly record struct ServerRegistryResidueResult(int Listed, int Removed, int Failed);
 
-/// <summary>Source-generated log messages for the removal of the registry's residue.</summary>
+/// <summary>Log messages for the removal of the registry's residue.</summary>
 /// <remarks>
-/// <b>Event ids start at 110</b>, a range of their own. 90 to 92 were the registry
-/// reaper's until 2026-12-21 and stay unused, because the machine-wide file keeps what
-/// older versions wrote under them, and 100 is the input watch's.
+/// Event ids start at 110. 90 to 92 stay unused, because older versions wrote other events under
+/// them into the same machine-wide log.
 /// </remarks>
 internal static partial class ResidueLog
 {
