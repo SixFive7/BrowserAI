@@ -83,8 +83,13 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     private string? _downloading;
     private Attempt? _attempt;
     private DateTimeOffset? _tickAt;
-    private DateTimeOffset? _retryAt;
     private bool _silent;
+
+    /// <summary>
+    /// How long nobody is asked again after a relay said no, measured from its answer. It is no moment, because
+    /// the PC's clock can be set back meanwhile.
+    /// </summary>
+    private (long Since, TimeSpan Wait)? _retry;
 
     /// <summary>Whether a look for a program in the way is under way that the next tick waits for.</summary>
     private bool _looking;
@@ -950,7 +955,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
 
             _held = candidate;
             _phase = Phase.Held;
-            _retryAt = null;
+            _retry = null;
             _silent = false;
             notBefore = WaitAfterTheLastTry(now);
             tries = _lastTry?.Count ?? 0;
@@ -1188,7 +1193,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
     {
         _attempt = null;
         _phase = Phase.Held;
-        _retryAt = attempt.RetryAt;
+        _retry = attempt.Retry;
         _silent = attempt.Silent;
     }
 
@@ -1482,9 +1487,9 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 {
                     lookAgain = obstacle.LooksAgainAt - now;
                 }
-                else if (_retryAt is { } retry && retry > now)
+                else if (_retry is { } retry && retry.Wait - _clock.GetElapsedTime(retry.Since) is var left && left > TimeSpan.Zero)
                 {
-                    lookAgain = retry - now;
+                    lookAgain = left;
                     waiting = _held.Version;
                 }
                 else if (_silent)
@@ -1676,7 +1681,7 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
                 // A yes that contradicts itself, a call in flight or a countdown still running, is read as the no
                 // it describes.
                 attempt.CalledOff = $"relay {relay} said no";
-                attempt.RetryAt = answer.IdleAt > now ? answer.IdleAt : null;
+                attempt.Retry = answer.IdleAt > now ? (_clock.GetTimestamp(), answer.IdleAt - now) : null;
             }
             else
             {
@@ -2086,8 +2091,8 @@ internal sealed class BackgroundUpdates : IUpdateHolds, IDisposable
         /// <summary>Whether the core has acted on how it ended.</summary>
         public bool Settled { get; set; }
 
-        /// <summary>The earliest countdown a no carried, before which nobody is asked again.</summary>
-        public DateTimeOffset? RetryAt { get; set; }
+        /// <summary>What is left of the countdown that a no carried, from its answer on. Nobody is asked again before it ends.</summary>
+        public (long Since, TimeSpan Wait)? Retry { get; set; }
 
         /// <summary>Whether a relay did not answer.</summary>
         public bool Silent { get; set; }

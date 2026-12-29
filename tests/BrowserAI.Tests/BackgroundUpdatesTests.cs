@@ -684,6 +684,29 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
     }
 
+    /// <summary>A clock that Windows sets back after a relay said no does not put the next question off by as much.</summary>
+    [Test]
+    public async Task AClockSetBackAfterANoDoesNotPutOffTheNextQuestion()
+    {
+        using var rig = new BackgroundUpdateRig();
+        rig.Relays.Connect(QuietRelay(rig, "a"));
+        rig.Relays.Answer = _ => No(rig);
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        _ = await rig.StartAsync();
+
+        await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(1);
+
+        // The background keeps a relay's own countdown right, as AClockSetBackDoesNotMakeARelayHoldAnUpdateLonger holds.
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+        rig.Relays.Connect(QuietRelay(rig, "a"));
+        rig.Relays.Answer = _ => Yes(rig);
+        rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
+        await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+    }
+
     [Test]
     public async Task AMissingAnswerCallsTheUpdateOffAndNothingEnds()
     {
