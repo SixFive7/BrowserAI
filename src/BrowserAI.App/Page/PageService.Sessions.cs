@@ -55,13 +55,13 @@ internal sealed partial class PageService
 
         lock (_gate)
         {
-            Show(peeked with { Servers = [.. peeked.Servers.Select(server => server with { Conversation = nameIn(_snapshot, server) })] });
+            Show(peeked with { Connections = [.. peeked.Connections.Select(connection => connection with { Conversation = nameIn(_snapshot, connection) })] });
         }
 
         Push();
 
-        static ConversationName? nameIn(SessionsSnapshot last, ServerEntry server) =>
-            last.Servers.FirstOrDefault(other => string.Equals(other.Marker, server.Marker, StringComparison.Ordinal))?.Conversation;
+        static ConversationName? nameIn(SessionsSnapshot last, ConnectionEntry connection) =>
+            last.Connections.FirstOrDefault(other => string.Equals(other.RelayId, connection.RelayId, StringComparison.Ordinal))?.Conversation;
     }
 
     /// <summary>Takes a reading of the sessions as what the page shows, and as what the watch compares with. Called under the lock.</summary>

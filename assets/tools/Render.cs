@@ -26,33 +26,27 @@ public static class Render
     const string Trains = @"C:\Work\trip\sessions\train-times";
     const string Login = @"C:\Work\webshop\sessions\login-after-reload";
 
-    static ServerDescription D(int pid, string role, IReadOnlyList<HeldSession> s, string client = null, string v = null, string folder = @"C:\Work", int flight = 0, DateTimeOffset? last = null) =>
-        new ServerDescription(pid, 0, client is null ? null : new ClientIdentity(client, null, v), folder, last, flight, s, role);
+    static ConnectionEntry C(int pid, string client, string v, string folder, bool runs) =>
+        new ConnectionEntry(pid + "-1", pid, 0, client, v, folder, runs);
 
     static SessionsSnapshot Busy(DateTimeOffset now)
     {
-        var c = CensusPageSessions.Compose(now, new (string, ServerDescription)[]
+        var held = new[]
         {
-            ("background", D(900, ServerDescription.Roles.Host, new[]
-            {
-                new HeldSession(Checkout, "reproducing the rounding error in the checkout total", true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: now.AddMinutes(9).AddSeconds(42), LastUsedAt: now.AddSeconds(-18)),
-                new HeldSession(Phone, "checking the new booking page as a phone", true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: now.AddMinutes(6).AddSeconds(5), LastUsedAt: now.AddMinutes(-4)),
-                new HeldSession(Invoices, "downloading last month's invoices from three suppliers", true, Headed: true, DrivenBy: "codex-mcp-client", DrivenThrough: 302, IdleCloseAt: now.AddMinutes(57).AddSeconds(12), LastUsedAt: now.AddMinutes(-3)),
-                new HeldSession(Trains, "comparing train times for the trip in March", true, DrivenBy: "dsh-mcp-client", DrivenThrough: 303, IdleCloseAt: now.AddMinutes(8).AddSeconds(31), LastUsedAt: now.AddMinutes(-1)),
-                new HeldSession(Login, "checking that the sign-in survives a reload", true, Kept: true, IdleCloseAt: now.AddMinutes(4).AddSeconds(20), LastUsedAt: now.AddMinutes(-6)),
-            })),
-            ("a", D(301, ServerDescription.Roles.Relay, Array.Empty<HeldSession>(), "claude-code", "2.1.326", @"C:\Work\webshop", 1, now.AddSeconds(-1))),
-            ("b", D(302, ServerDescription.Roles.Relay, Array.Empty<HeldSession>(), "codex-mcp-client", "0.172.0", @"C:\Work\bookkeeping", 0, now.AddMinutes(-3))),
-            ("c", D(303, ServerDescription.Roles.Relay, Array.Empty<HeldSession>(), "dsh-mcp-client", "1.4.0", @"C:\Work\trip", 1, now.AddMinutes(-1))),
-        }, Array.Empty<string>());
+            new HeldSession(Checkout, "reproducing the rounding error in the checkout total", true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: now.AddMinutes(9).AddSeconds(42), LastUsedAt: now.AddSeconds(-18)),
+            new HeldSession(Phone, "checking the new booking page as a phone", true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: now.AddMinutes(6).AddSeconds(5), LastUsedAt: now.AddMinutes(-4)),
+            new HeldSession(Invoices, "downloading last month's invoices from three suppliers", true, Headed: true, DrivenBy: "codex-mcp-client", DrivenThrough: 302, IdleCloseAt: now.AddMinutes(57).AddSeconds(12), LastUsedAt: now.AddMinutes(-3)),
+            new HeldSession(Trains, "comparing train times for the trip in March", true, DrivenBy: "dsh-mcp-client", DrivenThrough: 303, IdleCloseAt: now.AddMinutes(8).AddSeconds(31), LastUsedAt: now.AddMinutes(-1)),
+            new HeldSession(Login, "checking that the sign-in survives a reload", true, Kept: true, IdleCloseAt: now.AddMinutes(4).AddSeconds(20), LastUsedAt: now.AddMinutes(-6)),
+        };
+        var none = new Dictionary<string, IReadOnlyList<TraceEntry>>();
 
-        return c with { Servers = c.Servers.Select(s => s.Description.ProcessId switch
+        return new SessionsSnapshot(now, 900, held.Select(s => SessionEntry.Of(s, none)).ToList(), new[]
         {
-            301 => s with { Conversation = new ConversationName("Fix the checkout total", true), Window = new ClientWindow("1200-134360600000000000", @"C:\Work\webshop"), Reconnect = RelayReconnect.None },
-            302 => s with { Conversation = new ConversationName("Collect last month's invoices", true), Reconnect = RelayReconnect.NewConversation },
-            303 => s with { Reconnect = RelayReconnect.NewConversation },
-            _ => s,
-        }).ToList() };
+            C(301, "claude-code", "2.1.326", @"C:\Work\webshop", true) with { Conversation = new ConversationName("Fix the checkout total", true), Window = new ClientWindow("1200-134360600000000000", @"C:\Work\webshop"), Reconnect = RelayReconnect.None },
+            C(303, "dsh-mcp-client", "1.4.0", @"C:\Work\trip", true) with { Reconnect = RelayReconnect.NewConversation },
+            C(302, "codex-mcp-client", "0.172.0", @"C:\Work\bookkeeping", false) with { Conversation = new ConversationName("Collect last month's invoices", true), Reconnect = RelayReconnect.NewConversation },
+        });
     }
 
     static AppState Apps()
@@ -80,11 +74,11 @@ public static class Render
         const long M = 1024 * 1024;
         var sessions = new Dictionary<string, SessionUsage>(StringComparer.Ordinal)
         {
-            [CensusPageSessions.IdOf(Checkout)] = new SessionUsage(0.021, 318 * M, 74 * M),
-            [CensusPageSessions.IdOf(Phone)] = new SessionUsage(0.002, 241 * M, 71 * M),
-            [CensusPageSessions.IdOf(Invoices)] = new SessionUsage(0.006, 402 * M, 73 * M),
-            [CensusPageSessions.IdOf(Trains)] = new SessionUsage(0.014, 287 * M, 72 * M),
-            [CensusPageSessions.IdOf(Login)] = new SessionUsage(0.001, 226 * M, 70 * M),
+            [OpaqueId.Of(Checkout)] = new SessionUsage(0.021, 318 * M, 74 * M),
+            [OpaqueId.Of(Phone)] = new SessionUsage(0.002, 241 * M, 71 * M),
+            [OpaqueId.Of(Invoices)] = new SessionUsage(0.006, 402 * M, 73 * M),
+            [OpaqueId.Of(Trains)] = new SessionUsage(0.014, 287 * M, 72 * M),
+            [OpaqueId.Of(Login)] = new SessionUsage(0.001, 226 * M, 70 * M),
         };
         var own = new UsageMemory(sessions.Values.Sum(x => x.BrowserBytes), sessions.Values.Sum(x => x.ServerBytes), 41 * M, 3 * 12 * M);
         var h = new List<UsagePoint>();
@@ -106,7 +100,7 @@ public static class Render
             ServerCommand = @"C:\Users\sam\AppData\Local\BrowserAI.app\current\BrowserAI.exe", ServerRefusal = null,
             StartedAt = now.AddHours(-3).AddMinutes(-12), StartedHow = BackgroundStart.SignIn, RelayHold = TimeSpan.FromMinutes(10),
         };
-        SessionFolder F(string p, long m) => new SessionFolder(CensusPageSessions.IdOf(p), p, m * MiB);
+        SessionFolder F(string p, long m) => new SessionFolder(OpaqueId.Of(p), p, m * MiB);
         var sessions = Busy(now);
         var folders = new FolderMeasure(now, new[] { F(@"C:\Work\webshop\sessions\search-slow-network", 377), F(Invoices, 214), F(Trains, 188), F(Checkout, 96), F(Phone, 74), F(Login, 61), F(@"C:\Work\docs\sessions\screenshots", 12) });
         var view = new PageView(facts, sessions, null, new RegistrationSnapshot(now, Apps(), null, new RegistrationSettingsReading(RegistrationSettings.Defaults, null)))
@@ -120,7 +114,7 @@ public static class Render
         File.WriteAllText(Path.Combine(outDir, "page.js"), PageAssets.Script);
         foreach (var (kind, name) in new[] { (PageKind.Status, "home"), (PageKind.Sessions, "sessions"), (PageKind.Setup, "setup"), (PageKind.Storage, "storage"), (PageKind.Install, "install") })
             File.WriteAllText(Path.Combine(outDir, name + ".html"), PageContent.Document(view, kind, 1, Occasion.Ordinary, now));
-        File.WriteAllText(Path.Combine(outDir, "session.txt"), CensusPageSessions.IdOf(Invoices));
+        File.WriteAllText(Path.Combine(outDir, "session.txt"), OpaqueId.Of(Invoices));
         return "written";
     }
 }

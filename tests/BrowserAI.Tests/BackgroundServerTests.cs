@@ -1429,22 +1429,20 @@ internal sealed class BackgroundServerTests
         var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
         var snapshot = await page.ReadAsync(hang.Token);
 
-        await Assert.That(snapshot.Servers.Count).IsEqualTo(2).Because(string.Join(" | ", snapshot.Servers.Select(server => server.Marker)));
+        await Assert.That(snapshot.Connections.Count).IsEqualTo(1).Because(string.Join(" | ", snapshot.Connections.Select(connection => connection.RelayId)));
 
-        var background = snapshot.Servers.Single(server => server.IsHost);
-        var relayed = snapshot.Servers.Single(server => server.IsRelay);
+        var relayed = snapshot.Connections.Single();
 
-        await Assert.That(background.Marker).IsEqualTo(BackgroundPageSessions.BackgroundMarker);
-        await Assert.That(background.Description.ProcessId).IsEqualTo(Environment.ProcessId);
-        await Assert.That(background.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1);
+        await Assert.That(snapshot.BackgroundProcessId).IsEqualTo(Environment.ProcessId);
+        await Assert.That(snapshot.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1);
 
-        await Assert.That(relayed.Marker).IsEqualTo(BackgroundPageSessions.RelayMarkerPrefix + rig.OnlyRelay().Id);
-        await Assert.That(relayed.Description.ProcessId).IsEqualTo(Environment.ProcessId).Because("a relay is named by the pid Windows read off its pipe");
-        await Assert.That(relayed.Description.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess()).Because("Windows gives a pid to a later process again, and the page would show that one as the relay before it");
+        await Assert.That(relayed.RelayId).IsEqualTo(rig.OnlyRelay().Id);
+        await Assert.That(relayed.ProcessId).IsEqualTo(Environment.ProcessId).Because("a relay is named by the pid Windows read off its pipe");
+        await Assert.That(relayed.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess()).Because("Windows gives a pid to a later process again, and the page would show that one as the relay before it");
         await Assert.That(relayed.Id).IsNotEqualTo($"{Environment.ProcessId}-0");
-        await Assert.That(relayed.Description.Client?.Name).IsEqualTo(BackgroundPipeClient.ClientName);
-        await Assert.That(relayed.Description.WorkingDirectory).IsEqualTo(BackgroundPipeClient.Folder);
-        await Assert.That(relayed.Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");
+        await Assert.That(relayed.ClientName).IsEqualTo(BackgroundPipeClient.ClientName);
+        await Assert.That(relayed.Folder).IsEqualTo(BackgroundPipeClient.Folder);
+        await Assert.That(PageBoard.Of(snapshot).Conversations.Single().Sessions.Count(session => SamePath(session.Directory, directory))).IsEqualTo(1).Because("the session its client drives is not drawn under the relay");
 
         // The update core is told that no browser is up in it yet.
         await Assert.That(new BackgroundSessions(rig.Host).Countdowns().Single().BrowserIsOpen).IsFalse();
@@ -1476,7 +1474,7 @@ internal sealed class BackgroundServerTests
 
         var page = new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock);
 
-        static int tracesIn(SessionsSnapshot snapshot) => snapshot.Servers.Single(server => server.IsHost).Sessions.Single().Traces.Count;
+        static int tracesIn(SessionsSnapshot snapshot) => snapshot.Sessions.Single().Traces.Count;
 
         await Assert.That(tracesIn(await page.ReadAsync(hang.Token))).IsEqualTo(1);
 
@@ -1555,7 +1553,7 @@ internal sealed class BackgroundServerTests
 
         // The sessions page reads the same, with the window.
         var page = await new BackgroundPageSessions(rig.Host, rig.Roster, rig.Clock).ReadAsync(CancellationToken.None);
-        var entry = page.Servers.Single(server => server.IsRelay);
+        var entry = page.Connections.Single();
 
         await Assert.That(entry.Conversation).IsEqualTo(new ConversationName("Apples, renamed", IsTitle: true));
         await Assert.That(entry.Window?.Key).IsEqualTo(Window);

@@ -68,13 +68,7 @@ internal sealed class HomeTests
         await Assert.That(home.Body).DoesNotContain("Each is listed below");
 
         // One conversation is called "it".
-        rig.Sessions.Snapshot = CensusPageSessions.Compose(
-            Now,
-            [
-                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [])),
-                ("relay:a", DashboardTests.Description(301, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\acme-shop")),
-            ],
-            []);
+        rig.Sessions.Snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301, "claude-code", @"C:\Code\acme-shop")]);
 
         var one = await PageRig.GetAsync(await rig.HandOutAsync());
 
@@ -262,18 +256,15 @@ internal sealed class HomeTests
 
     /// <summary>Two conversations, one of them working, each with a hidden browser.</summary>
     private static SessionsSnapshot Hidden() =>
-        CensusPageSessions.Compose(
-            Now,
+        DashboardTests.Snapshot(
             [
-                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host,
-                [
-                    new HeldSession(DashboardTests.CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(7)),
-                    new HeldSession(@"C:\Code\market-notes\.work\pricing-compare", "comparing the three pricing pages side by side", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 302, IdleCloseAt: Now.AddMinutes(8)),
-                ])),
-                ("relay:a", DashboardTests.Description(301, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\acme-shop", inFlight: 1)),
-                ("relay:b", DashboardTests.Description(302, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
+                new HeldSession(DashboardTests.CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(7)),
+                new HeldSession(@"C:\Code\market-notes\.work\pricing-compare", "comparing the three pricing pages side by side", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 302, IdleCloseAt: Now.AddMinutes(8)),
             ],
-            []);
+            [
+                DashboardTests.Connection(301, "claude-code", @"C:\Code\acme-shop", callRuns: true),
+                DashboardTests.Connection(302, "claude-code", @"C:\Code\market-notes"),
+            ]);
 
     /// <summary>Waits until a condition holds, or until something must be hanging.</summary>
     private static async Task<bool> WaitForAsync(Func<Task<bool>> condition)

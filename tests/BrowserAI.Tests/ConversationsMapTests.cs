@@ -103,10 +103,10 @@ internal sealed class ConversationsMapTests
         await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = DashboardTests.Apps() });
 
         rig.Sessions.Snapshot = Mixed();
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(Invoice), Invoice, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(Invoice), Invoice, 1024 * 1024)];
         _ = await rig.HandOutAsync(PageKind.Sessions);
 
-        var pricing = CensusPageSessions.IdOf(Pricing);
+        var pricing = OpaqueId.Of(Pricing);
 
         await Assert.That(PageContent.SessionRoute(pricing, 3)).IsEqualTo("sessions?tab=3&amp;id=" + pricing);
 
@@ -131,7 +131,7 @@ internal sealed class ConversationsMapTests
 
         // A folder the background does not hold, and a name nothing knows. Each is said only when the folders
         // have been measured, which the stream's states carry.
-        var invoice = CensusPageSessions.IdOf(Invoice);
+        var invoice = OpaqueId.Of(Invoice);
 
         _ = await PageRig.GetAsync(rig.Root + $"sessions?tab=1&id={invoice}");
 
@@ -171,7 +171,7 @@ internal sealed class ConversationsMapTests
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Mixed(traces: true);
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(Pricing), Pricing, 188 * 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(Pricing), Pricing, 188 * 1024 * 1024)];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
@@ -181,20 +181,20 @@ internal sealed class ConversationsMapTests
 
         await Assert.That(html).IsNotNull();
 
-        var pricing = PanelOf(html!, "s-" + CensusPageSessions.IdOf(Pricing));
-        var history = PanelOf(html!, "s-" + CensusPageSessions.IdOf(History));
+        var pricing = PanelOf(html!, "s-" + OpaqueId.Of(Pricing));
+        var history = PanelOf(html!, "s-" + OpaqueId.Of(History));
 
         await Assert.That(pricing).Contains("<dt>Traces</dt><dd>checkout-total.zip<span class=\"dd-note\">Recordings Playwright can replay, in the session's output folder.</span></dd>");
         await Assert.That(pricing).Contains("<dt>Size</dt><dd>188 MB</dd>");
         await Assert.That(pricing).Contains("<p class=\"keep-note\">BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it, and so can you: open its folder and delete it in Explorer.</p>");
-        await Assert.That(pricing).Contains("<button type=\"button\" class=\"pick inline\" id=\"iu-s-" + CensusPageSessions.IdOf(Pricing) + "\" data-inspect=\"c-401-0\">");
+        await Assert.That(pricing).Contains("<button type=\"button\" class=\"pick inline\" id=\"iu-s-" + OpaqueId.Of(Pricing) + "\" data-inspect=\"c-401-0\">");
         await Assert.That(pricing).Contains("This window is on your screen. While it is open, it holds back any update. Closing it ends the browser and keeps the session.");
         await Assert.That(history).Contains("No browser open. An agent can open it again.");
 
         // The conversation lists its sessions as cards to choose.
         var conversation = PanelOf(html!, "c-401-0");
 
-        await Assert.That(conversation).Contains($"<button type=\"button\" class=\"pick\" id=\"ip-c-401-0-{CensusPageSessions.IdOf(Pricing)}\" data-inspect=\"s-{CensusPageSessions.IdOf(Pricing)}\">");
+        await Assert.That(conversation).Contains($"<button type=\"button\" class=\"pick\" id=\"ip-c-401-0-{OpaqueId.Of(Pricing)}\" data-inspect=\"s-{OpaqueId.Of(Pricing)}\">");
 
         // Nothing in the inspector leads to a page of one session.
         await Assert.That(html!).DoesNotContain("il-session-");
@@ -209,8 +209,8 @@ internal sealed class ConversationsMapTests
         rig.Sessions.Snapshot = Mixed();
         rig.Folders.Folders =
         [
-            new SessionFolder(CensusPageSessions.IdOf(Pricing), Pricing, 188 * 1024 * 1024),
-            new SessionFolder(CensusPageSessions.IdOf(Invoice), Invoice, 214 * 1024 * 1024),
+            new SessionFolder(OpaqueId.Of(Pricing), Pricing, 188 * 1024 * 1024),
+            new SessionFolder(OpaqueId.Of(Invoice), Invoice, 214 * 1024 * 1024),
         ];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
@@ -224,7 +224,7 @@ internal sealed class ConversationsMapTests
         var open = RowOf(html!, "pricing-compare");
         var closed = RowOf(html!, "invoice-export");
 
-        await Assert.That(open).Contains($"href=\"sessions?tab=1&amp;id={CensusPageSessions.IdOf(Pricing)}\"");
+        await Assert.That(open).Contains($"href=\"sessions?tab=1&amp;id={OpaqueId.Of(Pricing)}\"");
         await Assert.That(closed).DoesNotContain("href=\"sessions?");
         await Assert.That(closed).Contains("Not open now. A conversation that names this session opens it again.");
     }
@@ -235,7 +235,7 @@ internal sealed class ConversationsMapTests
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Mixed(traces: true);
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(Pricing), Pricing, 188 * 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(Pricing), Pricing, 188 * 1024 * 1024)];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
@@ -246,7 +246,7 @@ internal sealed class ConversationsMapTests
         await Assert.That(html).IsNotNull();
 
         var list = html![html.IndexOf("<div class=\"list-view", StringComparison.Ordinal)..];
-        var pricing = CensusPageSessions.IdOf(Pricing);
+        var pricing = OpaqueId.Of(Pricing);
 
         await Assert.That(list).Contains($"<div class=\"sess\" id=\"sess-{pricing}\">");
         await Assert.That(list).Contains($"<details class=\"sess-more\" id=\"d-sess-{pricing}\"><summary id=\"d-sess-{pricing}-s\">CPU, memory, folder, size and traces</summary>");
@@ -268,17 +268,12 @@ internal sealed class ConversationsMapTests
         var recent = Now.AddMinutes(-26);
         var earlier = Now.AddDays(-2);
 
-        SessionsSnapshot usedAt(DateTimeOffset pricing) => CensusPageSessions.Compose(
-            Now,
+        SessionsSnapshot usedAt(DateTimeOffset pricing) => DashboardTests.Snapshot(
             [
-                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host,
-                [
-                    new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, LastUsedAt: pricing),
-                    new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17), LastUsedAt: earlier),
-                ])),
-                ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
+                new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, LastUsedAt: pricing),
+                new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17), LastUsedAt: earlier),
             ],
-            []);
+            [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
 
         rig.Sessions.Snapshot = usedAt(recent);
 
@@ -287,7 +282,7 @@ internal sealed class ConversationsMapTests
 
         foreach (var (directory, moment) in new[] { (Pricing, recent), (Login, earlier) })
         {
-            var id = CensusPageSessions.IdOf(directory);
+            var id = OpaqueId.Of(directory);
             var row = "<dt>Last used</dt><dd>" + PageWords.When(moment, Now) + "</dd>";
 
             await Assert.That(PanelOf(page, "s-" + id)).Contains(row);
@@ -314,18 +309,30 @@ internal sealed class ConversationsMapTests
         var before = Mixed(traces: true);
         var after = before with
         {
-            Servers =
-            [
-                .. before.Servers.Select(static server => server with
-                {
-                    Sessions = [.. server.Sessions.Select(static session => session with { Traces = [.. session.Traces.Select(static trace => trace with { Id = "t-2", Name = "checkout-again.zip" })] })],
-                }),
-            ],
+            Sessions = [.. before.Sessions.Select(static session => session with { Traces = [.. session.Traces.Select(static trace => trace with { Id = "t-2", Name = "checkout-again.zip" })] })],
         };
 
         await Assert.That(before.TraceById("t-1")).IsNotNull();
         await Assert.That(after.TraceById("t-2")).IsNotNull();
         await Assert.That(ConversationsContent.Signature(after, Now)).IsNotEqualTo(ConversationsContent.Signature(before, Now));
+    }
+
+    /// <summary>
+    /// A countdown that has run out is something new to the watch, because the page then says that the browser is
+    /// closing. While it runs down an open page counts by itself, so nothing is sent.
+    /// </summary>
+    [Test]
+    public async Task ACountdownThatHasRunOutIsSomethingNewToTheWatch()
+    {
+        static string seenAfter(int minutes) => ConversationsContent.Signature(
+            DashboardTests.Snapshot(
+                [new HeldSession(Pricing, null, BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(9))],
+                [DashboardTests.Connection(401, "claude-code")],
+                Now.AddMinutes(minutes)),
+            Now);
+
+        await Assert.That(seenAfter(8)).IsEqualTo(seenAfter(0));
+        await Assert.That(seenAfter(10)).IsNotEqualTo(seenAfter(0));
     }
 
     /// <summary>
@@ -347,10 +354,7 @@ internal sealed class ConversationsMapTests
 
         foreach (var (headed, never, working, brief, line) in cases)
         {
-            var session = CensusPageSessions.Compose(
-                Now,
-                [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [new HeldSession(Pricing, null, BrowserOpen: true, Headed: headed, NeverCloses: never)]))],
-                []).Servers.Single().Sessions.Single();
+            var session = DashboardTests.Snapshot([new HeldSession(Pricing, null, BrowserOpen: true, Headed: headed, NeverCloses: never)], []).Sessions.Single();
 
             await Assert.That(PageParts.Short(session, working, Now)).IsEqualTo(brief);
             await Assert.That(PageParts.Line(session, working, Now)).IsEqualTo(line);
@@ -366,13 +370,7 @@ internal sealed class ConversationsMapTests
     {
         static string cardWith(params HeldSession[] sessions)
         {
-            var snapshot = CensusPageSessions.Compose(
-                Now,
-                [
-                    ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, sessions)),
-                    ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
-                ],
-                []);
+            var snapshot = DashboardTests.Snapshot(sessions, [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]);
 
             var html = ConversationsContent.Render(new PageView(Facts(), snapshot, null) { Tab = 1, Now = Now });
             var card = html[html.IndexOf("<article class=\"card convo\" id=\"convo-", StringComparison.Ordinal)..];
@@ -393,10 +391,7 @@ internal sealed class ConversationsMapTests
     [Test]
     public async Task ATimeOfTodayIsWrittenWithItsDateOnceTheDayHasPassed()
     {
-        var snapshot = CensusPageSessions.Compose(
-            Now,
-            [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: false, Kept: true, LastUsedAt: Now)]))],
-            []);
+        var snapshot = DashboardTests.Snapshot([new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: false, Kept: true, LastUsedAt: Now)], []);
 
         await Assert.That(ConversationsContent.Signature(snapshot, Now)).IsEqualTo(ConversationsContent.Signature(snapshot, Now));
         await Assert.That(ConversationsContent.Signature(snapshot, Now.AddDays(1))).IsNotEqualTo(ConversationsContent.Signature(snapshot, Now));
@@ -425,7 +420,7 @@ internal sealed class ConversationsMapTests
     public async Task ASessionSaysItsCpuAndOwnMemoryAndPointsItsSharedMemoryAtTheOneTotal()
     {
         const long MiB = 1024 * 1024;
-        var pricing = CensusPageSessions.IdOf(Pricing);
+        var pricing = OpaqueId.Of(Pricing);
 
         // Two readings two seconds apart on four processors: the session added 2,080,000 ticks of 80,000,000,
         // which is 2.6% of the PC.
@@ -485,16 +480,11 @@ internal sealed class ConversationsMapTests
     {
         const string Says = "It appears here as soon as its app connects it to BrowserAI.";
 
-        var host = ("background", DashboardTests.Description(900, ServerDescription.Roles.Host, []));
-
         static string render(SessionsSnapshot sessions) => ConversationsContent.Render(new PageView(Facts(), sessions, null) { Tab = 1, Now = Now });
 
-        await Assert.That(render(CensusPageSessions.Compose(Now, [host], []))).Contains(Says);
+        await Assert.That(render(DashboardTests.Snapshot([], []))).Contains(Says);
 
-        var connected = render(CensusPageSessions.Compose(
-            Now,
-            [host, ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes"))],
-            []));
+        var connected = render(DashboardTests.Snapshot([], [DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes")]));
 
         await Assert.That(connected).DoesNotContain(Says);
         await Assert.That(connected).Contains(PageContent.Text(PageWords.ConversationOf(null, "claude-code", @"C:\Code\market-notes")));
@@ -530,34 +520,26 @@ internal sealed class ConversationsMapTests
             }
             : null;
 
-        var composed = CensusPageSessions.Compose(
-            Now,
+        return DashboardTests.Snapshot(
             [
-                ("background", DashboardTests.Description(900, ServerDescription.Roles.Host,
-                [
-                    new HeldSession(History, "reading last year's prices from the web archive", BrowserOpen: historyOpen, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: historyOpen ? Now.AddMinutes(9) : null),
-                    new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(48)),
-                    new HeldSession(Archive, "saving the pricing pages as they are today", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(4)),
-                    new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17)),
-                ])),
-                ("relay:a", DashboardTests.Description(401, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
-                ("relay:b", DashboardTests.Description(402, ServerDescription.Roles.Relay, [], "codex-mcp-client", @"C:\Code\docs-site")),
+                new HeldSession(History, "reading last year's prices from the web archive", BrowserOpen: historyOpen, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: historyOpen ? Now.AddMinutes(9) : null),
+                new HeldSession(Pricing, "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(48)),
+                new HeldSession(Archive, "saving the pricing pages as they are today", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 401, IdleCloseAt: Now.AddMinutes(4)),
+                new HeldSession(Login, "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17)),
             ],
-            [],
-            recorded);
-
-        return composed with
-        {
-            Servers =
             [
-                .. composed.Servers.Select(server => server.Description.ProcessId switch
+                DashboardTests.Connection(401, "claude-code", @"C:\Code\market-notes") with
                 {
-                    401 => server with { Conversation = new ConversationName("Compare pricing pages", IsTitle: true), Reconnect = RelayReconnect.McpReconnect },
-                    402 => server with { Conversation = new ConversationName("Update the install guide screenshots", IsTitle: true), Reconnect = RelayReconnect.NewConversation },
-                    _ => server,
-                }),
+                    Conversation = new ConversationName("Compare pricing pages", IsTitle: true),
+                    Reconnect = RelayReconnect.McpReconnect,
+                },
+                DashboardTests.Connection(402, "codex-mcp-client", @"C:\Code\docs-site") with
+                {
+                    Conversation = new ConversationName("Update the install guide screenshots", IsTitle: true),
+                    Reconnect = RelayReconnect.NewConversation,
+                },
             ],
-        };
+            traces: recorded);
     }
 
     /// <summary>
@@ -572,7 +554,7 @@ internal sealed class ConversationsMapTests
         var now = at ?? Now;
         var kept = rows < 2 ? 0 : Math.Max(1, rows / 6);
         var held = new List<HeldSession>();
-        var relays = new List<(string Marker, ServerDescription Description)>();
+        var connections = new List<ConnectionEntry>();
 
         for (var index = 0; index < rows - kept; index++)
         {
@@ -585,7 +567,7 @@ internal sealed class ConversationsMapTests
                 held.Add(HeldOf(held.Count, folder + Variants[each], Titles[index % Titles.Length], pid, now));
             }
 
-            relays.Add(($"relay:{index}", DashboardTests.Description(pid, ServerDescription.Roles.Relay, [], index % 3 is 2 ? "codex-mcp-client" : "claude-code", $@"C:\Code\{project}", inFlight: index % 7 is 0 ? 1 : 0)));
+            connections.Add(NamedOf(DashboardTests.Connection(pid, index % 3 is 2 ? "codex-mcp-client" : "claude-code", $@"C:\Code\{project}", callRuns: index % 7 is 0)));
         }
 
         for (var index = 0; index < kept; index++)
@@ -593,9 +575,7 @@ internal sealed class ConversationsMapTests
             held.Add(HeldOf(held.Count, $@"C:\Code\{Projects[(index + 3) % Projects.Length]}\.work\kept-{Slugs[(index + 11) % Slugs.Length]}{RoundOf(index)}", "Checking the page again after its conversation", null, now));
         }
 
-        var composed = CensusPageSessions.Compose(now, [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, held)), .. relays], []);
-
-        return composed with { Servers = [.. composed.Servers.Select(NamedOf)] };
+        return DashboardTests.Snapshot(held, connections, now);
     }
 
     /// <summary>
@@ -633,18 +613,13 @@ internal sealed class ConversationsMapTests
             IdleCloseAt: open ? now.AddMinutes(5 + (number * 7 % 50)).AddSeconds(number * 13 % 60) : null);
     }
 
-    /// <summary>A relay of <see cref="Rows"/> with its conversation's title, its VS Code window and its reconnect.</summary>
-    private static ServerEntry NamedOf(ServerEntry server)
+    /// <summary>A connection of <see cref="Rows"/> with its conversation's title, its VS Code window and its reconnect.</summary>
+    private static ConnectionEntry NamedOf(ConnectionEntry connection)
     {
-        if (!server.IsRelay)
-        {
-            return server;
-        }
-
-        var index = server.Description.ProcessId - FirstRelay;
+        var index = connection.ProcessId - FirstRelay;
         var window = index is 0 or 1 ? FirstWindow : index is 5 or 6 or 7 ? SecondWindow : null;
 
-        return server with
+        return connection with
         {
             Conversation = new ConversationName(Titles[index % Titles.Length], IsTitle: true),
             Window = window,

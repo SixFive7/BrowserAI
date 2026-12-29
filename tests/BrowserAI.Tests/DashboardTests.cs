@@ -146,7 +146,7 @@ internal sealed class DashboardTests
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Busy();
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
         rig.Folders.At = rig.Clock.GetUtcNow() - (BrowserAI.Sessions.SessionTimes.FolderSizesFreshFor * 5);
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
@@ -181,7 +181,7 @@ internal sealed class DashboardTests
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Busy();
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 96 * MiB)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 96 * MiB)];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
 
@@ -201,7 +201,7 @@ internal sealed class DashboardTests
 
         at = at.AddMinutes(1);
 
-        rig.Folders.Latest = new FolderMeasure(at, [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 377 * MiB)]);
+        rig.Folders.Latest = new FolderMeasure(at, [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 377 * MiB)]);
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
         await Assert.That(rig.Page.View(PageKind.Storage).Folders).IsSameReferenceAs(rig.Folders.Latest);
@@ -228,7 +228,7 @@ internal sealed class DashboardTests
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Busy();
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
         rig.Folders.Failure = new IOException("The disk did not answer.");
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
@@ -267,8 +267,8 @@ internal sealed class DashboardTests
         const string Bar = "<svg class=\"bar\"";
         const string Invoice = @"C:\Code\billing\.work\invoice-export";
 
-        var open = new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, null);
-        var closed = new SessionFolder(CensusPageSessions.IdOf(Invoice), Invoice, 96 * MiB);
+        var open = new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, null);
+        var closed = new SessionFolder(OpaqueId.Of(Invoice), Invoice, 96 * MiB);
 
         await using var rig = await PageRig.CreateAsync();
 
@@ -310,9 +310,9 @@ internal sealed class DashboardTests
         rig.Sessions.Snapshot = Busy();
         rig.Folders.Folders =
         [
-            new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 96 * MiB),
-            new SessionFolder(CensusPageSessions.IdOf(Invoice), Invoice, 214 * MiB),
-            new SessionFolder(CensusPageSessions.IdOf(Search), Search, 377 * MiB),
+            new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 96 * MiB),
+            new SessionFolder(OpaqueId.Of(Invoice), Invoice, 214 * MiB),
+            new SessionFolder(OpaqueId.Of(Search), Search, 377 * MiB),
         ];
 
         // The page, which asks for the measurement, and then its stream, as a browser opens them.
@@ -335,10 +335,10 @@ internal sealed class DashboardTests
         await Assert.That(search).IsGreaterThan(-1);
         await Assert.That(search).IsLessThan(invoice);
         await Assert.That(invoice).IsLessThan(checkout);
-        await Assert.That(html).Contains("data-action=\"open-session\" data-session=\"" + CensusPageSessions.IdOf(Invoice) + "\"");
+        await Assert.That(html).Contains("data-action=\"open-session\" data-session=\"" + OpaqueId.Of(Invoice) + "\"");
 
         // A folder not open now opens by the name the page was given.
-        var opened = await rig.ActAsync($$"""{"action":"open-session","session":"{{CensusPageSessions.IdOf(Invoice)}}"}""");
+        var opened = await rig.ActAsync($$"""{"action":"open-session","session":"{{OpaqueId.Of(Invoice)}}"}""");
 
         await Assert.That(opened.Status).IsEqualTo(204);
         await Assert.That(rig.Host.Opened.ToArray()).Contains(Invoice);
@@ -508,7 +508,7 @@ internal sealed class DashboardTests
 
         // The session's folder weighs a mebibyte, so the state its measurement sends can be told from the one
         // before it.
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
 
         _ = await rig.HandOutAsync(PageKind.Sessions);
 
@@ -580,7 +580,7 @@ internal sealed class DashboardTests
 
         rig.Sessions.Snapshot = rig.Sessions.Snapshot with
         {
-            Servers = [.. rig.Sessions.Snapshot.Servers.Select(server => server.Description.ProcessId is 301 ? server with { Conversation = new ConversationName("Round the total once", IsTitle: true) } : server)],
+            Connections = [.. rig.Sessions.Snapshot.Connections.Select(connection => connection.ProcessId is 301 ? connection with { Conversation = new ConversationName("Round the total once", IsTitle: true) } : connection)],
         };
 
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
@@ -608,7 +608,7 @@ internal sealed class DashboardTests
 
             return busy with
             {
-                Servers = [.. busy.Servers.Select(server => server with { Description = server.Description with { CallsInFlight = running && server.Description.ProcessId is 301 ? 1 : 0 } })],
+                Connections = [.. busy.Connections.Select(connection => connection with { CallRuns = running && connection.ProcessId is 301 })],
             };
         }
 
@@ -653,7 +653,7 @@ internal sealed class DashboardTests
             var directory = Directory.CreateDirectory(Path.Combine(scratch.Path, name)).FullName;
 
             await File.WriteAllTextAsync(Path.Combine(directory, "browserai.data"), name);
-            folders.Add(new SessionFolder(CensusPageSessions.IdOf(directory), directory, name.Length));
+            folders.Add(new SessionFolder(OpaqueId.Of(directory), directory, name.Length));
         }
 
         // After an update, so that the home also carries the notice's dismiss.
@@ -742,7 +742,7 @@ internal sealed class DashboardTests
         await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = Apps() }, holds: new ScriptedHolds { Snapshot = Held() });
 
         rig.Sessions.Snapshot = Busy();
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(CheckoutRounding), CheckoutRounding, 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024)];
         _ = await rig.HandOutAsync();
 
         foreach (var kind in Enum.GetValues<PageKind>())
@@ -804,51 +804,43 @@ internal sealed class DashboardTests
     /// A busy afternoon: three conversations, one in a VS Code window working now, one in a terminal with a window
     /// on the screen, and a Codex one with no browser yet; and one session kept after its conversation ended.
     /// </summary>
-    internal static SessionsSnapshot Busy(bool checkoutOpen = true)
-    {
-        var composed = CensusPageSessions.Compose(
-            Now,
+    internal static SessionsSnapshot Busy(bool checkoutOpen = true) =>
+        Snapshot(
             [
-                ("background", Description(900, ServerDescription.Roles.Host,
-                [
-                    new HeldSession(CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: checkoutOpen, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: checkoutOpen ? Now.AddMinutes(7) : null),
-                    new HeldSession(@"C:\Code\market-notes\.work\pricing-compare", "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 302, IdleCloseAt: Now.AddMinutes(48)),
-                    new HeldSession(@"C:\Code\acme-shop\.work\login-flow-check", "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17)),
-                ])),
-                ("relay:a", Description(301, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\acme-shop", inFlight: 1)),
-                ("relay:b", Description(302, ServerDescription.Roles.Relay, [], "claude-code", @"C:\Code\market-notes")),
-                ("relay:c", Description(303, ServerDescription.Roles.Relay, [], "codex-mcp-client", @"C:\Code\docs-site")),
+                new HeldSession(CheckoutRounding, "reproducing the rounding error in the checkout total", BrowserOpen: checkoutOpen, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: checkoutOpen ? Now.AddMinutes(7) : null),
+                new HeldSession(@"C:\Code\market-notes\.work\pricing-compare", "comparing the three pricing pages side by side", BrowserOpen: true, Headed: true, DrivenBy: "claude-code", DrivenThrough: 302, IdleCloseAt: Now.AddMinutes(48)),
+                new HeldSession(@"C:\Code\acme-shop\.work\login-flow-check", "checking that the sign-in survives a reload", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(17)),
             ],
-            []);
-
-        var window = new ClientWindow("1200-134360600000000000", @"C:\Code\acme-shop");
-
-        return composed with
-        {
-            Servers =
             [
-                .. composed.Servers.Select(server => server.Description.ProcessId switch
+                Connection(301, "claude-code", @"C:\Code\acme-shop", callRuns: true) with
                 {
-                    301 => server with { Conversation = new ConversationName("Fix the <checkout> total", IsTitle: true), Window = window, Reconnect = RelayReconnect.None },
-                    302 => server with { Conversation = ClientFolder.Unnamed("Claude Code", @"C:\Code\market-notes"), Reconnect = RelayReconnect.McpReconnect },
-                    303 => server with { Conversation = new ConversationName("Update the install guide screenshots", IsTitle: true), Reconnect = RelayReconnect.NewConversation },
-                    _ => server,
-                }),
-            ],
-        };
-    }
+                    Conversation = new ConversationName("Fix the <checkout> total", IsTitle: true),
+                    Window = new ClientWindow("1200-134360600000000000", @"C:\Code\acme-shop"),
+                    Reconnect = RelayReconnect.None,
+                },
+                Connection(302, "claude-code", @"C:\Code\market-notes") with
+                {
+                    Conversation = ClientFolder.Unnamed("Claude Code", @"C:\Code\market-notes"),
+                    Reconnect = RelayReconnect.McpReconnect,
+                },
+                Connection(303, "codex-mcp-client", @"C:\Code\docs-site") with
+                {
+                    Conversation = new ConversationName("Update the install guide screenshots", IsTitle: true),
+                    Reconnect = RelayReconnect.NewConversation,
+                },
+            ]);
 
-    /// <summary>A server's description, as the background writes one for itself or a relay.</summary>
-    internal static ServerDescription Description(int pid, string role, IReadOnlyList<HeldSession> sessions, string? client = null, string folder = @"C:\work", int inFlight = 0) =>
-        new(
-            pid,
-            0,
-            client is null ? null : new ClientIdentity(client, Title: null, client is "claude-code" ? "2.1.300" : "0.165.0"),
-            folder,
-            null,
-            inFlight,
-            sessions,
-            role);
+    /// <summary>A snapshot as the background gives the page one: the sessions it holds, and the apps connected to it.</summary>
+    internal static SessionsSnapshot Snapshot(
+        IReadOnlyList<HeldSession> held,
+        IReadOnlyList<ConnectionEntry> connections,
+        DateTimeOffset? at = null,
+        IReadOnlyDictionary<string, IReadOnlyList<TraceEntry>>? traces = null) =>
+        new(at ?? Now, 900, [.. held.Select(session => SessionEntry.Of(session, traces ?? new Dictionary<string, IReadOnlyList<TraceEntry>>()))], connections);
+
+    /// <summary>An app's connection, through a relay with the pid given.</summary>
+    internal static ConnectionEntry Connection(int pid, string? client = null, string folder = @"C:\work", bool callRuns = false) =>
+        new($"{pid}-1", pid, 0, client, client is null ? null : client is "claude-code" ? "2.1.300" : "0.165.0", folder, callRuns);
 
     /// <summary>Claude Code set up for all projects and Codex not set up, read as RegisterAI would answer.</summary>
     internal static AppState Apps() =>

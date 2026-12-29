@@ -73,22 +73,23 @@ internal static class ConversationsContent
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var text = new StringBuilder();
+        var text = new StringBuilder("|b:").Append(snapshot.BackgroundProcessId);
 
-        foreach (var server in snapshot.Servers)
+        foreach (var session in snapshot.Sessions)
         {
-            var description = server.Description;
+            _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
+                .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds()).Append(';').Append(session.NeverCloses)
+                .Append(';').AppendJoin('/', session.Traces.Select(static trace => trace.Name)).Append(';').Append(LastUsed(session, now));
+        }
 
-            _ = text.Append("|r:").Append(server.Id).Append(';').Append(description.Role).Append(';').Append(description.Client?.Name)
-                .Append(';').Append(description.Client?.Version).Append(';').Append(description.WorkingDirectory).Append(';').Append(description.CallsInFlight)
-                .Append(';').Append(server.Window?.Key).Append(';').Append(server.Reconnect).Append(';').Append(server.RecentlyActive);
+        foreach (var connection in snapshot.Connections)
+        {
+            // Whether a countdown of its sessions still runs: the page says "closing now" once it has run out.
+            var countsDown = snapshot.Sessions.Any(session => session.DrivenThrough == connection.ProcessId && session.IdleCloseAt > snapshot.ReadAt);
 
-            foreach (var session in server.Sessions)
-            {
-                _ = text.Append("|s:").Append(session.Id).Append(';').Append(session.Purpose).Append(';').Append(session.BrowserOpen).Append(';').Append(session.Headed)
-                    .Append(';').Append(session.Kept).Append(';').Append(session.DrivenThrough).Append(';').Append(session.IdleCloseAt?.ToUnixTimeMilliseconds()).Append(';').Append(session.NeverCloses)
-                    .Append(';').AppendJoin('/', session.Traces.Select(static trace => trace.Name)).Append(';').Append(LastUsed(session, now));
-            }
+            _ = text.Append("|r:").Append(connection.Id).Append(';').Append(connection.ClientName).Append(';').Append(connection.ClientVersion)
+                .Append(';').Append(connection.Folder).Append(';').Append(connection.CallRuns).Append(';').Append(connection.Window?.Key)
+                .Append(';').Append(connection.Reconnect).Append(';').Append(countsDown);
         }
 
         return text.ToString();
@@ -99,7 +100,7 @@ internal static class ConversationsContent
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        return string.Join('|', snapshot.Servers.Where(server => server.IsHost).SelectMany(server => server.Sessions).Select(session => session.Id).Order(StringComparer.Ordinal));
+        return string.Join('|', snapshot.Sessions.Select(session => session.Id).Order(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -199,11 +200,11 @@ internal static class ConversationsContent
 
         foreach (var conversation in board.Conversations)
         {
-            var label = conversation.Relay.Window is { } window && !string.Equals(window.Key, lastWindow, StringComparison.Ordinal)
+            var label = conversation.Connection.Window is { } window && !string.Equals(window.Key, lastWindow, StringComparison.Ordinal)
                 ? "<div class=\"group-label\">" + PageIcons.Of("code") + PageContent.Text(window.Label()) + "</div>"
                 : string.Empty;
 
-            lastWindow = conversation.Relay.Window?.Key;
+            lastWindow = conversation.Connection.Window?.Key;
 
             _ = html.Append("<div class=\"left\" data-row=\"").Append(PageContent.Text(conversation.Key))
                 .Append("\" data-line=\"").Append(StrandsOf(conversation)).Append('"').Append(conversation.Working ? " data-live=\"1\"" : string.Empty).Append('>')
@@ -240,7 +241,7 @@ internal static class ConversationsContent
         "<button type=\"button\" class=\"node\" id=\"n-" + PageContent.Text(conversation.Key) + "\" data-inspect=\"" + PageContent.Text(conversation.Key)
         + "\" aria-pressed=\"" + Pressed(conversation.Key, chosen) + "\" aria-controls=\"inspect-" + PageContent.Text(conversation.Key) + "\">"
         + PageContent.Badge(conversation.ClientName)
-        + "<span class=\"txt\"><b>" + PageContent.Text(conversation.Name) + "</b><small>" + PageContent.Text(Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? "Every chat in it" : conversation.Place + ", " + PageWords.NameOf(conversation.Relay.Description.WorkingDirectory)) + "</small></span>"
+        + "<span class=\"txt\"><b>" + PageContent.Text(conversation.Name) + "</b><small>" + PageContent.Text(Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? "Every chat in it" : conversation.Place + ", " + PageWords.NameOf(conversation.Connection.Folder)) + "</small></span>"
         + (conversation.Working ? "<span class=\"tag live\">Working</span>" : string.Empty) + Cue() + "</button>";
 
     private static string SessionNode(SessionEntry session, bool working, DateTimeOffset now, string? chosen)
@@ -369,7 +370,6 @@ internal static class ConversationsContent
     private static string ConversationPanel(Conversation conversation, string? chosen)
     {
         var app = PageWords.AppOf(conversation.ClientName);
-        var description = conversation.Relay.Description;
         var html = new StringBuilder(Panel(
                 conversation.Key,
                 "chat",
@@ -380,10 +380,10 @@ internal static class ConversationsContent
                     : $"A chat in {app}. It is connected to BrowserAI while it is open, and it ends when {app} closes it, never from here.",
                 chosen))
             .Append("<dl>")
-            .Append("<dt>App</dt><dd>").Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version) + Where(conversation))).Append("</dd>")
+            .Append("<dt>App</dt><dd>").Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, conversation.Connection.ClientVersion) + Where(conversation))).Append("</dd>")
             .Append(FolderOf(conversation) is { } folder ? "<dt>Folder</dt><dd><code>" + PageContent.Text(folder) + "</code></dd>" : string.Empty)
             .Append("<dt>Now</dt><dd>").Append(conversation.Working ? "A call is running." : "Idle.").Append("</dd>")
-            .Append("<dt>After an update</dt><dd>").Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</dd></dl>");
+            .Append("<dt>After an update</dt><dd>").Append(PageContent.Text(PageWords.Reconnect(conversation.Connection.Reconnect, conversation.ClientName))).Append("</dd></dl>");
 
         if (conversation.Sessions.Count is 0)
         {
@@ -411,11 +411,11 @@ internal static class ConversationsContent
     /// every chat in it: that folder is the app's own and says nothing about a chat.
     /// </summary>
     private static string? FolderOf(Conversation conversation) =>
-        Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? null : conversation.Relay.Description.WorkingDirectory;
+        Proxy.KnownClients.ServesTheWholeApp(conversation.ClientName) ? null : conversation.Connection.Folder;
 
     private static string Where(Conversation conversation) =>
-        conversation.Relay.Window is not null ? ", in VS Code"
-        : conversation.Relay.Reconnect is RelayReconnect.McpReconnect && !PageWords.IsCodex(conversation.ClientName) ? ", in a terminal"
+        conversation.Connection.Window is not null ? ", in VS Code"
+        : conversation.Connection.Reconnect is RelayReconnect.McpReconnect && !PageWords.IsCodex(conversation.ClientName) ? ", in a terminal"
         : string.Empty;
 
     private static string SessionPanel(PageView view, PageBoard board, SessionEntry session, string? chosen)
@@ -499,7 +499,7 @@ internal static class ConversationsContent
         var html = new StringBuilder();
         var now = view.Now;
 
-        foreach (var (window, members) in PageContent.ByWindow(board.Conversations, conversation => conversation.Relay.Window))
+        foreach (var (window, members) in PageContent.ByWindow(board.Conversations, conversation => conversation.Connection.Window))
         {
             if (window is not null)
             {
@@ -537,7 +537,6 @@ internal static class ConversationsContent
 
     private static string ConversationCard(PageView view, Conversation conversation, string? chosen)
     {
-        var description = conversation.Relay.Description;
         var status = conversation.Working
             ? "<span class=\"chip live\"><span class=\"pulse\" aria-hidden=\"true\"></span>Working now</span>"
             // The open browsers are counted, not the sessions' countdowns: a countdown also runs with no
@@ -551,7 +550,7 @@ internal static class ConversationsContent
         var html = new StringBuilder("<article class=\"card convo\" id=\"convo-").Append(PageContent.Text(conversation.Key)).Append("\"><div class=\"convo-head\">")
             .Append(PageContent.Badge(conversation.ClientName))
             .Append("<div><h3>").Append(PageContent.Text(conversation.Name)).Append("</h3><p class=\"row-sub\">")
-            .Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version) + Where(conversation)))
+            .Append(PageContent.Text(PageWords.AppWithVersion(conversation.ClientName, conversation.Connection.ClientVersion) + Where(conversation)))
             .Append(FolderOf(conversation) is { } folder ? "<span class=\"sep\" aria-hidden=\"true\"></span><code>" + PageContent.Text(folder) + "</code>" : string.Empty).Append("</p></div>")
             .Append("<div class=\"right\">").Append(status).Append("</div></div>\n");
 
@@ -565,7 +564,7 @@ internal static class ConversationsContent
             _ = html.Append(SessionRow(view, session, conversation.Working, view.Now, chosen));
         }
 
-        return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Relay.Reconnect, conversation.ClientName))).Append("</p></article>\n").ToString();
+        return html.Append("<p class=\"convo-foot\">").Append(PageIcons.Of("info")).Append(PageContent.Text(PageWords.Reconnect(conversation.Connection.Reconnect, conversation.ClientName))).Append("</p></article>\n").ToString();
     }
 
     private static string FoldLabel(SessionEntry session) =>

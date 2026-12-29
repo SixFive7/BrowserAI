@@ -57,7 +57,7 @@ internal sealed class BackgroundPageFoldersTests
         await Assert.That(measured.Folders.Select(folder => folder.Bytes).ToArray())
             .IsEquivalentTo(new long?[] { 5_000 + Record.Length, 3_000 + Record.Length, 700 + Record.Length });
 
-        string[] ids = [CensusPageSessions.IdOf(second), CensusPageSessions.IdOf(first), CensusPageSessions.IdOf(held)];
+        string[] ids = [OpaqueId.Of(second), OpaqueId.Of(first), OpaqueId.Of(held)];
 
         await Assert.That(measured.Folders.Select(folder => folder.Id).ToArray())
             .IsEquivalentTo(ids);

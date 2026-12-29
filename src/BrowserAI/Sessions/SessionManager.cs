@@ -1049,7 +1049,7 @@ internal sealed class SessionManager : IAsyncDisposable
         foreach (var (session, record) in listed)
         {
             found++;
-            var folder = measured?.ById(CensusPageSessions.IdOf(session.FullPath));
+            var folder = measured?.ById(OpaqueId.Of(session.FullPath));
             var size = folder?.Bytes is { } bytes ? Megabytes(bytes) : "could not be measured";
             var output = folder is { Bytes: not null } ? OutputLine(folder.OutputBytes, folder.OutputFiles) : "output: could not be measured";
 

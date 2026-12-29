@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Immutable;
+using System.Globalization;
 using BrowserAI.Coordination;
 using BrowserAI.Registration;
 using BrowserAI.Updates;
@@ -86,16 +87,16 @@ internal sealed record FolderMeasure(DateTimeOffset MeasuredAt, IReadOnlyList<Se
 /// <summary>One trace a session holds. The page's link sends back the opaque id, and the page gets the path only as text.</summary>
 internal sealed record TraceEntry(string Id, string Name, string Path);
 
-/// <summary>One session that one server holds.</summary>
+/// <summary>One session the background holds, by the name the page has for it and with its traces.</summary>
 /// <param name="Id">An opaque name for it, stable for one directory.</param>
 /// <param name="Directory">The session directory.</param>
 /// <param name="Purpose">What its record says it is for.</param>
 /// <param name="BrowserOpen">Whether a browser is up on it.</param>
 /// <param name="Traces">The traces under its output folder.</param>
 /// <param name="Headed">Whether its browser has a window.</param>
-/// <param name="Kept">Whether its client has gone and the session host keeps it.</param>
+/// <param name="Kept">Whether its client has gone and the background keeps it.</param>
 /// <param name="DrivenBy">What the client that drives it called itself.</param>
-/// <param name="DrivenThrough">The process id of the server that client relays through.</param>
+/// <param name="DrivenThrough">The pid of the relay that client comes through, which is its connection's <see cref="ConnectionEntry.ProcessId"/>.</param>
 /// <param name="IdleCloseAt">When its idle close ends it if no call comes first.</param>
 /// <param name="LastUsedAt">When a call last named it, or the person last used its window.</param>
 /// <param name="NeverCloses">Whether an agent set its browser never to close for being idle. An empty <paramref name="IdleCloseAt"/> does not say that.</param>
@@ -111,62 +112,76 @@ internal sealed record SessionEntry(
     int? DrivenThrough = null,
     DateTimeOffset? IdleCloseAt = null,
     DateTimeOffset? LastUsedAt = null,
-    bool NeverCloses = false);
-
-/// <summary>Which client a server serves, as far as the page cares.</summary>
-internal enum ClientKind
+    bool NeverCloses = false)
 {
-    /// <summary>Claude Code, which starts a server again on its next call.</summary>
-    ClaudeCode,
+    /// <summary>A held session as the page shows it.</summary>
+    /// <param name="session">The session.</param>
+    /// <param name="traces">The traces last listed, by the session's folder.</param>
+    public static SessionEntry Of(HeldSession session, IReadOnlyDictionary<string, IReadOnlyList<TraceEntry>> traces)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(traces);
 
-    /// <summary>Codex, which does not start a closed server again in the same thread.</summary>
-    Codex,
-
-    /// <summary>Anything else, or a client that has not said yet.</summary>
-    Other,
+        return new SessionEntry(
+            OpaqueId.Of(session.Directory),
+            session.Directory,
+            session.Purpose,
+            session.BrowserOpen,
+            traces.TryGetValue(session.Directory, out var listed) ? listed : [],
+            session.Headed,
+            session.Kept,
+            session.DrivenBy,
+            session.DrivenThrough,
+            session.IdleCloseAt,
+            session.LastUsedAt,
+            session.NeverCloses);
+    }
 }
 
-/// <summary>One server running from this install, as it described itself.</summary>
-/// <param name="Id">An opaque name for it: its process id and its creation time.</param>
-/// <param name="Marker">Its live marker, which names its pipe.</param>
-/// <param name="Description">What it said about itself.</param>
-/// <param name="Kind">Which client it serves.</param>
-/// <param name="RecentlyActive">Whether it answered a call within the browser-idle period, or is answering one now.</param>
-/// <param name="Sessions">The sessions it holds, or, for a relay, the session host's sessions that its client drives.</param>
-/// <param name="KnownAs">What its client called itself, as the session host saw it, for a relay, which does not read its client's handshake.</param>
-internal sealed record ServerEntry(
-    string Id,
-    string Marker,
-    ServerDescription Description,
-    ClientKind Kind,
-    bool RecentlyActive,
-    IReadOnlyList<SessionEntry> Sessions,
-    string? KnownAs = null)
+/// <summary>One app's connection to BrowserAI, from what its relay said and what the background sees of it. The page shows it as a conversation.</summary>
+/// <param name="RelayId">The background's name for the connection, which finds its conversation's name in an earlier read. A relay that connects again has another.</param>
+/// <param name="ProcessId">The pid of its relay.</param>
+/// <param name="CreatedFileTime">When that relay started, which tells it from a later one that Windows gave the same pid.</param>
+/// <param name="ClientName">What the app called itself, or <see langword="null"/>.</param>
+/// <param name="ClientVersion">The version the app gave, or <see langword="null"/>.</param>
+/// <param name="Folder">The folder the app runs in, or an empty text where the relay named none.</param>
+/// <param name="CallRuns">Whether a call of the app runs now.</param>
+internal sealed record ConnectionEntry(
+    string RelayId,
+    int ProcessId,
+    long CreatedFileTime,
+    string? ClientName,
+    string? ClientVersion,
+    string Folder,
+    bool CallRuns)
 {
-    public bool IsHost => string.Equals(Description.Role, ServerDescription.Roles.Host, StringComparison.Ordinal);
+    /// <summary>What the page calls it. It stays the same when the relay connects again, so the page keeps the choice of its card.</summary>
+    public string Id => string.Create(CultureInfo.InvariantCulture, $"{ProcessId}-{CreatedFileTime}");
 
-    public bool IsRelay => string.Equals(Description.Role, ServerDescription.Roles.Relay, StringComparison.Ordinal);
-
-    /// <summary>What the person sees this relay's conversation called, read from the client's own records, or <see langword="null"/>.</summary>
+    /// <summary>What the person sees this conversation called, read from the client's own records, or <see langword="null"/>.</summary>
     public ConversationName? Conversation { get; init; }
 
-    /// <summary>The VS Code window that this relay's client is a tab of, or <see langword="null"/>.</summary>
+    /// <summary>The VS Code window that the client is a tab of, or <see langword="null"/>.</summary>
     public ClientWindow? Window { get; init; }
 
-    /// <summary>What this relay's client needs once an update has ended it. It also tells a terminal from VS Code.</summary>
+    /// <summary>What the client needs once an update has ended its relay. It also tells a terminal from VS Code.</summary>
     public RelayReconnect Reconnect { get; init; } = RelayReconnect.Unknown;
 }
 
-/// <summary>Everything the sessions page shows, read at one moment: every server that answered, and a sentence for each live marker whose server did not.</summary>
-internal sealed record SessionsSnapshot(DateTimeOffset ReadAt, IReadOnlyList<ServerEntry> Servers, IReadOnlyList<string> Unanswered)
+/// <summary>Everything the page knows of the sessions and the conversations, read at one moment.</summary>
+/// <param name="ReadAt">That moment.</param>
+/// <param name="BackgroundProcessId">The pid of the background that holds the sessions, or <see langword="null"/> before the first read.</param>
+/// <param name="Sessions">Every session it holds.</param>
+/// <param name="Connections">Every app's connection to it.</param>
+internal sealed record SessionsSnapshot(DateTimeOffset ReadAt, int? BackgroundProcessId, IReadOnlyList<SessionEntry> Sessions, IReadOnlyList<ConnectionEntry> Connections)
 {
-    public static SessionsSnapshot Empty { get; } = new(DateTimeOffset.MinValue, [], []);
+    public static SessionsSnapshot Empty { get; } = new(DateTimeOffset.MinValue, null, [], []);
 
     public SessionEntry? SessionById(string id) =>
-        Servers.SelectMany(server => server.Sessions).FirstOrDefault(session => string.Equals(session.Id, id, StringComparison.Ordinal));
+        Sessions.FirstOrDefault(session => string.Equals(session.Id, id, StringComparison.Ordinal));
 
     public TraceEntry? TraceById(string id) =>
-        Servers.SelectMany(server => server.Sessions).SelectMany(session => session.Traces).FirstOrDefault(trace => string.Equals(trace.Id, id, StringComparison.Ordinal));
+        Sessions.SelectMany(session => session.Traces).FirstOrDefault(trace => string.Equals(trace.Id, id, StringComparison.Ordinal));
 }
 
 /// <summary>A sentence to show above a section, with the raw text behind it for <i>Show details</i>.</summary>

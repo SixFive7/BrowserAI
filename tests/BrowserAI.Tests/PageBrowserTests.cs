@@ -460,7 +460,7 @@ internal sealed class PageBrowserTests
             + " return 'hints=' + lines.length + (line ? ' shows=' + (line.offsetParent !== null) + ' list=' + (line.closest('.sess') === document.querySelector('.list-view .sess'))"
             + " + ' panel=' + (line.closest('.inspect') || { id: 'none' }).id : ''); }";
 
-        var checkout = CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
         var figures = $"() => ['cpu', 'own'].map((name) => document.querySelector('#d-sess-{checkout} [data-usage=\"s:{checkout}:' + name + '\"]')).map((figure) => figure && figure.checkVisibility() ? figure.textContent : 'not shown').join(' ')";
 
         await InABrowserAsync(
@@ -687,7 +687,7 @@ internal sealed class PageBrowserTests
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
         var session = Path.Combine(scratch.Path, "map-session");
-        var node = "n-s-" + BrowserAI.App.Page.CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var node = "n-s-" + BrowserAI.App.Page.OpaqueId.Of(DashboardTests.CheckoutRounding);
 
         await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
 
@@ -824,7 +824,7 @@ internal sealed class PageBrowserTests
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-press-{browser}");
 
-        var checkout = BrowserAI.App.Page.CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var checkout = BrowserAI.App.Page.OpaqueId.Of(DashboardTests.CheckoutRounding);
         var button = "ib-open-session-" + checkout;
 
         rig.Sessions.Snapshot = DashboardTests.Busy();
@@ -1229,7 +1229,7 @@ internal sealed class PageBrowserTests
 
         var address = await rig.HandOutAsync(PageKind.Sessions);
         var session = Path.Combine(scratch.Path, "lines-session");
-        var pricing = BrowserAI.App.Page.CensusPageSessions.IdOf(ConversationsMapTests.Pricing);
+        var pricing = BrowserAI.App.Page.OpaqueId.Of(ConversationsMapTests.Pricing);
 
         await using var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
 

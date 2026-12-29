@@ -345,7 +345,7 @@ internal sealed class TraceViewerTests
 
         await Assert.That((await rig.OpenAsync(trace)).Status).IsEqualTo(303);
 
-        served.Sessions.Snapshot = CensusPageSessions.Compose(DateTimeOffset.UnixEpoch, [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, []))], []);
+        served.Sessions.Snapshot = DashboardTests.Snapshot([], [], DateTimeOffset.UnixEpoch);
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
         var answer = await rig.OpenAsync(trace);
@@ -423,7 +423,7 @@ internal sealed class TraceViewerTests
 
         await File.WriteAllTextAsync(Path.Combine(traces, "trace-1.trace"), "recorded");
 
-        var trace = (await CensusPageSessions.TracesOfAsync([session]))[session].Single();
+        var trace = (await SessionTraces.OfAsync([session]))[session].Single();
         var address = await PageOfAsync(client.BackgroundPipe!);
         var page = string.Empty;
 
@@ -536,7 +536,7 @@ internal sealed class TraceViewerTests
             await Assert.That(early.Length).IsBetween(1, whole.Length - 1);
             await File.WriteAllLinesAsync(trace.Path, early);
 
-            _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + CensusPageSessions.IdOf(session) });
+            _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + OpaqueId.Of(session) });
             await Assert.That(await WaitForAsync(() => rig.Page.Page.Tabs?.Connected is 1)).IsTrue();
 
             // The link, and the tab it opened. The page's own tab is the first. A tab the viewer refused holds
@@ -713,17 +713,17 @@ internal sealed class TraceViewerTests
         {
             _shown = directory;
 
-            Page.Sessions.Snapshot = CensusPageSessions.Compose(
-                DateTimeOffset.UnixEpoch,
-                [("background", DashboardTests.Description(900, ServerDescription.Roles.Host, [new HeldSession(directory, "paying in the shop", BrowserOpen: true, Kept: true)]))],
+            Page.Sessions.Snapshot = DashboardTests.Snapshot(
+                [new HeldSession(directory, "paying in the shop", BrowserOpen: true, Kept: true)],
                 [],
-                await CensusPageSessions.TracesOfAsync([directory]));
+                DateTimeOffset.UnixEpoch,
+                await SessionTraces.OfAsync([directory]));
 
             // The page reads its sessions when it is opened.
             _ = await PageRig.GetAsync(await HandOutAsync(PageKind.Sessions));
         }
 
-        public async Task<IReadOnlyList<TraceEntry>> TracesAsync() => (await CensusPageSessions.TracesOfAsync([_shown]))[_shown];
+        public async Task<IReadOnlyList<TraceEntry>> TracesAsync() => (await SessionTraces.OfAsync([_shown]))[_shown];
 
         /// <summary>Follows a trace's link as the browser does: the page's own request, and not yet the viewer's.</summary>
         public Task<RawHttpAnswer> OpenAsync(TraceEntry trace) =>

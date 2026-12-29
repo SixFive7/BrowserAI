@@ -328,7 +328,7 @@ internal sealed class PagePatienceTests
 
         await using var rig = await PageRig.CreateAsync(holds: holds);
 
-        rig.Folders.Folders = [new SessionFolder(CensusPageSessions.IdOf(DashboardTests.CheckoutRounding), DashboardTests.CheckoutRounding, 1024 * 1024)];
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(DashboardTests.CheckoutRounding), DashboardTests.CheckoutRounding, 1024 * 1024)];
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync());
 
@@ -535,7 +535,7 @@ internal sealed class PagePatienceTests
         rig.Sessions.Snapshot = ConversationsMapTests.Mixed(traces: true);
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
-        var trace = rig.Sessions.Snapshot.Servers.SelectMany(static server => server.Sessions).SelectMany(static session => session.Traces).First();
+        var trace = rig.Sessions.Snapshot.Sessions.SelectMany(static session => session.Traces).First();
 
         Task<RawHttpAnswer> followAsync() => RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
             rig.Gate.Port, $"{rig.RootPath}trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
@@ -584,7 +584,7 @@ internal sealed class PagePatienceTests
         rig.Sessions.Snapshot = ConversationsMapTests.Mixed(traces: true);
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
-        var trace = rig.Sessions.Snapshot.Servers.SelectMany(static server => server.Sessions).SelectMany(static session => session.Traces).First();
+        var trace = rig.Sessions.Snapshot.Sessions.SelectMany(static session => session.Traces).First();
 
         Task<RawHttpAnswer> followAsync() => RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
             rig.Gate.Port, $"{rig.RootPath}trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));

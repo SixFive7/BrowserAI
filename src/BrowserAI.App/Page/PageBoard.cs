@@ -15,20 +15,20 @@ internal enum BrowserState
     Closed,
 }
 
-/// <summary>One conversation: the relay its app connected, and the sessions it drives now.</summary>
-internal sealed record Conversation(ServerEntry Relay, IReadOnlyList<SessionEntry> Sessions)
+/// <summary>One conversation: its app's connection, and the sessions it drives now.</summary>
+internal sealed record Conversation(ConnectionEntry Connection, IReadOnlyList<SessionEntry> Sessions)
 {
     /// <summary>The opaque key the page names it by.</summary>
-    public string Key => "c-" + Relay.Id;
+    public string Key => "c-" + Connection.Id;
 
-    public string? ClientName => Relay.Description.Client?.Name;
+    public string? ClientName => Connection.ClientName;
 
     /// <summary>Whether a call of its app is running now.</summary>
-    public bool Working => Relay.Description.CallsInFlight > 0;
+    public bool Working => Connection.CallRuns;
 
-    public string Name => PageWords.ConversationOf(Relay.Conversation, ClientName, Relay.Description.WorkingDirectory);
+    public string Name => PageWords.ConversationOf(Connection.Conversation, ClientName, Connection.Folder);
 
-    public string Place => PageWords.PlaceOf(ClientName, Relay.Window, Relay.Reconnect);
+    public string Place => PageWords.PlaceOf(ClientName, Connection.Window, Connection.Reconnect);
 }
 
 /// <summary>
@@ -38,16 +38,12 @@ internal sealed record Conversation(ServerEntry Relay, IReadOnlyList<SessionEntr
 /// </summary>
 internal sealed class PageBoard
 {
-    private PageBoard(ServerEntry? host, IReadOnlyList<Conversation> conversations, IReadOnlyList<SessionEntry> unlinked, IReadOnlyList<SessionEntry> all)
+    private PageBoard(IReadOnlyList<Conversation> conversations, IReadOnlyList<SessionEntry> unlinked, IReadOnlyList<SessionEntry> all)
     {
-        Host = host;
         Conversations = conversations;
         Unlinked = unlinked;
         All = all;
     }
-
-    /// <summary>The background's own entry, or <see langword="null"/> before the first read.</summary>
-    public ServerEntry? Host { get; }
 
     public IReadOnlyList<Conversation> Conversations { get; }
 
@@ -69,16 +65,11 @@ internal sealed class PageBoard
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var host = snapshot.Servers.FirstOrDefault(server => server.IsHost);
-        var all = host?.Sessions ?? [];
-        var conversations = snapshot.Servers
-            .Where(server => server.IsRelay)
-            .Select(relay => new Conversation(relay, relay.Sessions))
-            .ToList();
-        var linked = conversations.SelectMany(conversation => conversation.Sessions).Select(session => session.Id).ToHashSet(StringComparer.Ordinal);
-        var unlinked = all.Where(session => !linked.Contains(session.Id)).ToList();
+        var driven = snapshot.Sessions.ToLookup(static session => session.DrivenThrough);
+        var conversations = snapshot.Connections.Select(connection => new Conversation(connection, [.. driven[connection.ProcessId]])).ToList();
+        var relays = snapshot.Connections.Select(static connection => (int?)connection.ProcessId).ToHashSet();
 
-        return new PageBoard(host, conversations, unlinked, all);
+        return new PageBoard(conversations, [.. snapshot.Sessions.Where(session => !relays.Contains(session.DrivenThrough))], snapshot.Sessions);
     }
 
     public static BrowserState StateOf(SessionEntry session)

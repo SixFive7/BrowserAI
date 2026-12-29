@@ -103,18 +103,16 @@ internal static class InstallContent
             lines.Add(refusal);
         }
 
-        var board = PageBoard.Of(view.Sessions);
-
-        if (board.Host is { } host)
+        if (view.Sessions.BackgroundProcessId is { } background)
         {
-            lines.Add("BrowserAI's background: process " + host.Description.ProcessId.ToString(CultureInfo.InvariantCulture));
+            lines.Add("BrowserAI's background: process " + background.ToString(CultureInfo.InvariantCulture));
         }
 
-        foreach (var conversation in board.Conversations)
+        foreach (var conversation in PageBoard.Of(view.Sessions).Conversations)
         {
-            var description = conversation.Relay.Description;
+            var connection = conversation.Connection;
 
-            lines.Add($"{conversation.Name}: {PageWords.AppWithVersion(conversation.ClientName, description.Client?.Version)} through BrowserAI's process {description.ProcessId.ToString(CultureInfo.InvariantCulture)}, in {description.WorkingDirectory}");
+            lines.Add($"{conversation.Name}: {PageWords.AppWithVersion(connection.ClientName, connection.ClientVersion)} through BrowserAI's process {connection.ProcessId.ToString(CultureInfo.InvariantCulture)}, in {connection.Folder}");
         }
 
         return lines.Count is 0

@@ -43,7 +43,7 @@ internal sealed class BackgroundPageUsageTests
         var session = reading.Sessions.Single();
 
         await Assert.That(reading.Unreadable).IsFalse();
-        await Assert.That(session.Id).IsEqualTo(CensusPageSessions.IdOf(directory));
+        await Assert.That(session.Id).IsEqualTo(OpaqueId.Of(directory));
         await Assert.That(session.BrowserBytes).IsGreaterThan(0).Because("the copy under the browsers root is the session's browser");
         await Assert.That(session.ServerBytes).IsGreaterThan(0).Because("the image from System32 is the browser's server");
         await Assert.That(session.SharedBytes).IsGreaterThan(0);

@@ -44,7 +44,7 @@ internal sealed partial class PageLinkTests
 
         // A session's folder is named by its opaque id, never by its path.
         var conversations = await PageRig.GetAsync(rig.Root + "sessions?tab=1");
-        var checkout = CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
 
         await Assert.That(conversations.Body).Contains($"href=\"{Scheme}:open-session?session={checkout}&amp;t={token}\"");
         await Assert.That(conversations.Body).DoesNotContain("data-action=\"open-session\"");
@@ -131,7 +131,7 @@ internal sealed partial class PageLinkTests
             await Assert.That(Directory.Exists(expected)).IsTrue().Because($"the {folder} folder is made before it is opened, as the button's was");
         }
 
-        var checkout = CensusPageSessions.IdOf(DashboardTests.CheckoutRounding);
+        var checkout = OpaqueId.Of(DashboardTests.CheckoutRounding);
         var session = await rig.Page.LinkAsync(new LinkAsk(LinkVerb.OpenSession, token, Session: checkout));
 
         await Assert.That(session).IsTypeOf<LinkAnswer.Open>();

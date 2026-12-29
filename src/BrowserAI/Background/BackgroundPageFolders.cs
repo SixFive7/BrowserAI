@@ -67,7 +67,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
 
         var latest = Latest;
 
-        if (latest is null || sessions.Any(session => latest.ById(CensusPageSessions.IdOf(session.FullPath)) is null))
+        if (latest is null || sessions.Any(session => latest.ById(OpaqueId.Of(session.FullPath)) is null))
         {
             return await MeasureAsync().ConfigureAwait(false);
         }
@@ -138,7 +138,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
             clock.GetUtcNow(),
             [
                 .. weighed
-                    .Select(static folder => new SessionFolder(CensusPageSessions.IdOf(folder.Directory), folder.Directory, folder.Weight.Bytes)
+                    .Select(static folder => new SessionFolder(OpaqueId.Of(folder.Directory), folder.Directory, folder.Weight.Bytes)
                     {
                         OutputBytes = folder.Weight.OutputBytes,
                         OutputFiles = folder.Weight.OutputFiles,

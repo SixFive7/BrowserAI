@@ -164,13 +164,7 @@ internal sealed class UpdatePageTests
         await Assert.That(update).Contains("<p class=\"sub\">" + PageContent.Text(expected) + "</p>").Because(update);
         await Assert.That(PageWords.AppWithVersion(name, version)).IsEqualTo(expected);
 
-        var snapshot = CensusPageSessions.Compose(
-            Now,
-            [
-                ("background", DashboardTests.Description(900, Coordination.ServerDescription.Roles.Host, [])),
-                ("relay:1", new Coordination.ServerDescription(301, 1, new Coordination.ClientIdentity(name, Title: null, version), @"C:\project", null, 0, [], Coordination.ServerDescription.Roles.Relay)),
-            ],
-            []);
+        var snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301) with { ClientName = name, ClientVersion = version, Folder = @"C:\project" }]);
 
         var conversations = PageContent.Fragment(new PageView(Facts(), snapshot, null), PageKind.Sessions, 1, Occasion.Ordinary, Now);
         var list = conversations[conversations.IndexOf("<div class=\"list-view\">", StringComparison.Ordinal)..];
@@ -210,13 +204,7 @@ internal sealed class UpdatePageTests
         }
 
         // The conversations page: the map's card, the list's card with its badge, and the panel.
-        var snapshot = CensusPageSessions.Compose(
-            Now,
-            [
-                ("background", DashboardTests.Description(900, Coordination.ServerDescription.Roles.Host, [])),
-                ("relay:1", new Coordination.ServerDescription(301, 1, new Coordination.ClientIdentity(KnownClients.DeepSeekHarness, Title: null, "0.0.1"), Folder, null, 0, [], Coordination.ServerDescription.Roles.Relay)),
-            ],
-            []);
+        var snapshot = DashboardTests.Snapshot([], [DashboardTests.Connection(301) with { ClientName = KnownClients.DeepSeekHarness, ClientVersion = "0.0.1", Folder = Folder }]);
 
         var html = PageContent.Fragment(new PageView(Facts(), snapshot, null), PageKind.Sessions, 1, Occasion.Ordinary, Now);
 

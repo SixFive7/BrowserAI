@@ -222,7 +222,7 @@ internal sealed class FakeSessions : IPageSessions
     public Task<SessionsSnapshot> PeekAsync()
     {
         _ = Interlocked.Increment(ref _peeks);
-        return Task.FromResult(Snapshot with { Servers = [.. Snapshot.Servers.Select(static server => server with { Conversation = null })] });
+        return Task.FromResult(Snapshot with { Connections = [.. Snapshot.Connections.Select(static connection => connection with { Conversation = null })] });
     }
 }
 

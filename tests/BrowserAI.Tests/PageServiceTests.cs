@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using BrowserAI.App.Page;
 using BrowserAI.Coordination;
 using BrowserAI.Tests.Harness;
@@ -122,24 +121,17 @@ internal sealed class PageServiceTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        var host = Description(
-            900,
-            ServerDescription.Roles.Host,
+        rig.Sessions.Snapshot = DashboardTests.Snapshot(
             [
                 new HeldSession(@"C:\sessions\driven", "reads the docs", BrowserOpen: true, DrivenBy: "claude-code", DrivenThrough: 301, IdleCloseAt: Now.AddMinutes(9)),
                 new HeldSession(@"C:\sessions\kept", "checks the shop", BrowserOpen: true, Kept: true, IdleCloseAt: Now.AddMinutes(7)),
                 new HeldSession(@"C:\sessions\window", "fills the form", BrowserOpen: true, Headed: true, Kept: true, NeverCloses: true),
-            ]);
-
-        rig.Sessions.Snapshot = CensusPageSessions.Compose(
-            Now,
-            [
-                (@"C:\install\live\301-0.live", Description(301, ServerDescription.Roles.Relay, [])),
-                (@"C:\install\live\900-0.live", host),
-                (@"C:\install\live\302-0.live", Description(302, ServerDescription.Roles.Relay, []) with { Client = new ClientIdentity("codex-mcp-client", "Codex", "0.155.0") }),
-                (@"C:\install\live\303-0.live", Description(303, ServerDescription.Roles.Relay, [])),
             ],
-            []);
+            [
+                DashboardTests.Connection(301),
+                DashboardTests.Connection(302, "codex-mcp-client"),
+                DashboardTests.Connection(303),
+            ]);
 
         var page = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
         var body = page.Body;
@@ -154,7 +146,7 @@ internal sealed class PageServiceTests
             await Assert.That(list.Split($"<p class=\"sess-name\">{name}</p>").Length - 1).IsEqualTo(1).Because(name);
         }
 
-        var first = list[list.IndexOf("<article class=\"card convo\" id=\"convo-c-301-1\">", StringComparison.Ordinal)..];
+        var first = list[list.IndexOf("<article class=\"card convo\" id=\"convo-c-301-0\">", StringComparison.Ordinal)..];
 
         await Assert.That(first[..first.IndexOf("</article>", StringComparison.Ordinal)]).Contains("<p class=\"sess-name\">driven</p>");
 
@@ -190,31 +182,15 @@ internal sealed class PageServiceTests
         await using var rig = await PageRig.CreateAsync();
 
         var window = new ClientWindow("1200-134360600000000000", @"C:\Source\BrowserAI");
-        var composed = CensusPageSessions.Compose(
-            Now,
-            [
-                (@"C:\install\live\900-0.live", Description(900, ServerDescription.Roles.Host, [])),
-                (@"C:\install\live\301-0.live", Description(301, ServerDescription.Roles.Relay, []) with { Client = ClaudeCode }),
-                (@"C:\install\live\302-0.live", Description(302, ServerDescription.Roles.Relay, []) with { Client = ClaudeCode }),
-                (@"C:\install\live\303-0.live", Description(303, ServerDescription.Roles.Relay, []) with { Client = ClaudeCode }),
-                (@"C:\install\live\304-0.live", Description(304, ServerDescription.Roles.Relay, []) with { Client = ClaudeCode }),
-            ],
-            []);
 
-        rig.Sessions.Snapshot = composed with
-        {
-            Servers =
+        rig.Sessions.Snapshot = DashboardTests.Snapshot(
+            [],
             [
-                .. composed.Servers.Select(server => server.Description.ProcessId switch
-                {
-                    301 => server with { Conversation = new ConversationName("Fix the <login> bug", IsTitle: true), Window = window },
-                    302 => server with { Conversation = new ConversationName("Claude Code in one", IsTitle: false) },
-                    303 => server with { Conversation = new ConversationName("unnamed conversation in BrowserAI", IsTitle: false), Window = window },
-                    304 => server with { Conversation = ClientFolder.Unnamed("Claude Code", @"C:\work") },
-                    _ => server,
-                }),
-            ],
-        };
+                DashboardTests.Connection(301, "claude-code") with { Conversation = new ConversationName("Fix the <login> bug", IsTitle: true), Window = window },
+                DashboardTests.Connection(302, "claude-code") with { Conversation = new ConversationName("Claude Code in one", IsTitle: false) },
+                DashboardTests.Connection(303, "claude-code") with { Conversation = new ConversationName("unnamed conversation in BrowserAI", IsTitle: false), Window = window },
+                DashboardTests.Connection(304, "claude-code") with { Conversation = ClientFolder.Unnamed("Claude Code", @"C:\work") },
+            ]);
 
         var page = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
         var list = page.Body[page.Body.IndexOf("<div class=\"list-view\">", StringComparison.Ordinal)..];
@@ -234,8 +210,8 @@ internal sealed class PageServiceTests
         await Assert.That(terminal).IsLessThan(own);
 
         // The app after each name, a window's tab marked as VS Code's.
-        await Assert.That(list).Contains("Claude Code 2.1.296, in VS Code");
-        await Assert.That(list.Split("Claude Code 2.1.296<span class=\"sep\"").Length - 1).IsEqualTo(2);
+        await Assert.That(list).Contains("Claude Code 2.1.300, in VS Code");
+        await Assert.That(list.Split("Claude Code 2.1.300<span class=\"sep\"").Length - 1).IsEqualTo(2);
     }
 
 
@@ -248,19 +224,19 @@ internal sealed class PageServiceTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        var server = Server(301, "claude-code", null);
+        const string Docs = @"C:\sessions\s301";
 
-        rig.Sessions.Snapshot = new SessionsSnapshot(Now, [server], []);
+        rig.Sessions.Snapshot = DashboardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
 
         await Assert.That((await rig.ActAsync("""{"action":"open-folder","folder":"install"}""")).Status).IsEqualTo(204);
         await Assert.That((await rig.ActAsync("""{"action":"open-folder","folder":"data"}""")).Status).IsEqualTo(204);
         await Assert.That((await rig.ActAsync("""{"action":"open-folder","folder":"logs"}""")).Status).IsEqualTo(204);
-        await Assert.That((await rig.ActAsync($$"""{"action":"open-session","session":"{{server.Sessions[0].Id}}"}""")).Status).IsEqualTo(204);
+        await Assert.That((await rig.ActAsync($$"""{"action":"open-session","session":"{{OpaqueId.Of(Docs)}}"}""")).Status).IsEqualTo(204);
 
         await Assert.That(rig.Host.Opened.ToArray()).IsEquivalentTo(
-            [rig.Facts.InstallRoot!, rig.Facts.DataRoot, rig.Facts.LogDirectory, server.Sessions[0].Directory]);
+            [rig.Facts.InstallRoot!, rig.Facts.DataRoot, rig.Facts.LogDirectory, Docs]);
 
         string[] refused =
         [
@@ -292,9 +268,9 @@ internal sealed class PageServiceTests
     {
         await using var rig = await PageRig.CreateAsync();
 
-        var server = Server(301, "claude-code", null);
+        const string Docs = @"C:\sessions\s301";
 
-        rig.Sessions.Snapshot = new SessionsSnapshot(Now, [server], []);
+        rig.Sessions.Snapshot = DashboardTests.Snapshot([new HeldSession(Docs, "reads the docs", BrowserOpen: true)], []);
         rig.Host.Opens = false;
 
         _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
@@ -302,7 +278,7 @@ internal sealed class PageServiceTests
         foreach (var (body, folder) in new[]
         {
             ("""{"action":"open-folder","folder":"logs"}""", rig.Facts.LogDirectory),
-            ($$"""{"action":"open-session","session":"{{server.Sessions[0].Id}}"}""", server.Sessions[0].Directory),
+            ($$"""{"action":"open-session","session":"{{OpaqueId.Of(Docs)}}"}""", Docs),
         })
         {
             var answer = await rig.ActAsync(body);
@@ -918,34 +894,5 @@ internal sealed class PageServiceTests
         }
 
         return true;
-    }
-
-    /// <summary>A relay's client, as its greeting names Claude Code.</summary>
-    private static ClientIdentity ClaudeCode { get; } = new("claude-code", Title: null, "2.1.296");
-
-    private static ServerDescription Description(int pid, string role, IReadOnlyList<HeldSession> sessions) =>
-        new(
-            pid,
-            1,
-            null,
-            @"C:\work",
-            null,
-            0,
-            sessions,
-            role);
-
-    private static ServerEntry Server(int pid, string? client, DateTimeOffset? lastCall, string? purpose = "reads the docs", int inFlight = 0)
-    {
-        var directory = $@"C:\sessions\s{pid.ToString(CultureInfo.InvariantCulture)}";
-        var description = new ServerDescription(
-            pid,
-            1,
-            client is null ? null : new ClientIdentity(client, client is "claude-code" ? "Claude Code" : "Codex", client is "claude-code" ? "2.1.288" : "0.155.0"),
-            @"C:\work",
-            lastCall,
-            inFlight,
-            [new HeldSession(directory, purpose, BrowserOpen: true)]);
-
-        return CensusPageSessions.Entry($@"C:\install\live\{pid}-0.live", description, Now);
     }
 }
