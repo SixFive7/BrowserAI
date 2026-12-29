@@ -203,6 +203,8 @@ internal static class HookRegistration
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         elapsed ??= () => System.Diagnostics.Stopwatch.GetElapsedTime(started);
 
+        var steps = new HookSteps(elapsed);
+
         // A shipping copy outside the standard folder sets nothing up. The refusal is here because Setup
         // accepts --installto and a hook that fails undoes nothing. On an uninstall such a copy must not
         // touch the standard install's data root or its apps.
@@ -230,12 +232,14 @@ internal static class HookRegistration
                 var logger = log.Factory.CreateLogger("BrowserAI.Registration");
 
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
+                steps.Ended("start");
 
                 // The marker of an uninstall is written before the background is asked to stop, so that no
                 // background sets up again what this hook removes. An install takes it away first.
                 if (located is not null)
                 {
                     await MarkAsync(intent, located.InstallRoot, logger).ConfigureAwait(false);
+                    steps.Ended("marker");
                 }
 
                 // The background stops first, and through its pipe, so that its browsers close and are not killed.
@@ -247,6 +251,7 @@ internal static class HookRegistration
                     var (_, detail) = await BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(paths.RootAppDir, pipe), BackgroundStop.Bound).ConfigureAwait(false);
 
                     RegistrationHookLog.BackgroundStopped(logger, detail);
+                    steps.Ended("background");
                 }
 
                 // One pass at a time across processes, because a background of this install can be running one now:
@@ -282,6 +287,8 @@ internal static class HookRegistration
                             RegistrationLog.HookNotWaiting(logger, intent, why);
                         }
                     }
+
+                    steps.Ended("lock");
                 }
 
                 // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
@@ -325,15 +332,19 @@ internal static class HookRegistration
                     await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                 }
 
+                steps.Ended("AI apps");
+
                 // A Codex project entry names the program without its folder, because Codex expands no variable in
                 // a command, so it is found through the PATH. After the record, so that a failure here does not
                 // cost that; before the question about the data, which may wait for a person.
                 pathEntry = ChangeThePath(intent, located, userPath, logger);
+                steps.Ended("PATH");
 
                 // One logon task per install root. A failure costs this step alone.
                 signIn = located is not null
                     ? await SignInTask.ApplyAsync(intent, located, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
                     : null;
+                steps.Ended("sign-in task");
 
                 // A click on a toast reaches a COM class registered for this install. Without it a toast still
                 // shows, and a click opens nothing.
@@ -341,6 +352,7 @@ internal static class HookRegistration
                 {
                     var activator = toastActivator(intent, located.InstallRoot);
                     RegistrationHookLog.ToastActivator(logger, activator);
+                    steps.Ended("toasts");
                 }
 
                 // A folder link on the page reaches the command registered for this pack's scheme. Without it a
@@ -349,6 +361,7 @@ internal static class HookRegistration
                 {
                     var scheme = linkScheme(intent, located.InstallRoot);
                     RegistrationHookLog.LinkScheme(logger, scheme);
+                    steps.Ended("folder links");
                 }
 
                 // Last, because it may wait for a person. Velopack ends the hook after 60 seconds, and everything
@@ -361,7 +374,7 @@ internal static class HookRegistration
                         await held.DisposeAsync().ConfigureAwait(false);
                     }
 
-                    disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger, () => DataRootDisposal.PatienceAfter(elapsed())).ConfigureAwait(false);
+                    disposal = await DataRootDisposal.ChooseAsync(paths, silent, ask ?? (_ => Task.FromResult(false)), logger, patience).ConfigureAwait(false);
                 }
                 else if (located is not null)
                 {
@@ -369,6 +382,8 @@ internal static class HookRegistration
                     // no RegisterAI while Velopack ends every process of the install (HookEnd).
                     await HookEnd.SayAsync(located.InstallRoot, logger).ConfigureAwait(false);
                 }
+
+                steps.SayWhenSlow(logger, intent);
             }
 
             if (disposal is not null)
@@ -408,6 +423,13 @@ internal static class HookRegistration
             {
                 await held.DisposeAsync().ConfigureAwait(false);
             }
+        }
+
+        // Read once the data has been measured, right before the question. The time the person takes is no step.
+        TimeSpan patience()
+        {
+            steps.Ended("size of the data");
+            return DataRootDisposal.PatienceAfter(elapsed());
         }
     }
 
@@ -624,4 +646,8 @@ internal static partial class RegistrationHookLog
 
     [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "The file at {Path} that says when this hook ended could not be written, so a BrowserAI that starts in the next seconds does not wait for the installer to be done with it.")]
     public static partial void EndNotSaid(ILogger logger, string path, Exception failure);
+
+    /// <summary>Where the time of a slow hook went.</summary>
+    [LoggerMessage(EventId = 8, Level = LogLevel.Information, Message = "The {Intent} hook took {Seconds:0.0} s for these steps: {Steps}.")]
+    public static partial void Slow(ILogger logger, RegistrationIntent intent, double seconds, string steps);
 }

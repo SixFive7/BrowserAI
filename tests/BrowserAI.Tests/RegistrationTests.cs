@@ -457,7 +457,8 @@ internal sealed class RegistrationTests
             {
                 questions.Add(message);
                 return Task.FromResult(false);
-            });
+            },
+            elapsed: NoTimeAtAll);
 
         await Assert.That(questions.Count).IsEqualTo(1);
         await Assert.That(questions[0]).Contains(data.Path);
@@ -501,7 +502,8 @@ internal sealed class RegistrationTests
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId,
             silent: false,
-            ask: _ => Task.FromResult(true));
+            ask: _ => Task.FromResult(true),
+            elapsed: NoTimeAtAll);
 
         await Assert.That(outcome.IsWhatWasAskedFor).IsTrue();
         await Assert.That(outcome.Disposal!.Choice).IsEqualTo(DataRootChoice.Remove);
@@ -556,6 +558,58 @@ internal sealed class RegistrationTests
         _ = await uninstallAsync(latest);
 
         await Assert.That(asked).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A hook that stood still says in its log how long each step took, so that the log tells which one it was. An
+    /// ordinary hook says nothing of it.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Install)]
+    [Arguments(RegistrationIntent.Update)]
+    [Arguments(RegistrationIntent.Uninstall)]
+    public async Task ASlowHookSaysHowLongEachOfItsStepsTook(RegistrationIntent intent)
+    {
+        var links = TimeSpan.FromSeconds(1);
+        var slow = await loggedAsync(ProcessBounds.HookSlowAfter - links);
+        var ordinary = await loggedAsync(ProcessBounds.HookSlowAfter - links - TimeSpan.FromTicks(1));
+
+        await Assert.That(slow).Contains($"The {intent} hook took 5.0 s for these steps: start 0.0 s, ");
+        await Assert.That(slow).Contains(", lock 0.0 s, AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s");
+
+        await Assert.That(ordinary).Contains($"{intent} hook is running");
+        await Assert.That(ordinary).DoesNotContain("for these steps");
+
+        async Task<string> loggedAsync(TimeSpan toasts)
+        {
+            using var install = await ScratchDirectory.CreateAsync("hook-steps");
+            using var data = await ScratchDirectory.CreateAsync("hook-steps-data");
+
+            var paths = new LocalAppDataPaths(data.Path);
+            var spent = TimeSpan.Zero;
+
+            _ = await PlantADataRootAsync(paths);
+            _ = await HookRegistration.RunAsync(
+                intent,
+                "9.9.9",
+                await InstalledLayout.CreateAsync(install.Path),
+                new FakeRegisterAi(),
+                paths,
+                new ScratchUserPath(),
+                new ScratchLogonTasks(),
+                ScratchLogonTasks.AppId,
+                toastActivator: (_, _) => took(toasts),
+                linkScheme: (_, _) => took(links),
+                elapsed: () => spent);
+
+            return string.Concat(await Task.WhenAll(Directory.GetFiles(paths.LogDirectory).Select(file => File.ReadAllTextAsync(file))));
+
+            string took(TimeSpan time)
+            {
+                spent += time;
+                return "done";
+            }
+        }
     }
 
     /// <summary>A question nobody answers in the time it states keeps the data, and the hook goes on.</summary>
@@ -661,7 +715,8 @@ internal sealed class RegistrationTests
                 {
                     told.Add(message);
                     return Task.CompletedTask;
-                });
+                },
+                elapsed: NoTimeAtAll);
 
             await Assert.That(outcome.Disposal!.LeftIn).IsNotEmpty();
             await Assert.That(told.Count).IsEqualTo(1);
@@ -774,6 +829,12 @@ internal sealed class RegistrationTests
     [Arguments(null, true)]
     public async Task SilenceIsReadOffTheParentsCommandLineByToken(string? commandLine, bool silent) =>
         await Assert.That(DataRootDisposal.IsSilent(commandLine)).IsEqualTo(silent);
+
+    /// <summary>
+    /// The hook's time for a test that asks what the hook does with an answer. On a full PC the hook's own time could
+    /// run out, and then nobody is asked.
+    /// </summary>
+    private static TimeSpan NoTimeAtAll() => TimeSpan.Zero;
 
     /// <summary>
     /// Plants what a used BrowserAI leaves behind: a browsers tree, an index and a file to watch,

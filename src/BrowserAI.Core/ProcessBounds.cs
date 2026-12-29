@@ -141,6 +141,9 @@ internal static class ProcessBounds
     /// </summary>
     public static TimeSpan HookMargin { get; } = TimeSpan.FromSeconds(3);
 
+    /// <summary>After how much time a hook writes into its log how long each of its steps took.</summary>
+    public static TimeSpan HookSlowAfter { get; } = TimeSpan.FromSeconds(5);
+
     /// <summary>What the uninstall hook keeps of its time for deleting the data after a yes.</summary>
     public static TimeSpan DataRootRemovalReserve { get; } = TimeSpan.FromSeconds(15);
 
