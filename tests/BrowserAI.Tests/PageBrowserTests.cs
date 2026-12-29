@@ -17,49 +17,25 @@ using Microsoft.AspNetCore.Http;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The page in a real browser, Chromium and Firefox: its script connects, a button
-/// posts through the gate, the answer comes back into the page, and a tab a newer
-/// one replaced asks to close itself.
+/// BrowserAI's page in a real browser, Chromium and Firefox: what raw HTTP cannot show, such as the
+/// headers a browser's <c>fetch</c> really sends, the script under its own content security policy, and
+/// what is drawn.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What raw HTTP cannot show.</b> The gate admits a write only with our exact
-/// <c>Origin</c>, <c>Sec-Fetch-Site: same-origin</c> and a JSON content type, and a
-/// socket sends whatever it is told to. Whether a real browser's <c>fetch</c> sends
-/// exactly that, whether the page's script runs under its own content security
-/// policy, and whether <c>window.close()</c> closes the tab it is in are the
-/// browser's to answer, in both engines this product provisions.
+/// The browser is a hidden one of BrowserAI's own published server, so nothing reaches the screen. The
+/// page is served from this test host, with stand-ins for the update, the servers and the desktop.
 /// </para>
 /// <para>
-/// <b>Headless, through BrowserAI's own published server</b>, the way the
-/// 2026-10-01 prototype drove its pages through Playwright: the browser is the
-/// session's, so nothing reaches the screen, and the page is served from this test
-/// host with the update machinery, the servers and the desktop replaced by
-/// stand-ins.
-/// </para>
-/// <para>
-/// ⚠️ <b>Whether the replaced tab really goes is the engine's to decide, and the
-/// arm holds what the page decides</b>: that its script asks. The HTML standard lets a
-/// script close a tab only when a script opened it or its session history holds one
-/// document, which a tab the shell opens for a person's start does. A tab the arm can
-/// reach is neither in Chromium: measured 2026-10-03, the session's first tab and a
-/// new tab given the address both held two entries, the blank page they began on and
-/// the page, and Chromium left them open after <c>window.close()</c>, while Firefox
-/// closed them. A new blank tab whose one entry a script replaced with the address
-/// did not connect at all in either engine within the minute that run waited. So the
-/// arm wraps <c>window.close</c> in the old tab before it is replaced, and takes either
-/// answer: the tab gone, or the wrapper called.
+/// Whether a replaced tab closes is the browser's decision. The HTML standard lets a script close a tab
+/// only when a script opened it or its history holds one document. A tab this suite can reach holds
+/// two, the blank page and ours: Chromium leaves it open after <c>window.close()</c> and Firefox closes
+/// it. So the test wraps <c>window.close</c> in the old tab and takes either answer: the tab is gone,
+/// or the wrapper was called.
 /// </para>
 /// </remarks>
 internal sealed class PageBrowserTests
 {
-    /// <summary>
-    /// In a real browser the page connects, a button posts through the gate and its
-    /// answer comes back into the page, and the tab asks to close itself once a newer
-    /// one has replaced it.
-    /// </summary>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -81,8 +57,7 @@ internal sealed class PageBrowserTests
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-browser-{browser}");
 
-        // The setup page, where the button the arm clicks is since 2026-10-11 (40 a): the
-        // home's cards lead to it, and the registration moved off the home with it.
+        // The setup page, because the button that is clicked is on it.
         var first = await rig.HandOutAsync(PageKind.Setup);
         var session = Path.Combine(scratch.Path, "page-session");
 
@@ -123,17 +98,14 @@ internal sealed class PageBrowserTests
             await Assert.That(await evaluateAsync("() => document.querySelector('.version').textContent")).Contains("9.0.0");
             await Assert.That(await evaluateAsync("() => document.querySelector('h1').textContent")).Contains("Your AI apps");
 
-            // ⚠️ 74 a, 2026-10-12: the engine followed the swap. The address bar holds the
-            // plain address, the token is in a cookie no script can read, and the page's
-            // stream and its writes went through that cookie.
+            // The browser followed the swap: the address bar holds the plain address, and the token is in a cookie
+            // that no script can read.
             await Assert.That(await evaluateAsync("() => 'at=' + location.href")).Contains("at=" + PlainAddressOf(first));
             await Assert.That(await evaluateAsync("() => 'at=' + location.href")).DoesNotContain(rig.Gate.Token);
             await Assert.That(await evaluateAsync("() => 'cookies=' + document.cookie + '.'")).DoesNotContain(rig.Gate.Token);
 
-            // A button, clicked in the page, posts through the gate: the registration,
-            // which the rig's first read refused, is read again, and this time it reads.
-            // Corrected 2026-10-10 (previously the update check's button, deleted with
-            // the page's own update machinery under the maintainer's "9 a").
+            // A button, clicked in the page, posts through the gate: the registration, which the rig's first read
+            // refused, is read again, and this time it reads.
             var registration = (FakeRegistration)rig.Registration;
 
             await Assert.That(await WaitForAsync(async () =>
@@ -153,25 +125,25 @@ internal sealed class PageBrowserTests
 
             _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]').click(); return 'clicked'; }");
 
-            // Until the read arrives, or the page says the gate refused its request,
-            // so a refusal fails here at once and not when the hang detector runs out.
+            // Until the read arrives or the page says that the gate refused its request, so a refusal fails here
+            // at once and not when the hang detector runs out.
             await Assert.That(await WaitForAsync(async () =>
                 registration.Reads > reads
                 || (await evaluateAsync("() => document.getElementById('banner').hidden ? '' : document.getElementById('banner').textContent"))
                     .Contains("did not take", StringComparison.Ordinal))).IsTrue();
             await Assert.That(registration.Reads).IsGreaterThan(reads);
 
-            // And the answer came back into the page through its stream.
+            // The answer came back into the page through its stream.
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync("() => document.querySelector('main').textContent")).Contains("Read at", StringComparison.Ordinal))).IsTrue();
 
-            // The old tab's close is wrapped, so that a call to it can be seen in an
-            // engine that keeps the tab (see the remarks).
+            // The old tab's close is wrapped, so that a call to it can be seen in a browser that keeps the tab
+            // (see the class).
             _ = await evaluateAsync(
                 "() => { const close = window.close.bind(window); window.close = () => { document.documentElement.dataset.closeAsked = 'yes'; close(); }; return 'wrapped'; }");
 
-            // A second Start Menu click: a new tab with a new address. The first tab
-            // is told it was replaced and asks to close itself.
+            // A second Start Menu click: a new tab with a new address. The first tab is told it was replaced and
+            // asks to close itself.
             var second = await rig.HandOutAsync();
 
             _ = await CallAsync(client, "browser_tabs", new JsonObject
@@ -213,24 +185,14 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser eight copies of one tab are connected at once, a button works in every
-    /// one of them, what it changes reaches all eight, and a copy that is closed is gone.
+    /// Eight, because a browser opens at most six ordinary connections to one address. A tab that held one
+    /// of those would leave none for the seventh tab, nor for a button in the first six. A WebSocket is
+    /// counted apart in both browsers.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28</b>, the maintainer's words of that day, verbatim: <i>"260.7 what lines?
-    /// why is ther a limit on six such lines? why not a unique session per tab with unlimiited
-    /// tabs?"</i> Two more than the six connections a browser opens to one address, all of which
-    /// the tabs' event streams took: the seventh page then waited without end, and so did every
-    /// button in the six. A WebSocket is counted apart in both engines.
-    /// </para>
-    /// <para>
-    /// <b>That the page's content security policy lets its own WebSocket through is held here
-    /// too</b>, since a tab that could not open one is never connected.
-    /// </para>
+    /// This also holds that the page's content security policy lets its own WebSocket through, because a
+    /// tab that could not open one is never connected.
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -283,7 +245,7 @@ internal sealed class PageBrowserTests
 
                 var reads = registration.Reads;
 
-                // Clicked again while a read is under way, since one asked for then starts none.
+                // Clicked again while a read is under way, because one asked for then starts none.
                 await Assert.That(await WaitForAsync(async () =>
                 {
                     _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
@@ -326,21 +288,13 @@ internal sealed class PageBrowserTests
         });
     }
 
-    /// <summary>
-    /// In a real browser a tab whose BrowserAI went away without a word says so, keeps asking, and
-    /// opens its stream again as soon as something on its address takes it.
-    /// </summary>
+    /// <summary>A browser does not open a WebSocket again by itself, so the page's script has to.</summary>
     /// <remarks>
-    /// <b>Added 2026-12-28 with the WebSocket</b>, which a browser does not open again by itself as
-    /// it did an event stream: the page's script does, and this holds that it does.
-    /// The listener that comes back is a stand-in, because a real one has a token of its own, and
-    /// an old tab is let in again only once this browser has been handed that one. It answers the
-    /// script's question as the page does, 426, takes the WebSocket that follows, and says one
-    /// thing on it, which the tab then shows. Until it takes one it refuses each, as security
-    /// software does that lets HTTP through and no WebSocket: the tab says that it stands still.
+    /// The listener that comes back is a stand-in. A real one has a token of its own, and an old tab is let
+    /// in again only once this browser has been handed that one. The stand-in first refuses each WebSocket,
+    /// as security software does that lets HTTP through and no WebSocket, and the tab says that it stands
+    /// still. Then it takes one and says one thing on it, which the tab shows.
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -407,10 +361,10 @@ internal sealed class PageBrowserTests
         });
     }
 
-    /// <summary>Runs an arm against a page of its own in a headless browser of its own, and ends the browser's session after it.</summary>
-    /// <param name="browser">The provisioned family.</param>
-    /// <param name="act">The arm, handed the page, the session's client, the session, and what runs a function in the tab chosen.</param>
-    /// <returns>The arm.</returns>
+    /// <summary>
+    /// Runs a test against a page of its own in a hidden browser of its own, and ends the browser's session
+    /// after it.
+    /// </summary>
     private static async Task InABrowserAsync(string browser, Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act)
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -467,37 +421,20 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser the conversations page draws a line for each conversation and each
-    /// session, a click on a card shows what it is beside the map, and when a new state
-    /// arrives the keyboard focus is on the card it was on and the choice is kept.
+    /// In a real browser the conversations page draws a line for each conversation and each session, a
+    /// click on a card shows what it is beside the map, and a new state keeps the keyboard focus and the
+    /// choice.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>46 a, the maintainer's choice of 2026-10-11</b>: the views are live, and the focus
-    /// stays where it was when a new state arrives. The write-up of that day found the focus
-    /// lost on every state, because the focused element was replaced with the page's main
-    /// part. <b>40 a</b>: C's map, its lines drawn by the page's script from where the cards
-    /// are, and its inspector for whatever is clicked.
+    /// A new state replaces the page's main part, the focused element with it, so the page's script has to
+    /// put the focus back.
     /// </para>
     /// <para>
-    /// <b>The new state is told from the old by a mark</b> the arm sets on the old main
-    /// part, which a replacement takes away; the change that sends it is a session's browser
-    /// closing, which the inspector it chose then says.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>Corrected 2026-10-13 by addition</b> (previously the paragraph above, and the arm
-    /// waited for the mark alone): a replacement is not yet the change's. The page's draw
-    /// starts a folder measurement on the thread pool and sends its first state once it is
-    /// in, so a measurement late enough to land after the mark could take the mark away with
-    /// the browser still drawn open. The arm waits until the mark is gone and the inspector
-    /// says the browser is closed, and then reads the focus and the choice. Found by the
-    /// sweep of the maintainer's 154 c, and planted red the same day on Chromium, with the
-    /// measurement held until after the mark: the old wait took the measurement's state, and
-    /// the inspector still said the browser was open.
+    /// The new state is told from the old by a mark that the test sets on the old main part, which a
+    /// replacement takes away.
     /// </para>
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -550,7 +487,7 @@ internal sealed class PageBrowserTests
                     [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own map shows",
                 }));
 
-            // A window wide enough for the map, which a narrower one shows as a list.
+            // A window wide enough for the map. A narrower one shows a list.
             _ = await CallAsync(client, "browser_resize", new JsonObject
             {
                 ["width"] = 1440,
@@ -568,9 +505,9 @@ internal sealed class PageBrowserTests
 
             await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
 
-            // One line from each conversation to BrowserAI and one on from it to each session
-            // and to a conversation's "No browser yet": three conversations, three sessions,
-            // one kept, and one with no browser.
+            // One line from each conversation to BrowserAI, and one on from it to each session and to a
+            // conversation's "No browser yet": three conversations, three sessions, one kept, and one with no
+            // browser.
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7", StringComparison.Ordinal))).IsTrue();
 
@@ -586,12 +523,12 @@ internal sealed class PageBrowserTests
             rig.Sessions.Snapshot = DashboardTests.Busy(checkoutOpen: false);
             rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
 
-            // ⚠️ The closed view itself is waited for since 2026-10-13, by the sweep of the
-            // maintainer's 154 c (previously any state that took the mark away, and then the
-            // inspector read): the draw starts a folder measurement on the thread pool, whose
-            // first state goes out once it is in, and a measurement late enough to land after
-            // the mark took it away with the browser still drawn open. browser_evaluate answers
-            // "### Result" and the value in quotes, so the value is looked for in the answer.
+            // Waits for the closed view itself and not only for the mark to go. The page's first draw starts a
+            // folder measurement on the thread pool, which sends a state of its own when it is in: it can take the
+            // mark away with the browser still drawn open.
+            //
+            // browser_evaluate answers "### Result" and the value in quotes, so the value is looked for inside the
+            // answer.
             async Task<bool> closedViewDrawnAsync()
             {
                 var drawn = await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-{node[2..]}').textContent");
@@ -616,38 +553,26 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser a button pressed on one state and let go after the next still does what it
+    /// In a real browser a button that is pressed on one state and let go after the next still does what it
     /// says, and the inspector stays where it was scrolled to.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Added 2026-12-28.</b> A new state replaces the page's main part, so the button a person
-    /// was pressing was gone when they let go: the browser gives the click to what the two elements
-    /// have in common, which is no button, and nothing happened. The inspector is a new element
-    /// with every state as well, and stood at its top again. While agents work a state comes every
-    /// second or so.
+    /// A new state replaces the page's main part, and while agents work one comes every second or so. Drawn
+    /// under a held mouse it takes the button away, and the browser gives the click to what the two
+    /// elements have in common, which is no button. So the script draws nothing while a button is held. It
+    /// puts the inspector's scroll position back as well.
     /// </para>
     /// <para>
-    /// <b>The mouse is the browser's own</b>, moved, pressed and let go through the tools, because
-    /// a click made by a script has no press to lose. A state sent while the button is held is
-    /// known to have arrived by the figures sent after it, which are drawn at once.
+    /// The mouse is the browser's own, moved, pressed and let go through the tools, because a click made by
+    /// a script has no press to lose. A state sent while the button is held is known to have arrived by the
+    /// figures sent after it, which are drawn at once.
     /// </para>
     /// <para>
-    /// <b>Red with the <c>pointerdown</c> listener taken out of <see cref="PageAssets.Script"/></b>:
-    /// the state is drawn under the held mouse, and the click lands on no button. <b>And with the
-    /// two lines that put <c>scrollTop</c> back taken out of its <c>draw</c></b>: the inspector
-    /// reads zero.
-    /// </para>
-    /// <para>
-    /// <b>And a finger, the same day</b>, whose click the browser sends in a task of its own, after
-    /// the state that waited had been drawn. <b>Red with the <c>pointerup</c> listener of
-    /// <see cref="PageAssets.Script"/> calling <c>letGo</c> for every pointer</b>: the button is gone
-    /// from the page 50 ms after the finger, <i>kept=false</i>. <b>And with the line that sets
-    /// <c>lifted</c> taken out of it</b>: the last state is never drawn.
+    /// A finger's click comes in a task of its own, after the finger is gone, so a state that waited has to
+    /// wait a moment longer.
     /// </para>
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -733,8 +658,8 @@ internal sealed class PageBrowserTests
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7", StringComparison.Ordinal))).IsTrue();
 
-            // The first seconds of the watch are over before anything is pressed: what they find
-            // new, and the measurement they start, send states of their own.
+            // The first seconds of the watch are over before anything is pressed: what they find new, and the
+            // measurement they start, send states of their own.
             rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
             await Assert.That(await WaitForAsync(() => rig.Folders.Measured >= 2)).IsTrue();
 
@@ -765,7 +690,7 @@ internal sealed class PageBrowserTests
             await Assert.That(await evaluateAsync("() => 'clicked=' + window.clicked")).Contains("clicked=" + button);
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Contains(DashboardTests.CheckoutRounding))).IsTrue();
 
-            // Let go, the state that waited is drawn, and the inspector is where it was.
+            // Let go: the state that waited is drawn, and the inspector is where it was.
             await Assert.That(await WaitForAsync(async () =>
             {
                 var drawn = await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-s-{checkout}').textContent");
@@ -775,12 +700,12 @@ internal sealed class PageBrowserTests
 
             var after = await evaluateAsync("() => { const box = document.getElementById('inspector'); return 'scrolled=' + Math.round(box.scrollTop) + ' end=' + Math.round(box.scrollHeight - box.clientHeight); }");
 
-            // The panel says other words now, so its foot can be a line higher than it was, and an
-            // engine may stand half a pixel off either.
+            // The panel says other words now, so its foot can be a line higher than it was, and a browser may
+            // stand half a pixel off either.
             await Assert.That(Math.Abs(MeasureOf(after, "scrolled") - Math.Min(MeasureOf(read, "scrolled"), MeasureOf(after, "end")))).IsLessThanOrEqualTo(1).Because($"{read}, and after it {after}");
 
-            // A finger. The two events are the script's own, because no tool here presses with
-            // one, and the click between them and the state is what the arm is about.
+            // A finger. The two events are the script's own, because no tool here presses with one. What is tested
+            // is the click between them and the state.
             static string finger(string name, int buttons) =>
                 $"window.finger.dispatchEvent(new PointerEvent('{name}', {{ bubbles: true, button: 0, buttons: {buttons}, pointerType: 'touch' }}));";
 
@@ -811,7 +736,7 @@ internal sealed class PageBrowserTests
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
             await Assert.That(await stateIsDrawnAsync()).IsTrue();
 
-            // And a finger that made no click holds the page back no longer than one can take.
+            // A finger that made no click holds the page back no longer than one can take.
             _ = await pressWithAFingerAsync();
             await stateArrivesAsync(checkoutOpen: false, own: 79);
             _ = await evaluateAsync($"() => {{ {finger("pointerup", 0)} return 'let go'; }}");
@@ -828,24 +753,14 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser a new state leaves the page as it stands where only its countdowns' ends
+    /// In a real browser a new state leaves the page as it stands where only the ends of its countdowns
     /// have moved, and text a person has selected stays selected over one that says something new.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28.</b> While a call runs its session's countdown starts again with every
-    /// second, so with an update waiting the update page was replaced once a second, and what a
-    /// person had selected in it, to copy a folder or a version, was gone each time.
-    /// </para>
-    /// <para>
-    /// <b>Red with <c>if (!moveEnds(state.html))</c> taken out of the <c>draw</c> of
-    /// <see cref="PageAssets.Script"/></b>, at the first <i>mark=kept</i>; <b>and with the line
-    /// <c>if (kept) { select(kept); }</c> taken out of its <c>drawAll</c></b>, at the selection
-    /// after the second conversation came.
-    /// </para>
+    /// While a call runs, its session's countdown starts again every second. With an update waiting the
+    /// update page would be replaced once a second, and what a person had selected in it, to copy a folder
+    /// or a version, would be gone each time.
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -949,7 +864,7 @@ internal sealed class PageBrowserTests
             await shownAsync(held(closes, Notes, "Fills in the order form"), "document.getElementById('hidden').textContent.includes('Fills in the order form')");
             await Assert.That(await stateOfThePageAsync()).Contains("mark=gone selected=<the release>");
 
-            // And where the words are no longer there, nothing else is selected in their place.
+            // Where the words are no longer there, nothing else is selected in their place.
             await shownAsync(held(closes, "Fills in the order form"), $"!document.getElementById('hidden').textContent.includes('{Notes}')");
             await Assert.That(await stateOfThePageAsync()).Contains("selected=<>");
         }
@@ -963,19 +878,6 @@ internal sealed class PageBrowserTests
         }
     }
 
-    /// <summary>
-    /// In a real browser the home's folder buttons are links of the install's scheme carrying
-    /// the page's token, and the line about the browser's question sits under the first of
-    /// them, put there by the page's script.
-    /// </summary>
-    /// <remarks>
-    /// <b>55 a, 70 a and 73 b, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i>,
-    /// <i>"70 a"</i> and <i>"73 b"</i>.</b> No link is followed: a click hands the link to
-    /// Windows, which starts whatever the scheme names, and nothing here registers one. The
-    /// scheme is the test pack's, never the shipping one.
-    /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -1056,21 +958,14 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser every line of the map says its state in a word, a conversation's half
-    /// of its line carries a strand for each state its sessions have, the legend draws a
-    /// sample of each line, an address that names a session opens with it chosen and a new
-    /// state keeps it, the inspector points at the card chosen, and the arrow keys move
-    /// between cards.
+    /// In a real browser every line of the map says its state in a word, a conversation's half of its line
+    /// carries a strand for each state its sessions have, and the legend draws a sample of each line. An
+    /// address that names a session opens with it chosen and a new state keeps it, the inspector points at
+    /// the card chosen, and the arrow keys move between cards.
     /// </summary>
     /// <remarks>
-    /// <b>60, the maintainer's choice of 2026-10-11, variant C</b>, in his words verbatim
-    /// <i>"60 I like C"</i>, of the variants put to him after he found the four lines hard to
-    /// tell apart and the cards' being clickable unclear; and the session page dropped, its
-    /// links opening the map with the session chosen. The markup each of these is drawn from
-    /// is <see cref="ConversationsMapTests"/>'.
+    /// The markup is held by <see cref="ConversationsMapTests"/>.
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -1153,10 +1048,9 @@ internal sealed class PageBrowserTests
 
             await openAsync(address);
 
-            // Once the script has drawn the lines, which it does in one go, labels and all, so the
-            // count is read at once and not waited for: five lines on from BrowserAI, each
-            // named, a closed browser, a window and a hidden one for the first conversation, the
-            // second's "No browser yet", and the kept session.
+            // The script draws the lines in one go, labels and all, so once there is one line the count is read at
+            // once and not waited for. Five lines on from BrowserAI, each named: a closed browser, a window and a
+            // hidden one for the first conversation, the second's "No browser yet", and the kept session.
             await Assert.That(await WaitForAsync(async () =>
                 !(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=0", StringComparison.Ordinal))).IsTrue();
             await Assert.That(await evaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains("labels=5");
@@ -1178,8 +1072,8 @@ internal sealed class PageBrowserTests
 
             await Assert.That(await evaluateAsync("() => 'pointing=' + document.getElementById('inspector').classList.contains('pointing')")).Contains("pointing=true");
 
-            // The arrow keys move between cards: right from a conversation is BrowserAI, and right
-            // again a session of that conversation's row.
+            // The arrow keys move between cards: right from a conversation is BrowserAI, and right again a session
+            // of that conversation's row.
             _ = await evaluateAsync("() => { document.getElementById('n-c-401-0').focus(); return 'focused'; }");
             await pressAsync("ArrowRight");
 
@@ -1189,8 +1083,8 @@ internal sealed class PageBrowserTests
 
             await Assert.That(await evaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-s-");
 
-            // An address that names a session opens with that session chosen, the page's script
-            // having run by the time the navigation returns, and a new state keeps it.
+            // An address that names a session opens with that session chosen, and a new state keeps it. The page's
+            // script has run by the time the navigation returns.
             await openAsync(address + "&id=" + pricing);
 
             await Assert.That(await evaluateAsync($"() => 'shown=' + !document.getElementById('inspect-s-{pricing}').hidden + ',pressed=' + document.getElementById('n-s-{pricing}').getAttribute('aria-pressed')"))
@@ -1217,24 +1111,16 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// In a real browser the conversations page draws its map at forty rows, past the eight
-    /// rows and twelve sessions it once stopped at: every line is drawn and named, every row's
-    /// two cards share a row, the map is no wider than at three rows and only taller, and
-    /// nothing on the page is wider than the window; BrowserAI's column runs beside every row
-    /// and a click down it chooses BrowserAI; scrolled to its last row with a session of it
-    /// chosen, BrowserAI's card and the inspector are both in view; and a step right into
-    /// BrowserAI's column and a step right again land on the row the first step came from.
+    /// In a real browser the map of forty rows is taller than one of three and no wider, with every line
+    /// drawn and named and each row's two cards on one row. Nothing on the page is wider than the window.
+    /// BrowserAI's column runs beside every row and a click in it chooses BrowserAI, and at the last row
+    /// BrowserAI's card and the inspector are both in view. A step right into BrowserAI's column and a step
+    /// right again land on the row the first step came from.
     /// </summary>
     /// <remarks>
-    /// <b>The maintainer's request of 2026-10-13</b>, in his words verbatim: <i>"Feature
-    /// request. Right now I see "There are too many conversations and sessions to draw as a
-    /// map, so they are listed.". Can we make it so that this still draws on a map. The page
-    /// can become longer (not wider) if need be."</i> The forty rows arrive as the next state of
-    /// a tab drawn with three (46 a), so both measurements are of one tab at one window size.
-    /// The markup is <see cref="DashboardTests.TheMapIsDrawnWhateverTheNumberOfConversationsAndSessions"/>'.
+    /// The forty rows arrive as the next state of a tab drawn with three, so both measurements are of one
+    /// tab at one window size.
     /// </remarks>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
@@ -1332,18 +1218,17 @@ internal sealed class PageBrowserTests
             rig.Sessions.Snapshot = forty;
             rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
 
-            // The forty rows' state itself, and not the first state to take the mark away: the
-            // folder measurement the first draw started sends a state of its own when it is in,
-            // at a moment no arm chooses, as the arm above found on 2026-10-13. The state is told
-            // by its last session, which the map and the list both name, so that a page that
-            // draws no map is read at once and not waited for.
+            // Waits for the forty rows' own state and not for the first one to take the mark away: the folder
+            // measurement that the first draw started sends a state of its own when it is in. The state is told by
+            // its last session, which the map and the list both name, so a page that draws no map fails below and
+            // not by running out of time here.
             await Assert.That(await WaitForAsync(async () =>
                 (await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' forty=' + document.getElementById('main').innerHTML.includes('{lastHeld}')"))
                     .Contains("mark=gone forty=true", StringComparison.Ordinal))).IsTrue();
             await Assert.That(await evaluateAsync("() => 'rows=' + document.querySelectorAll('.map-rows > .left').length + '.'")).Contains("rows=40.");
 
-            // A strand for each state of each conversation, a line on from BrowserAI to each
-            // session and to each "No browser yet", and a word on each of those.
+            // A strand for each state of each conversation, a line on from BrowserAI to each session and to each
+            // "No browser yet", and a word on each of those.
             await Assert.That(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains($"wires={strands + named}");
             await Assert.That(await evaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains($"labels={named}");
 
@@ -1356,8 +1241,8 @@ internal sealed class PageBrowserTests
             await Assert.That(MeasureOf(atForty, "width")).IsLessThanOrEqualTo(MeasureOf(atThree, "width"));
             await Assert.That(MeasureOf(atForty, "height")).IsGreaterThan(MeasureOf(atThree, "height"));
 
-            // Each row's two cards on one row, the rows down the page in order, and BrowserAI's
-            // column beside every one of them.
+            // Each row's two cards on one row, the rows down the page in order, and BrowserAI's column beside
+            // every one of them.
             await Assert.That(await evaluateAsync(MapRows)).Contains("rows=40 misplaced=0 column=every");
 
             // A click on BrowserAI's column far below its card chooses BrowserAI.
@@ -1366,15 +1251,15 @@ internal sealed class PageBrowserTests
             await Assert.That(await evaluateAsync("() => 'shown=' + !document.getElementById('inspect-hub').hidden + ',pressed=' + document.getElementById('n-hub').getAttribute('aria-pressed')"))
                 .Contains("shown=true,pressed=true");
 
-            // The page scrolled to its last row and a session of the last conversation that has one chosen.
+            // The page scrolled to its last row, and a session chosen of the last conversation that has one.
             _ = await evaluateAsync("() => { const rows = document.querySelectorAll('.map-rows > .right'); rows[rows.length - 1].scrollIntoView({ block: 'end' }); return 'scrolled'; }");
             _ = await evaluateAsync($"() => {{ document.querySelector('.right[data-row=\"{last.Key}\"] .node').click(); return 'clicked'; }}");
 
             await Assert.That(await evaluateAsync(InView)).Contains("scrolled=true hub=in inspector=in pointing=true");
 
-            // Right into BrowserAI's column from a conversation at the bottom of the window, far
-            // below BrowserAI's own card at its top, and right again: one of that conversation's
-            // sessions, and not the row nearest the card.
+            // Right into BrowserAI's column from a conversation at the bottom of the window, far below BrowserAI's
+            // own card at its top, and right again: one of that conversation's sessions, and not the row nearest
+            // the card.
             _ = await evaluateAsync($"() => {{ const card = document.getElementById('n-{middle.Key}'); card.scrollIntoView({{ block: 'end' }}); card.focus({{ preventScroll: true }}); return 'focused'; }}");
             await pressAsync("ArrowRight");
 
@@ -1396,9 +1281,8 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
-    /// What the tall map's arm reads of the map: its width and height, whether the map and the
-    /// list are shown, whether the script marked the map tall, and whether anything on the page
-    /// is wider than the window.
+    /// The map's width and height, whether the map and the list are shown, whether the script marked the
+    /// map tall, and whether anything on the page is wider than the window.
     /// </summary>
     private const string MapMeasure =
         "() => { const map = document.getElementById('map'); const box = map.getBoundingClientRect(); const root = document.documentElement;"
@@ -1407,8 +1291,8 @@ internal sealed class PageBrowserTests
         + " + ' tall=' + map.classList.contains('tall') + ' wider=' + (root.scrollWidth > root.clientWidth); }";
 
     /// <summary>
-    /// How many of the map's rows have their two cards off one row or above the row before, and
-    /// whether BrowserAI's column runs from the first row's top to the last row's bottom.
+    /// How many of the map's rows have their two cards off one row or above the row before, and whether
+    /// BrowserAI's column runs from the first row's top to the last row's bottom.
     /// </summary>
     private const string MapRows =
         "() => { const lefts = [...document.querySelectorAll('.map-rows > .left')]; const column = document.querySelector('.hub-cell').getBoundingClientRect();"
@@ -1420,7 +1304,10 @@ internal sealed class PageBrowserTests
         + " const first = lefts[0].getBoundingClientRect(); const end = lefts[lefts.length - 1].getBoundingClientRect();"
         + " return 'rows=' + lefts.length + ' misplaced=' + misplaced + ' column=' + (column.top <= first.top && column.bottom >= end.bottom ? 'every' : 'short'); }";
 
-    /// <summary>Whether the page is scrolled more than a window down, BrowserAI's card and the inspector are inside the window, and the inspector points at the card chosen.</summary>
+    /// <summary>
+    /// Whether the page is scrolled more than a window down, BrowserAI's card and the inspector are inside
+    /// the window, and the inspector points at the card chosen.
+    /// </summary>
     private const string InView =
         "() => { const inside = (element) => { const box = element.getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight ? 'in' : 'out'; };"
         + " const inspector = document.getElementById('inspector');"
@@ -1428,15 +1315,12 @@ internal sealed class PageBrowserTests
         + " + ' pointing=' + inspector.classList.contains('pointing'); }";
 
     /// <summary>One number of what <see cref="MapMeasure"/> read.</summary>
-    /// <param name="measured">What it read.</param>
-    /// <param name="name">The number's name.</param>
-    /// <returns>The number.</returns>
     private static int MeasureOf(string measured, string name) =>
         int.Parse(Regex.Match(measured, name + "=(?<value>[0-9]+)").Groups["value"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>The address a tab shows once the address it was handed is swapped: the token taken out (74 a).</summary>
-    /// <param name="handed">The address the start was handed.</param>
-    /// <returns>The plain address.</returns>
+    /// <summary>
+    /// The address a tab shows after the swap: the one it was handed, with the token taken out.
+    /// </summary>
     private static string PlainAddressOf(string handed)
     {
         var uri = new Uri(handed);
@@ -1446,9 +1330,6 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>The session's tabs, as <c>browser_tabs</c> lists them.</summary>
-    /// <param name="client">The session's client.</param>
-    /// <param name="session">The session.</param>
-    /// <returns>The list's text.</returns>
     private static async Task<string> TabsAsync(RawStdioClient client, string session) =>
         TextOf(await CallAsync(client, "browser_tabs", new JsonObject
         {
@@ -1458,10 +1339,6 @@ internal sealed class PageBrowserTests
         }));
 
     /// <summary>Makes one of the session's tabs the one later calls act on.</summary>
-    /// <param name="client">The session's client.</param>
-    /// <param name="session">The session.</param>
-    /// <param name="index">The tab's index in the list.</param>
-    /// <returns>The work.</returns>
     private static async Task SelectAsync(RawStdioClient client, string session, int index) =>
         _ = await CallAsync(client, "browser_tabs", new JsonObject
         {
@@ -1472,10 +1349,10 @@ internal sealed class PageBrowserTests
         });
 
     /// <summary>The index of the tab a list shows at an address, or <see langword="null"/>.</summary>
-    /// <remarks>Each tab is one line: a dash, its index and a colon, then on one of them <c>(current)</c>, then its title in square brackets and its address in parentheses.</remarks>
-    /// <param name="list">The list's text.</param>
-    /// <param name="address">The address.</param>
-    /// <returns>The index.</returns>
+    /// <remarks>
+    /// Each tab is one line: a dash, its index and a colon, then on one of them <c>(current)</c>, then its
+    /// title in square brackets and its address in parentheses.
+    /// </remarks>
     private static int? IndexOf(string list, string address)
     {
         foreach (var line in list.Split('\n'))
@@ -1534,7 +1411,7 @@ internal sealed class PageBrowserTests
                 $"'{tool}' answered with a JSON-RPC error and no result: {envelope.ToJsonString()}");
     }
 
-    /// <summary>What holds the update, as the arm sets it.</summary>
+    /// <summary>What holds the update, as the test sets it.</summary>
     private sealed class SetHolds : IUpdateHolds
     {
         public required UpdateHoldSnapshot Snapshot { get; set; }

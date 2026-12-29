@@ -10,71 +10,33 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A session's idle countdown since 2026-10-08: its own length, minutes or never, a
-/// visible window's included, restarted by every call that names the session, and
-/// read by the update through one seam.
+/// A session's idle countdown: its own length in minutes or never, restarted by every call that names
+/// the session, and read by the update.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>E2, the maintainer's words of 2026-10-07 verbatim:</b> <i>"Right now browsers
-/// automatically close after 10 min. of inactivity and interactive windows never do.
-/// What if we change the never to 1 hour and then allow the calling agent to change
-/// this default behaviour with a parameter?"</i> <b>And F2, of 2026-10-08:</b>
-/// <i>"Also, any type of call, even if refused once because the settings are
-/// different should reset the countdown timer on live sessions."</i>
+/// Every test drives a <see cref="ManualClock"/>. The hidden default lasts <see cref="ShortPeriod"/>
+/// here, so one minute of a setting lasts a tenth of it, and a visible window's hour six of them.
 /// </para>
 /// <para>
-/// <b>Every arm drives a <see cref="ManualClock"/></b>, and the rig's idle period is
-/// nominal: the hidden default lasts <see cref="ShortPeriod"/>, so one minute of a
-/// setting lasts a tenth of it, and a visible window's hour six of them. Nothing here
-/// waits for a period to pass.
-/// </para>
-/// <para>
-/// ⚠️ <b>And every step to an exact deadline waits first until no call holds the countdown
-/// it is about</b>, added 2026-10-14 by addition (<see cref="NoCallHoldsTheCountdownAsync"/>):
-/// a forwarded call lets go of the countdown after its answer is on the wire, so the answer
-/// alone does not say the countdown is free.
-/// </para>
-/// <para>
-/// <b>Planted red on 2026-10-08</b> against the batch's own code with each behaviour
-/// taken out in turn: a visible window given no countdown, the touch made a no-op,
-/// the old answer, an empty seam, and upstream's hour written back into the launch.
+/// Before every step to an exact deadline a test waits until no call holds the countdown
+/// (<see cref="NoCallHoldsTheCountdownAsync"/>): a forwarded call lets go of it after its answer is on
+/// the wire, so the answer alone does not say that the countdown is free.
 /// </para>
 /// </remarks>
 internal sealed class IdleCountdownTests
 {
-    /// <summary>The nominal hidden default every arm is configured with; nothing waits for it.</summary>
+    /// <summary>The nominal hidden default every test is configured with; nothing waits for it.</summary>
     private static readonly TimeSpan ShortPeriod = TimeSpan.FromMilliseconds(800);
 
-    /// <summary>One minute of an idle setting in these arms: a tenth of the hidden default.</summary>
+    /// <summary>One minute of an idle setting in these tests: a tenth of the hidden default.</summary>
     private static readonly TimeSpan OneMinute = ShortPeriod / SessionTimes.HiddenIdleMinutes;
 
     /// <summary>
-    /// A visible window closes after its own hour, not before and not never, and a
-    /// hidden session beside it after its ten minutes; and no launch carries
-    /// upstream's own idle timeout any more.
+    /// The clock moves to each deadline exactly and then stands still while the close runs. A close is a
+    /// round trip to the child, so a clock that keeps stepping while it waits can pass the next deadline
+    /// before the first close is done.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Q326 a reversed.</b> Until 2026-10-08 a headed session had no timer at all
-    /// and its launch wrote upstream's timeout as zero; a headless launch wrote
-    /// upstream's hour. An agent may now set a time past that hour, and every call
-    /// that names a session restarts BrowserAI's countdown where upstream's restarts
-    /// only on a call it receives, so every launch writes zero.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>The clock moves to each deadline exactly and then stands still while the
-    /// close runs</b>, since 2026-10-08 (previously it stepped a whole hidden period
-    /// every 20 ms until the hidden session's child had stopped, then three periods
-    /// more). A close is a round trip to the child on the thread pool, so under load
-    /// the stepping ran on past the visible window's hour before the hidden close had
-    /// finished, and the arm went red with "a visible window closed before its hour had
-    /// passed" in the PowerShell half of the gate at <c>6694dda8</c>. Planted
-    /// red the same day by slowing the hidden child's close by 300 ms, which the old
-    /// arm failed and this one passes.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AVisibleWindowClosesAfterItsOwnHourAndNoLaunchCarriesUpstreamsTimeout()
     {
@@ -95,9 +57,8 @@ internal sealed class IdleCountdownTests
         var visibleChild = rig.SessionChildren[0];
         var hiddenChild = rig.SessionChildren[1];
 
-        // The clock moves a minute so the navigations' own scopes have gone, and a
-        // call BrowserAI answers itself then names both sessions at one moment this
-        // arm knows.
+        // The clock moves a minute so that the navigations' own scopes have gone. A call BrowserAI answers
+        // itself then names both sessions at one moment this test knows.
         clock.Advance(OneMinute);
         _ = await harness.Client.RoundTripAsync("tools/list");
         await CatchUpAsync(harness, visible);
@@ -106,8 +67,7 @@ internal sealed class IdleCountdownTests
         var named = clock.GetUtcNow();
         var hour = OneMinute * SessionTimes.VisibleIdleMinutes;
 
-        // The hidden one goes first, at its ten minutes, and the clock stands still
-        // while its close runs.
+        // The hidden one goes first, at its ten minutes.
         await NoCallHoldsTheCountdownAsync(harness, visible, hidden);
         clock.Advance(ShortPeriod);
         await WaitUntilAsync(() => hiddenChild.HasStopped, "the hidden session was not idle-closed at its ten minutes");
@@ -115,8 +75,8 @@ internal sealed class IdleCountdownTests
         await Assert.That(visibleChild.HasStopped).IsFalse()
             .Because("a visible window closed at the hidden default instead of its own hour");
 
-        // One tick short of its hour, measured from the call that named it: open, with
-        // its deadline at the hour.
+        // One tick short of its hour, measured from the call that named it: open, with its deadline at the
+        // hour.
         await NoCallHoldsTheCountdownAsync(harness, visible);
         clock.AdvanceTicks((hour - ShortPeriod).Ticks - ManualClock.OneTick);
         _ = await harness.Client.RoundTripAsync("tools/list");
@@ -132,13 +92,14 @@ internal sealed class IdleCountdownTests
 
         await Assert.That((await RecordedSession.LogOfAsync(visible)).Any(row => row.Tool == CloseReasons.LogRowTool)).IsTrue();
 
-        // The refusal after it says nobody had used the window either.
+        // The refusal after it says that nobody had used the window either.
         var refused = await NavigateAsync(harness, visible, "the call after the visible window's idle close");
 
         await Assert.That((bool?)refused["isError"]).IsTrue();
         await Assert.That(TextOf(refused)).Contains($"because no call had named the session for {SessionErrors.Duration(OneMinute * SessionTimes.VisibleIdleMinutes)}, and {CloseReasons.NobodyUsedTheWindow}");
 
-        // And neither launch carries upstream's own timeout.
+        // Neither launch carries upstream's own timeout: upstream restarts it only on a call it receives, and
+        // an agent may set a longer time.
         foreach (var launch in rig.Launches)
         {
             await Assert.That((int?)(await ConfigOfAsync(launch))["timeouts"]?["idle"]).IsEqualTo(BrowserAI.Runtime.BrowserConfiguration.NoIdleTimeout);
@@ -146,10 +107,9 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// An idle setting in minutes is the countdown's length, one tick short and one
-    /// tick past, and a session set to never is never closed for being idle.
+    /// An idle setting in minutes is the countdown's length, one tick short and one tick past, and a
+    /// session set to never is never closed for being idle.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnIdleSettingIsTheCountdownsLengthAndNeverMeansNever()
     {
@@ -164,8 +124,8 @@ internal sealed class IdleCountdownTests
         await InitAsync(harness, three, headed: false, idle: 3);
         await InitAsync(harness, never, headed: false, idle: IdleSetting.NeverWord);
 
-        // A navigation starts each browser, and the clock moves a minute so its own
-        // scope has gone before the countdown is read.
+        // A navigation starts each browser, and the clock moves a minute so that its own scope has gone before
+        // the countdown is read.
         await NavigateAsync(harness, never, "the call that starts the browser set to never");
         await NavigateAsync(harness, three, "the call that starts the three-minute browser");
 
@@ -175,8 +135,8 @@ internal sealed class IdleCountdownTests
         clock.Advance(OneMinute);
         _ = await harness.Client.RoundTripAsync("tools/list");
 
-        // A call BrowserAI answers itself starts the countdown at a moment this arm
-        // knows: one tick short of three minutes after it, the browser is open.
+        // A call BrowserAI answers itself starts the countdown at a moment this test knows: one tick short of
+        // three minutes after it, the browser is open.
         _ = await ResumeAsync(harness, three, headed: false, idle: 3);
 
         var named = clock.GetUtcNow();
@@ -187,10 +147,8 @@ internal sealed class IdleCountdownTests
 
         await Assert.That(threeChild.HasStopped).IsFalse();
 
-        // ⚠️ Moved to the deadline exactly and then held still while the close runs,
-        // since 2026-10-08 (previously stepped a minute every 20 ms until the child had
-        // stopped, which a slow close carried past the ten minutes the next line rules
-        // out: planted red the same day with the close slowed by a second).
+        // Moved to the deadline exactly and then held still while the close runs, or a slow close would carry
+        // the clock past the ten minutes the next assertion rules out.
         await NoCallHoldsTheCountdownAsync(harness, three);
         clock.AdvanceTicks(ManualClock.OneTick);
         await WaitUntilAsync(() => threeChild.HasStopped, "the three-minute session was not idle-closed at its three minutes");
@@ -206,20 +164,12 @@ internal sealed class IdleCountdownTests
         await Assert.That((await RecordedSession.LogOfAsync(never)).Any(row => row.Tool == CloseReasons.LogRowTool)).IsFalse();
     }
 
-    /// <summary>
-    /// An idle setting that is not a whole number of minutes from one, or the word
-    /// never, is refused by name, and nothing is created.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnIdleSettingThatIsNotMinutesOrNeverIsRefusedAndNothingIsCreated()
     {
         await using var rig = await SessionsAsync(new ManualClock());
         await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
 
-        // ⚠️ What arrived is named in words for every kind since 2026-10-10, from the
-        // texts review (previously .NET's own name for a boolean, an object or an array:
-        // "False", "Object", "Array").
         var wrong = new (string Label, JsonNode Value, string Arrived)[]
         {
             ("zero", 0, "the number 0"),
@@ -253,9 +203,8 @@ internal sealed class IdleCountdownTests
             await Assert.That(File.Exists(Path.Combine(directory, SessionLayout.DataFileName))).IsFalse().Because(label);
         }
 
-        // The positive control: the word in another case is the word. It is held back
-        // once first, since 2026-10-08, as every idle time longer than the default is
-        // at init, and the same call sent again goes through.
+        // The positive control: the word in another case is the word. An idle time longer than the default is
+        // held back once at init, and the same call sent again goes through.
         var capitals = new JsonObject
         {
             ["directory"] = Path.Combine(rig.Root, "never-in-capitals"),
@@ -277,20 +226,12 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// Every call that names a live session starts its countdown again, whatever the
-    /// answer: a resume of a live session, <c>browserai_catch_up</c>,
-    /// <c>browserai_change_purpose</c>, a tool BrowserAI does not have, a denied one,
-    /// and a call refused for a missing <c>why</c>.
+    /// Every call that names a live session starts its countdown again, whatever the answer.
     /// </summary>
     /// <remarks>
-    /// <b>Six calls, each followed by an advance of one tick less than a whole
-    /// period, is six periods with no close</b>, which only a countdown every one of
-    /// them restarted allows. None of them is forwarded, so none holds the countdown
-    /// through a call in flight: what keeps the browser open is the restart and
-    /// nothing else. Until 2026-10-08 only a forwarded call restarted it, and this arm
-    /// would have closed the browser at the second advance.
+    /// None of these calls is forwarded, so none holds the countdown through a call in flight: only the
+    /// restart keeps the browser open over advances of one tick less than a whole period each.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryCallThatNamesALiveSessionStartsItsCountdownAgainWhateverTheAnswer()
     {
@@ -330,23 +271,18 @@ internal sealed class IdleCountdownTests
                 .Because($"'{tool}' named the session and its countdown ran out anyway, so the call did not start it again");
         }
 
-        // And with nothing more naming it, the countdown runs out.
+        // With nothing more naming it, the countdown runs out.
         await AdvanceUntilAsync(clock, ShortPeriod, () => child.HasStopped, "the session was never idle-closed once the calls stopped");
     }
 
     /// <summary>
-    /// A resume of a live session says the session is already live and that the call
-    /// started its idle countdown again, and names no time; one set to never says it
-    /// has no countdown.
+    /// A resume of a live session says that the session is already live and that the call started its idle
+    /// countdown again, and names no time; one set to never says that it has no countdown.
     /// </summary>
     /// <remarks>
-    /// <b>F2, the maintainer's words of 2026-10-08 verbatim:</b> <i>"Just generic "the
-    /// timeout has been reset" or something alike. Think of your own text."</i> The
-    /// texts are asserted as literals as well as against the method that writes them,
-    /// because a sentence compared with the method that produces it cannot tell a true
-    /// sentence from a false one.
+    /// The texts are asserted as literals as well as against the method that writes them, because a
+    /// sentence compared with the method that produces it cannot tell a true sentence from a false one.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheAlreadyLiveAnswerSaysTheCountdownStartedAgainAndNamesNoTime()
     {
@@ -390,17 +326,9 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// The seam the update reads says, of every open session, its directory, its
-    /// purpose, whether it has a window and when its countdown ends; the deadline moves
-    /// on a call that names it, is empty for never, and a closed session is not
-    /// listed.
+    /// What the update reads of every open session: its directory, its purpose, whether it has a window and
+    /// when its countdown ends. The deadline is empty for never, and a closed session is not listed.
     /// </summary>
-    /// <remarks>
-    /// <b>The contract is the update toasts' <c>UpdateHolds.HoldingSession</c> of 2026-10-08</b>:
-    /// a deadline and never a remaining time, and <see langword="null"/> exactly when
-    /// the agent set the session to never.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheCountdownsSayWhatEachOpenSessionHoldsAndMoveWithEveryCallThatNamesIt()
     {
@@ -439,8 +367,8 @@ internal sealed class IdleCountdownTests
         await Assert.That(n.ClosesAt).IsNull();
         await Assert.That(h.BrowserIsOpen).IsFalse();
 
-        // What the page is told, since 2026-12-28: which session is set never to close, because an
-        // empty countdown says it as little of one that is closing or used right now.
+        // The page is told which session never closes, because an empty countdown also means one that is
+        // closing or in use.
         var held = harness.HeldSessions().ToDictionary(session => Path.GetFileName(session.Directory), StringComparer.OrdinalIgnoreCase);
 
         await Assert.That(held["seam-never"].NeverCloses).IsTrue();
@@ -459,25 +387,14 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// A person's keyboard or mouse input in a visible window, while it is in front,
-    /// starts the session's countdown again; input in another window, or with a
-    /// hidden session's browser in front, counts for nothing; and the check runs only
-    /// while a visible session is in it.
+    /// A person's input in a visible window, while it is in front, starts the session's countdown again;
+    /// input in another window, or with a hidden session's browser in front, counts for nothing.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>F4, decided 2026-10-08 by the maintainer, in his words verbatim:</b> <i>"f4 a -
-    /// but only if this is easy."</i> The rig's desktop is a double
-    /// (<see cref="RigDesktop"/>), so no arm touches the keyboard or the mouse: it sets
-    /// the window in front and the last input's tick, and runs the check by hand.
-    /// </para>
-    /// <para>
-    /// <b>Three hours of typing, each check one tick short of the hour after the last,
-    /// is three hours with no close</b>, which only input that counted allows. Planted
-    /// red against the tree with the session never joining the check.
-    /// </para>
+    /// The desktop is a double (<see cref="RigDesktop"/>), so no test touches the keyboard or the mouse.
+    /// Three hours of typing, each check one tick short of the hour after the last, without a close is
+    /// possible only when the input counts.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APersonsInputInAVisibleWindowStartsItsCountdownAgainAndInputElsewhereDoesNot()
     {
@@ -503,20 +420,19 @@ internal sealed class IdleCountdownTests
 
         await Assert.That(rig.Desktop.CheckIsRunning).IsTrue();
 
-        // Input with the hidden browser in front counts for nothing: the hidden
-        // session closes at its ten minutes all the same.
+        // Input with the hidden browser in front counts for nothing: the hidden session closes at its ten
+        // minutes all the same.
         rig.Desktop.InFront(hiddenChild.BrowserProcessId);
         rig.Desktop.PersonTypes();
         rig.Desktop.Check();
 
-        // At its ten minutes, and the clock stands still while the close runs, so no
-        // step can carry it on towards the visible window's hour (2026-10-08).
+        // The clock stands still while the close runs, so no step can carry it on towards the visible window's
+        // hour.
         await NoCallHoldsTheCountdownAsync(harness, hidden, visible);
         clock.Advance(ShortPeriod);
         await WaitUntilAsync(() => hiddenChild.HasStopped, "the hidden session was not idle-closed at its ten minutes");
 
-        // A call BrowserAI answers itself starts the visible countdown at a moment
-        // this arm knows.
+        // A call BrowserAI answers itself starts the visible countdown at a moment this test knows.
         _ = await ResumeAsync(harness, visible, headed: true);
 
         var hour = OneMinute * SessionTimes.VisibleIdleMinutes;
@@ -535,8 +451,8 @@ internal sealed class IdleCountdownTests
                 .Because("the person typed into the window and its countdown ran out anyway");
         }
 
-        // Input with another window in front counts for nothing: one tick short of the
-        // hour since the last input that counted, and then past it, the window closes.
+        // Input with another window in front counts for nothing: one tick short of the hour since the last
+        // input that counted, and then past it, the window closes.
         await NoCallHoldsTheCountdownAsync(harness, visible);
         clock.AdvanceTicks(hour.Ticks - ManualClock.OneTick);
         rig.Desktop.InFront(4321);
@@ -549,22 +465,15 @@ internal sealed class IdleCountdownTests
 
         await WaitUntilAsync(() => visibleChild.HasStopped, "input in another window kept the visible window open");
 
-        // And with no visible session left in it, the check stops.
+        // With no visible session left in it, the check stops.
         await Assert.That(rig.Desktop.CheckIsRunning).IsFalse();
     }
 
     /// <summary>
-    /// Input in the last seconds before a visible window's hour runs out, which no
-    /// check has read yet, is read before the window is closed, and keeps it open.
+    /// The check runs every two seconds, so a person can type into the window after the last check and
+    /// before the hour. The countdown therefore makes the check once more before it decides, or the window
+    /// would close under their hands.
     /// </summary>
-    /// <remarks>
-    /// <b>The check runs every two seconds, and a person typing into the window in the
-    /// seconds before its hour must not have it closed under their hands</b>, which is
-    /// the hole the root named when F4 was proposed: <i>"The window could then close
-    /// under their hands at the hour."</i> So the countdown makes the check once more
-    /// before it decides. Planted red against the tree with that read taken out.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task InputInTheLastSecondsBeforeTheHourIsReadBeforeTheWindowIsClosed()
     {
@@ -591,9 +500,8 @@ internal sealed class IdleCountdownTests
         rig.Desktop.TimePasses();
         rig.Desktop.PersonTypes();
 
-        // The hour runs out: the countdown reads the input before it decides. The
-        // clock fires the countdown on this thread, so what it decided is readable at
-        // once: a deadline a whole hour away, and not a close that has begun.
+        // The clock fires the countdown on this thread, so what it decided is readable at once: a deadline a
+        // whole hour away, and not a close that has begun.
         await NoCallHoldsTheCountdownAsync(harness, visible);
         clock.AdvanceTicks(ManualClock.OneTick);
 
@@ -642,10 +550,8 @@ internal sealed class IdleCountdownTests
 
         var answer = await CallAsync(harness, SessionToolSurface.Init, arguments);
 
-        // ⚠️ Since 2026-10-08, F2 d and E2: an idle time longer than the mode's
-        // default is held back once at init, and the same call sent again goes
-        // through. The arms here are about the countdown and not the hold-back, which
-        // SettingsHoldBackTests holds, so the helper sends it again.
+        // An idle time longer than the mode's default is held back once at init, and the same call sent again
+        // goes through. SettingsHoldBackTests holds that behaviour, so this helper sends it again.
         if ((bool?)answer["isError"] is true && TextOf(answer).StartsWith(SettingsHoldBack.HeldBackOnce, StringComparison.Ordinal))
         {
             answer = await CallAsync(harness, SessionToolSurface.Init, (JsonObject)arguments.DeepClone());
@@ -721,30 +627,14 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// Waits, with the clock still, until no call holds the countdown of any of these sessions,
-    /// bounded by the suite's hang detector: what each exact step here waits for first.
+    /// Waits, with the clock still, until no call holds the countdown of any of these sessions.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-14, the build's choice, for the maintainer's review, within his 170
-    /// a.</b> A forwarded call holds its session's countdown while it runs and restarts it as
-    /// it lets go, and <c>BrowserProxy</c> lets go after the call's answer is on the wire. Each
-    /// step to an exact deadline here comes after a later call whose restart is done before its
-    /// answer, so a step could still meet a forwarded call's hold only if the letting go
-    /// outlasted that later call's whole round trip; the countdown was then still held at the
-    /// step, or restarted from the moved clock, and the close the arm waits for with the clock
-    /// still never came. This wait leaves that to nothing.
-    /// </para>
-    /// <para>
-    /// <b>Read through the session's own description</b>, <c>SessionManager.Held</c>, whose
-    /// <c>IdleCloseAt</c> is the countdown's <c>ClosesAt</c>: empty while a call holds it, while
-    /// it closes and once its deadline has passed. Each step here comes before its deadline with
-    /// nothing closing, so empty means held.
-    /// </para>
+    /// A forwarded call holds its session's countdown while it runs and lets go after its answer is on the
+    /// wire. A step taken before that meets a countdown that is held or restarts from the moved clock, and
+    /// the close the test waits for never comes. <c>IdleCloseAt</c> is empty while a call holds the
+    /// countdown.
     /// </remarks>
-    /// <param name="harness">The rig.</param>
-    /// <param name="directories">The sessions whose countdowns the step is about.</param>
-    /// <returns>The wait.</returns>
     private static Task NoCallHoldsTheCountdownAsync(McpTestHarness harness, params string[] directories) =>
         WaitUntilAsync(
             () => directories.All(directory => harness.HeldSessions().Any(held =>
@@ -769,13 +659,11 @@ internal sealed class IdleCountdownTests
     }
 
     /// <summary>
-    /// Moves the clock a step at a time until an event, bounded by the suite's hang
-    /// detector and by no number written here.
+    /// Moves the clock a step at a time until an event, bounded by the suite's hang detector.
     /// </summary>
     /// <remarks>
-    /// A step that meets a call still in flight re-arms the countdown for a whole
-    /// period, correctly, so the loop moves until the event instead of assuming one
-    /// step is enough; the arms assert what must NOT have happened before it.
+    /// A step that meets a call still in flight starts the countdown again for a whole period, correctly,
+    /// so one step may not be enough.
     /// </remarks>
     private static async Task AdvanceUntilAsync(ManualClock clock, TimeSpan step, Func<bool> condition, string whatWentWrong)
     {

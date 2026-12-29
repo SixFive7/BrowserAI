@@ -13,29 +13,20 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The start Windows makes for a folder link: it asks the background over the pipe, opens the
-/// folder itself, and with no background writes one line and does nothing.
+/// The start Windows makes for a folder link: it asks the background over the pipe, opens the folder
+/// itself, and with no background writes one line and does nothing.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>55 a and 71 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i> and
-/// <i>"71 a"</i>.</b> The in-process arms drive <see cref="LinkStart"/>
-/// against the product's own <see cref="BrowserAI.Background.BackgroundServer"/> on a pipe of the arm's
-/// (<see cref="BackgroundServerRig"/>), with the verbs and the desktop stood in for: no arm opens
-/// Explorer, which is <c>LinkDesktop.Windows</c> in the product and banned in the suite. The last arm starts the published binary for a link with no background, which
-/// opens nothing by design.
-/// </para>
+/// The tests drive <see cref="LinkStart"/> against the product's own background server on a pipe of
+/// their own (<see cref="BackgroundServerRig"/>). The verbs and the desktop are stood in for, so none
+/// of them opens Explorer.
 /// </remarks>
 internal sealed class LinkStartTests
 {
-    /// <summary>The scheme the arms' links carry: the test pack's.</summary>
+    /// <summary>The scheme these links carry: the test pack's.</summary>
     private const string Scheme = "browserai-test";
 
-    /// <summary>
-    /// A link clicked while no background answers writes one line, names what the link asked
-    /// for and never its token, and opens nothing.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The line names what the link asked for and never its token.</summary>
     [Test]
     public async Task ALinkWhileNoBackgroundAnswersWritesOneLineAndOpensNothing()
     {
@@ -53,11 +44,7 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Records[0].Message).DoesNotContain(token);
     }
 
-    /// <summary>
-    /// A link the background refuses writes one line with the background's reason and opens
-    /// nothing; the background was asked with the link's own token and what it names.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The background is asked with the link's own token and what the link names.</summary>
     [Test]
     public async Task ALinkTheBackgroundRefusesWritesOneLineAndOpensNothing()
     {
@@ -80,10 +67,8 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// A link the background answers with a folder is opened by the link start itself, which is
-    /// the process the browser had Windows start.
+    /// The process that the browser had Windows start opens the folder, and not the background.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ALinkTheBackgroundAnswersIsOpenedByTheLinkStartItself()
     {
@@ -104,16 +89,7 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Logged($"opened {folder} in Explorer")).IsTrue();
     }
 
-    /// <summary>
-    /// A folder the shell does not open is logged on a line of its own, as not opened, and the
-    /// link start exits with 1; the line for an opened folder is not written.
-    /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12, from the reader's pass over the folder links' texts</b>: the line
-    /// for an opened folder was written whatever the shell answered, so a refused open read
-    /// <i>"opened ..., and the shell said False."</i>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The link start exits with 1, and the line for an opened folder is not written.</summary>
     [Test]
     public async Task AFolderTheShellDoesNotOpenIsLoggedAsNotOpenedOnALineOfItsOwn()
     {
@@ -139,15 +115,9 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// An answer that names no folder is logged as what it was, an answer, and not as a
-    /// refusal; nothing is opened.
+    /// The product's background never answers so, so the background here is a stand-in that answers with an
+    /// empty result.
     /// </summary>
-    /// <remarks>
-    /// <b>Added 2026-10-12, from the reader's pass over the folder links' texts.</b> The product's
-    /// background never answers so, so the background here is a stand-in on a pipe of the
-    /// arm's that answers the question with an empty result.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnswerNamingNoFolderIsLoggedAsAnAnswerAndNotAsARefusal()
     {
@@ -193,10 +163,9 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// A link that is not one of the page's, or of another scheme than the install's, is
-    /// refused with one line before anything is asked.
+    /// A link that is not one of the page's, or of another scheme than the install's, is refused before
+    /// anything is asked.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMalformedOrForeignLinkIsRefusedWithOneLineAndNothingIsAsked()
     {
@@ -287,15 +256,9 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// The published binary started for a link with no background writes one line in its data
-    /// root's log, exits with 1, and starts nothing: no background record, no window.
+    /// Any web page can show such a link, so it must not start BrowserAI. The window watch fails the run on
+    /// any window.
     /// </summary>
-    /// <remarks>
-    /// <b>71 a</b>, end to end: the start Windows makes for a link is the one executable's
-    /// <see cref="BrowserAI.Registration.LinkScheme.LinkArgument"/>, and it must not start BrowserAI, since
-    /// any web page can show such a link. The window watch fails the run on any window.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task ThePublishedBinaryStartedForALinkWithNoBackgroundWritesOneLineAndExits()
     {
@@ -326,9 +289,7 @@ internal sealed class LinkStartTests
             .Because("a link with no background starts none");
     }
 
-    /// <summary>Reads a log file its writer may still hold open.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>Reads a log file that its writer may still hold open.</summary>
     private static async Task<string> ReadSharedAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
@@ -342,7 +303,7 @@ internal sealed class LinkStartTests
     {
         public ConcurrentQueue<string> Opened { get; } = new();
 
-        /// <summary>What the shell answers a folder it is asked to open.</summary>
+        /// <summary>What the shell answers when it is asked to open a folder.</summary>
         public bool Opens { get; set; } = true;
 
         public LinkDesktop AsDesktop() => new(

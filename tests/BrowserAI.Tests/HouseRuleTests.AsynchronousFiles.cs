@@ -6,41 +6,24 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The house rule on the files a stream is opened over: asynchronous I/O, asked for.</summary>
+/// <summary>The rule that every file stream in the tree is opened for asynchronous I/O.</summary>
 internal sealed partial class HouseRuleTests
 {
-    /// <summary>The constructor and the calls this scan reads, composed so this file is not its own offender.</summary>
+    /// <summary>
+    /// The opens this scan reads, composed so that this file does not match its own scan.
+    /// </summary>
     private static readonly string[] OpenerNeedles = ["new " + "FileStream(", "File." + "Create("];
 
-    /// <summary>The options object whose initialiser this scan reads.</summary>
     private const string OptionsNeedle = "new " + "FileStreamOptions";
 
-    /// <summary>
-    /// Every <c>FileStream</c> this tree opens asks for asynchronous I/O.
-    /// </summary>
+    /// <summary>Every <c>FileStream</c> in <c>src</c> and <c>tests</c> asks for asynchronous I/O.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The maintainer's decision 63, in his words verbatim: <i>"convert disk writes as
-    /// well. Some users have slow spinning rust."</i></b> <c>build/BannedSymbols.txt</c> bans
-    /// every <c>FileStream</c> constructor that cannot open for asynchronous I/O and leaves
-    /// the ones that take a <c>FileOptions</c>, a <c>FileStreamOptions</c> or an
-    /// <c>isAsync</c>, because each of those can. Whether one DOES is an argument's value,
-    /// which an analyzer cannot read, so this reads it: every <c>new FileStream(</c> and
-    /// every <c>File.Create(</c> in <c>src</c> and <c>tests</c> names
-    /// <c>FileOptions.Asynchronous</c>, passes <c>isAsync: true</c>, or is handed a
-    /// <c>FileStreamOptions</c> whose initialiser names it. A stream opened without it serves
-    /// every <c>ReadAsync</c> with a synchronous read on a pool thread, which is the
-    /// starvation decision 54 bans by another name.
-    /// </para>
-    /// <para>
-    /// <b>What it cannot see</b>: an options value built in a variable and handed over,
-    /// which it reports as an offence, so a shape it cannot read stops the build instead of
-    /// passing it; and <c>File.OpenHandle</c>, which this tree calls to ask a sharing
-    /// question of a file it never reads, and once for the process log's synchronous sink,
-    /// which is listed for review with <c>Logging/RollingFileWriter.cs</c>.
-    /// </para>
+    /// A stream opened without it serves every <c>ReadAsync</c> with a synchronous read on a pool thread,
+    /// which starves the pool. <c>build/BannedSymbols.txt</c> bans the constructors that cannot open
+    /// asynchronously; whether the others do is the value of an argument, which an analyzer cannot read. An
+    /// options value built in a variable is reported as an offence, so a shape the scan cannot read stops
+    /// the build. <c>File.OpenHandle</c> is not read.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryFileStreamInTheTreeIsOpenedForAsynchronousIo()
     {
@@ -58,16 +41,10 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
 
-        // Not vacuous over the tree: 95 opens on 2026-10-11, measured through this scan
-        // once the suite's children had moved to Harness/ChildRunner, and a scan that
-        // finds fewer than half of them has stopped reading. Corrected the same day
-        // (previously "the conversion of 2026-10-11 left well over a hundred opens
-        // behind it", at a floor of 100), when the scan read 94 before the lock file's
-        // probe opened through a FileStream again.
+        // The tree holds about twice this many opens. Fewer means that the scan stopped reading.
         await Assert.That(opens).IsGreaterThan(50);
 
-        // ⚠️ THE CONTROLS, synthetic because a converted tree is indistinguishable from
-        // a scan whose needle stopped matching. Composed from parts, as the needles are.
+        // Synthetic controls: a clean tree looks the same as a scan whose needle stopped matching.
         var stream = "new " + "FileStream(";
         var create = "File." + "Create(";
         var options = "new " + "FileStreamOptions";
@@ -83,20 +60,19 @@ internal sealed partial class HouseRuleTests
         await Assert.That(SynchronousOpens($"var s = {stream}path, chosen);").Offences.Count).IsEqualTo(1);
         await Assert.That(SynchronousOpens($"var s = {create}path, 4096, FileOptions.None);").Offences.Count).IsEqualTo(1);
 
-        // An options object that does not ask is an offence of its own, and the stream
-        // it is handed to is one too: the scan reads the initialiser, not its name.
+        // An options object that does not ask is an offence of its own, and so is the stream it is handed to.
         await Assert.That(SynchronousOpens($"var s = {stream}path, {options} {{ Mode = FileMode.Open }});").Offences.Count).IsEqualTo(2);
 
-        // And a mention in a comment or a string is not an open.
+        // A mention in a comment or a string is not an open.
         var mentioned = SynchronousOpens($"// {stream}path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.None);\nvar t = \"{stream}path, x)\";\nvar u = @\"{stream}path, \"\"y\"\")\";");
 
         await Assert.That(mentioned.Opens).IsEqualTo(0);
         await Assert.That(mentioned.Offences).IsEmpty();
     }
 
-    /// <summary>Every open in one file's code that does not ask for asynchronous I/O.</summary>
-    /// <param name="text">The file's text.</param>
-    /// <returns>How many opens it read, and one line per offence.</returns>
+    /// <summary>
+    /// Counts the opens in one file's code, and lists those that do not ask for asynchronous I/O.
+    /// </summary>
     private static (int Opens, IReadOnlyList<string> Offences) SynchronousOpens(string text)
     {
         var code = CodeOf(text);
@@ -163,9 +139,9 @@ internal sealed partial class HouseRuleTests
         return (opens, offences);
     }
 
-    /// <summary>The text with every comment and the inside of every literal blanked, its offsets kept.</summary>
-    /// <param name="text">A C# file's text.</param>
-    /// <returns>The code, the same length as the text.</returns>
+    /// <summary>
+    /// The text with every comment and the inside of every literal blanked, its offsets kept.
+    /// </summary>
     private static string CodeOf(string text)
     {
         var code = new StringBuilder(text);
@@ -181,7 +157,7 @@ internal sealed partial class HouseRuleTests
             }
         }
 
-        // The comments first, read once: the walk below skips what they cover.
+        // The comments first: the walk below skips what they cover.
         var comment = new bool[text.Length];
 
         foreach (var (start, end) in Commentary.SpansOf(text, ".cs"))
@@ -271,10 +247,9 @@ internal sealed partial class HouseRuleTests
         return code.ToString();
     }
 
-    /// <summary>The parenthesis that closes the one at a position, in code with its literals blanked.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="open">The opening parenthesis.</param>
-    /// <returns>Its partner, or <see langword="null"/>.</returns>
+    /// <summary>
+    /// The parenthesis that closes the one at a position, in code with its literals blanked.
+    /// </summary>
     private static int? ClosingParenthesis(string code, int open)
     {
         var depth = 0;
@@ -297,10 +272,9 @@ internal sealed partial class HouseRuleTests
         return null;
     }
 
-    /// <summary>The brace that closes the one at a position, in code with its literals blanked.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="open">The opening brace.</param>
-    /// <returns>Its partner, or -1.</returns>
+    /// <summary>
+    /// The brace that closes the one at a position, in code with its literals blanked, or -1.
+    /// </summary>
     private static int ClosingBrace(string code, int open)
     {
         var depth = 0;
@@ -323,9 +297,6 @@ internal sealed partial class HouseRuleTests
         return -1;
     }
 
-    /// <summary>An argument list on one line, cut short for a failure message.</summary>
-    /// <param name="arguments">The arguments.</param>
-    /// <returns>The shortened text.</returns>
     private static string Shortened(string arguments)
     {
         var flat = string.Join(' ', arguments.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(static part => part.Trim()));

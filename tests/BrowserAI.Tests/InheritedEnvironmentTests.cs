@@ -15,36 +15,24 @@ using Microsoft.Extensions.Logging;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// What a client hands its server in the environment, a messaging socket and its
-/// secret token among it, never reaches a log, a report, a child or the background.
+/// What a client hands its server in the environment, a messaging socket and its secret token among it,
+/// never reaches a log, a report, a child or the background.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Measured 2026-10-08, the startup measurement</b>: every Claude Code server is
-/// handed a messaging pipe and its token in its environment, so a server that writes
-/// its environment anywhere writes the token there. A relay inherits it; the
-/// background, which the Task Scheduler starts, does not, and nothing in the relay's
-/// greeting is read from the environment. These arms plant the variables in this
-/// process and read back the four places a BrowserAI process writes what it is: the
-/// status report, the process log's startup records, the block a child is started
-/// with, and the greeting a relay sends the background.
+/// Claude Code hands every server a messaging pipe and its token in the environment, so a server that
+/// writes its environment anywhere writes the token there. These tests plant the variables in this
+/// process and read back every place where a BrowserAI process writes what it is.
 /// </para>
 /// <para>
-/// <b>The names are planted three ways</b>: the measurement's two,
-/// <c>CLAUDE_CODE_MESSAGING_SOCKET</c> and <c>CLAUDE_CODE_MESSAGING_TOKEN</c>, and the
-/// spelling the build brief of 2026-10-09 gave the second,
-/// <c>CLAUDE_CODE_MESSAGING_SOCKET_TOKEN</c>, each holding a token minted for the arm.
-/// </para>
-/// <para>
-/// ⚠️ <b>The class runs beside nothing, keyless <c>[NotInParallel]</c></b>: the
-/// variables are process-wide, and every child any other arm started meanwhile would
-/// inherit them.
+/// The class runs beside nothing, with a keyless <c>[NotInParallel]</c>: the variables are
+/// process-wide, and every child another test started meanwhile would inherit them.
 /// </para>
 /// </remarks>
 [NotInParallel]
 internal sealed class InheritedEnvironmentTests
 {
-    /// <summary>The names a client's messaging socket travels under.</summary>
+    /// <summary>The names a client's messaging socket and its token travel under.</summary>
     private static readonly string[] Names =
     [
         "CLAUDE_CODE_MESSAGING_SOCKET",
@@ -53,20 +41,9 @@ internal sealed class InheritedEnvironmentTests
     ];
 
     /// <summary>
-    /// The status report a person attaches when BrowserAI is not working carries
-    /// nothing of the environment it was written in.
+    /// The status report a person attaches when BrowserAI is not working carries nothing of the
+    /// environment.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The positive control is the same report with the token in a value the report
-    /// does carry</b>, the data root, so a search that could find nothing would fail.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a report that wrote the client's messaging
-    /// variables from the environment it was written in.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStatusReportCarriesNothingOfTheEnvironment()
     {
@@ -81,32 +58,16 @@ internal sealed class InheritedEnvironmentTests
         await Assert.That(text).Contains("\"schemaVersion\"").Because("the report was not written at all");
         await AssertCarriesNoneOfItAsync(text, token, "the status report");
 
-        // The positive control.
+        // The positive control: a search that could find nothing would fail here.
         var control = await File.ReadAllTextAsync(await StatusReport.WriteAsync(state with { DataRoot = Path.Combine(output.Path, token) }, Path.Combine(output.Path, "control.json")));
 
         await Assert.That(control).Contains(token);
     }
 
     /// <summary>
-    /// The process log's startup records, the one every mode writes first and the
-    /// background's own, carry nothing of the environment the process was started with.
+    /// The startup record every mode writes first and the background's own carry nothing of the
+    /// environment.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The records are written through the product's own log</b>, to a file in a
-    /// scratch data root, with exactly the values the program gives them: the build, the
-    /// pid, the image, the working directory and the linked SQLite.
-    /// </para>
-    /// <para>
-    /// <b>The positive control is a record whose own parameter carries the token</b>,
-    /// read back from a file of its own.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a log writer that wrote the client's
-    /// messaging variables from the environment into every record.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStartupRecordsCarryNothingOfTheEnvironment()
     {
@@ -118,7 +79,7 @@ internal sealed class InheritedEnvironmentTests
 
         string? written;
 
-        // Exactly what the program hands the startup record, read first.
+        // Exactly what the program hands the startup record.
         var image = Environment.ProcessPath ?? "<unknown>";
         var workingDirectory = Environment.CurrentDirectory;
         var sqlite = Sqlite.Version;
@@ -164,23 +125,13 @@ internal sealed class InheritedEnvironmentTests
     }
 
     /// <summary>
-    /// A session's child is started with none of the client's messaging variables, while
-    /// a variable the child is allowed planted the same way reaches it, and nothing the
-    /// session host logged while opening the session carries the token.
+    /// A session's child is started with none of the client's messaging variables, while an allowed
+    /// variable planted the same way reaches it, and nothing the session host logged carries the token.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The child's block is an allowlist</b> (<see cref="ChildEnvironment"/>), so the
-    /// messaging variables are absent by construction; this holds the construction, and
-    /// the session the host opens, whose launch is recorded by the rig as the product
-    /// built it. <c>NODE_EXTRA_CA_CERTS</c> is the positive control, an allowed name that
-    /// nothing in this process reads.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against an allowlist that named the messaging token.
-    /// </para>
+    /// The child's block is an allowlist (<see cref="ChildEnvironment"/>). <c>NODE_EXTRA_CA_CERTS</c> is
+    /// the positive control: an allowed name that nothing in this process reads.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AChildIsStartedWithNoneOfTheMessagingVariables()
     {
@@ -226,20 +177,9 @@ internal sealed class InheritedEnvironmentTests
     }
 
     /// <summary>
-    /// The greeting a relay sends the background carries nothing of the environment the
-    /// client handed the relay.
+    /// The greeting carries every fact about the client, because the background never sees the client's
+    /// environment. This holds that nothing else of that environment is in it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The greeting carries every fact about the client</b>, because the background
-    /// never sees the client's environment, and the engine's own remarks say nothing in
-    /// it is read from this process's environment. This holds that for the frame itself.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-09</b> against a greeting that carried the messaging token.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheRelaysGreetingCarriesNothingOfTheEnvironment()
     {
@@ -255,28 +195,9 @@ internal sealed class InheritedEnvironmentTests
     }
 
     /// <summary>
-    /// What the relay reads of its client's environment to name the conversation carries
-    /// nothing of the messaging variables, while a folder planted where it does read
-    /// reaches the greeting.
+    /// What the relay reads of its client's environment to name the conversation carries nothing of the
+    /// messaging variables.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Added 2026-10-10 with the maintainer's 1.1 c</b>: the relay reads four variables
-    /// by name, the entrypoint, <c>CLAUDE_CONFIG_DIR</c>, <c>CLAUDE_CODE_SESSION_ID</c>
-    /// and <c>USERPROFILE</c>, and sends the folder and the session they name to the
-    /// background. This holds the product's own reading, over this process's real
-    /// environment and parent, with the messaging variables planted.
-    /// </para>
-    /// <para>
-    /// <b>The positive control is the token planted in <c>CLAUDE_CONFIG_DIR</c></b>,
-    /// which the reading does carry, so a search that could find nothing would fail.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-10</b> against a reading that carried every variable whose
-    /// name begins <c>CLAUDE_CODE_</c>.
-    /// </para>
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task WhatTheRelayReadsToNameTheConversationCarriesNothingOfTheMessagingVariables()
     {
@@ -294,7 +215,7 @@ internal sealed class InheritedEnvironmentTests
         await Assert.That(greeting).Contains("claudeConfig").Because("the reading read nothing at all");
         await AssertCarriesNoneOfItAsync(greeting, token, "what the relay read for the conversation");
 
-        // The positive control.
+        // The positive control: a token planted in a variable the relay does read reaches the greeting.
         string control;
 
         using (Plant(token, (Relay.ClientRecognition.ConfigFolderVariable, @"C:\Users\someone\claude-" + token)))
@@ -305,14 +226,11 @@ internal sealed class InheritedEnvironmentTests
         await Assert.That(control).Contains(token);
     }
 
-    /// <summary>A token no file and no log on this machine can hold by chance.</summary>
-    /// <returns>The token.</returns>
     private static string NewToken() => $"suite-messaging-token-{Guid.NewGuid():N}";
 
-    /// <summary>Plants the client's messaging variables, and any others an arm names, for the scope.</summary>
-    /// <param name="token">The token every messaging variable carries.</param>
-    /// <param name="others">Further variables, as a client's environment might hold them.</param>
-    /// <returns>The scope, which puts back what was there.</returns>
+    /// <summary>
+    /// Plants the client's messaging variables, and any others a test names, until the scope is disposed.
+    /// </summary>
     private static EnvironmentScope Plant(string token, params (string Name, string Value)[] others)
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -330,11 +248,6 @@ internal sealed class InheritedEnvironmentTests
         return new EnvironmentScope(values);
     }
 
-    /// <summary>Holds that a text carries neither the token nor any of the names.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="token">The token.</param>
-    /// <param name="what">What the text is, for the message.</param>
-    /// <returns>The assertion task.</returns>
     private static async Task AssertCarriesNoneOfItAsync(string text, string token, string what)
     {
         await Assert.That(text).DoesNotContain(token).Because($"{what} carries the client's messaging token");
@@ -345,9 +258,7 @@ internal sealed class InheritedEnvironmentTests
         }
     }
 
-    /// <summary>Reads a log file the way a person does while it may still be open.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>Its text.</returns>
+    /// <summary>Reads a log file that may still be open for writing.</summary>
     private static async Task<string> ReadSharedAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);

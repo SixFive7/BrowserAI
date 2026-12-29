@@ -12,40 +12,27 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The acceptance test for zero process leakage: a real descendant tree, every
-/// member proven to be in the job, the launcher hard-killed from outside, and
-/// nothing left alive.
+/// Nothing leaks: a real tree of descendants, every member proven to be in the job, the launcher killed
+/// from outside, and nothing left alive.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The kill has to come from outside, and the launcher has to be a separate
-/// process.</b> What is being proven is that containment survives BrowserAI
-/// dying without running any code -- no <c>finally</c>, no shutdown hook, no
-/// handler. That is why the test host starts a launcher process, and why it
-/// terminates that launcher instead of asking it to exit.
+/// The launcher is a separate process and is terminated from outside, because containment has to hold
+/// when BrowserAI dies without running any code.
 /// </para>
 /// <para>
-/// <b>What answers "is this pid in our job?"</b> is the launcher, because the
-/// job is unnamed and never duplicated, so no other process can hold a handle
-/// to it. The launcher writes what it found and the host asserts on the file.
+/// The launcher answers whether a pid is in the job, because the job has no name and its handle is
+/// never duplicated. It writes what it found to a file, and the test reads that.
 /// </para>
 /// <para>
-/// <b>Two independent enumerations, deliberately.</b> The kernel's own member
-/// list from <c>QueryInformationJobObject</c>, and a toolhelp descendant walk
-/// seeded from an I/O completion port on the job. The seeding is what closes
-/// the gap between them: a process whose parent has already exited is
-/// re-parented and invisible to a pure parent-child walk, and would be missed
-/// by a check that only walked. The two lists must agree in both directions.
-/// ⚠️ <i>Added 2026-10-12 by addition, 95 a:</i> the launcher holds each member
-/// from its join message and seeds the walk with those processes, never with a
-/// bare pid, which
-/// <see cref="APidThePortReportedThatNamesAProcessOutsideTheJobIsNeitherWalkedNorCounted"/>
-/// holds.
+/// Two lists have to agree in both directions: the kernel's own member list, and a walk of descendants
+/// seeded from an I/O completion port on the job. A process whose parent has exited is invisible to a
+/// walk alone. The launcher holds each member from its join message, because by the time of the walk a
+/// bare pid may name another process.
 /// </para>
 /// <para>
-/// <b>Nothing here matches a process by image name at any step</b>, including
-/// the survivor check. Every pid was recorded when it was spawned and is
-/// re-validated against its recorded creation time before anything acts on it.
+/// Nothing here finds a process by its image name. A pid is checked against its recorded creation time
+/// before anything acts on it.
 /// </para>
 /// </remarks>
 internal sealed class JobContainmentTests
@@ -53,25 +40,20 @@ internal sealed class JobContainmentTests
     private static readonly string ProbePath = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
     /// <summary>
-    /// How long the launcher gets to bring a tree up and report on it. Generous:
-    /// a slow machine starting a runtime is the normal reason this is slow, and
-    /// a tight deadline here reports as a containment failure.
+    /// How long the launcher gets to bring a tree up and report on it. A tight bound would report a slow
+    /// machine as a containment failure.
     /// </summary>
     private static readonly TimeSpan ReportPatience = TestDefaults.ProcessHang;
 
     /// <summary>
-    /// How long every member of the tree gets to be gone after the launcher is
-    /// terminated. <c>KILL_ON_JOB_CLOSE</c> is a kernel operation, so this is
-    /// scheduling latency, not a shutdown sequence.
+    /// How long every member of the tree gets to be gone after the launcher is terminated.
     /// </summary>
     private static readonly TimeSpan TeardownPatience = TestDefaults.ProcessHang;
 
     /// <summary>
-    /// A node child that spawns two of its own, then reports the tree. The
-    /// spawn is deliberately <c>detached: false</c>-shaped -- an ordinary
-    /// <c>child_process.spawn</c> -- because that is what puts the grandchildren
-    /// in libuv's permissive job, which is the configuration that would leak if
-    /// ours were misconfigured.
+    /// A node child that starts two of its own and then reports the tree. An ordinary
+    /// <c>child_process.spawn</c> puts them in libuv's permissive job, which is the configuration that
+    /// leaks when the outer job is wrong.
     /// </summary>
     private const string NodeTreeScript =
         "const cp=require('child_process');const fs=require('fs');" +
@@ -83,28 +65,20 @@ internal sealed class JobContainmentTests
     [Test]
     public async Task ADescendantTreeIsContainedAndNothingSurvivesTheLauncher()
     {
-        // The probe child reproduces libuv's job shape around itself before it
-        // spawns anything, so this arm exercises the nested-permissive-job case
-        // on a machine with no payload built.
+        // The probe child puts libuv's kind of job around itself before it spawns anything, so this covers the
+        // nested permissive job on a machine with no payload built.
         var report = await RunAsync("job-probe-tree", ProbePath, ["job-child", "{ready}", "3"], expectedMinimumProcesses: 4);
         var child = report["childReport"]!;
 
-        // 5 is ERROR_ACCESS_DENIED, and this is the fact the whole guarantee
-        // rests on: with no permissive job in the chain, a job that grants no
-        // breakaway converts an escape attempt into a launch failure. Nothing
-        // was created, so there is no pid.
+        // 5 is ERROR_ACCESS_DENIED: without a permissive job in the chain, a job that grants no breakaway
+        // turns an escape into a failed launch, and no process is created.
         await Assert.That((int)child["breakawayFromOurJobAlone"]!["error"]!).IsEqualTo(5);
         await Assert.That((int)child["breakawayFromOurJobAlone"]!["pid"]!).IsEqualTo(0);
 
-        // With libuv's permissive job nested inside ours the answer is
-        // different, and it took a failing assertion to find out. The launch
-        // SUCCEEDS -- error 0 -- because the request is granted by the inner
-        // job. What it cannot do is leave ours: a breakaway walks up the
-        // hierarchy and stops at the first job that does not permit it.
-        //
-        // So the assertion is not on the return value at all. It is that the
-        // process which did break away is in the walk above, where every row
-        // has already been asserted to be in our job.
+        // With libuv's permissive job inside ours the launch succeeds, because the inner job grants the
+        // request. The child still cannot leave ours: a breakaway goes up the hierarchy and stops at the first
+        // job that does not permit it. So what counts is that the child is in the walk, where every row is
+        // held to be in our job.
         var escaper = (int)child["breakawayInsideNestedJob"]!["pid"]!;
 
         await Assert.That((int)child["breakawayInsideNestedJob"]!["error"]!).IsEqualTo(0);
@@ -113,50 +87,18 @@ internal sealed class JobContainmentTests
     }
 
     /// <summary>
-    /// <b>A pid that vanishes between the walk and the query is EXITED, and a
-    /// query that fails for any other reason is still a failure.</b>
+    /// A pid that vanishes between the walk and the query is exited, and a query that fails for any other
+    /// reason is still a failure.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The race this closes, and what it cost.</b> On 2026-09-16, on a
-    /// docs-only commit,
-    /// <see cref="ADescendantTreeIsContainedAndNothingSurvivesTheLauncher"/> went
-    /// red <i>after</i> <c>escapees == 0</c> had already passed: a row came back
-    /// with a null <c>inOurJob</c> because <c>OpenProcess</c> failed for a
-    /// descendant that had exited between the toolhelp walk and the per-row
-    /// query. Nothing about containment was in question -- an exited process is
-    /// not a survivor and cannot be an escapee -- but the rig had no way to
-    /// express <i>gone</i>, so it expressed <i>unknown</i>, and the host reads
-    /// unknown as failure. A re-run was green, which is the signature of a rig
-    /// race and not a product defect.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>This is a classification, not a retry and not a suppression, and
-    /// the third arm is what says so.</b> Nothing re-queries and nothing waits;
-    /// the verdict is taken from what Windows said the first time. An error that
-    /// is not one of the two vanished-pid shapes is still
-    /// <see cref="ProcessQueryVerdict.Verdict.Unreadable"/>, which is still a red
-    /// row carrying its note -- so the change cannot absorb a genuine failure to
-    /// read a process.
-    /// </para>
-    /// <para>
-    /// <b>The error numbers are MEASURED here, not asserted from
-    /// memory.</b> Two live controls run beside the synthetic ones: a process
-    /// this arm starts and waits for is opened after it is gone, and the error
-    /// that comes back is compared against the constant the classification keys
-    /// on; and the same open against a pid that <i>is</i> alive succeeds, so the
-    /// failing read is a real reading and not a call that can only ever
-    /// fail. A table of constants with no live control would be a test of what
-    /// somebody typed.
-    /// </para>
+    /// An exited process is neither a survivor nor an escapee, so it must not fail a containment test. The
+    /// error number that means it is measured here, against a process that has gone and one that is alive.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWalkedPidThatVanishedBeforeTheQueryIsExitedAndAnyOtherFailureIsStillAFailure()
     {
-        // ---- The live control: what Windows ACTUALLY says about a gone pid ---
-        // cmd /c exit runs and returns; nothing holds a handle to it afterwards
-        // except this Process object, which is disposed before the open.
+        // What Windows says about a pid that has gone. Nothing holds a handle to this process once its Process
+        // object is disposed.
         int gonePid;
 
         using (var transient = Process.Start(new ProcessStartInfo(
@@ -165,8 +107,8 @@ internal sealed class JobContainmentTests
         {
             UseShellExecute = false,
 
-            // Redirecting the streams does not suppress the console; this would
-            // otherwise flash a window on the maintainer's screen once a run.
+            // Redirecting the streams does not suppress the console, so without this a window would flash on the
+            // screen.
             CreateNoWindow = true,
         })!)
         {
@@ -174,9 +116,7 @@ internal sealed class JobContainmentTests
             await transient.WaitForExitAsync();
         }
 
-        // The .NET Process object held the last handle; with it disposed the pid
-        // names nothing. A hang detector, not a promptness claim: the pid is
-        // released when the last handle closes, and nothing here is timed.
+        // The pid is released when the last handle closes. A hang detector, not a budget.
         var deadline = Stopwatch.StartNew();
         int goneError;
 
@@ -190,13 +130,12 @@ internal sealed class JobContainmentTests
             .IsEqualTo(ProcessQueryVerdict.InvalidParameter)
             .Because("the classification below keys on this number and it must be the one Windows actually returns");
 
-        // And the other half of the live control: a pid that IS alive opens, so
-        // the reading above is a reading and not a call that always fails.
+        // The control: a pid that is alive opens, so the failed open above is a real reading.
         await Assert.That(ProcessIdentity.OpenProcessErrorFor(Environment.ProcessId))
             .IsEqualTo(0)
             .Because("a probe that can only ever fail proves nothing about the failing case");
 
-        // ---- The classification, over that measured number and its sibling ---
+        // The classification, over that measured number and its sibling.
         await Assert.That(ProcessQueryVerdict.ForFailedOpen(goneError))
             .IsEqualTo(ProcessQueryVerdict.Verdict.Exited);
 
@@ -204,10 +143,7 @@ internal sealed class JobContainmentTests
             .IsEqualTo(ProcessQueryVerdict.Verdict.Exited)
             .Because("PROCESS_QUERY_LIMITED_INFORMATION is granted over every same-user unprotected process, so a denial means the pid was recycled and the process we walked has gone");
 
-        // ---- And the direction that must NOT move -----------------------------
-        // Each of these is a real Win32 error that is not a vanished pid, and
-        // each must stay a failure. If this arm ever goes green on all of them
-        // the classification has become a suppression.
+        // Real Win32 errors that do not mean a vanished pid. Each must stay a failure.
         foreach (var unrelated in new[]
         {
             6,    // ERROR_INVALID_HANDLE
@@ -223,36 +159,15 @@ internal sealed class JobContainmentTests
     }
 
     /// <summary>
-    /// <b>A join message whose pid names a process outside the job seeds nothing</b>, and the
-    /// walk neither reaches that process nor counts it.
+    /// A join message whose pid names a process outside the job seeds nothing, and the walk neither reaches
+    /// that process nor counts it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>95 a, decided 2026-10-12 by the maintainer, in his words verbatim: <i>"95 your
-    /// recommendation"</i>.</b> The Chromium arm of <see cref="BrowserContainmentTests"/> went
-    /// red in 4 of 77 full runs, the last time with <c>escapees</c> 2. The launcher seeded its
-    /// walk with every pid the job's port had reported, as a bare number, so a helper Chromium
-    /// had retired before the walk, whose pid Windows had given to a process outside the job,
-    /// was seeded, walked, opened and counted, and a console process brings a <c>conhost</c>
-    /// child the walk then reaches too.
-    /// </para>
-    /// <para>
-    /// <b>The plant is that join message, posted to the port by hand</b>: the launcher's
-    /// <c>job-launcher-told-of</c> mode posts one more, in the shape the job's own have, naming
-    /// this test host, which is alive and outside the launcher's job. A walk seeded by bare pid
-    /// counts the test host and everything it started; a launcher that opens each member at
-    /// its join message and keeps it only when <c>IsProcessInJob</c> says it is the job's
-    /// drops it there, and says so in the report's <c>joinsNotHeld</c>.
-    /// </para>
-    /// <para>
-    /// <b>Watched red 2026-10-12 at <c>1c4ea1a3</c></b>, the walk as it stood, under the suite
-    /// lock: <i>"Expected to be 0, because the launcher counted 43 walked process(es) outside
-    /// its job"</i>, the first row the test host itself and the rest what it had started, its
-    /// probes and their <c>node</c>, <c>conhost</c>, Chromium and Firefox processes, nine of
-    /// them already gone and read without an image path.
-    /// </para>
+    /// The pid of a helper that Chromium has retired can belong to a process outside the job by the time of
+    /// the walk. The launcher's <c>job-launcher-told-of</c> mode posts such a join message by hand, naming
+    /// this test host, which is outside the launcher's job. A launcher that seeds its walk with bare pids
+    /// counts the test host and everything it started.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task APidThePortReportedThatNamesAProcessOutsideTheJobIsNeitherWalkedNorCounted()
     {
@@ -272,35 +187,16 @@ internal sealed class JobContainmentTests
     }
 
     /// <summary>
-    /// <b>A walked member that has exited by the time its row is read is <c>Exited</c></b>,
-    /// counted neither in the job nor out of it, while a handle still holds it.
+    /// A walked member that has exited by the time its row is read is <c>Exited</c>, counted neither in the
+    /// job nor out of it, while a handle still holds it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>95 c, decided 2026-10-12 by the maintainer, in his words verbatim: <i>"95 your
-    /// recommendation"</i>.</b> A Chromium helper that retires during the walk is still an
-    /// object Windows answers for while the browser holds a handle to it: <c>OpenProcess</c> on
-    /// its pid succeeds and <c>IsProcessInJob</c> says it is in the job, while neither the
-    /// job's own list nor a toolhelp snapshot names it any more (20 of 20, measured
-    /// 2026-10-12, [kb](../../internals/kb/windows/job-objects.md)). A query that asks the job first
-    /// reads that corpse as a live member, which is the red of 2026-10-11: a row whose
-    /// <c>inOurJob</c> was true and whose <c>inJobProcessIdList</c> was false.
-    /// </para>
-    /// <para>
-    /// <b>The plant ends one member between the walk and its row and holds it open</b>: the
-    /// launcher's <c>job-launcher-ending-one</c> mode ends the child's first grandchild, a
-    /// member of the launcher's own job whose pid and creation time it checks first, waits for
-    /// its exit and keeps the handle. Its row has to read <c>Exited</c>, with no membership
-    /// read off it at all.
-    /// </para>
-    /// <para>
-    /// <b>Watched red 2026-10-12 at <c>1c4ea1a3</c></b>, under the suite lock: <i>"Expected to
-    /// be equal to "Exited" ... but received "Queried""</i>. The walk as it stood opened the
-    /// ended member again by its pid, the open succeeded, and <c>IsProcessInJob</c> read it as
-    /// a live member of the job.
-    /// </para>
+    /// Windows still answers for an exited process that somebody holds a handle to: <c>OpenProcess</c> on
+    /// its pid succeeds and <c>IsProcessInJob</c> says that it is in the job, while neither the job's own
+    /// list nor a toolhelp snapshot names it. A query that asks the job first reads it as a live member.
+    /// The launcher's <c>job-launcher-ending-one</c> mode ends one member between the walk and its row and
+    /// keeps the handle.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AWalkedMemberThatHadExitedByItsQueryIsExitedAndCountedNeitherWay()
     {
@@ -325,14 +221,8 @@ internal sealed class JobContainmentTests
     [Test]
     public async Task TheBundledNodeAndItsDescendantsAreContained()
     {
-        // ⚠️ The gate, not a degraded branch. Until 2026-08-16 a missing payload
-        // took a fallback that asserted the tree was absent as a whole and
-        // reported this test as PASSED -- so a run that never started the
-        // bundled node produced the same four numbers as one that did, which is
-        // the exact defect `SuiteEnvironment` exists to make impossible. It is
-        // now a loud skip, and a failure under BROWSERAI_RELEASE_RUN=1; the
-        // "built but incomplete" case the fallback used to catch is
-        // `CapabilityState.Partial`, which fails in either mode.
+        // A missing payload skips this test loudly, so that a run that never started the bundled node does not
+        // pass for one that did.
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var node = RepositoryPayload.Layout.NodeExecutable;
@@ -341,51 +231,24 @@ internal sealed class JobContainmentTests
     }
 
     /// <summary>
-    /// The PowerShell the gate drivers run under, the Microsoft Store's packaged one
-    /// included, is in the job with everything it starts, and nothing it started survives
-    /// the launcher.
+    /// The PowerShell the gate drivers run under, the Microsoft Store's packaged one included, is in the
+    /// job with everything it starts, and nothing it started survives the launcher.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ⚠️ <b>The maintainer's 188 a, 2026-11-18, in his words verbatim:</b> <i>"188 a - only
-    /// surface this question again after you have verified if that solution works."</i>
-    /// The Store's PowerShell 7.7 is an app execution alias, for which Windows refuses the
-    /// job list, so <c>JobLauncher</c> starts it suspended with the desktop-app policy that
-    /// keeps its descendants in its package's environment, assigns it and resumes it.
-    /// Without the policy the process PowerShell starts is created outside the job and
-    /// outlives it, measured 2026-11-18
-    /// ([kb](../../internals/kb/windows/processes.md#a-packaged-executable-is-refused-a-job-list-and-what-it-starts-leaves-the-job-unless-the-desktop-app-policy-keeps-it----measured-2026-11-18)).
+    /// The Store's PowerShell 7.7 is an app execution alias, for which Windows refuses the job list. So
+    /// <c>JobLauncher</c> starts it suspended, with the desktop-app policy that keeps its descendants in
+    /// its package's environment, assigns it and resumes it. Without the policy the process PowerShell
+    /// starts is created outside the job and outlives it; internals/kb/windows/processes.md says how to
+    /// check it again.
     /// </para>
     /// <para>
-    /// <b>Both ways a driver starts a child</b>: <c>Process.Start</c> with
-    /// <c>UseShellExecute</c> off, and <c>Start-Process -NoNewWindow</c>. The child is the
-    /// test probe's holder, which outlives the arm's patience, and PowerShell writes its pid
-    /// to the ready file. The arm requires that pid in the walk of the job's tree, whose
-    /// every row is held to be in the job and gone after the launcher, so a child the walk
-    /// could not reach fails the arm and never passes it vacuously.
-    /// </para>
-    /// <para>
-    /// <b>PowerShell makes the ready file empty before it starts its child and writes it 3 s
-    /// after</b>, since 2026-12-25, so every run of this arm meets a report that exists before
-    /// it is written. <c>Set-Content</c> leaves that gap by itself, and in a full run of that day
-    /// the launcher read the file inside it, reported no child and the arm failed on the missing
-    /// value. The launcher as it was reads once the tree has been still for a second, inside
-    /// the 3 s, and both arms were watched red against it.
-    /// </para>
-    /// <para>
-    /// <b>It writes with <c>WriteAllText</c> since 2026-12-28</b> (<i>previously
-    /// <c>Set-Content</c></i>), which writes beside a reader that shares the file for writing, as
-    /// the launcher's does. <c>Set-Content</c> is refused beside any reader, and two full runs of
-    /// that day waited ten minutes on a report the launcher's own look had kept from being written.
-    /// </para>
-    /// <para>
-    /// <b>Whatever PowerShell the search path names</b>, the way <c>GateDriverTests</c> runs
-    /// the drivers: where that PowerShell is not packaged the launch is an ordinary one, held
-    /// to the same claim.
+    /// PowerShell makes the ready file empty before it starts its child and fills it 3 seconds later, so
+    /// every run meets a report that exists before it is written. It writes with <c>WriteAllText</c>, which
+    /// works beside a reader that shares the file for writing. <c>Set-Content</c> is refused beside any
+    /// reader, and the report would never be written.
     /// </para>
     /// </remarks>
-    /// <param name="how">How PowerShell starts its child.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("process-start")]
     [Arguments("start-process")]
@@ -411,17 +274,12 @@ internal sealed class JobContainmentTests
             .Because($"the process PowerShell started is not in the walk of the job's tree, so it was outside the job. The launcher reported: {report.ToJsonString()}");
     }
 
-    /// <summary>
-    /// Only an app execution alias takes the packaged launch: an ordinary executable, a
-    /// directory junction, a directory and a path that does not exist take the job list.
-    /// </summary>
+    /// <summary>Only an app execution alias takes the packaged launch.</summary>
     /// <remarks>
-    /// <b>The positive half is the PowerShell the search path names</b>, an alias exactly
-    /// when it is under <c>%LOCALAPPDATA%\Microsoft\WindowsApps</c>, where Windows puts the
-    /// aliases of packaged apps. The junction is the control that the reparse tag is read
-    /// and not only the reparse-point attribute, because a junction has that attribute too.
+    /// Windows puts the aliases of packaged apps under <c>%LOCALAPPDATA%\Microsoft\WindowsApps</c>. A
+    /// junction is a reparse point too, so it shows that the reparse tag is read and not only the
+    /// attribute.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OnlyAnAppExecutionAliasTakesThePackagedLaunch()
     {
@@ -449,17 +307,12 @@ internal sealed class JobContainmentTests
     }
 
     /// <summary>
-    /// Runs one arm of the acceptance test end to end.
+    /// Runs one launcher end to end, holds its tree to the containment claims, and returns its report.
     /// </summary>
-    /// <param name="label">Names the scratch directory, so a leftover says which arm left it.</param>
-    /// <param name="command">The executable the launcher starts inside the job.</param>
-    /// <param name="arguments">Its arguments. A literal <c>{ready}</c> is replaced by the ready-file path.</param>
-    /// <param name="expectedMinimumProcesses">The smallest tree that counts as having been built at all.</param>
-    /// <param name="mode">
-    /// The launcher's mode and the arguments before its own, <c>job-launcher</c> when
-    /// <see langword="null"/>; a planted run names one of the planted modes.
-    /// </param>
-    /// <returns>The launcher's report.</returns>
+    /// <remarks>
+    /// A literal <c>{ready}</c> in the arguments is replaced by the path of the ready file. Without a mode
+    /// the launcher runs as <c>job-launcher</c>.
+    /// </remarks>
     private static async Task<JsonObject> RunAsync(
         string label,
         string command,
@@ -473,8 +326,8 @@ internal sealed class JobContainmentTests
         var donePath = Path.Combine(scratch.Path, "done");
         var reportPath = Path.Combine(scratch.Path, "report.json");
 
-        // The suite's own job, so an assertion that throws below cannot leave
-        // the launcher -- or anything under it -- running.
+        // The suite's own job, so an assertion that throws below leaves neither the launcher nor anything
+        // under it running.
         using var scope = new JobObjectScope();
 
         var launcher = await scope.LaunchAsync(
@@ -484,16 +337,14 @@ internal sealed class JobContainmentTests
                 .. mode ?? ["job-launcher"],
                 scratch.Path,
                 readyFile,
-                // One budget: the launcher's ready-wait is this test's patience.
-                // It used to be a 60 s constant inside the probe, under a host
-                // advertising 90 s -- see JobProbe.Launcher's remarks.
+                // The launcher waits for the ready file as long as this test waits for the launcher.
                 ReportPatience.TotalSeconds.ToString(CultureInfo.InvariantCulture),
                 command,
                 .. arguments.Select(argument => argument.Replace("{ready}", readyFile, StringComparison.Ordinal)),
             ]);
 
-        // Recorded now, while the process is certainly the one we started. The
-        // pair (pid, creation time) is the identity from here on.
+        // Recorded now, while the process is certainly the one we started. The pid and the creation time
+        // together are its identity from here on.
         var launcherCreated = ProcessIdentity.CreationTimeOf(launcher.Id);
 
         await LauncherWait.ForDoneAsync(donePath, ReportPatience, scratch.Path, launcher.Id, launcherCreated);
@@ -501,14 +352,13 @@ internal sealed class JobContainmentTests
         var report = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(reportPath))!;
         var walk = report["walk"]!.AsArray();
 
-        // 95 d: a failure names the rows it is about and keeps the report the scratch
-        // directory takes with it. See ContainmentReport.
+        // A failure names the rows it is about and keeps the report, which the scratch directory would take
+        // with it.
         var kept = ContainmentReport.KeptPathFor(label);
 
         try
         {
-            // The flags, read back inside the launcher from the job that actually
-            // contained this tree.
+            // The flags, read back inside the launcher from the job that contained this tree.
             await Assert.That((uint)report["limitFlags"]!).IsEqualTo(0x00002000u);
             await Assert.That((uint)report["uiRestrictions"]!).IsEqualTo(0u);
             await Assert.That((bool)report["handleIsInheritable"]!).IsFalse();
@@ -525,49 +375,37 @@ internal sealed class JobContainmentTests
 
                 await Assert.That(pid).IsNotEqualTo(0).Because(said);
 
-                // ⚠️ THE KERNEL'S MEMBERSHIP SNAPSHOT IS ASSERTED FOR EVERY ROW,
-                // whatever the per-row query managed. This is the containment claim
-                // and it does not weaken below: a process the walk reached must have
-                // been in the job's own member list, taken either side of the walk.
+                // Asserted for every row, whatever the query of that row managed: a process the walk reached was in
+                // the job's own member list.
                 await Assert.That((bool)row["inJobProcessIdList"]!).IsTrue().Because(said);
 
                 if (verdict is nameof(ProcessQueryVerdict.Verdict.Exited))
                 {
-                    // It was gone before the row could be queried, which is
-                    // containment holding and not failing: an exited process is
-                    // neither a survivor nor an escapee, and the teardown assertion
-                    // below covers it in the only sense that remains. The note says
-                    // what happened, so this branch is visible in the report and
-                    // not silent.
+                    // It was gone before its row was queried, so it is neither a survivor nor an escapee. The note says so
+                    // in the report.
                     await Assert.That((string)row["note"]!).Contains("between the walk and the query").Because(said);
                     continue;
                 }
 
-                // IsProcessInJob for every pid in the descendant tree, and the
-                // kernel's own member list for the same pid. Either alone can be
-                // incomplete; disagreeing is the interesting case.
+                // IsProcessInJob and the kernel's own member list, for the same pid. Either alone can be incomplete.
                 await Assert.That(verdict).IsEqualTo(nameof(ProcessQueryVerdict.Verdict.Queried)).Because(said);
                 await Assert.That((bool?)row["inOurJob"] is true).IsTrue().Because(said);
                 await Assert.That((string)row["note"]!).IsEmpty().Because(said);
             }
 
-            // The cross-check in the other direction: a job member the walk never
-            // reached would mean the seeding failed.
+            // The other direction: a job member the walk never reached means that the seeding failed.
             await Assert.That(report["jobMembersTheWalkMissed"]!.AsArray().Count).IsEqualTo(0).Because(ContainmentReport.Kept(kept));
 
             var recorded = walk
                 .Select(row => ((int)row!["pid"]!, (long)row["createdFileTime"]!))
                 .ToList();
 
-            // The event under test. TerminateProcess, not a graceful stop: the
-            // launcher runs no code after this line, so nothing but the kernel
-            // closing its last job handle can be what cleans up.
+            // TerminateProcess, not a graceful stop: the launcher runs no code after this, so only the kernel
+            // closing its last job handle can clean up.
             ProcessIdentity.Terminate(launcher.Id, launcherCreated);
 
-            // The launcher goes in the same list. TerminateProcess only INITIATES
-            // termination and returns immediately, so a check made on the next line
-            // races the kernel -- measured 2026-08-16, the tree was already gone
-            // while the launcher had not finished terminating.
+            // The launcher is in the same list, because TerminateProcess returns before the process has gone, and
+            // a check on the next line races the kernel.
             recorded.Add((launcher.Id, launcherCreated));
 
             var survivors = await WaitForNoneAliveAsync(recorded, TeardownPatience);
@@ -583,39 +421,16 @@ internal sealed class JobContainmentTests
         }
     }
 
-    /// <summary>
-    /// A child inherits this launch's three pipe ends and <b>nothing else in the
-    /// process</b>.
-    /// </summary>
+    /// <summary>A child inherits this launch's three pipe ends and nothing else in the process.</summary>
     /// <remarks>
     /// <para>
-    /// <b>Asserted through the consequence and not through the handle
-    /// table.</b> A Windows pipe reaches EOF when its <i>last</i> write handle
-    /// closes, which is not the same event as the process that created it
-    /// letting go. So the test creates a pipe that belongs to nobody in
-    /// particular, makes its write end inheritable exactly as
-    /// <c>ChildPipes.Create</c> makes a launch's child ends inheritable, launches
-    /// a child through the product's own launcher, and then drops its own copy of
-    /// that write end. If the child inherited it, the read below never returns.
+    /// A Windows pipe reaches its end when its last write handle closes. <c>bInheritHandles: true</c>
+    /// duplicates every inheritable handle in the process, so a child can hold the write end of another
+    /// launch's pipe, and the read of that sibling session never ends.
     /// </para>
     /// <para>
-    /// <b>That is the defect, not a proxy for it.</b>
-    /// <c>bInheritHandles: true</c> duplicates every inheritable handle in the
-    /// process, and with several sessions opening at once the pipe ends of a
-    /// launch in flight on another thread are exactly this: inheritable, and
-    /// nothing to do with the child being started. The consequence was a sibling
-    /// session's stdout read that never saw EOF, a graceful close that always
-    /// fell through to the job kill, and this process's own stdout handle sitting
-    /// inside a Chromium tree
-    /// ([the adversarial review](../../internals/reviews/2026-08-18-adversarial-processes.md),
-    /// finding 5).
-    /// </para>
-    /// <para>
-    /// <b>The wait is a hang detector and nothing asserts on its length.</b> EOF
-    /// on a pipe whose last writer has closed is immediate; reaching
-    /// <see cref="TestDefaults.ProcessHang"/> means the handle is in the child,
-    /// which is the failure this exists to catch and is precisely a hang with no
-    /// error anywhere.
+    /// The test makes such a pipe, launches a child through the product's launcher and drops its own copy
+    /// of the write end. A child that inherited it keeps the read below from returning.
     /// </para>
     /// </remarks>
     [Test]
@@ -623,9 +438,8 @@ internal sealed class JobContainmentTests
     {
         using var scope = new JobObjectScope();
 
-        // Created BEFORE the launch, so it is one of the process's inheritable
-        // handles at the instant CreateProcessW runs -- which is what a
-        // concurrent launch's child ends are.
+        // Created before the launch, so that it is inheritable at the moment CreateProcessW runs, as the pipe
+        // ends of a concurrent launch are.
         using var sibling = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
 
         // cmd.exe with no arguments reads its stdin forever, and the scope holds
@@ -636,8 +450,7 @@ internal sealed class JobContainmentTests
 
         await Assert.That(ProcessIdentity.IsAlive(child.Id, ProcessIdentity.CreationTimeOf(child.Id))).IsTrue();
 
-        // Our copy of the write end goes. Every writer is now gone unless the
-        // child has one.
+        // Every writer is gone now, unless the child has one.
         sibling.DisposeLocalCopyOfClientHandle();
 
         var read = await ReadOneByteOnAThreadOfItsOwnAsync(sibling).WaitAsync(TestDefaults.ProcessHang);
@@ -645,15 +458,10 @@ internal sealed class JobContainmentTests
         await Assert.That(read).IsEqualTo(-1);
     }
 
-    /// <summary>Reads one byte of an anonymous pipe on a thread of its own.</summary>
-    /// <remarks>
-    /// <b>KEPT, for the maintainer's review</b> (2026-10-11, decision 54): an anonymous pipe
-    /// has no overlapped read, and this arm's subject is one, so the read is synchronous
-    /// and is made on a thread of its own and not on a worker of the pool. <i>Previously
-    /// <c>Task.Run(sibling.ReadByte)</c>, the same read on a pool thread.</i>
-    /// </remarks>
-    /// <param name="pipe">The pipe.</param>
-    /// <returns>The byte, or -1 at the end of the pipe.</returns>
+    /// <summary>
+    /// Reads one byte of an anonymous pipe on a thread of its own, or -1 at its end. An anonymous pipe has
+    /// no overlapped read, so the read would block a worker of the pool.
+    /// </summary>
     private static Task<int> ReadOneByteOnAThreadOfItsOwnAsync(Stream pipe)
     {
         var read = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -662,7 +470,7 @@ internal sealed class JobContainmentTests
         {
             try
             {
-#pragma warning disable RS0030 // Kept at the maintainer's 76 b: the arm's subject is an anonymous pipe, which has no overlapped read, so a thread of its own reads it.
+#pragma warning disable RS0030 // An anonymous pipe has no overlapped read, so a thread of its own reads it.
                 _ = read.TrySetResult(pipe.ReadByte());
 #pragma warning restore RS0030
             }

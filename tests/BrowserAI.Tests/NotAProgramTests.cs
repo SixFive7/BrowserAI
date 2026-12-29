@@ -10,23 +10,18 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// A file that is not a Windows program is refused, with its path, before anything is
-/// created, at every way into <see cref="JobLauncher"/>.
+/// A file that is not a Windows program is refused, with its path, before anything is created, at every
+/// way into <see cref="JobLauncher"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Added 2026-12-21</b>, after a text file named <c>RegisterAI.exe</c>, handed to
-/// <c>CreateProcessW</c>, put Windows' dialog <i>"Unsupported 16-Bit Application"</i> on
-/// the screen and held the call until the dialog was closed
-/// (<see cref="JobLauncher.WhyNotAProgramAsync"/>).
+/// Handed to <c>CreateProcessW</c>, a text file with an <c>.exe</c> name puts Windows' dialog
+/// "Unsupported 16-Bit Application" on the screen and holds the call until somebody closes it.
 /// </para>
 /// <para>
-/// ⚠️ <b>NO FILE THAT IS NOT A PROGRAM REACHES <c>CreateProcessW</c> HERE, WHATEVER THE
-/// LAUNCHER DOES.</b> Each way in is handed no environment, and every way reads the file
-/// before any argument but the job and the file itself, so a launcher that refuses the file throws the
-/// refusal and one that lets it through throws <see cref="ArgumentNullException"/> at the
-/// environment, both before anything is created. That is how these arms were planted red,
-/// with the refusal taken out, and it needs no seam in the product.
+/// No such file reaches <c>CreateProcessW</c> here, whatever the launcher does: each way in is handed
+/// no environment, and reads the file before it. A launcher that lets the file through throws
+/// <see cref="ArgumentNullException"/> at the environment.
 /// </para>
 /// </remarks>
 internal sealed partial class NotAProgramTests
@@ -38,20 +33,14 @@ internal sealed partial class NotAProgramTests
     private const string TheCheck = "await RefuseWhatIsNotAProgramAsync(command)";
 
     /// <summary>
-    /// The call this file looks for, spelled in two parts, as <c>HouseRuleTests</c> spells it, so
-    /// that the scan for a launch without <c>CreateNoWindow</c> does not read this file as one.
+    /// The call this file looks for, in two parts, so that the scan for a launch without
+    /// <c>CreateNoWindow</c> does not read this file as one.
     /// </summary>
     private const string TheCall = "CreateProcess" + "W(";
 
     /// <summary>The call's declaration, which is not a call.</summary>
     private const string TheDeclaration = "static partial bool " + TheCall;
 
-    /// <summary>
-    /// Each way into the launcher refuses a text file named as a program with
-    /// <c>ERROR_BAD_EXE_FORMAT</c> and the file's path, and lets a program through.
-    /// </summary>
-    /// <param name="way">The way in.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(nameof(JobLauncher.Start))]
     [Arguments(nameof(JobLauncher.StartOutsideAnyJob))]
@@ -69,17 +58,10 @@ internal sealed partial class NotAProgramTests
         await Assert.That(refused!.NativeErrorCode).IsEqualTo(ErrorBadExeFormat);
         await Assert.That(refused.Message).Contains(text);
 
-        // The control: a program goes past the read through the same way, and stops at
-        // the environment it was not handed.
+        // The control: a program goes past the read and stops at the environment it was not handed.
         _ = await Assert.ThrowsAsync<ArgumentNullException>(() => StartThroughAsync(way, Path.Combine(Environment.SystemDirectory, "cmd.exe"), scratch.Path));
     }
 
-    /// <summary>
-    /// Only a file whose PE header declares the Windows subsystem or the console subsystem
-    /// is let through: a text file, an empty file, a DOS header alone and a header that
-    /// declares any other subsystem are refused, each naming the file.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OnlyAHeaderThatDeclaresAWindowedOrAConsoleProgramIsLetThrough()
     {
@@ -113,8 +95,7 @@ internal sealed partial class NotAProgramTests
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(windowed)).IsNull();
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(console)).IsNull();
 
-        // The real ones beside them: a console program, the test host itself, and a
-        // windowed one.
+        // Real ones: a console program, the test host itself, and a windowed one.
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"))).IsNull();
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(Environment.ProcessPath!)).IsNull();
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))).IsNull();
@@ -131,19 +112,11 @@ internal sealed partial class NotAProgramTests
         await Assert.That((await JobLauncher.WhyNotAProgramAsync(efi))!).Contains("subsystem 10");
     }
 
-    /// <summary>
-    /// A file that is not there and an app execution alias are left to the start, which
-    /// answers them as it did before the read.
-    /// </summary>
+    /// <summary>A file that is not there and an app execution alias are left to the start.</summary>
     /// <remarks>
-    /// <b>The alias is the PowerShell the search path names</b>, an alias exactly when it is
-    /// under <c>%LOCALAPPDATA%\Microsoft\WindowsApps</c>, as
-    /// <c>JobContainmentTests.OnlyAnAppExecutionAliasTakesThePackagedLaunch</c> reads it. Its
-    /// header cannot be read, which is the control that the alias is let through by being an
-    /// alias and not by its header: measured 2026-12-21, the Store's PowerShell 7.7.1 refuses
-    /// the open with <c>ERROR_CANT_ACCESS_FILE</c>.
+    /// Nothing can read an alias's header: the Store's PowerShell 7.7.1 refuses the open with
+    /// <c>ERROR_CANT_ACCESS_FILE</c>. So an alias is let through for being an alias, and not by its header.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFileThatIsNotThereAndAnAppExecutionAliasAreLeftToTheStart()
     {
@@ -163,15 +136,11 @@ internal sealed partial class NotAProgramTests
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(shell!)).IsNull();
     }
 
-    /// <summary>
-    /// Every method of <c>JobLauncher.cs</c> that calls <c>CreateProcessW</c> awaits the
-    /// refusal before the call, so a way in added later cannot start a file unread.
-    /// </summary>
+    /// <summary>A way in that is added later cannot start a file unread.</summary>
     /// <remarks>
-    /// Read as text, with a synthetic control in each direction. The count of calls is held
-    /// as well, two today, so a scan that found none could not pass.
+    /// Read as text, with a control in each direction. The count of calls keeps a scan that finds none from
+    /// passing.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryMethodThatCallsCreateProcessRefusesWhatIsNotAProgramFirst()
     {
@@ -185,16 +154,11 @@ internal sealed partial class NotAProgramTests
         await Assert.That(LaunchesWithoutTheCheck(Synthetic(checks: true))).IsEmpty();
     }
 
-    /// <summary>Starts through one way in, with no environment, so nothing can be created.</summary>
-    /// <param name="way">The way in.</param>
-    /// <param name="command">The file to start.</param>
-    /// <param name="directory">The working directory.</param>
-    /// <returns>The task, which always faults.</returns>
+    /// <summary>Starts through one way in, with no environment, so that nothing can be created.</summary>
     private static async Task StartThroughAsync(string way, string command, string directory)
     {
         using var job = JobObject.CreateKillOnClose();
 
-        // No environment: see the class remarks.
         IReadOnlyDictionary<string, string> none = null!;
 
         switch (way)
@@ -214,8 +178,6 @@ internal sealed partial class NotAProgramTests
     }
 
     /// <summary>Where <c>CreateProcessW</c> is called in the code, its declaration left out.</summary>
-    /// <param name="code">The code, its comment lines left out.</param>
-    /// <returns>The offsets of the calls.</returns>
     private static List<int> LaunchesIn(string code)
     {
         var calls = new List<int>();
@@ -236,8 +198,6 @@ internal sealed partial class NotAProgramTests
     }
 
     /// <summary>The methods whose call of <c>CreateProcessW</c> no refusal comes before.</summary>
-    /// <param name="code">The code, its comment lines left out.</param>
-    /// <returns>Their names, one per call.</returns>
     private static List<string> LaunchesWithoutTheCheck(string code)
     {
         var signatures = Signature().Matches(code);
@@ -258,8 +218,6 @@ internal sealed partial class NotAProgramTests
     }
 
     /// <summary>A launcher of one method, with or without the refusal before its call.</summary>
-    /// <param name="checks">Whether the refusal is there.</param>
-    /// <returns>The code.</returns>
     private static string Synthetic(bool checks) => string.Join(
         '\n',
         [
@@ -280,7 +238,6 @@ internal sealed partial class NotAProgramTests
         ]);
 
     /// <summary>A method's signature at the class's member indent, its name captured.</summary>
-    /// <returns>The pattern.</returns>
     [GeneratedRegex(@"^    (?:public|private|internal)\s+static\s+(?:async\s+)?\S+\s+(?<name>\w+)\(", RegexOptions.Multiline)]
     private static partial Regex Signature();
 }

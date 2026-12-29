@@ -9,20 +9,13 @@ using BrowserAI.Updates;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The look over the program folder before an update closes anything: which program it names,
-/// held to what Windows itself does with the rename the installer makes.
+/// The look over the program folder before an update closes anything: which program it names, held to
+/// what Windows itself does with the rename the installer makes.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>His question 260 of 2026-12-28.</b> The folder is a scratch one with the shape of an
-/// install, <c>current\payload\index.js</c>, and every program in it is a process of this
-/// suite's or the test host itself.
-/// </para>
-/// <para>
-/// <b>Every arm asks Windows as well</b>, by renaming <c>current\</c> away and back
-/// (<see cref="CanBeReplaced"/>), so an answer of the look is never held to another reading of
-/// the same call.
-/// </para>
+/// Every test also asks Windows, by renaming <c>current\</c> away and back
+/// (<see cref="CanBeReplaced"/>), so an answer of the look is never held to another reading of the
+/// same call.
 /// </remarks>
 internal sealed class InstallFolderLookTests
 {
@@ -30,8 +23,6 @@ internal sealed class InstallFolderLookTests
 
     private static string ProbePath => Path.Combine(AppContext.BaseDirectory, Probe);
 
-    /// <summary>A program that has a file open is named, with that file; and nobody is once it has gone.</summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AProgramThatHasAFileOpenIsNamedWithTheFile()
     {
@@ -52,18 +43,12 @@ internal sealed class InstallFolderLookTests
             await Assert.That(CanBeReplaced(install.Current)).IsFalse();
         }
 
-        // Its handles go with it, a moment after the job has ended it.
+        // A program's handles go a moment after the job has ended it.
         await BackgroundServerRig.WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
         await Assert.That(await install.LookAsync()).IsNull();
         await Assert.That(CanBeReplaced(install.Current)).IsTrue();
     }
 
-    /// <summary>
-    /// A program that has no file open and only its current folder in the program folder is named
-    /// with that folder, for a folder inside it and for the program folder itself.
-    /// </summary>
-    /// <param name="inside">The folder under <c>current\</c>, or nothing for that folder itself.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments("payload")]
     [Arguments("")]
@@ -86,11 +71,10 @@ internal sealed class InstallFolderLookTests
     }
 
     /// <summary>
-    /// BrowserAI's own programs are not in the way, whatever they have open there: one that runs
-    /// from the program folder, and one that runs from the data root, where its browsers are. The
-    /// same second program is, for an install whose data root is somewhere else.
+    /// BrowserAI's own programs are not in the way, whatever they have open there: one that runs from the
+    /// program folder, and one that runs from the data root, where its browsers are. The same second
+    /// program is in the way of an install whose data root is somewhere else.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task BrowserAisOwnProgramsAreNotInTheWay()
     {
@@ -130,11 +114,10 @@ internal sealed class InstallFolderLookTests
     }
 
     /// <summary>
-    /// A window that lists the program folder shares its deletion and is not in the way, because
-    /// the rename goes through; the same window on a folder inside it is, and so is a file open
-    /// with everything shared.
+    /// A window that lists the program folder shares its deletion and is not in the way, because the rename
+    /// goes through. The same window on a folder inside it is in the way, and so is a file open with
+    /// everything shared.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AFolderWindowOnTheProgramFolderItselfIsNotInTheWayAndOneInsideItIs()
     {
@@ -169,8 +152,9 @@ internal sealed class InstallFolderLookTests
         }
     }
 
-    /// <summary>A BrowserAI that is not installed, or whose program folder is not there, has nobody in the way.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// A BrowserAI that is not installed, or whose program folder is not there, has nobody in the way.
+    /// </summary>
     [Test]
     public async Task WithNoProgramFolderNobodyIsInTheWay()
     {
@@ -180,9 +164,10 @@ internal sealed class InstallFolderLookTests
         await Assert.That(await new InstallFolderLook(Path.Combine(scratch.Path, "app"), scratch.Path).LookAsync(CancellationToken.None)).IsNull();
     }
 
-    /// <summary>Whether Windows lets the folder be renamed, which is what the installer does with it; renamed back where it does.</summary>
-    /// <param name="current">The folder.</param>
-    /// <returns>Whether it does.</returns>
+    /// <summary>
+    /// Whether Windows lets the folder be renamed, which is what the installer does with it; renamed back
+    /// where it does.
+    /// </summary>
     private static bool CanBeReplaced(string current)
     {
         var aside = current + "-aside";

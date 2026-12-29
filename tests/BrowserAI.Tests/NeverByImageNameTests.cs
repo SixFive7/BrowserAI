@@ -6,54 +6,24 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The half of <i>never by image name</i> that an analyzer cannot see, and the
-/// wiring that makes the analyzer cover every project.
+/// No file selects a process by its image name, and the analyzer that refuses the call covers every
+/// project.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Structural, not a review item.</b> A review already passed on code that
-/// violated this rule: the Chromium probes this project grew out of counted and
-/// killed by image name, which was harmless for Chromium on that machine and
-/// would have killed roughly forty personal <c>firefox.exe</c> processes if
-/// adapted naively.
+/// Ending processes by name would end the user's own browsers.
 /// </para>
 /// <para>
-/// <b>Two mechanisms, because neither covers the other.</b>
-/// <c>Microsoft.CodeAnalysis.BannedApiAnalyzers</c> catches the
-/// enumerate-by-name call at the call site, in every project, at error
-/// severity. It is blind to a string: a kill-by-image-name command line
-/// in a PowerShell script, a WMI query filtered on <c>Name</c>, a toolhelp walk
-/// that compares <c>szExeFile</c>. That is what the scan below reads the tree
-/// for.
+/// <c>Microsoft.CodeAnalysis.BannedApiAnalyzers</c> catches the call at its site and is blind to a
+/// string: a command line in a script, a WMI query that filters on <c>Name</c>, a toolhelp walk that
+/// compares <c>szExeFile</c>. The scan below reads the tree for those.
 /// </para>
 /// <para>
-/// <b>What is deliberately not banned:</b> reading a process's name. The rule
-/// forbids matching, counting and terminating by name, not observing one --
-/// <c>SdkStdioClientTransportTests</c> reads a parent's image name to prove
-/// that the SDK's own transport interposes a shell, which is a defect being
-/// exposed and not a process being chosen.
+/// Reading a process's name to report it is allowed. Matching, counting and ending by name are not.
 /// </para>
 /// </remarks>
 internal sealed class NeverByImageNameTests
 {
-    /// <summary>
-    /// Kept as the record of what this scan used to be, and it is not read by
-    /// anything: the five substrings the scan matched until 2026-09-17.
-    /// </summary>
-    /// <remarks>
-    /// <b>Deleted, not retired</b> -- the shapes moved into
-    /// <see cref="ProcessSelection"/>, which reads them as filters and not as
-    /// APIs, and each carries its own reason there. The one that needed carrying
-    /// over in full is <c>szExeFile</c>: it was <i>claimed</i> by
-    /// <c>build/BannedSymbols.txt</c> and absent for a day in 2026-08, and a
-    /// false claim of coverage is worse than none because it stops anyone
-    /// looking. The needle is the FIELD and not the walk, because
-    /// <c>CreateToolhelp32Snapshot</c> is how a pid and a parent are read without
-    /// touching a name at all -- <c>JobProbe</c> declares that member as
-    /// <c>ImageNameWeDoNotRead</c> for exactly that reason -- so banning the walk
-    /// would have made this repository's one deliberately name-blind toolhelp use
-    /// into the exclusion this file refuses to create.
-    /// </remarks>
     [Test]
     public async Task NoSourceOrScriptFileNamesAProcessToActOnIt()
     {
@@ -72,41 +42,13 @@ internal sealed class NeverByImageNameTests
     }
 
     /// <summary>
-    /// <b>The scan reads the FILTER and not the API: every name form is caught
-    /// and every pid form passes.</b>
+    /// The scan reads the filter and not the API: every selection by name is caught and every selection by
+    /// pid passes.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Why this arm exists at all.</b> Until 2026-09-17 the scan asked
-    /// whether a file contained one of five substrings, which cannot tell
-    /// <c>-Id $pid</c> from a bare image name -- opposite things sharing a cmdlet.
-    /// The cost was not theoretical: of the rigs under
-    /// [`internals/probes`](../../internals/probes/README.md), <b>15 files in 7 of the 14
-    /// directories</b> tripped the old scan and <b>fourteen of those fifteen were
-    /// false positives</b> -- pid-keyed throughout -- so a measurement's own rig
-    /// could not live anywhere the scan reads. <b>Q203</b>, decided 2026-09-17.
-    /// ⚠️ <b>The fifteenth is real and still keeps that directory out of
-    /// <c>build/</c>:</b> <c>2026-09-14-firstrun/observe.ps1</c> calls
-    /// <c>GetProcessesByName</c> over a literal watch list, which is matching and
-    /// counting by name, not the observing this rule permits.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A narrowing needs both directions or it is a hole with a test in
-    /// front of it.</b> Every violation shape below must be caught <i>and</i> the
-    /// pid-keyed spelling of the same call must pass, so an over-eager rewrite of
-    /// the predicate reddens here instead of quietly permitting a kill by name.
-    /// The third block is the mixed case -- a pid filter on a line that also names
-    /// an image -- which must be a violation, because the name is what decides and
-    /// the pid is decoration.
-    /// </para>
-    /// <para>
-    /// <b>Every control is composed at run time</b>, exactly as
-    /// <see cref="ProcessSelection"/> does and for the same reason: this file is inside
-    /// the corpus the scan above reads, so a literal control would make the test
-    /// its own first offender.
-    /// </para>
+    /// The controls hold both directions and the mixed case, because a pid beside a name is still a
+    /// selection by name. Each is composed at run time, because this file is in the corpus the scan reads.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheScanReadsTheFilterRatherThanTheApi()
     {
@@ -116,15 +58,11 @@ internal sealed class NeverByImageNameTests
         var wmi = "Win32_" + "Process";
         var byName = "GetProcessesBy" + "Name";
 
-        // The column, composed for the same reason as everything above it:
-        // a literal `Name=` or `$_.Name -eq` in a control would be read by
-        // the scan this file is inside, and this file does process work
-        // (EveryProjectIsCoveredByTheBannedApiAnalyzer names the banned
-        // API, which is enough to make it one).
+        // Composed for the same reason: a literal column name in a control would be read by the scan.
         var nm = "Na" + "me";
         var field = "szExe" + "File";
 
-        // ---- Every shape that MUST be caught ---------------------------------
+        // Every shape that must be caught.
         string[] violations =
         [
             $"{get} -Name chrome",
@@ -142,8 +80,7 @@ internal sealed class NeverByImageNameTests
             $"$all | Where-Object {{ $_.{nm} -eq 'chrome.exe' }}   # in a file that runs {get}",
             $"if (entry.{field}[0] == 'c') {{ }}",
 
-            // The unreadable taskkill: neither switch is spelled, so what it
-            // selects cannot be read, and an unreadable case falls to refused.
+            // Neither switch is spelled, so what it selects cannot be read, and that is refused.
             $"{kill} $arguments",
         ];
 
@@ -154,7 +91,7 @@ internal sealed class NeverByImageNameTests
                 .Because($"'{violation}' selects a process by its image name and the scan must say so");
         }
 
-        // ---- Every pid form that MUST pass ------------------------------------
+        // Every pid form that must pass.
         string[] permitted =
         [
             $"{get} -Id $pid",
@@ -166,14 +103,12 @@ internal sealed class NeverByImageNameTests
             $"Get-CimInstance {wmi} -Filter \"ParentProcessId = $pid\"",
             $"Get-CimInstance {wmi} -Filter \"ParentProcessId={{pid}}\"",
 
-            // No filter at all: it enumerates everything and whatever it narrows
-            // on afterwards is read by the rules in their own right.
+            // No filter at all: whatever it narrows on afterwards is read by the rules in its own right.
             $"$all = Get-CimInstance {wmi} -ErrorAction Stop",
             $"{get} | Where-Object {{ $_.Path -and $_.Path.StartsWith($ours) }}",
             $"$procs = {get}",
 
-            // Reading a name to REPORT it, which the rule's own remark permits:
-            // this observes a process, it does not select one.
+            // Reading a name to report it observes a process and does not select one.
             $"Get-CimInstance {wmi} | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath",
             $"@{{ pid_ = $p.ProcessId; ppid = $p.ParentProcessId; name = $p.Name }}",
             $"OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);",
@@ -186,9 +121,7 @@ internal sealed class NeverByImageNameTests
                 .Because($"'{allowed}' names a pid the caller already holds and the rule has never forbidden that");
         }
 
-        // ---- The mixed line: a pid filter that ALSO names an image ------------
-        // The name is what decides here and the pid is decoration, so this is a
-        // violation. It is the shape a narrowing is most likely to let through.
+        // The mixed line: the name decides, and the pid beside it does not make that safe.
         string[] mixed =
         [
             $"Get-CimInstance {wmi} -Filter \"ParentProcessId = $pid AND {nm} = 'chrome.exe'\"",
@@ -203,17 +136,14 @@ internal sealed class NeverByImageNameTests
                 .Because($"'{line}' still decides by image name, and a pid beside it does not make that safe");
         }
 
-        // ---- And the file-scoped gate on the comparison rule -------------------
-        // `$_.Name -eq` over a DIRECTORY listing is not a process selection, and a
-        // scan that flagged it would be unusable in a repository that reads files.
+        // The same comparison over a directory listing is not a selection of processes.
         var listing = $"$files = Get-ChildItem -LiteralPath $root\n$match = $files | Where-Object {{ $_.{nm} -eq 'payload.json' }}";
 
         await Assert.That(ProcessSelection.EnumeratesProcesses(listing)).IsFalse();
         await Assert.That(ProcessSelection.OffencesIn(listing).Count).IsEqualTo(0);
 
-        // The same two lines in a file that DOES enumerate processes is caught,
-        // which is the whole reason the gate is on the file and not the line:
-        // a query built on one line and filtered on the next.
+        // In a file that enumerates processes it is caught. The gate is on the file and not on the line,
+        // because a query can be built on one line and filtered on the next.
         var hunting = $"$all = Get-CimInstance {wmi}\n$match = $all | Where-Object {{ $_.{nm} -eq 'chrome.exe' }}";
 
         await Assert.That(ProcessSelection.EnumeratesProcesses(hunting)).IsTrue();
@@ -223,10 +153,8 @@ internal sealed class NeverByImageNameTests
     [Test]
     public async Task TheScanReadsMoreThanTheProductsOwnFiles()
     {
-        // The scan is worth nothing if it is looking at four files. This fails
-        // if the enumeration in RepositoryLayout ever narrows -- an excluded
-        // directory, a pattern that stops matching -- which is a change that
-        // otherwise leaves every assertion above passing.
+        // This fails if the enumeration in RepositoryLayout ever narrows, which would leave every assertion
+        // above passing.
         var scanned = RepositoryLayout.SourceAndScriptFiles;
 
         await Assert.That(scanned.Count).IsGreaterThan(15);
@@ -239,16 +167,12 @@ internal sealed class NeverByImageNameTests
     [Test]
     public async Task EveryProjectIsCoveredByTheBannedApiAnalyzer()
     {
-        // The analyzer and the shared list are declared in Directory.Build.props
-        // and not per project, which is what makes a project added later
-        // covered by construction. This asserts that arrangement, because
-        // moving either line back into one .csproj would leave the suite green
-        // and the other projects unguarded.
+        // The analyzer and the shared list are declared in Directory.Build.props, so a project added later is
+        // covered. Moved into one .csproj, the other projects would be unguarded with nothing else failing.
         var shared = Path.Combine(RepositoryLayout.Root.FullName, "build", "BannedSymbols.txt");
 
         await Assert.That(File.Exists(shared)).IsTrue();
-        // Composed, for the same reason the needles above are: this file is
-        // scanned by the test above it.
+        // Composed, because this file is in the corpus the scan reads.
         await Assert.That(await File.ReadAllTextAsync(shared)).Contains("Process.GetProcessesBy" + "Name(System.String)");
 
         var props = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "Directory.Build.props"));
@@ -256,8 +180,7 @@ internal sealed class NeverByImageNameTests
         await Assert.That(props).Contains("Microsoft.CodeAnalysis.BannedApiAnalyzers");
         await Assert.That(props).Contains(@"build\BannedSymbols.txt");
 
-        // No project may drop out of it. `Remove` on an AdditionalFiles item is
-        // the quiet way to do exactly that.
+        // `Remove` on an AdditionalFiles item is the quiet way for a project to drop out.
         var texts = await TestFiles.ReadAllTextAsync(RepositoryLayout.ProjectFiles);
 
         var opted = RepositoryLayout.ProjectFiles

@@ -9,31 +9,20 @@ using Microsoft.Win32;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The scheme of the dashboard's folder links: what each pack's is called, the command
-/// Windows starts for it, and the hooks' step that registers it and takes it back.
+/// The scheme of the page's folder links: what each pack's is called, the command Windows starts for
+/// it, and the hooks' step that registers it and removes it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>55 a and 72 a, the maintainer's words of 2026-10-11 verbatim: <i>"55 a"</i> and
-/// <i>"72 a"</i></b>: a folder button on the page is a <c>browserai:</c> link, registered per
-/// user by the install and update hooks and removed by the uninstall hook.
-/// </para>
-/// <para>
-/// ⚠️ <b>No arm writes or removes <c>HKCU\Software\Classes\browserai</c></b>, the maintainer's
-/// real registration, nor any key under the user's own classes: the step is handed a scratch
-/// key under <c>HKCU\Software\BrowserAI.Tests</c>, and the suite's banned-symbol list refuses
-/// <c>LinkScheme.UserClasses</c>. The test pack the real-installer arms install runs the
-/// real hooks, which write the test pack's own scheme, never the shipping one, which the first
-/// arm holds.
-/// </para>
+/// No test touches <c>HKCU\Software\Classes\browserai</c>, which is this PC's real registration. The
+/// step is handed a scratch key under <c>HKCU\Software\BrowserAI.Tests</c>, and the suite's
+/// banned-symbol list refuses <c>LinkScheme.UserClasses</c>.
 /// </remarks>
 internal sealed class LinkSchemeTests
 {
     /// <summary>
-    /// The shipping pack's scheme is <c>browserai</c>, the test pack's is one of its own, and no
-    /// other pack's is <c>browserai</c>, however its id is spelled.
+    /// No pack but the shipping one gets <c>browserai</c>, however its id is spelled, or a test install
+    /// would take over the real links.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task OnlyTheShippingPackIsNamedBrowserAiAndTheTestPackHasASchemeOfItsOwn()
     {
@@ -56,12 +45,6 @@ internal sealed class LinkSchemeTests
         }
     }
 
-    /// <summary>
-    /// The install and update hooks' step registers the install's command under the key it is
-    /// handed, with the data root the installer named, and the uninstall hook's takes the whole
-    /// key back.
-    /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheStepRegistersTheInstallsCommandUnderTheKeyItIsHandedAndTakesItBack()
     {
@@ -111,7 +94,7 @@ internal sealed class LinkSchemeTests
                 await Assert.That(gone).IsNull();
             }
 
-            // A pack id of none registers nothing.
+            // A pack without an id registers nothing.
             await Assert.That(LinkSchemeStep.ApplyTo(classes, RegistrationIntent.Install, installRoot, null, InstallerSettings.None)).StartsWith("Not changed");
         }
         finally
@@ -121,10 +104,8 @@ internal sealed class LinkSchemeTests
     }
 
     /// <summary>
-    /// An uninstall leaves a scheme whose command starts another install's program: two
-    /// installs of one pack share one scheme, and the one that registered last owns it.
+    /// Two installs of one pack share one scheme, and the one that registered last owns it.
     /// </summary>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnUninstallLeavesASchemeWhoseCommandStartsAnotherInstallsProgram()
     {

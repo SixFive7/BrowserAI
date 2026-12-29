@@ -7,54 +7,35 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The house rules on the records the product writes beside themselves and moves into place:
-/// each writer waits out a holder of the file it replaces, and a poll in the suite asks the
-/// product's own reader.
+/// The rules on the records the product writes beside themselves and moves into place: each writer
+/// waits out a holder of the file it replaces, and a poll in the suite asks the product's own reader.
 /// </summary>
 /// <remarks>
-/// <b>The maintainer's 157 a and 159 a, 2026-10-13</b>, in his words verbatim:
-/// <i>"157 a"</i> and <i>"159 a"</i>, after the sweep of his 154 c of the arms that went red
-/// one run in thirty-five on an order the machine's load chose. Windows refuses a rename over
-/// a file that any process has open, whatever its share mode
-/// (<see href="../../internals/kb/windows/processes.md">the kb</see>, measured 2026-08-16), and a file
-/// being replaced refuses a new open for the instant of the move, so a reader and a writer of
-/// one of these records can each make the other fail.
+/// Windows refuses a rename over a file that any process has open, whatever its share mode, and a file
+/// being replaced refuses a new open for the instant of the move. So a reader and a writer of one of
+/// these records can each make the other fail.
 /// </remarks>
 internal sealed partial class HouseRuleTests
 {
     /// <summary>The one file whose own move into place is the waiting move itself.</summary>
     private const string WaitingMoveFile = @"BrowserAI.Core\Runtime\FileSystemThread.cs";
 
-    /// <summary>The waiting move, composed so this file is not its own offender.</summary>
+    /// <summary>The waiting move, composed so that this file does not match its own scan.</summary>
     private const string WaitingMove = "Replace" + "FileAsync(";
 
-    /// <summary>The move that replaces a file and waits for nothing, composed the same way.</summary>
+    /// <summary>The move that replaces a file and waits for nothing.</summary>
     private const string BareMove = "Move" + "FileAsync(";
 
-    /// <summary>The argument that makes a move replace the file at its destination.</summary>
     private const string Replacing = "overwrite: " + "true";
 
     /// <summary>
-    /// Every record the product moves into place: the file that writes it, the reader a poll
-    /// asks, the names a test gives its path, and what the writer keeps when it does not take
-    /// the waiting move.
+    /// Every record the product moves into place: the file that writes it, the reader a poll asks, the
+    /// names a test gives its path, and what the writer keeps when it does not take the waiting move.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Checked against <c>src</c> in both directions</b> by
-    /// <see cref="EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces"/>: a move into place in
-    /// a file with no row is red, and so is a row whose file moves nothing into place. The two
-    /// writers with loops of their own keep the budgets their remarks give: a background's
-    /// record has <c>BackgroundRecord.WriteBound</c>, and a session-index entry gives up after
-    /// <c>SessionIndex.MoveBudget</c> because the next use re-asserts it.
-    /// </para>
-    /// <para>
-    /// ⚠️ <b>A third writer keeps its own handling since 2026-10-13</b>, the build's choice,
-    /// for the maintainer's review: 127 c's record of the tool list a client was last answered
-    /// was written at <c>69587bb4</c>, outside <c>8534c95e</c>, the tree the sweep read, and is not tried again
-    /// by its own design. A record it cannot replace is removed with the file beside it, so the
-    /// client's next relay finds no record and refuses its first call once, as Q261 b does.
-    /// </para>
+    /// <see cref="EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces"/> checks it against <c>src</c> in
+    /// both directions. The tool list's record is not tried again: a record it cannot replace is removed,
+    /// so the client's next relay finds none and refuses its first call once.
     /// </remarks>
     private static MovedRecord[] MovedRecords { get; } =
     [
@@ -68,36 +49,16 @@ internal sealed partial class HouseRuleTests
         new(@"BrowserAI\Sessions\SessionIndex.cs", "SessionIndex.FollowAsync", [".IndexDirectory", ".IndexKey"], Keeps: "a loop of its own, bounded by SessionIndex.MoveBudget"),
         new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: "one try, removing the record it could not replace (127 c)"),
 
-        // BrowserAI's settings, since 2026-12-21: which apps it keeps set up, and whether they
-        // may use its tools without asking (229, 231 b, 232 b).
         new(@"BrowserAI.Core\Registration\RegistrationSettings.cs", "RegistrationSettingsFile.ReadAsync", ["RegistrationSettingsFile.FileName", "RegistrationSettingsFile.In", ".Settings.Where"], Keeps: null),
     ];
 
-    /// <summary>
-    /// Every move into place in the product waits out a holder of the file it replaces.
-    /// </summary>
+    /// <summary>Every move into place in the product waits out a holder of the file it replaces.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The maintainer's 157 a.</b> Five writers made one move and took its first refusal for
-    /// the answer, so a reader holding the record at that instant made the write fail: an
-    /// after-update notice marked seen came back after the next start, and a session's
-    /// <c>browserai.lock</c> could not be written while a peer's probe passed through it. Each
-    /// moves its record through <c>FileSystemThread.ReplaceFileAsync</c> since, and
-    /// <c>DedicatedThreadTests.AMoveIntoPlaceWaitsOutAHolderOfTheFileItReplacesAndAnswersAnyOtherFailureAtOnce</c>
-    /// holds what that move does. This holds that every writer takes it: a
-    /// <c>MoveFileAsync</c> that replaces a file is refused anywhere but in the waiting move
-    /// itself and in the writers whose own handling <see cref="MovedRecords"/> names.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-13</b> against the five writers as they stood at <c>40911cbb</c>:
-    /// it named the five and nothing else.
-    /// </para>
-    /// <para>
-    /// <b>What it cannot see</b> is a move written some other way, which the product's ban
-    /// keeps to the file-system thread, and a loop of its own that waits for nothing.
-    /// </para>
+    /// A writer that takes the first refusal for the answer loses its write to a reader that holds the
+    /// record at that instant. A <c>MoveFileAsync</c> that replaces a file is refused anywhere but in the
+    /// waiting move itself and in the writers whose own handling <see cref="MovedRecords"/> names. A move
+    /// written some other way is not seen.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces()
     {
@@ -113,10 +74,10 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(Environment.NewLine, MoveOffences(moves))).IsEmpty();
 
-        // Not vacuous: the waiting move's own call, and one move for every row.
+        // Not vacuous: the waiting move's own call.
         await Assert.That(moves.Count(move => move.Writer == WaitingMoveFile)).IsEqualTo(1);
 
-        // ---- The controls, over moves this tree will never hold ----------------------------
+        // The controls.
         string[] bare = ["        await FileSystemThread." + BareMove + "temporary, path, " + Replacing + ").ConfigureAwait(false);"];
         string[] waiting = ["        await FileSystemThread." + WaitingMove + "temporary, path).ConfigureAwait(false);"];
         string[] renaming = ["        await FileSystemThread." + BareMove + "temporary, path, overwrite: false).ConfigureAwait(false);"];
@@ -128,32 +89,19 @@ internal sealed partial class HouseRuleTests
         await Assert.That(MoveOffences([.. Rows(waiting, MovedRecords), (@"BrowserAI\Somewhere\New.cs", MovesIntoPlace(waiting[0])[0])]).Count).IsEqualTo(1);
         await Assert.That(MoveOffences([.. Rows(waiting, MovedRecords[1..])]).Count).IsEqualTo(1);
 
-        // And a rename that replaces nothing is not a move into place.
+        // A rename that replaces nothing is not a move into place.
         await Assert.That(MovesIntoPlace(renaming[0])).IsEmpty();
     }
 
     /// <summary>
-    /// The settings a person chose and a session's lock file reach the disk before they are moved
-    /// into place.
+    /// The settings a person chose and a session's lock file reach the disk before they are moved into
+    /// place.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Added 2026-12-28 for BrowserAI's settings</b>, which were written through Windows' cache
-    /// and then moved: the move can reach the disk without the text, and a power cut in between
-    /// then leaves settings nobody can read, which no start writes over. No test can cut the
-    /// power, so this holds how the file is opened. The other records of <see cref="MovedRecords"/>
-    /// hold nothing a person chose and no session.
-    /// </para>
-    /// <para>
-    /// <b>Red against the settings' writer as it was</b>: both offences below, a write of
-    /// <c>File</c>'s own and no file opened to write through.
-    /// </para>
-    /// <para>
-    /// <b>What it cannot see</b> is a write in another file of the product, and what a drive does
-    /// with a write it was handed.
-    /// </para>
+    /// Written through Windows' cache, the move can reach the disk before the text, and a power cut in
+    /// between leaves a file nobody can read. No test can cut the power, so this holds how the file is
+    /// opened.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task TheSettingsAndALockFileReachTheDiskBeforeTheyAreMovedIntoPlace()
     {
@@ -171,7 +119,7 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
 
-        // ---- The controls, over writers this tree will never hold --------------------------
+        // The controls.
         var throughTheCache = "await File." + "WriteAllBytesAsync(temporary, bytes);\nawait FileSystemThread." + WaitingMove + "temporary, path);";
         var opened = "new " + "FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.";
 
@@ -181,38 +129,21 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>
-    /// No poll in the suite reads a record the product moves into place except through the
-    /// product's own reader.
+    /// No poll in the suite reads a record the product moves into place except through the product's own
+    /// reader.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The maintainer's 159 a</b>, the check his 154 c asked for: polls only, the records
-    /// <see cref="MovedRecords"/> names, and the product's reader required. A poll reads while a
-    /// writer can be at work, which is why it polls: a bare read that meets the move is refused
-    /// with <c>UnauthorizedAccessException</c>, can find the name gone for an instant, or meets
-    /// a sharing violation, and throws out of the wait, where the product's reader answers that
-    /// there is no record yet. <c>HomeBrowserTests</c> went red on it at <c>3626ec67</c>, and the
-    /// sweep found <c>HomeTests</c> polling the same record the same way.
+    /// A bare read that meets the move throws out of the wait: it is refused with
+    /// <c>UnauthorizedAccessException</c>, meets a sharing violation, or finds the name gone for an
+    /// instant. The product's reader answers that there is no record yet.
     /// </para>
     /// <para>
-    /// <b>A poll</b> is a lambda handed to a method whose name carries <i>Wait</i>,
-    /// <i>Until</i>, <i>Poll</i>, <i>Eventually</i> or <i>Reach</i>, or a <c>while</c> loop that
-    /// awaits a delay. <b>A bare read</b> is <c>File.Exists</c>, one of <c>File</c>'s reads and
-    /// opens, or a <c>FileStream</c> or <c>StreamReader</c> made over a path, whose argument names
-    /// a record or a variable the same file assigned from one.
-    /// </para>
-    /// <para>
-    /// <b>Planted red 2026-10-13</b> against <c>HomeTests.cs</c> as it stood at <c>40911cbb</c>:
-    /// it named the poll's two reads, lines 116 and 117, and nothing else.
-    /// </para>
-    /// <para>
-    /// <b>What it cannot see</b>: a poll of another shape, a path composed in another method or
-    /// a field, and a method that reads bare called from a poll. And it says nothing about the
-    /// writer's side of the same race, which
-    /// <see cref="EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces"/> holds.
+    /// A poll is a lambda handed to a method whose name carries Wait, Until, Poll, Eventually or Reach, or
+    /// a <c>while</c> loop that awaits a delay. Not seen: a poll of another shape, a path composed in
+    /// another method or a field, and a method that reads bare called from a poll.
     /// </para>
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task NoPollReadsARecordTheProductMovesIntoPlaceExceptThroughItsOwnReader()
     {
@@ -232,21 +163,21 @@ internal sealed partial class HouseRuleTests
         // Not vacuous: the suite's polls were found.
         await Assert.That(polls).IsGreaterThan(0);
 
-        // ---- The controls, over polls this tree will never hold ----------------------------
+        // The controls.
         var bareRead = "File." + "ReadAllTextAsync(";
         var exists = "File." + "Exists(";
         var named = "UpdateNoticeFile." + "FileName";
 
-        // A waiter's lambda reading the record by its constant, and a delay loop reading it
-        // through a variable the file assigned from its literal name, are each named.
+        // A waiter's lambda that reads the record by its constant, and a delay loop that reads it through a
+        // variable the file assigned from its literal name, are each named.
         var byTheConstant = "await WaitForAsync(async () => " + exists + "Path.Combine(root, " + named + ")) && (await " + bareRead + "Path.Combine(root, " + named + "))) is \"9.0.0 seen\");";
         var byAVariable = "var record = Path.Combine(root, \"update-notice" + ".txt\");\nwhile (!" + exists + "record))\n{\n    await Task.Delay(TimeSpan.FromMilliseconds(20));\n}";
 
         await Assert.That(BareReadsOfMovedRecords(byTheConstant).Reads.Count).IsEqualTo(2);
         await Assert.That(BareReadsOfMovedRecords(byAVariable).Reads.Count).IsEqualTo(1);
 
-        // The product's reader in a poll, a bare read outside one, and the record's name in a
-        // poll but not in a read are each left alone.
+        // The product's reader in a poll, a bare read outside one, and the record's name in a poll but not in
+        // a read are each left alone.
         var throughTheReader = "await WaitForAsync(async () => await UpdateNoticeFile.ReadAsync(root) is { Seen: true });";
         var outsideAPoll = "var text = await " + bareRead + "Path.Combine(root, " + named + "));";
         var nameOnly = "await WaitForAsync(() => Task.FromResult(" + named + ".Length > 0));";
@@ -264,15 +195,12 @@ internal sealed partial class HouseRuleTests
     private sealed record MovedRecord(string Writer, string Reader, string[] Names, string? Keeps);
 
     /// <summary>The same lines, written as every row's writer, for the controls.</summary>
-    /// <param name="lines">The lines.</param>
-    /// <param name="rows">The rows.</param>
-    /// <returns>A move per row.</returns>
     private static List<(string Writer, string Call)> Rows(string[] lines, MovedRecord[] rows) =>
         [.. rows.SelectMany(row => MovesIntoPlace(string.Join('\n', lines)).Select(call => (row.Writer, call)))];
 
-    /// <summary>Every move into place in one file's code: the waiting move, and a move that replaces.</summary>
-    /// <param name="code">The code, comment lines blanked.</param>
-    /// <returns>The calls, as written.</returns>
+    /// <summary>
+    /// Every move into place in one file's code: the waiting move, and a move that replaces.
+    /// </summary>
     private static List<string> MovesIntoPlace(string code)
     {
         var calls = new List<string>();
@@ -296,8 +224,6 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>What keeps one writer's text from the disk at the moment it is moved into place.</summary>
-    /// <param name="code">The writer's code, comment lines blanked.</param>
-    /// <returns>One line per offence.</returns>
     private static List<string> WritesThroughTheCache(string code)
     {
         var offences = new List<string>();
@@ -316,8 +242,6 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>What is wrong with a set of moves into place, against <see cref="MovedRecords"/>.</summary>
-    /// <param name="moves">Each move, with the file that makes it.</param>
-    /// <returns>One line per offence.</returns>
     private static List<string> MoveOffences(List<(string Writer, string Call)> moves)
     {
         var offences = new List<string>();
@@ -344,9 +268,9 @@ internal sealed partial class HouseRuleTests
         return offences;
     }
 
-    /// <summary>Every bare read of a moved record inside a poll, in one file's code.</summary>
-    /// <param name="code">The code, comment lines blanked.</param>
-    /// <returns>How many polls the code holds, and one line per bare read, its line first.</returns>
+    /// <summary>
+    /// Every bare read of a moved record inside a poll, in one file's code, with how many polls it holds.
+    /// </summary>
     private static (int Polls, List<string> Reads) BareReadsOfMovedRecords(string code)
     {
         // Every name the file assigns a record's path to, with the record it names.
@@ -384,9 +308,10 @@ internal sealed partial class HouseRuleTests
         return (polls.Count, reads);
     }
 
-    /// <summary>Every poll in one file's code, each with where it starts.</summary>
-    /// <param name="code">The code.</param>
-    /// <returns>The polls: a waiter's arguments that hand it a lambda, and a delay loop's condition and body.</returns>
+    /// <summary>
+    /// Every poll in one file's code: a waiter's arguments that hand it a lambda, and a delay loop's
+    /// condition and body.
+    /// </summary>
     private static List<(int Start, string Poll)> Polls(string code)
     {
         var polls = new List<(int Start, string Poll)>();
@@ -420,26 +345,17 @@ internal sealed partial class HouseRuleTests
         return polls;
     }
 
-    /// <summary>Whether a piece of code names one of a record's names.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="row">The record.</param>
-    /// <returns><see langword="true"/> when it does.</returns>
     private static bool NamesOneOf(string code, MovedRecord row) =>
         Array.Exists(row.Names, name => code.Contains(name, StringComparison.Ordinal));
 
     /// <summary>Whether a piece of code mentions a variable by its whole name, and not as a call.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="name">The variable.</param>
-    /// <returns><see langword="true"/> when it does.</returns>
     private static bool Mentions(string code, string name) =>
         Regex.IsMatch(code, $@"(?<![A-Za-z0-9_]){Regex.Escape(name)}(?![A-Za-z0-9_(])", RegexOptions.CultureInvariant);
 
-    /// <summary>Where the bracket that closes the one at <paramref name="open"/> stands, string and character literals passed over.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="open">Where the opening bracket stands.</param>
-    /// <param name="opening">The opening bracket.</param>
-    /// <param name="closing">The closing bracket.</param>
-    /// <returns>Its index, or the last index of the code when nothing closes it.</returns>
+    /// <summary>
+    /// The index of the bracket that closes the one at <paramref name="open"/>, literals passed over, or
+    /// the last index of the code when nothing closes it.
+    /// </summary>
     private static int MatchingAt(string code, int open, char opening, char closing)
     {
         var depth = 0;
@@ -465,10 +381,10 @@ internal sealed partial class HouseRuleTests
         return code.Length - 1;
     }
 
-    /// <summary>Where a string or character literal starting at <paramref name="at"/> ends.</summary>
-    /// <param name="code">The code.</param>
-    /// <param name="at">Where to look.</param>
-    /// <returns>The index just past the literal, or <paramref name="at"/> itself when none starts there.</returns>
+    /// <summary>
+    /// The index just past the string or character literal that starts at <paramref name="at"/>, or
+    /// <paramref name="at"/> itself when none starts there.
+    /// </summary>
     private static int PastLiteral(string code, int at)
     {
         if (code[at] is '\'')
@@ -511,7 +427,7 @@ internal sealed partial class HouseRuleTests
         return code.Length;
     }
 
-    /// <summary>A call to a method whose name says it waits.</summary>
+    /// <summary>A call to a method whose name says that it waits.</summary>
     [GeneratedRegex(@"\b[A-Za-z0-9_]*(?:Wait|Until|Poll|Eventually|Reach)[A-Za-z0-9_]*\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex Waiters();
 
@@ -519,7 +435,6 @@ internal sealed partial class HouseRuleTests
     [GeneratedRegex(@"(?:Task<[^>]*>|Task|bool|void)\s+$", RegexOptions.CultureInvariant)]
     private static partial Regex Declaration();
 
-    /// <summary>A <c>while</c> loop's condition.</summary>
     [GeneratedRegex(@"\bwhile\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex Loops();
 

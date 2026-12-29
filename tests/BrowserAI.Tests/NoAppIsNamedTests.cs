@@ -8,25 +8,13 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// No file of the registration path names an AI app in its code: which apps there are, and what
-/// each is called, is RegisterAI's answer and nothing else.
+/// No file of the registration path names an AI app in its code: which apps there are, and what each is
+/// called, is RegisterAI's answer.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's words of 2026-12-26, verbatim:</b> <i>"I'd rather have outlookai and browserai
-/// not specify any speccific harness and just call registerai. Registerai then registers everything
-/// it supports and reports it if there is any issue. If at a later date we add more providers and
-/// harnesses to registerai I do not want to have to change the code of browserai or outlookai other
-/// than including the latest registerai."</i> A list of apps in these files is the change that would
-/// bring back, so it is a red run.
-/// </para>
-/// <para>
-/// <b>The files</b>: everything under <c>Registration</c>, what an app's state and the status
-/// report are read from, the page that shows each app and the notes on it. <b>Comments are
-/// outside it</b>, because a dated correction there names the apps of the day. <b>Recognising a
-/// connected app is another subject</b>: <c>KnownClients</c>, <c>ClientRecognition</c> and
-/// <c>ConversationReader</c> read what one app sends over MCP, and name it.
-/// </para>
+/// So an app that RegisterAI learns later needs nothing here but the newer RegisterAI. Comments are
+/// left out. Recognising a connected app is another subject: <c>KnownClients</c>,
+/// <c>ClientRecognition</c> and <c>ConversationReader</c> read what an app sends over MCP, and name it.
 /// </remarks>
 internal sealed class NoAppIsNamedTests
 {
@@ -40,13 +28,10 @@ internal sealed class NoAppIsNamedTests
         "BrowserAI.App/Page/SetupContent.cs",
     ];
 
-    /// <summary>No file of the registration path has an app's id or name in its code.</summary>
-    /// <remarks>
-    /// The names are the suite's and every one the payload's RegisterAI knows, so an app it learns
-    /// later is looked for without an edit here. Red against the tree with <c>RegistrationClient</c>
-    /// in it, and against a sentence that names one app.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
+    /// <summary>
+    /// The names are the suite's and every one the payload's RegisterAI knows, so an app it learns later is
+    /// looked for without an edit here.
+    /// </summary>
     [Test]
     public async Task NoFileOfTheRegistrationPathNamesAnApp()
     {
@@ -65,12 +50,11 @@ internal sealed class NoAppIsNamedTests
 
         await Assert.That(string.Join(Environment.NewLine, found)).IsEmpty();
 
-        // The scan read the files it is about: the folder's, and the five beside it.
+        // The scan read the files it is about: the folder's, and those beside it.
         await Assert.That(files.Count).IsGreaterThan(Beside.Length + 10);
     }
 
-    /// <summary>The control: an app named in code is found in each way it can be, and one in a comment is not.</summary>
-    /// <returns>The assertion task.</returns>
+    /// <summary>The control for the scan above.</summary>
     [Test]
     public async Task AnAppNamedInCodeIsFoundAndOneInACommentIsNot()
     {

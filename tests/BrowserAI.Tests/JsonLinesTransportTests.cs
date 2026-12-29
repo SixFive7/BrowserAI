@@ -12,43 +12,27 @@ using ModelContextProtocol.Protocol;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The half every transport of the product shares: a frame that has begun goes out whole,
-/// with its newline, whatever becomes of the call it answers.
+/// A frame that has begun goes out whole, with its newline, whatever becomes of the call it answers.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Added 2026-12-28.</b> The write was handed the caller's own token, so a call cancelled
-/// while its answer was on its way cut the answer off, or its newline alone, and the peer read
-/// what was left and the next frame as one line it could not parse. The answer in that next
-/// frame was lost with it, and nothing on either side said so.
-/// </para>
-/// <para>
-/// <b>Both arms read the bytes and never a message</b>, and compare the ids of the lines the
-/// peer got, in order: a line that is not one frame is named as that.
-/// </para>
+/// A write that the cancelled call cuts off leaves half a frame. The peer reads that and the next frame
+/// as one line it cannot parse, so the next answer is lost as well, and neither side says so. The tests
+/// read the bytes and compare the ids of the lines the peer got.
 /// </remarks>
 internal sealed class JsonLinesTransportTests
 {
     /// <summary>
-    /// How long the long answer is: far more than a pipe buffers, so its write is still under
-    /// way while the peer has read one byte of it.
+    /// Far more than a pipe buffers, so its write is still under way while the peer has read one byte of
+    /// it.
     /// </summary>
     private const int LongAnswer = 2 * 1024 * 1024;
 
-    /// <summary>What a line that does not parse as one frame is called.</summary>
     private const string NotOneFrame = "not one frame";
 
     /// <summary>
-    /// An answer whose call is cancelled while the pipe is taking it arrives whole, the next
-    /// answer arrives after it on a line of its own, and the cancelled caller is let go while
-    /// the peer still reads nothing.
+    /// An answer whose call is cancelled while the pipe is taking it arrives whole, the next answer arrives
+    /// on a line of its own, and the cancelled caller is let go while the peer still reads nothing.
     /// </summary>
-    /// <remarks>
-    /// Without the repair the pipe drops the rest of the first answer at the cancel, and the
-    /// second is written straight behind what was left, so the lines read
-    /// <c>not one frame | 3</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnswerWhoseCallIsCancelledWhileThePipeTakesItArrivesWholeAndSoDoesTheNext()
     {
@@ -91,14 +75,9 @@ internal sealed class JsonLinesTransportTests
     }
 
     /// <summary>
-    /// An answer whose call is cancelled between its last byte and its newline still gets the
-    /// newline, so the next answer stands on a line of its own.
+    /// An answer whose call is cancelled between its last byte and its newline still gets the newline, so
+    /// the next answer stands on a line of its own.
     /// </summary>
-    /// <remarks>
-    /// Without the repair the newline is asked for with the cancelled token and never written,
-    /// and the lines read <c>not one frame</c>.
-    /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AnAnswerWhoseCallIsCancelledBeforeItsNewlineStillEndsItsLine()
     {
@@ -173,18 +152,16 @@ internal sealed class JsonLinesTransportTests
     }
 
     /// <summary>
-    /// A connection that keeps what is written to it, runs an action once the first write has
-    /// taken every byte, and refuses a write whose token is cancelled, as a stream does. Its
-    /// read waits until it is closed.
+    /// A connection that keeps what is written to it, runs an action once the first write has taken every
+    /// byte, and refuses a write whose token is cancelled, as a stream does. Its read waits until it is
+    /// closed.
     /// </summary>
-    /// <param name="afterTheFirstWrite">What runs once the first write is done.</param>
     private sealed class RecordingConnection(Func<Task> afterTheFirstWrite) : Stream
     {
         private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<byte> _written = [];
         private int _writes;
 
-        /// <summary>Every byte written, in order.</summary>
         public IReadOnlyList<byte> Written => _written;
 
         public override bool CanRead => true;

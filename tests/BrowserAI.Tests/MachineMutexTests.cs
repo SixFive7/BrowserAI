@@ -10,17 +10,13 @@ namespace BrowserAI.Tests;
 internal sealed class MachineMutexTests
 {
     /// <summary>
-    /// A mutex disposed while its hold still stands is an error for whoever ends the hold, and
-    /// the next waiter is told the mutex was abandoned.
+    /// A mutex disposed while its hold still stands is an error for whoever ends the hold, and the next
+    /// waiter is told that the mutex was abandoned.
     /// </summary>
     /// <remarks>
-    /// <b>Without the catch on the owner thread this arm does not go red, it ends the test
-    /// program</b>: the release throws <c>ObjectDisposedException</c> on a thread nothing else
-    /// runs on, and an exception nothing catches there ends a .NET process. A planted defect
-    /// showed that on 2026-10-12. No path in the product disposes a held mutex, so the misuse is
-    /// made here by hand.
+    /// Without the catch on the owner thread, the release throws <c>ObjectDisposedException</c> on a thread
+    /// nothing else runs on, which ends the whole process. No path in the product disposes a held mutex.
     /// </remarks>
-    /// <returns>The assertion task.</returns>
     [Test]
     public async Task AMutexDisposedUnderItsHoldIsAnErrorOfTheHoldAndNotTheEndOfTheProcess()
     {
@@ -40,7 +36,7 @@ internal sealed class MachineMutexTests
 
             _ = await Assert.ThrowsAsync<ObjectDisposedException>(async () => await hold.DisposeAsync());
 
-            // A hold ends once: a second disposal is the no-op it always was.
+            // A hold ends once, so a second disposal does nothing.
             await hold.DisposeAsync();
         }
         finally

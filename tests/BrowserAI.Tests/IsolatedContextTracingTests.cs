@@ -10,44 +10,20 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// Tracing records a tab in an isolated context into a trace and a network log of
-/// its own, which is what the refusal of an isolated context in a capture session
-/// sends the model to.
+/// Tracing records a tab in an isolated context into a trace and a network log of its own.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The maintainer's 228 b, 2026-12-21, in his words verbatim: <i>"228*"</i>.</b>
-/// A session with <c>captureNetwork</c> on refuses <c>browser_tabs</c>'
-/// <c>isolatedContext</c> for good, because Playwright writes every context's
-/// traffic to the one HTTP Archive and the default context's write erases the
-/// rest, and upstream closed microsoft/playwright#44199 as not planned. The
-/// refusal's words and the tool's note send the model to
-/// <c>browser_start_tracing</c> instead, and a text may promise only what was
-/// measured, so this is the measurement, through the published binary and a real
-/// browser of each family.
-/// </para>
-/// <para>
-/// <b>What is asserted is what the words promise</b>: the stop's answer names a
-/// trace and a network log for the isolated context, both files are there, the
-/// isolated context's network log holds the page its tab loaded, and the default
-/// context's holds the page the default tab loaded and not the isolated one's.
-/// <c>playwright-core</c> 1.67.0-alpha-2026-12-17 names an isolated context's
-/// trace after the session's trace and the context
-/// (<c>trace-&lt;ms&gt;-&lt;name&gt;</c>, <c>Context._startContextTracing</c>) and
-/// starts it when the context is created while tracing runs.
-/// </para>
+/// A session with <c>captureNetwork</c> on refuses an isolated context, because Playwright writes every
+/// context's traffic to one HTTP Archive and the default context's write erases the rest. The refusal
+/// sends the model to <c>browser_start_tracing</c>, and this measures what it promises, through the
+/// published binary and a real browser of each family. Playwright 1.67.0-alpha-2026-12-17 names such a
+/// trace <c>trace-&lt;ms&gt;-&lt;name&gt;</c> and starts it when the context is created while tracing
+/// runs.
 /// </remarks>
 internal sealed partial class IsolatedContextTracingTests
 {
-    /// <summary>The isolated context the arm opens.</summary>
     private const string Apart = "apart";
 
-    /// <summary>
-    /// A tab in an isolated context, opened while tracing runs, gets a trace and a
-    /// network log of its own, and the default context's log does not hold its page.
-    /// </summary>
-    /// <param name="browser">The provisioned family.</param>
-    /// <returns>The assertion task.</returns>
     [Test]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
