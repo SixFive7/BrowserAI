@@ -48,6 +48,12 @@ That holds for the revision's folder and for the folder of all browsers. The `ff
 - **Relied on by:** `BrowserProcesses.RunningFrom`, `MaintenanceLock`, `RevisionPrune`
 - **Check again:** start a downloaded browser with its current folder elsewhere, and try to rename the folder its program is in and the one above.
 
+### A folder that is made again has a new creation time, and a file has the old one
+Windows gives a file that is deleted and made again under its name within seconds the creation time of the one before it. It does not do so for a folder. So the creation time of a folder tells an old one from the one that took its place.
+- **Holds for:** build 26300, on NTFS
+- **Relied on by:** `BrowserProvisioner`, which sees by it that Playwright has begun to unpack
+- **Check again:** `ProvisioningTests.AFolderMadeAnewBetweenTwoLooksStartsTheTimeForUnpacking` for the folder. For a file: delete one, make it again at once, and read its creation time.
+
 ### Flushing a stream does not put it on the disk
 `FlushAsync` hands the data to Windows and no further. `FileOptions.WriteThrough` at the open sends each write to the drive, although the drive's own cache can still lose the last of them in a power cut. A record that has to survive is written with it, beside the old one, and then moved into place.
 - **Holds for:** build 26300, .NET 11.0.1

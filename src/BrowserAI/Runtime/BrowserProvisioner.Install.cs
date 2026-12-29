@@ -340,11 +340,11 @@ internal sealed partial class BrowserProvisioner
             ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
         }
 
-        var isLeftover = !IsComplete(directory) && Directory.Exists(directory);
+        var leftover = IsComplete(directory) ? null : MadeAt(directory);
 
         using var run = await StartInstaller(browser, BrowsersDirectory).ConfigureAwait(false);
 
-        var failure = await WatchAsync(run, browser, directory, isLeftover, deadline, phase).ConfigureAwait(false);
+        var failure = await WatchAsync(run, browser, directory, leftover, deadline, phase).ConfigureAwait(false);
 
         if (failure is not null)
         {
@@ -451,11 +451,11 @@ internal sealed partial class BrowserProvisioner
     /// <param name="run">The installer.</param>
     /// <param name="browser">The family.</param>
     /// <param name="directory">The browser's folder, whose appearance starts the second cap.</param>
-    /// <param name="isLeftover">Whether that folder was there before the installer started and is an earlier install's. The next one counts.</param>
+    /// <param name="leftover">When that folder was made, for one that an earlier install left there, or <see langword="null"/>. The next one counts.</param>
     /// <param name="deadline">The clock of this attempt.</param>
     /// <param name="phase">Where the progress goes.</param>
     /// <returns>Why the installer has to be stopped, or <see langword="null"/> when it exited by itself.</returns>
-    private async Task<string?> WatchAsync(IInstallerRun run, string browser, string directory, bool isLeftover, AttemptClock deadline, AttemptPhase phase)
+    private async Task<string?> WatchAsync(IInstallerRun run, string browser, string directory, DateTime? leftover, AttemptClock deadline, AttemptPhase phase)
     {
         // Both caps read this and not the clock, so that the hours a computer slept do not count.
         var watched = new WatchedTime(deadline, _timers.LongestLook);
@@ -476,10 +476,9 @@ internal sealed partial class BrowserProvisioner
                 return $"BrowserAI is shutting down; the download of {browser} was stopped.";
             }
 
-            // Upstream makes this folder only when it starts to unpack, and removes an older one just before.
-            isLeftover = isLeftover && Directory.Exists(directory);
-
-            if (extraction is null && !isLeftover && Directory.Exists(directory))
+            // Upstream makes this folder only when it starts to unpack, and removes an older one just before. Both can
+            // fall between two looks, so the two are told apart by when they were made (internals/facts/windows.md).
+            if (extraction is null && MadeAt(directory) is { } made && made != leftover)
             {
                 extraction = watched.Read();
                 ProvisioningLog.Extracting(_logger, browser, (int)deadline.Elapsed.TotalSeconds);
@@ -508,6 +507,22 @@ internal sealed partial class BrowserProvisioner
         }
 
         return null;
+    }
+
+    /// <summary>When a folder was made, or <see langword="null"/> when it is not there or could not be looked at.</summary>
+    private static DateTime? MadeAt(string directory)
+    {
+        try
+        {
+            var made = Directory.GetCreationTimeUtc(directory);
+
+            // What .NET answers for a folder that is not there.
+            return made.Year > 1601 ? made : null;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Waits for the next look, or for shutdown, which does not fault the wait: the loop looks at that next.</summary>

@@ -667,6 +667,68 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// The folder that a broken install left, taken away and made anew between two looks, starts the time for
+    /// unpacking, so an unpacking that never ends is stopped.
+    /// </summary>
+    [Test]
+    public async Task AFolderMadeAnewBetweenTwoLooksStartsTheTimeForUnpacking()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-leftover-replaced");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var residue = Path.Combine(directory, "half-extracted.bin");
+
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(residue, "what an install that broke off left behind");
+        Directory.SetCreationTimeUtc(directory, DateTime.UtcNow.AddHours(-1));
+
+        var clock = new ManualClock();
+        var givenUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looks = 0;
+        FakeInstaller? started = null;
+
+        await using var holder = new FileStream(residue, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous);
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            new ProvisioningTimers { Poll = TimeSpan.FromMinutes(1), ExtractionCap = TimeSpan.FromMinutes(10), Clock = clock })
+        {
+            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.SucceedingWhenReleased(directory, givenUp.Task)),
+            WeighBrowsersRoot = (weighed, previous) =>
+            {
+                var look = Interlocked.Increment(ref looks);
+
+                if (look is 30)
+                {
+                    holder.Dispose();
+                    TreeDelete.RemoveHere(directory, []);
+                    _ = Directory.CreateDirectory(directory);
+                }
+
+                // Long past the time for unpacking. Without this a watch that never stops it would go on for ever.
+                if (look is 60)
+                {
+                    _ = givenUp.TrySetResult();
+                }
+
+                clock.Advance(TimeSpan.FromMinutes(1));
+                return previous + 1;
+            },
+        };
+
+        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed).Because(status.Detail);
+        await Assert.That(status.Detail).Contains($"Extracting {SessionManager.DefaultBrowser} passed the 10-minute cap and was stopped.");
+        await Assert.That(started!.WasStopped).IsTrue();
+        await Assert.That(Volatile.Read(ref looks)).IsGreaterThan(30);
+    }
+
+    /// <summary>
     /// A reinstall of the shared components whose installer cannot be started says which of them are gone, because they
     /// have been deleted by then.
     /// </summary>
