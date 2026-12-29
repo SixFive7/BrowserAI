@@ -142,10 +142,11 @@ puts each headline on the release page, with a link to its details.
   They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
   that is not closed by then can lose the last half minute of its logins.
 
-- 🐛 **BrowserAI tells you when it runs and cannot open its page.**
-  Your click in the Start Menu then brings a box with the reason, for example that an update is being
-  installed, and with the place of BrowserAI's log. There is one too when Windows would not open your
-  browser. Before, your click did nothing at all.
+- 🐛 **A click that opens nothing now tells you why, and what to do about it.**
+  A box comes when BrowserAI cannot open its page, for example because its task is disabled, because an
+  update is still being installed or because Windows does not open your browser. There is one too for a
+  folder on the page that Explorer does not open, and for a click on a notification that did not arrive.
+  Before, nothing happened at all.
 
 - 🐛 **BrowserAI's log can no longer fill your disk.**
   A day takes 128 MB at most, and the last quarter of that is for warnings and errors, so that they
