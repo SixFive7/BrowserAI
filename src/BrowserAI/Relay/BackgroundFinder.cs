@@ -274,7 +274,7 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         try
         {
             // Not the time of this look: an idle relay asks only at its client's next call.
-            _ = await BackgroundRecord.ExitedAsync(_settings.RecordPath, held.ProcessId, held.CreatedFileTime, code, held.EndedAt() ?? _settings.Clock.GetUtcNow()).ConfigureAwait(false);
+            _ = await BackgroundRecord.ExitedAsync(_settings.RecordPath, held.ProcessId, held.CreatedFileTime, code, held.EndedAt(), _settings.Clock.GetUtcNow()).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -309,7 +309,7 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
 
         try
         {
-            if (await BackgroundRecord.ExitedAsync(_settings.RecordPath, record.ProcessId, record.CreatedFileTime, exitCode: null, now).ConfigureAwait(false)
+            if (await BackgroundRecord.ExitedAsync(_settings.RecordPath, record.ProcessId, record.CreatedFileTime, exitCode: null, endedAt: null, now).ConfigureAwait(false)
                 && await BackgroundRecord.ReadAsync(_settings.RecordPath).ConfigureAwait(false) is { ExitedAt: { } named } told
                 && told.ProcessId == record.ProcessId
                 && told.CreatedFileTime == record.CreatedFileTime)

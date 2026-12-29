@@ -262,12 +262,15 @@ internal sealed class BackgroundFinderTests
 
     /// <summary>
     /// A crash that wrote nothing still leaves its exit code and the time it happened, and only a process that holds
-    /// a handle on the background can read them. An idle relay asks at its client's next call, which can be days
-    /// later, and names that same time and its log. The probe stands in for the background, because it has to be a
-    /// process that ends.
+    /// a handle on the background can read them. One that asks days later names that same time and its log. A relay
+    /// that was never connected can only say when it found the background gone, and says so until one that was connected
+    /// has written the time. The probe stands in for the background, because it has to be a process that ends.
     /// </summary>
+    /// <param name="foundFirst">Whether a relay that was never connected finds the background gone before the others look.</param>
     [Test]
-    public async Task TheExitCodeOfTheBackgroundARelayHeldIsWrittenIntoItsRecord()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheExitCodeOfTheBackgroundARelayHeldIsWrittenIntoItsRecord(bool foundFirst)
     {
         using var data = await ScratchDirectory.CreateAsync("finder-exit-code");
         using var install = await ScratchDirectory.CreateAsync("finder-exit-code-install");
@@ -296,6 +299,7 @@ internal sealed class BackgroundFinderTests
 
         using var finder = new BackgroundFinder(settings, NullLogger.Instance);
         using var idle = new BackgroundFinder(settings with { Clock = later }, NullLogger.Instance);
+        using var stranger = new BackgroundFinder(settings with { Clock = later }, NullLogger.Instance);
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
 
         await using (var pipe = await finder.TryConnectAsync(hang.Token))
@@ -317,8 +321,16 @@ internal sealed class BackgroundFinderTests
         var endedAt = new DateTimeOffset(watched.ExitTime);
         var crash = new BackgroundAbsence.Crashed(endedAt, ExitCode, "the log of " + RelayWire.Instant(endedAt));
 
+        if (foundFirst)
+        {
+            var found = later.GetUtcNow();
+
+            await Assert.That(await stranger.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.Crashed(found, null, "the log of " + RelayWire.Instant(found)));
+        }
+
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: standIn.Id)).IsEqualTo(crash);
         await Assert.That(await idle.ExplainAsync(lastBackgroundPid: standIn.Id)).IsEqualTo(crash);
+        await Assert.That(await stranger.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(crash);
 
         var record = (await BackgroundRecord.ReadAsync(settings.RecordPath))!;
 

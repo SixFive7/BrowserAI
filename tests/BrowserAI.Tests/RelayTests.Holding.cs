@@ -1062,6 +1062,24 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// A relay whose client asks nothing at that moment asks the finder as well when the pipe closes. Only a relay that
+    /// was connected knows when a background crashed, and whoever asks before it writes the time of its own look.
+    /// </summary>
+    [Test]
+    public async Task APipeThatClosesUnderNoCallHasTheFinderAskedAllTheSame()
+    {
+        await using var rig = RelayRig.Start();
+
+        var (background, _) = await rig.ConnectedAsync(pid: 9191);
+
+        background.GoAway();
+
+        await WaitUntilAsync(() => rig.Finder.Explained.Count > 0, "an idle relay whose pipe closed asked nobody how the background ended");
+        await Assert.That(rig.Finder.Explained).IsEquivalentTo(new int?[] { 9191 });
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+    }
+
+    /// <summary>
     /// A pipe that closes under a call in flight has the call answered once the finder has said how
     /// the background ended, asked with the pid the background gave.
     /// </summary>

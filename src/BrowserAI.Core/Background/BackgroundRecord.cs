@@ -201,15 +201,20 @@ internal static class BackgroundRecord
     }
 
     /// <summary>
-    /// Writes what a relay saw when its background went: the exit code, or <see langword="null"/> when it
-    /// could not be read, and the time. Answers whether the record tells of it, which it does not when it is
-    /// another background's or already says that it ended cleanly.
+    /// Writes what a relay saw of its background's end. Answers whether the record tells of it, which it does not when it
+    /// is another background's or already says that it ended cleanly.
     /// </summary>
+    /// <param name="path">The record.</param>
+    /// <param name="processId">The background's pid.</param>
+    /// <param name="createdFileTime">When its process was made.</param>
+    /// <param name="exitCode">Its exit code, or <see langword="null"/> when it could not be read.</param>
+    /// <param name="endedAt">When it ended, read from the process, or <see langword="null"/> from a relay that only found it gone.</param>
+    /// <param name="now">The time of that find, which stands in the record until somebody knows better.</param>
     /// <remarks>
-    /// What stands there already stays: every relay that was connected writes, some of them days later, and all of them
-    /// have to name one time and the log of that day.
+    /// Several relays write, some of them days later, and all of them have to name one time and the log of that day. So a
+    /// find leaves alone what stands there, and the time at which the process ended is the same whoever reads it.
     /// </remarks>
-    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset exitedAt)
+    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset? endedAt, DateTimeOffset now)
     {
         var tells = false;
 
@@ -217,7 +222,7 @@ internal static class BackgroundRecord
         {
             if (await ReadAsync(path).ConfigureAwait(false) is { Ended: null } state && IsOf(state, processId, createdFileTime))
             {
-                var told = state with { ExitCode = state.ExitCode ?? exitCode, ExitedAt = state.ExitedAt ?? exitedAt };
+                var told = state with { ExitCode = state.ExitCode ?? exitCode, ExitedAt = endedAt ?? state.ExitedAt ?? now };
 
                 if (told != state)
                 {

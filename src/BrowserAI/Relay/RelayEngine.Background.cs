@@ -494,10 +494,9 @@ internal sealed partial class RelayEngine
         ScheduleLook();
         ArmAnswerTimer();
 
-        if (interrupted.Count > 0 || _held.Count > 0 || deferred.Count > 0)
-        {
-            Explain(interrupted);
-        }
+        // Also for a client that waits for nothing. Only who was connected knows when a background crashed, and the finder
+        // writes that down; until then whoever asks is told the time of its own look, and the log of that day.
+        Explain(interrupted);
 
         foreach (var waiting in deferred)
         {

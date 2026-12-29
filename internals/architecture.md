@@ -133,7 +133,7 @@ Every call into Windows is a hand-written `[LibraryImport]` declaration in one o
 
 A relay of another build or another data root is refused, and so is any relay while an update installs or the background stops. Our own messages between relay and background start with `browserai/` (`RelayProtocol`). `RelayLink` takes them out on the background's side before the MCP library sees the stream.
 
-**The background's record says why there is no background.** `BackgroundRecord` writes `background\<pipe name>.json` in the data root when a background starts and when it ends cleanly. A relay that finds no pipe reads it, and `BackgroundFinder.ExplainAsync` tells a crash from a sign-out, an update, a refused root folder and a task that is disabled or missing.
+**The background's record says why there is no background.** `BackgroundRecord` writes `background\<pipe name>.json` in the data root when a background starts and when it ends cleanly. A relay whose pipe closes looks at once, because only one that was connected can read from Windows when the background ended and with what code, and it writes both into the record. A relay that finds no pipe reads the record, and `BackgroundFinder.ExplainAsync` tells a crash from a sign-out, an update, a refused root folder and a task that is disabled or missing.
 
 **Two root folders** (`StandardLocation`, `LocalAppDataPaths`). The program is installed in `%LocalAppData%\BrowserAI.app` and keeps its data in `%LocalAppData%\BrowserAI`. The shipping install accepts no other place. A test install and a developer's build are handed theirs with `--data-root`. `InstallRootScope` refuses a root that two Windows users could share, because the second user's background would find the pipe's name taken.
 

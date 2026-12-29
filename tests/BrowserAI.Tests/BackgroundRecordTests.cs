@@ -117,20 +117,21 @@ internal sealed class BackgroundRecordTests
         const int Pid = 31337;
         const long Created = 133_700_000_000_000_000;
         var exitedAt = StartedAt.AddMinutes(42);
+        var found = exitedAt.AddDays(1);
 
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt)).IsFalse().Because("there is no record to write into");
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt, found)).IsFalse().Because("there is no record to write into");
         await Assert.That(File.Exists(path)).IsFalse();
 
         await HandWrittenRecord.WriteAsync(path, Pid, Created);
         var before = await File.ReadAllBytesAsync(path);
 
         // Another identity: neither the pid nor the creation time may differ.
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid + 1, Created, 3, exitedAt)).IsFalse();
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created + 1, 3, exitedAt)).IsFalse();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid + 1, Created, 3, exitedAt, found)).IsFalse();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created + 1, 3, exitedAt, found)).IsFalse();
         await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(before)).IsTrue().Because("a record that was not this write's to touch was rewritten");
 
         // Its own: the exit code and the time.
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, unchecked((int)0xC0000005), exitedAt)).IsTrue();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, unchecked((int)0xC0000005), exitedAt, found)).IsTrue();
 
         var crashed = (await BackgroundRecord.ReadAsync(path))!;
 
@@ -141,14 +142,17 @@ internal sealed class BackgroundRecordTests
         // A relay that found it gone and could read no code writes the time alone.
         await HandWrittenRecord.WriteAsync(path, Pid, Created);
 
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, exitedAt)).IsTrue();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found)).IsTrue();
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsNull();
-        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(exitedAt);
+        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(found);
 
-        // Every relay that was connected writes what it saw, and an idle one does so at its next call, which can be
-        // days later. The first time stays, and so does the code, which not every relay could read.
-        await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt.AddDays(1));
-        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, exitedAt.AddDays(2));
+        // The next one that finds it gone keeps that time. One that was connected knows when it ended, and that time
+        // and the code stay.
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(1));
+        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(found);
+
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt, found.AddDays(2));
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(3));
 
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsEqualTo(3);
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(exitedAt);
@@ -157,7 +161,7 @@ internal sealed class BackgroundRecordTests
         await HandWrittenRecord.WriteAsync(path, Pid, Created, ended: nameof(BackgroundEnd.SessionEnding));
         before = await File.ReadAllBytesAsync(path);
 
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, 1, exitedAt)).IsFalse();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, 1, exitedAt, found)).IsFalse();
         await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(before)).IsTrue().Because("a record that was not this write's to touch was rewritten");
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
     }
@@ -210,7 +214,7 @@ internal sealed class BackgroundRecordTests
 
         await Assert.That(hold.Held).IsTrue();
 
-        var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42));
+        var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43));
 
         // The next background's own write, which has the lock.
         await HandWrittenRecord.WriteAsync(path, Next, Created);
