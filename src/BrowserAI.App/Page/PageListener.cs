@@ -55,7 +55,12 @@ internal sealed partial class PageListener : IAsyncDisposable
     /// </summary>
     public const int MaximumConnections = 64;
 
-    public const int MaximumHeaderBytes = 8 * 1024;
+    /// <summary>
+    /// How large the headers of a request may be. A browser sends the cookies of every server on
+    /// <c>127.0.0.1</c> to each of them, at up to 4 KB a cookie, so with little room here the cookies of
+    /// other programs would keep the page shut. This is Kestrel's own limit in ASP.NET Core 11.0.1.
+    /// </summary>
+    public const int MaximumHeaderBytes = 32 * 1024;
 
     /// <summary>How much of a refused request's method and of its target goes into the log. Whoever sends it chooses both.</summary>
     public const int LoggedCharacters = 200;

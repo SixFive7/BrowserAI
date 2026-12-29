@@ -329,6 +329,29 @@ internal sealed class PageServiceTests
     }
 
     /// <summary>
+    /// A browser sends the cookies of every server on this PC to each of them. The page opens with 16 KB
+    /// of them, at the first address and at the one without the token.
+    /// </summary>
+    [Test]
+    public async Task ThePageOpensInABrowserThatHoldsTheCookiesOfOtherServersOnThisPc()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        var address = new Uri(await rig.HandOutAsync());
+        var host = $"Host: {rig.Gate.Host}";
+        var others = string.Concat(Enumerable.Range(1, 4).Select(number => $"server-{number}={new string('x', 4000)}; "));
+
+        var first = await RawHttp.SendAsync(address.Port, RawHttp.Get(address.Port, address.PathAndQuery, host, "Sec-Fetch-Site: none", "Cookie: " + others.TrimEnd(' ', ';')));
+
+        await Assert.That(first.Status).IsEqualTo(303);
+
+        var page = await RawHttp.SendAsync(address.Port, RawHttp.Get(address.Port, first.Header("Location")!, host, "Sec-Fetch-Site: none", $"Cookie: {others}{rig.Gate.CookieName}={rig.Gate.Token}"));
+
+        await Assert.That(page.Status).IsEqualTo(200);
+        await Assert.That(page.Body).Contains("<span class=\"version\">9.0.0</span>");
+    }
+
+    /// <summary>
     /// A tab whose browser stands still is let go of after so many events, also in the middle of a send.
     /// A tab beside it that reads gets every event and stays.
     /// </summary>

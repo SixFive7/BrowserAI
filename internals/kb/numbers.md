@@ -224,7 +224,7 @@ These stay in the type that uses them.
 | `PageListener.MaximumConnections` | `64` | How many connections the web server of the page holds, without the streams of open tabs | **Chosen** | Never measured. A browser opens at most 6 to one address: `client_socket_pool_manager.cc` in Chromium. |
 | `PageListener.LoggedCharacters` | `200` | How much of a refused request's method and address goes into the log | **Chosen** | Every address that BrowserAI hands out for the page itself is shorter once its token and name are cut. |
 | `TabStream.MaximumWaitingEvents` | `32` | How many events may wait for one tab of the page before its connection is ended | **Chosen** | A minute of readings of the processor and memory. Never measured. |
-| `PageListener.MaximumHeaderBytes` | `8 KiB` | How large the headers of a request to the page may be | **Chosen** | Never measured, and no reason is known. |
+| `PageListener.MaximumHeaderBytes` | `32 KiB` | How large the headers of a request to the page may be | **Chosen** | Kestrel's own limit: `MaxRequestHeadersTotalSize` in `KestrelServerLimits.cs` of ASP.NET Core. It leaves room for the cookies that other servers on `127.0.0.1` set. |
 | `LinkScheme.LongestLink` | `512` | The longest link of the page that BrowserAI opens | **Chosen** | Never measured. The link to the data folder has 79 characters. |
 | `PageAssets.MapMinimumWidth` | `1200` | The narrowest window in which the page draws the map of the conversations | **Chosen** | Add the least widths in the stylesheet up: 1,178 pixels, and the rest is for a scrollbar. |
 | `NamedPipes.OutBufferBytes` | `64 KiB` | How much of an answer a pipe holds before the writer waits | **Chosen** | Never measured for what goes through it now. |

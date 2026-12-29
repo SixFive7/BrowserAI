@@ -125,6 +125,10 @@ puts each headline on the release page, with a link to its details.
   are not lost when something else writes too much. A program on your PC that keeps sending wrong
   requests to BrowserAI's page gets one line a minute.
 
+- 🐛 **BrowserAI's page opens in a browser that holds many cookies of other local servers.**
+  A browser sends them all along, and with more than 8 KB of them it showed its own error page
+  instead. There is room for 32 KB now.
+
 - 🐛 **A browser that stands still no longer makes BrowserAI use more and more memory.**
   When a tab with BrowserAI's page takes nothing in for about a minute, BrowserAI ends the
   connection. The tab connects again by itself once its browser wakes up, and shows how things are then.
