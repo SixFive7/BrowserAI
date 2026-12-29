@@ -17,7 +17,11 @@ namespace BrowserAI.Tests.Harness;
 /// It also puts the code under test inside the job of another process. An MCP client that starts
 /// BrowserAI through Node does the same, so containment has to work in nested jobs.
 /// </remarks>
-internal sealed class JobObjectScope : IDisposable
+/// <param name="isShared">
+/// Whether every test uses what it starts. The first test that comes by starts that one, and its mark says
+/// nothing about it.
+/// </param>
+internal sealed class JobObjectScope(bool isShared = false) : IDisposable
 {
     /// <summary>
     /// How long <see cref="SaidByAsync"/> waits for the streams to end. It can run out for good
@@ -28,15 +32,6 @@ internal sealed class JobObjectScope : IDisposable
     private readonly List<LaunchedProcess> _started = [];
     private readonly ConcurrentDictionary<int, StringBuilder> _said = [];
     private readonly ConcurrentDictionary<int, Task[]> _drains = [];
-
-    private readonly bool _isShared;
-
-    /// <summary>A scope of the running test's.</summary>
-    /// <param name="isShared">
-    /// Whether every test uses what it starts. The first test that comes by starts that one, and its mark says
-    /// nothing about it.
-    /// </param>
-    public JobObjectScope(bool isShared = false) => _isShared = isShared;
 
     /// <summary>The job itself, for a test of what asks about one.</summary>
     public JobObject Job { get; } = JobObject.CreateKillOnClose();
@@ -52,7 +47,7 @@ internal sealed class JobObjectScope : IDisposable
     /// </summary>
     public async Task<LaunchedProcess> LaunchWithAsync(string command, string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
-        if (!_isShared)
+        if (!isShared)
         {
             SuiteRings.HoldACommand(command);
         }

@@ -574,7 +574,7 @@ internal sealed partial class SuiteCoverageTests
 
         foreach (var (capability, title, _, word) in machine)
         {
-            await Assert.That(lines).Contains($"  {title.PadRight(20)}{word}  made up for {capability}").Because(summary);
+            await Assert.That(lines).Contains($"  {title,-20}{word}  made up for {capability}").Because(summary);
         }
 
         await Assert.That(summary).Contains("could not tell whether the client CLI is installed");
@@ -630,10 +630,10 @@ internal sealed partial class SuiteCoverageTests
     {
         await Assert.That(static async () => await SuiteEnvironment.StateOfAsync(SuiteCapability.ClientCommandLine))
             .Throws<InvalidOperationException>()
-            .WithMessageContaining("[Property(\"Ring\", \"Installed\")]");
+            .WithMessageContaining("[Property(\"Ring\", \"Installed\")]", StringComparison.Ordinal);
         await Assert.That(static async () => await SuiteEnvironment.SummaryAsync())
             .Throws<InvalidOperationException>()
-            .WithMessageContaining("carries no mark");
+            .WithMessageContaining("carries no mark", StringComparison.Ordinal);
     }
 
     /// <summary>
