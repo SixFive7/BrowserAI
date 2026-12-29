@@ -29,8 +29,6 @@ internal sealed class RouteBodyFileTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("route-body-file");
 
         await using var client = await RawStdioClient.StartAsync(

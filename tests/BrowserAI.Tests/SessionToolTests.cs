@@ -16,7 +16,7 @@ namespace BrowserAI.Tests;
 internal sealed class SessionToolTests
 {
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task EveryAuthoredToolIsAdvertisedAndAnswers()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -64,7 +64,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task InitRefusesADirectoryThatIsAlreadyASessionAndNamesWhatItFound()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -88,7 +88,7 @@ internal sealed class SessionToolTests
     /// is about other work.
     /// </summary>
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task AMovedSessionResumesWithARepairedRecordAndACopiedOneIsToldWhatItIs()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -147,7 +147,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task AnAbsentEmptyRelativeOrMalformedDirectoryIsRejectedByBothInitAndResume()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -187,7 +187,7 @@ internal sealed class SessionToolTests
     /// gets the answer of any unknown argument, with the tool's description, which says why.
     /// </summary>
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ResumeRefusesABrowserArgumentAndADirectoryThatIsNotASession()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -204,7 +204,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task DestroyRefusesDocumentsAndSurvivesAFileItCannotRemove()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -230,7 +230,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ListReportsWhatIsUnderAPathAndNothingElse()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -251,7 +251,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task SetPurposeReplacesThePurposeAndReturnsThePreviousOne()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -273,7 +273,7 @@ internal sealed class SessionToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ACallNamingASessionThisProcessIsNotDrivingIsToldHowToOpenIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -298,7 +298,7 @@ internal sealed class SessionToolTests
     /// moved, which is a warning.
     /// </summary>
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ASessionsRecordsCarryItsDirectoryAndItsCallsAreInItsOwnRecord()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

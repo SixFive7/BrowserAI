@@ -53,8 +53,6 @@ internal sealed class PageBrowserTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-browser-{browser}");
 
@@ -685,8 +683,6 @@ internal sealed class PageBrowserTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         await using var rig = await PageRig.CreateAsync(changelog: changelog, facts: facts);
         using var scratch = await ScratchDirectory.CreateAsync($"page-tabs-{browser}");
 
@@ -758,8 +754,6 @@ internal sealed class PageBrowserTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-map-{browser}");
@@ -899,8 +893,6 @@ internal sealed class PageBrowserTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-press-{browser}");
@@ -1094,8 +1086,6 @@ internal sealed class PageBrowserTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         // A hidden browser that reads the release notes and closes at a moment, and others after it.
         static UpdateHoldSnapshot held(DateTimeOffset closes, params string[] purposes) =>
             new(DateTimeOffset.UnixEpoch, UpdateHoldState.Held, "9.9.9", [.. purposes.Select((purpose, index) => new HoldingSession($@"C:\work\hidden-{index}", purpose, closes))], [], []);
@@ -1212,8 +1202,6 @@ internal sealed class PageBrowserTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         await using var rig = await PageRig.CreateAsync(registration: new FakeRegistration { State = PageBoardTests.Apps() }, facts: facts => facts with { LinkScheme = "browserai-test" });
         using var scratch = await ScratchDirectory.CreateAsync($"page-links-{browser}");
 
@@ -1300,8 +1288,6 @@ internal sealed class PageBrowserTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-lines-{browser}");
@@ -1456,8 +1442,6 @@ internal sealed class PageBrowserTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         await using var rig = await PageRig.CreateAsync();
         using var scratch = await ScratchDirectory.CreateAsync($"page-tall-{browser}");

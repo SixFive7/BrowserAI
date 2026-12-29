@@ -73,7 +73,6 @@ internal sealed class PagePermissionTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var site = LoopbackSite.Start(new Dictionary<string, string>(StringComparer.Ordinal) { ["plain"] = Page, ["session"] = Page });
         using var scratch = await ScratchDirectory.CreateAsync("page-permissions");

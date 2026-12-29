@@ -44,8 +44,6 @@ internal sealed class PlaywrightRegistryTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync($"unlisted-{browser}");
 
         var registry = RegistryDirectory();

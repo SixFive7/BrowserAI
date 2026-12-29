@@ -61,7 +61,6 @@ internal sealed partial class SaturationTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("saturation");
 

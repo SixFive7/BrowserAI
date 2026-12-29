@@ -217,7 +217,7 @@ internal sealed partial class BuildVersionTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ThePublishedBinaryReportsADerivedVersionOverTheWire()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

@@ -195,8 +195,6 @@ internal sealed partial class WindowsLookTests
             await SuiteEnvironment.RequireProvisionedFirefoxAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         using var site = LoopbackSite.Start(new Dictionary<string, string>(StringComparer.Ordinal) { ["look"] = Page });
         using var scratch = await ScratchDirectory.CreateAsync("windows-look");
 

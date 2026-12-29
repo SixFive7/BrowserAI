@@ -29,7 +29,7 @@ internal sealed class SandboxFlagTests
     private const string NoSandbox = "--no-sandbox";
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task NoProcessOfOurBrowserRunsWithTheSandboxDisabled()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

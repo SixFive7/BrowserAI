@@ -28,7 +28,7 @@ internal sealed class PageToolTests
     public static Task EndTheSharedRunAsync() => PageToolRun.EndTheSharedOneAsync();
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task APageToolAnswersWithThePagesOwnWordsAndSeesOnlyTheArgumentsTheCallerSent()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -48,7 +48,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheSnapshotBlockIsWhereTheNamesComeFromAndItCarriesThePagesOwnText()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -62,7 +62,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task NamingThePageItWasReadOnIsAcceptedWhenTheTabIsStillThere()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -75,7 +75,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ANameThePageDoesNotOfferIsRefusedAndTheRefusalNamesWhatItDoesOffer()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -89,7 +89,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ATabThatHasNavigatedAwayRefusesTheOldPagesToolAndListsTheNewPages()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -103,7 +103,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheSameNameOnAnotherPageIsRefusedWhenTheCallerSaidWhichPageItReadItOn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -123,7 +123,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TwoToolsWithOneNameOnOnePageAreRefusedAsAmbiguousRatherThanGuessedAt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -140,7 +140,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ADisplayTitleIsNotTheNameAndTheRefusalSaysWhichOneToPass()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -222,7 +222,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task APageToolThatNeverAnswersIsAbandonedOnBrowserAiSOwnClockAndTheSessionSurvivesIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -326,7 +326,7 @@ internal sealed class PageToolTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task APageSuppliedNameStillHasNoWayThroughTheDoorOfItsOwn()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -382,7 +382,12 @@ internal sealed class PageToolRun : IAsyncDisposable
     public string BetaUrl { get; private set; } = string.Empty;
 
     /// <summary>The one conversation, begun at most once per test process.</summary>
-    public static Task<PageToolRun> SharedAsync() => Shared.Value;
+    public static Task<PageToolRun> SharedAsync()
+    {
+        SuiteRings.HoldABrowser();
+
+        return Shared.Value;
+    }
 
     /// <summary>Ends the shared conversation when there was one. One that did not start has cleaned up after itself.</summary>
     public static async Task EndTheSharedOneAsync()

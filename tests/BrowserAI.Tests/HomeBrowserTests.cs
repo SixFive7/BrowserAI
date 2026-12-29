@@ -37,8 +37,6 @@ internal sealed class HomeBrowserTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         await using var rig = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate);
         using var scratch = await ScratchDirectory.CreateAsync($"home-browser-{browser}");
 

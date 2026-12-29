@@ -41,8 +41,6 @@ internal sealed partial class IsolatedContextTracingTests
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync($"isolated-tracing-{browser}");
         using var site = LoopbackSite.Start();
 

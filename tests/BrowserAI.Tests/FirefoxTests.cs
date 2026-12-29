@@ -473,29 +473,6 @@ internal sealed class FirefoxTests
     }
 
     /// <summary>
-    /// The child's own merged configuration. Upstream puts each text section under a <c>###</c>
-    /// heading, so the JSON is cut out of the answer.
-    /// </summary>
-    private static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child)
-    {
-        var answer = await child.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = "browser_get_config",
-            ["arguments"] = new JsonObject(),
-        });
-
-        var text = TextOf(answer);
-
-        var start = text.IndexOf('{', StringComparison.Ordinal);
-        var end = text.LastIndexOf('}', StringComparison.Ordinal);
-
-        return (start >= 0 && end > start
-            ? JsonNode.Parse(text[start..(end + 1)])?.AsObject()
-            : null)
-            ?? throw new InvalidOperationException($"browser_get_config returned no JSON object: {text}");
-    }
-
-    /// <summary>
     /// Runs one sweep over the Firefox image only, so that it has no opinion about a Chromium
     /// another test has open. It waits for the machine-wide gate: asking again while somebody else
     /// holds it can lose every time.

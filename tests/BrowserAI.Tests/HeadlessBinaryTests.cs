@@ -18,7 +18,7 @@ namespace BrowserAI.Tests;
 internal sealed class HeadlessBinaryTests
 {
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheResolvedBrowserIsOurChromiumAndNotTheHeadlessShell()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

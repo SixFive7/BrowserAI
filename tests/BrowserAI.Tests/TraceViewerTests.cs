@@ -392,7 +392,6 @@ internal sealed class TraceViewerTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("published-trace");
 
@@ -471,8 +470,6 @@ internal sealed class TraceViewerTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 

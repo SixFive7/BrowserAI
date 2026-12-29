@@ -211,27 +211,6 @@ internal sealed class PasswordPromptTests
             .Select(argument => (string?)argument ?? string.Empty)];
     }
 
-    /// <summary>The child's own merged configuration, as <c>browser_get_config</c> reports it.</summary>
-    /// <remarks>Upstream puts a heading around every text, so the JSON is cut out of the answer.</remarks>
-    private static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child)
-    {
-        var answer = await child.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = "browser_get_config",
-            ["arguments"] = new JsonObject(),
-        });
-
-        var text = TextOf(answer);
-
-        var start = text.IndexOf('{', StringComparison.Ordinal);
-        var end = text.LastIndexOf('}', StringComparison.Ordinal);
-
-        return (start >= 0 && end > start
-            ? JsonNode.Parse(text[start..(end + 1)])?.AsObject()
-            : null)
-            ?? throw new InvalidOperationException($"browser_get_config returned no JSON object: {text}");
-    }
-
     /// <summary>Every top-level window owned by a process inside this child's job.</summary>
     private static HashSet<nint> WindowsOf(RawStdioClient child)
     {

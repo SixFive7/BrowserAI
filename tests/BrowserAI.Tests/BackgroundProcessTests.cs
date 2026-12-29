@@ -41,7 +41,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-relay-killed");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);
@@ -103,7 +102,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-relay-eof");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);
@@ -183,7 +181,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("client-ends-its-server");
         using var site = LoopbackSite.Start();
@@ -394,7 +391,6 @@ internal sealed class BackgroundProcessTests
     public async Task ABackgroundWhoseNameAnotherAccountHasEndsAndSaysWhoHasIt()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
-        PublishedSlice.EnsureFresh();
 
         using var root = await ScratchDirectory.CreateUnderProfileAsync("background-name-taken");
 
@@ -432,7 +428,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-death");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);
@@ -528,7 +523,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-stopped");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);
@@ -609,7 +603,6 @@ internal sealed class BackgroundProcessTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-signed-out");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);
@@ -673,7 +666,6 @@ internal sealed class BackgroundProcessTests
     public async Task ABackgroundWhoseWindowIsAskedToCloseEndsAndItsRecordSaysSo()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("background-window-closed");
         await using var background = await BackgroundRun.StartAsync(scratch.Path);

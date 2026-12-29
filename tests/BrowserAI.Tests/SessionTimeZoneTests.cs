@@ -174,7 +174,7 @@ internal sealed class SessionTimeZoneTests
     /// read there too. Where the region has no name of its own for the zone, it shows nothing about that.
     /// </summary>
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task ThePublishedToolListNamesThisMachinesZoneWithItsRegion()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

@@ -193,8 +193,6 @@ internal sealed class InstallRootScopeTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var outside = await ScratchDirectory.CreateAsync("install-root-published");
 
         var environment = PublishedSlice.InheritedEnvironment();

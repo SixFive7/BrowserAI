@@ -258,8 +258,6 @@ internal sealed partial class DeviceTests
             await SuiteEnvironment.RequireProvisionedFirefoxAsync();
         }
 
-        PublishedSlice.EnsureFresh();
-
         string[] tabs = ["one", "two", "three"];
 
         using var site = LoopbackSite.Start(tabs.Append("before").ToDictionary(name => name, _ => Tab, StringComparer.Ordinal), noStore: true);

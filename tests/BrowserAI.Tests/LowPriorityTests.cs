@@ -50,7 +50,6 @@ internal sealed class LowPriorityTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("low-priority");
 
@@ -143,7 +142,6 @@ internal sealed class LowPriorityTests
     public async Task AClientsServerGivesWayOnceItHasAnsweredItsFirstToolList()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("priority-first-list");
 

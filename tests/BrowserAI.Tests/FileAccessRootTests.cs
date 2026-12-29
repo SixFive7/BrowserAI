@@ -28,8 +28,6 @@ internal sealed partial class FileAccessRootTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("file-access-roots");
 
         // This client's job contains the processes: when an assertion throws, closing the job ends
@@ -182,8 +180,6 @@ internal sealed partial class FileAccessRootTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("artifact-pointers");
 

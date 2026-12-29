@@ -22,7 +22,7 @@ namespace BrowserAI.Tests;
 internal sealed class ConfigRoundTripTests
 {
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task EveryGeneratedOpinionComesBackFromTheChild()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -146,7 +146,7 @@ internal sealed class ConfigRoundTripTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheChildResolvesOurChannelAndOurProfileRatherThanADefault()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -183,7 +183,7 @@ internal sealed class ConfigRoundTripTests
     /// stopped writing it would leave the walk above green.
     /// </summary>
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheChildHonoursFilePathsAndHandsBackAbsoluteWhereUpstreamDefaultsToRelative()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();

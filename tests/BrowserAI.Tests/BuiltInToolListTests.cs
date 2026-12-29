@@ -24,8 +24,6 @@ internal sealed class BuiltInToolListTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("built-in-list");
 
         await using var client = await RawStdioClient.StartAsync(
@@ -81,8 +79,6 @@ internal sealed class BuiltInToolListTests
         {
             await SuiteEnvironment.RequireProvisionedChromiumAsync();
         }
-
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync($"built-in-list-{browser}");
 

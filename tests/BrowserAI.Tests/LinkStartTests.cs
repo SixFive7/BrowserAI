@@ -296,8 +296,6 @@ internal sealed class LinkStartTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var root = await ScratchDirectory.CreateAsync("link-start-arguments");
 
         var pipe = PublishedBackground.NewPipeName();
@@ -326,8 +324,6 @@ internal sealed class LinkStartTests
     public async Task ThePublishedBinaryStartedForALinkWithNoBackgroundWritesOneLineAndExits()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
-
-        PublishedSlice.EnsureFresh();
 
         using var root = await ScratchDirectory.CreateAsync("link-start-published");
 

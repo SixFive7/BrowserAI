@@ -52,8 +52,6 @@ internal sealed class ProtocolSplitTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("protocol-both-openings");
 
         var call = new JsonObject
@@ -127,7 +125,7 @@ internal sealed class ProtocolSplitTests
     }
 
     [Test]
-    [Property("Ring", "Program")]
+    [Property("Ring", "Browser")]
     public async Task TheChildNegotiatesItsCeilingAndTheProductRecordsWhichVersionThatWas()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
@@ -199,8 +197,6 @@ internal sealed class ProtocolSplitTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("protocol-older");
 
         await using var client = await RawStdioClient.StartAsync(
@@ -234,8 +230,6 @@ internal sealed class ProtocolSplitTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
-
-        PublishedSlice.EnsureFresh();
 
         var fromServer = await DiscoverAsync(
             "protocol-discover-server",

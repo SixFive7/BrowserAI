@@ -728,8 +728,6 @@ internal sealed partial class BrowserIdleTimerTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("idle-eof");
 
         await using var client = await RawStdioClient.StartAsync(
@@ -806,8 +804,6 @@ internal sealed partial class BrowserIdleTimerTests
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
-
-        PublishedSlice.EnsureFresh();
 
         using var scratch = await ScratchDirectory.CreateAsync("client-liveness");
         using var backgroundJob = JobObject.CreateKillOnClose();
