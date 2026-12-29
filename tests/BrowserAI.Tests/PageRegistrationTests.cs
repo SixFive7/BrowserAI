@@ -369,8 +369,9 @@ internal sealed partial class PageRegistrationTests
     }
 
     /// <summary>
-    /// While one set-up runs the page says so and offers no other, and a click on a button it no
-    /// longer shows is answered as taken and runs nothing.
+    /// While one set-up runs the page says so and offers no other. A second click for the same app is
+    /// answered as taken. Any other request is refused, because nothing remembers it. Neither runs
+    /// anything.
     /// </summary>
     [Test]
     public async Task WhileOneSetUpRunsThePageSaysSoAndRunsNoOther()
@@ -411,9 +412,16 @@ internal sealed partial class PageRegistrationTests
         // The registrar is asked from the set-up's own task, a moment after the page says so.
         await Assert.That(await WaitForAsync(() => registration.Actions.Count is 1)).IsTrue();
 
-        foreach (var client in registration.State!.Clients.Select(client => client.Client))
+        // A second tab can still show its buttons for a moment.
+        foreach (var (asked, status) in new[]
         {
-            await Assert.That((await rig.ActAsync($$"""{"action":"register","client":"{{client.Key}}"}""")).Status).IsEqualTo(204);
+            ("""{"action":"register","client":"claude-code"}""", 204),
+            ("""{"action":"register","client":"codex"}""", 404),
+            ("""{"action":"set-up-in","client":"codex","on":"false"}""", 404),
+            ("""{"action":"tools-without-asking","on":"false"}""", 404),
+        })
+        {
+            await Assert.That((await rig.ActAsync(asked)).Status).IsEqualTo(status).Because(asked);
         }
 
         await Assert.That(registration.Actions.Count).IsEqualTo(1);
@@ -1613,6 +1621,8 @@ internal sealed partial class PageRegistrationTests
         const string Why = "RegisterAI's own words.";
         const string On = "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise.";
         const string Off = "BrowserAI took its approval out of every app's settings that had one.";
+        const string NotOn = "BrowserAI could not give its approval in every app.";
+        const string NotOff = "BrowserAI could not take its approval out of every app's settings.";
         const string Cards = " Each app's card says what holds there now.";
         const string SeeTheCard = " Not everything is as asked: Claude Code's card says what.";
         const string Open = " A conversation already open in Claude Code does not see this change. Start a new one.";
@@ -1624,23 +1634,28 @@ internal sealed partial class PageRegistrationTests
 
         using (Assert.Multiple())
         {
-            foreach (var (on, word, aside) in new[]
+            foreach (var (on, word, first, aside) in new[]
             {
-                (true, ApprovalWords.None, " BrowserAI could not change it in Claude Code."),
-                (true, null, " BrowserAI could not change it in Claude Code."),
-                (true, ApprovalWords.Ask, " Claude Code asks: a rule in its own settings wins."),
-                (true, ApprovalWords.Deny, " Claude Code refuses them: a rule in its own settings wins."),
-                (false, ApprovalWords.Approve, " Claude Code still uses every BrowserAI tool without asking."),
-                (false, null, " BrowserAI could not change it in Claude Code."),
+                (true, ApprovalWords.None, NotOn, " BrowserAI could not change it in Claude Code."),
+                (true, null, NotOn, " BrowserAI could not change it in Claude Code."),
+                (true, ApprovalWords.Ask, On, " Claude Code asks: a rule in its own settings wins."),
+                (true, ApprovalWords.Deny, On, " Claude Code refuses them: a rule in its own settings wins."),
+                (false, ApprovalWords.Approve, NotOff, " Claude Code still uses every BrowserAI tool without asking."),
+                (false, null, NotOff, " BrowserAI could not change it in Claude Code."),
             })
             {
                 var note = RegistrationNotes.ForApproval(Followed(at, NotSet(RegistrationStatus.AlreadyRegistered, word, Why)), on);
 
-                await Assert.That(note.Sentence).IsEqualTo((on ? On : Off) + aside + Cards);
+                await Assert.That(note.Sentence).IsEqualTo(first + aside + Cards);
                 await Assert.That(note.Details).Contains(Why);
             }
 
-            // The control: with nothing left undone it says nothing more.
+            // DeepSeek Harness has no such setting, which RegisterAI says as advice and not as an error.
+            await Assert.That(RegistrationNotes.ForApproval(Followed(at, NotSet(RegistrationStatus.AlreadyRegistered, ApprovalWords.Approve, Why, problem: false)), on: false).Sentence)
+                .IsEqualTo(Off + " Claude Code still uses every BrowserAI tool without asking." + Cards);
+
+            // The controls: with nothing left undone it says nothing more.
+            await Assert.That(RegistrationNotes.ForApproval(Followed(at, new RegistrationReport(RegistrationStatus.Updated, "Kept.", null, null, ApprovalWords.None)), on: false).Sentence).IsEqualTo(Off + Cards);
             await Assert.That(RegistrationNotes.ForApproval(Followed(at, new RegistrationReport(RegistrationStatus.Updated, "Kept.", null, null, ApprovalWords.Approve)), on: true).Sentence).IsEqualTo(On + Cards);
 
             // Every app that has to be left and opened again stands in one sentence.

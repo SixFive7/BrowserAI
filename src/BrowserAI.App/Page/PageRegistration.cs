@@ -156,8 +156,9 @@ internal static class RegistrationNotes
     }
 
     /// <summary>
-    /// The note after the switch for using every tool without asking was turned. It names only the apps
-    /// where the approval is not as the switch says; why is on those apps' cards.
+    /// The note after the switch for using every tool without asking was turned. It says that the change
+    /// holds everywhere only where it does, and names the apps where the approval is not as the switch
+    /// says; why is on those apps' cards.
     /// </summary>
     public static PageNote ForApproval(FollowOutcome outcome, bool on)
     {
@@ -170,9 +171,17 @@ internal static class RegistrationNotes
                 : new PageNote("BrowserAI got no answer about your apps, so it cannot say whether their setup changed.", outcome.Problem);
         }
 
-        var sentence = new StringBuilder(on
-            ? "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise."
-            : "BrowserAI took its approval out of every app's settings that had one.");
+        // An app that has no setting for it is no failure, and neither is a rule of the person's own, which the
+        // first sentence names.
+        var failed = outcome.Clients.Any(client => !client.Report.IsWhatWasAskedFor && NotAsAsked(client, on).Length > 0 && !(on && client.Report.ToolApproval is ApprovalWords.Ask or ApprovalWords.Deny));
+
+        var sentence = new StringBuilder((on, failed) switch
+        {
+            (true, false) => "Every app BrowserAI is set up in may use its tools without asking, unless a rule in that app's own settings says otherwise.",
+            (true, true) => "BrowserAI could not give its approval in every app.",
+            (false, false) => "BrowserAI took its approval out of every app's settings that had one.",
+            (false, true) => "BrowserAI could not take its approval out of every app's settings.",
+        });
 
         foreach (var client in outcome.Clients)
         {

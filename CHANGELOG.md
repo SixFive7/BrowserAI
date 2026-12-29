@@ -155,6 +155,11 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The update page names your conversations, also when BrowserAI needs long to read the names.**
   Two conversations in one folder looked the same there, and you could not tell which one held the update.
 
+- 🐛 **The page about your AI apps no longer says that a change worked everywhere when it did not.**
+  It named the app where the change had failed right after that sentence. And a switch that you click in a
+  second tab while BrowserAI is still busy with another change now gets the answer that BrowserAI did not
+  take it. Before, nothing happened and nothing was said.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

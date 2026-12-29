@@ -1843,7 +1843,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     /// <summary>
     /// Sets one app up again, when the page offered that in the state it last read; anything else is refused
-    /// like an unknown action. One set-up runs at a time, and the page offers no button meanwhile.
+    /// like an unknown action. One set-up runs at a time (<see cref="TakesTurn"/>), and the page offers no button
+    /// meanwhile.
     /// </summary>
     private bool StartRegistration(string? key)
     {
@@ -1858,18 +1859,36 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return false;
             }
 
-            if (_registering is not null)
-            {
-                return true;
-            }
-
             who = found.Client;
 
-            _registering = $"Setting up BrowserAI in {who.DisplayName}.";
+            if (!TakesTurn($"Setting up BrowserAI in {who.DisplayName}.", out var sameRuns))
+            {
+                return sameRuns;
+            }
         }
 
         Push();
         _ = Task.Run(() => RegisterAsync(who), CancellationToken.None);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a set-up or a change of the settings may start now: one runs at a time. A second click for the one
+    /// that runs counts as taken. Any other request does not, and its tab says so, because nothing remembers it: a
+    /// second tab can still show its buttons for a moment. Called under the lock.
+    /// </summary>
+    /// <param name="doing">What the page says while it runs.</param>
+    /// <param name="sameRuns">Whether the one that runs is this one.</param>
+    private bool TakesTurn(string doing, out bool sameRuns)
+    {
+        sameRuns = string.Equals(_registering, doing, StringComparison.Ordinal);
+
+        if (_registering is not null)
+        {
+            return false;
+        }
+
+        _registering = doing;
         return true;
     }
 
@@ -1904,14 +1923,14 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 who = found.Client;
             }
 
-            if (_registering is not null)
-            {
-                return true;
-            }
-
-            _registering = who is null
+            var doing = who is null
                 ? "Changing whether apps may use BrowserAI's tools without asking."
                 : turnedOn ? $"Setting up BrowserAI in {who.DisplayName}." : $"Removing BrowserAI from {who.DisplayName}.";
+
+            if (!TakesTurn(doing, out var sameRuns))
+            {
+                return sameRuns;
+            }
         }
 
         Push();
@@ -1954,12 +1973,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return false;
             }
 
-            if (_registering is not null)
+            if (!TakesTurn("Resetting BrowserAI's settings to the defaults.", out var sameRuns))
             {
-                return true;
+                return sameRuns;
             }
-
-            _registering = "Resetting BrowserAI's settings to the defaults.";
         }
 
         Push();
