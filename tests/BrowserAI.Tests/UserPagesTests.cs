@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BrowserAI.Logging;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -245,6 +246,24 @@ internal sealed partial class UserPagesTests
         await Assert.That(string.Join(", ", SizesBesideABrowser("It downloads Chromium, 203.8 MB.\nThe log has files of 8 MB.\n"))).IsEqualTo("203.8");
     }
 
+    /// <summary>Whoever looks for a moment in the log goes by the names of its files.</summary>
+    [Test]
+    public async Task TheNameOfALogFileOnThePageIsOneThatTheLogGives()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("log-name");
+        using var writer = new RollingFileWriter(scratch.Path);
+
+        writer.Write("a record");
+        await writer.Swept;
+
+        var given = Path.GetFileName(writer.CurrentFile) ?? string.Empty;
+        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "docs", "reference", "files.md"));
+        var shown = CodeSpan().Matches(page).Select(static span => span.Groups["text"].Value).Where(static text => text.StartsWith("browserai-", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(shown.Count).IsEqualTo(1);
+        await Assert.That(Digit().Replace(shown[0], "0")).IsEqualTo(Digit().Replace(given, "0"));
+    }
+
     private static IEnumerable<string> SizesBesideABrowser(string text) =>
         text.Split('\n')
             .Where(static line => line.Contains("Chromium", StringComparison.Ordinal) || line.Contains("Firefox", StringComparison.Ordinal))
@@ -358,6 +377,9 @@ internal sealed partial class UserPagesTests
 
     [GeneratedRegex(@"\b(?<size>\d+(?:\.\d+)?) MB\b")]
     private static partial Regex Megabytes();
+
+    [GeneratedRegex("[0-9]")]
+    private static partial Regex Digit();
 
     [GeneratedRegex(@"`(?<text>[^`]+)`")]
     private static partial Regex CodeSpan();

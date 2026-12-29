@@ -25,7 +25,7 @@ So BrowserAI answers before the shortest of these. You do not have to set a time
 2. After 45 seconds BrowserAI answers `still_running`, with a value that stands for this call. The work goes on. When it waits for a download, the answer says how far that is.
 3. The agent calls `browserai_wait_for_result` with that value. It gets the result as soon as it is ready, or `still_running` again after another 45 seconds.
 
-**The same call sent again joins the first one.** Nothing runs twice then: the agent gets the first one's result, with a sentence that says so. That holds while the first still runs, and after it has ended as long as nobody fetched its result and the agent made no other call since. Later than that, the same call runs a second time.
+**The same call sent again after `still_running` joins the first one.** Nothing runs twice then: the agent gets the first one's result, with a sentence that says so. It has to be the same tool with the same arguments, though the reason may differ, and it has to come from the same conversation. That holds while the first still runs, and after it has ended as long as nobody fetched its result and the agent made no other call since. In every other case the call runs a second time. The value always works, also from another conversation or after the app has connected again.
 
 ```mermaid
 sequenceDiagram
@@ -41,7 +41,7 @@ You do not have to do anything. If an agent stops at `still_running`, tell it to
 
 ## How long a result is kept
 
-A result can be fetched once, and for an hour after it is ready. Whoever has the value can fetch it, so an agent gives that to nobody else. BrowserAI keeps it in memory and nowhere else, so it is also gone when the session is destroyed and when BrowserAI closes, for example for an update.
+A result can be fetched once, and for an hour after it is ready. Requests that wait for it at the same moment all get it, and after that it is gone. Whoever has the value can fetch it, so an agent gives that to nobody else. BrowserAI keeps it in memory and nowhere else, so it is also gone when the session is destroyed and when BrowserAI closes, for example for an update.
 
 ## Other waits
 

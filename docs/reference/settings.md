@@ -51,7 +51,9 @@ BrowserAI does not make a picture smaller on the way to the agent. As Claude cou
 These are not settings:
 
 - Everything a page writes to its console is kept, and the agent chooses how much it reads.
-- The screen a page sees is your main screen, and the theme is that of Windows. Both are read each time the browser starts. An agent can ask for light or dark with `browser_emulate_media`.
+- The theme a page sees is that of Windows. An agent can ask for light or dark with `browser_emulate_media`.
+- The screen a page is told of is your main screen, when that is wider and higher than the `viewport`. When it is not, the page is told of a screen as large as the `viewport`. Two cases differ: Firefox with a window always tells of your screen, and a `device` has a screen of its own. To see how a page looks on a small screen, set the `viewport`.
+- Both are read from Windows each time the browser starts.
 - Pop-ups that nobody clicked for are stopped. A window that an agent's click opens still opens.
 - [What a page may do without asking](../guide/privacy.md#what-a-web-page-may-do) is fixed.
 - A browser tool can read and write files only in the session's `output` folder. `browser_run_code_unsafe` is outside this.

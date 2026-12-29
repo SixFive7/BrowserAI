@@ -107,7 +107,7 @@ How the parts work together is in [the architecture](ARCHITECTURE.md), the line 
 - **Every call is a row in the session's own record**, with its reason and how it ended. Its arguments and its answer are left out, except that a call that failed keeps the error. A look with `browserai_catch_up` is a row too, also while another conversation has the session, so that the record shows who read what. A look starts the idle time anew, as every call does, and does not change when the session was last used.
 - **`browserai_catch_up` names kinds of sensitive files, with their folder and number, and not every file.** Only a saved login is named by itself, since it looks like any other `.json`. What the session typed or sent is marked `PLAINTEXT CREDENTIALS`, and what a page showed or served `SENSITIVE`. Its first page holds as many rows as fit in what an app passes on, and the pages after it a hundred.
 - **The record keeps the version of BrowserAI that last served it**, and a resume says when that is another one than now. It is a courtesy and never a refusal.
-- **No purpose is lost.** One that comes with a resume is added to the record, and `browserai_change_purpose` sets a new one and keeps the old in the record.
+- **No purpose is lost.** A new one, from a resume or from `browserai_change_purpose`, is from then on what the session is for, and the ones before it stay in the record.
 
 ### Files
 
@@ -148,7 +148,7 @@ These two rules are shared word for word with another program that serves the sa
 - **Every call has an answer within 45 seconds.** The strictest AI app gives up after 60, and an app that gives up tells the model nothing. No app's own limit is changed: some cannot be, and it is the person's setting.
 - **A call that takes longer answers `still_running` with a value for `call`**, and goes on. `browserai_wait_for_result` fetches the answer with that value, once. What BrowserAI can wait for itself, a close that is under way or a download, it waits for inside the call.
 - **The result is held in memory for an hour, and never on disk**, because an answer can hold a login. The value is 128 random bits and is in no log.
-- **The same call sent again while the first runs joins it.** A model that saw `still_running` often repeats the call, and a second click on "Pay" is not what it meant. Two equal calls that do not follow a `still_running` both run.
+- **The same call sent again on the same connection joins the first one**, while that runs, and afterwards until its result is fetched or the caller makes another call. A model that saw `still_running` often repeats the call, and a second click on "Pay" is not what it meant. Two equal calls that do not follow a `still_running` both run.
 - **The work belongs to BrowserAI and not to the conversation.** It holds its session as long as its app is there, or for an hour after somebody last asked for it, and its row in the record gets its end when the work ends.
 - **When the background itself does not answer, the relay does**, a few seconds later, and says whether the call was carried out.
 - *Not taken:* MCP's progress messages, which do not extend the limit of every app, and MCP's tasks, which the apps do not speak.

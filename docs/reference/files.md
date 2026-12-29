@@ -36,6 +36,8 @@ Everything here stays over an update and a new install. An uninstall asks whethe
 | `instances\`, `background\` | What the running BrowserAI keeps about itself and its sessions | No |
 | `last-update-check.txt`, `update-*.txt`, `page-listener.txt` | Small notes: the last look for an update, tries that failed, notifications, the page's address | They come back by themselves |
 
+**To find a moment in the log**, go by the names of the files. In `browserai-20270304-001.log` stand the year, the month and the day, and a number that begins at `000` and goes up when a file is full. The day and the times are in UTC, which can be hours away from your own clock, so look in the file of the day before or after too. Old files go when BrowserAI starts, 30 days after their last line.
+
 ## Other places on your PC
 
 | Place | What is there |

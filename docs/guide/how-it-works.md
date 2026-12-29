@@ -53,7 +53,7 @@ It leaves out nine of Playwright's tools, for example one that waits until a per
 
 ## What the browser is told
 
-A session's browser takes three things from your PC each time it starts, so that a site sees what it sees of your own browser: the size of your main screen, the light or dark theme of Windows, and your language and time zone. It blocks pop-ups that nobody clicked for. The agent can set another language, time zone or [device](phones.md), and a device brings a screen of its own.
+A session's browser takes three things from your PC each time it starts, so that a site sees what it sees of your own browser: the size of your main screen, the light or dark theme of Windows, and your language and time zone. A main screen that is not larger than the page is [left out](../reference/settings.md#what-is-the-same-in-every-session). It blocks pop-ups that nobody clicked for. The agent can set another language, time zone or [device](phones.md), and a device brings a screen of its own.
 
 If your Windows is dark, screenshots are dark too, on every site that has a dark version. Ask for *a light screenshot* when you want one.
 
