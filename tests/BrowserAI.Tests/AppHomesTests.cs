@@ -491,7 +491,7 @@ internal sealed class AppHomesTests
         with.Sort(StringComparer.Ordinal);
 
         // Stand-ins, files that do not exist, and a program of Windows that runs for a while.
-        await Assert.That(string.Join(", ", without)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1, RegistrationPassLockTests.AfterAHook.cs 3");
+        await Assert.That(string.Join(", ", without)).IsEqualTo("RegisterAiTests.cs 3, RegistrationBudgetTests.cs 1, RegistrationPassLockTests.AfterAHook.cs 4");
 
         // The set itself. ScratchHomes makes every other one, with a target-typed new.
         await Assert.That(string.Join(", ", with)).IsEqualTo("AppVariables.cs 2");
