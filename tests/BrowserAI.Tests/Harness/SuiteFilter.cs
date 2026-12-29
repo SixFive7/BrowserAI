@@ -224,7 +224,7 @@ internal static class SuiteFilter
                 $"the platform handed the framework no filter, so this run discovered the whole assembly · {Source}",
 
             SuiteFilterVerdict.Filtered =>
-                $"--treenode-filter '{reading.Global}' · this run selected a subset and is evidence about that subset only · {Source}",
+                $"the platform handed the framework the filter '{reading.Global}' · this run selected a subset and is evidence about that subset only · {Source}",
 
             SuiteFilterVerdict.Disagreed =>
                 $"global='{reading.Global}' and session='{reading.Session}' came from ONE value and differ · {Source}",

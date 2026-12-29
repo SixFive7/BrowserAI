@@ -77,14 +77,15 @@ The last line opens BrowserAI's page in your browser. When nothing opens, the ba
 
 ### When to publish again
 
-The tests refuse a published program that does not belong to the files it is made from. Publish again:
+The publish writes down what it was made from, in `publish-inputs.txt` beside its folder. The tests compare the contents of those files with the tree and refuse a program that was made from others. Publish again after a change to:
 
-- **after every commit and every new tag**, because the version counts the commits since the last tag;
-- after a change to a C# file under `src/`;
-- after a change to a build file: a project file (`.csproj`), also one under `tests/`, `Directory.Build.props`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
-- after a change under `third-party/`;
-- after a new payload, which changes `build/payload/package-lock.json`. Build first: only the build of step 2 sees that the payload and `upstream-snapshots` differ, and a program made from two that differ opens no session;
-- after a change to a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
+- a file under `src/`, except a page (`.md`) or a `BannedSymbols.txt`;
+- a build file: `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, or a `.props` or `.targets` file under `build/`;
+- a file under `third-party/`, `assets/BrowserAI.ico` or `THIRD-PARTY-NOTICES.txt`;
+- the payload, which changes `build/payload/package-lock.json`. Build first: only the build of step 2 sees that the payload and `upstream-snapshots` differ, and a program made from two that differ opens no session;
+- a file that is compiled in: `CHANGELOG.md`, `tool-verdicts.json`, `upstream-snapshots/tools-list.json`.
+
+A commit that changes none of these needs no new publish, except before a release run or a new test pack, which also ask that the program has the version of its commit.
 
 ### Versions
 
@@ -114,7 +115,9 @@ pwsh -File build/Invoke-OrdinaryGate.ps1
 bash build/invoke-ordinary-gate.sh
 ```
 
-Read [how the tests are run](TESTING.md#how-to-run-the-suite) before the first one. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
+While you work, `pwsh -File build/Invoke-QuickCheck.ps1` gives [a first answer within a few minutes](TESTING.md#while-you-work-the-quick-check).
+
+Read [how the tests are run](TESTING.md#how-to-run-the-suite) before the first full run. The tests start real browsers, install a copy of BrowserAI under a name of its own, and use the browsers in your own `%LocalAppData%\BrowserAI`. Two runs at the same time disturb each other.
 
 There is no build server. This suite, on a developer's own PC, is all there is.
 

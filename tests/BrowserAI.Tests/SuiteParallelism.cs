@@ -7,13 +7,14 @@ using TUnit.Core.Interfaces;
 
 namespace BrowserAI.Tests;
 
-/// <summary>This suite's own limit on the tests that run at once, which is higher than TUnit's.</summary>
+/// <summary>How many tests this suite lets run at once.</summary>
 /// <remarks>
 /// <para>
-/// So TUnit's counts: twice the number of processors, unless <c>--maximum-parallel-tests</c> or
-/// <c>TUNIT_MAX_PARALLEL_TESTS</c> says otherwise (TUnit 1.96.0). A test that only waits holds one of
-/// those places too. Many tests at once find races and interference that four or sixteen at a time
-/// hide, such as a rename refused because another handle was still closing.
+/// As many as TUnit starts, which is twice the number of processors: 64 on a machine with 32. The run's
+/// <c>--maximum-parallel-tests</c> and the variable <c>TUNIT_MAX_PARALLEL_TESTS</c> change that number,
+/// and the coverage block says how many really ran at once. So many tests at a time find races and
+/// interference that four or sixteen hide, such as a rename refused because another handle was still
+/// closing.
 /// </para>
 /// <para>
 /// Do not lower either limit because a run went red. A test that fails only when the machine is busy
@@ -30,12 +31,6 @@ internal sealed class SuiteParallelism : IParallelLimit
     /// <see cref="SemaphoreSlim"/>.
     /// </remarks>
     public const int Unbounded = 1024;
-
-    /// <summary>
-    /// For a machine that is too small for TUnit's own limit. It is not in use: the suite was steady at
-    /// sixteen on a machine with 32 cores.
-    /// </summary>
-    public const int Demonstrated = 16;
 
     /// <inheritdoc />
     /// <remarks>Read the type's remarks before changing this line.</remarks>

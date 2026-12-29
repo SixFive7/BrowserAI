@@ -64,6 +64,7 @@ internal static class ChildRunner
         Encoding? encoding = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+        SuiteRings.HoldACommand(command);
 
         using var process = await JobLauncher.StartOutsideAnyJob(Resolve(command), [.. arguments], workingDirectory, EnvironmentWith(changes));
 

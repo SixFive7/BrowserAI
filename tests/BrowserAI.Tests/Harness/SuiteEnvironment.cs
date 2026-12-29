@@ -95,16 +95,29 @@ internal static class SuiteEnvironment
     /// <summary>The variable that names the packed <c>.nupkg</c> to read.</summary>
     public const string ReleasePackageVariable = "BROWSERAI_RELEASE_PACKAGE";
 
+    /// <summary>The tests that did not run for want of a capability.</summary>
     private static readonly ConcurrentDictionary<SuiteCapability, ConcurrentDictionary<string, byte>> Degradations = new();
+
+    /// <summary>The tests that ran and left out what needs a capability.</summary>
+    private static readonly ConcurrentDictionary<SuiteCapability, ConcurrentDictionary<string, byte>> PartlyChecked = new();
+
+    /// <summary>The capabilities that a test asked for.</summary>
+    private static readonly ConcurrentDictionary<SuiteCapability, byte> Asked = new();
 
     /// <summary>Whether this is a release run, in which a missing capability fails and does not skip.</summary>
     public static bool IsReleaseRun { get; } =
         Environment.GetEnvironmentVariable(ReleaseRunVariable) is { } value
         && (value.Equals("1", StringComparison.Ordinal) || value.Equals("true", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Requires the published binary with its payload.</summary>
-    public static async Task RequirePublishedSliceAsync([CallerMemberName] string test = "") =>
+    /// <summary>
+    /// Requires the published binary with its payload, made from this tree. An old one would pass a
+    /// test and say nothing about the code.
+    /// </summary>
+    public static async Task RequirePublishedSliceAsync([CallerMemberName] string test = "")
+    {
         await RequireAsync(SuiteCapability.PublishedSlice, test);
+        PublishedSlice.EnsureFresh();
+    }
 
     /// <summary>Requires the payload at the repository root.</summary>
     public static async Task RequireRepositoryPayloadAsync([CallerMemberName] string test = "") =>
@@ -236,14 +249,14 @@ internal static class SuiteEnvironment
     {
         ArgumentNullException.ThrowIfNull(tool);
 
-        var first = await tool.RunAsync(StatusArguments(McpRegistrar.ToolTimeout), McpRegistrar.ToolBudget);
+        var first = await tool.RunAsync(StatusArguments(McpRegistrar.ToolTimeout), ProcessBounds.RegisterAiBudget);
         var run = first;
         var how = string.Empty;
 
         if (first.TimedOut)
         {
             run = await tool.RunAsync(StatusArguments(SecondAskTimeout), SecondAskWait);
-            how = $"the first ask did not finish within {Seconds(McpRegistrar.ToolBudget)} and was stopped, and the second, given {Seconds(SecondAskWait)}, answered";
+            how = $"the first ask did not finish within {Seconds(ProcessBounds.RegisterAiBudget)} and was stopped, and the second, given {Seconds(SecondAskWait)}, answered";
         }
 
         if (!ToolDocuments.TryRead(run, out var document, out var problem))
@@ -251,7 +264,7 @@ internal static class SuiteEnvironment
             var unknown = new ClientAnswer(
                 null,
                 first.TimedOut
-                    ? $"RegisterAI at '{tool.Executable}' was asked twice: the first ask did not finish within {Seconds(McpRegistrar.ToolBudget)} and was stopped, and when it was asked again with {Seconds(SecondAskWait)}, {problem}"
+                    ? $"RegisterAI at '{tool.Executable}' was asked twice: the first ask did not finish within {Seconds(ProcessBounds.RegisterAiBudget)} and was stopped, and when it was asked again with {Seconds(SecondAskWait)}, {problem}"
                     : $"RegisterAI at '{tool.Executable}' could not be asked: {problem}",
                 Told: false);
 
@@ -275,11 +288,12 @@ internal static class SuiteEnvironment
     private static string Seconds(TimeSpan span) => $"{span.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} s";
 
     /// <summary>
-    /// Whether the payload is there, for a test that also proves something without it. An absence
-    /// is still counted for the summary, and a release run fails.
+    /// Whether the payload is there, for a test that also proves something without it. The summary
+    /// names the test as one that checked less, and a release run fails.
     /// </summary>
     public static async Task<bool> HasRepositoryPayloadAsync([CallerMemberName] string test = "")
     {
+        _ = Asked.TryAdd(SuiteCapability.RepositoryPayload, 0);
         var state = await StateOfAsync(SuiteCapability.RepositoryPayload);
 
         if (state is CapabilityState.Present)
@@ -288,7 +302,7 @@ internal static class SuiteEnvironment
         }
 
         await RefuseAPartialInstallationAsync(SuiteCapability.RepositoryPayload, state);
-        Record(SuiteCapability.RepositoryPayload, test);
+        Record(PartlyChecked, SuiteCapability.RepositoryPayload, test);
 
         if (IsReleaseRun)
         {
@@ -318,8 +332,13 @@ internal static class SuiteEnvironment
     }
 
     /// <summary>The tests that were skipped or failed for want of a capability.</summary>
-    public static IReadOnlyList<string> DegradedTests(SuiteCapability capability) =>
-        Degradations.TryGetValue(capability, out var tests)
+    public static IReadOnlyList<string> DegradedTests(SuiteCapability capability) => NamesIn(Degradations, capability);
+
+    /// <summary>The tests that ran and passed over a part for want of a capability. TUnit calls them passed.</summary>
+    public static IReadOnlyList<string> PartlyCheckedTests(SuiteCapability capability) => NamesIn(PartlyChecked, capability);
+
+    private static List<string> NamesIn(ConcurrentDictionary<SuiteCapability, ConcurrentDictionary<string, byte>> kept, SuiteCapability capability) =>
+        kept.TryGetValue(capability, out var tests)
             ? [.. tests.Keys.Order(StringComparer.Ordinal)]
             : [];
 
@@ -330,7 +349,11 @@ internal static class SuiteEnvironment
     /// The block that says what this run exercised. <see cref="SuiteCoverage"/> prints it at the
     /// end of every run, because the run's own counts do not show it.
     /// </summary>
-    public static async Task<string> SummaryAsync()
+    /// <param name="onlyWhatWasAsked">
+    /// Whether to leave unread what no test of this run asked for, as a <see cref="QuickCheck"/> does.
+    /// Asking for the AI apps alone starts RegisterAI, which starts Codex.
+    /// </param>
+    public static async Task<string> SummaryAsync(bool onlyWhatWasAsked = false)
     {
         var report = new StringBuilder();
         var rule = new string('=', 78);
@@ -340,10 +363,17 @@ internal static class SuiteEnvironment
         _ = report.Append(rule).Append('\n');
 
         var degraded = 0;
+        var partly = 0;
         var unknown = new List<SuiteCapability>();
 
         foreach (var capability in All)
         {
+            if (onlyWhatWasAsked && !Asked.ContainsKey(capability))
+            {
+                _ = report.Append("  ").Append(Title(capability).PadRight(20)).Append(UnreadWord).Append("  no test of this run asked for it\n");
+                continue;
+            }
+
             var state = await StateOfAsync(capability);
             var tests = DegradedTests(capability);
 
@@ -373,6 +403,18 @@ internal static class SuiteEnvironment
                     .Append(string.Join(", ", tests))
                     .Append('\n');
             }
+
+            if (PartlyCheckedTests(capability) is { Count: not 0 } less)
+            {
+                partly += less.Count;
+
+                _ = report.Append("      ")
+                    .Append(less.Count)
+                    .Append(less.Count is 1 ? " test " : " tests ")
+                    .Append(IsReleaseRun ? "FAILED for want of it: " : "ran without the part that needs it: ")
+                    .Append(string.Join(", ", less))
+                    .Append('\n');
+            }
         }
 
         // The row above says only that the binary exists. This one says whether it was built from
@@ -389,7 +431,9 @@ internal static class SuiteEnvironment
 
         // Which tag, version and commit the run read. ReleaseCutTests fails a release run by the
         // same reading.
-        _ = report.Append(await ReleaseCut.CoverageRowAsync()).Append('\n');
+        _ = report.Append(onlyWhatWasAsked
+            ? "  " + ReleaseCut.Title.PadRight(20) + UnreadWord + "  a quick check is no release run"
+            : await ReleaseCut.CoverageRowAsync()).Append('\n');
 
         // Printed beside what was absent, so that a reader sees whether it was expected.
         _ = report.Append("  ")
@@ -413,6 +457,11 @@ internal static class SuiteEnvironment
         // Whether the run was filtered. A filtered run's counts look the same as a full run's. See
         // SuiteFilter.
         _ = report.Append(SuiteFilter.CoverageRow).Append('\n');
+
+        // How many cases this run had, and how many ran at once. See SuiteCases.
+        _ = report.Append(SuiteCases.RowFor(
+            SuiteCases.OfTheSession(TestSessionContext.Current?.AllTests ?? []),
+            SuiteCases.MostAtOnce(SuiteCases.SpansOf(TestSessionContext.Current?.AllTests ?? [])))).Append('\n');
 
         // Whether Windows on this machine lets a program take the foreground at all. Where it does
         // not, no run can see a window that would. See ForegroundLock.
@@ -438,7 +487,7 @@ internal static class SuiteEnvironment
 
         _ = report.Append(rule).Append('\n');
 
-        var absent = (await AbsentAsync()).Count;
+        var absent = onlyWhatWasAsked ? 0 : (await AbsentAsync()).Count;
 
         // SuiteCoverage fails the run for these after the block is written.
         if (unknown.Count is not 0)
@@ -450,34 +499,40 @@ internal static class SuiteEnvironment
                 .Append("      above says why. A skip would have said not installed, which nobody established.\n");
         }
 
-        if (degraded is not 0 && IsReleaseRun)
-        {
-            _ = report.Append("  ⚠️  DEGRADED RELEASE RUN: ").Append(degraded)
-                .Append(" test executions could not exercise what their\n")
-                .Append("      names claim, and each is a FAILURE because this run asked to be a\n")
-                .Append("      release run. No release may be cut from this machine as it stands.\n");
-        }
-        else if (degraded is not 0)
-        {
-            _ = report.Append("  ⚠️  DEGRADED RUN: ").Append(degraded)
-                .Append(" test executions took a path that proves less than the\n")
-                .Append("      test's name claims. They are reported as SKIPPED, not as passed, so this\n")
-                .Append("      run's summary is not the summary of a healthy one. A release may not be\n")
-                .Append("      cut from it, because a release run may skip nothing.\n");
-        }
-        else if (absent is not 0)
-        {
-            _ = report.Append("  ").Append(absent)
-                .Append(" capability above is ABSENT and no test in this run asked for it.\n")
-                .Append("      Nothing was degraded, and nothing here proves it could have been exercised.\n");
-        }
-        else if (unknown.Count is 0)
-        {
-            _ = report.Append("  This run exercised every layer. No test took a degraded path.\n");
-        }
+        _ = report.Append(ClosingLines(degraded, partly, unknown.Count, absent, IsReleaseRun, onlyWhatWasAsked));
 
         return report.Append(rule).ToString();
     }
+
+    /// <summary>
+    /// The block's last lines, which say in words how much the counts of the run are worth. A pure
+    /// function, so that a machine that has everything can test what one without it reads.
+    /// </summary>
+    /// <param name="degraded">How many tests were skipped or failed for want of something.</param>
+    /// <param name="partly">How many ran and left out a part for want of something.</param>
+    /// <param name="unknown">How many capabilities nobody could tell about.</param>
+    /// <param name="absent">How many are absent.</param>
+    /// <param name="isReleaseRun">Whether the run is a release run.</param>
+    /// <param name="isQuickCheck">Whether it is a quick check.</param>
+    public static string ClosingLines(int degraded, int partly, int unknown, int absent, bool isReleaseRun, bool isQuickCheck) => (degraded, partly) switch
+    {
+        (not 0, _) or (_, not 0) when isReleaseRun => $"  ⚠️  DEGRADED RELEASE RUN: {Number(degraded + partly)} tests could not exercise what their\n"
+            + "      names claim, and each is a FAILURE because this run asked to be a\n"
+            + "      release run. No release may be cut from this machine as it stands.\n",
+        (not 0, _) => $"  ⚠️  DEGRADED RUN: {Number(degraded)} tests did not run, because something they need is\n"
+            + "      missing. They are reported as SKIPPED, not as passed, so this\n"
+            + "      run's summary is not the summary of a healthy one. A release may not be\n"
+            + "      cut from it, because a release run may skip nothing.\n",
+        (_, not 0) => $"  ⚠️  {Number(partly)} tests ran without a part of what they check, because something they\n"
+            + "      need is missing. They are reported as passed. A release run fails them.\n",
+        _ when isQuickCheck => "  A QUICK CHECK. It proves only what it ran, and leaves UNREAD what no test asked for.\n",
+        _ when absent is not 0 => $"  {Number(absent)} capability above is ABSENT and no test in this run asked for it.\n"
+            + "      Nothing was degraded, and nothing here proves it could have been exercised.\n",
+        _ when unknown is 0 => "  This run exercised every layer. No test took a degraded path.\n",
+        _ => string.Empty,
+    };
+
+    private static string Number(int count) => count.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// What a guard does about a state. A pure function, so that the release run's answers can be
@@ -493,6 +548,9 @@ internal static class SuiteEnvironment
         CapabilityState.AbsentAsAWhole => isReleaseRun ? CapabilityVerdict.Fail : CapabilityVerdict.Skip,
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "There is no verdict for this state."),
     };
+
+    /// <summary>The word for a capability that a quick check left alone, as wide as the others.</summary>
+    public const string UnreadWord = "UNREAD ";
 
     /// <summary>The word for a state in the block, all of one width.</summary>
     public static string StateWord(CapabilityState state) => state switch
@@ -521,18 +579,41 @@ internal static class SuiteEnvironment
                 + string.Join(" ", unknown.Select(reading => $"{Capitalised(Title(reading.Capability))}: {reading.Witness}."));
     }
 
-    /// <summary>The same sentence, about this run.</summary>
-    public static async Task<string?> RefusalForWhatThisRunCouldNotTellAsync()
+    /// <summary>
+    /// The sentence that fails a run on a machine where something is half installed, or
+    /// <see langword="null"/>. A pure function, as <see cref="CouldNotTellRefusal"/> is.
+    /// </summary>
+    public static string? HalfThereRefusal(IEnumerable<(SuiteCapability Capability, CapabilityState State, string Witness)> readings)
+    {
+        ArgumentNullException.ThrowIfNull(readings);
+
+        var partial = readings.Where(static reading => reading.State is CapabilityState.Partial).ToList();
+
+        return partial.Count is 0
+            ? null
+            : "This run fails, release or not, because something is there and what must be inside it is not. That is a broken installation and not a missing one. "
+                + string.Join(" ", partial.Select(static reading => $"{Capitalised(Title(reading.Capability))}: {reading.Witness}. {RemedyFor(reading.Capability)}"));
+    }
+
+    /// <summary>
+    /// Both sentences, about this run. A <see cref="QuickCheck"/> judges only what its tests asked for.
+    /// </summary>
+    public static async Task<string?> RefusalForWhatThisRunReadAsync()
     {
         var readings = new List<(SuiteCapability Capability, CapabilityState State, string Witness)>();
 
-        foreach (var capability in All)
+        foreach (var capability in All.Where(static capability => !QuickCheck.IsOn || Asked.ContainsKey(capability)))
         {
             var state = await StateOfAsync(capability);
-            readings.Add((capability, state, state is CapabilityState.Unknown ? await WitnessForAsync(capability) : string.Empty));
+            readings.Add((capability, state, state is CapabilityState.Unknown or CapabilityState.Partial ? await WitnessForAsync(capability) : string.Empty));
         }
 
-        return CouldNotTellRefusal(readings);
+        return (CouldNotTellRefusal(readings), HalfThereRefusal(readings)) switch
+        {
+            (null, var half) => half,
+            (var told, null) => told,
+            var (told, half) => told + Environment.NewLine + Environment.NewLine + half,
+        };
     }
 
     /// <summary>What the environment declared to be absent, read once, or <see langword="null"/>.</summary>
@@ -696,6 +777,9 @@ internal static class SuiteEnvironment
 
     private static async Task RequireAsync(SuiteCapability capability, string test)
     {
+        SuiteRings.Hold(SuiteRings.Allowed(capability), $"the {Title(capability)}");
+        _ = Asked.TryAdd(capability, 0);
+
         var state = await StateOfAsync(capability);
 
         switch (Decide(state, IsReleaseRun))
@@ -705,11 +789,11 @@ internal static class SuiteEnvironment
 
             case CapabilityVerdict.Fail:
                 await RefuseAPartialInstallationAsync(capability, state);
-                Record(capability, test);
+                Record(Degradations, capability, test);
                 throw new InvalidOperationException(state is CapabilityState.Unknown ? await CouldNotTellAsync(capability) : await RefusalForAsync(capability));
 
             default:
-                Record(capability, test);
+                Record(Degradations, capability, test);
                 Skip.Test(await RefusalForAsync(capability));
                 return;
         }
@@ -728,8 +812,8 @@ internal static class SuiteEnvironment
     private static async Task<string> CouldNotTellAsync(SuiteCapability capability) =>
         $"{Capitalised(Title(capability))}: {await WitnessForAsync(capability)}. This run could not tell whether it is installed, so this test fails in every run, release or not: a skip would have said that it is not installed, which nobody established.";
 
-    private static void Record(SuiteCapability capability, string test) =>
-        Degradations.GetOrAdd(capability, _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal))[NameOf(test)] = 0;
+    private static void Record(ConcurrentDictionary<SuiteCapability, ConcurrentDictionary<string, byte>> kept, SuiteCapability capability, string test) =>
+        kept.GetOrAdd(capability, _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal))[NameOf(test)] = 0;
 
     /// <summary>
     /// The running test's name. A guard may be called from a private method of a test class, and
@@ -796,7 +880,7 @@ internal static class SuiteEnvironment
         _ => $"{program}, could not tell: {answer.Why}",
     };
 
-    private static string RemedyFor(SuiteCapability capability) => capability switch
+    internal static string RemedyFor(SuiteCapability capability) => capability switch
     {
         SuiteCapability.PublishedSlice => $"Run: {PublishedSlice.PublishCommand}",
         SuiteCapability.RepositoryPayload => "Run: pwsh -File build/Build-Payload.ps1",

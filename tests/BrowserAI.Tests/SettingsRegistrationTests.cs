@@ -827,6 +827,8 @@ internal sealed class SettingsRegistrationTests
     /// holds it in another form is still used for everything else, or no app would be set up.
     /// </summary>
     [Test]
+    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
+    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task ThatARemovalIsStillToBeMadeIsKeptWithItsSwitch()
     {
         var off = RegistrationSettings.Defaults.With("codex", on: false);

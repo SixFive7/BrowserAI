@@ -61,16 +61,39 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 
 Both use the same data folder and the same list of sessions, and the search for stray browsers covers the whole PC. A worktree of its own does not change that. Nor does `BROWSERAI_ROOT`: only the test copy of the installer reads it. Agree who runs when.
 
+### While you work: the quick check
+
+```powershell
+pwsh -NoProfile -File build/Invoke-QuickCheck.ps1
+```
+
+It compiles the tests and runs every one that needs nothing but that. Then it reads from git what you changed, and names the groups of tests that your change asks for as well. `-Owed` runs those too, and publishes the program first when it is older than the code. `-Plan` only names them.
+
+| Group | Its tests need |
+|---|---|
+| no mark | Nothing but the compiled tests. The quick check always runs these |
+| `Program` | The published program |
+| `Browser` | A real Chromium or Firefox |
+| `Scripts` | A PowerShell, Git Bash, compiler or packer of their own, or a packed installer |
+| `Installed` | The test copy of the installer, or a real AI app. Only a full run has these |
+| `Long` | Nothing, but they take long, and a short test of the same thing stands beside them. Only a full run has these |
+
+- **It proves only what it ran**, and says so in its last line. A push and a release need the full run from both shells.
+- It takes no installer lock, and it compiles and works in folders of its own: `bin/Quick` and `.work/quick-scratch`. So it can run beside a full run, though both get slower. With `-Owed` it may publish, so wait with that until the full run is over.
+- Its build leaves out three slow analyzer rules, CA2000, CA5390 and CA5403. Every other build has them.
+- The mark stands under `[Test]`: `[Property("Ring", "Program")]`. You need not remember it. `SuiteEnvironment` fails a test that asks for something its mark does not allow, in every run, and the message has the line to write. A test without a mark is a quick one, so a new test never falls out of every run.
+- Which part of the code asks for which group stands in a table in the script. A file that no line of it knows asks for all of them.
+
 ### One test, or a few
 
-While you work, run the test program itself with a filter:
+Run the test program itself with a filter:
 
 ```powershell
 dotnet build BrowserAI.slnx
 tests/BrowserAI.Tests/bin/Debug/net11.0-windows/BrowserAI.Tests.exe --treenode-filter '/*/*/ChangelogTests/*'
 ```
 
-The four parts are assembly, namespace, class and test. **A filter can quietly choose the wrong tests.** The sign `|` means "or" only inside one part: `/*/*/(ATests|BTests)/*` takes both classes. Two whole paths with `|` between them run everything, or the first class only, and still report a success. Always quote the filter, and look at the count.
+The four parts are assembly, namespace, class and test. A group is chosen behind the last: `/*/*/*/*[Ring=Program]`. **A filter can quietly choose the wrong tests.** The sign `|` means "or" only inside one part: `/*/*/(ATests|BTests)/*` takes both classes. Two whole paths with `|` between them run everything, or the first class only, and still report a success. Always quote the filter, and look at the count.
 
 A filtered run proves nothing about the rest. Only a full run from both shells is a reason to say that something works.
 
@@ -115,7 +138,8 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 | Row | Good | What the other words mean |
 |---|---|---|
 | The names of the table above | `PRESENT` | See there |
-| `publish freshness` | `FRESH` | `STALE`: the published program is older than the code. Publish and run again. Every test that drives it is red until then |
+| `publish freshness` | `FRESH` | `STALE`: a file that the published program was made from has changed since. Publish and run again. Every test that drives it is red until then. A release run also asks that the program has the version of its commit |
+| `test cases` | a number | How many cases the run had, and how many ran at once. A full run is red when they are not [the ones on the list](#the-list-of-tests) |
 | `release run` | `no` for ordinary work | `YES`: nothing may be skipped or filtered |
 | `release cut` | `NOT A CUT` for ordinary work | `THE CUT`: everything belongs to one release, which a release run demands |
 | `filter` | `FULL RUN` | `FILTERED`: only a part ran. `UNREAD`, `DISAGREED`: the run cannot tell |
@@ -137,7 +161,7 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 - Never make it green by a longer number, a second try, or a weaker claim. When the claim itself was wrong, say in the change why.
 - Look for another run on the PC when a browser disappeared or a folder was swept away.
 
-A run begins by clearing up after runs that were stopped. It ends programs that it can prove an earlier run started, by process id and start time, and it deletes `.work/test-scratch`. So copy anything you want to keep out of there.
+A run begins by clearing up after runs that were stopped. It ends programs that it can prove an earlier run started, by process id and start time, it takes away the drive letters that such a run left, and it deletes `.work/test-scratch`. So copy anything you want to keep out of there.
 
 ## How the tests are built
 
@@ -169,6 +193,7 @@ await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
 
 - `FakeToolBehaviour` says what a tool does: a literal answer (`RawResult`), an error, an answer that waits (`HoldUntil`), progress in between, a file that it writes, or an end without an answer (`DieWithoutAnswering`).
 - The client is `RawPipeClient`. It keeps the bytes as they came, because the promise of BrowserAI is that Playwright's answers arrive unchanged, and a library would hide a change.
+- The test helpers of the MCP library are not used. They join one client to one server, and BrowserAI stands between two such links. They are written for xUnit and come in no package, so we would have to keep a copy up to date by hand.
 - `rig.Child` tells what reached the fake: `ToolCallsReceived`, `MethodsReceived` and `FramesReceived`.
 - Always dispose the harness with `await using`. It ends the parts in the one order that does not hang.
 
@@ -184,12 +209,16 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 | `BackgroundUpdateRig`, `PageRig` | The update and BrowserAI's own page, inside the test |
 | `ManualClock` | A clock that only the test moves. Minutes of waiting pass in no time |
 | `FakeRegisterAi` | RegisterAI, with the entries of the AI apps in memory |
+| `PatientRegisterAi` | The real RegisterAI, with the suite's own time limits |
 | `ScratchHomes` | Empty settings folders for real AI apps |
 | `ScriptedModel`, `ClientRun` | A real Claude Code or Codex, with a model whose answers the test writes |
+| `ScriptShell` | One PowerShell that stays, for tests that call a script of `build/`. Each call gets a session of its own in it |
+| `PlainChromium` | One shared look from outside at a session's Chromium |
 | `ScratchDirectory` | A folder that is removed afterwards, also when it holds links |
 | `KeptOnRed` | Keeps that folder when the test fails |
 | `PrivateDesktop` | A desktop that nobody sees, for a program that shows a window |
 | `JobObjectScope`, `EndedTree` | Programs that surely end with the test |
+| `OutputHolder` | A program that exits while a process it left behind holds its output open |
 | `CapturingLoggerProvider`, `ProcessLogRecords` | What the program wrote to its log |
 
 `tests/BrowserAI.TestProbe` is a small program that plays the part of another process: it holds a lock, ends in some way, or keeps an output open.
@@ -219,15 +248,21 @@ The tests run beside each other. TUnit starts at most twice as many at once as t
 | `[NotInParallel]` | Nothing else runs beside it. Such tests come one by one, after all the others | The test changes something of the whole process or the whole PC |
 | `[NotInParallel("stray-sweep")]` | Only the tests with the same word stay away | A few tests share one thing |
 
-- **Alone** run the installer's tests (`RealInstallerTests`), those that set up AI apps (`RegistrationTests` and single tests beside it), `InheritedEnvironmentTests`, the overload in `SaturationTests`, and one test of `StraySweepTests`.
-- **Apart from each other** run the tests with `stray-sweep`, those of `LowPriorityTests`, and those of `BackgroundProcessTests`.
+- **Alone** run the test in `RegistrationTests` that sets up the real AI apps and single tests beside it, `InheritedEnvironmentTests`, `HostEnvironmentTests`, the overload in `SaturationTests`, and one test of `StraySweepTests`.
+- **Apart from each other** run the installer's tests (`RealInstallerTests` and the word `installer`), the tests with `stray-sweep`, those of `LowPriorityTests`, and those of `BackgroundProcessTests`.
 - **A file whose tests change an environment variable** has the attribute without a word on every test. Each program that any other test starts inherits that variable, and a word cannot keep those away. `HouseRuleTests.EveryArmInAFileThatOverridesTheEnvironmentRunsBesideNothing` checks it.
 
 Use neither to cure a test that fails now and then. Find what it shares.
 
+## The list of tests
+
+`tests/BrowserAI.Tests/cases.txt` has every test class with its number of cases, where each row of `[Arguments]` counts as one. A run fails when the suite has another number. So a test that disappears by accident, or loses half of its cases in a change, is noticed. Nothing else would tell: a run with one test less is as green as before. A test that is replaced by another in the same class is not noticed.
+
+After you add or remove a test, the run is red once and writes the new list to `.work/suite-cases.txt`. Look at what differs, and copy it over the old one when that is what you meant.
+
 ## The upstream-review gate
 
-`dotnet build BrowserAI.slnx` makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` and compares them with the committed ones. A difference stops the build. Without a `payload` it says that nothing was compared, and goes on.
+A build makes the four files in `upstream-snapshots/` again from the Playwright in `payload/` when the payload or one of them has changed since the last comparison, or one is gone, and compares them with the committed ones. A difference stops the build. Without a payload it says that it did not compare.
 
 Publishing the program alone does not compare. When the two differ, the publish succeeds and every session of that program refuses to open, so build after each new payload.
 

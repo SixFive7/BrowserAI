@@ -80,7 +80,11 @@ internal static class ScratchRoot
     /// <summary>Whether the sweep has run in this process.</summary>
     public static bool HasReclaimed => _reclaimed;
 
-    /// <summary><c>&lt;repo&gt;\.work\test-scratch</c>, created and swept on first use.</summary>
+    /// <summary>
+    /// <c>&lt;repo&gt;\.work\test-scratch</c>, created and swept on first use. A quick check has
+    /// <c>quick-scratch</c> beside it, because its sweep would empty the folder of a gate that runs
+    /// in the same checkout.
+    /// </summary>
     public static async Task<string> PathAsync()
     {
         await EnsureReclaimedAsync();
@@ -110,7 +114,7 @@ internal static class ScratchRoot
     public static string ProfileScratchAsComposed => ProfileAnchoredScratch;
 
     private static string RepositoryScratch =>
-        Canonical(System.IO.Path.Combine(RepositoryLayout.Root.FullName, ".work", "test-scratch"));
+        Canonical(System.IO.Path.Combine(RepositoryLayout.Root.FullName, ".work", QuickCheck.IsOn ? "quick-scratch" : "test-scratch"));
 
     private static string ProfileAnchoredScratch =>
         Canonical(System.IO.Path.Combine(
@@ -155,11 +159,14 @@ internal static class ScratchRoot
 
             Reclaim(path);
 
+            // A letter that a stopped run left is taken only when the process that made it is gone.
+            LastPassReport.AddRange(DosDeviceAlias.ReclaimLeftBehind(path, profile));
+
             // Every checkout shares this root, so only folders whose owner is gone are taken.
             LastPassReport.AddRange(await ReclaimOwnedAsync(profile));
 
-            await ReclaimStrayIndexEntriesAsync(path);
-            await ReclaimStrayIndexEntriesAsync(profile);
+            await ReclaimStrayIndexEntriesAsync(BrowserAiPaths.Real.IndexDirectory, path);
+            await ReclaimStrayIndexEntriesAsync(BrowserAiPaths.Real.IndexDirectory, profile);
             await ReclaimTheSweepMutexAsync();
             _reclaimed = true;
         }
@@ -170,14 +177,13 @@ internal static class ScratchRoot
     }
 
     /// <summary>
-    /// Removes entries of the real session index that point into a scratch root. A test that
-    /// used the real app root by mistake leaves them, and they would show in the developer's own
-    /// <c>browserai_list</c>. Other entries are not touched.
+    /// Removes entries of a session index that point into a scratch root. A test that used the
+    /// real app root by mistake leaves them, and they would show in the developer's own
+    /// <c>browserai_list</c>. Other entries are not touched, also when their folder's name only
+    /// begins like the scratch root's.
     /// </summary>
-    private static async Task ReclaimStrayIndexEntriesAsync(string scratchRoot)
+    internal static async Task ReclaimStrayIndexEntriesAsync(string index, string scratchRoot)
     {
-        var index = BrowserAiPaths.Real.IndexDirectory;
-
         if (!Directory.Exists(index))
         {
             return;
@@ -187,7 +193,8 @@ internal static class ScratchRoot
         {
             try
             {
-                if ((await File.ReadAllTextAsync(entry)).Trim().StartsWith(scratchRoot, StringComparison.OrdinalIgnoreCase))
+                // The scratch root itself counts as well.
+                if (WindowWatch.IsUnder((await File.ReadAllTextAsync(entry)).Trim() + "\\", scratchRoot))
                 {
                     File.Delete(entry);
                 }

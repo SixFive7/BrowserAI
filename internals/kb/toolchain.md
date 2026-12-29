@@ -301,7 +301,7 @@ TUnit runs at most twice as many tests at once as there are processors, also whe
 
 - **Holds for:** TUnit 1.96.0 and [its documentation](https://tunit.dev/docs/execution/parallelism); the slow exchanges with TUnit 1.65.0, on 32 processors
 - **Relied on by:** `SuiteParallelism.Unbounded`, `TestDefaults`
-- **Check again:** for the number, count how many tests overlap in the `*.tunit-report.json` of a full run. For the bounds, set those of `TestDefaults` to 30 seconds and run the suite a few times beside other work.
+- **Check again:** the row `test cases` of the coverage block has the highest number that ran at once. For the bounds, set those of `TestDefaults` to 30 seconds and run the suite a few times beside other work.
 
 ## PowerShell
 

@@ -37,10 +37,11 @@ internal static class SpawnRecord
 
     /// <summary>
     /// <c>&lt;repo&gt;\.work\spawn-record.txt</c>. It lies outside the scratch root, because the
-    /// sweep deletes that tree.
+    /// sweep deletes that tree. A quick check has <c>quick-spawn-record.txt</c> beside it, so that its
+    /// pass cannot lose a row of a gate that runs in the same checkout.
     /// </summary>
     public static string Path { get; } =
-        System.IO.Path.Combine(RepositoryLayout.Root.FullName, ".work", "spawn-record.txt");
+        System.IO.Path.Combine(RepositoryLayout.Root.FullName, ".work", QuickCheck.IsOn ? "quick-spawn-record.txt" : "spawn-record.txt");
 
     /// <summary>
     /// Records a process this run started. It never fails a test. When this process cannot read

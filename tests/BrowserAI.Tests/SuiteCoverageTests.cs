@@ -31,11 +31,12 @@ internal static class SuiteCoverage
     /// <summary>The coverage block's copy on disk.</summary>
     /// <remarks>
     /// A filtered child writes its copy beside its own report. In the repository's folder it would
-    /// overwrite its parent's block while the parent is still running.
+    /// overwrite its parent's block while the parent is still running. A quick check has a file of its
+    /// own, because a gate may run beside it.
     /// </remarks>
     public static string ReportPath { get; } = ProbeReportFile is { Length: > 0 } probe
         ? Path.Combine(Path.GetDirectoryName(probe)!, "suite-coverage.txt")
-        : Path.Combine(RepositoryLayout.Root.FullName, ".work", "suite-coverage.txt");
+        : Path.Combine(RepositoryLayout.Root.FullName, ".work", QuickCheck.IsOn ? "quick-check.txt" : "suite-coverage.txt");
 
     /// <summary>Takes the filter reading before anything else runs.</summary>
     /// <remarks>
@@ -44,6 +45,13 @@ internal static class SuiteCoverage
     /// </remarks>
     [Before(TestSession)]
     public static void ReadWhetherThisRunWasFiltered() => SuiteFilter.Take();
+
+    /// <summary>Compares the published program with the tree before the first test asks for it.</summary>
+    /// <remarks>
+    /// A hook, because <see cref="PublishedSlice.EnsureFresh"/> has to answer without waiting for files.
+    /// </remarks>
+    [Before(TestSession)]
+    public static Task CompareThePublishWithTheTreeAsync() => PublishedSlice.CompareAsync();
 
     /// <summary>Takes the machine's commit charge before the first test runs.</summary>
     /// <remarks>
@@ -77,7 +85,8 @@ internal static class SuiteCoverage
     /// <para>
     /// It waits up to <see cref="TestDefaults.InstallerLockWait"/> for a live holder and takes over
     /// from a dead one. A run that could not take the lock runs no installer test. See
-    /// <see cref="InstallerLock"/>.
+    /// <see cref="InstallerLock"/>. A quick check runs none either, so it neither takes the lock nor
+    /// waits for it.
     /// </para>
     /// <para>
     /// Give this hook no cancellation token. TUnit 1.95 limits a hook to five minutes, and applies
@@ -86,7 +95,7 @@ internal static class SuiteCoverage
     /// </para>
     /// </remarks>
     [Before(TestSession)]
-    public static async Task TakeTheInstallerLock() => await InstallerLock.TakeAsync();
+    public static async Task TakeTheInstallerLock() => await (QuickCheck.IsOn ? Task.CompletedTask : InstallerLock.TakeAsync());
 
     /// <summary>
     /// Records this test host for the clearance before the first test starts a relay.
@@ -114,7 +123,7 @@ internal static class SuiteCoverage
         // another record. The clearance snapshot names a record this cannot remove.
         _ = await SuiteToolLists.RemoveThisTestHostsRecordsAsync();
 
-        var summary = await SuiteEnvironment.SummaryAsync();
+        var summary = await SuiteEnvironment.SummaryAsync(onlyWhatWasAsked: QuickCheck.IsOn);
 
         // Console.WriteLine does not reach the output from a session hook: the platform replaces
         // Console.Out for the session and gives captured text to tests, and a hook is no test. So this
@@ -157,7 +166,14 @@ internal static class SuiteCoverage
         // block is written, so that the block says what this run held.
         await InstallerLock.ReleaseAsync();
 
-        RefuseWhatThisRunsOwnReadingsForbid(await SuiteEnvironment.RefusalForWhatThisRunCouldNotTellAsync());
+        RefuseWhatThisRunsOwnReadingsForbid(
+        [
+            await SuiteEnvironment.RefusalForWhatThisRunReadAsync(),
+            QuickCheck.Refusal(QuickCheck.IsOn, SuiteEnvironment.IsReleaseRun, SuiteFilter.Verdict),
+            SuiteFilter.Verdict is SuiteFilterVerdict.NotFiltered
+                ? await SuiteCases.CompareAsync(SuiteCases.OfTheSession(TestSessionContext.Current?.AllTests ?? []))
+                : null,
+        ]);
     }
 
     /// <summary>
@@ -168,8 +184,9 @@ internal static class SuiteCoverage
     /// <para>
     /// A release run may not be filtered. In every mode a run fails when a process of its own put a
     /// window on the screen or took the foreground, when a Firefox of its own started in safe mode,
-    /// when it could not tell whether a client is installed, and when a process it started reached
-    /// an AI app's settings without a test's own folders.
+    /// when it could not tell whether a client is installed, when something it needs is half
+    /// installed, when a full run has other test cases than the committed list, and when a process
+    /// it started reached an AI app's settings without a test's own folders.
     /// </para>
     /// <para>
     /// Called from a session hook because a filter can deselect a test and cannot deselect a hook.
@@ -178,7 +195,7 @@ internal static class SuiteCoverage
     /// block. A run that never starts a session is refused by nothing.
     /// </para>
     /// </remarks>
-    private static void RefuseWhatThisRunsOwnReadingsForbid(string? couldNotTell)
+    private static void RefuseWhatThisRunsOwnReadingsForbid(IEnumerable<string?> readings)
     {
         var refusals = new List<string>();
 
@@ -187,7 +204,7 @@ internal static class SuiteCoverage
             refusals.Add(SuiteFilter.Refusal(SuiteFilter.Reading, SuiteEnvironment.IsReleaseRun));
         }
 
-        if (WindowWatch.Refusal(WindowWatch.Reading, SuiteEnvironment.IsReleaseRun) is { } windows)
+        if (WindowWatch.Refusal(WindowWatch.Reading) is { } windows)
         {
             refusals.Add(windows);
         }
@@ -197,10 +214,7 @@ internal static class SuiteCoverage
             refusals.Add(safeMode);
         }
 
-        if (couldNotTell is not null)
-        {
-            refusals.Add(couldNotTell);
-        }
+        refusals.AddRange(readings.OfType<string>());
 
         if (HomeCanaries.Refusal(HomeCanaries.Reached()) is { } reached)
         {
@@ -294,6 +308,71 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// A run on a machine where something is half installed fails in every mode, says which, and says
+    /// what to do. No other state does that.
+    /// </summary>
+    /// <remarks>
+    /// Without it such a run was as green as one on a machine without the thing, as long as no test
+    /// asked for it.
+    /// </remarks>
+    [Test]
+    public async Task ARunWhereSomethingIsHalfInstalledFailsInEveryModeAndSaysWhatToDo()
+    {
+        const string Witness = "the browser's folder is there and chrome.exe is not in it";
+
+        var refusal = SuiteEnvironment.HalfThereRefusal(
+        [
+            (SuiteCapability.PublishedSlice, CapabilityState.Present, string.Empty),
+            (SuiteCapability.ProvisionedChromium, CapabilityState.Partial, Witness),
+            (SuiteCapability.ProvisionedFirefox, CapabilityState.AbsentAsAWhole, string.Empty),
+        ]);
+
+        await Assert.That(refusal).IsNotNull();
+        await Assert.That(refusal!).Contains("Chromium: " + Witness);
+        await Assert.That(refusal).Contains(SuiteEnvironment.RemedyFor(SuiteCapability.ProvisionedChromium));
+        await Assert.That(refusal).DoesNotContain("Firefox").Because("something that is not there at all is not half there");
+
+        foreach (var state in new[] { CapabilityState.Present, CapabilityState.AbsentAsAWhole, CapabilityState.Unknown })
+        {
+            await Assert.That(SuiteEnvironment.HalfThereRefusal([(SuiteCapability.ProvisionedChromium, state, "a witness")]))
+                .IsNull()
+                .Because($"{state} is not a broken installation");
+        }
+    }
+
+    /// <summary>
+    /// The block tells a test that was skipped from one that ran and left out a part, and neither run
+    /// is called whole.
+    /// </summary>
+    /// <remarks>
+    /// The test runner counts the second kind as passed, so only the block can say that it checked less.
+    /// </remarks>
+    [Test]
+    public async Task TheLastLinesTellASkippedTestFromOneThatLeftOutAPart()
+    {
+        var whole = SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: false);
+        await Assert.That(whole).Contains("exercised every layer");
+
+        var skipped = SuiteEnvironment.ClosingLines(degraded: 2, partly: 0, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false);
+        await Assert.That(skipped).Contains("2 tests did not run");
+
+        var less = SuiteEnvironment.ClosingLines(degraded: 0, partly: 2, unknown: 0, absent: 1, isReleaseRun: false, isQuickCheck: false);
+        await Assert.That(less).Contains("2 tests ran without a part");
+        await Assert.That(less).DoesNotContain("SKIPPED");
+        await Assert.That(less).DoesNotContain("every layer");
+
+        // A release run fails both kinds, so it counts them together.
+        var release = SuiteEnvironment.ClosingLines(degraded: 2, partly: 1, unknown: 0, absent: 1, isReleaseRun: true, isQuickCheck: false);
+        await Assert.That(release).Contains("DEGRADED RELEASE RUN: 3 tests");
+
+        // Nobody could tell about one, which the lines above these already say.
+        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 1, absent: 0, isReleaseRun: false, isQuickCheck: false)).IsEmpty();
+
+        // A quick check never claims the whole, whatever it did not read.
+        await Assert.That(SuiteEnvironment.ClosingLines(degraded: 0, partly: 0, unknown: 0, absent: 0, isReleaseRun: false, isQuickCheck: true)).Contains("only what it ran");
+    }
+
+    /// <summary>
     /// The suite's question which clients are installed is asked once more with a longer limit when
     /// the first one runs out of time, and the second answer counts.
     /// </summary>
@@ -312,14 +391,14 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(tool.Calls.Count).IsEqualTo(2).Because("the first ask ran out of time and the question is asked once more");
         await Assert.That(FakeRegisterAi.Option(tool.Calls[0].Arguments, "--timeout")).IsEqualTo(WholeSeconds(Registration.McpRegistrar.ToolTimeout));
-        await Assert.That(tool.Calls[0].Budget).IsEqualTo(Registration.McpRegistrar.ToolBudget);
+        await Assert.That(tool.Calls[0].Budget).IsEqualTo(ProcessBounds.RegisterAiBudget);
         await Assert.That(FakeRegisterAi.Option(tool.Calls[1].Arguments, "--timeout")).IsEqualTo(WholeSeconds(SuiteEnvironment.SecondAskTimeout));
         await Assert.That(tool.Calls[1].Budget).IsEqualTo(SuiteEnvironment.SecondAskWait);
 
         // Longer, and with more room past RegisterAI's own limit than the product leaves.
         await Assert.That(SuiteEnvironment.SecondAskTimeout).IsGreaterThan(Registration.McpRegistrar.ToolTimeout);
         await Assert.That(SuiteEnvironment.SecondAskWait - SuiteEnvironment.SecondAskTimeout)
-            .IsGreaterThan(Registration.McpRegistrar.ToolBudget - Registration.McpRegistrar.ToolTimeout);
+            .IsGreaterThan(ProcessBounds.RegisterAiBudget - Registration.McpRegistrar.ToolTimeout);
 
         await Assert.That(found.Claude.State).IsEqualTo(CapabilityState.Present);
         await Assert.That(found.Claude.Path).IsEqualTo(ScriptedClaude);
@@ -616,7 +695,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(new CommitChargeReading(1, 0).Answered).IsFalse();
 
         // The two loud bands say why they are loud.
-        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("internals/HAZARDS.md");
+        await Assert.That(CommitCharge.RowFor(at(0.95), at(0.95))).Contains("internals/TESTING.md");
         await Assert.That(CommitCharge.RowFor(at(0.80), at(0.80))).Contains("quieter machine");
 
         // This run's own row: that it is there, and never what it says.
@@ -628,14 +707,35 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// Each requirement that hands a test the published program, or an installer packed from it, also refuses
+    /// one that was made from other source. Without that, a test that asks for nothing more passes against an
+    /// old program and says nothing about the code.
+    /// </summary>
+    /// <remarks>Read from the source, because a run has one publish, and a healthy run's is this tree's.</remarks>
+    [Test]
+    public async Task ARequirementOfThePublishedProgramAlsoAsksThatItIsThisTrees()
+    {
+        var code = await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "SuiteEnvironment.cs")));
+
+        foreach (var capability in new[] { nameof(SuiteCapability.PublishedSlice), nameof(SuiteCapability.ReleaseInstaller) })
+        {
+            var asks = $"await RequireAsync(SuiteCapability.{capability}, test);";
+            var at = code.IndexOf(asks, StringComparison.Ordinal);
+
+            await Assert.That(at).IsGreaterThan(0).Because($"no requirement asks for {capability} in these words any more");
+            await Assert.That(code.IndexOf(asks, at + 1, StringComparison.Ordinal)).IsEqualTo(-1).Because($"a second requirement asks for {capability}, and only the first is read here");
+            await Assert.That(code[at..code.IndexOf("\n    }", at, StringComparison.Ordinal)]).Contains("PublishedSlice.EnsureFresh();").Because(capability);
+        }
+    }
+
+    /// <summary>
     /// The run states how fresh the published binary is, and a stale one reads as stale and not as
     /// a pass.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A check that says nothing when it passes gives a suspicion nothing to be compared with. A
-    /// commit's date is no substitute: <c>git commit</c> records when it ran and touches no file of
-    /// the working tree. So every run prints the two times and the margin.
+    /// A check that says nothing when it passes gives a suspicion nothing to be compared with. So
+    /// every run prints when the binary was made, how many inputs were compared, and both versions.
     /// </para>
     /// <para>
     /// The stale readings are made up, because a healthy tree publishes and then runs. The row and
@@ -647,37 +747,16 @@ internal sealed partial class SuiteCoverageTests
     public async Task TheRunStatesThePublishFreshnessItEstablished()
     {
         var published = new DateTime(2026, 8, 30, 2, 3, 58, 876, DateTimeKind.Utc);
-        const string Newest = @"src\BrowserAI\Sessions\SessionLock.cs";
+        const string Changed = @"src\BrowserAI\Sessions\SessionLock.cs";
 
-        var fresh = new PublishFreshnessReading(
-            published,
-            published - new TimeSpan(2, 51, 36),
-            Newest,
-            Inputs: 95,
-            Newer: [],
-            Absence: null);
-
-        var stale = new PublishFreshnessReading(
-            published,
-            published + new TimeSpan(1, 2, 0),
-            Newest,
-            Inputs: 95,
-            Newer: [Newest, @"third-party\sqlite\sqlite3.c"],
-            Absence: null);
-
+        var fresh = new PublishFreshnessReading(published, Inputs: 95, Changed: [], Absence: null);
+        var stale = fresh with { Changed = [Changed, @"third-party\sqlite\sqlite3.c"] };
         var nothing = PublishFreshnessReading.Establishing(
             "nothing has been published: there is no directory at 'X'");
 
         await Assert.That(PublishedSlice.Judge(fresh)).IsEqualTo(PublishFreshnessVerdict.Fresh);
         await Assert.That(PublishedSlice.Judge(stale)).IsEqualTo(PublishFreshnessVerdict.Stale);
         await Assert.That(PublishedSlice.Judge(nothing)).IsEqualTo(PublishFreshnessVerdict.NotEstablished);
-
-        // EnsureFresh refuses on `>` and never on `>=`, so an input stamped at the very moment of the
-        // publish is not newer than it.
-        var tie = fresh with { Newest = published };
-
-        await Assert.That(tie.Margin).IsEqualTo(TimeSpan.Zero);
-        await Assert.That(PublishedSlice.Judge(tie)).IsEqualTo(PublishFreshnessVerdict.Fresh);
 
         // Three different words, and none is the beginning of another.
         var words = new[] { PublishFreshnessVerdict.Fresh, PublishFreshnessVerdict.Stale, PublishFreshnessVerdict.NotEstablished }
@@ -688,28 +767,25 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(words.Count(word => words.Exists(other => other != word && other.StartsWith(word, StringComparison.Ordinal))))
             .IsEqualTo(0);
 
-        // The passing row: both times, the margin and its direction, the newest input, and how many
-        // there were.
+        // The passing row: when the binary was made, and how many inputs were compared.
         var freshRow = PublishedSlice.RowFor(fresh);
 
         await Assert.That(freshRow).Contains(PublishedSlice.FreshnessTitle);
         await Assert.That(freshRow).Contains(PublishedSlice.FreshState);
         await Assert.That(freshRow).Contains("2026-08-30T02:03:58.876Z");
-        await Assert.That(freshRow).Contains("2026-08-29T23:12:22.876Z");
-        await Assert.That(freshRow).Contains("2h51m36s newer than the newest of 95 inputs");
-        await Assert.That(freshRow).Contains(Newest);
+        await Assert.That(freshRow).Contains("all 95 inputs");
 
         await Assert.That(freshRow)
             .DoesNotContain("⚠️")
-            .Because("a passing row states a margin and claims nothing more; the warning belongs to the band where the run's own results are worthless");
+            .Because("a passing row states what was compared and claims nothing more; the warning belongs to the band where the run's own results are worthless");
 
-        // The stale row: the word, the direction, the count and the command.
+        // The stale row: the word, the first changed input, the count and the command.
         var staleRow = PublishedSlice.RowFor(stale);
 
         await Assert.That(staleRow).Contains(PublishedSlice.StaleState);
-        await Assert.That(staleRow).Contains("1h02m00s OLDER than the newest of 95 inputs");
-        await Assert.That(staleRow).Contains("2 of 95 are newer");
-        await Assert.That(staleRow).Contains("THE PUBLISHED BINARY IS OLDER THAN THE SOURCE");
+        await Assert.That(staleRow).Contains("not made from 2 of 95 inputs");
+        await Assert.That(staleRow).Contains(Changed);
+        await Assert.That(staleRow).Contains("THE PUBLISHED BINARY WAS NOT MADE FROM THIS TREE");
         await Assert.That(staleRow).Contains(PublishedSlice.PublishCommand);
 
         await Assert.That(staleRow)
@@ -724,26 +800,31 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(absentRow).Contains("nothing was compared");
         await Assert.That(absentRow).DoesNotContain(PublishedSlice.FreshState);
 
-        // The version counts as well. It comes from the git height, so a commit that touches no input
-        // changes the version and leaves every file time alone.
+        // The version comes from the git height, so a commit that touches no input changes the version and
+        // leaves the program what it was. An ordinary run says so and goes on; a release run refuses.
         var behind = fresh with { PublishedVersion = "1.1.1-alpha.0.72", TreeVersion = "1.1.1-alpha.0.73" };
 
-        await Assert.That(PublishedSlice.Judge(behind)).IsEqualTo(PublishFreshnessVerdict.Stale);
-        await Assert.That(PublishedSlice.RefusalFor(behind)).Contains("built as 1.1.1-alpha.0.72 and this tree derives 1.1.1-alpha.0.73");
-        await Assert.That(PublishedSlice.RefusalFor(behind)).Contains(PublishedSlice.PublishCommand);
+        await Assert.That(PublishedSlice.Judge(behind)).IsEqualTo(PublishFreshnessVerdict.Fresh);
+        await Assert.That(PublishedSlice.RowFor(behind)).Contains("exe built as 1.1.1-alpha.0.72, tree derives 1.1.1-alpha.0.73, which only a release run refuses");
 
-        var behindRow = PublishedSlice.RowFor(behind);
+        var behindInARelease = behind with { VersionCounts = true };
+
+        await Assert.That(PublishedSlice.Judge(behindInARelease)).IsEqualTo(PublishFreshnessVerdict.Stale);
+        await Assert.That(PublishedSlice.RefusalFor(behindInARelease)).Contains("built as 1.1.1-alpha.0.72 and this tree derives 1.1.1-alpha.0.73");
+        await Assert.That(PublishedSlice.RefusalFor(behindInARelease)).Contains(PublishedSlice.PublishCommand);
+
+        var behindRow = PublishedSlice.RowFor(behindInARelease);
 
         await Assert.That(behindRow).Contains(PublishedSlice.StaleState);
         await Assert.That(behindRow).Contains("BUILT AS 1.1.1-alpha.0.72 AND THIS TREE DERIVES");
         await Assert.That(behindRow).DoesNotContain(PublishedSlice.FreshState);
 
-        // The file times are still reported as they are: this binary is newer than every input.
-        await Assert.That(behindRow).Contains("2h51m36s newer than the newest of 95 inputs");
-        await Assert.That(behindRow).DoesNotContain("OLDER than");
+        // The inputs are still reported as they are: none of them changed.
+        await Assert.That(behindRow).Contains("all 95 inputs");
+        await Assert.That(behindRow).DoesNotContain("not made from");
 
         // Versions that agree change nothing in the verdict.
-        var level = fresh with { PublishedVersion = "1.1.1-alpha.0.73", TreeVersion = "1.1.1-alpha.0.73" };
+        var level = fresh with { PublishedVersion = "1.1.1-alpha.0.73", TreeVersion = "1.1.1-alpha.0.73", VersionCounts = true };
 
         await Assert.That(PublishedSlice.Judge(level)).IsEqualTo(PublishFreshnessVerdict.Fresh);
         await Assert.That(PublishedSlice.RowFor(level)).Contains("exe and tree both 1.1.1-alpha.0.73");
@@ -755,11 +836,12 @@ internal sealed partial class SuiteCoverageTests
         {
             await Assert.That(live.TreeVersion).IsEqualTo(BrowserAI.Hosting.BuildVersion.Current);
             await Assert.That(live.PublishedVersion).IsNotNull();
+            await Assert.That(live.VersionCounts).IsEqualTo(SuiteEnvironment.IsReleaseRun);
         }
 
         // The refusals, from made-up readings: arranging a stale publish would leave this tree in need
         // of a new one.
-        await Assert.That(PublishedSlice.RefusalFor(stale)).Contains("older than 2 source file(s)");
+        await Assert.That(PublishedSlice.RefusalFor(stale)).Contains("2 source file(s) are not what the publish read");
         await Assert.That(PublishedSlice.RefusalFor(stale)).Contains(@"third-party\sqlite\sqlite3.c");
         await Assert.That(PublishedSlice.RefusalFor(stale)).Contains(PublishedSlice.PublishCommand);
         await Assert.That(PublishedSlice.RefusalFor(nothing)).Contains("There is no published binary");
@@ -771,12 +853,12 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(summary).Contains(PublishedSlice.FreshnessTitle);
         await Assert.That(summary).Contains(PublishedSlice.StateWord(PublishedSlice.Verdict).Trim());
 
-        // EnsureFresh refuses exactly the readings this row does not call FRESH.
+        // It refuses exactly the readings this row does not call FRESH.
         var refused = false;
 
         try
         {
-            PublishedSlice.EnsureFresh();
+            PublishedSlice.RefuseUnlessFresh();
         }
         catch (InvalidOperationException)
         {
@@ -851,6 +933,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(SuiteFilter.RowFor(filtered, isReleaseRun: false)).Contains(Filter);
         await Assert.That(SuiteFilter.RowFor(filtered, isReleaseRun: false)).Contains(SuiteFilter.FilteredState);
         await Assert.That(SuiteFilter.RowFor(filtered, isReleaseRun: false)).Contains("NOT A VERIFICATION");
+        await Assert.That(SuiteFilter.RowFor(filtered, isReleaseRun: false)).DoesNotContain("--treenode-filter '");
         await Assert.That(SuiteFilter.RowFor(full, isReleaseRun: false)).Contains(SuiteFilter.FullRunState);
         await Assert.That(SuiteFilter.RowFor(full, isReleaseRun: false)).DoesNotContain("⚠️");
         await Assert.That(SuiteFilter.RowFor(unread, isReleaseRun: false)).Contains("DID NOT ANSWER");
@@ -943,7 +1026,7 @@ internal sealed partial class SuiteCoverageTests
         // it runs.
         var run = await ChildRunner.RunAsync(
             host,
-            ["--disable-logo", "--treenode-filter", Filter],
+            ["--disable-logo", "--results-directory", scratch.Path, "--treenode-filter", Filter],
             AppContext.BaseDirectory,
             TestDefaults.ProcessHang,
             new Dictionary<string, string?>
@@ -984,6 +1067,10 @@ internal sealed partial class SuiteCoverageTests
             .Contains("Re-run without a filter, or unset the variable and stop calling it a release.")
             .Because(console);
 
+        // The child's report of its one test went to its own folder. In this run's it would lie over the
+        // report of the last whole run until this run ends, and for good when this run is stopped.
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, "*report*").Any()).IsTrue().Because(console);
+
         // This process took the same reading and is not refused.
         await Assert.That(SuiteFilter.Decide(SuiteFilter.Verdict, isReleaseRun: false)).IsEqualTo(SuiteFilterDecision.Proceed);
     }
@@ -1019,7 +1106,7 @@ internal sealed partial class SuiteCoverageTests
 
         var run = await ChildRunner.RunAsync(
             host,
-            ["--disable-logo", "--treenode-filter", "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips)],
+            ["--disable-logo", "--results-directory", probe.Path, "--treenode-filter", "/*/*/SuiteCoverageTests/" + nameof(AReleaseRunFailsWhereAnOrdinaryRunSkips)],
             AppContext.BaseDirectory,
             TestDefaults.ProcessHang,
             new Dictionary<string, string?> { [SuiteFilter.ProbeVariable] = Path.Combine(probe.Path, "filter.txt") },
@@ -1345,9 +1432,11 @@ internal sealed partial class SuiteCoverageTests
     /// <summary>The clearance reads the user's own PATH, kind and text, byte for byte.</summary>
     /// <remarks>
     /// The install and uninstall hooks write the real <c>HKCU\Environment\Path</c>, and every gate
-    /// runs them for the test pack, so the value has to come out as it went in.
+    /// runs them for the test pack, so the value has to come out as it went in. It reads the value twice,
+    /// so no installer test runs beside it.
     /// </remarks>
     [Test]
+    [NotInParallel("installer")]
     public async Task TheClearanceReadsTheUserPathByteForByte()
     {
         using var profile = await ScratchDirectory.CreateAsync("clearance-path");

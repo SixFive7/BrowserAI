@@ -151,7 +151,7 @@ internal sealed class StandardErrorClassifierTests
     [Test]
     public async Task ARealHealthyStartPrintsTheBenignSessionLineAndIsNotWarnedAbout()
     {
-        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+        await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
         using var scratch = await ScratchDirectory.CreateAsync("stderr-benign");
         using var capture = new CapturingLoggerProvider();
