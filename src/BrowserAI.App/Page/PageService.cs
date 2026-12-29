@@ -107,7 +107,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <summary>A read of the holds' names that took longer than the page waits, and has not ended yet.</summary>
     private Task? _lateHolds;
 
-    /// <summary>The traces being opened in the viewer now, by file, so that a tab that asks again waits for the same opening.</summary>
+    /// <summary>
+    /// The traces being opened in the viewer, by file, so that a tab that asks again waits for the same opening.
+    /// One that has ended stays until a tab takes it, or for <see cref="ProcessBounds.PageOpeningKept"/>.
+    /// </summary>
     private readonly Dictionary<string, Task<string?>> _openingTraces = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>What the watch last saw of the sessions, without the names.</summary>
@@ -598,6 +601,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
                 return;
             }
 
+            LetGoOf(trace, opening);
+
             if (await opening.ConfigureAwait(false) is { } address)
             {
                 context.Response.StatusCode = StatusCodes.Status303SeeOther;
@@ -611,30 +616,53 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         await context.Response.WriteAsync(Traces.IsThere ? TraceIsGone : ViewerIsMissing, context.RequestAborted).ConfigureAwait(false);
     }
 
-    /// <summary>The opening of a trace that runs now, or a new one, so that a tab that asks every second starts nothing more.</summary>
+    /// <summary>
+    /// The opening of a trace that no tab has taken yet, or a new one, so that a tab that asks every second starts
+    /// nothing more. One that ends between two of its requests waits for the next: without that, an opening that
+    /// always takes a little too long would start again each time and never show the trace.
+    /// </summary>
     private Task<string?> OpeningOf(TraceEntry trace)
     {
+        Task<string?> opening;
+
         lock (_gate)
         {
-            return _openingTraces.TryGetValue(trace.Path, out var running) ? running : _openingTraces[trace.Path] = openAsync();
+            if (_openingTraces.TryGetValue(trace.Path, out var running))
+            {
+                return running;
+            }
+
+            _openingTraces[trace.Path] = opening = openAsync();
         }
 
-        // Yields first, so that nothing of an opening runs under the lock, and none ends before it is
-        // in the list.
+        _ = forgetAsync();
+        return opening;
+
+        // Yields first, so that nothing of an opening runs under the lock.
         async Task<string?> openAsync()
         {
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
-            try
+            return await (OpensTrace ?? Traces.AddressOfAsync)(trace).ConfigureAwait(false);
+        }
+
+        // For a tab that was closed before it asked again: a later click opens the trace as it is then.
+        async Task forgetAsync()
+        {
+            await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(ProcessBounds.PageOpeningKept, _clock).ConfigureAwait(false);
+            LetGoOf(trace, opening);
+        }
+    }
+
+    /// <summary>Takes an opening out of the list, unless the list has a newer one of the same trace.</summary>
+    private void LetGoOf(TraceEntry trace, Task<string?> opening)
+    {
+        lock (_gate)
+        {
+            if (_openingTraces.TryGetValue(trace.Path, out var listed) && ReferenceEquals(listed, opening))
             {
-                return await (OpensTrace ?? Traces.AddressOfAsync)(trace).ConfigureAwait(false);
-            }
-            finally
-            {
-                lock (_gate)
-                {
-                    _ = _openingTraces.Remove(trace.Path);
-                }
+                _ = _openingTraces.Remove(trace.Path);
             }
         }
     }

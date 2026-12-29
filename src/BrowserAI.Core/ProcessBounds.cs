@@ -188,6 +188,12 @@ internal static class ProcessBounds
     public static TimeSpan PageRecallPatience { get; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// How long the opening of a trace is kept after it ended, for the tab that asks again every
+    /// <see cref="PageHoldsWatchPeriod"/> until it gets the trace.
+    /// </summary>
+    public static TimeSpan PageOpeningKept { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
     /// How long an open tab waits between two tries to open its stream again after it ended. The page's
     /// script uses it.
     /// </summary>

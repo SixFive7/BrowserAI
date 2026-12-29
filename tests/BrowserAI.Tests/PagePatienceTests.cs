@@ -519,6 +519,67 @@ internal sealed class PagePatienceTests
         await Assert.That(opened.Header("Location")).IsEqualTo(Viewer);
     }
 
+    /// <summary>
+    /// A trace whose opening ends between two requests of its tab is shown at the next one, and a tab that
+    /// opens the trace later gets an opening of its own.
+    /// </summary>
+    [Test]
+    public async Task AnOpeningThatEndsBetweenTwoRequestsOfItsTabIsTheNextOnesAnswer()
+    {
+        var openings = new ConcurrentQueue<TaskCompletionSource<string?>>();
+
+        await using var rig = await PageRig.CreateAsync(opensTrace: (_, _) =>
+        {
+            var opening = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            openings.Enqueue(opening);
+            return opening.Task;
+        });
+
+        rig.Sessions.Snapshot = ConversationsMapTests.Mixed(traces: true);
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions));
+
+        var trace = rig.Sessions.Snapshot.Servers.SelectMany(static server => server.Sessions).SelectMany(static session => session.Traces).First();
+
+        Task<RawHttpAnswer> followAsync() => RawHttp.SendAsync(rig.Gate.Port, RawHttp.Get(
+            rig.Gate.Port, $"{rig.RootPath}trace?id={trace.Id}", $"Host: {rig.Gate.Host}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"));
+
+        async Task<RawHttpAnswer> pastThePatienceAsync()
+        {
+            var asked = followAsync();
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, asked)).IsTrue();
+            return await asked;
+        }
+
+        await Assert.That((await pastThePatienceAsync()).Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
+        await Assert.That(openings.Count).IsEqualTo(1);
+
+        // It ends while the tab waits its second.
+        openings.Last().SetResult("http://127.0.0.1:1/first");
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+        var opened = await pastThePatienceAsync();
+
+        await Assert.That(opened.Status).IsEqualTo(303).Because("a slow opening would otherwise start again at every request and never be shown");
+        await Assert.That(opened.Header("Location")).IsEqualTo("http://127.0.0.1:1/first");
+        await Assert.That(openings.Count).IsEqualTo(1);
+
+        // Taken, so the next click lists the folder again.
+        await Assert.That((await pastThePatienceAsync()).Status).IsEqualTo(200);
+        await Assert.That(openings.Count).IsEqualTo(2);
+
+        // This tab is closed before it asks again, and a later click does not get what it left behind.
+        var timers = rig.Clock.TimersCreated;
+
+        openings.Last().SetResult("http://127.0.0.1:1/second");
+        await Assert.That(await WaitForAsync(() => rig.Clock.TimersCreated > timers)).IsTrue();
+        rig.Clock.Advance(ProcessBounds.PageOpeningKept);
+
+        await Assert.That((await pastThePatienceAsync()).Status).IsEqualTo(200);
+        await Assert.That(openings.Count).IsEqualTo(3);
+    }
+
     /// <summary>The time zone is read before a page is drawn, and once a second while a tab is open.</summary>
     /// <remarks>
     /// .NET keeps the machine's zone until it is told to drop it, and a test cannot change that zone,
