@@ -90,6 +90,9 @@ here, by addition, and the rehearsal is not repeated at later cuts unless he ask
 in the checkout's own `.work\` and never in Downloads. A first rehearsal from a clone in
 Downloads was red in seven tests from each shell: they take a folder of the checkout for one
 outside the profile, where BrowserAI refuses to keep its data, and there it was inside it.
+⚠️ *Added 2026-12-29 by addition*: **the cut of 2.1.0 took the rehearsal**, on 2026-12-29 at
+version 9.9.9. From a clone in the checkout's own `.work\` both release runs were green, 2090 of
+2090 in each, with none skipped.
 
 1. **The drift check of the day, committed, and the clock.** [Item 3](#3-upstream-drift-adjudicated)'s
    check is taken on the day of the cut and committed before the stamp, so the tag rides a
