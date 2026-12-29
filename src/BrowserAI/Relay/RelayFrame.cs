@@ -79,130 +79,54 @@ internal sealed class RelayFrame
     }
 
     /// <summary>A string member of a JSON object's top level, or <see langword="null"/> when it is absent or not a string.</summary>
+    /// <remarks>Of a name that stands there more than once, the first that is a string.</remarks>
     public static string? StringMember(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
-        if (json.IsEmpty)
-        {
-            return null;
-        }
-
         try
         {
-            var reader = new Utf8JsonReader(json);
-
-            if (!reader.Read() || reader.TokenType is not JsonTokenType.StartObject)
-            {
-                return null;
-            }
-
-            while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
-            {
-                var wanted = WireJson.IsNamed(in reader, name);
-
-                if (!reader.Read())
-                {
-                    return null;
-                }
-
-                if (wanted && reader.TokenType is JsonTokenType.String)
-                {
-                    return reader.GetString();
-                }
-
-                reader.Skip();
-            }
+            return TryFind(json, name, stringsOnly: true, out var reader) ? reader.GetString() : null;
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // A value that cannot be read is a value that is not there.
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>The bytes of a member of a JSON object's top level, whatever its value is, or nothing when it is absent.</summary>
     public static ReadOnlySpan<byte> ValueOf(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
-        if (json.IsEmpty)
-        {
-            return [];
-        }
-
         try
         {
-            var reader = new Utf8JsonReader(json);
-
-            if (!reader.Read() || reader.TokenType is not JsonTokenType.StartObject)
+            if (!TryFind(json, name, stringsOnly: false, out var reader))
             {
                 return [];
             }
 
-            while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
-            {
-                var wanted = WireJson.IsNamed(in reader, name);
+            var start = (int)reader.TokenStartIndex;
+            reader.Skip();
 
-                if (!reader.Read())
-                {
-                    return [];
-                }
-
-                var start = (int)reader.TokenStartIndex;
-                reader.Skip();
-
-                if (wanted)
-                {
-                    return json[start..(int)reader.BytesConsumed];
-                }
-            }
+            return json[start..(int)reader.BytesConsumed];
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // As above.
+            return [];
         }
-
-        return [];
     }
 
     /// <summary>A request id held in a JSON object's top-level member, or <see langword="null"/> when it is absent or neither a string nor an integer.</summary>
     public static RequestId? IdMember(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name)
     {
-        if (json.IsEmpty)
-        {
-            return null;
-        }
-
         try
         {
-            var reader = new Utf8JsonReader(json);
-
-            if (!reader.Read() || reader.TokenType is not JsonTokenType.StartObject)
-            {
-                return null;
-            }
-
-            while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
-            {
-                var wanted = WireJson.IsNamed(in reader, name);
-
-                if (!reader.Read())
-                {
-                    return null;
-                }
-
-                if (wanted)
-                {
-                    return IdAt(ref reader);
-                }
-
-                reader.Skip();
-            }
+            return TryFind(json, name, stringsOnly: false, out var reader) ? IdAt(ref reader) : null;
         }
         catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
         {
             // As above.
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>Decodes a slice of the frame, or gives <see langword="null"/> when it is empty or not JSON.</summary>
@@ -260,6 +184,42 @@ internal sealed class RelayFrame
         Bytes.AsSpan(at.Start + at.Length).CopyTo(replaced.AsSpan(at.Start + payload.Length));
 
         return replaced;
+    }
+
+    /// <summary>Walks a JSON object's top level to the first member of a name, and leaves the reader at its value.</summary>
+    /// <param name="json">The object. Anything else has no members.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="stringsOnly">Whether a member of that name is passed over when its value is no string.</param>
+    /// <param name="reader">The reader.</param>
+    /// <returns>Whether there is one.</returns>
+    /// <exception cref="JsonException">The JSON is broken in front of it.</exception>
+    private static bool TryFind(ReadOnlySpan<byte> json, ReadOnlySpan<byte> name, bool stringsOnly, out Utf8JsonReader reader)
+    {
+        reader = new Utf8JsonReader(json);
+
+        if (json.IsEmpty || !reader.Read() || reader.TokenType is not JsonTokenType.StartObject)
+        {
+            return false;
+        }
+
+        while (reader.Read() && reader.TokenType is JsonTokenType.PropertyName)
+        {
+            var named = WireJson.IsNamed(in reader, name);
+
+            if (!reader.Read())
+            {
+                return false;
+            }
+
+            if (named && (!stringsOnly || reader.TokenType is JsonTokenType.String))
+            {
+                return true;
+            }
+
+            reader.Skip();
+        }
+
+        return false;
     }
 
     /// <summary>The id at the reader's current value, if it is one an answer can carry.</summary>
