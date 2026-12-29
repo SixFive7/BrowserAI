@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -99,8 +100,8 @@ internal static partial class ProcessUsage
     /// Asked with the pid and the creation time: whether to read the executable it runs as well.
     /// </param>
     /// <returns>
-    /// The member, or <see langword="null"/> when it has gone, is no longer in the job, or its figures
-    /// could not be read. It throws when Windows does not say whether the process is in the job.
+    /// The member, or <see langword="null"/> when it has gone, is no longer in the job, when Windows does
+    /// not say whether it is, or when its figures could not be read.
     /// </returns>
     public static JobMemberUse? ReadMember(JobObject job, int processId, Func<int, long, bool> wantsImage)
     {
@@ -109,10 +110,21 @@ internal static partial class ProcessUsage
 
         using var process = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
-        if (process.IsInvalid
-            || !GetProcessTimes(process, out var created, out _, out var kernel, out var user)
-            || !job.Contains(process))
+        if (process.IsInvalid || !GetProcessTimes(process, out var created, out _, out var kernel, out var user))
         {
+            return null;
+        }
+
+        try
+        {
+            if (!job.Contains(process))
+            {
+                return null;
+            }
+        }
+        catch (Win32Exception)
+        {
+            // One member that Windows will not judge must not cost the reader all the others.
             return null;
         }
 

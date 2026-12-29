@@ -70,6 +70,24 @@ internal sealed class BackgroundPageUsageTests
         await Assert.That(ended.CpuTicks).IsGreaterThanOrEqualTo(session.CpuTicks);
     }
 
+    /// <summary>
+    /// Windows' refusal to say whether one process is in a session's job leaves that process out, and not
+    /// the whole session.
+    /// </summary>
+    [Test]
+    public async Task AMemberThatWindowsWillNotJudgeIsLeftOutAndTheReadingGoesOn()
+    {
+        var job = JobObject.CreateKillOnClose();
+
+        // The control: a process of another job is told apart while Windows answers.
+        await Assert.That(ProcessUsage.ReadMember(job, Environment.ProcessId, static (_, _) => false)).IsNull();
+
+        // A job whose handle is closed is one that Windows answers no question about.
+        job.Dispose();
+
+        await Assert.That(ProcessUsage.ReadMember(job, Environment.ProcessId, static (_, _) => false)).IsNull();
+    }
+
     [Test]
     public async Task ARelayIsReadThroughTheProcessTheRosterHoldsAndLeftOutOnceItIsClosed()
     {
