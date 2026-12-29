@@ -47,7 +47,9 @@
     With -SkipPublish, the publish to pack; nothing in it is changed. Without it, the
     folder this script gathers what it packs in, which has to be empty or not there,
     now and when the publish is done. Nothing in a folder that is named here is ever
-    deleted or written over; the script empties only its own, under `artifacts`.
+    deleted or written over. So it is not taken when it is one that the script empties,
+    or lies in one or around one: `artifacts`, `src\BrowserAI\obj` and `test-pack`.
+    The same holds for -OutputDir and -ArchiveDir.
 
 .PARAMETER AllowPreRelease
     Permits a version with a pre-release suffix, for trying the update path.
@@ -131,6 +133,39 @@ if ($TestPackOnly -and $SkipPublish) {
 
 $named = [bool] $PackDir
 if ($named) { $PackDir = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($PackDir) }
+if (-not $OutputDir) { $OutputDir = Join-Path $root 'Releases' }
+if (-not $ArchiveDir) { $ArchiveDir = Join-Path $OutputDir 'archive' }
+$testOutputDir = Join-Path $OutputDir 'test-pack'
+
+# The folders this script empties. What somebody named and put there would go with them, also when it came in
+# after a look at whether the folder is empty.
+$built = @((Join-Path $root 'artifacts'), (Join-Path $root 'src' 'BrowserAI' 'obj'))
+
+function Get-WholePath([string] $Path) {
+    [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)).TrimEnd('\', '/') + '\'
+}
+
+$folders = @(
+    @{ Switch = '-OutputDir'; Path = $OutputDir; Emptied = $built }
+    @{ Switch = '-ArchiveDir'; Path = $ArchiveDir; Emptied = $built + $testOutputDir }
+
+    # With -SkipPublish nothing is built, and an earlier publish under `artifacts` is what it packs.
+    if ($named) { @{ Switch = '-PackDir'; Path = $PackDir; Emptied = @(if (-not $SkipPublish) { $built }) + $testOutputDir } }
+)
+
+foreach ($folder in $folders) {
+    $whole = Get-WholePath $folder.Path
+
+    foreach ($emptied in $folder.Emptied) {
+        $other = Get-WholePath $emptied
+
+        if ($whole.StartsWith($other, [System.StringComparison]::OrdinalIgnoreCase) -or $other.StartsWith($whole, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Error "$($folder.Switch) '$($folder.Path)' is a folder that this script empties, or lies in one or around one: '$emptied'. Name another folder. Nothing was deleted."
+            exit 1
+        }
+    }
+}
+
 $notEmpty = "'$PackDir' is not empty, and this script would gather there what it packs. Name a folder that is empty or not there yet, or pass -SkipPublish to pack what is in it. Nothing in it was changed."
 
 function Test-HoldsAnything([string] $Folder) {
@@ -190,8 +225,6 @@ $publishes = @(
 # The icon of the installer, the Add/Remove entry, the Start Menu entry and the
 # program. ReleaseScriptTests.TheShippedIconIsTheChosenOne holds it.
 $icon = Join-Path $root 'assets' 'BrowserAI.ico'
-if (-not $OutputDir) { $OutputDir = Join-Path $root 'Releases' }
-if (-not $ArchiveDir) { $ArchiveDir = Join-Path $OutputDir 'archive' }
 
 # Velopack takes the install folder from the pack id and from nothing else:
 # %LocalAppData%\<packId>. The `.app` keeps the install beside the data folder
@@ -615,7 +648,6 @@ if (-not $TestPackOnly) {
 # In a folder of its own, so that nothing that picks files out of Releases/ finds it.
 # Made from $packArgs with three values replaced, the id, the title and the output
 # folder, so a packing choice above reaches both packs.
-$testOutputDir = Join-Path $OutputDir 'test-pack'
 $null = New-Item -ItemType Directory -Force -Path $testOutputDir
 
 # What is made from here on is beside the release and may touch none of its files.

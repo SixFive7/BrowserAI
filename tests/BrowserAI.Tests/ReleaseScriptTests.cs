@@ -588,6 +588,56 @@ internal sealed class ReleaseScriptTests
     }
 
     /// <summary>
+    /// The release script takes no folder that it empties itself, or one inside or around it: what somebody has there
+    /// would go. It says so before it starts anything.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task TheReleaseScriptTakesNoFolderThatItEmptiesItself()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-emptied-folder");
+        var root = RepositoryLayout.Root.FullName;
+        var artifacts = Path.Combine(root, "artifacts");
+        var releases = Path.Combine(scratch.Path, "Releases");
+        const string Refusal = "is a folder that this script empties, or lies in one or around one";
+
+        (string[] Switches, bool Refused)[] cases =
+        [
+            (["-PackDir", Path.Combine(artifacts, "publish-BrowserAI")], true),
+            (["-PackDir", Path.Combine(artifacts, "publish-BrowserAI", "mine")], true),
+            (["-PackDir", artifacts.ToUpperInvariant() + @"\"], true),
+            (["-PackDir", Path.Combine(root, "src", "BrowserAI", "obj", "Release", "native")], true),
+            (["-TestPackOnly", "-PackDir", Path.Combine(releases, "test-pack", "twin")], true),
+            (["-OutputDir", Path.Combine(artifacts, "publish-release")], true),
+            (["-ArchiveDir", Path.Combine(artifacts, "publish-release", "archive")], true),
+
+            // The controls: a publish that is there already is packed and not emptied, and a name that only begins
+            // the same is another folder.
+            (["-SkipPublish", "-PackDir", Path.Combine(artifacts, "publish-release")], false),
+            (["-PackDir", Path.Combine(root, "artifacts-of-mine")], false),
+        ];
+
+        foreach (var (switches, refused) in cases)
+        {
+            // Without a drift check to read, a run that gets past the refusal ends before it deletes.
+            var (exit, _, said) = await RunAsync(
+                ReleaseScript,
+                [
+                    .. switches,
+                    .. switches.Contains("-OutputDir") ? (string[])[] : ["-OutputDir", releases],
+                    "-PackVersion", "0.0.0",
+                    "-DriftCheckFile", Path.Combine(scratch.Path, "no-check.json"),
+                ]);
+
+            var why = $"{string.Join(' ', switches)}: {said}";
+
+            await Assert.That(exit).IsNotEqualTo(0).Because(why);
+            await Assert.That(said.Contains(Refusal, StringComparison.Ordinal)).IsEqualTo(refused).Because(why);
+            await Assert.That(said.Contains("matches Velopack", StringComparison.Ordinal)).IsFalse().Because(why);
+        }
+    }
+
+    /// <summary>
     /// The packer looks into a folder that somebody named when it starts, and fills it minutes later. A file that came in
     /// between stays, and nothing is packed. Where none came, the folder is filled and packed.
     /// </summary>
