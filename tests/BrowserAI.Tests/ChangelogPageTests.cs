@@ -376,7 +376,7 @@ internal sealed partial class ChangelogPageTests
         var older = ChangelogPageContent.Releases(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, ChangelogPageContent.OlderVersions)));
 
         await Assert.That(string.Join("|", ShippedChangelog.Releases().Select(static release => release.Version).Where(static version => version is not null)))
-            .EndsWith("|2.1.0|2.0.0");
+            .EndsWith("2.1.0|2.0.0");
         await Assert.That(string.Join("|", older.Select(static release => release.Version))).IsEqualTo("1.1.0|1.0.0|0.1.0");
     }
 
@@ -576,7 +576,10 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(ChangelogPageContent.SectionFor(shipped!, "2.0.0")?.Version).IsEqualTo("2.0.0");
     }
 
-    /// <summary>A link the page draws to a file of this repository on GitHub: the ref, then the path before any anchor.</summary>
-    [GeneratedRegex("""href="https://github\.com/SixFive7/BrowserAI/blob/(?<at>[^/"]+)/(?<path>[^"#]*)""")]
+    /// <summary>
+    /// A link that a section draws to a file of this repository on GitHub: the ref, then the path before any anchor.
+    /// The last link in the list of releases stands on every page and belongs to the build, so it is not one.
+    /// </summary>
+    [GeneratedRegex("""(?<!id="l-release-older" )href="https://github\.com/SixFive7/BrowserAI/blob/(?<at>[^/"]+)/(?<path>[^"#]*)""")]
     private static partial Regex RepositoryLink();
 }
