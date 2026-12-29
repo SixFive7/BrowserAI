@@ -9,7 +9,8 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The section of a released version in <c>CHANGELOG.md</c> still says what it said at its release.
+/// The section of a released version still says what it said at its release, in <c>CHANGELOG.md</c> and in
+/// the file with the older versions.
 /// </summary>
 /// <remarks>
 /// A rename or a sweep over the whole tree reaches the changelog too, and nobody reads that part of
@@ -47,7 +48,7 @@ internal sealed partial class AppendOnlyRecordTests
         {
             if (!sections.TryGetValue(seal.Version, out var text))
             {
-                broken.Add($"{seal.Version}: sealed, and the changelog has no such section");
+                broken.Add($"{seal.Version}: sealed, and no changelog has such a section");
             }
             else if (Explain(seal, text) is { } complaint)
             {
@@ -122,18 +123,22 @@ internal sealed partial class AppendOnlyRecordTests
 
     private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    /// <summary>The sections of the released versions, each from its heading to the next one.</summary>
+    /// <summary>The sections of the released versions, each from its heading to the next one. A version that stands twice throws.</summary>
     private static async Task<Dictionary<string, string>> SectionsAsync()
     {
-        var changelog = (await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md"))).ReplaceLineEndings("\n");
-        var headings = VersionHeading().Matches(changelog);
         var sections = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        for (var index = 0; index < headings.Count; index++)
+        foreach (var file in RepositoryLayout.Changelogs)
         {
-            var end = index + 1 < headings.Count ? headings[index + 1].Index : changelog.Length;
+            var changelog = (await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, file))).ReplaceLineEndings("\n");
+            var headings = VersionHeading().Matches(changelog);
 
-            sections[headings[index].Groups["version"].Value] = changelog[headings[index].Index..end];
+            for (var index = 0; index < headings.Count; index++)
+            {
+                var end = index + 1 < headings.Count ? headings[index + 1].Index : changelog.Length;
+
+                sections.Add(headings[index].Groups["version"].Value, changelog[headings[index].Index..end]);
+            }
         }
 
         sections.Remove("Unreleased");

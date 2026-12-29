@@ -37,5 +37,5 @@ Install: download https://github.com/SixFive7/BrowserAI/releases/latest/download
 
 - [All pages](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/docs/README.md): the documentation's home, with the words it uses
 - [For whoever builds BrowserAI](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/internals/README.md): the index of the source's own records, most of them long
-- [Changelog](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/CHANGELOG.md): what each version brought; a long file
+- [Changelog](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/CHANGELOG.md): what each version since 2.0.0 brought; a long file
 - [Licence](https://raw.githubusercontent.com/SixFive7/BrowserAI/master/LICENSE): the Functional Source License 1.1 with five years in place of two

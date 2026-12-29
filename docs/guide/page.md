@@ -66,7 +66,7 @@ A card for each app, with a switch that keeps BrowserAI set up there, and one sw
 
 ## Update, and What is new
 
-**Update** counts down to the install and lists what holds it back. Its button installs the update without waiting for your agents. [Updates](updates.md) says what that ends. **What is new** has the changelog of the version you run.
+**Update** counts down to the install and lists what holds it back. Its button installs the update without waiting for your agents. [Updates](updates.md) says what that ends. **What is new** has the changelog of the version you run and of every version since 2.0.0, and a link to the older ones.
 
 ## Notifications
 

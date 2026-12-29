@@ -358,7 +358,7 @@ internal sealed partial class ChangelogTests
         await Assert.That(Generated($"reads around a previously \"{ellipsis}\" clause")).IsNotEmpty();
 
         // The scan reads every section and every entry.
-        await Assert.That(ReleaseBodyText(text).Count).IsGreaterThan(200);
+        await Assert.That(ReleaseBodyText(text).Count).IsGreaterThan(100);
     }
 
     /// <summary>The characters a person writing a release note does not type, with what to write in their place.</summary>
@@ -1200,7 +1200,7 @@ internal sealed partial class ChangelogTests
         await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
 
         // The scan read the entries of the file.
-        await Assert.That(read).IsGreaterThan(200);
+        await Assert.That(read).IsGreaterThan(100);
 
         // The control: a restatement is found.
         await Assert.That(SharedOpening(

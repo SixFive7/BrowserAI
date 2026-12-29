@@ -49,6 +49,12 @@ internal static partial class ChangelogPageContent
 
     public const string RepositoryFiles = "https://github.com/SixFive7/BrowserAI/blob/";
 
+    /// <summary>
+    /// The versions that the changelog in the build does not have. They are a third of a megabyte that nobody
+    /// needs beside the program, so the page leads to them on GitHub.
+    /// </summary>
+    public const string OlderVersions = "changelog/1.x.md";
+
     /// <summary>The ref for a build that is no release: it has no tag and carries no commit, so its branch.</summary>
     public const string PreReleaseRef = "master";
 
@@ -59,31 +65,10 @@ internal static partial class ChangelogPageContent
     /// </summary>
     public static IReadOnlyList<RenamedFile> Renamed { get; } =
     [
-        new("AGENTS.md", "CLAUDE.md", "2026-09-29"),
-
         // One day before the move, because the release dated the day of the move was cut after it.
         new("internals/ARCHITECTURE.md", "ARCHITECTURE.md", "2026-12-27"),
         new("internals/DECISIONS.md", "DECISIONS.md", "2026-12-27"),
         new("internals/HAZARDS.md", "HAZARDS.md", "2026-12-27"),
-        new("internals/QUESTIONS.md", "QUESTIONS.md", "2026-12-27"),
-        new("internals/RELEASING.md", "RELEASING.md", "2026-12-27"),
-        new("internals/TESTING.md", "TESTING.md", "2026-12-27"),
-        new("internals/evidence/2026-09-17-resume-wedge/README.md", "docs/evidence/2026-09-17-resume-wedge/README.md", "2026-12-27"),
-        new("internals/kb/README.md", "kb/README.md", "2026-12-27"),
-        new("internals/kb/chromium/profiles.md", "kb/chromium/profiles.md", "2026-12-27"),
-        new("internals/kb/mcp/protocol.md", "kb/mcp/protocol.md", "2026-12-27"),
-        new("internals/kb/packaging/velopack.md", "kb/packaging/velopack.md", "2026-12-27"),
-        new("internals/kb/playwright/configuration.md", "kb/playwright/configuration.md", "2026-12-27"),
-        new("internals/kb/playwright/provisioning-and-timings.md", "kb/playwright/provisioning-and-timings.md", "2026-12-27"),
-        new("internals/kb/playwright/tools-and-artifacts.md", "kb/playwright/tools-and-artifacts.md", "2026-12-27"),
-        new("internals/kb/re-verification.md", "kb/re-verification.md", "2026-12-27"),
-        new("internals/kb/toolchain.md", "kb/toolchain.md", "2026-12-27"),
-        new("internals/kb/windows/detection.md", "kb/windows/detection.md", "2026-12-27"),
-        new("internals/kb/windows/processes.md", "kb/windows/processes.md", "2026-12-27"),
-        new("internals/probes/README.md", "docs/probes/README.md", "2026-12-27"),
-        new("internals/reviews/2026-08-18-adversarial-locking.md", "docs/reviews/2026-08-18-adversarial-locking.md", "2026-12-27"),
-        new("internals/reviews/2026-08-18-adversarial-processes.md", "docs/reviews/2026-08-18-adversarial-processes.md", "2026-12-27"),
-        new("internals/reviews/2026-08-24-adversarial-since-the-mode-drop.md", "docs/reviews/2026-08-24-adversarial-since-the-mode-drop.md", "2026-12-27"),
     ];
 
     /// <summary>The ref a build's links are drawn at: <c>v</c> and its version for a release, <see cref="PreReleaseRef"/> for anything else.</summary>
@@ -289,6 +274,9 @@ internal static partial class ChangelogPageContent
                 .Append(string.Equals(key, installedKey, StringComparison.Ordinal) ? "<span class=\"tag installed\">Installed</span>" : string.Empty)
                 .Append("</a>");
         }
+
+        _ = html.Append("<a id=\"l-release-older\" href=\"").Append(RepositoryFiles).Append(Uri.EscapeDataString(RefFor(installed))).Append('/').Append(OlderVersions)
+            .Append("\" target=\"_blank\" rel=\"noopener noreferrer\"><b>Before 2.0.0</b><span class=\"small\">on GitHub</span></a>");
 
         _ = html.Append("</nav>\n<div class=\"log-group\">\n");
         AppendBody(html, section.Markdown, links);

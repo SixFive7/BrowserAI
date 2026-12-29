@@ -308,45 +308,76 @@ internal sealed partial class ChangelogPageTests
             ### Added
 
             - ✨ **Next.**
-              [The instructions{{To}}AGENTS.md#subfolder-instructions).
+              [The risks{{To}}internals/HAZARDS.md#hazard-index).
 
-            ## [2.0.0] - 2026-10-20
+            ## [2.1.0] - 2026-12-29
 
             ### Added
 
             - ✨ **Now.**
-              [The instructions{{To}}AGENTS.md#subfolder-instructions).
+              [The risks{{To}}internals/HAZARDS.md#hazard-index).
 
-            ## [1.0.0] - 2026-09-17
+            ## [2.0.0] - 2026-10-13
 
             ### Added
 
             - ✨ **Then.**
-              [The instructions{{To}}AGENTS.md#subfolder-instructions) and [the readme{{To}}README.md).
+              [The risks{{To}}internals/HAZARDS.md#hazard-index) and [the readme{{To}}README.md).
             """;
 
         static string link(string at, string path, string label) =>
             $"<a href=\"https://github.com/SixFive7/BrowserAI/blob/{at}/{path}\" target=\"_blank\" rel=\"noopener noreferrer\">{label}</a>";
 
         await using var rig = await PageRig.CreateAsync(
-            changelog: ChangelogPageContent.SectionFor(Renamed, "2.0.1-alpha.0.3"),
+            changelog: ChangelogPageContent.SectionFor(Renamed, "2.1.1-alpha.0.3"),
             releases: ChangelogPageContent.Releases(Renamed),
-            facts: facts => facts with { Version = "2.0.1-alpha.0.3" });
+            facts: facts => facts with { Version = "2.1.1-alpha.0.3" });
 
         _ = await rig.HandOutAsync(PageKind.Changelog);
 
         // The section dated before the rename: the old name for that file, and today's for the other.
-        var older = (await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=1.0.0")).Body;
+        var older = (await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=2.0.0")).Body;
 
-        await Assert.That(older).Contains(link("v1.0.0", "CLAUDE.md#subfolder-instructions", "The instructions"));
-        await Assert.That(older).Contains(link("v1.0.0", "README.md", "the readme"));
-        await Assert.That(older).DoesNotContain("AGENTS.md");
+        await Assert.That(older).Contains(link("v2.0.0", "HAZARDS.md#hazard-index", "The risks"));
+        await Assert.That(older).Contains(link("v2.0.0", "README.md", "the readme"));
+        await Assert.That(older).DoesNotContain("internals/HAZARDS.md");
 
         // The section dated after it, and what is not yet released: today's name.
-        await Assert.That((await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=2.0.0")).Body)
-            .Contains(link("v2.0.0", "AGENTS.md#subfolder-instructions", "The instructions"));
+        await Assert.That((await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=2.1.0")).Body)
+            .Contains(link("v2.1.0", "internals/HAZARDS.md#hazard-index", "The risks"));
         await Assert.That((await PageRig.GetAsync(rig.Root + "changelog?tab=1&version=unreleased")).Body)
-            .Contains(link("master", "AGENTS.md#subfolder-instructions", "The instructions"));
+            .Contains(link("master", "internals/HAZARDS.md#hazard-index", "The risks"));
+    }
+
+    /// <summary>
+    /// The build carries the versions from 2.0.0 on. Whoever looks for an older one finds the way to it at the
+    /// end of the list, at the ref of the build, and the file there has every version that the list does not.
+    /// </summary>
+    [Test]
+    public async Task TheListOfReleasesEndsWithTheWayToTheVersionsBeforeTheFirstOneItHas()
+    {
+        static string way(string at) =>
+            $"<a id=\"l-release-older\" href=\"https://github.com/SixFive7/BrowserAI/blob/{at}/changelog/1.x.md\" target=\"_blank\" rel=\"noopener noreferrer\"><b>Before 2.0.0</b><span class=\"small\">on GitHub</span></a></nav>";
+
+        await using var release = await PageRig.CreateAsync(
+            changelog: ChangelogPageContent.SectionFor(Sample, "1.2.0"),
+            releases: ChangelogPageContent.Releases(Sample),
+            facts: facts => facts with { Version = "1.2.0" });
+
+        await Assert.That((await PageRig.GetAsync(await release.HandOutAsync(PageKind.Changelog))).Body).Contains(way("v1.2.0"));
+
+        await using var development = await PageRig.CreateAsync(
+            changelog: ChangelogPageContent.SectionFor(Sample, "1.2.1-alpha.0.4"),
+            releases: ChangelogPageContent.Releases(Sample),
+            facts: facts => facts with { Version = "1.2.1-alpha.0.4" });
+
+        await Assert.That((await PageRig.GetAsync(await development.HandOutAsync(PageKind.Changelog))).Body).Contains(way("master"));
+
+        var older = ChangelogPageContent.Releases(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, ChangelogPageContent.OlderVersions)));
+
+        await Assert.That(string.Join("|", ShippedChangelog.Releases().Select(static release => release.Version).Where(static version => version is not null)))
+            .EndsWith("|2.1.0|2.0.0");
+        await Assert.That(string.Join("|", older.Select(static release => release.Version))).IsEqualTo("1.1.0|1.0.0|0.1.0");
     }
 
     /// <summary>
@@ -410,7 +441,7 @@ internal sealed partial class ChangelogPageTests
             wrong.Add($"{row.Was}: no released section links it, so its row in ChangelogPageContent.Renamed can go");
         }
 
-        await Assert.That(drawn).IsGreaterThan(100).Because("the positive control: the shipped [1.0.0] section alone links the repository more than a hundred times");
+        await Assert.That(drawn).IsGreaterThan(10).Because("the positive control: the sections of 2.0.0 and 2.1.0 have thirteen links into the repository");
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
     }
 
@@ -477,7 +508,7 @@ internal sealed partial class ChangelogPageTests
         // section holds no entry, which the page leaves out.
         var headings = HeadingsThePageReads(ShippedChangelog.Text()!);
 
-        await Assert.That(headings.Count).IsGreaterThanOrEqualTo(4).Because("the positive control: the shipped changelog holds at least four sections the page reads");
+        await Assert.That(headings.Count).IsGreaterThanOrEqualTo(2).Because("the positive control: the shipped changelog holds 2.0.0 and 2.1.0 at least");
         await Assert.That(string.Join("|", ShippedChangelog.Releases().Select(static release => release.Version ?? "Unreleased"))).IsEqualTo(string.Join("|", headings));
 
         // The scan itself, over one changelog with an entry under [Unreleased] and one with none.
@@ -542,7 +573,7 @@ internal sealed partial class ChangelogPageTests
         await Assert.That(shipped).IsEqualTo(repository);
         await Assert.That(ChangelogPageContent.SectionFor(shipped!, "0.0.0-alpha.0.1")).IsNotNull();
         await Assert.That(ChangelogPageContent.SectionFor(shipped!, "0.0.0-alpha.0.1")!.Version).IsNull();
-        await Assert.That(ChangelogPageContent.SectionFor(shipped!, "1.1.0")?.Version).IsEqualTo("1.1.0");
+        await Assert.That(ChangelogPageContent.SectionFor(shipped!, "2.0.0")?.Version).IsEqualTo("2.0.0");
     }
 
     /// <summary>A link the page draws to a file of this repository on GitHub: the ref, then the path before any anchor.</summary>

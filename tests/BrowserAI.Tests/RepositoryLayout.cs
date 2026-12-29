@@ -45,6 +45,12 @@ internal static class RepositoryLayout
     /// <summary>The repository root directory.</summary>
     public static DirectoryInfo Root { get; } = FindRoot();
 
+    /// <summary>
+    /// The files with the sections of released versions, from the root. They are a history by nature, and their
+    /// links lead to the files of their day.
+    /// </summary>
+    public static IReadOnlyList<string> Changelogs { get; } = ["CHANGELOG.md", "changelog/1.x.md"];
+
     /// <summary>Every project file that ships or proves the product.</summary>
     public static IReadOnlyList<FileInfo> ProjectFiles { get; } =
     [

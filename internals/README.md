@@ -32,7 +32,7 @@ These pages are for people and AI agents who change BrowserAI itself. Do you wan
 | Where a time or another number in the program comes from | [`numbers.md`](facts/numbers.md) |
 | Which programs and libraries of others come with it, and their licences | [`third-party.md`](third-party.md) |
 
-At the root stand [`TODO.md`](../TODO.md), work that is decided and not done, [`CHANGELOG.md`](../CHANGELOG.md), what each version brought to its users, [`CONTRIBUTING.md`](../CONTRIBUTING.md), how somebody from outside sends a change in, and [`SECURITY.md`](../SECURITY.md), how to report a security hole.
+At the root stand [`TODO.md`](../TODO.md), work that is decided and not done, [`CHANGELOG.md`](../CHANGELOG.md), what each version since 2.0.0 brought to its users ([the older ones](../changelog/1.x.md) are not compiled into the program), [`CONTRIBUTING.md`](../CONTRIBUTING.md), how somebody from outside sends a change in, and [`SECURITY.md`](../SECURITY.md), how to report a security hole.
 
 ## Words, and their names in the code
 

@@ -125,7 +125,11 @@ internal sealed partial class DocumentationLinkTests
     {
         string[] changelog = ["## [Unreleased]", "[a](gone-1.png)", "## [2.0.0]", "[b](gone-2.png)"];
 
-        await Assert.That(LinksIn(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md")), changelog).Single().Path).IsEqualTo("gone-1.png");
+        foreach (var name in RepositoryLayout.Changelogs)
+        {
+            await Assert.That(LinksIn(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, name)), changelog).Single().Path).IsEqualTo("gone-1.png");
+        }
+
         await Assert.That(LinksIn(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "README.md")), changelog).Count).IsEqualTo(2);
     }
 
@@ -234,7 +238,7 @@ internal sealed partial class DocumentationLinkTests
 
     private static List<Link> Read(FileInfo file, IEnumerable<string> lines, Func<string, IEnumerable<string>> targetsOf)
     {
-        var released = string.Equals(file.FullName, Path.Combine(RepositoryLayout.Root.FullName, "CHANGELOG.md"), StringComparison.OrdinalIgnoreCase);
+        var released = RepositoryLayout.Changelogs.Contains(Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/'), StringComparer.Ordinal);
 
         return
         [
