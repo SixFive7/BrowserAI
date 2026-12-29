@@ -569,10 +569,12 @@ internal sealed class SignInTaskTests
 
             var before = await ScheduledTasks.DefinitionOfAsync(name);
             var started = await elsewhere.RunAsync(name, App.PersonStart.StartedByPerson);
-            var registered = await elsewhere.RegisterAsync(name, definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal));
+            var changed = definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal);
+            var registered = await elsewhere.RegisterAsync(name, changed);
+            var replaced = await elsewhere.ReplaceAsync(name, changed, changed);
             var removed = await elsewhere.RemoveAsync(name);
 
-            foreach (var (what, report) in ((string, TaskReport)[])[("start", started), ("register", registered), ("remove", removed)])
+            foreach (var (what, report) in ((string, TaskReport)[])[("start", started), ("register", registered), ("replace", replaced), ("remove", removed)])
             {
                 await Assert.That(report.Change).IsEqualTo(TaskChange.Failed).Because(report.Detail);
                 await Assert.That(report.Detail).StartsWith($"The Task Scheduler could not {what} '{name}': the task of that name belongs to another Windows account, '");
