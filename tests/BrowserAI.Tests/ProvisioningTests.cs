@@ -667,6 +667,35 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// A reinstall of the shared components whose installer cannot be started says which of them are gone, because they
+    /// have been deleted by then.
+    /// </summary>
+    [Test]
+    public async Task AReinstallOfTheSharedComponentsWhoseInstallerThrowsNamesWhatIsGone()
+    {
+        const string Said = "The suite's installer would not start.";
+
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-shared-throws");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            StartInstaller = (_, _) => throw new InvalidOperationException(Said),
+        };
+
+        var outcome = await provisioner.ReinstallSharedAsync();
+
+        await Assert.That(outcome.Deleted).IsTrue();
+        await Assert.That(outcome.Status.State).IsEqualTo(ProvisioningState.Failed);
+        await Assert.That(outcome.Status.Detail).IsEqualTo(
+            $"Installing the shared components failed: {Said} These are still incomplete and carry no '{BrowsersManifest.InstallationCompleteMarker}': {string.Join(", ", BrowserAiPaths.SharedComponentDirectoriesIn(root))}.");
+    }
+
+    /// <summary>
     /// A reinstall of the shared components that is cancelled when the delete has begun ends with its
     /// install and not before it, because what keeps sessions away is let go when it ends.
     /// </summary>
@@ -708,17 +737,26 @@ internal sealed partial class ProvisioningTests
         await Assert.That(outcome.Status.State).IsEqualTo(ProvisioningState.Installed).Because(outcome.Status.Detail);
     }
 
-    /// <summary>A reinstall of the shared components that is cancelled before the delete deletes nothing.</summary>
+    /// <summary>A reinstall that is cancelled before the delete deletes nothing.</summary>
     [Test]
-    public async Task AReinstallOfTheSharedComponentsCancelledBeforeTheDeleteDeletesNothing()
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallCancelledBeforeTheDeleteDeletesNothing(string target)
     {
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
-        using var scratch = await ScratchDirectory.CreateAsync("provision-shared-cancelled-before");
+        using var scratch = await ScratchDirectory.CreateAsync("provision-cancelled-before");
 
         var root = Path.Combine(scratch.Path, "browsers");
         var began = false;
+        var directories = target is ProvisionedBrowsers.Shared
+            ? BrowserAiPaths.SharedComponentDirectoriesIn(root)
+            : [Path.Combine(root, (await BrowsersManifest.ReadAsync(RepositoryPayload.Layout)).For(target).DirectoryName)];
 
-        await InstallationMarker.WriteHelpersAsync(root);
+        foreach (var directory in directories)
+        {
+            await InstallationMarker.WriteAsync(directory);
+        }
 
         using var cancelled = new CancellationTokenSource();
         using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
@@ -727,16 +765,18 @@ internal sealed partial class ProvisioningTests
         };
 
         await cancelled.CancelAsync();
-        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => provisioner.ReinstallSharedAsync(() => began = true, cancelled.Token));
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => target is ProvisionedBrowsers.Shared
+            ? provisioner.ReinstallSharedAsync(() => began = true, cancelled.Token)
+            : provisioner.ReinstallAsync(target, () => began = true, cancelled.Token));
 
         // Nobody is still at work behind the answer.
-        using var mutex = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Shared));
+        using var mutex = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, target));
         await using var hold = await mutex.HoldAsync(TestDefaults.ProcessHang);
 
         await Assert.That(hold.Held).IsTrue();
         await Assert.That(began).IsFalse();
 
-        foreach (var directory in BrowserAiPaths.SharedComponentDirectoriesIn(root))
+        foreach (var directory in directories)
         {
             await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
         }

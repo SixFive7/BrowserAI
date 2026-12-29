@@ -58,7 +58,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         Func<string, ProvisioningStatus>? provisioningProbe = null,
         TimeSpan? heldRecordPatience = null,
         Func<HostRegion>? hostRegion = null,
-        string? programFolder = null)
+        string? programFolder = null,
+        PayloadLayout? payload = null)
     {
         Root = root;
         Clock = clock;
@@ -91,7 +92,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         // machine, and the installer is a double, so that an empty root starts no download.
         _provisioningLog = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
 
-        Provisioner = new BrowserProvisioner(RepositoryPayload.Layout, paths.BrowsersDirectory, _provisioningLog, timers)
+        Provisioner = new BrowserProvisioner(payload ?? RepositoryPayload.Layout, paths.BrowsersDirectory, _provisioningLog, timers)
         {
             // A test that names no installer gets one that throws, and a tree that is already
             // complete, so a rig that is not about provisioning cannot start it unseen.
@@ -361,6 +362,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
     /// <param name="heldRecordPatience">How long a destroy keeps trying to delete a record that is open, or <see langword="null"/> for the product's own.</param>
     /// <param name="hostRegion">The machine's locale and time zone, or <see langword="null"/> for this machine's.</param>
     /// <param name="programFolder">The folder under the rig's root that stands for BrowserAI's own program folder, or <see langword="null"/> for this machine's.</param>
+    /// <param name="payload">The payload that the rig's installs start from, or <see langword="null"/> for the repository's.</param>
     /// <returns>The environment.</returns>
     public static async Task<RigSessionEnvironment> CreateAsync(
         Action<FakePlaywrightChild>? configure = null,
@@ -377,8 +379,9 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         Func<string, ProvisioningStatus>? provisioningProbe = null,
         TimeSpan? heldRecordPatience = null,
         Func<HostRegion>? hostRegion = null,
-        string? programFolder = null) =>
-        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience, hostRegion, programFolder)
+        string? programFolder = null,
+        PayloadLayout? payload = null) =>
+        await SeededAsync(new(Path.Combine(await ScratchRoot.PathAsync(), $"rig-{Guid.NewGuid():N}"), configure, installer, timers, browserIdlePeriod, clock, realSessionChildren, verdicts, holdBrowserCloseUntil, toolsList, installHealth, provisioningProbe, heldRecordPatience, hostRegion, programFolder, payload)
         {
             OpensDefaultSession = opensDefaultSession,
         });

@@ -24,7 +24,10 @@ internal sealed partial class BrowserProvisioner
     /// </remarks>
     /// <param name="browser">The family, as upstream names it.</param>
     /// <param name="begins">Called when no install is in the way and the delete begins.</param>
-    /// <param name="cancellationToken">The caller's token.</param>
+    /// <param name="cancellationToken">
+    /// The caller's token. Cancelled before the delete begins, it leaves the browser as it is; after that it
+    /// ends the wait and not the install that replaces the browser.
+    /// </param>
     /// <returns>What was removed, what would not go, and where the new browser stands.</returns>
     public async Task<ReinstallOutcome> ReinstallAsync(string browser, Action? begins = null, CancellationToken cancellationToken = default)
     {
@@ -33,7 +36,7 @@ internal sealed partial class BrowserProvisioner
         var revision = (await ManifestAsync().ConfigureAwait(false)).For(browser);
         var directory = Path.Combine(BrowsersDirectory, revision.DirectoryName);
 
-        var (removed, untouched, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory, begins).ConfigureAwait(false);
+        var (removed, untouched, removedBytes, failures) = await RemoveForReinstallAsync(browser, directory, begins, cancellationToken).ConfigureAwait(false);
 
         if (!removed)
         {
@@ -85,6 +88,20 @@ internal sealed partial class BrowserProvisioner
         return new ReinstallOutcome(browser, directory, Deleted: true, removedBytes, failures, status);
     }
 
+    /// <summary>Why no installer can start, or <see langword="null"/> when one can. Asked before a reinstall deletes anything.</summary>
+    public Task<string?> WhyNoInstallerCanStartAsync() => FileSystemThread.RunAsync(string? () =>
+    {
+        try
+        {
+            _payload.Verify();
+            return null;
+        }
+        catch (FileNotFoundException incomplete)
+        {
+            return incomplete.Message;
+        }
+    });
+
     /// <summary>Where each shared component is, or would be, in the order of <see cref="ProvisionedBrowsers.SharedComponents"/>.</summary>
     public async Task<IReadOnlyList<string>> SharedComponentDirectoriesAsync()
     {
@@ -127,12 +144,13 @@ internal sealed partial class BrowserProvisioner
     /// </remarks>
     /// <param name="browser">The family.</param>
     /// <param name="directory">Its revision directory.</param>
-    /// <param name="begins">Called once the mutex is held.</param>
+    /// <param name="begins">Called when the delete begins.</param>
+    /// <param name="cancellationToken">Listened to until the delete begins.</param>
     /// <returns>
     /// Whether an install was out of the way, whether the browser is still as it was, what was there, and
     /// what would not go.
     /// </returns>
-    private async Task<(bool Removed, bool Untouched, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory, Action? begins)
+    private async Task<(bool Removed, bool Untouched, long RemovedBytes, List<string> Failures)> RemoveForReinstallAsync(string browser, string directory, Action? begins, CancellationToken cancellationToken)
     {
         using var mutex = MachineMutex.Create(MutexNameFor(BrowsersDirectory, browser));
 
@@ -145,10 +163,12 @@ internal sealed partial class BrowserProvisioner
                 return (false, true, 0, []);
             }
 
-            begins?.Invoke();
-
             var removedBytes = await FileSystemThread.RunAsync(() => SizeOfHere(directory)).ConfigureAwait(false);
             var failures = new List<string>();
+
+            // After the weighing, which can take long: this is the last moment at which nothing has gone.
+            cancellationToken.ThrowIfCancellationRequested();
+            begins?.Invoke();
 
             ProvisioningLog.Reinstalling(_logger, browser, directory);
 
@@ -260,7 +280,19 @@ internal sealed partial class BrowserProvisioner
         var manifest = await ManifestAsync().ConfigureAwait(false);
         var revision = manifest.For(ProvisionedBrowsers.SharedInstallTarget);
         var target = Path.Combine(BrowsersDirectory, revision.DirectoryName);
-        var result = await RunInstallerAsync(ProvisionedBrowsers.SharedInstallTarget, manifest, target, new AttemptPhase()).ConfigureAwait(false);
+        ProvisioningResult result;
+
+        try
+        {
+            result = await RunInstallerAsync(ProvisionedBrowsers.SharedInstallTarget, manifest, target, new AttemptPhase()).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The components are gone by now, so whatever went wrong, the caller has to hear which ones.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            ProvisioningLog.Failed(_logger, ProvisionedBrowsers.Shared, failure);
+            result = new ProvisioningResult(false, $"Installing the shared components failed: {failure.Message}");
+        }
 
         // Every component's own marker, and not the exit code alone: an install that left one out would
         // otherwise be told as a success.

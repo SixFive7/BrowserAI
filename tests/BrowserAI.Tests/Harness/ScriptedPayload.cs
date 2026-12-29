@@ -6,7 +6,7 @@ using BrowserAI.Runtime;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// A payload whose Node is the real one and whose <c>cli.js</c> is a script of the test, so that
+/// A payload whose Node and <c>browsers.json</c> are the real ones and whose <c>cli.js</c> is a script of the test, so that
 /// <see cref="NodeInstallerRun"/> runs whole, its preparation included, and downloads nothing.
 /// </summary>
 internal static class ScriptedPayload
@@ -21,6 +21,9 @@ internal static class ScriptedPayload
         _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.PlaywrightMcpCli)!);
         await PathAliases.JunctionAsync(Path.GetDirectoryName(payload.NodeExecutable)!, Path.GetDirectoryName(RepositoryPayload.Layout.NodeExecutable)!);
         await File.WriteAllTextAsync(payload.PlaywrightMcpCli, script);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.BrowsersManifest)!);
+        await File.WriteAllBytesAsync(payload.BrowsersManifest, await File.ReadAllBytesAsync(RepositoryPayload.Layout.BrowsersManifest));
 
         return payload;
     }

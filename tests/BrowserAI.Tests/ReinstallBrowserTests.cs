@@ -85,6 +85,56 @@ internal sealed class ReinstallBrowserTests
         await Assert.That(text).Contains("MiB");
     }
 
+    /// <summary>
+    /// A BrowserAI whose own files are incomplete could delete a browser and not install one, so it deletes nothing and
+    /// names the file.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("reinstall-incomplete-payload");
+
+        var payload = await ScriptedPayload.CreateAsync(Path.Combine(scratch.Path, "payload"), "// Never run here.");
+        var installs = 0;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            opensDefaultSession: false,
+            installer: (_, root) =>
+            {
+                Interlocked.Increment(ref installs);
+                return FakeInstaller.SucceedingForAll([Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName), .. BrowserAiPaths.SharedComponentDirectoriesIn(root)], TimeSpan.Zero);
+            },
+            timers: new ProvisioningTimers { Poll = TimeSpan.FromMilliseconds(20) },
+            payload: payload);
+
+        var browsers = sessions.Environment.Paths.BrowsersDirectory;
+        string[] directories = [sessions.ChromiumDirectory, .. BrowserAiPaths.SharedComponentDirectoriesIn(browsers)];
+
+        foreach (var directory in directories)
+        {
+            await InstallationMarker.WriteAsync(directory);
+        }
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        File.Delete(payload.PlaywrightMcpCli);
+
+        var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
+        var text = TextOf(answer);
+
+        await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
+        await Assert.That(text).StartsWith("browserai_reinstall_browser was not run and nothing was changed: ");
+        await Assert.That(text).Contains(payload.PlaywrightMcpCli);
+        await Assert.That(Volatile.Read(ref installs)).IsEqualTo(0);
+
+        foreach (var directory in directories)
+        {
+            await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        }
+    }
+
     [Test]
     public async Task ItRefusesWhileSomethingIsRunningFromTheTreeAndNamesTheSessionThatIsOpen()
     {

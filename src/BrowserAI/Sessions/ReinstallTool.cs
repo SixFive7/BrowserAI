@@ -208,6 +208,12 @@ internal sealed class ReinstallTool(
                 IsError: true);
         }
 
+        // Without these files the delete could not be followed by an install.
+        if (await provisioner.WhyNoInstallerCanStartAsync().ConfigureAwait(false) is { } noInstaller)
+        {
+            return new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {noInstaller}", IsError: true);
+        }
+
         void begins() => call.WaitsFor(null);
 
         var outcome = await (shared

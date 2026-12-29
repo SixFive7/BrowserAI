@@ -132,7 +132,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A reinstall that cannot delete a browser leaves it as it was.**
   When another program held one file, the rest of the browser was gone and it still counted as installed,
-  so nothing downloaded it again.
+  so nothing downloaded it again. A reinstall that is cancelled before it deletes something also leaves the
+  browser there, and so does one that could not go on because files of BrowserAI itself are missing: the
+  answer names the file.
 
 - 🐛 **When another program holds the browsers' folder, an agent is told so after a minute.**
   Opening a session waited for as long as that took, and called it a reinstall.
