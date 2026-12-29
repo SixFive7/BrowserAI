@@ -231,7 +231,7 @@ internal sealed partial class DocumentationLinkTests
 
         foreach (var file in RepositoryLayout.AllFiles)
         {
-            for (var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/'); name.Length > 0; name = name[..Math.Max(0, name.LastIndexOf('/'))])
+            for (var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/'); name.Length > 0; name = name[..Math.Max(0, name.LastIndexOf('/', StringComparison.Ordinal))])
             {
                 names[name] = name;
             }

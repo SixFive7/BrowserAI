@@ -74,7 +74,7 @@ internal sealed partial class DocumentedSymbolTests
         foreach (var file in RepositoryLayout.AllFiles)
         {
             var name = Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).Replace('\\', '/');
-            var suffix = Path.GetExtension(name).ToLowerInvariant();
+            var suffix = Path.GetExtension(name);
 
             if (name.StartsWith("internals/releases/", StringComparison.Ordinal) || suffix is not (".cs" or ".ps1" or ".sh" or ".mjs" or ".json" or ".csproj" or ".props" or ".targets" or ".gitattributes" or ".gitignore"))
             {
