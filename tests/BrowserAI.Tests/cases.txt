@@ -54,7 +54,7 @@ DocumentedSymbolTests 12
 DosDeviceAliasTests 2
 DownloadWaitTests 19
 EndedTreeTests 2
-ErrorCatalogueTests 49
+ErrorCatalogueTests 50
 FailedUpdateTests 11
 FakeChildHarnessTests 15
 FakeRegisterAiTests 4
@@ -114,7 +114,7 @@ PagePermissionTests 1
 PageRegistrationTests 36
 PageRouteFailureTests 1
 PageServiceTests 14
-PageToolTests 20
+PageToolTests 21
 ParentProcessTests 1
 PasswordPromptTests 2
 PayloadTests 9

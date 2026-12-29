@@ -2972,6 +2972,39 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(FrameChannel.TextOf(accepted.Frame)).Contains("the page answered");
     }
 
+    /// <summary>
+    /// A page names its own tools, and can cut a name in the middle of a character. That name costs no tool its call, also
+    /// not the tool that has it, and a refusal writes that tool by its name on the wire.
+    /// </summary>
+    [Test]
+    public async Task EveryToolOfAPageCanBeCalledWhateverATitleAmongThemHolds()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child =>
+        {
+            child.Tools["webmcp_alpha"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"alpha answered"}]}""" };
+            child.Tools["webmcp_cut__"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the cut one answered"}]}""" };
+        });
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        rig.Child.ToolsListResult =
+            """
+            {"tools":[
+            {"name":"webmcp_cut__","description":"[UNTRUSTED] a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"cut \ud83d"}},
+            {"name":"webmcp_alpha","description":"[UNTRUSTED] a","inputSchema":{"type":"object","properties":{}},"annotations":{"title":"alpha"}}]}
+            """.ReplaceLineEndings(string.Empty);
+
+        await Assert.That(TextOf(await PageToolAsync(rig, "alpha"))).Contains("alpha answered");
+        await Assert.That(TextOf(await PageToolAsync(rig, "cut \ufffd"))).Contains("the cut one answered");
+
+        var refused = await PageToolAsync(rig, "gamma");
+
+        Match(
+            TextOf(refused),
+            nameof(SessionErrors.PageToolIsNotOnThePage),
+            SessionErrors.PageToolIsNotOnThePage("gamma", [new PageTool("webmcp_cut__", null), new PageTool("webmcp_alpha", "alpha")]));
+    }
+
     /// <summary>The tab list says nothing BrowserAI can read. The call is refused, because its page was not checked.</summary>
     [Test]
     public async Task ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead()

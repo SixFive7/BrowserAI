@@ -250,8 +250,9 @@ internal sealed class PageToolTests
     }
 
     /// <summary>
-    /// The names in the list come from Playwright and the titles from the page. A tool whose name is missing or of
-    /// another kind is none of the page's, and a title of another kind is no title.
+    /// The names in the list come from Playwright and the titles from the page. A tool whose name is missing, of
+    /// another kind or no text is none of the page's, and a title of another kind or with half a character is no title.
+    /// Neither keeps the page's other tools from being listed.
     /// </summary>
     [Test]
     [Arguments("""{"name":"webmcp_a","annotations":{"title":"A"}}""", "webmcp_a A")]
@@ -260,8 +261,9 @@ internal sealed class PageToolTests
     [Arguments("""{"name":"webmcp_a","annotations":["A"]}""", "webmcp_a ")]
     [Arguments("""{"name":"webmcp_a"}""", "webmcp_a ")]
     [Arguments("""{"name":7},{"name":null},{"name":["webmcp_b"]},{},7,null,{"name":"browser_click"},{"name":"webmcp_a"}""", "webmcp_a ")]
-    [Arguments("""{"name":"webmcp_a","annotations":{"title":"cut \ud83d"}}""", nameof(InvalidOperationException))]
-    [Arguments("""{"name":"webmcp_\ud83d"}""", nameof(InvalidOperationException))]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":"cut \ud83d"}},{"name":"webmcp_b","annotations":{"title":"B"}}""", "webmcp_a , webmcp_b B")]
+    [Arguments("""{"name":"webmcp_a","annotations":{"title":"A","title":"B"}}""", "webmcp_a ")]
+    [Arguments("""{"name":"webmcp_\ud83d"},{"name":"webmcp_b","annotations":{"title":"B"}}""", "webmcp_b B")]
     public async Task APageToolIsListedByItsNameAndAnOddTitleIsNone(string tools, string reads) =>
         await Assert.That(await Json.ReadingAsync(() => string.Join(", ", PageTools.In(JsonNode.Parse("{\"tools\":[" + tools + "]}")!.AsObject()).Select(static tool => $"{tool.WireName} {tool.Title}"))))
             .IsEqualTo(reads);

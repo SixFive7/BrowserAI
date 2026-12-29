@@ -93,6 +93,10 @@ internal static class PageTools
     /// Every page tool in a child's <c>tools/list</c> result. The prefix is the only thing that
     /// tells one from a static tool.
     /// </summary>
+    /// <remarks>
+    /// The page writes the title, and can cut it in the middle of a character. Such a title counts as none,
+    /// because an exception here costs the caller every tool of the page.
+    /// </remarks>
     public static IReadOnlyList<PageTool> In(JsonObject? result)
     {
         var found = new List<PageTool>();
@@ -100,13 +104,13 @@ internal static class PageTools
         foreach (var tool in result?["tools"] as JsonArray ?? [])
         {
             if (tool is not JsonObject definition
-                || WireJson.TextMember(definition, "name") is not { } name
+                || WireJson.Text(WireJson.Member(definition, "name")) is not { } name
                 || !name.StartsWith(WirePrefix, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            found.Add(new PageTool(name, WireJson.TextMember(definition["annotations"] as JsonObject, "title")));
+            found.Add(new PageTool(name, WireJson.Text(WireJson.Member(WireJson.Member(definition, "annotations"), "title"))));
         }
 
         return found;
