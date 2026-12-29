@@ -208,6 +208,12 @@ internal static class ProcessBounds
     /// </summary>
     public static TimeSpan ShortestTimerPeriod { get; } = TimeSpan.FromMilliseconds(1);
 
+    /// <summary>
+    /// How long a record waits for another BrowserAI that is writing one to the same file, before it goes
+    /// into the next file. Whatever logs waits with it.
+    /// </summary>
+    public static TimeSpan LogLockPatience { get; } = TimeSpan.FromSeconds(2);
+
     /// <summary>How many days a file of the process log is kept.</summary>
     public const int ProcessLogRetentionDays = 30;
 }

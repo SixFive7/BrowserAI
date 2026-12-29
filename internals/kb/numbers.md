@@ -125,6 +125,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `ProcessBounds.PageUsageInterval` | `2 s` | How often the use of processor and memory is read while a tab shows it | **Chosen** | Time one reading: 0.2 ms with one session, 0.8 ms with four. |
 | `ProcessBounds.PageUsageWindow` | `2 min` | How far back the charts of that use reach | **Chosen** | Never measured. It is sixty readings. |
 | `ProcessBounds.ShortestTimerPeriod` | `1 ms` | The shortest period of a `CoalescableTimer` | **Upstream** | Microsoft's page about `SetWaitableTimerEx`: the period is whole milliseconds, and zero means once. |
+| `ProcessBounds.LogLockPatience` | `2 s` | How long a record waits for another BrowserAI that writes to the same file of the log, before it goes into the next file | **Chosen** | Never measured. One write of some hundred bytes takes microseconds. The bound is for a process that is suspended while it writes, and each other process meets it once. |
 | `ProcessBounds.ProcessLogRetentionDays` | `30` | How many days an old file of the log is kept | **Chosen** | Never measured. |
 
 ## The update: `UpdateBudgets`
@@ -227,6 +228,9 @@ These stay in the type that uses them.
 | `PageAssets.MapMinimumWidth` | `1200` | The narrowest window in which the page draws the map of the conversations | **Chosen** | Add the least widths in the stylesheet up: 1,178 pixels, and the rest is for a scrollbar. |
 | `NamedPipes.OutBufferBytes` | `64 KiB` | How much of an answer a pipe holds before the writer waits | **Chosen** | Never measured for what goes through it now. |
 | `NamedPipes.InBufferBytes` | `4 KiB` | How much of a question a pipe holds | **Chosen** | Never measured. |
+| `RollingFileWriter.FilesForEverything` | `12` | How many files of the log a day fills with lines of every level: 96 MiB | **Chosen** | Look at the sizes in the `logs` folder. A day with many agents and the tests of BrowserAI beside them wrote 13 MB. |
+| `RollingFileWriter.FilesForWarnings` | `16` | How many files a day takes in all, the last four for warnings and errors: 128 MiB | **Chosen** | Follows the row above. |
+| `RollingFileWriter.FilesTried` | `3` | How many files in a row that cannot be opened one line of the log tries | **Chosen** | Never measured. One file is held at a time, by an editor or a backup. |
 | `RollingFileWriter.MaxBytesPerFile` | `8 MiB` | At what size the log starts a new file | **Chosen** | Never measured. Small enough to open in an editor. |
 | `LockScopes.PerDirectoryHashLength` | `32` | How many characters of the hash of a folder's path name its lock | **Chosen** | 128 bits. Two folders with the same one would only wait for each other. |
 | `BackgroundServer.FirstFrameLimit` | `64 KiB` | The longest first message that the background takes | **Chosen** | Never measured. A greeting has a few hundred bytes. |

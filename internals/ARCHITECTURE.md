@@ -319,7 +319,7 @@ The session's lock object is never held across a statement on its database, so a
 | `background`, `tool-lists` | The background's record; the list each app process was last given | Made again |
 | `settings.json`, `mcp-registration.json` | Which AI apps the person wants BrowserAI in; what the last pass did there | Back to the defaults: every app that is found |
 | `last-update-check.txt`, `update-tries.txt`, `update-toast-wait.txt`, `update-toast-reconnects.txt`, `update-notice.txt`, `page-listener.txt` | Small memories of the updates and the page | Made again |
-| `logs` | One log for each day, which all processes write to together, in files of up to 8 MB. Kept for `ProcessBounds.ProcessLogRetentionDays` days. A session's lines carry its folder | Made again |
+| `logs` | One log for each day, which all processes write to together, in files of up to 8 MB. A day takes twelve of them, and four more for warnings and errors. Kept for `ProcessBounds.ProcessLogRetentionDays` days. A session's lines carry its folder | Made again |
 | The install root | The program in `current`, the task's saved copy `background-task.xml`, Velopack's packages | Install again |
 | Windows, for this user | The task, the `PATH` entry, the keys for notifications and links under `Software\Classes` | A person's start registers a missing task again; the rest takes a new install |
 | The background's memory | Which conversation drives which session, running calls, results not yet fetched, idle times | The browsers end. The sessions stay, closed |

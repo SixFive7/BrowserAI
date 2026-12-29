@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using BrowserAI.Interop;
 using BrowserAI.Runtime;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Logging;
@@ -21,7 +22,14 @@ namespace BrowserAI.Logging;
 /// </para>
 /// <para>
 /// Every failure is swallowed and no network path is accepted: logging must never become the
-/// outage.
+/// outage. A day takes so many files and no more, or a fault that repeats would fill the disk. The
+/// last of them are kept for warnings and errors, so that such a flood does not push out what
+/// explains it.
+/// </para>
+/// <para>
+/// A file that cannot be used costs no record: one that another program shares with nobody, or whose
+/// lock a suspended BrowserAI holds. The record goes into the file with the next number. So records of
+/// one time can stand in two files.
 /// </para>
 /// <para>
 /// Nobody can delete today's file while a BrowserAI runs. Sharing deletion would let writers go on
@@ -37,6 +45,15 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// </summary>
     private const long MaxBytesPerFile = 8L * 1024 * 1024;
 
+    /// <summary>How many files a day takes for records of every level.</summary>
+    internal const int FilesForEverything = 12;
+
+    /// <summary>How many files a day takes in all. Those past <see cref="FilesForEverything"/> are for warnings and errors.</summary>
+    internal const int FilesForWarnings = 16;
+
+    /// <summary>How many files in a row one record may find that cannot be opened. After that it is dropped, and the next one starts over.</summary>
+    internal const int FilesTried = 3;
+
     /// <summary>How long a file is kept.</summary>
     private const int RetentionDays = ProcessBounds.ProcessLogRetentionDays;
 
@@ -45,17 +62,22 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
     private readonly Lock _gate = new();
     private readonly string _directory;
+    private readonly long _maxBytesPerFile;
 
     private SafeFileHandle? _handle;
+    private SafeFileHandle? _lockHandle;
     private string _currentDay = string.Empty;
     private int _currentIndex;
+    private bool _saidThatTheDayIsFull;
     private bool _disabled;
 
     /// <summary>Creates the writer and starts to delete expired files.</summary>
     /// <param name="directory">Where the log files live.</param>
-    public RollingFileWriter(string directory)
+    /// <param name="maxBytesPerFile">At what size a file is full. Only a test gives another one.</param>
+    public RollingFileWriter(string directory, long maxBytesPerFile = MaxBytesPerFile)
     {
         _directory = directory;
+        _maxBytesPerFile = maxBytesPerFile;
 
         // Before anything touches the folder: a share that does not answer costs 21 seconds for one call,
         // and this runs while BrowserAI starts. It reads only the characters, which is enough, because the
@@ -90,7 +112,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// A written record survives the end of this process, a kill included. A power cut can still take
     /// the last ones, because nothing here forces them onto the disk.
     /// </remarks>
-    public void Write(string record)
+    public void Write(LogLevel level, string record)
     {
         lock (_gate)
         {
@@ -101,30 +123,33 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
             try
             {
-                // Turns over at most once for each file that is full.
-                while (true)
+                StartTheDay();
+
+                if (level >= LogLevel.Warning)
                 {
-                    var handle = EnsureOpen();
-
-                    if (TryAppend(handle, record))
-                    {
-                        return;
-                    }
-
-                    Close();
-                    _currentIndex++;
+                    _ = TryWrite(record, FilesForWarnings);
+                }
+                else if (!TryWrite(record, FilesForEverything) && !_saidThatTheDayIsFull)
+                {
+                    _saidThatTheDayIsFull = true;
+                    _ = TryWrite(FileLoggerProvider.RecordOf(LogLevel.Warning, "BrowserAI.Log", DayIsFull), FilesForWarnings);
                 }
             }
 #pragma warning disable CA1031 // Logging never passes on a failure; see the class remarks.
             catch (Exception)
 #pragma warning restore CA1031
             {
-                // The record is dropped. The handle is closed, so that the next write opens a new one, and because
+                // The record is dropped. The handles are closed, so that the next write opens new ones, and because
                 // closing also releases a write lock that could not be released otherwise.
                 Close();
             }
         }
     }
+
+    /// <summary>What the log says once in each process where ordinary records are left out.</summary>
+    internal static string DayIsFull { get; } = string.Create(
+        CultureInfo.InvariantCulture,
+        $"Today's log has filled {FilesForEverything} files, so from here to the end of the day, by UTC, only warnings and errors are written. What fills it stands in those files.");
 
     // No Flush() on purpose: nothing is buffered, so it would do nothing and look like a guarantee.
 
@@ -139,24 +164,51 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     }
 
     /// <summary>
-    /// Writes one record, or answers <see langword="false"/> when the file is full and the caller must
-    /// go on to the next.
+    /// Writes one record into the first of today's files that takes it, or answers <see langword="false"/>
+    /// when none of the first <paramref name="files"/> does.
+    /// </summary>
+    private bool TryWrite(string record, int files)
+    {
+        // Turns over at most once for each file that is full or whose lock is not to be had. That lock is
+        // not waited for again: whoever holds it may never let go.
+        while (EnsureOpen(files) is { } handle)
+        {
+            if (TryAppend(handle, _lockHandle!, record))
+            {
+                return true;
+            }
+
+            Close();
+            _currentIndex++;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Writes one record, or answers <see langword="false"/> when the caller must go on to the next file:
+    /// this one is full, or somebody holds its lock.
     /// </summary>
     /// <remarks>
     /// The length is read and the time is taken inside the lock, so the limit is exact and the records
     /// stand in the order of their times. A record that is larger than the limit on its own goes into
     /// an empty file, or it would never be written.
     /// </remarks>
-    private static bool TryAppend(SafeFileHandle handle, string record)
+    private bool TryAppend(SafeFileHandle handle, SafeFileHandle lockHandle, string record)
     {
-        using var claim = NativeFile.TakeGate(handle);
+        using var claim = NativeFile.TakeGate(lockHandle, ProcessBounds.LogLockPatience);
+
+        if (!claim.Taken)
+        {
+            return false;
+        }
 
         var length = RandomAccess.GetLength(handle);
 
         // LF and not CRLF, like every other file BrowserAI writes.
         var bytes = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(DateTime.UtcNow) + record + "\n");
 
-        if (length > 0 && length + bytes.Length > MaxBytesPerFile)
+        if (length > 0 && length + bytes.Length > _maxBytesPerFile)
         {
             return false;
         }
@@ -167,20 +219,34 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         return true;
     }
 
-    private SafeFileHandle EnsureOpen()
+    /// <summary>Goes back to the first file when a new day has begun.</summary>
+    private void StartTheDay()
     {
         var today = DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-
-        if (_handle is not null && _currentDay == today)
-        {
-            return _handle;
-        }
 
         if (_currentDay != today)
         {
             Close();
             _currentDay = today;
             _currentIndex = 0;
+            _saidThatTheDayIsFull = false;
+        }
+    }
+
+    /// <summary>
+    /// The file that takes the next record, opened when none is open, or <see langword="null"/> when the first
+    /// <paramref name="files"/> of today are full.
+    /// </summary>
+    private SafeFileHandle? EnsureOpen(int files)
+    {
+        if (_currentIndex >= files)
+        {
+            return null;
+        }
+
+        if (_handle is not null)
+        {
+            return _handle;
         }
 
 #pragma warning disable RS0030 // ILogger.Log is synchronous, and the folder a record goes in is made in that write.
@@ -188,23 +254,44 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 #pragma warning restore RS0030
 
         // Skips files that are full already. TryAppend decides for certain, under the lock.
-        while (true)
+        var refused = 0;
+
+        for (var index = _currentIndex; index < files; index++)
         {
-            var candidate = Path.Combine(_directory, $"{FilePrefix}{_currentDay}-{_currentIndex:D3}{FileSuffix}");
+            var candidate = Path.Combine(_directory, string.Create(CultureInfo.InvariantCulture, $"{FilePrefix}{_currentDay}-{index:D3}{FileSuffix}"));
             var existing = new FileInfo(candidate);
 
-            if (existing.Exists && existing.Length >= MaxBytesPerFile)
+            if (existing.Exists && existing.Length >= _maxBytesPerFile)
             {
-                _currentIndex++;
                 continue;
             }
 
-            // Shared for reading and writing, and not for deleting. FileMode.Append would lose records here;
-            // see NativeFile.
-            _handle = NativeFile.OpenForLockedAppend(candidate, shareDelete: false);
+            try
+            {
+                // Shared for reading and writing, and not for deleting. FileMode.Append would lose records here;
+                // see NativeFile.
+                _handle = NativeFile.OpenForLockedAppend(candidate, shareDelete: false);
+                _lockHandle = NativeFile.OpenForTheGate(_handle);
+            }
+            catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException) && ++refused < FilesTried)
+            {
+                // Another program has it open for itself alone, or it may only be read. The next number will do.
+                Close();
+                continue;
+            }
+
             CurrentFile = candidate;
+            _currentIndex = index;
             return _handle;
         }
+
+        // With a refused file among them they are not known to be full, so the next record looks again.
+        if (refused is 0)
+        {
+            _currentIndex = files;
+        }
+
+        return null;
     }
 
     private void SweepExpired()
@@ -216,14 +303,21 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
             foreach (var file in FileSystemThread.Here.Files(_directory, $"{FilePrefix}*{FileSuffix}"))
             {
-                if (File.GetLastWriteTimeUtc(file) < cutoff)
+                try
                 {
-                    // Refused while another BrowserAI has the file open. The next start tries again.
-                    FileSystemThread.Here.DeleteFile(file);
+                    if (File.GetLastWriteTimeUtc(file) < cutoff)
+                    {
+                        FileSystemThread.Here.DeleteFile(file);
+                    }
+                }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    // Somebody has it open, or it may only be read. The next start tries it again, and the
+                    // others go now.
                 }
             }
         }
-#pragma warning disable CA1031 // Deleting old files is best effort: one that another process holds is skipped.
+#pragma warning disable CA1031 // Deleting old files is best effort: a folder that cannot be listed is left for the next start.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -235,6 +329,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     {
         try
         {
+            _lockHandle?.Dispose();
             _handle?.Dispose();
         }
 #pragma warning disable CA1031 // See Write.
@@ -245,6 +340,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         }
         finally
         {
+            _lockHandle = null;
             _handle = null;
             CurrentFile = null;
         }

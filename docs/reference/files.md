@@ -29,7 +29,7 @@ Everything here stays over an update and a new install. An uninstall asks whethe
 |---|---|---|
 | `browsers\` | The downloaded Chromium and Firefox | Yes, with every session closed. The next session downloads what it needs |
 | `index\` | The list of where the session folders are, for the Storage page | Better not. No session is lost, but each is missing from the Storage page until an agent opens it again |
-| `logs\` | BrowserAI's log, a new file each day and after every 8 MB. A file goes by itself after 30 days | Yes |
+| `logs\` | BrowserAI's log, one file or more for each day and 128 MB a day at most. A file goes by itself after 30 days | Yes |
 | `settings.json` | What you chose on the page Your AI apps | Yes. BrowserAI is then set up again in every app, also one you had switched off, with the approval |
 | `mcp-registration.json` | What BrowserAI did last in each AI app, and why a set-up failed | Yes |
 | `tool-lists\` | The list of tools each app was last given | Yes |

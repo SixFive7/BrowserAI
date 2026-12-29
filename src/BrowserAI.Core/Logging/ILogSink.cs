@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using Microsoft.Extensions.Logging;
+
 namespace BrowserAI.Logging;
 
 /// <summary>Somewhere a formatted log record can be written.</summary>
@@ -11,6 +13,9 @@ namespace BrowserAI.Logging;
 /// </remarks>
 internal interface ILogSink
 {
-    /// <summary>Appends one formatted record, given without its line terminator. Never throws.</summary>
-    void Write(string record);
+    /// <summary>
+    /// Appends one formatted record, given without its line terminator. Never throws. The level is in the
+    /// record already; the sink is told it because a day that wrote too much takes the worse ones only.
+    /// </summary>
+    void Write(LogLevel level, string record);
 }

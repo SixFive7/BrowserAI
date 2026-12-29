@@ -120,6 +120,16 @@ puts each headline on the release page, with a link to its details.
   Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
   with every browser an agent had open.
 
+- 🐛 **BrowserAI's log can no longer fill your disk.**
+  A day takes 128 MB at most, and the last quarter of that is for warnings and errors, so that they
+  are not lost when something else writes too much. A program on your PC that keeps sending wrong
+  requests to BrowserAI's page gets one line a minute.
+
+- 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
+  When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
+  lost before. A BrowserAI process that stands still while it writes no longer holds up the others.
+  And one old file that is open somewhere no longer keeps the other old files from being removed.
+
 ## [2.1.0] - 2026-12-29
 
 This version does a few things on your PC without your doing anything.

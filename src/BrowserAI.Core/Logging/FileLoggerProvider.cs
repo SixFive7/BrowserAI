@@ -66,10 +66,28 @@ internal sealed class FileLoggerProvider(ILogSink sink, string? session = null) 
         }
     }
 
+    /// <summary>A record that a sink writes about itself, in the form that a logger's records have.</summary>
+    internal static string RecordOf(LogLevel level, string category, string message) =>
+        FileLogger.Begin(level, category).Append("  ").Append(message).ToString();
+
     private sealed class FileLogger(ILogSink sink, string category, string? about, Func<IExternalScopeProvider?> scopes) : ILogger
     {
         private static readonly int ProcessId = Environment.ProcessId;
         private static readonly long ProcessCreatedFileTime = ReadOwnCreationTime();
+
+        /// <summary>The start of a record: when it was made, its level, the process that made it and its category.</summary>
+        public static StringBuilder Begin(LogLevel level, string category) =>
+            new StringBuilder(256)
+                .Append("made=")
+                .Append(DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture))
+                .Append("  ")
+                .Append(Abbreviate(level))
+                .Append("  pid=")
+                .Append(ProcessId.ToString(CultureInfo.InvariantCulture))
+                .Append('@')
+                .Append(ProcessCreatedFileTime.ToString(CultureInfo.InvariantCulture))
+                .Append("  ")
+                .Append(category);
 
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull =>
@@ -91,17 +109,7 @@ internal sealed class FileLoggerProvider(ILogSink sink, string? session = null) 
                 return;
             }
 
-            var record = new StringBuilder(256)
-                .Append("made=")
-                .Append(DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture))
-                .Append("  ")
-                .Append(Abbreviate(logLevel))
-                .Append("  pid=")
-                .Append(ProcessId.ToString(CultureInfo.InvariantCulture))
-                .Append('@')
-                .Append(ProcessCreatedFileTime.ToString(CultureInfo.InvariantCulture))
-                .Append("  ")
-                .Append(category);
+            var record = Begin(logLevel, category);
 
             if (eventId.Id is not 0)
             {
@@ -136,7 +144,7 @@ internal sealed class FileLoggerProvider(ILogSink sink, string? session = null) 
                 record.Append('\n').Append("    ").Append(Indented(about is null ? said : SessionLogText.WithoutSecrets(said)));
             }
 
-            sink.Write(record.ToString());
+            sink.Write(logLevel, record.ToString());
         }
 
         /// <summary>

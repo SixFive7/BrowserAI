@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Logging;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -462,7 +463,7 @@ internal sealed partial class ProcessLogTests
         // from its text. The address is one of the documentation range and never a real host.
         using var writer = new RollingFileWriter(@"\\192.0.2.1\browserai$\logs");
 
-        writer.Write("a record that must not cost a network round trip");
+        writer.Write(LogLevel.Error, "a record that must not cost a network round trip");
 
         // This flag is set only by the check on the text, before any file call, so it proves that nothing
         // reached the network. A stopwatch would fail on a busy PC.
@@ -473,7 +474,7 @@ internal sealed partial class ProcessLogTests
         using var scratch = await ScratchDirectory.CreateAsync("rollingwriter-local");
         using var local = new RollingFileWriter(scratch.Path);
 
-        local.Write("a record that must reach disk");
+        local.Write(LogLevel.Error, "a record that must reach disk");
 
         await Assert.That(local.RefusedNetworkDirectory).IsFalse();
         await Assert.That(local.CurrentFile).IsNotNull();
@@ -808,7 +809,7 @@ internal sealed partial class ProcessLogTests
         {
             for (var i = 0; i < 260; i++)
             {
-                writer.Write(padding);
+                writer.Write(LogLevel.Information, padding);
             }
         }
 
@@ -824,6 +825,163 @@ internal sealed partial class ProcessLogTests
             .ToList();
 
         await Assert.That(string.Join(Environment.NewLine, over)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A day that writes too much fills so many files and no more, and the last of them are kept for
+    /// warnings and errors. One line says that the others are left out.
+    /// </summary>
+    /// <remarks>
+    /// The files are small here, so that the test does not write 128 MiB. Each writer stands for a process.
+    /// </remarks>
+    [Test]
+    public async Task ADayFillsSoManyFilesAndTheLastOfThemTakeWarningsOnly()
+    {
+        const int FileBytes = 4096;
+        const int RecordsAFile = 4;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-day");
+
+        var padding = new string('x', FileBytes / (RecordsAFile + 1));
+
+        for (var process = 0; process < 2; process++)
+        {
+            using var writer = new RollingFileWriter(scratch.Path, FileBytes);
+
+            for (var i = 0; i < RollingFileWriter.FilesForWarnings * RecordsAFile * 2; i++)
+            {
+                writer.Write(LogLevel.Information, "ordinary " + padding);
+            }
+
+            writer.Write(LogLevel.Error, $"what went wrong in process {process}");
+            writer.Write(LogLevel.Information, "ordinary and short");
+        }
+
+        var texts = new List<string>();
+
+        foreach (var file in Directory.EnumerateFiles(scratch.Path).Order(StringComparer.Ordinal))
+        {
+            texts.Add(await File.ReadAllTextAsync(file));
+            await Assert.That(texts[^1].Length).IsLessThanOrEqualTo(FileBytes);
+        }
+
+        await Assert.That(texts.Count).IsEqualTo(RollingFileWriter.FilesForEverything + 1);
+        await Assert.That(texts[..^1].Where(static text => !text.Contains("ordinary xxx", StringComparison.Ordinal))).IsEmpty();
+
+        // The file after them: what went wrong, and one line in each process that says what is left out.
+        await Assert.That(texts[^1]).DoesNotContain("ordinary ");
+        await Assert.That(texts[^1]).Contains("what went wrong in process 0").And.Contains("what went wrong in process 1");
+        await Assert.That(CountOf(texts[^1], RollingFileWriter.DayIsFull)).IsEqualTo(2);
+        await Assert.That(texts[^1]).Contains("  WARN   pid=");
+
+        // A flood of warnings has an end as well.
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            for (var i = 0; i < RollingFileWriter.FilesForWarnings * RecordsAFile * 2; i++)
+            {
+                writer.Write(LogLevel.Warning, "warning " + padding);
+            }
+        }
+
+        await Assert.That(Directory.EnumerateFiles(scratch.Path).Count()).IsEqualTo(RollingFileWriter.FilesForWarnings);
+    }
+
+    /// <summary>
+    /// A record goes into the next file when today's is open in a program that shares it with nobody, and
+    /// once that program is gone, a new process uses the first file again.
+    /// </summary>
+    [Test]
+    public async Task ARecordGoesIntoTheNextFileWhileTodaysCannotBeOpened()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-refused");
+
+        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 1).Select(index => TodaysFile(scratch.Path, index)).ToList();
+
+        using (new FileStream(files[0], FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+        using (var writer = new RollingFileWriter(scratch.Path))
+        {
+            writer.Write(LogLevel.Information, "the first file is held");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(files[1])).Contains("the first file is held");
+
+        // With every file that one record tries held, that record is lost. The writer looks for the first file
+        // again after that, and does not move up by three with every record.
+        using (var writer = new RollingFileWriter(scratch.Path))
+        {
+            var held = files[..RollingFileWriter.FilesTried]
+                .Select(static file => new FileStream(file, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                .ToList();
+
+            writer.Write(LogLevel.Information, "three files are held");
+            held.ForEach(static stream => stream.Dispose());
+            writer.Write(LogLevel.Information, "all are free");
+        }
+
+        await Assert.That(File.Exists(files[^1])).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(files[0])).Contains("all are free").And.DoesNotContain("three files are held");
+    }
+
+    /// <summary>
+    /// A process that is suspended while it writes a record holds the lock of the file, and nobody waits
+    /// for it without end: the record goes into the next file.
+    /// </summary>
+    [Test]
+    public async Task ARecordGoesIntoTheNextFileWhileTheLockOfTodaysIsNotLetGo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-lock");
+        using var writer = new RollingFileWriter(scratch.Path);
+
+        writer.Write(LogLevel.Information, "before");
+
+        // On a thread of the pool, because a write that never returns would hold the test itself.
+        await Task.Run(() => WriteWhileTheLockIsHeld(writer, TodaysFile(scratch.Path, 0))).WaitAsync(TestDefaults.InProcessHang);
+
+        // The lock is free again, and what was written last shows that this process stays with the next file.
+        writer.Write(LogLevel.Information, "after");
+        writer.Dispose();
+
+        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, 0))).Contains("before").And.DoesNotContain("while the lock is held");
+        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, 1))).Contains("while the lock is held").And.Contains("after");
+    }
+
+    /// <summary>Holds the lock as another process does, through a handle of its own, and writes one record meanwhile.</summary>
+    private static void WriteWhileTheLockIsHeld(RollingFileWriter writer, string file)
+    {
+        using var opened = NativeFile.OpenForLockedAppend(file, shareDelete: false);
+        using var handle = NativeFile.OpenForTheGate(opened);
+        using var claim = NativeFile.TakeGate(handle, ProcessBounds.LogLockPatience);
+
+        writer.Write(LogLevel.Information, claim.Taken ? "while the lock is held" : "while the test does not have the lock");
+    }
+
+    /// <summary>The path of today's log file with one number.</summary>
+    private static string TodaysFile(string directory, int index) => Path.Combine(
+        directory,
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"browserai-{DateTime.UtcNow:yyyyMMdd}-{index:D3}.log"));
+
+    /// <summary>One old file that somebody has open does not keep the other old files.</summary>
+    /// <remarks>Windows lists the names in order, so the file that is held here is met first.</remarks>
+    [Test]
+    public async Task AnOldFileThatIsHeldDoesNotKeepTheOthers()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-sweep");
+
+        var old = Enumerable.Range(1, 3).Select(day => Path.Combine(scratch.Path, $"browserai-2020010{day}-000.log")).ToList();
+
+        foreach (var file in old)
+        {
+            await File.WriteAllTextAsync(file, "old");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-ProcessBounds.ProcessLogRetentionDays - 1));
+        }
+
+        using (new FileStream(old[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.Asynchronous))
+        using (var writer = new RollingFileWriter(scratch.Path))
+        {
+            await writer.Swept.WaitAsync(TestDefaults.InProcessHang);
+        }
+
+        await Assert.That(Directory.GetFiles(scratch.Path)).IsEquivalentTo([old[0]]);
     }
 
     /// <summary>Nothing can delete the shared log while a writer holds it open.</summary>
