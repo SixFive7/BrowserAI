@@ -130,8 +130,10 @@ puts each headline on the release page, with a link to its details.
   They waited until BrowserAI had written a file of its own, and Windows gives only five seconds. A browser
   that is not closed by then can lose the last half minute of its logins.
 
-- 🐛 **The Start Menu tells you when Windows would not open your browser.**
-  A box then names the log with the reason. Before, your click did nothing at all.
+- 🐛 **BrowserAI tells you when it runs and cannot open its page.**
+  Your click in the Start Menu then brings a box with the reason, for example that an update is being
+  installed, and with the place of BrowserAI's log. There is one too when Windows would not open your
+  browser. Before, your click did nothing at all.
 
 - 🐛 **BrowserAI's log can no longer fill your disk.**
   A day takes 128 MB at most, and the last quarter of that is for warnings and errors, so that they
@@ -200,7 +202,7 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **Your browsers stay open when BrowserAI's page cannot start.**
   Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,
-  with every browser an agent had open. Now your click ends at once, and BrowserAI's log has the reason.
+  with every browser an agent had open. Now a box says at once that the page could not start.
   The page also no longer waits for a small file of its own that Windows does not hand over.
 
 - 🔒 **BrowserAI sends nothing to a program of another account that took its place.**

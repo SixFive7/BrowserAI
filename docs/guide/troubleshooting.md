@@ -28,7 +28,7 @@ This page lists what can go wrong with BrowserAI, how you recognise it, and what
 
 ## BrowserAI is not running
 
-Open **BrowserAI** from the Start Menu. That starts it when it is not running, and ends and restarts it when it has stopped answering. It can take up to two and a half minutes before BrowserAI is taken to be stuck, and a box tells you so meanwhile.
+Open **BrowserAI** from the Start Menu. That starts it when it is not running, and ends and restarts it when it has stopped answering. It can take up to two and a half minutes before BrowserAI is taken to be stuck, and a box tells you so meanwhile. When BrowserAI runs and cannot open its page, a box says why.
 
 An agent cannot start it: only you can, or Windows at your next sign-in.
 

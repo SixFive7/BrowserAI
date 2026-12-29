@@ -57,7 +57,8 @@ internal sealed record PersonStartSettings
     /// Shows the person a box with a title and a text, and completes once it is closed, or
     /// <see langword="null"/> for a start that nobody watches. It is called at most twice: after
     /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and to say that no page came,
-    /// after that box or when only the person can change the reason. Only the second is waited for.
+    /// after that box, when the background refused, or when only the person can change the reason. Only the
+    /// second is waited for.
     /// </summary>
     public required Func<string, string, Task>? TellThePerson { get; init; }
 
@@ -166,8 +167,7 @@ internal static partial class PersonStart
                 return (PersonStartOutcome.Shown, answer.ResultMember("address"));
 
             case BackgroundAnswerOutcome.Refused:
-                PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
-                return (PersonStartOutcome.NotShown, null);
+                return TheBackgroundRefused(answer, box, logger);
 
             case BackgroundAnswerOutcome.NotOurs:
                 // Nothing is started: a background of this user finds the name taken and ends.
@@ -187,6 +187,15 @@ internal static partial class PersonStart
         }
 
         return await StartThroughTheTaskAsync(settings, parameters, box, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>The start ends here, and the box says what the background said: the person clicked and sees nothing else.</summary>
+    private static (PersonStartOutcome Outcome, string? Address) TheBackgroundRefused(BackgroundAnswer answer, WaitingBox box, ILogger logger)
+    {
+        PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
+        box.Refused(answer.Sentence);
+
+        return (PersonStartOutcome.NotShown, null);
     }
 
     /// <summary>The start ends here, and the box says why: only the person can find out what the other account runs.</summary>
@@ -248,11 +257,14 @@ internal static partial class PersonStart
     {
         private bool _shown;
 
-        /// <summary>Why no page can come until the person has done something, or <see langword="null"/>.</summary>
-        private string? _blocked;
+        /// <summary>What the last box says, also when there was no box before it, or <see langword="null"/>.</summary>
+        private string? _last;
 
-        /// <summary>Has the last box say this, also when there was no box before it.</summary>
-        public void OnlyThePersonCanHelp(string why) => _blocked = why;
+        /// <summary>Has the last box say why no page can come until the person has done something.</summary>
+        public void OnlyThePersonCanHelp(string why) => _last = BlockedSentence(why);
+
+        /// <summary>Has the last box say what the background refused with.</summary>
+        public void Refused(string? why) => _last = why is { Length: > 0 } ? RefusedSentence(why, settings.LogPath) : NoPageSentence(settings.LogPath);
 
         /// <summary>
         /// Tells the person that the background has not answered, once <see cref="PersonStartSettings.HandOutBound"/>
@@ -284,12 +296,13 @@ internal static partial class PersonStart
         }
 
         /// <summary>
-        /// Says that no page came, to a person who was told that it would or who has to do something first. It
-        /// waits until that box is closed, because this process ends after it and takes both boxes along.
+        /// Says that no page came, to a person who was told that it would, who was refused, or who has to do
+        /// something first. It waits until that box is closed, because this process ends after it and takes both
+        /// boxes along.
         /// </summary>
-        public Task SayThatNoPageCameAsync() => (_blocked, settings.TellThePerson) switch
+        public Task SayThatNoPageCameAsync() => (_last, settings.TellThePerson) switch
         {
-            ({ } why, { } tell) => tell(NoPageTitle, BlockedSentence(why)),
+            ({ } sentence, { } tell) => tell(NoPageTitle, sentence),
             (null, { } tell) when _shown => tell(NoPageTitle, NoPageSentence(settings.LogPath)),
             _ => Task.CompletedTask,
         };
@@ -297,6 +310,9 @@ internal static partial class PersonStart
 
     internal static string BlockedSentence(string why) =>
         $"{why}\n\nEnd the program of that account, or restart the PC. Then start BrowserAI from the Start Menu again.";
+
+    /// <summary>What the background refused with, and the log's place, because the sentence can point at the log.</summary>
+    internal static string RefusedSentence(string why, string logPath) => $"{why}\n\nBrowserAI's log:\n\n{logPath}";
 
     internal static string NoPageSentence(string logPath) => $"BrowserAI could not open its page, and its log says why:\n\n{logPath}";
 
@@ -373,8 +389,7 @@ internal static partial class PersonStart
                     return (PersonStartOutcome.Shown, answer.ResultMember("address"));
 
                 case BackgroundAnswerOutcome.Refused:
-                    PersonStartLog.Refused(logger, answer.Sentence ?? "no reason given");
-                    return (PersonStartOutcome.NotShown, null);
+                    return TheBackgroundRefused(answer, box, logger);
 
                 case BackgroundAnswerOutcome.NotOurs:
                     return ThePipeIsNotOurs(answer, box, logger);

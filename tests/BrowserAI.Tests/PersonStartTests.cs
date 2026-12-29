@@ -54,23 +54,52 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// A background that refuses to hand out a tab is not shown and not replaced, and the refusal is
-    /// logged in its own words.
+    /// A background that refuses to hand out a tab is not replaced. The person reads its words in a box, the
+    /// only one there is, and the log has them too. So it is for one that runs and for one that the task started.
     /// </summary>
+    /// <param name="runs">Whether the background runs before the start.</param>
     [Test]
-    public async Task ARefusalIsNotShownAndStartsNothing()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARefusalIsToldToThePersonAndStartsNothingMore(bool runs)
     {
         using var scratch = await StartScratch.CreateAsync("person-start-refused");
-        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { Address = null });
 
-        var tasks = new ScriptedLogonTasks();
-        using var logs = new CapturingLoggerProvider();
+        var verbs = new FakeBackgroundVerbs { Address = null };
+        var background = runs ? await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) : null;
 
-        var refused = await ShowAsync(scratch.Settings(tasks), page: null, logs);
+        try
+        {
+            var told = new ConcurrentQueue<string>();
+            var tasks = new ScriptedLogonTasks { Started = async (_, _) => background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) };
 
-        await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
-        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6101 && record.Message.Contains(background.Verbs.Refusal, StringComparison.Ordinal))).IsEqualTo(1);
-        await Assert.That(tasks.Events).IsEmpty();
+            tasks.Registered[TaskName] = "the suite's task";
+
+            using var logs = new CapturingLoggerProvider();
+
+            var settings = scratch.Settings(tasks) with
+            {
+                TellThePerson = (title, message) =>
+                {
+                    told.Enqueue($"{title}: {message}");
+                    return Task.CompletedTask;
+                },
+            };
+
+            var refused = await ShowAsync(settings, page: null, logs);
+
+            await Assert.That(refused).IsEqualTo((PersonStartOutcome.NotShown, (string?)null));
+            await Assert.That(string.Join(" | ", told)).IsEqualTo($"BrowserAI could not open its page: {verbs.Refusal}\n\nBrowserAI's log:\n\n{LogPath}");
+            await Assert.That(logs.Records.Count(record => record.EventId.Id is 6101 && record.Message.Contains(verbs.Refusal, StringComparison.Ordinal))).IsEqualTo(1);
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(runs ? string.Empty : $"run {TaskName} {PersonStart.StartedByPerson}");
+        }
+        finally
+        {
+            if (background is not null)
+            {
+                await background.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>
