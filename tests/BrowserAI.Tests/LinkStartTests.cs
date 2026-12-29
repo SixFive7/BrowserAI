@@ -38,6 +38,7 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
+        await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         await Assert.That(logs.Records.Count).IsEqualTo(1);
         await Assert.That(logs.Records[0].Message).Contains("no background answered");
         await Assert.That(logs.Records[0].Message).Contains("open-folder 'data'");
@@ -56,6 +57,7 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
+        await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         await Assert.That(logs.Records.Count).IsEqualTo(1);
         await Assert.That(logs.Records[0].Message).Contains(BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner()));
         await Assert.That(logs.Records[0].Message).DoesNotContain(token);
@@ -76,6 +78,7 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
+        await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         await Assert.That(background.Verbs.Links.Count).IsEqualTo(1);
         await Assert.That(background.Verbs.Links[0]).IsEqualTo(new LinkAsk(LinkVerb.OpenSession, token, Session: checkout));
         await Assert.That(logs.Records.Count).IsEqualTo(1);
@@ -129,7 +132,31 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Records[0].Level).IsEqualTo(LogLevel.Warning);
         await Assert.That(logs.Records[0].Message).Contains($"Explorer did not open {folder}");
         await Assert.That(logs.Logged($"opened {folder} in Explorer")).IsFalse();
+        await Assert.That(string.Join(" | ", desktop.Told)).IsEqualTo(NotOpened(folder));
     }
+
+    /// <summary>A shell that throws is a folder that did not open: the person is told, and the log has the failure.</summary>
+    [Test]
+    public async Task AShellThatThrowsIsAFolderThatDidNotOpen()
+    {
+        const string Folder = @"C:\Users\sam\AppData\Local\BrowserAI\logs";
+
+        await using var background = await BackgroundServerRig.StartAsync(verbs: new FakeBackgroundVerbs { Link = static _ => Task.FromResult<LinkAnswer>(new LinkAnswer.Open(Folder)) });
+        using var logs = new CapturingLoggerProvider();
+
+        var desktop = new RecordingDesktop { Failure = new InvalidOperationException("no shell") };
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"));
+
+        await Assert.That(exit).IsEqualTo(1);
+        await Assert.That(logs.Records.Count).IsEqualTo(1);
+        await Assert.That(logs.Records[0].EventId.Id).IsEqualTo(8);
+        await Assert.That(logs.Records[0].Message).Contains($"Explorer did not open {Folder}");
+        await Assert.That(string.Join(" | ", desktop.Told)).IsEqualTo(NotOpened(Folder));
+    }
+
+    /// <summary>The box for a folder that did not open, which the person who clicked reads.</summary>
+    private static string NotOpened(string folder) =>
+        $"BrowserAI could not open the folder: Windows did not open this folder:\n\n{folder}\n\nLook whether it is still there: open Explorer and type its path in the address bar.";
 
     /// <summary>
     /// The product's background never answers so, so the background here is a stand-in that answers with an
@@ -173,6 +200,7 @@ internal sealed class LinkStartTests
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
+        await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         await Assert.That(logs.Records.Count).IsEqualTo(1);
         await Assert.That(logs.Records[0].EventId.Id).IsEqualTo(7);
         await Assert.That(logs.Records[0].Message).Contains("answered a folder link with no folder to open");
@@ -210,6 +238,7 @@ internal sealed class LinkStartTests
             await Assert.That(logs.Records.Count).IsEqualTo(1).Because(link);
             await Assert.That(logs.Records[0].Message).Contains("is not one of its folder links").Because(link);
             await Assert.That(desktop.Opened).IsEmpty();
+            await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         }
 
         await Assert.That(background.Verbs.Links).IsEmpty();
@@ -325,11 +354,22 @@ internal sealed class LinkStartTests
         /// <summary>What the shell answers when it is asked to open a folder.</summary>
         public bool Opens { get; set; } = true;
 
+        /// <summary>What the shell throws when it is asked to open a folder, or <see langword="null"/>.</summary>
+        public Exception? Failure { get; set; }
+
+        /// <summary>Every box the person was shown, as <c>title: text</c>.</summary>
+        public ConcurrentQueue<string> Told { get; } = new();
+
         public LinkDesktop AsDesktop() => new(
             directory =>
             {
                 Opened.Enqueue(directory);
-                return Task.FromResult(Opens);
+                return Failure is { } failure ? Task.FromException<bool>(failure) : Task.FromResult(Opens);
+            },
+            (title, message) =>
+            {
+                Told.Enqueue($"{title}: {message}");
+                return Task.CompletedTask;
             });
     }
 }

@@ -5,16 +5,20 @@ using System.Text.Json.Nodes;
 using BrowserAI.App.Interop;
 using BrowserAI.App.Page;
 using BrowserAI.Coordination;
+using BrowserAI.Interop;
 using BrowserAI.Registration;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.App;
 
-/// <summary>What opens a folder in Explorer for a link start, and says whether the shell took it.</summary>
-internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder)
+/// <summary>What a link start does on the screen: it opens a folder, and tells the person when that did not work.</summary>
+/// <param name="OpenFolder">Opens a folder in Explorer, and says whether the shell took it.</param>
+/// <param name="TellThePerson">Shows a box with a title and a text, and completes once it is closed.</param>
+internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder, Func<string, string, Task> TellThePerson)
 {
     public static LinkDesktop Windows { get; } = new(
-        directory => ShellInterop.OnAShellThreadAsync(() => ShellInterop.OpenInExplorer(directory), "BrowserAI link's Explorer"));
+        directory => ShellInterop.OnAShellThreadAsync(() => ShellInterop.OpenInExplorer(directory), "BrowserAI link's Explorer"),
+        UserPrompt.TellAsync);
 }
 
 /// <summary>
@@ -30,7 +34,8 @@ internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder)
 /// <para>
 /// Any web page can show a link of this scheme. So the link has to carry the token of the page the
 /// background serves now, and with no background to ask, this start writes one line in the log and
-/// does nothing else: a click on a stranger's page must not start BrowserAI.
+/// does nothing else: a click on a stranger's page must not start BrowserAI. It shows a box only for a
+/// link that the background answered with a folder, because every other one can be a stranger's.
 /// </para>
 /// </remarks>
 internal static partial class LinkStart
@@ -113,15 +118,31 @@ internal static partial class LinkStart
             return 1;
         }
 
-        if (await desktop.OpenFolder(directory).ConfigureAwait(false))
+        try
         {
-            LinkLog.Opened(logger, described, directory);
-            return 0;
+            if (await desktop.OpenFolder(directory).ConfigureAwait(false))
+            {
+                LinkLog.Opened(logger, described, directory);
+                return 0;
+            }
+
+            LinkLog.NotOpened(logger, described, directory);
+        }
+#pragma warning disable CA1031 // Whatever it was, the person who clicked is told that the folder did not open, and the log says why.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            LinkLog.OpeningFailed(logger, failure, described, directory);
         }
 
-        LinkLog.NotOpened(logger, described, directory);
+        await desktop.TellThePerson(NotOpenedTitle, NotOpenedText(directory)).ConfigureAwait(false);
         return 1;
     }
+
+    private const string NotOpenedTitle = "BrowserAI could not open the folder";
+
+    private static string NotOpenedText(string directory) =>
+        $"Windows did not open this folder:\n\n{directory}\n\nLook whether it is still there: open Explorer and type its path in the address bar.";
 
     /// <summary>What a link asks for, or <see langword="null"/> when it is not one of BrowserAI's.</summary>
     internal static LinkAsk? Read(string link, string? scheme)
@@ -180,6 +201,9 @@ internal static partial class LinkStart
 
         [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Explorer did not open {Directory} for a folder link ({Link}): the shell refused it, so nothing was opened.")]
         public static partial void NotOpened(ILogger logger, string link, string directory);
+
+        [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Explorer did not open {Directory} for a folder link ({Link}): asking the shell failed, so nothing was opened.")]
+        public static partial void OpeningFailed(ILogger logger, Exception failure, string link, string directory);
 
         [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "BrowserAI's background answered a folder link with no folder to open, so nothing was opened ({Link}).")]
         public static partial void AnsweredWithNothing(ILogger logger, string link);
