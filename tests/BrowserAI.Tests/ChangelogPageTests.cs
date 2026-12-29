@@ -84,7 +84,7 @@ internal sealed partial class ChangelogPageTests
         var text = html.ToString();
 
         await Assert.That(text).Contains("<h2>Fixed</h2>");
-        await Assert.That(text).Contains($"<details class=\"entry\"><summary>{PageContent.Text("🐛")} <strong>A fix.</strong></summary>");
+        await Assert.That(text).Contains($"<details class=\"entry\" id=\"d-entry-1\"><summary id=\"d-entry-1-s\">{PageContent.Text("🐛")} <strong>A fix.</strong></summary>");
         await Assert.That(text).Contains("<p>It also says more on the same line. A detail with <code>code</code>, <em>a quotation</em>, <strong>bold</strong>, ");
         await Assert.That(text).Contains($"<a href=\"{PageContent.Text("https://example.invalid/x?a=1&b=2")}\" target=\"_blank\" rel=\"noopener noreferrer\">a page</a> and a file.</p>");
         await Assert.That(text).Contains("<p>A second paragraph with &lt;script&gt;alert(1)&lt;/script&gt; in it.</p>");

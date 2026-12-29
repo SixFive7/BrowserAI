@@ -136,6 +136,9 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.
 
+- 🐛 **What you have open under *What is new* on BrowserAI's page stays open.**
+  Every entry folded shut again when an agent opened or closed a browser.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

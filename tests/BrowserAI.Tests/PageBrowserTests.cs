@@ -399,10 +399,50 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
+    /// An entry of the changelog that a person has open stays open, with the keyboard on it, when another
+    /// conversation starts a session and the page is drawn again.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserAnOpenEntryOfTheChangelogStaysOpenWhenAStateComes(string browser) =>
+        await InABrowserAsync(
+            browser,
+            async (rig, client, session, evaluateAsync) =>
+            {
+                _ = await CallAsync(client, "browser_navigate", new JsonObject
+                {
+                    ["url"] = await rig.HandOutAsync(PageKind.Changelog),
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "the suite opening the page that says what is new",
+                });
+
+                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+
+                // The states a tab gets as it connects come before the entry is opened.
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+
+                _ = await evaluateAsync(
+                    "() => { const headline = document.querySelectorAll('details.entry > summary')[1];"
+                    + " headline.click(); headline.focus(); document.querySelector('#main > *').dataset.old = 'yes'; return 'opened'; }");
+
+                rig.Sessions.Snapshot = DashboardTests.Busy();
+                rig.Clock.Advance(BrowserAI.App.Page.PageService.HoldsWatchPeriod);
+
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
+
+                await Assert.That(await evaluateAsync(
+                    "() => 'open=<' + [...document.querySelectorAll('details.entry[open]')].map((entry) => entry.querySelector('summary').textContent.trim()).join('|')"
+                    + " + '> focus=<' + (document.activeElement ? document.activeElement.textContent.trim() : '') + '>'"))
+                    .Contains("open=<The second.> focus=<The second.>");
+            },
+            new ChangelogSection("9.0.0", "2026-10-10", "### Fixed\n\n- **The first.** One detail.\n- **The second.** Another detail.\n"));
+
+    /// <summary>
     /// Runs a test against a page of its own in a hidden browser of its own, and ends the browser's session
     /// after it.
     /// </summary>
-    private static async Task InABrowserAsync(string browser, Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act)
+    private static async Task InABrowserAsync(string browser, Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act, ChangelogSection? changelog = null)
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
@@ -417,7 +457,7 @@ internal sealed class PageBrowserTests
 
         PublishedSlice.EnsureFresh();
 
-        await using var rig = await PageRig.CreateAsync();
+        await using var rig = await PageRig.CreateAsync(changelog: changelog);
         using var scratch = await ScratchDirectory.CreateAsync($"page-tabs-{browser}");
 
         var session = Path.Combine(scratch.Path, "page-session");

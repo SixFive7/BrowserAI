@@ -306,6 +306,7 @@ internal static partial class ChangelogPageContent
 
         var paragraph = new List<string>();
         List<string>? entry = null;
+        var entries = 0;
         var inList = false;
 
         void flushParagraph()
@@ -324,7 +325,7 @@ internal static partial class ChangelogPageContent
                 return;
             }
 
-            AppendEntry(html, entry, links);
+            AppendEntry(html, entry, ++entries, links);
             entry = null;
         }
 
@@ -417,7 +418,11 @@ internal static partial class ChangelogPageContent
         return Placeholder().Replace(html, match => "<code>" + PageContent.Text(spans[int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)]) + "</code>");
     }
 
-    private static void AppendEntry(StringBuilder html, List<string> lines, LinkRef? links)
+    /// <summary>
+    /// One entry. Its fold and headline have ids from its place in the section, because the page's script finds
+    /// an open fold and the focus back by their ids when a new state is drawn.
+    /// </summary>
+    private static void AppendEntry(StringBuilder html, List<string> lines, int number, LinkRef? links)
     {
         // The headline is the first paragraph: the icon and the bold sentence.
         var headline = new List<string>();
@@ -464,9 +469,11 @@ internal static partial class ChangelogPageContent
             _ = detail.Append("<p>").Append(Inline(string.Join(' ', paragraph), links)).Append("</p>\n");
         }
 
+        var id = "d-entry-" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         _ = detail.Length is 0
             ? html.Append("<p class=\"entry\">").Append(Inline(summary, links)).Append("</p>\n")
-            : html.Append("<details class=\"entry\"><summary>").Append(Inline(summary, links)).Append("</summary>\n").Append(detail).Append("</details>\n");
+            : html.Append("<details class=\"entry\" id=\"").Append(id).Append("\"><summary id=\"").Append(id).Append("-s\">").Append(Inline(summary, links)).Append("</summary>\n").Append(detail).Append("</details>\n");
     }
 
     private static IEnumerable<(string Heading, string Body)> Sections(string changelog)
