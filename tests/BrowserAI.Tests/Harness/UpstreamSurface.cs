@@ -97,6 +97,20 @@ internal static class UpstreamSurface
         ];
     }
 
+    /// <summary>The tools that these capabilities bring, in the order of the snapshot's groups.</summary>
+    public static async Task<IReadOnlyList<string>> BroughtByAsync(params string[] capabilities)
+    {
+        using var snapshot = await SnapshotAsync();
+
+        return
+        [
+            .. snapshot.RootElement.GetProperty("toolsByCapability").EnumerateObject()
+                .Where(group => capabilities.Contains(group.Name, StringComparer.Ordinal))
+                .SelectMany(group => group.Value.EnumerateArray())
+                .Select(tool => tool.GetString()!),
+        ];
+    }
+
     /// <summary>The capabilities upstream enables whatever the config says.</summary>
     public static async Task<IReadOnlyList<string>> UnconditionalCapabilitiesAsync()
     {

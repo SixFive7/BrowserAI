@@ -71,13 +71,13 @@
       question and calls vcvarsall.bat, which sets PATH, INCLUDE and LIB. ILC's own
       property $(_CppToolsDirectory) is private and carries no INCLUDE either.
 
-      The three errors below have never been seen to fire: a machine without the
-      component cannot publish at all.
+      A PC that can publish raises none of the errors in this file. SqliteTargetsTests
+      raises each of them, with an _SqliteVsWhere of its own.
     -->
   <Target Name="LocateTheVisualCppToolchainForSqlite" Condition="'$(PublishAot)' == 'true'">
 
     <PropertyGroup>
-      <_SqliteVsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</_SqliteVsWhere>
+      <_SqliteVsWhere Condition="'$(_SqliteVsWhere)' == ''">$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</_SqliteVsWhere>
     </PropertyGroup>
 
     <Error Condition="!Exists('$(_SqliteVsWhere)')"

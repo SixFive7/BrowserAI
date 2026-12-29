@@ -45,9 +45,11 @@ Do not put a browser into the installer without settling these first: Google giv
 
 - a package of the payload is not named here, or a browser's number here is not the one that is downloaded;
 - the notices file misses a `Microsoft.Extensions` package, or gives another version of Velopack or the MCP library than the one compiled in;
+- a package in a lock file under `src/` is neither a library with its licence in the notices file nor in the test's list of build tools;
+- the payload holds an npm package that its lock file does not name, or one without a licence file;
 - a licence file is not in the published folder or in the packed release.
 
-It does not see a new library with another name, and it does not read whether a licence named here is the one in the package. Whoever adds a library or takes a new version looks at that: [the upstream review](UPSTREAM-REVIEW.md).
+It does not read whether a licence named here is the one in the package. Whoever adds a library or takes a new version looks at that: [the upstream review](UPSTREAM-REVIEW.md).
 
 ## Our own licence in the source files
 

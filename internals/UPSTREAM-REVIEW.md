@@ -64,7 +64,7 @@ A newer version is information and not an order. The one exception is a newer Ch
 
 7. **Repair what broke**, in our code. A version is never held back to get round a problem: that is how a project comes to be years behind. When something cannot be repaired, the owner decides.
 
-8. **Look at the licence.** `ThirdPartyNoticeTests` holds the names and versions in [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt) and on [the page about them](third-party.md). It does not see that the text of a licence changed, nor a new NuGet package that is linked into the program and does not come from `Microsoft.Extensions`.
+8. **Look at the licence.** `ThirdPartyNoticeTests` holds the names and versions in [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt) and on [the page about them](third-party.md). A new package is red there until somebody says how its licence ships. It does not see that the text of a licence changed.
 
 9. **Write the review down**, as the next section says.
 

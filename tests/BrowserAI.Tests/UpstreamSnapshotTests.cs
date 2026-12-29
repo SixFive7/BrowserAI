@@ -9,14 +9,15 @@ namespace BrowserAI.Tests;
 
 /// <summary>The four committed upstream snapshots are there, complete, and agree with themselves.</summary>
 /// <remarks>
-/// Nothing is generated here: <c>build/UpstreamSnapshots.targets</c> does that when this project is built and fails on a
-/// difference. These tests catch what an edit by hand can break and that comparison cannot see without a
-/// payload. Upstream's counts are not written here, because a change of theirs is already a difference in the
-/// snapshot.
+/// Nothing is generated here: <c>build/UpstreamSnapshots.targets</c> does that when this project is built, each time the
+/// payload or a snapshot has changed, and fails on a difference. These tests catch what an edit by hand can break
+/// and that comparison cannot see without a payload. Upstream's counts are not written here, because a change of
+/// theirs is already a difference in the snapshot.
 /// </remarks>
 internal sealed class UpstreamSnapshotTests
 {
-    private static readonly string[] TheFour =
+    /// <summary>The snapshots, by file name.</summary>
+    internal static readonly string[] TheFour =
     [
         "tools-list.json",
         "cli-help.txt",

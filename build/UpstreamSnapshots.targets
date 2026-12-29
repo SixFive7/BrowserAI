@@ -27,6 +27,13 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(UpstreamPayloadPresent)' == 'true'">
+    <!-- The four by name, because MSBuild takes a named input that is not there for a
+             change, and a wildcard leaves it out without a word. The wildcard is for a
+             file that nothing makes. -->
+    <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)tools-list.json" />
+    <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)cli-help.txt" />
+    <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)config-schema.d.ts" />
+    <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)browsers.json" />
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotRoot)*" />
     <UpstreamSnapshotInput Include="$(MSBuildThisFileDirectory)upstream-snapshots.mjs" />
     <UpstreamSnapshotInput Include="$(UpstreamSnapshotScript)" />

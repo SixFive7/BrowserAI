@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace BrowserAI.Tests.Harness;
 
 /// <summary>
-/// How long the payload's Playwright waits for a page's own tool, read from its code.
+/// How long a payload's Playwright waits for a page's own tool, read from its code.
 /// BrowserAI's own limit has to be shorter, and nothing BrowserAI passes sets this one.
 /// </summary>
 /// <remarks>
@@ -18,19 +18,16 @@ namespace BrowserAI.Tests.Harness;
 /// </remarks>
 internal static partial class UpstreamPageTool
 {
-    /// <summary>The limit in the payload's Playwright.</summary>
-    public static async Task<TimeSpan> TimeoutAsync()
-    {
-        var bundle = await File.ReadAllTextAsync(Path.Combine(
-            RepositoryPayload.Layout.Root,
-            "mcp",
-            "node_modules",
-            "playwright-core",
-            "lib",
-            "coreBundle.js")).ConfigureAwait(false);
+    /// <summary>The file of a payload that holds Playwright's code.</summary>
+    public static string BundleOf(string payloadRoot) =>
+        Path.Combine(payloadRoot, "mcp", "node_modules", "playwright-core", "lib", "coreBundle.js");
 
-        return TimeoutIn(bundle);
-    }
+    /// <summary>
+    /// The limit in one payload's Playwright. The payload is named, because the checkout and the published
+    /// program each have one, and they are the same version only after a publish.
+    /// </summary>
+    public static async Task<TimeSpan> TimeoutAsync(string payloadRoot) =>
+        TimeoutIn(await File.ReadAllTextAsync(BundleOf(payloadRoot)).ConfigureAwait(false));
 
     /// <summary>The limit in the text of a <c>coreBundle.js</c>. It throws when the call or the number is not where it was.</summary>
     public static TimeSpan TimeoutIn(string bundle)

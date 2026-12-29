@@ -89,11 +89,10 @@ internal sealed class ModelSurfaceTests
 
     /// <summary>
     /// The ten tools that the <c>network</c>, <c>pdf</c> and <c>testing</c> capabilities bring, written
-    /// here as well as in the product.
+    /// out.
     /// </summary>
     /// <remarks>
-    /// Read from <see cref="SessionToolSurface.NewlyGrantedTools"/>, the list would agree with the product
-    /// by itself and could never fail.
+    /// Read from upstream's snapshot, the list would shrink with it and the tools would be missed by nobody.
     /// </remarks>
     private static readonly string[] TheNewlyGrantedTen =
     [
@@ -135,14 +134,16 @@ internal sealed class ModelSurfaceTests
         var advertised = Advertised(rig.ToolsList);
         var missing = new List<string>();
 
-        // 1. The two lists agree, in both directions.
-        missing.AddRange(TheNewlyGrantedTen
-            .Where(tool => !SessionToolSurface.NewlyGrantedTools.Contains(tool, StringComparer.Ordinal))
-            .Select(tool => $"'{tool}' is expected to be a newly-granted tool and the product does not list it"));
+        // 1. The ten are what upstream's three capabilities bring, in both directions.
+        var brought = await UpstreamSurface.BroughtByAsync("network", "pdf", "testing");
 
-        missing.AddRange(SessionToolSurface.NewlyGrantedTools
-            .Where(tool => !TheNewlyGrantedTen.Contains(tool, StringComparer.Ordinal))
-            .Select(tool => $"the product lists '{tool}' as newly granted and this test does not expect it"));
+        missing.AddRange(TheNewlyGrantedTen
+            .Except(brought, StringComparer.Ordinal)
+            .Select(tool => $"'{tool}' is brought by none of upstream's network, pdf and testing capabilities"));
+
+        missing.AddRange(brought
+            .Except(TheNewlyGrantedTen, StringComparer.Ordinal)
+            .Select(tool => $"upstream's network, pdf or testing capability brings '{tool}' and this test does not expect it"));
 
         // 2. Each of the ten is in the surface by name, or is one of the five that are denied and is not. A
         // count would be satisfied by a wrong tool as well.
@@ -175,11 +176,6 @@ internal sealed class ModelSurfaceTests
 
         // 5. `browser_run_code_unsafe` is none of the ten: it is `core`, so every session has it whatever is
         // granted.
-        if (SessionToolSurface.NewlyGrantedTools.Contains("browser_run_code_unsafe", StringComparer.Ordinal))
-        {
-            missing.Add("browser_run_code_unsafe is listed as newly granted; it is core and always was");
-        }
-
         if (!(await UpstreamSurface.DefaultSurfaceAsync()).Contains("browser_run_code_unsafe", StringComparer.Ordinal))
         {
             missing.Add("browser_run_code_unsafe is not in upstream's default surface, so the claim that it is core is stale");
@@ -251,9 +247,6 @@ internal sealed class ModelSurfaceTests
 
         // Not empty, and really sent.
         await Assert.That(ServerInstructions.CharacterCount).IsGreaterThan(400);
-
-        // The byte count is reported beside it and gates nothing.
-        await Assert.That(ServerInstructions.ByteCount).IsGreaterThanOrEqualTo(ServerInstructions.CharacterCount);
 
         // Off the wire, because a text the server never sends is the same as none.
 
@@ -803,7 +796,11 @@ internal sealed class ModelSurfaceTests
         var upstream = (await UpstreamSurface.SnapshotDescriptionsAsync())
             .Single(tool => tool.Name == "browser_file_upload").Description;
 
-        if (descriptions.TryGetValue("browser_file_upload", out var advertised) && advertised != upstream)
+        if (!descriptions.TryGetValue("browser_file_upload", out var advertised))
+        {
+            missing += $"{Environment.NewLine}browser_file_upload is not on the wire at all, so the folder is named for a tool that no model has";
+        }
+        else if (advertised != upstream)
         {
             missing += $"{Environment.NewLine}browser_file_upload's description is not upstream's own bytes -- the roots sentence belongs on browserai_init, not appended to the tool";
         }
@@ -1263,14 +1260,6 @@ internal sealed class ModelSurfaceTests
         await Assert.That(callSite).Contains("_verdicts.Decide(tool)");
     }
 
-    private static void Require(List<string> missing, string rendered, string expected, string consumer)
-    {
-        if (!rendered.Contains(expected, StringComparison.Ordinal))
-        {
-            missing.Add($"{consumer} does not render '{expected}'");
-        }
-    }
-
     /// <summary>
     /// Each authored tool advertises the arguments and the required ones that are written down above.
     /// </summary>
@@ -1521,17 +1510,5 @@ internal sealed class ModelSurfaceTests
 
         return (rewritten["tools"]?.AsArray() ?? [])
             .ToDictionary(tool => (string)tool!["name"]!, tool => tool?.AsObject(), StringComparer.Ordinal);
-    }
-
-    private static async Task<string> TextOfAsync(McpTestHarness rig, string tool, JsonObject arguments)
-    {
-        var result = await rig.Client.RoundTripAsync("tools/call", new JsonObject
-        {
-            ["name"] = tool,
-            ["arguments"] = arguments,
-        });
-
-        return string.Concat((result["content"]?.AsArray() ?? [])
-            .Select(block => (string?)block?["text"] ?? string.Empty));
     }
 }

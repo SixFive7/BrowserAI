@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
+
+using System.Text.RegularExpressions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The packages this repository may not take.</summary>
+/// <summary>
+/// The packages this repository may not take, and the tools of Playwright's that it may not call of its
+/// own.
+/// </summary>
 /// <remarks>
 /// A banned symbol cannot hold this: without the reference the forbidden type does not resolve, so
 /// the analyzer matches nothing until somebody has added the package and written code against it.
 /// Versions stand only in <c>Directory.Packages.props</c>, but the project files are read as well,
 /// because a <c>PackageReference</c> without a version is still a reference.
 /// </remarks>
-internal sealed class ForbiddenDependencyTests
+internal sealed partial class ForbiddenDependencyTests
 {
     [Test]
     public async Task NoProjectDrivesPlaywrightDirectly()
@@ -19,6 +24,56 @@ internal sealed class ForbiddenDependencyTests
         // BrowserAI is a proxy: it starts @playwright/mcp and forwards JSON-RPC. The .NET binding
         // would be a second way to reach the browser.
         await Assert.That(string.Join(Environment.NewLine, await MentioningAsync("Microsoft.Playwright"))).IsEmpty();
+    }
+
+    /// <summary>
+    /// The files that call a tool of Playwright's without an AI having asked for that tool, with the tools
+    /// they call: to bring tabs back, to close the browser, and to read which page is open.
+    /// </summary>
+    private static readonly string[] CallsOfTheirOwn =
+    [
+        @"src\BrowserAI\Sessions\DeviceTabs.cs: BrowserCloseTool, RunCodeTool",
+        @"src\BrowserAI\Sessions\FirefoxRestore.cs: RunCodeTool, TabsTool",
+        @"src\BrowserAI\Sessions\LiveSession.cs: BrowserCloseTool",
+        @"src\BrowserAI\Sessions\SessionManager.cs: TabsTool",
+    ];
+
+    /// <summary>
+    /// No other place in the product calls a tool of Playwright's of its own. A tool that is put together from
+    /// several of Playwright's would be such a place, and <c>internals/scope.md</c> says why BrowserAI has
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// A call that is passed on has its method in a variable and is not counted. A new tool put together from
+    /// calls these files make already is not seen.
+    /// </remarks>
+    [Test]
+    public async Task OnlyTheNamedPlacesCallAToolOfPlaywrightsOfTheirOwn()
+    {
+        var found = new List<string>();
+
+        foreach (var file in RepositoryLayout.ProductSourceFiles)
+        {
+            var tools = ToolsCalledIn(await RepositoryLayout.ReadCodeAsync(file));
+
+            if (tools.Count > 0)
+            {
+                found.Add($"{Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName)}: {string.Join(", ", tools)}");
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, found.Order(StringComparer.OrdinalIgnoreCase)))
+            .IsEqualTo(string.Join(Environment.NewLine, CallsOfTheirOwn))
+            .Because("BrowserAI passes an AI's calls on. A new call of its own is a decision about its scope, and gets a line in internals/scope.md and here");
+
+        // The controls: both ways of writing the call, a tool under its own name, and a call that cannot be read.
+        await Assert.That(string.Join(", ", ToolsCalledIn(
+            "await child.AskAsync(\n    RequestMethods.ToolsCall,\n    new JsonObject\n    {\n        [\"name\"] = LiveSession.TabsTool,\n    },\n    token);"
+            + "\nawait child.AskAsync(RequestMethods.ToolsCall, Call(\"browser_click\", []), token);"
+            + "\nawait child.AskAsync(\"tools/call\", composed, token);"))).IsEqualTo("\"browser_click\", TabsTool, a tool this test cannot read");
+
+        // Not a call of its own: the method compared, and a call that is passed on.
+        await Assert.That(ToolsCalledIn("case RequestMethods.ToolsCall:\nawait child.AskAsync(request.Method, forwarded, token);")).IsEmpty();
     }
 
     [Test]
@@ -101,6 +156,21 @@ internal sealed class ForbiddenDependencyTests
         await Assert.That(MissingNotices(shipping, metadata, string.Join(Environment.NewLine, metadata))).IsEmpty();
         await Assert.That(MissingNotices(oracle, metadata, "no notice here")).IsEmpty();
     }
+
+    /// <summary>The tools that code calls by a method it names itself, each once.</summary>
+    private static List<string> ToolsCalledIn(string code) =>
+    [
+        .. OwnCall().Matches(code)
+            .Select(static call => call.Groups["tool"] is { Success: true, Value: var tool } ? tool : "a tool this test cannot read")
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>A call of <c>tools/call</c>, with the tool it names where that stands in the call.</summary>
+    [GeneratedRegex(
+        @"(?:\bRequestMethods\.ToolsCall|\bToolsCallMethod|""tools/call"")\s*,(?:\s*(?:new\s+JsonObject\s*\{\s*\[""name""\]\s*=\s*|Call\()(?:\w+\.)*(?<tool>\w+|""[^""]*"")\s*[,}])?",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OwnCall();
 
     private const string CodeGenerator = "Microsoft.Windows.CsWin32";
 

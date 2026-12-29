@@ -28,9 +28,9 @@ internal sealed class ThirdPartyNoticeTests
     /// Every notice that must be in the installed program, by its path beside <c>BrowserAI.exe</c>.
     /// </summary>
     /// <remarks>
-    /// A typed list notices a file that is missing and never a package that is missing from the list.
-    /// <see cref="TheNoticesNameEveryPackageThatShipsAndEveryFamilyThatIsProvisioned"/> reads the lock file
-    /// for that.
+    /// A typed list notices a file that is missing and never a package that is missing from the list. For that,
+    /// <see cref="TheNoticesNameEveryPackageThatShipsAndEveryFamilyThatIsProvisioned"/> reads npm's lock file,
+    /// and <see cref="EveryPackageInTheProductsLockFilesHasItsLicenceInTheNoticesOrIsABuildTool"/> NuGet's.
     /// </remarks>
     private static readonly (string Obligation, string Path)[] Obligations =
     [
@@ -62,6 +62,25 @@ internal sealed class ThirdPartyNoticeTests
         ("ModelContextProtocol", ["ModelContextProtocol {0} and", "the commit that ModelContextProtocol {0} was built from"]),
         ("ModelContextProtocol.Core", ["ModelContextProtocol.Core {0} - Apache-2.0"]),
     ];
+
+    /// <summary>
+    /// The packages in the product's lock files that only work in the build, each with what it does there.
+    /// </summary>
+    /// <remarks>
+    /// A lock file does not say what a package is for, so this list does. A generator whose output is compiled
+    /// into the program does not belong here, although it brings no assembly.
+    /// </remarks>
+    private static readonly (string Package, string Does)[] BuildTools =
+    [
+        ("Microsoft.CodeAnalysis.BannedApiAnalyzers", "an analyzer, which only the compiler loads"),
+        ("Microsoft.DotNet.ILCompiler", "the settings of the NativeAOT compiler"),
+        ("Microsoft.NET.ILLink.Tasks", "the trimmer and its analyzers"),
+        ("MinVer", "reads the version from the git tag"),
+        ("runtime.win-x64.Microsoft.DotNet.ILCompiler", "the NativeAOT compiler itself"),
+    ];
+
+    /// <summary>The beginning of the name of the libraries that share one heading in the notices.</summary>
+    private const string MicrosoftExtensions = "Microsoft.Extensions.";
 
     private static string NoticesFile { get; } =
         Path.Combine(RepositoryLayout.Root.FullName, "THIRD-PARTY-NOTICES.txt");
@@ -137,6 +156,73 @@ internal sealed class ThirdPartyNoticeTests
     }
 
     /// <summary>
+    /// Every package in the lock files of the product's projects is a library whose licence is in the notices,
+    /// or a build tool.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A library has a row in <see cref="StampedPackages"/>, so that its heading in the notices names the
+    /// version. The <c>Microsoft.Extensions</c> libraries share a heading, and
+    /// <see cref="EveryMicrosoftExtensionsPackageLinkedIntoTheProductIsNamedInTheNotices"/> asks for each of
+    /// them. A build tool has a row in <see cref="BuildTools"/>. A package with neither is red, so that
+    /// whoever adds one says which of the two it is.
+    /// </para>
+    /// <para>
+    /// A library that was put among the build tools is red too: restore records for each package which files the
+    /// program gets from it, and from a build tool it gets none.
+    /// </para>
+    /// </remarks>
+    [Test]
+    public async Task EveryPackageInTheProductsLockFilesHasItsLicenceInTheNoticesOrIsABuildTool()
+    {
+        var locked = new SortedSet<string>(StringComparer.Ordinal);
+        var filesOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var project in RepositoryLayout.ProjectFiles.Where(static file => Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName).StartsWith(@"src\", StringComparison.OrdinalIgnoreCase)))
+        {
+            locked.UnionWith(await LockedPackagesAsync(project.DirectoryName!));
+
+            foreach (var (package, file) in await FilesTheProgramGetsAsync(project.DirectoryName!))
+            {
+                filesOf[package] = file;
+            }
+        }
+
+        var offences = Unplaced(locked);
+
+        offences.AddRange(BuildTools
+            .Where(tool => !locked.Contains(tool.Package))
+            .Select(static tool => $"'{tool.Package}' stands in {nameof(BuildTools)} and no project of the product has it any more, so its row can go"));
+        offences.AddRange(BuildTools
+            .Where(tool => filesOf.ContainsKey(tool.Package))
+            .Select(tool => $"'{tool.Package}' stands in {nameof(BuildTools)} as {tool.Does}, and the program gets '{filesOf[tool.Package]}' from it, so its licence has to ship"));
+
+        await Assert.That(string.Join(Environment.NewLine, offences)).IsEmpty();
+
+        // Both readings found something: a library of each lock file, and a file that the program gets.
+        await Assert.That(locked.Contains("ModelContextProtocol")).IsTrue();
+        await Assert.That(locked.Contains("Microsoft.Extensions.Logging.Console")).IsTrue();
+        await Assert.That(filesOf.ContainsKey("Velopack")).IsTrue();
+
+        // The controls: a package that nothing here knows, and one of each kind that is known.
+        await Assert.That(Unplaced(["Contoso.Widgets"]).Count).IsEqualTo(1);
+        await Assert.That(Unplaced(["Velopack", "Microsoft.Extensions.Logging", "MinVer"])).IsEmpty();
+    }
+
+    /// <summary>The packages that are neither a library with its licence in the notices nor a build tool.</summary>
+    private static List<string> Unplaced(IEnumerable<string> packages) =>
+    [
+        .. packages
+            .Where(static package => !package.StartsWith(MicrosoftExtensions, StringComparison.Ordinal)
+                && !StampedPackages.Any(library => library.Package == package)
+                && !BuildTools.Any(tool => tool.Package == package))
+            .Select(static package =>
+                $"'{package}' is in a lock file of the product and nothing here says that its licence ships."
+                + $" When anything of it ends up in the program, put its licence into THIRD-PARTY-NOTICES.txt and a row into {nameof(StampedPackages)}."
+                + $" When it only works in the build, put a row into {nameof(BuildTools)}"),
+    ];
+
+    /// <summary>
     /// Every <c>Microsoft.Extensions.*</c> package linked into the product is named in the notices, and the
     /// MIT copyright lines are there.
     /// </summary>
@@ -149,7 +235,7 @@ internal sealed class ThirdPartyNoticeTests
     public async Task EveryMicrosoftExtensionsPackageLinkedIntoTheProductIsNamedInTheNotices()
     {
         var notices = await File.ReadAllTextAsync(NoticesFile);
-        var packages = await ProductPackagesStartingWithAsync("Microsoft.Extensions.");
+        var packages = await ProductPackagesStartingWithAsync(MicrosoftExtensions);
 
         // The reading finds something: an empty set would make the loop below pass.
         await Assert.That(await ProductPackagesStartingWithAsync("ModelContextProtocol")).IsNotEmpty();
@@ -237,19 +323,31 @@ internal sealed class ThirdPartyNoticeTests
             return;
         }
 
-        // Every licence file in the assembled payload has its path in the notices.
+        // The whole folder ships, so a package that is in it and not in the lock would ship unasked.
+        var modules = Path.Combine(RepositoryPayload.Layout.Root, "mcp", "node_modules");
+        var installed = InstalledPackages(modules, string.Empty).ToList();
+
+        await Assert.That(installed).Contains("@playwright/mcp");
+
+        offences.AddRange(installed
+            .Except(packages, StringComparer.Ordinal)
+            .Select(package => $"'{package}' is in the payload and build/payload/package-lock.json does not name it"));
+
+        // Every package brings a licence file, and every licence file has its path in the notices.
         foreach (var package in packages)
         {
-            var directory = Path.Combine(
-                RepositoryPayload.Layout.Root, "mcp", "node_modules", package.Replace('/', Path.DirectorySeparatorChar));
+            var files = Directory.EnumerateFiles(Path.Combine(modules, package.Replace('/', Path.DirectorySeparatorChar)))
+                .Select(static file => Path.GetFileName(file))
+                .Where(static file => Regex.IsMatch(file, "^(LICEN[CS]E|COPYING|NOTICE|ThirdPartyNotices)", RegexOptions.IgnoreCase))
+                .ToList();
 
-            foreach (var file in (string[])["LICENSE", "NOTICE", "ThirdPartyNotices.txt"])
+            if (files.Count is 0)
             {
-                if (!File.Exists(Path.Combine(directory, file)))
-                {
-                    continue;
-                }
+                offences.Add($"'{package}' is in the payload without a licence file of its own, so its licence has to be in THIRD-PARTY-NOTICES.txt");
+            }
 
+            foreach (var file in files)
+            {
                 var shipped = $@"payload\mcp\node_modules\{package.Replace('/', '\\')}\{file}";
 
                 if (!notices.Contains(shipped, StringComparison.Ordinal))
@@ -279,7 +377,7 @@ internal sealed class ThirdPartyNoticeTests
     /// </para>
     /// </remarks>
     [Test]
-    public async Task TheReadmeTablesNameEveryPackageThatShipsAndEveryFamilyThatIsProvisioned()
+    public async Task TheThirdPartyPageNamesEveryPackageThatShipsAndEveryFamilyThatIsProvisioned()
     {
         var section = await ThirdPartySectionAsync();
         var rows = DownloadsTableRows(section);
@@ -442,6 +540,87 @@ internal sealed class ThirdPartyNoticeTests
                 .Select(name => name["node_modules/".Length..])
                 .Order(StringComparer.Ordinal),
         ];
+    }
+
+    /// <summary>
+    /// Every package in a folder that npm laid out, named as its lock file names it: with the scope, and with the
+    /// package around it for one that is inside another.
+    /// </summary>
+    private static IEnumerable<string> InstalledPackages(string modules, string prefix)
+    {
+        foreach (var folder in Directory.EnumerateDirectories(modules))
+        {
+            var name = Path.GetFileName(folder);
+
+            // npm's own folder of command files.
+            if (name is ".bin")
+            {
+                continue;
+            }
+
+            if (name.StartsWith('@', StringComparison.Ordinal))
+            {
+                foreach (var scoped in InstalledPackages(folder, $"{prefix}{name}/"))
+                {
+                    yield return scoped;
+                }
+
+                continue;
+            }
+
+            yield return prefix + name;
+
+            var inside = Path.Combine(folder, "node_modules");
+
+            if (Directory.Exists(inside))
+            {
+                foreach (var nested in InstalledPackages(inside, $"{prefix}{name}/node_modules/"))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    /// <summary>Every package in the lock file of a project. Its other entries are projects of this repository.</summary>
+    private static async Task<IReadOnlyList<string>> LockedPackagesAsync(string project)
+    {
+        using var lockFile = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(project, "packages.lock.json")));
+
+        return
+        [
+            .. lockFile.RootElement.GetProperty("dependencies").EnumerateObject()
+                .SelectMany(static framework => framework.Value.EnumerateObject())
+                .Where(static dependency => dependency.Value.GetProperty("type").GetString() is not "Project")
+                .Select(static dependency => dependency.Name)
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>
+    /// The packages from which a project's program gets a file, each with one such file, as the last restore
+    /// recorded it. The build of this suite has restored every project of the product.
+    /// </summary>
+    private static async Task<IReadOnlyList<(string Package, string File)>> FilesTheProgramGetsAsync(string project)
+    {
+        using var restored = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(project, "obj", "project.assets.json")));
+        var found = new List<(string Package, string File)>();
+
+        foreach (var package in restored.RootElement.GetProperty("targets").EnumerateObject().SelectMany(static target => target.Value.EnumerateObject()))
+        {
+            foreach (var kind in (string[])["compile", "runtime", "native", "resource", "runtimeTargets", "contentFiles"])
+            {
+                // A file named _._ says that the package has nothing for this framework.
+                if (package.Value.TryGetProperty(kind, out var files)
+                    && files.EnumerateObject().Select(static file => file.Name).FirstOrDefault(static file => !file.EndsWith("_._", StringComparison.Ordinal)) is { } first)
+                {
+                    // The name is followed by a slash and the version.
+                    found.Add((package.Name.Split('/')[0], first));
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Every shared framework the product's three projects reference.</summary>
