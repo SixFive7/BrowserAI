@@ -180,7 +180,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         _patience = new PagePatience(clock);
         _sessions = new ShownSessions(sessions, clock, _patience, logger, () => Push());
         _setup = new PageSetup(registrar, clock, () => Push());
-        _notice = new AfterUpdateNotice(facts, firstOccasion is Occasion.AfterUpdate, _patience, _writes, logger, () => Push());
+        _notice = new AfterUpdateNotice(facts, firstOccasion is Occasion.AfterUpdate, _patience, logger, () => Push());
         _openings = new TraceOpenings(clock, _patience);
     }
 
@@ -457,9 +457,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         await Traces.DisposeAsync().ConfigureAwait(false);
 
-        // The next background reads what was written last: the port, the tab and the notice. One that is stopped as it
-        // starts can still be writing that a notice waits to be seen.
-        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.Loading, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
+        // The next background reads what was written last: the port, the tab and the notice.
+        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.LastWork, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
         _figures.Dispose();
         _starting.Dispose();

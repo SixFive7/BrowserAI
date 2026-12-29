@@ -9,16 +9,22 @@ namespace BrowserAI.Page;
 /// <param name="facts">The version that runs, and the data root that has the notice's record.</param>
 /// <param name="afterAnUpdate">Whether the background started after an update.</param>
 /// <param name="patience">How long a page waits for the record.</param>
-/// <param name="writes">The writes of the page's own records.</param>
 /// <param name="logger">The page's log.</param>
 /// <param name="push">Sends every tab a new state.</param>
-internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, PagePatience patience, WritesInTurn writes, ILogger logger, Action push)
+internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, PagePatience patience, ILogger logger, Action push)
 {
     private readonly Lock _gate = new();
+
+    /// <summary>
+    /// The work on the notice's record. It has a turn of its own beside the page's other records, so that a slow write
+    /// after an update holds up no click.
+    /// </summary>
+    private readonly WritesInTurn _record = new();
+
     private UpdateNotice? _notice;
 
-    /// <summary>The one read of the notice's record, and its write after an update.</summary>
-    private TaskCompletionSource? _loaded;
+    /// <summary>The one read of the notice's record, with its write after an update.</summary>
+    private Task? _loaded;
 
     /// <summary>The version whose notice waits to be seen, or <see langword="null"/>.</summary>
     public string? Waiting
@@ -32,11 +38,8 @@ internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, Pag
         }
     }
 
-    /// <summary>
-    /// The read of the notice's record that has begun, with its write after an update, or a finished task before
-    /// that. The write stands outside the turn of the page's other writes, so that a slow one holds up no click.
-    /// </summary>
-    public Task Loading => Volatile.Read(ref _loaded)?.Task ?? Task.CompletedTask;
+    /// <summary>The work on the notice's record that was asked for last, which a background that stops waits for.</summary>
+    public Task LastWork => _record.Last;
 
     /// <summary>
     /// Waits for the notice's record, for no longer than <see cref="ProcessBounds.PageReadPatience"/>. A page that
@@ -64,22 +67,25 @@ internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, Pag
     /// </summary>
     public Task LoadAsync()
     {
-        var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (Interlocked.CompareExchange(ref _loaded, mine, null) is { } loading)
+        lock (_gate)
         {
-            return loading.Task;
+            return _loaded ??= _record.Add(ReadAsync);
         }
-
-        _ = LoadAsync(mine);
-        return mine.Task;
     }
 
-    /// <summary>The person has seen what is new: the notice goes from every tab, and the record says so. It never faults.</summary>
-    public async Task MarkSeenAsync()
+    /// <summary>
+    /// The person has seen what is new: the notice goes from every tab, and the record says so. It waits no longer than
+    /// <see cref="ProcessBounds.PageReadPatience"/>, and never faults.
+    /// </summary>
+    public Task MarkSeenAsync()
     {
-        await LoadAsync().ConfigureAwait(false);
+        // In turn behind the read, and before this returns, so that a background that stops now waits for both.
+        _ = LoadAsync();
+        return patience.EndsInTimeAsync(_record.Add(SetSeenAsync));
+    }
 
+    private async Task SetSeenAsync()
+    {
         UpdateNotice seen;
 
         lock (_gate)
@@ -93,41 +99,28 @@ internal sealed class AfterUpdateNotice(PageFacts facts, bool afterAnUpdate, Pag
         }
 
         push();
-
-        // The changelog page waits for this.
-        _ = await patience.EndsInTimeAsync(writes.Add(() => WriteAsync(seen))).ConfigureAwait(false);
+        await WriteAsync(seen).ConfigureAwait(false);
     }
 
-    private async Task LoadAsync(TaskCompletionSource loaded)
+    private async Task ReadAsync()
     {
-        // Opening a file holds the thread that asks, and the caller waits for this read only so long.
-        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        var record = await UpdateNoticeFile.ReadAsync(facts.DataRoot).ConfigureAwait(false);
+        var isNew = afterAnUpdate && !string.Equals(record?.Version, facts.Version, StringComparison.Ordinal);
 
-        try
+        // The start after an update. When the record already names this version, its notice was shown.
+        if (isNew)
         {
-            var record = await UpdateNoticeFile.ReadAsync(facts.DataRoot).ConfigureAwait(false);
-
-            // The start after an update. When the record already names this version, its notice was shown.
-            if (afterAnUpdate && !string.Equals(record?.Version, facts.Version, StringComparison.Ordinal))
-            {
-                record = new UpdateNotice(facts.Version, Seen: false);
-
-                lock (_gate)
-                {
-                    _notice = record;
-                }
-
-                await WriteAsync(record).ConfigureAwait(false);
-            }
-
-            lock (_gate)
-            {
-                _notice = record;
-            }
+            record = new UpdateNotice(facts.Version, Seen: false);
         }
-        finally
+
+        lock (_gate)
         {
-            _ = loaded.TrySetResult();
+            _notice = record;
+        }
+
+        if (isNew)
+        {
+            await WriteAsync(record!).ConfigureAwait(false);
         }
     }
 

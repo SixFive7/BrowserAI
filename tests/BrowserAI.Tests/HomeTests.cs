@@ -378,6 +378,66 @@ internal sealed class HomeTests
         await Assert.That((await PageRig.GetAsync(await next.HandOutAsync())).Body).Contains("Updated to BrowserAI 9.0.0");
     }
 
+    /// <summary>
+    /// A person can dismiss the notice, or open what is new, while its record is still being written. A background that
+    /// is stopped then waits for that as well, or the notice would come back.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ABackgroundThatStopsAtOnceKeepsThatTheNoticeWasSeen(bool opensWhatIsNew)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("notice-seen-at-a-stop");
+
+        var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
+
+        await File.WriteAllTextAsync(record, "8.0.0 seen\n");
+
+        await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
+        var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
+
+        try
+        {
+            var address = await pastThePatienceAsync(updated.HandOutAsync(opensWhatIsNew ? PageKind.Changelog : PageKind.Status));
+            var page = await pastThePatienceAsync(PageRig.GetAsync(address));
+
+            await Assert.That(page.Status).IsEqualTo(200);
+
+            if (!opensWhatIsNew)
+            {
+                await Assert.That((await pastThePatienceAsync(updated.ActAsync("{\"action\":\"dismiss-notice\"}"))).Status).IsEqualTo(204);
+            }
+
+            var stopped = updated.Page.DisposeAsync().AsTask();
+
+            // Long enough for a stop that waits for nothing.
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+            await reader.DisposeAsync();
+            await stopped;
+
+            await Assert.That((await File.ReadAllTextAsync(record)).Trim()).IsEqualTo("9.0.0 seen");
+        }
+        finally
+        {
+            await reader.DisposeAsync();
+        }
+
+        await using var next = await PageRig.CreateAsync(facts: facts => facts with { DataRoot = scratch.Path });
+
+        await Assert.That((await PageRig.GetAsync(await next.HandOutAsync())).Body).DoesNotContain("Updated to BrowserAI");
+
+        async Task<T> pastThePatienceAsync<T>(Task<T> asked)
+        {
+            await Assert.That(await WaitForAsync(() =>
+            {
+                updated.Clock.Advance(asked.IsCompleted ? TimeSpan.Zero : ProcessBounds.PageReadPatience);
+                return asked.IsCompleted;
+            })).IsTrue();
+
+            return await asked;
+        }
+    }
+
     [Test]
     public async Task AReadingThatFailsIsLoggedAndTheFiguresStay()
     {
