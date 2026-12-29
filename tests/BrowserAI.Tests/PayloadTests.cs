@@ -260,18 +260,18 @@ internal sealed class PayloadTests
         const string Committed = "1.0.0";
         const string Newest = "2.0.0";
 
-        var recorded = await runAsync("from-lock", "-FromLock");
+        var (taken, written, said) = await runAsync("from-lock", "-FromLock");
 
-        await Assert.That(recorded.Installed).Contains(Committed);
-        await Assert.That(recorded.Installed).DoesNotContain(Newest);
-        await Assert.That(recorded.Kept).IsEqualTo(LockOf(Committed));
-        await Assert.That(recorded.Output).Contains("Taking Node v20.0.0");
+        await Assert.That(taken).Contains(Committed);
+        await Assert.That(taken).DoesNotContain(Newest);
+        await Assert.That(written).IsEqualTo(LockOf(Committed));
+        await Assert.That(said).Contains("Taking Node v20.0.0");
 
-        var resolved = await runAsync("newest");
+        (taken, written, said) = await runAsync("newest");
 
-        await Assert.That(resolved.Installed).Contains(Newest);
-        await Assert.That(resolved.Kept).IsEqualTo(LockOf(Newest));
-        await Assert.That(resolved.Output).Contains("Resolving the newest Node LTS");
+        await Assert.That(taken).Contains(Newest);
+        await Assert.That(written).IsEqualTo(LockOf(Newest));
+        await Assert.That(said).Contains("Resolving the newest Node LTS");
 
         static async Task<(string Installed, string Kept, string Output)> runAsync(string label, params string[] arguments)
         {

@@ -51,6 +51,9 @@ internal sealed partial class UserPagesTests
         "Windows 11 only",
     ];
 
+    /// <summary>The two ways a page gives a size in MB: whole, and with one decimal.</summary>
+    private static readonly string[] SizeFormats = ["F0", "F1"];
+
     /// <summary>
     /// A page for users is short, has no correction note, and links only to pages for users. <c>docs/</c> holds
     /// nothing else, and only the front page has a link for builders.
@@ -233,7 +236,7 @@ internal sealed partial class UserPagesTests
     public async Task EveryDownloadSizeOnAPageIsTheProgramsOwn()
     {
         var known = BrowserProvisioner.FirstRunDownloadBytes.Values
-            .SelectMany(static bytes => new[] { "F0", "F1" }.Select(format => (bytes / 1_000_000d).ToString(format, CultureInfo.InvariantCulture)))
+            .SelectMany(static bytes => SizeFormats.Select(format => (bytes / 1_000_000d).ToString(format, CultureInfo.InvariantCulture)))
             .ToHashSet(StringComparer.Ordinal);
 
         var pages = await PagesAsync();

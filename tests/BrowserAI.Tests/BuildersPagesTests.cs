@@ -223,7 +223,7 @@ internal sealed partial class BuildersPagesTests
 
         await Assert.That(begins).IsGreaterThan(0);
 
-        var exceptions = ignore[begins..].Split('\n').Where(static line => line.StartsWith('!')).Select(static line => line[1..]).ToList();
+        var exceptions = ignore[begins..].Split('\n').Where(static line => line.StartsWith('!', StringComparison.Ordinal)).Select(static line => line[1..]).ToList();
 
         await Assert.That(string.Join(", ", exceptions.Where(path => !IsHeld(path, held)))).IsEmpty();
         await Assert.That(exceptions.Count).IsGreaterThan(1);
@@ -282,7 +282,7 @@ internal sealed partial class BuildersPagesTests
         method.CustomAttributes.Any(data => string.Equals(data.AttributeType.Name, attribute, StringComparison.Ordinal));
 
     private static bool IsHeld(string path, IEnumerable<string> held) =>
-        held.Any(file => path.EndsWith('/') ? file.StartsWith(path, StringComparison.Ordinal) : string.Equals(file, path, StringComparison.Ordinal));
+        held.Any(file => path.EndsWith('/', StringComparison.Ordinal) ? file.StartsWith(path, StringComparison.Ordinal) : string.Equals(file, path, StringComparison.Ordinal));
 
     /// <summary>The text under a heading, up to the next heading.</summary>
     private static string SectionOf(string page, string heading)
