@@ -244,6 +244,20 @@ internal sealed partial class BuildersPagesTests
         await Assert.That(IsHeld(".vscode/mcp.json", held)).IsFalse();
     }
 
+    /// <summary>
+    /// The ignore file has rules for names such as <c>Release</c>, at any depth. In a folder of the
+    /// repository with such a name the files that git holds stay, and a new one is left out of every commit
+    /// without a word.
+    /// </summary>
+    [Test]
+    public async Task NoFileInGitIsCoveredByARuleOfTheIgnoreFile()
+    {
+        await SuiteEnvironment.RequireGitAsync();
+
+        await Assert.That(string.Join(", ", await GitOracle.HeldAndIgnoredAsync())).IsEmpty();
+        await Assert.That(await GitOracle.HeldAndIgnoredAsync("LICENSE")).Contains("LICENSE");
+    }
+
     [Test]
     public async Task NoPageForBuildersIsTooLongToBeReadWhole()
     {

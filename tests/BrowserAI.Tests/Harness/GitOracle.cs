@@ -60,6 +60,19 @@ internal static class GitOracle
         ];
     }
 
+    /// <summary>
+    /// The files that git holds although a rule of the ignore file covers them, or one of
+    /// <paramref name="more"/>, which are rules of the same kind. What a person ignores in every repository does not count.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> HeldAndIgnoredAsync(params string[] more)
+    {
+        var (exitCode, output, error) = await RunAsync(["ls-files", "-z", "--cached", "--ignored", "--exclude-per-directory=.gitignore", .. more.Select(static rule => "--exclude=" + rule)]);
+
+        return exitCode is 0
+            ? output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            : throw new InvalidOperationException($"'git ls-files --ignored' exited {exitCode.ToString(CultureInfo.InvariantCulture)} in '{RepositoryLayout.Root.FullName}': {error}");
+    }
+
     /// <summary>The tag that is exactly at HEAD, or <see langword="null"/>.</summary>
     /// <remarks>
     /// <c>--exact-match</c> makes a commit past the tag an error and not a name like
