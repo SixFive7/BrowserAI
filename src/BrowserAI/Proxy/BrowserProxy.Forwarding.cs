@@ -77,7 +77,7 @@ internal sealed partial class BrowserProxy
         byte[]? payload = null;
 
         // The row's outcome comes before the answer goes out, so that an answer that cannot be sent does not change it.
-        Task FailAsync(string refusal)
+        Task failAsync(string refusal)
         {
             outcome = SessionStore.Failed;
             payload = Encoding.UTF8.GetBytes(refusal);
@@ -114,7 +114,7 @@ internal sealed partial class BrowserProxy
             {
                 if (await WaitForTheDownloadsAsync(call, live, tool, alsoNeeds, cancellationToken).ConfigureAwait(false) is { } whyNot)
                 {
-                    await FailAsync(whyNot).ConfigureAwait(false);
+                    await failAsync(whyNot).ConfigureAwait(false);
                     return;
                 }
 
@@ -129,7 +129,7 @@ internal sealed partial class BrowserProxy
             {
                 ProxyLog.ToolSwitchedOff(live.Logger, tool, live.Location.FullPath);
 
-                await FailAsync(offByNow).ConfigureAwait(false);
+                await failAsync(offByNow).ConfigureAwait(false);
                 return;
             }
 
@@ -146,7 +146,7 @@ internal sealed partial class BrowserProxy
 
                 if (resolved.Refusal is { } unresolved)
                 {
-                    await FailAsync(unresolved).ConfigureAwait(false);
+                    await failAsync(unresolved).ConfigureAwait(false);
                     return;
                 }
 
@@ -177,7 +177,7 @@ internal sealed partial class BrowserProxy
 
                 ProxyLog.PageToolAbandoned(live.Logger, tool, live.Location.FullPath);
 
-                await FailAsync(abandoned).ConfigureAwait(false);
+                await failAsync(abandoned).ConfigureAwait(false);
                 return;
             }
 
@@ -190,7 +190,7 @@ internal sealed partial class BrowserProxy
 
                 ProxyLog.ChildHasGone(live.Logger, tool, live.Location.FullPath);
 
-                await FailAsync(gone).ConfigureAwait(false);
+                await failAsync(gone).ConfigureAwait(false);
                 return;
             }
 
@@ -216,7 +216,7 @@ internal sealed partial class BrowserProxy
 
                 ProxyLog.BrowserRunsOnAnotherProfile(live.Logger, tool, live.Location.FullPath, elsewhere);
 
-                await FailAsync(other).ConfigureAwait(false);
+                await failAsync(other).ConfigureAwait(false);
                 return;
             }
 
@@ -229,7 +229,7 @@ internal sealed partial class BrowserProxy
             {
                 ProxyLog.ScreenshotPastChromiumsLimit(live.Logger, tool, live.Location.FullPath);
 
-                await FailAsync(repeated).ConfigureAwait(false);
+                await failAsync(repeated).ConfigureAwait(false);
                 return;
             }
 

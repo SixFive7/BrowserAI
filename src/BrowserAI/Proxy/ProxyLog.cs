@@ -14,9 +14,9 @@ internal static partial class ProxyLog
     /// <summary>What a line holds of a text that a caller sent, or of a refusal that quotes one.</summary>
     /// <remarks>
     /// A call can carry a megabyte, and the log is one for every session. The answer and the session's own record have the
-    /// text as a whole.
+    /// text as a whole. The messages that take such a text shorten it themselves, so that no caller has to think of it.
     /// </remarks>
-    public static string Short(string text) => text.Length <= LoggedCharacters ? text : text[..LoggedCharacters] + "...";
+    private static string Short(string text) => text.Length <= LoggedCharacters ? text : text[..LoggedCharacters] + "...";
 
     [LoggerMessage(
         EventId = 1,
@@ -56,11 +56,19 @@ internal static partial class ProxyLog
         Message = "'{Method}' was not forwarded: the browser for {Session} was closed, and browser calls are refused until browserai_resume.")]
     public static partial void SessionWasClosed(ILogger logger, string method, string session);
 
+    public static void UnknownSession(ILogger logger, string tool, string session)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            WriteUnknownSession(logger, tool, Short(session));
+        }
+    }
+
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Information,
         Message = "'{Tool}' named session '{Session}', which is not open in this process; the caller was told to resume it.")]
-    public static partial void UnknownSession(ILogger logger, string tool, string session);
+    private static partial void WriteUnknownSession(ILogger logger, string tool, string session);
 
     [LoggerMessage(
         EventId = 23,
@@ -128,30 +136,62 @@ internal static partial class ProxyLog
         Message = "'{Tool}' on the session at {Session} waits for the session's resume to finish starting its browser before it goes on.")]
     public static partial void WaitsForTheBrowserStart(ILogger logger, string tool, string session);
 
+    public static void ToolDoesNotExist(ILogger logger, string tool)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            WriteToolDoesNotExist(logger, Short(tool));
+        }
+    }
+
     [LoggerMessage(
         EventId = 26,
         Level = LogLevel.Information,
         Message = "'{Tool}' is not a tool this BrowserAI has; the call was refused and nothing ran.")]
-    public static partial void ToolDoesNotExist(ILogger logger, string tool);
+    private static partial void WriteToolDoesNotExist(ILogger logger, string tool);
+
+    public static void UnrecognisedArguments(ILogger logger, string tool, string arguments)
+    {
+        if (logger.IsEnabled(LogLevel.Warning))
+        {
+            WriteUnrecognisedArguments(logger, tool, Short(arguments));
+        }
+    }
 
     [LoggerMessage(
         EventId = 27,
         Level = LogLevel.Warning,
         Message = "'{Tool}' arrived with arguments its schema does not have ({Arguments}); the call was refused and nothing ran.")]
-    public static partial void UnrecognisedArguments(ILogger logger, string tool, string arguments);
+    private static partial void WriteUnrecognisedArguments(ILogger logger, string tool, string arguments);
+
+    public static void CallCannotBeRead(ILogger logger, string tool)
+    {
+        if (logger.IsEnabled(LogLevel.Warning))
+        {
+            WriteCallCannotBeRead(logger, Short(tool));
+        }
+    }
 
     [LoggerMessage(
         EventId = 31,
         Level = LogLevel.Warning,
         Message = "'{Tool}' arrived with half a character, or with one name twice, which cannot be read; the call was refused and nothing ran.")]
-    public static partial void CallCannotBeRead(ILogger logger, string tool);
+    private static partial void WriteCallCannotBeRead(ILogger logger, string tool);
 
     /// <summary>A call was refused for what it was given or left out. In the shared log it is the only trace of one that names no open session.</summary>
+    public static void CallRefused(ILogger logger, string tool, string reason)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            WriteCallRefused(logger, Short(tool), Short(reason));
+        }
+    }
+
     [LoggerMessage(
         EventId = 33,
         Level = LogLevel.Information,
         Message = "'{Tool}' was refused and nothing ran: {Reason}")]
-    public static partial void CallRefused(ILogger logger, string tool, string reason);
+    private static partial void WriteCallRefused(ILogger logger, string tool, string reason);
 
     [LoggerMessage(
         EventId = 30,
