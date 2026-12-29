@@ -29,14 +29,14 @@ The record cannot be the lock as well: a reader of a database sees only what is 
 - **A reader opens, reads and closes at once.** While it has the store open, Windows does not delete the file. `DestroyBesideALookTests`.
 - **Reading can create `browserai.data-wal` and `browserai.data-shm`**, so do not count on a folder staying as it was after a read. `SqliteStorageTests.AReadOnlyOpenInAWritableDirectoryRecoversACrashedLogAndLeavesAnIndexBehind`.
 - **A reader waits for a store that is busy or whose owner is just dying, and for nothing else.** `SessionLock.ReadStoreAsync` holds the list of codes. One more code there turns a refusal into a long wait.
-- **`SessionStore.OpenAsItStandsAsync` makes no file beside the store and does not see what is still in the write-ahead log.** It is for the owner of the session, when that log is absent or empty. No test sees another caller.
+- **`SessionStore.OpenAsItStandsAsync` makes no file beside the store and does not see what is still in the write-ahead log.** It is for the owner of the session, when that log is absent or empty. `HouseRuleTests.AMethodThatIsSafeForOneCallerHasNoOther`.
 - **There is no converter.** A store of another version is refused, and the refusal says which. `SqliteStorageTests.AStoreFromAnotherSchemaIsRefusedWithTheVersionAsTheReason`.
 - **Nothing is cut**, neither a value nor the number of rows. `SqliteStorageTests.NothingInTheStoreIsCappedByLengthOrByCount`.
 
 ## Calls into SQLite
 
-- **Open through `SqliteDatabase.Open`, always.** It calls `Sqlite.EnsureInitialized` first. Without that the published program ends with an access violation, and the tests do not show it, because they load another build of the library.
-- **Every declaration carries `DllImportSearchPath.SafeDirectories`**, all of them the same. `System32`, right in [`Interop\`](../Interop/AGENTS.md), is wrong here. The library is looked up once per process, so one wrong declaration can work for as long as another runs first. No test.
+- **Open through `SqliteDatabase.Open`, always.** It calls `Sqlite.EnsureInitialized` first. Without that the published program ends with an access violation, and the tests do not show it, because they load another build of the library. `HouseRuleTests.SqliteIsInitialisedBeforeAnythingElseOfItIsCalled`.
+- **Every declaration carries `DllImportSearchPath.SafeDirectories`**, all of them the same. `System32`, right in [`Interop\`](../Interop/AGENTS.md), is wrong here. The library is looked up once per process, so one wrong declaration can work for as long as another runs first. `HouseRuleTests.EveryNativeDeclarationLooksForItsLibraryInTheOnePlaceItIsIn`.
 - **Pass the length of a text in bytes and bind it with `Sqlite.Transient`.** With a length of -1 a value ends at its first zero byte. `SqliteStorageTests.AStoredValueCarryingAZeroByteComesBackWhole`.
 - **One statement for each `Prepare`; several go through `Execute`.** SQLite compiles the first and says nothing of the rest.
 

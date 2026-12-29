@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using BrowserAI.Interop;
 using W = Windows.Win32;
 
@@ -29,7 +30,7 @@ namespace BrowserAI.Tests;
 /// modes are choices and not layout: nothing here sees them, and <c>ProcessLogTests</c> does.
 /// </para>
 /// </remarks>
-internal sealed class InteropLayoutTests
+internal sealed partial class InteropLayoutTests
 {
     /// <summary>The hand-written structs, each with the type that nests it and its expected size.</summary>
     private static readonly (string Owner, string Nested, int Expected)[] Structs =
@@ -71,6 +72,23 @@ internal sealed class InteropLayoutTests
 
         // The WTSINFOW that WTSQuerySessionInformationW answers. The product declares the size and one field.
         (nameof(WindowsSession), "SessionInfo", 216),
+
+        // Which program keeps a file open, as the Restart Manager names it.
+        (nameof(RestartManager), "RmUniqueProcess", 12),
+        (nameof(RestartManager), "RmProcessInfo", 668),
+
+        // Whether a program's file is a link, what a job may not do on the desktop, and who started a process.
+        (nameof(JobLauncher), "FileAttributeTagInfo", 8),
+        (nameof(JobObject), "JobObjectBasicUiRestrictions", 4),
+        (nameof(ProcessLiveness), "ProcessBasicInformation", 48),
+    ];
+
+    /// <summary>The program, the page and the setup, and what both stand on.</summary>
+    private static readonly Assembly[] ProductAssemblies =
+    [
+        typeof(InputActivity).Assembly,
+        typeof(BrowserAI.App.PersonStart).Assembly,
+        typeof(JobObject).Assembly,
     ];
 
     /// <summary>Resolves one of the product's private nested interop structs by name.</summary>
@@ -78,12 +96,11 @@ internal sealed class InteropLayoutTests
     {
         // Every product assembly is searched, because which binary holds a struct says nothing about its
         // layout.
-        var ownerType =
-            typeof(InputActivity).Assembly.GetType($"BrowserAI.Interop.{owner}", throwOnError: false)
-            ?? typeof(JobObject).Assembly.GetType($"BrowserAI.Interop.{owner}", throwOnError: false)
-            ?? typeof(NativeFile).Assembly.GetType($"BrowserAI.Interop.{owner}", throwOnError: false)
+        var ownerType = ProductAssemblies
+            .Select(assembly => assembly.GetType($"BrowserAI.Interop.{owner}", throwOnError: false))
+            .FirstOrDefault(found => found is not null)
             ?? throw new InvalidOperationException(
-                $"Neither product assembly declares BrowserAI.Interop.{owner}, so the oracle cannot "
+                $"No product assembly declares BrowserAI.Interop.{owner}, so the oracle cannot "
                 + "check the structs it nests. Either the type was renamed, in which case update this "
                 + "test, or it was deleted, in which case delete its rows.");
 
@@ -102,14 +119,26 @@ internal sealed class InteropLayoutTests
     [Test]
     public async Task TheOracleReachesEveryStruct()
     {
-        // The count keeps a row from disappearing unnoticed.
-        await Assert.That(Structs.Length).IsEqualTo(18);
+        // Read from the source, so that a new struct without a row is red here.
+        var declared = new List<string>();
+
+        foreach (var file in RepositoryLayout.ProductSourceFiles)
+        {
+            declared.AddRange(HandWrittenStruct().Matches(await RepositoryLayout.ReadCodeAsync(file)).Select(static match => match.Groups["name"].Value));
+        }
+
+        await Assert.That(string.Join(", ", declared.Order(StringComparer.Ordinal)))
+            .IsEqualTo(string.Join(", ", Structs.Select(static row => row.Nested).Order(StringComparer.Ordinal)));
 
         foreach (var (owner, nested, _) in Structs)
         {
             await Assert.That(Nested(owner, nested)).IsNotNull();
         }
     }
+
+    /// <summary>A struct with a layout of its own, as the product's source declares it.</summary>
+    [GeneratedRegex(@"\[StructLayout\([^\]]*\)\]\s*(?:(?:private|internal|public|readonly|unsafe)\s+)*struct\s+(?<name>\w+)")]
+    private static partial Regex HandWrittenStruct();
 
     /// <summary>Both buffers handed to <c>CreateProcessW</c> are NUL-terminated and never empty.</summary>
     /// <remarks>
@@ -193,6 +222,19 @@ internal sealed class InteropLayoutTests
         // would make every sign-in another one.
         await Assert.That((int)Marshal.OffsetOf(Nested(nameof(WindowsSession), "SessionInfo"), "LogonTime")).IsEqualTo(200);
         await Assert.That((int)Marshal.OffsetOf<W.System.RemoteDesktop.WTSINFOW>("LogonTime")).IsEqualTo(200);
+
+        await Assert.That(SizeOfMetadata("RmUniqueProcess")).IsEqualTo(12);
+        await Assert.That(SizeOfMetadata("RmProcessInfo")).IsEqualTo(668);
+        await Assert.That(SizeOfMetadata("FileAttributeTagInfo")).IsEqualTo(8);
+        await Assert.That(SizeOfMetadata("JobObjectBasicUiRestrictions")).IsEqualTo(4);
+        await Assert.That(SizeOfMetadata("ProcessBasicInformation")).IsEqualTo(48);
+
+        // The name a person reads for the program that keeps a file open, and the parent whose end BrowserAI
+        // follows.
+        await Assert.That((int)Marshal.OffsetOf(Nested(nameof(RestartManager), "RmProcessInfo"), "AppName")).IsEqualTo(12);
+        await Assert.That((int)Marshal.OffsetOf<W.System.RestartManager.RM_PROCESS_INFO>("strAppName")).IsEqualTo(12);
+        await Assert.That((int)Marshal.OffsetOf(Nested(nameof(ProcessLiveness), "ProcessBasicInformation"), "InheritedFromUniqueProcessId")).IsEqualTo(40);
+        await Assert.That((int)Marshal.OffsetOf<W.System.Threading.PROCESS_BASIC_INFORMATION>("InheritedFromUniqueProcessId")).IsEqualTo(40);
 
         // DEVMODEW's own size, which Windows refuses the call without, and the two fields read
         // from it. The metadata nests its first union, so the fields are found by name alone.
@@ -373,6 +415,11 @@ internal sealed class InteropLayoutTests
         "JobObjectBasicAccountingInformation" => sizeof(W.System.JobObjects.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION),
         "DevMode" => sizeof(W.Graphics.Gdi.DEVMODEW),
         "SessionInfo" => sizeof(W.System.RemoteDesktop.WTSINFOW),
+        "RmUniqueProcess" => sizeof(W.System.RestartManager.RM_UNIQUE_PROCESS),
+        "RmProcessInfo" => sizeof(W.System.RestartManager.RM_PROCESS_INFO),
+        "FileAttributeTagInfo" => sizeof(W.Storage.FileSystem.FILE_ATTRIBUTE_TAG_INFO),
+        "JobObjectBasicUiRestrictions" => sizeof(W.System.JobObjects.JOBOBJECT_BASIC_UI_RESTRICTIONS),
+        "ProcessBasicInformation" => sizeof(W.System.Threading.PROCESS_BASIC_INFORMATION),
         _ => throw new ArgumentOutOfRangeException(nameof(nested), nested, "Not one of the hand-written structs."),
     };
 }

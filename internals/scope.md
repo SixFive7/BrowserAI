@@ -25,7 +25,7 @@ This page draws the line between what BrowserAI does itself and what it leaves t
 | Drive Playwright itself, through `Microsoft.Playwright` or another binding | Pass a call to the server | `ForbiddenDependencyTests.NoProjectDrivesPlaywrightDirectly` |
 | Write the schema or the description of one of Playwright's tools in C# | Take it from `tools-list.json`; put advice in the `note` of its row in [`tool-verdicts.json`](../tool-verdicts.json) | `BuiltInToolListTests`, `LosslessPassthroughTests` |
 | Rename one of Playwright's tools | Keep the name, so that what an agent knows about Playwright stays true | `LosslessPassthroughTests` |
-| Offer a tool that is put together from several of Playwright's | Let the agent make the calls | Only a review |
+| Offer a tool that is put together from several of Playwright's | Let the agent make the calls | `ForbiddenDependencyTests.OnlyTheNamedPlacesCallAToolOfPlaywrightsOfTheirOwn` for a new place that calls one, a review for the rest |
 | Build the page snapshot, its element references, the text of an answer or an error of Playwright a second time | Pass on what the server says | `LosslessPassthroughTests` for the bytes of an answer, a review for the rest |
 
 BrowserAI calls a tool of Playwright's on its own account in three cases only: to bring a resumed session's tabs back (`FirefoxRestore`, `DeviceTabs`), to close the browser before its server ends (`LiveSession`), and to read which page is open before `browserai_page_tool` runs a tool of that page (`SessionManager`).

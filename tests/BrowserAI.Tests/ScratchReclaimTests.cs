@@ -152,6 +152,39 @@ internal sealed partial class ScratchReclaimTests
     }
 
     /// <summary>
+    /// The sweep of the session index takes the entries of sessions under the scratch root. The person's own
+    /// session stays in it, also when its folder's name only begins like the scratch root's.
+    /// </summary>
+    [Test]
+    public async Task OnlyAnIndexEntryOfASessionUnderTheScratchRootIsTaken()
+    {
+        using var index = await ScratchDirectory.CreateAsync("reclaim-index");
+
+        const string Root = @"C:\Users\someone\AppData\Local\BrowserAI-test-scratch";
+
+        (string Name, string Session, bool Stays)[] entries =
+        [
+            ("under", Root + @"\slice-1\session", false),
+            ("under-in-another-case", Root.ToUpperInvariant() + @"\slice-2\session", false),
+            ("beside", Root + @"-kept\session", true),
+            ("elsewhere", @"C:\Users\someone\work\session", true),
+        ];
+
+        foreach (var (name, session, _) in entries)
+        {
+            await File.WriteAllTextAsync(Path.Combine(index.Path, name), session + "\n");
+        }
+
+        await ScratchRoot.ReclaimStrayIndexEntriesAsync(index.Path, Root);
+
+        var wrong = entries
+            .Where(entry => File.Exists(Path.Combine(index.Path, entry.Name)) != entry.Stays)
+            .Select(entry => $"{entry.Session} {(entry.Stays ? "was taken" : "was left")}");
+
+        await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
+    }
+
+    /// <summary>
     /// A deletion as the reclaim names it: the folder, the UTC moment, and the host that deleted it as
     /// <c>pid@createdFileTime</c>.
     /// </summary>

@@ -99,7 +99,7 @@ A filter in `McpServerOptions.Filters.Message.IncomingFilters` sees a request wi
 The client gets a success frame with `isError: true` and a text that names no cause. This is one more reason why BrowserAI has no typed handlers.
 
 - **Holds for:** ModelContextProtocol 2.5.0
-- **Relied on by:** `BrowserProxy`, `LosslessPassthroughTests.AChildThatDiesMidCallProducesANamedErrorRatherThanASuccess`
+- **Relied on by:** `BrowserProxy`, `ErrorCatalogueTests.TheBrowserServerEndedDuringTheCallRowIsEmittedByAChildThatDiesUnderACall`
 - **Check again:** throw from a `CallToolHandler` and read the frame that arrives.
 
 ### It tells the child about a cancelled call itself

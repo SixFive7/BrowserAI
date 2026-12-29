@@ -36,21 +36,6 @@ internal static class LockFile
 
     private const string ClientProcessNameProperty = "clientProcessName";
 
-    /// <summary>Writes the holder record into place and then takes the directory, for the session's life.</summary>
-    /// <remarks>
-    /// An acquisition that has to tell "the lock file was written and could not be held" from "nothing was
-    /// changed" calls <see cref="WriteAsync"/> and <see cref="Hold"/> itself.
-    /// </remarks>
-    /// <exception cref="IOException">The write, the rename or the hold failed.</exception>
-    public static async Task<LockFileHold> TakeAndWriteAsync(string path, LockFileHolder holder)
-    {
-        await WriteAsync(path, holder).ConfigureAwait(false);
-
-        // The caller holds the per-directory gate and the file names this process, so nobody else can own it. A
-        // sharing violation here is a passing probe, such as the one browserai_list makes, and is waited out.
-        return await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => Hold(path)).ConfigureAwait(false);
-    }
-
     /// <summary>Writes the holder record into place and takes nothing.</summary>
     /// <remarks>
     /// The temporary file is in the same directory, because a rename is atomic only within one volume. The
@@ -94,7 +79,7 @@ internal static class LockFile
     /// </remarks>
     /// <exception cref="IOException">Somebody else holds it, or it is not there.</exception>
     public static LockFileHold Hold(string path) =>
-        new(new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous), path);
+        new(new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous));
 
     /// <summary>Whether anything holds a session directory at this moment, without taking it.</summary>
     /// <remarks>
@@ -323,30 +308,10 @@ internal sealed class LockFileHold : IDisposable
 {
     private readonly FileStream _stream;
 
-    internal LockFileHold(FileStream stream, string path)
-    {
-        _stream = stream;
-        Path = path;
-    }
-
-    /// <summary>The lock file this hold is on.</summary>
-    public string Path { get; }
+    internal LockFileHold(FileStream stream) => _stream = stream;
 
     /// <summary>Whether the handle is still open.</summary>
     public bool IsHeld => _stream.SafeFileHandle is { IsClosed: false, IsInvalid: false };
-
-    /// <summary>What the lock file says, read through the handle already open, or <see langword="null"/> for an empty file.</summary>
-    /// <exception cref="InvalidDataException">The file is not one of ours.</exception>
-    public async Task<LockFileHolder?> ReadHolderAsync()
-    {
-        _stream.Position = 0;
-
-        using var buffer = new MemoryStream();
-
-        await _stream.CopyToAsync(buffer).ConfigureAwait(false);
-
-        return buffer.Length is 0 ? null : LockFile.Parse(buffer.ToArray(), Path);
-    }
 
     /// <inheritdoc />
     public void Dispose() => _stream.Dispose();

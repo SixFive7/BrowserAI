@@ -18,9 +18,9 @@ namespace BrowserAI.Tests;
 /// product's source.
 /// </summary>
 /// <remarks>
-/// The test host is no Velopack install, so what only an install has is checked in the source. No test installs a
-/// real update; <c>internals/kb/installer.md</c> says what one does. The markers are files that
-/// builds before 2.0.0 make, and hold open while they run.
+/// The test host is no Velopack install, so what only an install has is checked in the source.
+/// <c>RealInstallerTests.Update.cs</c> installs a real update, and <c>internals/kb/installer.md</c> says what one
+/// does. The markers are files that builds before 2.0.0 make, and hold open while they run.
 /// </remarks>
 internal sealed class UpdateTests
 {
@@ -120,7 +120,7 @@ internal sealed class UpdateTests
 
         // An old manifest that really was served: it is valid and its version is allowed, and only its package id is
         // wrong.
-        var stale = FeedComplaints(StaleAugustManifest);
+        var stale = FeedComplaints(OutOfDateManifest);
 
         await Assert.That(stale.Count).IsEqualTo(1);
         await Assert.That(stale[0]).Contains(FirstPackId);
@@ -128,7 +128,7 @@ internal sealed class UpdateTests
     }
 
     /// <summary>An out-of-date manifest, exactly as the feed served it with a 200.</summary>
-    private const string StaleAugustManifest =
+    private const string OutOfDateManifest =
         "{\"Assets\":[{\"PackageId\":\"BrowserAI\",\"Version\":\"1.0.0\",\"Type\":\"Full\","
         + "\"FileName\":\"BrowserAI-1.0.0-full.nupkg\",\"SHA1\":\"3F5A924DCA12B9BA1B4BCD4C7C7AFBAE1465156E\","
         + "\"SHA256\":\"D4BCCF54BB6F3BEF2FC8237E40307024880708053B4A43D1A54A3A4AE0ED9074\",\"Size\":49106362}]}";
@@ -401,11 +401,10 @@ internal sealed class UpdateTests
             .IsLessThanOrEqualTo(UpdateBudgets.CrashTripwire)
             .Because("the tripwire says reaching it means an inner timer failed; that is only true while the inner timers fit inside it");
 
-        // The defaults are the four numbers that ship.
+        // The defaults are the three numbers that ship.
         await Assert.That(UpdateBudgets.Default.Check).IsEqualTo(UpdateBudgets.CheckBudget);
         await Assert.That(UpdateBudgets.Default.Absolute).IsEqualTo(UpdateBudgets.AbsoluteBudget);
         await Assert.That(UpdateBudgets.Default.Stall).IsEqualTo(UpdateBudgets.StallBudget);
-        await Assert.That(UpdateBudgets.Default.Tripwire).IsEqualTo(UpdateBudgets.CrashTripwire);
     }
 
     /// <summary>
@@ -473,7 +472,6 @@ internal sealed class UpdateTests
         var velopack = program.IndexOf("VelopackStartup.RunAndServeLifecycleHooksAsync(", StringComparison.Ordinal);
 
         await Assert.That(velopack).IsGreaterThan(-1);
-        await Assert.That(program).DoesNotContain("VelopackStartup.RunWithoutLifecycleHooks(");
 
         // Not in the configuration app as well: a second call in one process would serve the hooks twice, and read
         // variables that the first one has cleared.
@@ -499,13 +497,13 @@ internal sealed class UpdateTests
 
             if (at < 0)
             {
-                late.Add($"'{after}' is no longer in Program.cs at all, so this arm is guarding nothing. Re-point it at whatever took its place -- the property is that every startup step runs AFTER VelopackStartup.Run, which also serves the installer's fast-exit hooks.");
+                late.Add($"'{after}' is no longer in Program.cs at all, so this arm is guarding nothing. Re-point it at whatever took its place -- the property is that every startup step runs AFTER VelopackStartup.RunAndServeLifecycleHooksAsync, which also serves the installer's fast-exit hooks.");
                 continue;
             }
 
             if (at < velopack)
             {
-                late.Add($"'{after}' now runs BEFORE VelopackStartup.Run, which also serves the installer's fast-exit hooks");
+                late.Add($"'{after}' now runs BEFORE VelopackStartup.RunAndServeLifecycleHooksAsync, which also serves the installer's fast-exit hooks");
             }
         }
 

@@ -19,7 +19,7 @@ For whoever changes how a session is found, taken, used, closed or deleted. The 
 - **Only a sharing violation means that somebody holds the session.** Every other answer of the first look goes on to the named lock, which decides. `SessionLockTests.AProbeThatFindsTheDirectoryFreeStillProvesItAtTheGate`.
 - **`SessionLock.ProbeLiveness` takes no lock and opens no record.** `SessionLockTests.TheLivenessProbeTakesNoLockAndOpensNoDatabase`. Whatever cannot be read is said to be unknown, never free: `SessionListTests.ListSaysWhichSessionsAreInUseAndNeverPrintsCouldNotTellAsFree`.
 - **Only the hold that follows this process's own write waits for a handle of somebody else to go.** `SessionLockTests.TheOnlyOpenThatWaitsAHandleOutIsTheOneThatFollowsOurOwnWrite`.
-- **`TryTakeWithoutWritingAsync` is for deleting a session and for nothing else.** No test sees a second caller.
+- **`TryTakeWithoutWritingAsync` is for deleting a session and for nothing else.** `HouseRuleTests.AMethodThatIsSafeForOneCallerHasNoOther`.
 - **A new writer of `SessionLock` checks `_disposed` and hands its statement to the store inside the lock `_inProcess`, and awaits it outside.** Awaited inside, one slow disk stops every caller of the session. `SessionLockTests.AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession` and `.EveryWriterIsRefusedOnceAReleaseAndDeleteHasMarkedTheSession`.
 
 ## The record

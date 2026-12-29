@@ -350,7 +350,7 @@ internal sealed class SqliteStorageTests
         var lockFile = Path.Combine(scratch.Path, LockFile.FileName);
         var data = Path.Combine(scratch.Path, SessionStore.DataFileName);
 
-        using var hold = await LockFile.TakeAndWriteAsync(lockFile, LockFileHolder.ForThisProcess());
+        using var hold = await LockFiles.TakeAsync(lockFile, LockFileHolder.ForThisProcess());
         await using var writer = await SessionStore.OpenForWritingAsync(data);
 
         await writer.RecordAcquisitionAsync([new StoredStatement("purpose", Now(), "be read from while it is being written to")]);

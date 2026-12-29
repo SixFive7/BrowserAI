@@ -98,7 +98,7 @@ internal sealed class LowPriorityTests
         {
             // Said and not asserted, because a failure here would take the place of the test's own.
             await SayAsync($"the last background: {await background.EndAsync()}");
-            File.Delete(PublishedBackground.RecordFor(PublishedSlice.InheritedEnvironment(), [], pipe));
+            File.Delete(PublishedBackground.RecordFor([], pipe));
         }
 
         var table = string.Join(Environment.NewLine, readings);
@@ -650,7 +650,7 @@ internal sealed class LowPriorityTests
                 _ = starter.StandardOutput.CopyToAsync(Stream.Null);
                 _ = starter.StandardError.CopyToAsync(Stream.Null);
 
-                var record = PublishedBackground.RecordFor(environment, [], pipe);
+                var record = PublishedBackground.RecordFor([], pipe);
                 var waited = Stopwatch.StartNew();
 
                 while (!NamedPipes.HasFreeInstanceNow(pipe)

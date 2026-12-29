@@ -166,6 +166,14 @@ A build for testing samples its own threads, and on Windows that sampler can end
 - **Relied on by:** `StackProfilerTests.AgainstARealChromiumASessionsBrowserStartsNoStackSamplingProfiler`
 - **Check again:** the test looks for a thread named `StackSamplingProfiler` in the browser's main process.
 
+### Some of its processes run outside the sandbox
+
+The process that does Chromium's network traffic has no sandbox on Windows: its command line says `--service-sandbox-type=none`. A few helpers have none either, such as the one that imports another browser's bookmarks. That is Chromium's own default, with BrowserAI and without it. The processes that show pages do have one. So a test may ask that no process carries `--no-sandbox`, and not that each has a sandbox.
+
+- **Holds for:** Chromium 160.0.8195.19
+- **Relied on by:** `SandboxFlagTests.NoProcessOfOurBrowserRunsWithTheSandboxDisabled`
+- **Check again:** read the command line of the process with `--utility-sub-type=network.mojom.NetworkService`. Chromium's source has the default in `sandbox/policy/features.cc`, as `kNetworkServiceSandbox`.
+
 ### A screenshot larger than 16,384 pixels repeats itself
 
 Past 16,384 pixels on a side, a PNG or JPEG has the size that was asked for and shows its first 16,384 pixels again. The answer calls it a success. It happens for a page and for one element, hidden and visible. BrowserAI reads the size in the image's header and refuses such an answer. A WebP past 16,383 pixels fails with an error of its own, `Unable to encode screenshot`.

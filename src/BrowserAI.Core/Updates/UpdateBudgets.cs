@@ -15,9 +15,6 @@ internal sealed record UpdateBudgets
     /// <summary>How long the download may make no progress at all.</summary>
     public required TimeSpan Stall { get; init; }
 
-    /// <summary>The outer deadline.</summary>
-    public required TimeSpan Tripwire { get; init; }
-
     /// <summary>
     /// The whole download, end to end. Half an hour carries 112 MB at 500 kbit/s, more than twice the
     /// full package, and slower than any link the browser downloads would work on.
@@ -93,7 +90,6 @@ internal sealed record UpdateBudgets
         Check = CheckBudget,
         Absolute = AbsoluteBudget,
         Stall = StallBudget,
-        Tripwire = CrashTripwire,
     };
 
     /// <summary>How long a version waits after a number of tries that installed nothing, counted from the last one.</summary>
@@ -107,19 +103,5 @@ internal sealed record UpdateBudgets
         }
 
         return wait < FailedUpdateLongestWait ? wait : FailedUpdateLongestWait;
-    }
-
-    /// <summary>The same bounds, divided by one factor, so that they keep their proportions.</summary>
-    public UpdateBudgets Scaled(double factor)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(factor, 0);
-
-        return new UpdateBudgets
-        {
-            Check = Check / factor,
-            Absolute = Absolute / factor,
-            Stall = Stall / factor,
-            Tripwire = Tripwire / factor,
-        };
     }
 }

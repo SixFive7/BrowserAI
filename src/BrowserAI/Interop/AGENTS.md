@@ -18,8 +18,8 @@ For whoever adds or changes a `[LibraryImport]` declaration. The rules hold for 
 
 ## Declarations
 
-- **Every declaration here carries `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`**, so that a DLL of the same name beside the program is never loaded. No test reads the attribute.
-- **Read `Marshal.GetLastPInvokeError()` in the statement after the call**, and only for a declaration with `SetLastError = true`. A call such as `File.Exists` in between sets it to 0, and without the flag it is 0 or an old value; the log then says that nothing was wrong. No test sees this.
+- **Every declaration here carries `[DefaultDllImportSearchPaths(DllImportSearchPath.System32)]`**, so that a DLL of the same name beside the program is never loaded. `HouseRuleTests.EveryNativeDeclarationLooksForItsLibraryInTheOnePlaceItIsIn`.
+- **Read `Marshal.GetLastPInvokeError()` in the statement after the call**, and only for a declaration with `SetLastError = true`. A call such as `File.Exists` in between sets it to 0, and without the flag it is 0 or an old value; the log then says that nothing was wrong. `HouseRuleTests.WindowsLastErrorIsReadRightAfterTheNativeCallItIsAbout` sees a call in between, and not a property that makes one.
 - **Never wait on a handle with a blocking call.** `HandleWaits.WhenSignaledAsync` waits without holding a thread. `build/BannedSymbols.txt` stops the .NET ways and cannot see a native wait function; `StarvedPoolTests` runs the waiting paths with one worker.
 - **A raw handle value that is used after the expression that read it needs `DangerousAddRef` and `DangerousRelease` around its use.** Otherwise the handle can be closed, and its number given to something else, while Windows still reads it. `HouseRuleTests.EveryRawHandleThatOutlivesItsExpressionIsRefCounted` sees that a file has such a pair, not that it stands in the right place.
 - `AllowUnsafeBlocks` is on for the declarations and for handing them a buffer, and for nothing else.

@@ -359,7 +359,7 @@ The class is `Chrome_MessageWindow` and the title is the profile's folder, with 
 `FindWindowExW` then answers nothing with error 1400, which looks like the end of the list. The walk starts again when it reads that error.
 - **Holds for:** build 26300
 - **Relied on by:** `MessageWindows.Walk`
-- **Check again:** `MessageWindowTests.TheWalkKeepsFindingAStableWindowWhileOtherWindowsAreDestroyedUnderIt`.
+- **Check again:** `MessageWindowTests.ARealWalkFindsBothWindowsAndIsToldWhenItsPlaceHasGone`. What the walk does with it: `MessageWindowTests.AWalkThatLosesItsPlaceStartsAgainUntilItsBudgetIsUsedUp`.
 
 ### `GetWindowTextW` reads another process's title without asking that process
 Microsoft's page says that it sends a message, which a hung browser would not answer. In fact Windows reads its own copy. Any program can give its window such a title, so a title is checked before a file call is made on it.

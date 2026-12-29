@@ -50,35 +50,6 @@ internal sealed class ClientRecognitionTests
         await Assert.That(ClientRecognition.Reconnect(clientName, parent, entrypoint)).IsEqualTo(expected);
 
     /// <summary>
-    /// <see cref="ClientRecognition.ReadsTheParent"/> is the one switch between the two behaviours, and the
-    /// product has it on.
-    /// </summary>
-    [Test]
-    public async Task WithTheParentUnreadEveryClaudeCodeSessionIsUnknownAndCodexIsNot()
-    {
-        await Assert.That(ClientRecognition.ReadsTheParent).IsTrue().Because("the product reads the parent's command line");
-
-        (string Parent, string Entrypoint)[] sessions =
-        [
-            ("claude -p \"open the page\"", "sdk-cli"),
-            ("\"C:\\Program Files\\Claude\\claude.exe\"", "cli"),
-            ("claude --output-format stream-json", "claude-vscode"),
-        ];
-
-        foreach (var (parent, entrypoint) in sessions)
-        {
-            // Read, each is told.
-            await Assert.That(ClientRecognition.Reconnect(ClientRecognition.ClaudeCode, parent, entrypoint, readsTheParent: true)).IsNotEqualTo(RelayReconnect.Unknown);
-
-            // Unread, none is.
-            await Assert.That(ClientRecognition.Reconnect(ClientRecognition.ClaudeCode, parent, entrypoint, readsTheParent: false)).IsEqualTo(RelayReconnect.Unknown);
-            await Assert.That(ClientRecognition.Reconnect(ClientRecognition.ClaudeCode, parentCommandLine: null, entrypoint, readsTheParent: false)).IsEqualTo(RelayReconnect.Unknown);
-        }
-
-        await Assert.That(ClientRecognition.Reconnect(ClientRecognition.Codex, "codex exec", "cli", readsTheParent: false)).IsEqualTo(RelayReconnect.NewConversation);
-    }
-
-    /// <summary>
     /// A VS Code tab and <c>claude -p</c> both need nothing after an update and are two kinds, because only the
     /// tab has a window.
     /// </summary>

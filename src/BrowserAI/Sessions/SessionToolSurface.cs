@@ -106,22 +106,6 @@ internal static class SessionToolSurface
     /// <remarks>Kept because an app may start to cut them, and <see cref="SessionDescription"/> stands in every tool of Playwright's.</remarks>
     public const int ParameterDescriptionMaximumCharacters = Proxy.ClientTruncationBudget.ParameterDescriptionCharacters;
 
-    /// <summary>The tools of Playwright's <c>network</c>, <c>pdf</c> and <c>testing</c> capabilities. Tests check that every session has them.</summary>
-    /// <remarks><c>browser_run_code_unsafe</c> is not one of them: it is a core tool, which every session has anyway.</remarks>
-    public static IReadOnlyList<string> NewlyGrantedTools { get; } =
-    [
-        "browser_route",
-        "browser_route_list",
-        "browser_unroute",
-        "browser_network_state_set",
-        "browser_pdf_save",
-        "browser_generate_locator",
-        "browser_verify_element_visible",
-        "browser_verify_text_visible",
-        "browser_verify_list_visible",
-        "browser_verify_value",
-    ];
-
     /// <summary>BrowserAI's own tools, in the order they are offered: what a model needs first comes first.</summary>
     public static IReadOnlyList<string> Names { get; } = [Init, Resume, Close, CatchUp, List, Destroy, ChangePurpose, ReinstallBrowser, PageTool, WaitForResult];
 

@@ -749,10 +749,14 @@ internal sealed class SessionLockTests
         await Assert.That(LockScopes.NeverWaits).IsNotEqualTo(LockScopes.PerDirectoryGate);
     }
 
+    /// <summary>
+    /// The product's named mutexes, events and semaphores are made in one file, which refuses a name outside
+    /// <c>Global\</c>. Its pipes are named too: they are made in <c>NamedPipes.cs</c>, and Windows keeps their
+    /// names apart from these.
+    /// </summary>
     [Test]
-    public async Task TheProductCreatesNamedKernelObjectsInExactlyOnePlace()
+    public async Task TheProductCreatesItsNamedMutexesAndEventsInExactlyOnePlace()
     {
-        // One file in the product creates named kernel objects, and it refuses a name outside Global\.
         var creators = new List<string>();
 
         foreach (var file in RepositoryLayout.SourceAndScriptFiles.Where(IsProductCode))
@@ -1087,9 +1091,7 @@ internal sealed class SessionLockTests
 
                     if (!released)
                     {
-#pragma warning disable CA1849 // This suppresses nothing: the write is awaited.
                         await File.WriteAllTextAsync($"{ready}.go", "go");
-#pragma warning restore CA1849
                         released = true;
                     }
                 }
@@ -1177,6 +1179,8 @@ internal sealed class SessionLockTests
     /// <see cref="RenameWindow.Budget"/>, because a refused open is retried as if a rename were in flight.
     /// </remarks>
     [Test]
+    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
+    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task AWriteThatLandedSaysSoAndOnlyAWriteThatDidNotSaysNothingChanged()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-write-landed");
@@ -1438,6 +1442,8 @@ internal sealed class SessionLockTests
     /// nobody else can become the owner; an open that asks who owns the directory must never wait.
     /// </remarks>
     [Test]
+    // It waits out a whole budget, so it starts early: at the end of a run, everything would wait for it alone.
+    [ExecutionPriority(TUnit.Core.Enums.Priority.High)]
     public async Task ATransientHandleIsWaitedOutByTheHoldAndAPermanentOneIsStillReported()
     {
         using var scratch = await ScratchDirectory.CreateAsync("session-transient");
@@ -1521,6 +1527,7 @@ internal sealed class SessionLockTests
         await first.Acquired!.DisposeAsync();
 
         var before = await File.ReadAllTextAsync(path.LockFile);
+        var record = (await SessionLock.ReadRecordAsync(path))!;
 
         var refused = await SessionLock.TryAcquireAsync(
             path,
@@ -1539,8 +1546,15 @@ internal sealed class SessionLockTests
             await refused.Acquired.DisposeIfTakenAsync();
         }
 
-        // The guard is byte for byte what it was.
+        // The guard is byte for byte what it was, and the record says what it said.
         await Assert.That(await File.ReadAllTextAsync(path.LockFile)).IsEqualTo(before);
+
+        var kept = (await SessionLock.ReadRecordAsync(path))!;
+
+        await Assert.That(kept.Browser).IsEqualTo("firefox");
+        await Assert.That(kept.Purpose).IsEqualTo("the session that is already here");
+        await Assert.That(kept.HolderHistory.Count).IsEqualTo(record.HolderHistory.Count);
+        await Assert.That(kept.LogLength).IsEqualTo(record.LogLength);
 
         // Without the flag the same directory is taken over, which a resume needs.
         var reclaimed = await SessionLock.TryAcquireAsync(path, Request("a resume"), NullLogger.Instance);
@@ -1605,9 +1619,8 @@ internal sealed class SessionLockTests
             .IsEmpty()
             .Because(string.Join(" | ", tolerant));
 
-        // LockFile.TakeAndWriteAsync has one. SessionLock.TakeOrReportAsync has its own, so that it can
-        // tell a failed write from a failed hold.
-        await Assert.That(tolerant.Count).IsEqualTo(2).Because(string.Join(" | ", tolerant));
+        // The one in SessionLock.TakeOrReportAsync.
+        await Assert.That(tolerant.Count).IsEqualTo(1).Because(string.Join(" | ", tolerant));
 
         // The opens that ask who owns the directory do not wait.
         await Assert.That(bare.Count).IsGreaterThanOrEqualTo(1).Because(string.Join(" | ", bare));

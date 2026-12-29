@@ -27,12 +27,10 @@ internal sealed class ConfigurationAppTests
 
         await Assert.That(absent.StatusSentence()).Contains("Not registered for your Claude Code projects");
         await Assert.That(absent.MayRegister).IsTrue();
-        await Assert.That(absent.MayUnregister).IsFalse();
 
         var ours = Claude(StateFor(install.Path, server, server, RegistrationOwnership.OursAndPresent));
 
         await Assert.That(ours.StatusSentence()).Contains("Registered for all your Claude Code projects");
-        await Assert.That(ours.MayUnregister).IsTrue();
 
         // Offered over a correct entry too: a person who edited it by hand needs a way back to what BrowserAI
         // writes.
@@ -42,7 +40,6 @@ internal sealed class ConfigurationAppTests
 
         await Assert.That(stale.StatusSentence()).Contains("not there any more");
         await Assert.That(stale.MayRegister).IsTrue();
-        await Assert.That(stale.MayUnregister).IsFalse();
 
         // Stale and not missing: the file the entry names is there and is another program, so "not there any
         // more" would be false.
@@ -60,22 +57,19 @@ internal sealed class ConfigurationAppTests
 
         await Assert.That(wrongBinary.StatusSentence()).Contains("which is not this install's BrowserAI");
         await Assert.That(wrongBinary.MayRegister).IsTrue();
-        await Assert.That(wrongBinary.MayUnregister).IsFalse();
 
-        // Another BrowserAI's entry is neither replaced nor removed, so nothing is offered.
+        // Another BrowserAI's entry is not replaced, so nothing is offered.
         var foreign = Claude(StateFor(install.Path, server, @"D:\someone\else\current\BrowserAI.Server.exe", RegistrationOwnership.Foreign));
 
         await Assert.That(foreign.StatusSentence()).Contains("Another BrowserAI is registered with Claude Code at");
         await Assert.That(foreign.StatusSentence()).Contains(@"D:\someone\else");
         await Assert.That(foreign.MayRegister).IsFalse();
-        await Assert.That(foreign.MayUnregister).IsFalse();
 
         // An app that is not on this PC: said before anything about registration, and about that app only.
         var clientless = ours with { ClientPath = null };
 
         await Assert.That(clientless.StatusSentence()).Contains("Claude Code was not found on this PC");
         await Assert.That(clientless.MayRegister).IsFalse();
-        await Assert.That(clientless.MayUnregister).IsFalse();
 
         // A configuration that cannot be read is never taken for "not registered", and nothing is offered on
         // top of it.
@@ -86,7 +80,6 @@ internal sealed class ConfigurationAppTests
 
         await Assert.That(unreadable.StatusSentence()).Contains("is not known");
         await Assert.That(unreadable.MayRegister).IsFalse();
-        await Assert.That(unreadable.MayUnregister).IsFalse();
 
         // Registered and switched off in the app, which then starts nothing: both are said.
         var switchedOff = ours with { UserScope = ours.UserScope with { Enabled = false } };

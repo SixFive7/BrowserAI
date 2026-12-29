@@ -69,9 +69,6 @@ internal static partial class NamedPipes
     /// </summary>
     public const int ErrorAccessDenied = 5;
 
-    /// <summary>The wait for a free instance ran out.</summary>
-    public const int ErrorSemaphoreTimeout = 121;
-
     /// <summary>Every instance of the name is busy with another client.</summary>
     public const int ErrorPipeBusy = 231;
 

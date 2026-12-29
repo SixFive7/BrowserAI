@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Proxy;
@@ -41,7 +40,4 @@ internal static class ServerInstructions
 
     /// <summary>How long <see cref="Text"/> is, in the unit the client counts.</summary>
     public static int CharacterCount { get; } = Text.Length;
-
-    /// <summary>How many UTF-8 bytes <see cref="Text"/> is. Not what the client cuts on.</summary>
-    public static int ByteCount { get; } = Encoding.UTF8.GetByteCount(Text);
 }

@@ -33,13 +33,8 @@ internal static class BuildVersion
             : Unknown;
 
     /// <summary>
-    /// Whether this build is not a release: a build between two tags carries a pre-release suffix.
-    /// </summary>
-    public static bool IsPreRelease { get; } = HasPreReleaseSuffix(Current);
-
-    /// <summary>
-    /// Whether a semantic version string carries a pre-release suffix. A <c>-</c> can mean nothing
-    /// else, because build metadata is not allowed here.
+    /// Whether a semantic version string carries a pre-release suffix, as a build between two tags
+    /// does. A <c>-</c> can mean nothing else, because build metadata is not allowed here.
     /// </summary>
     public static bool HasPreReleaseSuffix(string version)
     {

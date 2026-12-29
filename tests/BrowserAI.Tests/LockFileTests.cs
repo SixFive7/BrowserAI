@@ -35,7 +35,7 @@ internal sealed class LockFileTests
         await Assert.That(LockFile.Probe(path).State).IsEqualTo(LockFileState.Free);
         await Assert.That(LockFile.Probe(path).Why).IsNull();
 
-        var hold = await LockFile.TakeAndWriteAsync(path, LockFileHolder.ForThisProcess());
+        var hold = await LockFiles.TakeAsync(path, LockFileHolder.ForThisProcess());
 
         try
         {
@@ -93,7 +93,7 @@ internal sealed class LockFileTests
 
         var path = Path.Combine(scratch.Path, LockFile.FileName);
 
-        using var hold = await LockFile.TakeAndWriteAsync(path, LockFileHolder.ForThisProcess());
+        using var hold = await LockFiles.TakeAsync(path, LockFileHolder.ForThisProcess());
 
         // Refused with a sharing violation, and with nothing else.
         var refused = Assert.Throws<IOException>(() => LockFile.Hold(path).Dispose());
@@ -125,20 +125,20 @@ internal sealed class LockFileTests
         var path = Path.Combine(scratch.Path, LockFile.FileName);
         var mine = LockFileHolder.ForThisProcess();
 
-        using (var hold = await LockFile.TakeAndWriteAsync(path, mine))
+        using (await LockFiles.TakeAsync(path, mine))
         {
-            var throughTheHold = await hold.ReadHolderAsync();
+            var whileHeld = await LockFile.ReadAsync(path);
 
-            await Assert.That(throughTheHold).IsNotNull();
-            await Assert.That(throughTheHold!.ProcessId).IsEqualTo(Environment.ProcessId);
-            await Assert.That(throughTheHold.ProcessCreatedFileTime).IsEqualTo(mine.ProcessCreatedFileTime);
-            await Assert.That(throughTheHold.ProcessCreatedFileTime).IsNotEqualTo(0L);
-            await Assert.That(throughTheHold.IsAlive()).IsTrue();
+            await Assert.That(whileHeld).IsNotNull();
+            await Assert.That(whileHeld!.ProcessId).IsEqualTo(Environment.ProcessId);
+            await Assert.That(whileHeld.ProcessCreatedFileTime).IsEqualTo(mine.ProcessCreatedFileTime);
+            await Assert.That(whileHeld.ProcessCreatedFileTime).IsNotEqualTo(0L);
+            await Assert.That(whileHeld.IsAlive()).IsTrue();
         }
 
-        var fromOutside = await LockFile.ReadAsync(path);
+        var afterwards = await LockFile.ReadAsync(path);
 
-        await Assert.That(fromOutside).IsEqualTo(mine);
+        await Assert.That(afterwards).IsEqualTo(mine);
 
         // Text a person can read: UTF-8 without a byte-order mark, and no carriage returns.
         var bytes = await ReadWhileHeldAsync(path);
@@ -169,7 +169,7 @@ internal sealed class LockFileTests
 
         var path = Path.Combine(scratch.Path, LockFile.FileName);
 
-        using var hold = await LockFile.TakeAndWriteAsync(path, LockFileHolder.ForThisProcess());
+        using var hold = await LockFiles.TakeAsync(path, LockFileHolder.ForThisProcess());
         await using var store = await SessionStore.OpenForWritingAsync(Path.Combine(scratch.Path, SessionStore.DataFileName));
 
         var written = await ReadWhileHeldAsync(path);
@@ -244,7 +244,7 @@ internal sealed class LockFileTests
         // The positive control: a file this build wrote reads back through the same path.
         var ours = Path.Combine(scratch.Path, "ours.lock");
 
-        using (await LockFile.TakeAndWriteAsync(ours, LockFileHolder.ForThisProcess()))
+        using (await LockFiles.TakeAsync(ours, LockFileHolder.ForThisProcess()))
         {
             await Assert.That(await LockFile.ReadAsync(ours)).IsNotNull();
         }

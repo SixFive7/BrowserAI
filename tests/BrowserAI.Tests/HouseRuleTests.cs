@@ -568,7 +568,8 @@ internal sealed partial class HouseRuleTests
     /// <para>
     /// The scan reads lines. The attribute has to stand on a line of its own, exactly as above, and a
     /// construction of the scope that is spread over two lines is not seen, which the floor at the end
-    /// catches.
+    /// catches. A file that sets a variable itself, without the scope, is held to the same. Not seen: a
+    /// test that calls something in the harness that sets one.
     /// </para>
     /// </remarks>
     [Test]
@@ -586,9 +587,10 @@ internal sealed partial class HouseRuleTests
                 continue;
             }
 
-            files++;
+            // The harness has files that set one and hold no test.
+            files += code.Contains("[Test]", StringComparison.Ordinal) ? 1 : 0;
             offenders.AddRange(Offences(code).Select(arm =>
-                $"{Relative(file)}: {arm} -- this file constructs a scope over a PROCESS-wide environment"
+                $"{Relative(file)}: {arm} -- this file sets a PROCESS-wide environment"
                 + " variable, and every child every other arm starts inherits it, so the arm has to carry"
                 + $" a keyless {Exclusive} rather than a key or nothing"));
         }
@@ -630,6 +632,16 @@ internal sealed partial class HouseRuleTests
         await Assert.That(OverridesTheEnvironment(string.Join('\n', throughAFactory))).IsTrue();
         await Assert.That(Offences(string.Join('\n', throughAFactory)).Count).IsEqualTo(1);
 
+        // A variable set without the scope counts as well.
+        string[] direct = ["    [Test]", "    public async Task AnArmThatSetsOne()", "    {", "        " + DirectSetter + "Variable, value);", "    }"];
+        string[] unmarked = ["internal sealed class Synthetic", "{", .. direct, "}"];
+        string[] withAKey = ["internal sealed class Synthetic", "{", "    [NotInParallel(Group)]", .. direct, "}"];
+        string[] marked = ["internal sealed class Synthetic", "{", "    " + Exclusive, .. direct, "}"];
+
+        await Assert.That(Offences(string.Join('\n', unmarked)).Count).IsEqualTo(1);
+        await Assert.That(Offences(string.Join('\n', withAKey)).Count).IsEqualTo(1);
+        await Assert.That(Offences(string.Join('\n', marked))).IsEmpty();
+
         // A file that opens no scope is not read at all: an ordinary test without the attribute is what every
         // other file has.
         string[] noScope = ["internal sealed class Synthetic", "{", "    [Test]", "    public async Task AnOrdinaryArm()", "    {", "    }", "}"];
@@ -637,7 +649,7 @@ internal sealed partial class HouseRuleTests
         await Assert.That(OverridesTheEnvironment(string.Join('\n', noScope))).IsFalse();
         await Assert.That(Offences(string.Join('\n', noScope))).IsEmpty();
 
-        // Not vacuous: the tree has files that open one.
+        // Not vacuous: the tree has files with tests that set one.
         await Assert.That(files).IsGreaterThanOrEqualTo(2);
     }
 
@@ -647,7 +659,10 @@ internal sealed partial class HouseRuleTests
     /// <summary>The harness type that opens a scope.</summary>
     private const string Sandbox = "Environment" + "Scope";
 
-    /// <summary>The whole rule for one file, with nothing to say unless it opens a scope.</summary>
+    /// <summary>The call that sets a variable of the whole process without a scope.</summary>
+    private const string DirectSetter = "Environment." + nameof(Environment.SetEnvironmentVariable) + "(";
+
+    /// <summary>The whole rule for one file, with nothing to say unless it sets a variable of the process.</summary>
     /// <remarks>
     /// That question is inside the rule, so that the controls exercise what the scan applies.
     /// </remarks>
@@ -655,12 +670,13 @@ internal sealed partial class HouseRuleTests
         OverridesTheEnvironment(code) ? Unserialised(code) : [];
 
     /// <summary>
-    /// Whether a file opens a process-wide environment scope: <c>new Name(</c>, or <c>new(</c> on a line
-    /// that names the type.
+    /// Whether a file sets a variable of the whole process: with the scope, as <c>new Name(</c> or as
+    /// <c>new(</c> on a line that names the type, or by the call itself.
     /// </summary>
     private static bool OverridesTheEnvironment(string code) =>
         code.Split('\n').Any(line =>
-            line.Contains("new " + Sandbox + "(", StringComparison.Ordinal)
+            line.Contains(DirectSetter, StringComparison.Ordinal)
+            || line.Contains("new " + Sandbox + "(", StringComparison.Ordinal)
             || (line.Contains(Sandbox, StringComparison.Ordinal) && line.Contains("new(", StringComparison.Ordinal)));
 
     /// <summary>The tests in a file that are not held apart from the whole suite.</summary>
@@ -784,7 +800,7 @@ internal sealed partial class HouseRuleTests
         {
             await Assert.That(NamesAnAppsFolder("            [" + name + "] = clientConfig.Path,").Count).IsEqualTo(1);
             await Assert.That(NamesAnAppsFolder("        using var scope = new(" + name + ", directory);").Count).IsEqualTo(1);
-            await Assert.That(NamesAnAppsFolder("        Environment.SetEnvironmentVariable(" + name + ", directory);").Count).IsEqualTo(1);
+            await Assert.That(NamesAnAppsFolder("        " + DirectSetter + name + ", directory);").Count).IsEqualTo(1);
 
             // A line that reads one hands nothing over.
             await Assert.That(NamesAnAppsFolder("        var read = homes.Environment[" + name + "];")).IsEmpty();
@@ -1708,16 +1724,17 @@ internal sealed partial class HouseRuleTests
     public async Task NoUpdateCallIsMadeWithAnUnboundedToken()
     {
         var offenders = new List<string>();
-        var sites = 0;
+        var read = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var file in RepositoryLayout.SourceAndScriptFiles.Where(
             file => file.Extension is ".cs" && Relative(file).StartsWith("src", StringComparison.OrdinalIgnoreCase)))
         {
             var lines = (await RepositoryLayout.ReadCodeAsync(file)).Split('\n');
 
+            read.UnionWith(UpdateCalls.Where(call => Array.Exists(lines, line => line.Contains("." + call, StringComparison.Ordinal))));
+
             foreach (var (number, call) in UnboundedUpdateCalls(lines))
             {
-                sites++;
                 offenders.Add(
                     $"{Relative(file)}:{number.ToString(CultureInfo.InvariantCulture)}: {call}"
                     + " -- an update call with no token of its own is bounded only by Velopack's own thirty-minute HttpClient default");
@@ -1725,7 +1742,11 @@ internal sealed partial class HouseRuleTests
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
-        await Assert.That(sites).IsEqualTo(0);
+
+        // Both calls are there to be read. A renamed one would leave nothing to find.
+        await Assert.That(string.Join(", ", UpdateCalls.Except(read, StringComparer.Ordinal)))
+            .IsEmpty()
+            .Because("the product makes no update call by that name, so this test reads nothing of it");
 
         // The control, in both directions.
         string[] unbounded =

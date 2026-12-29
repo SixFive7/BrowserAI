@@ -65,30 +65,19 @@ internal static class ClientRecognition
     /// <summary>The options that name a session on Claude Code's command line.</summary>
     private static readonly string[] SessionOptions = ["--resume", "-r", "--session-id"];
 
-    /// <summary>Whether the parent's command line is used. Without it no mode of Claude Code can be told.</summary>
-    public static bool ReadsTheParent { get; } = true;
-
     /// <summary>The arguments of a Claude Code that does not run in a terminal.</summary>
     private static readonly string[] HeadlessMarks = ["-p", "--print", "--input-format", "--output-format", "--sdk-url", "--init-only"];
 
     /// <summary>What the client needs once an update has ended its relay, or <see cref="RelayReconnect.Unknown"/>.</summary>
     public static RelayReconnect Reconnect(string? clientName, string? parentCommandLine, string? entrypoint) =>
-        Reconnect(clientName, parentCommandLine, entrypoint, ReadsTheParent);
-
-    /// <summary>The same, with the choice of <see cref="ReadsTheParent"/> as a parameter, for the tests.</summary>
-    internal static RelayReconnect Reconnect(string? clientName, string? parentCommandLine, string? entrypoint, bool readsTheParent) =>
-        ReconnectOf(KindOf(clientName, parentCommandLine, entrypoint, readsTheParent));
+        ReconnectOf(KindOf(clientName, parentCommandLine, entrypoint));
 
     /// <summary>Which kind of client started the relay.</summary>
     /// <param name="clientName">What the client put in <c>clientInfo.name</c>, or <see langword="null"/>.</param>
     /// <param name="parentCommandLine">The command line of the process that started the relay, or <see langword="null"/> when it could not be read.</param>
     /// <param name="entrypoint">The value of <see cref="EntrypointVariable"/>, or <see langword="null"/>.</param>
     /// <returns>The kind.</returns>
-    public static ClientKind KindOf(string? clientName, string? parentCommandLine, string? entrypoint) =>
-        KindOf(clientName, parentCommandLine, entrypoint, ReadsTheParent);
-
-    /// <summary>The same, with the choice of <see cref="ReadsTheParent"/> as a parameter, for the tests.</summary>
-    internal static ClientKind KindOf(string? clientName, string? parentCommandLine, string? entrypoint, bool readsTheParent)
+    public static ClientKind KindOf(string? clientName, string? parentCommandLine, string? entrypoint)
     {
         if (string.Equals(clientName, Codex, StringComparison.Ordinal))
         {
@@ -98,11 +87,6 @@ internal static class ClientRecognition
         if (!string.Equals(clientName, ClaudeCode, StringComparison.Ordinal))
         {
             return ClientKind.Unknown;
-        }
-
-        if (!readsTheParent)
-        {
-            return ClientKind.ClaudeCode;
         }
 
         if (parentCommandLine is { Length: > 0 })
@@ -156,15 +140,11 @@ internal static class ClientRecognition
     /// <param name="parent">The process that started the relay, or <see langword="null"/> when it could not be read.</param>
     /// <param name="variable">Reads one variable of the client's environment.</param>
     /// <returns>The reading.</returns>
-    public static ClientReading Read(string? clientName, ParentReading? parent, Func<string, string?> variable) =>
-        Read(clientName, parent, variable, ReadsTheParent);
-
-    /// <summary>The same, with the choice of <see cref="ReadsTheParent"/> as a parameter, for the tests.</summary>
-    internal static ClientReading Read(string? clientName, ParentReading? parent, Func<string, string?> variable, bool readsTheParent)
+    public static ClientReading Read(string? clientName, ParentReading? parent, Func<string, string?> variable)
     {
         ArgumentNullException.ThrowIfNull(variable);
 
-        var kind = KindOf(clientName, readsTheParent ? parent?.CommandLine : null, variable(EntrypointVariable), readsTheParent);
+        var kind = KindOf(clientName, parent?.CommandLine, variable(EntrypointVariable));
 
         // The extension host of a VS Code window starts the Claude Code of each tab, so the parent's parent
         // stands for the window.

@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
 using BrowserAI.Hosting;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -520,9 +521,15 @@ internal sealed class SessionIndexTests
             "lock (",
             "Monitor.",
             "Interlocked",
-            "Directory.Delete",
-            "Directory.Move",
+            "DeleteEmptyDirectory",
+            "MoveDirectory",
+            "TreeDelete",
         ];
+
+        // The three ways the product has to delete or move a folder, by the names they have now. The compiler
+        // refuses Directory.Delete and Directory.Move everywhere.
+        await Assert.That(typeof(FileSystemThread.Here).GetMethods().Select(static method => method.Name)).Contains("DeleteEmptyDirectory").And.Contains("MoveDirectory");
+        await Assert.That(nameof(TreeDelete)).IsEqualTo("TreeDelete");
 
         await Assert.That(string.Join(", ", forbidden.Where(needle => code.Contains(needle, StringComparison.Ordinal))))
             .IsEmpty();

@@ -145,6 +145,97 @@ internal sealed class BrokenInstallTests
         await Assert.That(status).Contains(PageContent.Text(Difference));
     }
 
+    /// <summary>
+    /// Windows refuses the toast. The session is refused in the same words, the page hears of the broken
+    /// install, and the log says that there was no toast.
+    /// </summary>
+    [Test]
+    public async Task AToastWindowsDoesNotShowLeavesTheRefusalAndTheNoticeAsTheyAre()
+    {
+        var surface = new RecordingSurface { ShowThrows = true };
+        var changes = 0;
+
+        using var logs = new CapturingLoggerProvider();
+        using var notice = new BrokenInstallNotice(surface, logs.CreateLogger("the notice")) { Changed = () => changes++ };
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.ToolsListResult = child.ToolsListResult.Replace("Capture an accessibility snapshot", "Capture an accessibility snapshot, changed", StringComparison.Ordinal),
+            opensDefaultSession: false,
+            installHealth: notice);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "broken-install-no-toast");
+
+        var answer = await rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = directory,
+                ["purpose"] = "meets a broken install while Windows shows no toast",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
+        });
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+        await Assert.That(TextOf(answer)).IsEqualTo(SessionErrors.InstallIsBroken(directory, Difference));
+        await Assert.That(notice.Difference).IsEqualTo(Difference);
+        await Assert.That(changes).IsEqualTo(1);
+        await Assert.That(Failure(logs, "Windows did not show the toast that says BrowserAI needs reinstalling.")).IsEqualTo(RecordingSurface.Said);
+
+        // No toast was shown, so there is none to remove once the install is whole again.
+        await notice.IntactAsync();
+
+        await Assert.That(notice.Difference).IsNull();
+        await Assert.That(changes).IsEqualTo(2);
+        await Assert.That(surface.Lines()).IsEmpty();
+    }
+
+    /// <summary>
+    /// Windows does not remove the toast. The notice on the page ends all the same, and the log says why the
+    /// toast still stands.
+    /// </summary>
+    [Test]
+    public async Task AToastWindowsDoesNotRemoveLeavesNoNoticeOnThePage()
+    {
+        var changes = 0;
+
+        using var logs = new CapturingLoggerProvider();
+        using var notice = new BrokenInstallNotice(new RecordingSurface { RemoveThrows = true }, logs.CreateLogger("the notice")) { Changed = () => changes++ };
+
+        await notice.BrokenAsync(Difference);
+        await notice.IntactAsync();
+
+        await Assert.That(notice.Difference).IsNull();
+        await Assert.That(changes).IsEqualTo(2);
+        await Assert.That(Failure(logs, "Windows did not remove the toast that says BrowserAI needs reinstalling.")).IsEqualTo(RecordingSurface.Said);
+    }
+
+    /// <summary>
+    /// The page cannot be told. The notice stands for the next page that asks, the toast is shown, and nothing
+    /// is thrown into the session's open.
+    /// </summary>
+    [Test]
+    public async Task APageThatCannotBeToldLeavesTheNoticeStanding()
+    {
+        const string NoPage = "the page is gone";
+
+        var surface = new RecordingSurface();
+
+        using var logs = new CapturingLoggerProvider();
+        using var notice = new BrokenInstallNotice(surface, logs.CreateLogger("the notice")) { Changed = static () => throw new InvalidOperationException(NoPage) };
+
+        await notice.BrokenAsync(Difference);
+
+        await Assert.That(notice.Difference).IsEqualTo(Difference);
+        await Assert.That(surface.Lines()).IsEqualTo($"show {InstallToastContent.Tag} {InstallToastContent.Group}");
+        await Assert.That(Failure(logs, "BrowserAI's page could not be told that the install's state changed.")).IsEqualTo(NoPage);
+    }
+
     [Test]
     public async Task EveryPageSaysHowToReinstallWhileTheInstallIsBroken()
     {
@@ -234,10 +325,23 @@ internal sealed class BrokenInstallTests
     private static string TextOf(JsonObject answer) =>
         string.Concat((answer["content"]?.AsArray() ?? []).Select(block => (string?)block?["text"] ?? string.Empty));
 
+    /// <summary>The failure beside a log record, or a sentence that says there is no such record.</summary>
+    private static string Failure(CapturingLoggerProvider logs, string message) =>
+        logs.Records.FirstOrDefault(record => string.Equals(record.Message, message, StringComparison.Ordinal)) is { } logged
+            ? logged.Exception?.Message ?? $"The record '{message}' carries no failure."
+            : $"No log record says '{message}'.";
+
     /// <summary>Records what Windows would have been asked, one line per call.</summary>
     private sealed class RecordingSurface : IToastSurface
     {
+        /// <summary>What it refuses with.</summary>
+        public const string Said = "Windows said no.";
+
         private readonly List<string> _lines = [];
+
+        public bool ShowThrows { get; init; }
+
+        public bool RemoveThrows { get; init; }
 
         public List<ToastRequest> Shown { get; } = [];
 
@@ -245,6 +349,11 @@ internal sealed class BrokenInstallTests
 
         public Task ShowAsync(string tag, string group, ToastRequest toast, uint sequence)
         {
+            if (ShowThrows)
+            {
+                throw new InvalidOperationException(Said);
+            }
+
             Shown.Add(toast);
             _lines.Add($"show {tag} {group}");
             return Task.CompletedTask;
@@ -258,6 +367,11 @@ internal sealed class BrokenInstallTests
 
         public Task RemoveAsync(string tag, string group)
         {
+            if (RemoveThrows)
+            {
+                throw new InvalidOperationException(Said);
+            }
+
             _lines.Add($"remove {tag} {group}");
             return Task.CompletedTask;
         }

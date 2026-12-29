@@ -85,15 +85,6 @@ internal sealed record ClientState
         && UserScope.Unreadable is null
         && UserScope.Ownership is not RegistrationOwnership.Foreign;
 
-    /// <summary>
-    /// Whether unregistering is offered: only for an entry of ours, because removing another one
-    /// would uninstall somebody else's BrowserAI, and never when the configuration could not be read.
-    /// </summary>
-    public bool MayUnregister =>
-        ClientFound
-        && UserScope.Unreadable is null
-        && UserScope.Ownership is RegistrationOwnership.OursAndPresent;
-
     public static ClientState From(ClientReading reading, bool serverComposed)
     {
         ArgumentNullException.ThrowIfNull(reading);
