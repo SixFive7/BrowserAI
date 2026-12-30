@@ -36,12 +36,20 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     public static TimeSpan InstallPassWait => Install.Wait - Uninstall.Wait;
 
     /// <summary>
-    /// The budget of the install hook's run after it waited for another pass: <see cref="Install"/>
-    /// less the wait, and never less than <see cref="Uninstall"/>.
+    /// The budget of the install hook's run: what is left of Velopack's 30 s, between
+    /// <see cref="Uninstall"/> and <see cref="Install"/>.
     /// </summary>
-    public static RegistrationBudget ForInstallAfter(TimeSpan waited)
+    /// <param name="elapsed">
+    /// How long the hook has run when the registration starts, a wait for another pass and the sign-in
+    /// task included.
+    /// </param>
+    /// <remarks>
+    /// The task is done by then. When it took its whole <see cref="ProcessBounds.ScheduledTasksCallBound"/>
+    /// and nothing else took time, the run still gets <see cref="Install"/>.
+    /// </remarks>
+    public static RegistrationBudget ForInstallAfter(TimeSpan elapsed)
     {
-        var left = Install.Wait - waited;
+        var left = ProcessBounds.VelopackInstallHookLimit - elapsed - ProcessBounds.HookMargin;
 
         if (left >= Install.Wait)
         {

@@ -84,10 +84,12 @@ Every process below inherits the variable, so it does not prove that the install
 | Update, in the old version | 15 seconds |
 | Uninstall | 60 seconds; Velopack's documentation says 30 |
 
-The numbers are fixed in Velopack's code. A hook that runs out is ended, the install or update goes on, and nobody is told. So the update hook registers BrowserAI with no AI app. The background does that at its next start, where there is time.
+The numbers are fixed in Velopack's code. A hook that runs out is ended, and the install, the update or the uninstall goes on. Only an install that is not silent shows a warning; otherwise Velopack's log alone says it.
+
+So the update hook registers BrowserAI with no AI app. The background does that at its next start, where there is time. And the hook of an install registers the sign-in task before the AI apps: without the task there is no next start.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `ProcessBounds.VelopackInstallHookLimit`, `ProcessBounds.VelopackUpdateHookLimit`, `ProcessBounds.VelopackUninstallHookLimit`, `ProcessBounds.HookMargin`
-- **Check again:** find the calls of `run_hook` in Velopack's Rust source at the new tag. `RegistrationBudgetTests.EveryHooksLongestPathFitsVelopacksLimitWithTheMargin` holds BrowserAI's side.
+- **Check again:** find the calls of `run_hook` in Velopack's Rust source at the new tag, and `show_install_hook_warning` beside the one of the install. `RegistrationBudgetTests.EveryHooksLongestPathFitsVelopacksLimitWithTheMargin` and `SignInTaskTests.AnInstallHasItsTaskBeforeItStartsRegisterAiAndAnUninstallKeepsItUntilAfter` hold BrowserAI's side.
 
 ### A hook callback cannot wait for asynchronous work, and Velopack exits after it
 So BrowserAI's callback only notes which hook it is and holds the exit. The work is done after `Run` has returned.
@@ -108,7 +110,7 @@ It does so at an install over an existing one, at an uninstall, right before an 
 - **Check again:** find `force_stop_package` in Velopack's Rust source and list where it is called.
 
 ### A background can start while the hook of an install still runs
-The sign-in task and the shortcut of the old install are still there during an install over it. Such a background would register BrowserAI at the same time as the hook, and Velopack ends it up to a few seconds after the hook, in the middle of its work. So both take a lock, the hook writes a file when it ends, and a background registers nothing until ten seconds after that. The same can happen during an update, when an AI app starts BrowserAI.
+The sign-in task and the shortcut of the old install are still there during an install over it, and the hook of any install registers the task before the AI apps. Such a background would register BrowserAI at the same time as the hook, and Velopack ends it up to a few seconds after the hook, in the middle of its work. So both take a lock, the hook writes a file when it ends, and a background registers nothing until ten seconds after that. The same can happen during an update, when an AI app starts BrowserAI.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `RegistrationPassLock`, `HookEnd`, `ProcessBounds.AfterAnotherPass`
 - **Check again:** `RegistrationPassLockTests.APassThatBeginsRightAfterAHookStartsNothingBeforeVelopackHasEndedTheInstall`.

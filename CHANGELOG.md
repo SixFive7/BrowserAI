@@ -393,6 +393,12 @@ puts each headline on the release page, with a link to its details.
   asked you to install again, and your AI apps got no browser. A removal could leave BrowserAI in your AI
   apps, and its task and its data on your PC.
 
+- 🐛 **BrowserAI starts by itself also after an install on a slow or busy PC.**
+  The installer gives BrowserAI 30 seconds to set itself up. Your AI apps came first, and when they took
+  that long, the task that starts BrowserAI was never made. The Start Menu then asked you to install again,
+  and your AI apps got no browser. The task now comes first, and an app that was not reached in time is set
+  up when BrowserAI starts.
+
 - 🐛 **An update waits for a session that was made inside BrowserAI's own program folder.**
   An install empties that folder, `%LocalAppData%\BrowserAI.app`, and the logins of such a session went
   with it. The **Update** page now names the session's folder. Move that folder to another place or let an

@@ -167,6 +167,34 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>
+    /// Velopack ends a hook that takes too long, and RegisterAI is what can take long. So the task and its saved copy
+    /// are there before an install starts it, because nothing but the hook makes them. An uninstall takes the apps'
+    /// entries out first: one that stays behind names a program that is gone.
+    /// </summary>
+    [Test]
+    public async Task AnInstallHasItsTaskBeforeItStartsRegisterAiAndAnUninstallKeepsItUntilAfter()
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-first");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-first-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tasks = new ScratchLogonTasks();
+        var seen = new List<string>();
+        var tool = new RegisterAiWithALook(verb => seen.Add(
+            $"{verb}: {(tasks.Registered.IsEmpty ? "no task" : "the task")}, {(File.Exists(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName)) ? "its copy" : "no copy")}"));
+
+        _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool);
+
+        await Assert.That(string.Join(" | ", seen)).IsEqualTo("register: the task, its copy")
+            .Because("an install that Velopack ends while RegisterAI runs would have nothing that starts BrowserAI");
+
+        _ = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks, tool);
+
+        await Assert.That(seen[^1]).IsEqualTo("unregister: the task, its copy");
+        await Assert.That(tasks.Registered.IsEmpty).IsTrue();
+    }
+
+    /// <summary>
     /// A virus scanner can hold the program that a hook runs in. That costs an install the apps' entries, which the next
     /// start makes, and nothing else: no start makes the task, and nothing comes after an uninstall.
     /// </summary>
@@ -977,6 +1005,24 @@ internal sealed class SignInTaskTests
 
         /// <inheritdoc />
         public Task<TaskReport> RunAsync(string name, string argument) => throw new InvalidOperationException(Message);
+    }
+
+    /// <summary>A RegisterAI that looks at something at the moment each of its runs is started.</summary>
+    /// <param name="look">What looks, handed the verb of the run.</param>
+    private sealed class RegisterAiWithALook(Action<string> look) : IRegisterAi
+    {
+        private readonly FakeRegisterAi _tool = new();
+
+        /// <inheritdoc />
+        public string Executable => _tool.Executable;
+
+        /// <inheritdoc />
+        public Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+        {
+            look(arguments[0]);
+
+            return _tool.RunAsync(arguments, budget);
+        }
     }
 
     /// <summary>Runs one hook against a scratch install, a scratch data root and a scratch PATH.</summary>

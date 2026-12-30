@@ -197,7 +197,7 @@ internal static class HookRegistration
         ArgumentNullException.ThrowIfNull(userPath);
         ArgumentNullException.ThrowIfNull(tasks);
 
-        // Counts what the hook has spent of Velopack's limit; an uninstall's registration and its question get
+        // Counts what the hook has spent of Velopack's limit; the run of RegisterAI and an uninstall's question get
         // the rest.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         elapsed ??= () => System.Diagnostics.Stopwatch.GetElapsedTime(started);
@@ -305,11 +305,21 @@ internal static class HookRegistration
                     steps.Ended("lock");
                 }
 
-                // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
-                // that app and says nothing about the others. The installer's settings go into the registration as
-                // arguments, because a running BrowserAI does not read the installer's environment.
+                // The installer's settings go into the task and into the registration as arguments, because a running
+                // BrowserAI does not read the installer's environment.
                 var installed = settings ?? InstallerSettings.None;
 
+                // Before the AI apps, because nothing starts BrowserAI without the task, nothing but this hook and its
+                // saved copy makes it, and Velopack ends a hook that takes too long, while an AI app that was missed
+                // gets its entry at the next start.
+                if (intent is not RegistrationIntent.Uninstall)
+                {
+                    await changeTheTaskAsync().ConfigureAwait(false);
+                }
+
+                // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
+                // that app and says nothing about the others.
+                //
                 // The update hook registers nothing: Velopack kills it after 15 s, and one slow app would cost
                 // every step below. The next start of the background makes the entries follow the settings, with
                 // more time. The install follows the settings a person left behind. The uninstall removes every
@@ -318,7 +328,7 @@ internal static class HookRegistration
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
                     // counts.
-                    var budget = RegistrationBudget.ForInstallAfter(tries + (held?.Waited ?? TimeSpan.Zero));
+                    var budget = RegistrationBudget.ForInstallAfter(elapsed());
 
                     pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
 
@@ -354,11 +364,11 @@ internal static class HookRegistration
                 pathEntry = ChangeThePath(intent, located, userPath, logger);
                 steps.Ended("PATH");
 
-                // One logon task per install root. A failure costs this step alone.
-                signIn = located is not null
-                    ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
-                    : null;
-                steps.Ended("sign-in task");
+                // After the AI apps, because an entry that is left in one is worse than a task left behind.
+                if (intent is RegistrationIntent.Uninstall)
+                {
+                    await changeTheTaskAsync().ConfigureAwait(false);
+                }
 
                 // A click on a toast reaches a COM class registered for this install. Without it a toast still
                 // shows, and a click opens nothing.
@@ -398,6 +408,15 @@ internal static class HookRegistration
                 }
 
                 steps.SayWhenSlow(logger, intent);
+
+                // One logon task per install root. A failure costs this step alone.
+                async Task changeTheTaskAsync()
+                {
+                    signIn = located is not null
+                        ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
+                        : null;
+                    steps.Ended("sign-in task");
+                }
             }
 
             if (disposal is not null)

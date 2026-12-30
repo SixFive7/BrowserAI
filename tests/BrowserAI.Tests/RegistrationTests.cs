@@ -335,7 +335,8 @@ internal sealed class RegistrationTests
             new LocalAppDataPaths(data.Path),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId);
+            ScratchLogonTasks.AppId,
+            elapsed: NoTimeAtAll);
 
         var written = await File.ReadAllTextAsync(Path.Combine(data.Path, RegistrationRecord.FileName));
 
@@ -597,8 +598,13 @@ internal sealed class RegistrationTests
         var slow = await loggedAsync(ProcessBounds.HookSlowAfter - links);
         var ordinary = await loggedAsync(ProcessBounds.HookSlowAfter - links - TimeSpan.FromTicks(1));
 
+        // The task comes first where the hook makes it, and last where the hook takes it away.
+        var order = intent is RegistrationIntent.Uninstall
+            ? "AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s"
+            : "sign-in task 0.0 s, AI apps 0.0 s, PATH 0.0 s";
+
         await Assert.That(slow).Contains($"The {intent} hook took 5.0 s for these steps: start 0.0 s, ");
-        await Assert.That(slow).Contains(", lock 0.0 s, AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s");
+        await Assert.That(slow).Contains($", lock 0.0 s, {order}, toasts 4.0 s, folder links 1.0 s");
 
         await Assert.That(ordinary).Contains($"{intent} hook is running");
         await Assert.That(ordinary).DoesNotContain("for these steps");
@@ -1032,8 +1038,8 @@ internal sealed class RegistrationTests
         await Assert.That(DataRootDisposal.IsSilent(commandLine)).IsEqualTo(silent);
 
     /// <summary>
-    /// The hook's time for a test that asks what the hook does with an answer. On a full PC the hook's own time could
-    /// run out, and then nobody is asked.
+    /// The hook's time for a test that asks what the hook does with an answer, or what it gives when it has all its
+    /// time. On a full PC the hook's own time could run out: then nobody is asked, and RegisterAI gets less.
     /// </summary>
     private static TimeSpan NoTimeAtAll() => TimeSpan.Zero;
 
