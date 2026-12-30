@@ -236,6 +236,7 @@ internal sealed partial class UserPagesTests
     [Arguments("docs/guide/remove.md", "| Its place on your PATH", "ends in `\\BrowserAI.app\\current`")]
     [Arguments("docs/guide/ai-apps.md", "**Such a file keeps working.**", "is on your PATH")]
     [Arguments("docs/reference/session-tools.md", "It returns the call's own result", "do not send the original call again")]
+    [Arguments("docs/reference/session-tools.md", "- The answer says whether the session still exists", "leave the folder as it is when the answer names another session in it")]
     [Arguments("docs/reference/files.md", "| `profile\\` |", "was there already")]
     [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "`browsers` and `instances`")]
     [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "still opens")]
