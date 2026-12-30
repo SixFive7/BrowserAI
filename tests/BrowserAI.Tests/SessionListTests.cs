@@ -177,12 +177,17 @@ internal sealed class SessionListTests
         await PlantAsync(index, held, "a session whose entry another program opens");
         await PlantAsync(index, beside, "a session whose entry can be read");
 
-        foreach (var isHeld in new[] { false, true, false })
-        {
-            await using var entry = isHeld
-                ? new FileStream(Path.Combine(index.Root, SessionPath.For(held).IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous)
-                : Stream.Null;
+        await saysAsync(isHeld: false);
 
+        await using (new FileStream(Path.Combine(index.Root, SessionPath.For(held).IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous))
+        {
+            await saysAsync(isHeld: true);
+        }
+
+        await saysAsync(isHeld: false);
+
+        async Task saysAsync(bool isHeld)
+        {
             var there = await listAsync(alone);
             var both = await listAsync(sessions.Root);
 
