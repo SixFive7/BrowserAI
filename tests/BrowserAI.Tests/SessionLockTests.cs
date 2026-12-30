@@ -1068,8 +1068,10 @@ internal sealed class SessionLockTests
             var clock = Stopwatch.StartNew();
 
             // The writer is released from inside the loop, after a first read. Released before the loop, it
-            // could finish before the reader has looked once.
+            // could finish before the reader has looked once. It goes on until the reader says that it saw a change,
+            // however long that takes on a busy PC.
             var released = false;
+            var said = false;
 
             while (!File.Exists(done) && clock.Elapsed < Patience)
             {
@@ -1100,13 +1102,19 @@ internal sealed class SessionLockTests
                 {
                     damaged.Add($"{failure.GetType().Name}: {failure.Message}");
                 }
+
+                if (!said && (observed.Count > 1 || damaged.Count > 0))
+                {
+                    await File.WriteAllTextAsync($"{ready}.seen", "seen");
+                    said = true;
+                }
             }
 
             var finished = await ProbeReport.ReadAsync(done, Patience);
 
             // Without this, a writer that died would show only as a timeout here.
             await Assert.That((string?)finished["failure"]).IsNull();
-            await Assert.That((int?)finished["rewrites"]).IsEqualTo(Appends);
+            await Assert.That((int)finished["rewrites"]!).IsGreaterThanOrEqualTo(Appends);
         }
 
         await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();

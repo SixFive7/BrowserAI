@@ -405,16 +405,18 @@ internal static class SessionProbe
                 return 1;
             }
 
-            // The host starts its reader first. Without this the rewrites can be over before the reader runs, and
-            // the test passes having seen nothing.
+            // The host starts its reader first, and says when it has seen a rewrite. Without the two the rewrites can be
+            // over before a reader on a busy PC has looked at one.
             await WaitForFileAsync($"{readyPath}.go");
+
+            var seen = $"{readyPath}.seen";
 
             var completed = 0;
             string? failure = null;
 
             try
             {
-                for (var i = 0; i < rewrites; i++)
+                for (var i = 0; i < rewrites || !File.Exists(seen); i++)
                 {
                     var round = i;
 
