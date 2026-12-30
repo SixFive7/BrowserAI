@@ -319,12 +319,15 @@ internal sealed partial class BrowserProvisioner
 
         _ = await FileSystemThread.CreateDirectoryAsync(BrowsersDirectory).ConfigureAwait(false);
 
-        if (await ASessionInTheWayAsync(manifest, IsComplete(directory) ? [] : [directory]).ConfigureAwait(false) is { } inTheWay)
+        // Asked once, because the marker can go while this runs.
+        var isThere = IsComplete(directory);
+
+        if (await ASessionInTheWayAsync(manifest, isThere ? [] : [directory]).ConfigureAwait(false) is { } inTheWay)
         {
             return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inTheWay}");
         }
 
-        if (IsComplete(directory))
+        if (isThere)
         {
             var helpers = string.Join(", ", MissingHelpers(manifest));
 
@@ -340,11 +343,14 @@ internal sealed partial class BrowserProvisioner
             ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
         }
 
-        var leftover = IsComplete(directory) ? null : MadeAt(directory);
+        // A browser that is there may be running, and nobody looked. Asked for it by name, Playwright empties its folder
+        // when the marker has gone by then, so it is asked for the helpers alone.
+        var target = isThere ? ProvisionedBrowsers.SharedInstallTarget : browser;
+        var leftover = isThere ? null : MadeAt(directory);
 
-        using var run = await StartInstaller(browser, BrowsersDirectory).ConfigureAwait(false);
+        using var run = await StartInstaller(target, BrowsersDirectory).ConfigureAwait(false);
 
-        var failure = await WatchAsync(run, browser, directory, leftover, deadline, phase).ConfigureAwait(false);
+        var failure = await WatchAsync(run, target, directory, leftover, deadline, phase).ConfigureAwait(false);
 
         if (failure is not null)
         {
@@ -526,7 +532,7 @@ internal sealed partial class BrowserProvisioner
     /// <summary>Watches one run of the installer against the two caps.</summary>
     /// <remarks>What the progress counts is part of what the caps weigh, so a caller is never told of progress in an install that is stopped for having none.</remarks>
     /// <param name="run">The installer.</param>
-    /// <param name="browser">The family.</param>
+    /// <param name="browser">What it was asked for: the family, or the helpers beside it.</param>
     /// <param name="directory">The browser's folder, whose appearance starts the second cap.</param>
     /// <param name="leftover">When that folder was made, for one that an earlier install left there, or <see langword="null"/>. The next one counts.</param>
     /// <param name="deadline">The clock of this attempt.</param>

@@ -97,7 +97,7 @@ internal static partial class ProvisioningLog
         Message = "browserai_reinstall_browser did not delete {Directory} yet: somebody holds the {Browser} provisioning mutex, so an installer is extracting into that tree right now. Deleting it here would leave a directory that is neither install, which upstream would then mark complete.")]
     public static partial void ReinstallDeferred(ILogger logger, string browser, string directory);
 
-    /// <summary>The browser is complete and a helper beside it is not, so the installer runs for the helper. It skips what carries its marker.</summary>
+    /// <summary>The browser is complete and a helper beside it is not, so the installer runs for the helpers alone. It skips the one that carries its marker.</summary>
     [LoggerMessage(
         EventId = 73,
         Level = LogLevel.Information,

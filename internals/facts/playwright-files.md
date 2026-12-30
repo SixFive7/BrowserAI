@@ -247,11 +247,11 @@ The download knows no other proxy than one in the environment, `HTTPS_PROXY` and
 
 Before a Firefox starts, upstream checks with `winldd` that Windows has the libraries it needs, and remembers a good result for 30 days. Without `winldd` the start fails. Chromium has no such check. `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` would switch it off and write a line to standard error at every start, so BrowserAI refuses it.
 
-`install-browser ffmpeg` downloads whichever of `ffmpeg` and `winldd` is missing, so one command repairs both.
+`install-browser ffmpeg` downloads whichever of `ffmpeg` and `winldd` is missing, so one command repairs both. It touches no browser. `install-browser chromium` looks at Chromium too, and empties its folder when the marker is gone.
 
-- **Holds for:** `@playwright/mcp` 0.0.88 for the check, 0.0.79 for the command
-- **Relied on by:** `ProvisionedBrowsers.NeededToStart`, `ProvisionedBrowsers.SharedInstallTarget`, `ProvisioningTests.AFirefoxWithoutTheHelperItStartsWithIsNotCalledInstalled`, `ReinstallBrowserTests.TheSharedTargetRemovesAndRebuildsEveryComponentBothFamiliesUse`
-- **Check again:** `_validateHostRequirementsForExecutableIfNeeded` in the bundle and which browsers have `_validateHostRequirements`. For the command, run it into an empty folder and expect both.
+- **Holds for:** `@playwright/mcp` 0.0.88
+- **Relied on by:** `ProvisionedBrowsers.NeededToStart`, `ProvisionedBrowsers.SharedInstallTarget`, `InstallerGuardTests.FetchingTheHelpersLeavesARunningBrowserItsFiles`, `ProvisioningTests.AFirefoxWithoutTheHelperItStartsWithIsNotCalledInstalled`, `ReinstallBrowserTests.TheSharedTargetRemovesAndRebuildsEveryComponentBothFamiliesUse`
+- **Check again:** `_validateHostRequirementsForExecutableIfNeeded` in the bundle and which browsers have `_validateHostRequirements`. For the command, `resolveBrowsers`, or run it into an empty folder and expect both.
 
 ## The package
 

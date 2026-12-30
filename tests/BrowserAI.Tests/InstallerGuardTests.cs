@@ -155,6 +155,56 @@ internal sealed partial class InstallerGuardTests
         await Assert.That(File.Exists(Path.Combine(directory, "chrome-win64", "chrome.exe"))).IsEqualTo(succeeds);
     }
 
+    /// <summary>
+    /// A browser that is there is not asked for again while its helpers are fetched, so its files stay when it runs and the
+    /// file that marks it as installed goes meanwhile. Playwright would empty its folder.
+    /// </summary>
+    [Test]
+    [NotInParallel]
+    public async Task FetchingTheHelpersLeavesARunningBrowserItsFiles()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("installer-guard-helpers");
+        using var certificate = SitesCertificate();
+        using var trusted = await TrustAsync(certificate, scratch.Path);
+        using var scope = new JobObjectScope();
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var resource = Path.Combine(directory, "opened-later.pak");
+        var asked = new ConcurrentQueue<string>();
+        var download = Download();
+
+        var (running, _) = await PlantedProcess.StartInAsync(scope, Path.Combine(directory, "chrome-win64"), directory);
+
+        await File.WriteAllTextAsync(resource, "what a browser reads when it needs it");
+        await InstallationMarker.WriteAsync(directory);
+
+        await using var proxy = SitesBehindAProxy(certificate, (_, line) =>
+        {
+            asked.Enqueue(line);
+            return download;
+        });
+
+        // The last moment before the installer starts. All of it is on this PC, so an installer that writes nothing hangs.
+        var status = await InstallAsync(
+            root,
+            proxy.Address,
+            () => File.Delete(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker)),
+            new ProvisioningTimers { StallCap = TimeSpan.FromMinutes(1) });
+
+        await Assert.That(File.Exists(resource)).IsTrue().Because(status.Detail);
+        await Assert.That(asked.Where(static line => line.Contains("chrome", StringComparison.Ordinal))).IsEmpty();
+
+        // The helpers came, and the answer says why the browser is not downloaded yet.
+        foreach (var helper in BrowserAiPaths.SharedComponentDirectoriesIn(root))
+        {
+            await Assert.That(File.Exists(Path.Combine(helper, BrowsersManifest.InstallationCompleteMarker))).IsTrue().Because(status.Detail);
+        }
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed).Because(status.Detail);
+        await Assert.That(status.Detail).Contains($"Before the next download: something still runs from '{directory}' (pid {running.Id})");
+    }
+
     /// <summary>Where Playwright's own site sends every download of Chromium.</summary>
     private const string ChromiumsPlace = "https://storage.googleapis.com/chrome-for-testing-public/1.2.3.4/win64/chrome-win64.zip";
 
@@ -209,31 +259,42 @@ internal sealed partial class InstallerGuardTests
         return new EnvironmentScope("NODE_EXTRA_CA_CERTS", file);
     }
 
-    /// <summary>An answer with a small archive that holds a file with the name of the browser.</summary>
+    /// <summary>An answer with a small archive that holds a file with the name of the browser, and one for each helper.</summary>
     private static byte[] Download()
     {
         using var archive = new MemoryStream();
 
         using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
         {
-            _ = zip.CreateEntry("chrome-win64/chrome.exe");
+            foreach (var program in (string[])["chrome-win64/chrome.exe", "ffmpeg-win64.exe", "PrintDeps.exe"])
+            {
+                _ = zip.CreateEntry(program);
+            }
         }
 
         return [.. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {archive.Length}\r\nConnection: close\r\n\r\n"), .. archive.ToArray()];
     }
 
     /// <summary>Installs Chromium with Playwright's real installer behind a proxy.</summary>
-    private static async Task<ProvisioningStatus> InstallAsync(string root, Uri proxy)
+    /// <param name="root">The browsers folder.</param>
+    /// <param name="proxy">The proxy that Windows names.</param>
+    /// <param name="meanwhile">What happens while Windows is asked, just before the installer starts.</param>
+    /// <param name="timers">The limits, or <see langword="null"/> for the product's own.</param>
+    private static async Task<ProvisioningStatus> InstallAsync(string root, Uri proxy, Action? meanwhile = null, ProvisioningTimers? timers = null)
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         using var without = EnvironmentScope.WithoutProxies();
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
-        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, timers)
         {
             StartInstaller = async (browser, browsers) =>
             {
-                var run = await NodeInstallerRun.StartAsync(RepositoryPayload.Layout, browser, browsers, NullLogger.Instance, _ => proxy);
+                var run = await NodeInstallerRun.StartAsync(RepositoryPayload.Layout, browser, browsers, NullLogger.Instance, _ =>
+                {
+                    meanwhile?.Invoke();
+                    return proxy;
+                });
 
                 // Before the first byte moves: without the proxy this would be a real download.
                 if (run.Network.Proxy != proxy.Authority)
