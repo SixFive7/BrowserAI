@@ -427,7 +427,7 @@ internal sealed class SessionDestroyTests
 
             await Assert.That(answer).Contains($"'{location.FullPath}' (at least ");
             await Assert.That(answer).Contains(shut);
-            await Assert.That(answer).Contains($"Look through a folder in that list before you delete it: BrowserAI may not have been able to. A '{SessionLayout.DataFileName}' in it, however deep, belongs to another session");
+            await Assert.That(answer).Contains($"Look through a folder in that list before you delete it: BrowserAI may not have been able to. A '{SessionLayout.DataFileName}' or a '{SessionLayout.LegacyRecordFileName}' in it, however deep, belongs to another session");
         }
 
         await Assert.That((File.Exists(location.DataFile), File.Exists(unseen.DataFile))).IsEqualTo((false, true));

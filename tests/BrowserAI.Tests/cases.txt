@@ -136,7 +136,7 @@ PageToolTests 24
 ParentProcessTests 1
 PasswordPromptTests 2
 PayloadTests 22
-PersonStartTests 29
+PersonStartTests 30
 PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2

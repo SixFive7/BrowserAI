@@ -275,7 +275,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
         }
         catch (TimeoutException)
         {
-            return Failed(what, string.Create(CultureInfo.InvariantCulture, $"the scheduler did not answer within {CallBound.TotalSeconds:F0} s"));
+            return Failed(what, string.Create(CultureInfo.InvariantCulture, $"the scheduler did not answer within {CallBound.TotalSeconds:F0} s")) with { CanStillCome = true };
         }
     }
 

@@ -28,7 +28,12 @@ internal enum TaskChange
 /// <summary>
 /// What one call to the Task Scheduler did, and one sentence for the log, which names the task.
 /// </summary>
-internal sealed record TaskReport(TaskChange Change, string Detail);
+/// <param name="Change">What it did.</param>
+/// <param name="Detail">The sentence.</param>
+/// <param name="CanStillCome">
+/// Whether the call failed only because no answer came in time. The scheduler can still do what it was asked.
+/// </param>
+internal sealed record TaskReport(TaskChange Change, string Detail, bool CanStillCome = false);
 
 /// <summary>
 /// What BrowserAI asks of the Task Scheduler. An interface, so that no test registers a real task

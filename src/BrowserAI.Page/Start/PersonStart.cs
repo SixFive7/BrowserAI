@@ -375,10 +375,23 @@ internal static partial class PersonStart
             run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
         }
 
+        PersonStartEnd.NoPage? notRun = null;
+
         if (run.Change is not TaskChange.Started)
         {
-            PersonStartLog.TaskNotRun(logger, run.Detail);
-            return await WhyTheTaskDidNotRunAsync(settings, taskName, run.Detail).ConfigureAwait(false);
+            var task = await settings.ReadTask(taskName).ConfigureAwait(false);
+
+            notRun = WhyTheTaskDidNotRun(task, settings, taskName, run.Detail);
+
+            // A scheduler that answers late starts the background all the same, so its pipe is waited for as after an
+            // answer. The task is not run a second time.
+            if (!run.CanStillCome || task.State is not (ScheduledTaskState.Ready or ScheduledTaskState.Unknown))
+            {
+                PersonStartLog.TaskNotRun(logger, run.Detail);
+                return notRun;
+            }
+
+            PersonStartLog.NoAnswerYet(logger, run.Detail);
         }
 
         var deadline = Environment.TickCount64 + (long)settings.StartBound.TotalMilliseconds;
@@ -406,35 +419,39 @@ internal static partial class PersonStart
             await Task.Delay(LookInterval).ConfigureAwait(false);
         }
 
-        PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
-        return await WhyNoneCameAsync(settings, asked).ConfigureAwait(false);
+        if (notRun is null)
+        {
+            PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
+        }
+        else
+        {
+            PersonStartLog.TaskNotRun(logger, run.Detail);
+        }
+
+        return await WhyNoneCameAsync(settings, asked, notRun).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Why the task did not run. The scheduler names a disabled task by a number and does not say what to do, so
     /// the task is looked at.
     /// </summary>
-    private static async Task<PersonStartEnd.NoPage> WhyTheTaskDidNotRunAsync(PersonStartSettings settings, string taskName, string said)
+    private static PersonStartEnd.NoPage WhyTheTaskDidNotRun(ScheduledTaskReading task, PersonStartSettings settings, string taskName, string said) => task.State switch
     {
-        var task = await settings.ReadTask(taskName).ConfigureAwait(false);
-
-        return task.State switch
-        {
-            // It stays disabled: BrowserAI does not undo what a person did.
-            ScheduledTaskState.Disabled => WhyNoPage.TaskDisabled(taskName),
-            ScheduledTaskState.NotOurs => WhyNoPage.TaskNotOurs(taskName, task.Detail),
-            _ => WhyNoPage.TaskNotRun(said, settings.LogPath),
-        };
-    }
+        // It stays disabled: BrowserAI does not undo what a person did.
+        ScheduledTaskState.Disabled => WhyNoPage.TaskDisabled(taskName),
+        ScheduledTaskState.NotOurs => WhyNoPage.TaskNotOurs(taskName, task.Detail),
+        _ => WhyNoPage.TaskNotRun(said, settings.LogPath),
+    };
 
     /// <summary>
-    /// Why the task ran and no background opened its pipe: what a background that refused its roots wrote in the
-    /// record, or only that none was ready. A refusal from before this start is not this start's reason.
+    /// Why no background opened its pipe: what a background that refused its roots wrote in the record, or that the
+    /// scheduler never said that it started one, or only that none was ready. A refusal from before this start is not
+    /// this start's reason.
     /// </summary>
-    private static async Task<PersonStartEnd.NoPage> WhyNoneCameAsync(PersonStartSettings settings, DateTimeOffset asked) =>
+    private static async Task<PersonStartEnd.NoPage> WhyNoneCameAsync(PersonStartSettings settings, DateTimeOffset asked, PersonStartEnd.NoPage? notRun) =>
         await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal, EndedAt: { } at } && at >= asked
             ? WhyNoPage.RootRefused(refusal)
-            : WhyNoPage.NotReadyInTime(settings.StartBound, settings.LogPath);
+            : notRun ?? WhyNoPage.NotReadyInTime(settings.StartBound, settings.LogPath);
 
     /// <summary>
     /// Waits until this install's updater does not run, for <see cref="PersonStartSettings.StartBound"/> at
@@ -602,6 +619,9 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6105, Level = LogLevel.Error, Message = "The Task Scheduler did not start BrowserAI's background. {Detail}")]
     public static partial void TaskNotRun(ILogger logger, string detail);
+
+    [LoggerMessage(EventId = 6123, Level = LogLevel.Warning, Message = "The Task Scheduler has not said that it started BrowserAI's background, and that start can still come, so it is waited for. {Detail}")]
+    public static partial void NoAnswerYet(ILogger logger, string detail);
 
     [LoggerMessage(EventId = 6106, Level = LogLevel.Error, Message = "The task '{Task}' was started, and no background opened its pipe within {Seconds} seconds. The background's own lines in this log, and the task's last run result in Task Scheduler, say why.")]
     public static partial void NoPipeInTime(ILogger logger, string task, double seconds);

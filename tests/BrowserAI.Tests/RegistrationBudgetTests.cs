@@ -212,9 +212,9 @@ internal sealed class RegistrationBudgetTests
             ScratchLogonTasks.AppId,
             elapsed: () =>
             {
-                // The first question after the sign-in task is the one for RegisterAI. From there to the next one a program
-                // has the settings, so a read that comes after it finds them closed.
-                if (!tasks.Registered.IsEmpty && ++asked is 1)
+                // After the sign-in task the hook asks how long that step took, and then what is left for RegisterAI. From
+                // there to the next question a program has the settings, so a read that comes after it finds them closed.
+                if (!tasks.Registered.IsEmpty && ++asked is 2)
                 {
                     program = new FileStream(RegistrationSettingsFile.In(data.Path).Where, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
                 }
@@ -228,7 +228,7 @@ internal sealed class RegistrationBudgetTests
 
         program?.Dispose();
 
-        await Assert.That(asked).IsGreaterThan(0);
+        await Assert.That(program).IsNotNull();
         await Assert.That(tool.Verbs).Contains("register");
     }
 

@@ -938,7 +938,7 @@ internal sealed class PersonStartTests
             }
         }
 
-        static ScriptedLogonTasks refusing() => new() { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, Scheduler) };
+        static ScriptedLogonTasks refusing() => new() { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, Scheduler, CanStillCome: true) };
 
         static ScriptedLogonTasks starting(Func<Task>? started = null)
         {
@@ -965,7 +965,7 @@ internal sealed class PersonStartTests
 
             await caseAsync(
                 "a scheduler that does not answer",
-                scratch => Task.FromResult(scratch.Settings(refusing()) with { ReadTask = reads(ScheduledTaskState.Unknown, Scheduler) }),
+                scratch => Task.FromResult(scratch.Settings(refusing()) with { ReadTask = reads(ScheduledTaskState.Unknown, Scheduler), StartBound = PersonStart.LookInterval }),
                 _ => $"Windows did not start BrowserAI. {Scheduler}\n\n{Again}");
 
             await caseAsync(
@@ -1156,6 +1156,44 @@ internal sealed class PersonStartTests
         }
 
         return string.Join(" | ", told);
+    }
+
+    /// <summary>
+    /// The Task Scheduler can start the background and answer too late. The click then opens the page all the same, and
+    /// the task is not run a second time.
+    /// </summary>
+    [Test]
+    public async Task AStartThatTheSchedulerAnswersTooLateStillOpensThePage()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-late-answer");
+        using var logs = new CapturingLoggerProvider();
+
+        BackgroundServerRig? started = null;
+
+        try
+        {
+            var tasks = new ScriptedLogonTasks { RunAnswer = static (_, _) => new TaskReport(TaskChange.Failed, "The scheduler did not answer in time.", CanStillCome: true) };
+
+            var settings = scratch.Settings(tasks) with
+            {
+                // The task is looked at once the run had no answer, and by then the background is there.
+                ReadTask = async _ =>
+                {
+                    started = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs());
+                    return new ScheduledTaskReading(ScheduledTaskState.Ready, null);
+                },
+            };
+
+            await Assert.That(await OpenAsync(settings, page: null, logs)).IsNotNull();
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+        }
+        finally
+        {
+            if (started is not null)
+            {
+                await started.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>

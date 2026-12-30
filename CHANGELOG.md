@@ -491,6 +491,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   When an AI app was just reading why BrowserAI was gone, that click ended without a page and without a
   word.
 
+- 🐛 **A click in the Start Menu opens BrowserAI also when Windows is slow to start it.**
+  Now and then Windows starts BrowserAI and says so too late. The click then ended with the message that
+  Windows did not start it, and a second click worked.
+
 - 🐛 **The browser calls of one session now run in the order the agent sent them.**
   An agent that sends a click and the typing after it side by side could have the typing done first,
   with two good answers. Calls of different sessions still run beside each other.
