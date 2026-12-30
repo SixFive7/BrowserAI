@@ -37,7 +37,6 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
     /// <param name="logging">This session's own logging stack. This object owns it.</param>
     /// <param name="config">The config the child was started with.</param>
     /// <param name="configFile">Where that config was written.</param>
-    /// <param name="createdHere">Whether this connection created the session.</param>
     /// <param name="environment">
     /// Where the idle period, the clock and the question whether a browser is up come from.
     /// </param>
@@ -54,7 +53,6 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         SessionLogging logging,
         GeneratedConfig config,
         string configFile,
-        bool createdHere,
         SessionEnvironment environment,
         string? browserExecutable = null)
     {
@@ -69,7 +67,6 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         Logging = logging;
         Config = config;
         ConfigFile = configFile;
-        CreatedHere = createdHere;
         _browserIsOpen = environment.BrowserIsOpen;
         _watchTheBrowser = environment.WatchTheBrowser;
         BrowserExecutable = browserExecutable;
@@ -140,16 +137,16 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
     public string ConfigFile { get; }
 
     /// <summary>
-    /// Whether this connection created the session and did not resume somebody else's.
+    /// Whether the connection that drives this session created it and did not resume somebody else's.
     /// </summary>
     /// <remarks>
-    /// A caller that drives a session it did not create is told so at its first use.
-    /// <see cref="Proxy.CallerConnection.HasCreated"/> keeps it too, because a resume tears this
-    /// object down before it opens the session again.
+    /// A caller that drives a session it did not create is told so at its first use. The connection is asked each time,
+    /// because another one can take the session over, and a resume tears this object down before it opens the session
+    /// again.
     /// </remarks>
-    public bool CreatedHere { get; }
+    public bool CreatedHere => AttachedTo?.HasCreated(Location.Key, Lock.Record.Created) is true;
 
-    /// <summary>Whether the notice about driving somebody else's session has been given.</summary>
+    /// <summary>Whether the connection that drives this session has had the notice about somebody else's session.</summary>
     public bool NoticeGiven { get; set; }
 
     /// <summary>

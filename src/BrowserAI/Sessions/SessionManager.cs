@@ -577,6 +577,7 @@ internal sealed class SessionManager : IAsyncDisposable
         var shared = await MaintenanceLock.TakeSharedAsync(_environment.Paths.BrowsersDirectory).ConfigureAwait(false);
         var claim = shared.Lock;
         var (denial, denialDetail) = (shared.Denial, shared.Detail);
+        var hasClosedIt = false;
 
         // Passed on as in an init.
 
@@ -600,7 +601,6 @@ internal sealed class SessionManager : IAsyncDisposable
             }
 
             var notes = new List<string>();
-            var createdHere = false;
             var noticeGiven = false;
 
             // What this call changes, when it is one that is held back once.
@@ -620,6 +620,8 @@ internal sealed class SessionManager : IAsyncDisposable
 
             if (already is not null)
             {
+                already.SeeWhetherTheBrowserWent();
+
                 // That this process holds the session does not say that its child lives, or that a
                 // browser is up. A child reads its settings once, so they can change only with a
                 // new child, which ends a browser that is up. Asked once, because two readings
@@ -684,9 +686,7 @@ internal sealed class SessionManager : IAsyncDisposable
                         await _index.RecordAsync(location).ConfigureAwait(false);
                     }
 
-                    return new ToolOutcome(
-                        await _opening.DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false),
-                        IsError: false);
+                    return await _opening.DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false);
                 }
 
                 // A closed session holds no browsers, so a reinstall can run beside it. Nothing of
@@ -725,6 +725,8 @@ internal sealed class SessionManager : IAsyncDisposable
                         throw;
                     }
 
+                    hasClosedIt = switched is not AgentClose.AlreadyClosed;
+
                     var unsaved = switched switch
                     {
                         AgentClose.CapRanOut => SwitchedWhenTheCapRanOut,
@@ -759,7 +761,6 @@ internal sealed class SessionManager : IAsyncDisposable
                 // end recorded, so this is for one whose browser server ended on its own.
                 await already.RecordTheServerEndedAsync().ConfigureAwait(false);
 
-                createdHere = already.CreatedHere;
                 noticeGiven = already.NoticeGiven;
 
                 if (_live.TryRemove(new KeyValuePair<string, LiveSession>(location.Key, already)))
@@ -784,9 +785,9 @@ internal sealed class SessionManager : IAsyncDisposable
                     $"'{location.FullPath}' has no '{SessionLayout.DataFileName}', so it is not a BrowserAI session and there is nothing to resume. "
                         + $"Call {SessionToolSurface.Init} to create one there, or name the directory of a session that exists -- {SessionToolSurface.List} will show what is under a path."));
 
-            // Asked of the connection too. A resume whose open was refused has torn the session
-            // down, and the next one would then call it somebody else's.
-            createdHere = createdHere || connection.HasCreated(location.Key, record.Created);
+            // Asked of the connection. A resume whose open was refused has torn the session down, and
+            // the next one would then call it somebody else's.
+            var createdHere = connection.HasCreated(location.Key, record.Created);
 
             // Where the session was at its last opening. A purpose changed since then, or an opening that
             // failed, has already written this folder into the record, and nobody was told.
@@ -940,7 +941,11 @@ internal sealed class SessionManager : IAsyncDisposable
                 connection.HeldBack.WentThrough(regretted);
             }
 
-            return opened;
+            return opened.IsError && hasClosedIt ? opened with { Text = opened.Text + ClosedBeforeTheReopening } : opened;
+        }
+        catch (SessionRecordException unreadable) when (hasClosedIt)
+        {
+            return new ToolOutcome(unreadable.Message + ClosedBeforeTheReopening, IsError: true);
         }
         finally
         {

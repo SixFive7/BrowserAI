@@ -1228,7 +1228,7 @@ internal sealed class SessionLockTests
         await unwritten.Acquired.DisposeIfTakenAsync();
 
         await Assert.That(unwritten.Taken).IsFalse();
-        await Assert.That(unwritten.Message).Contains("nothing was changed");
+        await Assert.That(unwritten.Message).Contains("so the directory was not taken and nothing was changed in that file.");
         await Assert.That(File.Exists(never.LockFile)).IsFalse();
     }
 

@@ -511,10 +511,7 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         // A closed session refuses every call until browserai_resume. Forwarded, the call would start a new
         // browser on an empty page without the session's settings and tabs, and the model would not notice. A
         // browser that the person closed counts too; the watch on it can be later than this call.
-        if (live.Closed is null && live.BrowserWasSeenUp && !live.BrowserIsOpen && !live.Child.ChildHasGone)
-        {
-            live.TheBrowserEnded(exitCode: null);
-        }
+        live.SeeWhetherTheBrowserWent();
 
         if (live.Closed is { } closure)
         {

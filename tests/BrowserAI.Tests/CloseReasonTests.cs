@@ -123,6 +123,42 @@ internal sealed class CloseReasonTests
         await Assert.That(TextOf(caughtUp)).Contains("last recorded close: A person closed this session's browser window at");
     }
 
+    /// <summary>
+    /// The wait on the browser can be later than the resume that follows the closed window. That resume starts a new
+    /// browser and says why, and does not say that the session is as it was.
+    /// </summary>
+    [Test]
+    public async Task AResumeThatIsFasterThanTheWaitOnTheBrowserSeesThatItsWindowWasClosed()
+    {
+        await using var sessions = await SessionsAsync();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "window-closed-just-before");
+
+        await InitAsync(rig, directory, headed: true);
+        await NavigateAsync(rig, directory, "the call that brings the window up");
+
+        sessions.SessionChildren.Single().CloseTheWindow(tellTheWatch: false);
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = "the suite resuming right after a person closed the window",
+            ["headed"] = true,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 60,
+        });
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains("A person closed this session's browser window at");
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
+
+        var next = await NavigateAsync(rig, directory, "the call after that resume");
+
+        await Assert.That((bool?)next["isError"]).IsNotEqualTo(true).Because(TextOf(next));
+    }
+
     [Test]
     public async Task ABrowserThatEndsWithACodeIsACrashOrAKillAndWithZeroItsOwnExit()
     {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
@@ -229,6 +230,46 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That(text).Contains("to open again with new settings, for a browserai_resume call from this conversation, which gave the reason \"the suite resuming with other settings\".");
         await Assert.That(text.TrimEnd('\n')).EndsWith(SettingsHoldBack.HeadedHint);
+    }
+
+    /// <summary>
+    /// A resume with other settings closes the session before it opens it again. When it cannot open it, the caller hears
+    /// that the browser it had is gone.
+    /// </summary>
+    [Test]
+    [Arguments("the record cannot be opened")]
+    [Arguments("the browser server does not start")]
+    public async Task AResumeThatClosedTheSessionAndCannotOpenItAgainSaysThatItIsClosed(string why)
+    {
+        await using var rig = await SessionsAsync(new ManualClock());
+        await using var harness = await McpTestHarness.ThroughTheProxyAsync(sessions: rig);
+
+        var directory = Path.Combine(rig.Root, "closed-and-not-opened-again");
+
+        await OpenAsync(harness, directory, Settings(headed: true));
+        _ = await NavigateAsync(harness, directory, "the call that starts the browser");
+
+        // A resume that only hides the window goes through at once.
+        var asked = ResumeArguments(directory, Settings(headed: false));
+        var before = rig.SessionChildren[^1];
+        JsonObject refused;
+
+        if (why is "the browser server does not start")
+        {
+            rig.RefuseTheNextChild("spawn EFTYPE");
+            refused = await CallAsync(harness, SessionToolSurface.Resume, asked);
+        }
+        else
+        {
+            using (DirectoryDenial.Apply(directory, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None))
+            {
+                refused = await CallAsync(harness, SessionToolSurface.Resume, asked);
+            }
+        }
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        await Assert.That(before.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+        await Assert.That(TextOf(refused)).EndsWith(" The session was open, and this call had already closed it to open it again with other settings, so it is closed now.");
     }
 
     [Test]

@@ -187,7 +187,7 @@ internal sealed class SessionOpening(
                 await intact.IntactAsync().ConfigureAwait(false);
             }
 
-            session = new LiveSession(location, held, claim, child, settings, logging, config, configFile, createdHere, _environment, await BrowserExecutableForAsync(request.Browser).ConfigureAwait(false))
+            session = new LiveSession(location, held, claim, child, settings, logging, config, configFile, _environment, await BrowserExecutableForAsync(request.Browser).ConfigureAwait(false))
             {
                 NoticeGiven = noticeGiven,
             };
@@ -307,16 +307,12 @@ internal sealed class SessionOpening(
             // A session that came to its end while its browser started is not ready. What the start
             // found says nothing then, and the reason of the end is the answer. A destroy records
             // none, because the record goes with it.
-            var answer = session.IsBeingDestroyed
-                ? new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: false), IsError: true)
-                : started?.Ended is { } end
+            var answer = started?.Ended is { } end && !session.IsBeingDestroyed
                 ? new ToolOutcome(ClosedWhileItsBrowserStarted(location.FullPath, CloseReasons.Of(end, connection), notes), IsError: true)
-                : new ToolOutcome(
-                    await DescribeAsync(
-                        session,
-                        started is { } start ? [.. notes, start.Note] : notes,
-                        closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false),
-                    IsError: false);
+                : await DescribeAsync(
+                    session,
+                    started is { } start ? [.. notes, start.Note] : notes,
+                    closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false);
 
             // Nothing is left to settle for a call that started no browser.
             await held.SettleOpeningAsync(
@@ -616,7 +612,12 @@ internal sealed class SessionOpening(
     /// <summary>The prefix of the ids that this session's requests to its child carry.</summary>
     private static string ChildRequestIdPrefix(SessionPath location) => $"browserai-{location.Hash[..8]}-";
 
-    public async Task<string> DescribeAsync(LiveSession session, IReadOnlyList<string> notes, string? lead = null, string? closing = null)
+    /// <summary>What a call answers that has opened a session or found it open, or that the session is gone when a destroy came first.</summary>
+    /// <param name="session">The session.</param>
+    /// <param name="notes">What the call has to tell of it, each without its <c>NOTE: </c> prefix.</param>
+    /// <param name="lead">The answer's first line, when there is one.</param>
+    /// <param name="closing">The answer's last line, when there is one.</param>
+    public async Task<ToolOutcome> DescribeAsync(LiveSession session, IReadOnlyList<string> notes, string? lead = null, string? closing = null)
     {
         var record = session.Lock.Record;
         var text = new StringBuilder();
@@ -717,7 +718,10 @@ internal sealed class SessionOpening(
             _ = text.Append(closing).Append('\n');
         }
 
-        return text.ToString();
+        // Asked last, because what is above is read from the disk, and that takes a while.
+        return session.IsBeingDestroyed
+            ? new ToolOutcome(SessionErrors.SessionWasDeletedWhileTheCallWaited(session.Location.FullPath, another: false), IsError: true)
+            : new ToolOutcome(text.ToString(), IsError: false);
     }
 
     /// <summary>

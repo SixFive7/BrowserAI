@@ -263,6 +263,12 @@ internal static class SessionAnswers
         " The session was open, and this call had already closed it and its browser before it met this. Nothing in the directory was deleted.";
 
     /// <summary>
+    /// What a resume adds when it closed the session for other settings and then could not open it.
+    /// </summary>
+    internal const string ClosedBeforeTheReopening =
+        " The session was open, and this call had already closed it to open it again with other settings, so it is closed now.";
+
+    /// <summary>
     /// One line per item, up to <see cref="SurvivorsNamed"/>, and a sentence when the list was cut.
     /// </summary>
     /// <remarks>

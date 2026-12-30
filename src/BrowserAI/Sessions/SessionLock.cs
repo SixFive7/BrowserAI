@@ -907,7 +907,7 @@ internal sealed class SessionLock : IAsyncDisposable
 
                 return new SessionLockResult(
                     SessionLockOutcome.Unreadable,
-                    $"BrowserAI could not write '{location.LockFile}' ({failure.Message}), so the directory was not taken and nothing was changed. Check that the volume has space and that the directory is writable.");
+                    $"BrowserAI could not write '{location.LockFile}' ({failure.Message}), so the directory was not taken and nothing was changed in that file. Check that the volume has space and that the directory is writable.");
             }
 
             // A catch of its own, because from here on "nothing was changed" is false: the lock file names this

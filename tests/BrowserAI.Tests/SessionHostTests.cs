@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Background;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -361,6 +363,98 @@ internal sealed class SessionHostTests
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
         await Assert.That(text).Contains("This resume started a new browser server");
         await Assert.That(text).DoesNotContain(SessionAnswers.KeptWhileItsClientWasAway);
+    }
+
+    /// <summary>
+    /// A session that is taken over was created by somebody else, whether its browser stays or is opened again. Its new
+    /// client is told so, once.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AClientThatTakesASessionOverIsToldOnceThatItDidNotCreateIt(bool hidesItsWindow)
+    {
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var first = await rig.ConnectAsync("the client that created it");
+        var directory = await OpenAsync(first, sessions, "taken-over", headed: hidesItsWindow);
+
+        _ = await NavigateOkAsync(first.Client, directory);
+        await first.EndAsync();
+
+        var second = await rig.ConnectAsync("the client that takes it over");
+        var resumed = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite taking a session over"));
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(hidesItsWindow ? 2 : 1);
+        await Assert.That(TextOf(resumed)).Contains(NotCreatedHere);
+
+        var again = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite resuming it once more"));
+
+        await Assert.That((bool?)again["isError"]).IsNotEqualTo(true).Because(TextOf(again));
+        await Assert.That(TextOf(again)).DoesNotContain(NotCreatedHere);
+
+        var session = rig.Host.Sessions.Find(directory)!;
+
+        await Assert.That(second.Proxy.Connection.HasCreated(session.Location.Key, session.Lock.Record.Created)).IsFalse();
+    }
+
+    /// <summary>
+    /// The answer of an <c>init</c> or a resume is written once the session is open, and a destroy can come meanwhile.
+    /// Nobody is told then that the session is ready.
+    /// </summary>
+    /// <remarks>
+    /// An index that cannot be listed leaves a line in the log half way through the answer. There the session is torn down
+    /// as a destroy does it.
+    /// </remarks>
+    [Test]
+    [Arguments(SessionToolSurface.Init)]
+    [Arguments(SessionToolSurface.Resume)]
+    public async Task ASessionThatIsDestroyedWhileItsAnswerIsWrittenIsNotSaidToBeReady(string tool)
+    {
+        const string Name = "destroyed-while-answered";
+
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync();
+        var directory = Path.Combine(sessions.Root, Name);
+        var arguments = ResumeArguments(directory, "the suite asking for a session that goes meanwhile");
+        var destroying = Task.CompletedTask;
+
+        if (tool is SessionToolSurface.Resume)
+        {
+            _ = await OpenAsync(client, sessions, Name);
+        }
+        else
+        {
+            _ = arguments.Remove("why");
+            arguments["purpose"] = "a session that goes before it is answered";
+        }
+
+        rig.Logs.Written = record =>
+        {
+            if (record.Message.StartsWith("The session index could not be listed", StringComparison.Ordinal)
+                && rig.Host.Sessions.Find(directory) is { } session)
+            {
+                destroying = session.TearDownAsync(cutTheCloseShort: true).AsTask();
+            }
+        };
+
+        var index = Directory.CreateDirectory(new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).Root).FullName;
+        JsonObject answer;
+
+        using (DirectoryDenial.Apply(index, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            answer = await client.CallAsync(tool, arguments);
+        }
+
+        rig.Logs.Written = null;
+        await destroying;
+
+        await Assert.That(TextOf(answer)).IsEqualTo(SessionErrors.SessionWasDeletedWhileTheCallWaited(directory, another: false));
+        await Assert.That((bool?)answer["isError"]).IsTrue();
     }
 
     /// <summary>

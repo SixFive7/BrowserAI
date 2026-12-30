@@ -123,6 +123,7 @@ internal sealed partial class LiveSession
             }
 
             _attachedTo = connection;
+            NoticeGiven = false;
             watch = _windowWatch;
             _windowWatch = null;
         }

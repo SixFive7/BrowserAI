@@ -199,6 +199,18 @@ internal sealed partial class LiveSession
         Volatile.Write(ref _afterTheBrowserEnded, afterTheBrowserEnded);
 
     /// <summary>
+    /// Closes the session when the browser that was up has gone and the watch on it has not said so yet. A call asks
+    /// this before it relies on that browser, because it can be faster than the watch.
+    /// </summary>
+    public void SeeWhetherTheBrowserWent()
+    {
+        if (Closed is null && BrowserWasSeenUp && !BrowserIsOpen && !Child.ChildHasGone)
+        {
+            TheBrowserEnded(exitCode: null);
+        }
+    }
+
+    /// <summary>
     /// The browser ended and BrowserAI had not asked it to: closes the session, records the reason
     /// and ends its browser server.
     /// </summary>
