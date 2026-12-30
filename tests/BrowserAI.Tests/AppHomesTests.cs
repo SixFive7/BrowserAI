@@ -506,7 +506,7 @@ internal sealed class AppHomesTests
         {
             await Assert.That(script.IndexOf($"$env:{variable} = Join-Path", StringComparison.Ordinal))
                 .IsBetween(0, start)
-                .Because($"build/payload/Get-RegisterAi.ps1 names {variable} before it starts RegisterAI");
+                .Because($"Get-RegisterAi.ps1 names {variable} before it starts RegisterAI");
         }
     }
 

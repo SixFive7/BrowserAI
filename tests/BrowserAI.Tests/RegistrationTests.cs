@@ -1056,7 +1056,7 @@ internal sealed class RegistrationTests
         _ = await SuiteEnvironment.RequireCodexCommandLineAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
-        await Assert.That(File.Exists(RepositoryPayload.RegisterAi)).IsTrue().Because($"the payload holds no '{RepositoryPayload.RegisterAi}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1");
+        await Assert.That(File.Exists(RepositoryPayload.RegisterAi)).IsTrue().Because($"the payload holds no '{RepositoryPayload.RegisterAi}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1 -FromLock");
 
         using var config = await ScratchDirectory.CreateAsync("registerai-live");
         using var install = await ScratchDirectory.CreateAsync("registerai-live-install");

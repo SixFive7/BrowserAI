@@ -191,7 +191,7 @@ internal static partial class AppVariables
 
             if (described.Failure is { } failure)
             {
-                throw new InvalidOperationException($"The payload's RegisterAI could not be asked which apps it knows: {failure}. Run: pwsh -File build/payload/Get-RegisterAi.ps1");
+                throw new InvalidOperationException($"The payload's RegisterAI could not be asked which apps it knows: {failure}. Run: pwsh -File build/payload/Get-RegisterAi.ps1 -FromLock");
             }
 
             var variables = FromDescribe(described.Output);

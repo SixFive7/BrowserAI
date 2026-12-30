@@ -303,7 +303,7 @@ internal sealed partial class RegisterAiPayloadTests
 
         if (source is not "release")
         {
-            problems.Add($"The stamp's source is '{source}', not 'release': the payload was built from a folder and not from a RegisterAI release. Run: pwsh -File build/payload/Get-RegisterAi.ps1");
+            problems.Add($"The stamp's source is '{source}', not 'release': the payload was built from a folder and not from a RegisterAI release. Put the stamp back as the commit has it, and then run: pwsh -File build/payload/Get-RegisterAi.ps1 -FromLock");
         }
 
         if (repository is not "SixFive7/RegisterAI")

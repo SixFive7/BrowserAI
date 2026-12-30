@@ -129,7 +129,7 @@ if ($missing) {
 # Read before anything is copied, so that a refusal leaves no folder behind.
 $payloadRecord = Get-Content -LiteralPath (Join-Path $Root 'payload/payload.json') -Raw | ConvertFrom-Json
 if (-not ($payloadRecord.PSObject.Properties.Name -contains 'registerai')) {
-    Write-Error "payload/payload.json carries no registerai block, so the RegisterAI this release carries cannot be recorded. Run build/payload/Build-Payload.ps1 -FromLock, which takes it with build/payload/Get-RegisterAi.ps1."
+    Write-Error "payload/payload.json carries no registerai block, so the RegisterAI this release carries cannot be recorded. Run build/payload/Build-Payload.ps1 -FromLock, which takes it with Get-RegisterAi.ps1."
     exit 1
 }
 
