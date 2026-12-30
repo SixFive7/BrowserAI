@@ -379,7 +379,12 @@ internal sealed class CloseOrderingTests
         }
 
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
-        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
+
+        var record = (await SessionLock.ReadRecordAsync(path))!;
+
+        // A record without the opening has the close last in either order.
+        await Assert.That(record.OpenedHistory.Count).IsEqualTo(1);
+        await Assert.That(record.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
 
         return true;
     }
