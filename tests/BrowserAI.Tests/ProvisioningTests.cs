@@ -582,6 +582,56 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// An install that ends without the file that marks its browser complete leaves the files of a browser that runs by
+    /// then alone, and says what runs, however it ends. A browser comes before its helpers, so a call can have started it.
+    /// </summary>
+    /// <param name="end">How the install ends.</param>
+    [Test]
+    [Arguments("with exit code 0")]
+    [Arguments("with a failure")]
+    [Arguments("stopped by a limit")]
+    public async Task AnInstallThatEndsUnderARunningBrowserLeavesItsFilesAlone(string end)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-end-under-a-running-browser");
+        using var scope = new JobObjectScope();
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var resource = Path.Combine(directory, "opened-later.pak");
+        var pid = 0;
+
+        using var provisioner = new BrowserProvisioner(
+            RepositoryPayload.Layout,
+            root,
+            log,
+            end is "stopped by a limit" ? new ProvisioningTimers { StallCap = TimeSpan.FromMilliseconds(200), Poll = TimeSpan.FromMilliseconds(20) } : Quick())
+        {
+            StartInstaller = async (_, _) =>
+            {
+                // The installer runs from here on: the look before the download has been.
+                pid = (await PlantedProcess.StartInAsync(scope, Path.Combine(directory, "chrome-win64"), directory)).Process.Id;
+                await File.WriteAllTextAsync(resource, "what a browser reads when it needs it");
+
+                return end switch
+                {
+                    "with exit code 0" => FakeInstaller.ExitingCleanWithoutTheMarker(directory),
+                    "with a failure" => FakeInstaller.Failing(directory, "Error: The suite's installer failed."),
+                    _ => FakeInstaller.StallingInExtraction(directory),
+                };
+            },
+        };
+
+        var status = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed).Because(status.Detail);
+        await Assert.That(File.Exists(resource)).IsTrue().Because(status.Detail);
+        await Assert.That(status.Detail).Contains($"Before the next download: something still runs from '{directory}' (pid {pid})");
+        await Assert.That(status.Detail).DoesNotContain("Nothing usable was left on disk");
+        await Assert.That(status.Detail).DoesNotContain("itself is complete");
+    }
+
+    /// <summary>
     /// A process that Windows does not name, or a list that it does not give, keeps no browser from being downloaded: it
     /// could stay like that for as long as the PC runs.
     /// </summary>

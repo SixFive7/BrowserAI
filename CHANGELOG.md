@@ -107,13 +107,14 @@ puts each headline on the release page, with a link to its details.
   `browserai_resume` said that the text was added to what was there, so an agent could write half a
   sentence, and the list of sessions then showed that half alone.
 
-- 🐛 **A browser is deleted only when it is certain that nothing runs from it.**
+- 🐛 **A browser is reinstalled or cleaned up only when it is certain that nothing runs from it.**
   A program that Windows does not let BrowserAI look at counted as not running.
 
 - 🐛 **A download does not empty the folder of a browser that still runs.**
   When the file that marks a browser as installed was gone, the next download took its other files away as
-  well, also while somebody was using it. Now nothing is deleted then, the answer names what runs there, and
-  the browser is downloaded once that has ended.
+  well, and so did one that failed, also while somebody was using the browser. Now nothing is deleted while
+  a program runs there that Windows can name. The answer says which one, and the browser is downloaded once
+  that has ended.
 
 - 🐛 **Typing and clicking in a visible Firefox counts as use.**
   Its window closed when the session's idle time was over, also while somebody was working in it. A

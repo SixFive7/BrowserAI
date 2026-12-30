@@ -332,12 +332,11 @@ internal sealed partial class BrowserProvisioner
         }
         else
         {
-            if (WhoRunsFrom(directory, BrowserProcesses.RunningFrom) is { } inUse)
+            if (await RemoveLeftoversAsync(browser, directory).ConfigureAwait(false) is { } inUse)
             {
                 return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inUse}");
             }
 
-            await RemoveLeftoversAsync(browser, directory).ConfigureAwait(false);
             ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
         }
 
@@ -353,11 +352,13 @@ internal sealed partial class BrowserProvisioner
             run.Stop();
 
             // What is left is of no use, takes up to 400 MB, and would be counted by the next attempt.
+            var (isComplete, stays) = await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false);
+
             return new ProvisioningResult(
                 false,
-                await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false)
-                    ? $"{failure} {await LeftAsync(directory).ConfigureAwait(false) ?? "Nothing usable was left on disk."}"
-                    : $"{failure} {Kept(revision, directory, MissingHelpers(manifest))}");
+                isComplete
+                    ? $"{failure} {Kept(revision, directory, MissingHelpers(manifest))}"
+                    : $"{failure} {stays ?? "Nothing usable was left on disk."}");
         }
 
         // The process can be gone before the last of its output has been read, and its last lines are the ones
@@ -376,11 +377,13 @@ internal sealed partial class BrowserProvisioner
 
             ProvisioningLog.InstallerRefused(_logger, browser, exitCode, said);
 
+            var (isComplete, stays) = await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false);
+
             return new ProvisioningResult(
                 false,
-                await RemoveUnlessCompleteAsync(directory).ConfigureAwait(false)
-                    ? $"{exited} and left no '{BrowsersManifest.InstallationCompleteMarker}' in '{directory}'. {(await LeftAsync(directory).ConfigureAwait(false) is { } left ? $"{left} " : string.Empty)}{said}"
-                    : $"{exited}. {Kept(revision, directory, MissingHelpers(manifest))} {said}");
+                isComplete
+                    ? $"{exited}. {Kept(revision, directory, MissingHelpers(manifest))} {said}"
+                    : $"{exited} and left no '{BrowsersManifest.InstallationCompleteMarker}' in '{directory}'. {(stays is null ? string.Empty : $"{stays} ")}{said}");
         }
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -453,23 +456,44 @@ internal sealed partial class BrowserProvisioner
             : $"something still runs from '{directory}' (pid {pids}), and an install empties that folder first. When it is the browser of an open session, call {SessionToolSurface.Close} on that session. Anything else has to be closed by the person.";
     }
 
+    /// <summary>
+    /// Deletes a browser's folder that counts as incomplete, unless a program runs from it. Every such delete of an install
+    /// goes through here, so that none goes without that question: a browser starts before its helpers have come, and can
+    /// lose the marker while they do.
+    /// </summary>
+    /// <param name="directory">The browser's folder.</param>
+    /// <param name="failures">As for <see cref="TreeDelete.RemoveAsync"/>.</param>
+    /// <returns>What <see cref="WhoRunsFrom"/> says when nothing was deleted, or <see langword="null"/>.</returns>
+    private static async Task<string?> EmptyAsync(string directory, List<string> failures)
+    {
+        if (WhoRunsFrom(directory, BrowserProcesses.RunningFrom) is { } inUse)
+        {
+            return inUse;
+        }
+
+        await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+        return null;
+    }
+
     /// <summary>Removes the folder an earlier install that broke off left for a browser, before the next one downloads.</summary>
     /// <remarks>
     /// The folder's appearance is what tells that unpacking has begun, so one that is there already would
     /// run out the time for unpacking during the download. Upstream removes it too, but only when it has
     /// downloaded. What will not go stays and is logged, and <see cref="WatchAsync"/> is told of it.
     /// </remarks>
-    private async Task RemoveLeftoversAsync(string browser, string directory)
+    /// <returns>Why nothing was removed, as <see cref="EmptyAsync"/> says it, or <see langword="null"/>.</returns>
+    private async Task<string?> RemoveLeftoversAsync(string browser, string directory)
     {
         var failures = new List<string>();
-
-        await TreeDelete.RemoveAsync(directory, failures).ConfigureAwait(false);
+        var inUse = await EmptyAsync(directory, failures).ConfigureAwait(false);
 
         if (failures.Count is not 0)
         {
             var kept = string.Join(Environment.NewLine, failures);
             ProvisioningLog.LeftoversStay(_logger, browser, directory, kept);
         }
+
+        return inUse;
     }
 
     /// <summary>Removes what an install that did not finish left in a browser's folder, but leaves a complete browser as it is.</summary>
@@ -478,23 +502,21 @@ internal sealed partial class BrowserProvisioner
     /// that failed on a helper has left a complete browser, which sessions may already be using.
     /// </remarks>
     /// <param name="directory">The browser's folder.</param>
-    /// <returns>Whether what was left was removed; <see langword="false"/> means that the browser is complete and still there.</returns>
-    private static async Task<bool> RemoveUnlessCompleteAsync(string directory)
+    /// <returns>
+    /// Whether the browser is complete and still there. When it is not, what a failed install says of a program that runs
+    /// from the folder, or of a session that came into it meanwhile, or <see langword="null"/>.
+    /// </returns>
+    private static async Task<(bool IsComplete, string? Stays)> RemoveUnlessCompleteAsync(string directory)
     {
         if (IsComplete(directory))
         {
-            return false;
+            return (true, null);
         }
 
-        await TreeDelete.RemoveAsync(directory, []).ConfigureAwait(false);
-        return true;
-    }
+        var inTheWay = await EmptyAsync(directory, []).ConfigureAwait(false) ?? await ASessionIsInAsync(directory).ConfigureAwait(false);
 
-    /// <summary>What a failed install says of a session that came into the browser's folder meanwhile, or <see langword="null"/> when none did.</summary>
-    private static async Task<string?> LeftAsync(string directory) =>
-        await ASessionIsInAsync(directory).ConfigureAwait(false) is { } inTheWay
-            ? $"Before the next download: {inTheWay}"
-            : null;
+        return (false, inTheWay is null ? null : $"Before the next download: {inTheWay}");
+    }
 
     /// <summary>What a failed install says when the browser itself is complete.</summary>
     private static string Kept(BrowserRevision revision, string directory, List<string> missing) =>
