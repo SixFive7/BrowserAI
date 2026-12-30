@@ -93,19 +93,19 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
         SessionsUnder(top, cancellationToken) switch
         {
             { Sessions: [var first, ..] } => new InstallFolderReading(Program: null, first, Finished: false),
-            { Finished: true } => InstallFolderReading.Clear,
+            { Unread: [] } => InstallFolderReading.Clear,
             _ => InstallFolderReading.Unfinished,
         };
 
     /// <summary>
-    /// The folders of the sessions under a folder, and whether all of it could be looked at. It does not look inside a
+    /// The folders of the sessions under a folder, and the folders that could not be looked at. It does not look inside a
     /// session's own folder. Only on the file system's thread.
     /// </summary>
-    internal static (IReadOnlyList<string> Sessions, bool Finished) SessionsUnder(string top, CancellationToken cancellationToken)
+    internal static (IReadOnlyList<string> Sessions, IReadOnlyList<(string Folder, Exception Why)> Unread) SessionsUnder(string top, CancellationToken cancellationToken)
     {
         var folders = new Stack<string>([top]);
         var sessions = new List<string>();
-        var finished = true;
+        var unread = new List<(string Folder, Exception Why)>();
 
         while (folders.TryPop(out var folder))
         {
@@ -125,7 +125,7 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
                 // A session can be in it. A folder that is refused now can be open again when the update is installed.
-                finished = false;
+                unread.Add((folder, failure));
                 continue;
             }
 
@@ -141,7 +141,7 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
             }
         }
 
-        return (sessions, finished);
+        return (sessions, unread);
     }
 
     private static InstallFolderReading LookForAProgram(string top, string[] ownRoots, CancellationToken cancellationToken)

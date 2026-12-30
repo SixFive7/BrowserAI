@@ -1,39 +1,92 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Updates;
 
 /// <summary>
-/// The program folder that an update has just replaced: the sessions in it go back to where they were, before the
-/// installer deletes it.
+/// The folder that an update or an installer has just replaced: the sessions in it go back to where they were, before
+/// Velopack deletes it.
 /// </summary>
 /// <remarks>
 /// This version installs no update while a session lies there (<see cref="InstallFolderLook"/>). BrowserAI 2.1.0 and
-/// older do not look, and nothing of this version runs before they hand over. But the installer only moves the old
-/// folder aside, and deletes it after the hook of the new version. More in <c>internals/facts/installer.md</c>.
+/// older do not look, and nobody looks when a person runs the installer over what is there. But Velopack only moves the
+/// old folder aside, and deletes it after the hook of the new version. More in <c>internals/facts/installer.md</c>.
 /// </remarks>
 internal static class ReplacedProgramFolder
 {
-    /// <summary>Where the installer moves the old folder to, each time under another name, inside the install root.</summary>
+    /// <summary>Where an update moves the old program folder to, each time under another name, inside the install root.</summary>
     public static string Aside { get; } = Path.Combine("packages", "VelopackTemp");
 
-    /// <summary>
-    /// Moves every session back to the same place in the new program folder. One that cannot be moved is a line in the
-    /// log, and the hook goes on.
-    /// </summary>
-    public static Task PutSessionsBackAsync(string installRoot, ILogger logger) =>
-        FileSystemThread.RunAsync(() =>
-        {
-            var aside = Path.Combine(installRoot, Aside);
+    /// <summary>How long the extension is that an installer gives the old install folder, with its dot.</summary>
+    private const int LengthOfTheNewExtension = 17;
 
-            foreach (var session in InstallFolderLook.SessionsUnder(aside, CancellationToken.None).Sessions)
+    /// <summary>
+    /// Moves every session back to the same place in the new folder. What Windows refuses is tried again until the
+    /// patience is over. What stays then is a line in the log, and the hook goes on.
+    /// </summary>
+    /// <returns>What the tries after the first took, which is never more than the patience.</returns>
+    public static async Task<TimeSpan> PutSessionsBackAsync(RegistrationIntent intent, string installRoot, TimeSpan patience, ILogger logger)
+    {
+        var left = await FileSystemThread.RunAsync(() => PutBackHere(intent, installRoot, logger)).ConfigureAwait(false);
+        var began = Stopwatch.GetTimestamp();
+        var spent = TimeSpan.Zero;
+        var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        while (left.Exists(static one => one.IsTriedAgain) && spent < patience)
+        {
+            await Task.Delay(delay).ConfigureAwait(false);
+            delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
+            left = await FileSystemThread.RunAsync(() => PutBackHere(intent, installRoot, logger)).ConfigureAwait(false);
+            spent = Stopwatch.GetElapsedTime(began);
+        }
+
+        foreach (var (place, why, _) in left)
+        {
+            RegistrationHookLog.NotPutBack(logger, place, why);
+        }
+
+        return spent < patience ? spent : patience;
+    }
+
+    /// <summary>One try, and what it left behind. Only on the file system's thread.</summary>
+    private static List<Left> PutBackHere(RegistrationIntent intent, string installRoot, ILogger logger)
+    {
+        // An update replaces the program folder, and an installer the whole install folder.
+        var isUpdate = intent is RegistrationIntent.Update;
+        var replaced = isUpdate ? Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName) : installRoot;
+        var aside = isUpdate ? Path.Combine(installRoot, Aside) : Path.GetDirectoryName(installRoot) ?? installRoot;
+        var left = new List<Left>();
+        IReadOnlyList<string> found = [];
+
+        try
+        {
+            found = FileSystemThread.Here.Directories(aside);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Nothing was moved aside.
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            left.Add(new Left(replaced, failure, IsTriedAgain: true));
+        }
+
+        foreach (var old in found.Where(folder => isUpdate || IsTheOldInstall(folder, installRoot)))
+        {
+            var (sessions, unread) = InstallFolderLook.SessionsUnder(old, CancellationToken.None);
+
+            left.AddRange(unread.Select(one => new Left(placeOf(one.Folder), one.Why, IsTriedAgain: true)));
+
+            foreach (var session in sessions)
             {
-                var old = Path.Combine(aside, Path.GetRelativePath(aside, session).Split(Path.DirectorySeparatorChar)[0]);
-                var place = Path.GetFullPath(Path.GetRelativePath(old, session), Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName));
+                var place = placeOf(session);
 
                 try
                 {
@@ -43,8 +96,29 @@ internal static class ReplacedProgramFolder
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
                 {
-                    RegistrationHookLog.SessionNotPutBack(logger, place, failure);
+                    // A place that the new version has something in stays taken.
+                    left.Add(new Left(place, failure, IsTriedAgain: !Path.Exists(place)));
                 }
             }
-        });
+
+            string placeOf(string folder) => Path.GetFullPath(Path.GetRelativePath(old, folder), replaced);
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    /// Whether a folder beside the install folder is what an installer has moved aside: the same name with another
+    /// extension. A person can give a folder of sessions such a name, so it counts only with the updater in it.
+    /// </summary>
+    private static bool IsTheOldInstall(string folder, string installRoot) =>
+        Path.GetExtension(folder) is { Length: LengthOfTheNewExtension } extension
+        && string.Equals(Path.ChangeExtension(installRoot, extension), folder, StringComparison.OrdinalIgnoreCase)
+        && File.Exists(Path.Combine(folder, BrowserProcesses.UpdaterFileName));
+
+    /// <summary>A session that is not back, or a folder that could not be looked at and can hold one.</summary>
+    /// <param name="Place">Where it was before the folder was replaced.</param>
+    /// <param name="Why">What Windows said.</param>
+    /// <param name="IsTriedAgain">Whether another try can end otherwise.</param>
+    private readonly record struct Left(string Place, Exception Why, bool IsTriedAgain);
 }

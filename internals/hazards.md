@@ -315,9 +315,9 @@ The five that can cost a user the most:
 ### A session in the program folder goes with an uninstall
 
 - **You notice:** a session is gone, with its logins and files.
-- **When:** BrowserAI 2.1.0 or older made it inside `%LocalAppData%\BrowserAI.app`, and somebody uninstalls BrowserAI or runs an installer. Or it lies in a folder that the new version has too, such as `current` itself, and 2.1.0 or older installs an update.
-- **Why it stays:** an uninstall and an installer empty that folder, and BrowserAI moves no session out of it by itself.
-- **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`). 2.1.0 and older do not look, and their update takes such a session along; the hook of the new version puts it back (`ReplacedProgramFolder`).
+- **When:** BrowserAI 2.1.0 or older made it inside `%LocalAppData%\BrowserAI.app`, and somebody uninstalls BrowserAI or runs the installer of 2.1.0 or older. Or a newer installer or the update from 2.1.0 replaces the program, and the session lies in a folder that the new version has too, such as `current` itself, or in one that Windows does not let the hook read in its few seconds, or the installer fails after the hook.
+- **Why it stays:** an uninstall and an installer empty that folder, and the hook has no other place to put a session.
+- **What softens it:** no new session is made there, a resume of an old one says to move its folder, and an update that BrowserAI makes by itself waits for it (`InstallFolderLook`). An installer and 2.1.0 do not look. The hook of the new version puts back what they took, tries again what Windows refuses, and names in the log what it could not put back (`ReplacedProgramFolder`).
 
 ### A session that arrives in BrowserAI's own folders at the wrong moment can lose files
 

@@ -592,6 +592,9 @@ internal sealed partial class RealInstallerTests
 
         // Twice: the first install only makes a root for the second one to rename aside and delete.
         var first = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-1.log"));
+
+        // In the program folder, which the second install renames aside with everything in it.
+        var session = await MovedSession.LayDownAsync(Path.Combine(place.Current, "work", "one"));
         var second = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-2.log"));
 
         await Assert.That(first).IsEqualTo(0);
@@ -602,6 +605,9 @@ internal sealed partial class RealInstallerTests
         var setupLog = await File.ReadAllTextAsync(Path.Combine(logs.Path, "setup-2.log"));
 
         await Assert.That(setupLog).Contains("Renaming existing directory");
+
+        // The hook took the session out of the renamed folder before that one was deleted.
+        await Assert.That(session.IsWhole).IsTrue();
 
         // The one executable is there, and the server executable that no longer exists did not come back.
         await Assert.That(File.Exists(place.App)).IsTrue();

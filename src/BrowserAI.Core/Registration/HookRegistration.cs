@@ -234,11 +234,15 @@ internal static class HookRegistration
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
                 steps.Ended("start");
 
-                // First of all, because Velopack ends a hook that takes too long, and deletes the old program folder
-                // after it.
-                if (intent is RegistrationIntent.Update && located is not null)
+                // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it.
+                // What the tries take comes out of the wait for another pass, and at an install out of the run's budget.
+                var tries = TimeSpan.Zero;
+
+                if (intent is not RegistrationIntent.Uninstall && located is not null)
                 {
-                    await ReplacedProgramFolder.PutSessionsBackAsync(located.InstallRoot, logger).ConfigureAwait(false);
+                    var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWait : RegistrationBudget.UpdatePassWaitAfter(elapsed());
+
+                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
                     steps.Ended("sessions");
                 }
 
@@ -272,7 +276,7 @@ internal static class HookRegistration
                     var spent = elapsed();
                     var wait = passWait ?? intent switch
                     {
-                        RegistrationIntent.Install => RegistrationBudget.InstallPassWait,
+                        RegistrationIntent.Install => RegistrationBudget.InstallPassWait - tries,
                         RegistrationIntent.Update => RegistrationBudget.UpdatePassWaitAfter(spent),
                         _ => RegistrationBudget.UninstallPassWaitAfter(spent),
                     };
@@ -312,7 +316,7 @@ internal static class HookRegistration
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
                     // counts.
-                    var budget = RegistrationBudget.ForInstallAfter(held?.Waited ?? TimeSpan.Zero);
+                    var budget = RegistrationBudget.ForInstallAfter(tries + (held?.Waited ?? TimeSpan.Zero));
 
                     pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
 
@@ -656,9 +660,9 @@ internal static partial class RegistrationHookLog
     [LoggerMessage(EventId = 8, Level = LogLevel.Information, Message = "The {Intent} hook took {Seconds:0.0} s for these steps: {Steps}.")]
     public static partial void Slow(ILogger logger, RegistrationIntent intent, double seconds, string steps);
 
-    [LoggerMessage(EventId = 9, Level = LogLevel.Information, Message = "The update took the session in {Session} out of the program folder, and it is back in its place.")]
+    [LoggerMessage(EventId = 9, Level = LogLevel.Information, Message = "The session in {Session} was moved away with the program that was replaced, and it is back in its place.")]
     public static partial void SessionPutBack(ILogger logger, string session);
 
-    [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "The update took the session in {Session} out of the program folder, and it could not be put back. The installer deletes it now.")]
-    public static partial void SessionNotPutBack(ILogger logger, string session, Exception failure);
+    [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "What was in {Folder} was moved away with the program that was replaced, and could not be put back. It is a session, or a folder that could not be read and can hold one. It is deleted now.")]
+    public static partial void NotPutBack(ILogger logger, string folder, Exception failure);
 }
