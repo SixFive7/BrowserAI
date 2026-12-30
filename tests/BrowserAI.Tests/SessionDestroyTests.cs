@@ -392,7 +392,8 @@ internal sealed class SessionDestroyTests
 
     /// <summary>
     /// A folder in a session that is closed to the user can be neither measured nor emptied. The answer names it as
-    /// left, and says that the size is a lower bound.
+    /// left, and says that the size is a lower bound. Another session can lie in there that nobody could see, so whoever
+    /// deletes what is left is told to look first.
     /// </summary>
     [Test]
     public async Task ADestroySaysAtLeastOfASessionThatItCouldNotMeasureWhole()
@@ -414,18 +415,22 @@ internal sealed class SessionDestroyTests
 
         var shut = Directory.CreateDirectory(Path.Combine(location.FullPath, "shut")).FullName;
 
-        await File.WriteAllBytesAsync(Path.Combine(shut, "unseen.bin"), new byte[1024]);
+        var unseen = await SessionFolders.PlantAsync(Path.Combine(shut, "deeper", "unseen"));
 
-        using var denial = DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None);
-
-        var answer = LinesOf(await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+        using (DirectoryDenial.Apply(shut, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
         {
-            ["why"] = "the suite destroying a session that it could not measure whole",
-            ["directory"] = location.FullPath,
-        }));
+            var answer = LinesOf(await CallAsync(rig, SessionToolSurface.Destroy, new JsonObject
+            {
+                ["why"] = "the suite destroying a session that it could not measure whole",
+                ["directory"] = location.FullPath,
+            }));
 
-        await Assert.That(answer).Contains($"'{location.FullPath}' (at least ");
-        await Assert.That(answer).Contains(shut);
+            await Assert.That(answer).Contains($"'{location.FullPath}' (at least ");
+            await Assert.That(answer).Contains(shut);
+            await Assert.That(answer).Contains($"Look through a folder in that list before you delete it: BrowserAI may not have been able to. A '{SessionLayout.DataFileName}' in it, however deep, belongs to another session");
+        }
+
+        await Assert.That((File.Exists(location.DataFile), File.Exists(unseen.DataFile))).IsEqualTo((false, true));
     }
 
     /// <summary>

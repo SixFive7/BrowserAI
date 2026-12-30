@@ -276,9 +276,10 @@ internal sealed class DestroyTool(
             : new ToolOutcome(
                 $"{summary}\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
                 + Listing(failures)
-                + "\n\nThe session itself IS destroyed: its record is gone and BrowserAI's index has forgotten it, so what is listed above is residue on disk, not a session."
+                + "\n\nThe session itself IS destroyed: its record is gone and BrowserAI's index has forgotten it, so what is listed above is residue on disk, not this session."
                 + $"\nDo NOT call {SessionToolSurface.Destroy} on '{location.FullPath}' again -- there is no session there for it to destroy, and it will refuse."
-                + "\nWhat is left is outside BrowserAI: wait for whatever still holds those files to exit and then delete them yourself, or leave them. Nothing in BrowserAI reads them again.",
+                + "\nWhat is left is outside BrowserAI: wait for whatever still holds those files to exit and then delete them yourself, or leave them. Nothing in BrowserAI reads them again."
+                + $"\nLook through a folder in that list before you delete it: BrowserAI may not have been able to. A '{SessionLayout.DataFileName}' in it, however deep, belongs to another session, whose logins would go too.",
                 IsError: true);
     }
 

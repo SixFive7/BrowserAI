@@ -208,6 +208,9 @@ puts each headline on the release page, with a link to its details.
   An agent that asks for other settings than last time is told so once, and has to ask again. That was left
   out when another conversation was just changing the purpose of the session.
 
+- 🐛 **An agent that clears up what a destroy left is told to look for another session in it first.**
+  A folder that Windows keeps closed to BrowserAI stays, and nobody could see that a session with logins of
+  its own lies in it. The answer said that nothing of what stays is a session.
 
 - 🐛 **A session shows its last use also after the clock of your PC was set back.**
   The list kept the time from before, until the clock had passed it again. The sizes in that list are as old as it
