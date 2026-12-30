@@ -1434,6 +1434,30 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(quoted).Contains("first = 1").And.Contains("second = 2").And.Contains("fourth = 4");
         await Assert.That(quoted).DoesNotContain("third = 3");
 
+        // A change on any line of the entry shows, however TOML lets a person write it, and one in the next table does not.
+        foreach (var written in (string[])
+        [
+            "\"mcp_servers\".\"browserai\".command = '''\nC:/x/BrowserAI.exe'''\n",
+            "mcp_servers.browserai.command = 'BrowserAI.exe'\nmcp_servers.browserai.args = [ # the list ends with ]\n  '--data-root',\n\n  'C:/x',\n]\n",
+            "mcp_servers.browserai.args = [ '[', ']]',\n  'C:/x' ]\n",
+            "mcp_servers = { browserai = {\n  command = 'C:/x/BrowserAI.exe' } }\n",
+            "[mcp_servers]\n'browserai' = {\n  command = 'C:/x/BrowserAI.exe' }\n",
+            "[ mcp_servers . 'browserai' ] # by hand\ncommand = \"\"\"\nC:/x/BrowserAI.exe\"\"\"\n",
+        ])
+        {
+            const string Next = "\n[mcp_servers.other]\nthird = 3\n";
+
+            await File.WriteAllTextAsync(codex, written + Next);
+
+            var asWritten = string.Join("\n", await RegistrationReadingsAsync(profile.Path));
+
+            await File.WriteAllTextAsync(codex, written.Replace("C:/x", "C:/y", StringComparison.Ordinal) + Next.Replace('3', '4'));
+
+            await Assert.That(asWritten).Contains("C:/x").And.DoesNotContain("third = 3");
+            await Assert.That(string.Join("\n", await RegistrationReadingsAsync(profile.Path)))
+                .IsEqualTo(asWritten.Replace("C:/x", "C:/y", StringComparison.Ordinal));
+        }
+
         // An entry that is not there says so, for each client.
         await File.WriteAllTextAsync(claude, """{ "mcpServers": { "other": { "command": "c:/other.exe" } } }""");
         await File.WriteAllTextAsync(codex, "[mcp_servers.other]\ncommand = 'c:/other.exe'\n");
@@ -1595,12 +1619,9 @@ internal sealed partial class SuiteCoverageTests
     /// before the write and written with it.
     /// </remarks>
     internal static string UserPathRemoval(string key, string entry) =>
-        "  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(" + Quoted(key) + ", $true); "
-        + "$environment.SetValue('Path', (@($environment.GetValue('Path', '', 'DoNotExpandEnvironmentNames').Split(';') | Where-Object { $_ -cne " + Quoted(entry) + " }) -join ';'), $environment.GetValueKind('Path')); "
+        "  remove with: $environment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(" + Shells.Quoted(key) + ", $true); "
+        + "$environment.SetValue('Path', (@($environment.GetValue('Path', '', 'DoNotExpandEnvironmentNames').Split(';') | Where-Object { $_ -cne " + Shells.Quoted(entry) + " }) -join ';'), $environment.GetValueKind('Path')); "
         + "$environment.Dispose()";
-
-    /// <summary>A text in single quotes, the way PowerShell reads it back.</summary>
-    private static string Quoted(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     /// <summary>
     /// Runs the clearance script over an environment key and returns its scratch-folder line and the

@@ -75,12 +75,28 @@ internal sealed partial class SuiteCoverageTests
             "\n",
             $"  {Home}: no row naming browserai",
             $"  {Desktop}: - id: browserai",
-            $"  {Desktop}: config:",
-            $"  {Desktop}: serverName: browserai",
-            $"  {Desktop}: command: C:\\somewhere\\BrowserAI.exe",
-            $"  {Desktop}: args:",
-            $"  {Desktop}: - --mcp",
-            $"  {Desktop}: toolCallTimeoutMs: 60000"));
+            $"  {Desktop}:   config:",
+            $"  {Desktop}:     serverName: browserai",
+            $"  {Desktop}:     command: C:\\somewhere\\BrowserAI.exe",
+            $"  {Desktop}:     args:",
+            $"  {Desktop}:       - --mcp",
+            $"  {Desktop}:     toolCallTimeoutMs: 60000"));
+
+        // An empty line and a comment do not end the row, and a setting that moves to another level is a change.
+        const string Timeout = "    toolCallTimeoutMs: 60000";
+        var apart = Broken.Replace(Timeout, "\n# as long as it takes\n" + Timeout, StringComparison.Ordinal);
+        var readings = new List<string>();
+
+        foreach (var row in (string[])[apart, apart.Replace("60000", "10000", StringComparison.Ordinal), apart.Replace(Timeout, Timeout[2..], StringComparison.Ordinal)])
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs + row + Theirs);
+            readings.Add(await readingAsync());
+        }
+
+        await Assert.That(readings[0]).EndsWith($"\n  {Desktop}: # as long as it takes\n  {Desktop}: {Timeout}");
+        await Assert.That(readings.Distinct(StringComparer.Ordinal).Count()).IsEqualTo(readings.Count);
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs + Broken + Theirs);
 
         // One setting changes, on a line that does not name BrowserAI. The same row stands in the other file, inside
         // a list of a row of the user's.
@@ -90,7 +106,7 @@ internal sealed partial class SuiteCoverageTests
 
         var changed = await readingAsync();
 
-        await Assert.That(changed).Contains($"  {Home}: toolCallTimeoutMs: 10000\n  {Desktop}: - id: browserai");
+        await Assert.That(changed).Contains($"  {Home}:         toolCallTimeoutMs: 10000\n  {Desktop}: - id: browserai");
 
         // The rows are taken away again.
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs);

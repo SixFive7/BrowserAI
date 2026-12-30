@@ -14,6 +14,9 @@ internal static class Shells
 
     public static string? GitBash { get; } = BashBeside(OnSearchPath("git.exe"));
 
+    /// <summary>A text in single quotes, the way PowerShell reads it back. A path can have an apostrophe in it.</summary>
+    public static string Quoted(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+
     private static string? OnSearchPath(string file) =>
         (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

@@ -19,8 +19,8 @@
       4. %TEMP%\velopack_BrowserAI.app, which an interrupted update leaves behind.
       5. The Start Menu entry `BrowserAI`, by length and SHA-256, and the test pack's
          `BrowserAI (suite)`: absent.
-      6. The `browserai` entry of ~/.codex/config.toml, and nothing else of the file,
-         which Codex rewrites by itself.
+      6. The `browserai` entry of ~/.codex/config.toml with the lines up to the next table,
+         and nothing else of the file, which Codex rewrites by itself.
       7. The user's PATH in HKCU\Environment, unexpanded: kind, length, SHA-256, and the
          entries that name BrowserAI. An entry under the suite's scratch folder: absent.
       8. The sign-in tasks in the Task Scheduler's root folder: the shipping install's by
@@ -36,7 +36,7 @@
      11. In the data folder's `tool-lists`, the records of this checkout's test hosts:
          absent. Others belong to this user's own sessions, which come and go.
      12. The permission rules that name `mcp__browserai` in ~/.claude/settings.json.
-     13. The lines that name `browserai` in DeepSeek Harness's two settings files under
+     13. The rows that name `browserai` in DeepSeek Harness's two settings files under
          ~/.dsh.
 
     It reads and never repairs, because a repair would remove the evidence. Under every
@@ -210,12 +210,13 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 6. Codex's registration: the browserai entry line for line, in each shape it can have:
+# 6. Codex's registration, line for line as it stands in the file, from where it begins to
+# the next table:
 #   - a `[mcp_servers.browserai]` table with its sub-tables, which `codex mcp add` writes;
-#   - a `browserai` key in a `[mcp_servers]` table, or a top-level `mcp_servers.browserai`
-#     key, which a person may write.
-# Each of the two names may stand between quotes, which means the same.
-# A value over several lines is followed until its brackets close.
+#   - or, as a person may write it, from the first line that names browserai at the top of
+#     the file or in the table `[mcp_servers]`.
+# TOML has many ways to write one value, so no value is read here, and a few of these lines
+# can be about something else. A line that begins with `[` is taken for the next table.
 $codex = Join-Path $env:USERPROFILE '.codex\config.toml'
 $out += '--- ~/.codex/config.toml [mcp_servers.browserai], read as text ---'
 if (Test-Path -LiteralPath $codex) {
@@ -229,44 +230,23 @@ if (Test-Path -LiteralPath $codex) {
             $stream.Dispose()
         }
 
-        $name = '(?:browserai|"browserai"|''browserai'')'
-        $servers = '(?:mcp_servers|"mcp_servers"|''mcp_servers'')'
-        $entryTable = "^\s*\[\s*$servers\s*\.\s*$name\s*(?:\.[^\]]*)?\]\s*(?:#.*)?$"
-        $serversTable = "^\s*\[\s*$servers\s*\]\s*(?:#.*)?$"
-        $anyTable = '^\s*\['
-        $keyInServers = "^\s*$name\s*[.=]"
-        $keyAtTop = "^\s*$servers\s*\.\s*$name\s*[.=]"
-
-        $table = ''
-        $open = 0
         $entry = @()
+        $ours = $false
+        $canBegin = $true
 
         foreach ($line in ($toml -split "`r?`n")) {
-            if ($open -gt 0) {
-                # Inside a value that began on an earlier line.
-                $entry += '  ' + $line.Trim()
-                $open += ([regex]::Matches($line, '[\[{]').Count - [regex]::Matches($line, '[\]}]').Count)
-                continue
+            if ($line -match '^\s*\[') {
+                # Quotes and blanks around a name mean nothing.
+                $table = $line -replace '["''\s]'
+                $ours = $table -match '^\[mcp_servers\.browserai[.\]]'
+                $canBegin = $table -match '^\[mcp_servers\]'
+            }
+            elseif ($canBegin -and $line -match '^[^#]*browserai') {
+                $ours = $true
             }
 
-            if ($line -match $anyTable) {
-                $table = if ($line -match $entryTable) { 'entry' } elseif ($line -match $serversTable) { 'servers' } else { 'other' }
-                if ($table -eq 'entry') { $entry += '  ' + $line.Trim() }
-                continue
-            }
-
-            $trimmed = $line.Trim()
-            if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) { continue }
-
-            $belongs = ($table -eq 'entry') -or
-                ($table -eq 'servers' -and $line -match $keyInServers) -or
-                ($table -eq '' -and $line -match $keyAtTop)
-
-            if ($belongs) {
-                $entry += '  ' + $trimmed
-                $open = [regex]::Matches($line, '[\[{]').Count - [regex]::Matches($line, '[\]}]').Count
-                if ($open -lt 0) { $open = 0 }
-            }
+            # Without the empty lines: Codex puts one before a table that it adds.
+            if ($ours -and $line.Trim()) { $entry += '  ' + $line }
         }
 
         if ($entry.Count -gt 0) {
@@ -526,20 +506,24 @@ else {
 
 # 13. DeepSeek Harness's settings, as lines and not as YAML: the app breaks a long row
 # over several lines when it writes the file. A line that names browserai stands for its
-# whole row, because the other settings of that row are on lines without the name.
+# whole row, because the other settings of that row are on lines without the name. The row
+# goes on to the next line that is no deeper than its dash. An empty line and a comment
+# end nothing, wherever they stand. The indentation is kept, because it says what belongs
+# to what.
 function Get-RowNaming([string[]] $Lines) {
     $taken = [System.Collections.Generic.SortedSet[int]]::new()
     for ($at = 0; $at -lt $Lines.Count; $at++) {
         if ($Lines[$at] -notlike '*browserai*') { continue }
         $null = $taken.Add($at)
         $first = $at
-        while ($first -ge 0 -and -not ($Lines[$first] -match '^ *- ' -and ($first -eq $at -or (Get-Indent $Lines[$first]) -lt (Get-Indent $Lines[$at])))) { $first-- }
+        while ($first -ge 0 -and -not ($Lines[$first] -match '^ *-(\s|$)' -and ($first -eq $at -or (Get-Indent $Lines[$first]) -lt (Get-Indent $Lines[$at])))) { $first-- }
         if ($first -lt 0) { continue }
+        $next = "^ {0,$(Get-Indent $Lines[$first])}[^\s#]"
         $last = $first
-        while ($last + 1 -lt $Lines.Count -and (Get-Indent $Lines[$last + 1]) -gt (Get-Indent $Lines[$first])) { $last++ }
+        while ($last + 1 -lt $Lines.Count -and $Lines[$last + 1] -notmatch $next) { $last++ }
         $taken.UnionWith([int[]] ($first..$last))
     }
-    $taken | ForEach-Object { $Lines[$_].Trim() }
+    $taken | ForEach-Object { $Lines[$_] } | Where-Object { $_.Trim() }
 }
 
 function Get-Indent([string] $Line) { $Line.Length - $Line.TrimStart(' ').Length }
