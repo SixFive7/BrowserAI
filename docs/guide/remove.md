@@ -30,6 +30,7 @@ To remove it without a window, run `%LocalAppData%\BrowserAI.app\Update.exe --un
 | Session folders | Where the agents made them | Delete them in Explorer |
 | Browsers, settings and log, when you kept them | `%LocalAppData%\BrowserAI` | Delete the folder |
 | Data that could not be deleted, because a program had it open or the time ran out | `%LocalAppData%\BrowserAI`, or a folder beside it whose name is `BrowserAI.deleting-` and then exactly 32 digits and letters | Delete the folder. When you install BrowserAI again, it deletes the second one itself. A folder with a longer name, such as one that ends in `- Copy`, is not made by BrowserAI: look what is in it first |
+| A folder with only `Update.exe` in it, when another program had that file open at the end | `%LocalAppData%\BrowserAI.app` | Delete the folder |
 | Its place on your PATH, when Windows gave no safe way to change that | The entry that ends in `\BrowserAI.app\current` | In Windows, open **Edit environment variables for your account**, choose **Path** and delete that entry |
 | A project file of yours that names BrowserAI | `.mcp.json` or `.codex\config.toml` in the project | [Take the entry out by hand](ai-apps.md#project-files-that-name-browserai) |
 | The log of the installer and the updater | `%LocalAppData%\velopack\velopack_BrowserAI.app.log` | Delete it if you want |

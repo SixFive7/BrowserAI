@@ -103,6 +103,12 @@ The installer completes, reports success, and keeps the files, the shortcut and 
 - **Relied on by:** `StandardLocation.RefusedExitCode`
 - **Check again:** `StandardLocationTests.AnInstallThatSetNothingUpEndsWithItsOwnCodeAndNoOtherHookDoes` holds the code. Install such a copy in a scratch folder with `--installto` for the rest.
 
+### An uninstall deletes the install folder with one try, after it has ended
+`Update.exe` empties the folder and cannot delete the file it runs from. It leaves that to a command that waits three seconds and tries once: `choice /T 3 & rmdir /s /q`. When another program has `Update.exe` open at that moment, a folder with that one file stays for good. The next install replaces it.
+- **Holds for:** Velopack 1.2.161
+- **Relied on by:** the text about uninstalling in `docs/`, and `RealInstallerTests`, which finishes that one try itself
+- **Check again:** the last lines of an uninstall in `%LocalAppData%\velopack\velopack_<pack id>.log`, and `RealInstallerTests.TwoRootsOfOnePackIdShareOneUninstallKeyAndEitherUninstallDeletesIt`.
+
 ### Velopack ends every process in the install folder, without asking
 It does so at an install over an existing one, at an uninstall, right before an update swaps the program, and after each hook. A process gets no message. It is chosen by the path of its program, so the browsers, which are in the data folder, are not among them; they end with the background's job. What a hook starts from the install folder is ended as well, so a hook starts nothing.
 - **Holds for:** Velopack 1.2.161

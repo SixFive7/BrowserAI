@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -1133,24 +1134,40 @@ internal sealed partial class RealInstallerTests
         await Assert.That(await StandingAfterTheUninstallAsync(installRoot)).IsEmpty()
             .Because("Velopack removes the whole install root a moment after Update.exe has ended");
 
+    /// <summary>Ten times the wait of the command that Velopack leaves behind. By then it has had its one try.</summary>
+    private static readonly TimeSpan VelopacksOneTry = TimeSpan.FromSeconds(30);
+
     /// <summary>
-    /// Waits until Velopack has removed the install root, and gives what still stands there when the hang
+    /// Waits until the install root is gone after an uninstall, and gives what still stands there when the hang
     /// detector runs out, or nothing.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <c>Update.exe</c> empties the root itself, <c>current\</c> included, and cannot delete the folder it
     /// runs from. It leaves that to a command that runs a few seconds after it has ended, and that tries once.
     /// So the root is what has to go, and <c>current\</c> says nothing.
+    /// </para>
+    /// <para>
+    /// When another program has <c>Update.exe</c> open at that one moment, the file stays for good. Nothing else
+    /// may stay, and nothing of BrowserAI may hold it: so when it stands there alone, it is deleted here, and a
+    /// file that is still held then stays until the hang detector runs out.
+    /// </para>
     /// </remarks>
     private static async Task<string> StandingAfterTheUninstallAsync(string installRoot)
     {
-        var deadline = DateTime.UtcNow + TestDefaults.ProcessHang;
+        var waiting = Stopwatch.StartNew();
+        var updater = Path.Combine(installRoot, "Update.exe");
 
         while (Directory.Exists(installRoot))
         {
-            if (DateTime.UtcNow > deadline)
+            if (waiting.Elapsed > TestDefaults.ProcessHang)
             {
                 return StandingIn(installRoot);
+            }
+
+            if (waiting.Elapsed > VelopacksOneTry && StandingIn(installRoot) == installRoot + Environment.NewLine + updater)
+            {
+                _ = ScratchDirectory.RemoveTree(installRoot);
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(250));

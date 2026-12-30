@@ -660,6 +660,9 @@ internal sealed class PersonStartTests
                     HungBound = PersonStart.LookInterval * 30,
                     TellThePerson = async (_, _) =>
                     {
+                        // On a busy PC the start can say this before its question has arrived. The new background
+                        // would then answer that question, and the hung one was never asked.
+                        await background.Verbs.Asked;
                         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created);
                         background.Verbs.HoldsShow = false;
                     },
