@@ -138,6 +138,13 @@ internal static class SessionAnswers
             : "The caller stopped waiting before the close had begun, so nothing was closed.";
 
     /// <summary>
+    /// What the session's log says of a resume that found the session open, and no longer once the call
+    /// was written down.
+    /// </summary>
+    public const string NoLongerLiveWhenItWasWritten =
+        "The session was closed, or its browser server ended, while this call was being written down. The call then went on to open the session again.";
+
+    /// <summary>
     /// What is said of the network capture when a browser did not close properly. The browser
     /// writes the HTTP Archive only as it closes.
     /// </summary>

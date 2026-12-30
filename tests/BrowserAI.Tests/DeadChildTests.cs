@@ -124,6 +124,62 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
+    /// A resume of a session that is open waits with its row for the disk, after it saw that the browser server lives. One
+    /// that ends in that time gets the resume that it would have got had it ended before.
+    /// </summary>
+    [Test]
+    public async Task AResumeWhoseChildEndsWhileItsRowIsWrittenStartsANewOne()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult },
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "resume-waits");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, OpeningOf(SessionToolSurface.Init, directory));
+
+        var again = OpeningOf(SessionToolSurface.Resume, directory);
+
+        again["why"] = "the suite holding the row of this resume back";
+        again["purpose"] = "what the resume says it is for now";
+
+        Task<JsonObject> resuming;
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            resuming = CallAsync(rig, SessionToolSurface.Resume, again);
+
+            await WaitUntilLoggedAsync(rig, "the suite holding the row of this resume back");
+
+            await sessions.SessionChildren[0].DisposeAsync();
+            await WaitUntilTheTransportNoticedAsync(rig);
+
+            writer.Execute("COMMIT;");
+        }
+
+        var resumed = await resuming.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
+        await Assert.That(TextOf(resumed)).Contains($"NOTE: {SessionAnswers.ChildWasRelaunched}");
+
+        // The session is as ready as the answer says.
+        var used = await CallAsync(rig, "browser_navigate", new JsonObject { ["session"] = directory, ["why"] = "the call after the resume", ["url"] = "data:text/html,<h1>ok</h1>" });
+
+        await Assert.That((bool?)used["isError"]).IsNotEqualTo(true).Because(TextOf(used));
+
+        // What the resume did to the first server's session is no success, and its purpose is written once.
+        var rows = (await RecordedSession.LogOfAsync(directory)).Where(static row => row.Tool is SessionToolSurface.Resume).ToList();
+
+        await Assert.That(string.Join(", ", rows.Select(static row => row.Outcome))).IsEqualTo($"{SessionStore.Failed}, {SessionStore.Successful}");
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.PurposeHistory.Count).IsEqualTo(2);
+    }
+
+    /// <summary>
     /// The control for the test above: a check that called a working child dead would throw away the browser, the
     /// page and the tab the caller was about to pick up.
     /// </summary>

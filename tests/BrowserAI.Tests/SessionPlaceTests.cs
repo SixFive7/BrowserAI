@@ -447,6 +447,39 @@ internal sealed class SessionPlaceTests
         await Assert.That(TextOf(there)).DoesNotContain("BrowserAI's own program folder");
     }
 
+    /// <summary>
+    /// A session whose browser is open outlives its conversation, and the next one takes it over without opening it. That
+    /// one has read nothing of where the session lies.
+    /// </summary>
+    [Test]
+    public async Task WhoTakesOverASessionInTheProgramFolderIsToldWhereItLies()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour(),
+            opensDefaultSession: false,
+            programFolder: "program");
+
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var program = Path.Combine(sessions.Root, "program");
+        var inside = await PlantKnownAsync(sessions, Path.Combine("program", "a-session"));
+        var first = await rig.ConnectAsync("the conversation that opened it");
+        var opened = await first.CallAsync(SessionToolSurface.Resume, Resume(inside.FullPath));
+
+        _ = await NavigateOkAsync(first.Client, inside.FullPath);
+        await first.EndAsync();
+
+        var next = await rig.ConnectAsync("the conversation that takes it over");
+        var taken = await next.CallAsync(SessionToolSurface.Resume, Resume(inside.FullPath));
+
+        await Assert.That(TextOf(taken)).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
+
+        foreach (var answer in new[] { TextOf(opened), TextOf(taken) })
+        {
+            await Assert.That(answer.Split($"NOTE: {SessionErrors.SessionLiesInTheProgramFolder(program)}\n").Length).IsEqualTo(2).Because(answer);
+        }
+    }
+
     /// <summary>The same condition stands wherever an agent reads that a session's folder can be moved.</summary>
     [Test]
     public async Task WhereAnAgentReadsOfAMoveItReadsWhenWindowsAllowsIt()

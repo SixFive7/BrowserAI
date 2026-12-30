@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -108,6 +109,108 @@ internal sealed class SessionLogTests
         await Assert.That(moved).IsGreaterThanOrEqualTo(log[1].At);
         await Assert.That(moved).IsLessThanOrEqualTo(log[3].At);
     }
+
+    /// <summary>
+    /// A call is a row and no statement, and the record in memory is read again at a statement. The answer about an open
+    /// session tells of its last use all the same.
+    /// </summary>
+    [Test]
+    public async Task AResumeOfAnOpenSessionKnowsOfTheCallsSinceItsOpening()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour(),
+            opensDefaultSession: false);
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "used-since");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, Opening(directory, "purpose", "a session that is used after it was opened"));
+        _ = await CallAsync(rig, "browser_navigate", new JsonObject { ["url"] = "data:text/html,used", ["session"] = directory, ["why"] = "using it" });
+
+        var used = await RecordedSession.SettledRowAsync(directory, "browser_navigate");
+        var resumed = TextOf(await CallAsync(rig, SessionToolSurface.Resume, Opening(directory, "why", "the suite asking when it was last used")));
+        var said = DateTimeOffset.Parse(resumed.Split("last used: ")[1].Split('\n')[0], CultureInfo.InvariantCulture);
+
+        await Assert.That(resumed).StartsWith(SessionAnswers.AlreadyLive(browserUp: true, purposeChanged: false));
+        await Assert.That(said).IsGreaterThanOrEqualTo(used.SettledAt!.Value);
+    }
+
+    /// <summary>
+    /// Two changes of the purpose can be under way at once, and both have looked at it before either is written. Each says
+    /// which purpose it took the place of.
+    /// </summary>
+    [Test]
+    public async Task TwoChangesOfThePurposeAtOnceEachNameTheOneTheyReplaced()
+    {
+        const string First = "what it was made for";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "changed-twice");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, Opening(directory, "purpose", First));
+
+        var changes = new Dictionary<int, string>();
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            // Holds the store's write lock, so neither is written before both were taken in.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            foreach (var purpose in new[] { "the one purpose", "the other purpose" })
+            {
+                changes.Add(
+                    await rig.Client.BeginAsync("tools/call", new JsonObject
+                    {
+                        ["name"] = SessionToolSurface.ChangePurpose,
+                        ["arguments"] = new JsonObject { ["session"] = directory, ["purpose"] = purpose, ["why"] = "the suite changing it twice at once" },
+                    }),
+                    purpose);
+            }
+
+            // Answered without a write, and sent after both.
+            await rig.Client.ReadUntilAsync(await ListingIsAnsweredAsync(rig, Directory.CreateDirectory(Path.Combine(sessions.Root, "nothing-in-it")).FullName));
+
+            writer.Execute("COMMIT;");
+        }
+
+        var answers = await rig.Client.AwaitManyAsync(changes.Keys);
+        var history = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!.PurposeHistory.Select(static statement => statement.Value).ToList();
+
+        await Assert.That(history.Count).IsEqualTo(3);
+
+        foreach (var (id, envelope) in answers)
+        {
+            var before = history[history.IndexOf(changes[id]) - 1];
+
+            await Assert.That(TextOf(envelope["result"]!.AsObject())).IsEqualTo($"Purpose of '{directory}' is now: {changes[id]}\nIt was: {before}");
+        }
+    }
+
+    /// <summary>Asks for the sessions of an empty folder, and gives what tells that this was answered.</summary>
+    private static async Task<Func<bool>> ListingIsAnsweredAsync(McpTestHarness rig, string empty)
+    {
+        var listing = await rig.Client.BeginAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.List,
+            ["arguments"] = new JsonObject { ["directory"] = empty },
+        });
+
+        return () => rig.Client.FramesReceived.Any(frame => frame.Length is not 0 && (int?)(JsonNode.Parse(frame) as JsonObject)?["id"] == listing);
+    }
+
+    /// <summary>The arguments of an init or a resume that nothing holds back.</summary>
+    private static JsonObject Opening(string directory, string reason, string text) => new()
+    {
+        ["directory"] = directory,
+        [reason] = text,
+        ["headed"] = false,
+        ["transcript"] = false,
+        ["captureNetwork"] = false,
+        ["idleMinutes"] = 10,
+    };
 
     [Test]
     public async Task AResumeWritesItsOwnArrivalIntoTheSameStream()

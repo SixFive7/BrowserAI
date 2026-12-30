@@ -286,18 +286,30 @@ internal sealed class SessionLock : IAsyncDisposable
 
     /// <summary>Says what this session is now for, by adding a statement. The newest one holds.</summary>
     /// <param name="purpose">What the session is for, sanitised by the caller.</param>
-    /// <returns>The statement, written and read back.</returns>
+    /// <returns>The purpose it took the place of.</returns>
     /// <exception cref="SqliteException">The statement could not be written.</exception>
     /// <exception cref="ObjectDisposedException">This lock has been released.</exception>
-    public Task AppendPurposeAsync(string purpose)
+    public async Task<string> AppendPurposeAsync(string purpose)
     {
         ArgumentNullException.ThrowIfNull(purpose);
 
-        return AppendStatementAsync(new StoredStatement(
-            RecordFields.Purpose,
-            SessionRecordReader.Stamp(DateTimeOffset.Now),
-            purpose));
+        var statement = new StoredStatement(RecordFields.Purpose, SessionRecordReader.Stamp(DateTimeOffset.Now), purpose);
+
+        return await WriteAsync(store =>
+        {
+            // Read in the work item itself: another change can have been handed over before this one.
+            var before = _record.Purpose;
+
+            _record = WrittenAndRead(store, opened => opened.Append(statement));
+
+            return before;
+        }).ConfigureAwait(false);
     }
+
+    /// <summary>Reads the record again, for an answer that tells of the calls since the last statement: <see cref="Record"/> knows nothing of those.</summary>
+    /// <exception cref="SqliteException">The record could not be read.</exception>
+    /// <exception cref="ObjectDisposedException">This lock has been released.</exception>
+    public Task ReadAgainAsync() => WriteAsync(store => _record = SessionRecordReader.Read(store));
 
     /// <summary>Adds one <c>opened</c>, <c>closed</c> or <c>destroyBegun</c> statement, also when it says the same as the last.</summary>
     /// <exception cref="SqliteException">The statement could not be written.</exception>

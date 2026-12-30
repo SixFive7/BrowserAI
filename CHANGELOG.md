@@ -171,7 +171,8 @@ puts each headline on the release page, with a link to its details.
   and ended the session under the resume. Whoever comes back now finds it open.
 
 - 🐛 **A session that was deleted, or lost its browser server, while it opened is not said to be ready.**
-  The next call on it was refused. And a `browserai_init` that was sent again meanwhile no longer makes the
+  The next call on it was refused. A resume of an open session whose browser server ends at that moment now
+  starts a new one. And a `browserai_init` that was sent again meanwhile no longer makes the
   session anew after somebody deleted it.
 
 - 🐛 **A resume that hides the window no longer says that the browser was kept.**
@@ -194,6 +195,10 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A folder stays usable when BrowserAI is ended in the moment that it makes a session there.**
   A file was left beside the session's record, and every later `browserai_init` in that folder was refused.
+
+- 🐛 **A resume of a session that is open says when it was last used, and what its purpose was.**
+  It gave the time of the opening, also after many calls. And of two changes of the purpose at the same moment,
+  both named the same earlier one.
 
 - 🐛 **A session shows its last use also after the clock of your PC was set back.**
   The list kept the time from before, until the clock had passed it again. The sizes in that list are as old as it

@@ -603,6 +603,13 @@ internal sealed class SessionManager : IAsyncDisposable
             var notes = new List<string>();
             var noticeGiven = false;
 
+            // An init there is refused, and a folder can still be moved there. The resume goes on, because it is the way
+            // to the logins in it. Said of an open session too: whoever takes one over has not read it.
+            if (TheOneAround(location, _environment.InstallRoots) is { } program)
+            {
+                notes.Add(SessionErrors.SessionLiesInTheProgramFolder(program));
+            }
+
             // What this call changes, when it is one that is held back once.
             HeldBackCall? regretted = null;
 
@@ -665,28 +672,40 @@ internal sealed class SessionManager : IAsyncDisposable
                     // browserai_catch_up can say "no answer was recorded" without knowing the tool.
                     var row = await already.Lock.AppendAsync(SessionToolSurface.Resume, why).ConfigureAwait(false);
 
-                    if (appended is not null && await PurposeRefusedAsync(already, row, RecordText.Sanitise(appended)).ConfigureAwait(false) is { } unchanged)
+                    if (appended is not null && (await PurposeRefusedAsync(already, row, RecordText.Sanitise(appended)).ConfigureAwait(false)).Refusal is { } unchanged)
                     {
                         return new ToolOutcome(unchanged, IsError: true);
                     }
 
-                    await already.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+                    // The answer says when the session was last used.
+                    await already.Lock.ReadAgainAsync().ConfigureAwait(false);
 
-                    // Only here, where the browser stays as it is. A session that is taken over with other
-                    // settings, after its close or after its browser server's end is opened again below, and
-                    // the answer then says what that did.
-                    if (claimed.TakenOver && browserUp)
+                    // Asked again, because all of that waits for the disk. A session that was closed meanwhile, or whose
+                    // browser server ended, is opened again below, as if this call had come a moment later.
+                    stillLive = already.Closed is null && !already.Child.ChildHasGone;
+
+                    if (stillLive)
                     {
-                        notes.Add(KeptWhileItsClientWasAway);
+                        await already.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+
+                        // Only here, where the browser stays as it is. A session that is taken over with other
+                        // settings, after its close or after its browser server's end is opened again below, and
+                        // the answer then says what that did.
+                        if (claimed.TakenOver && browserUp)
+                        {
+                            notes.Add(KeptWhileItsClientWasAway);
+                        }
+
+                        // An entry that could not be written when the session was opened, or was lost since.
+                        if (!_index.Knows(location))
+                        {
+                            await _index.RecordAsync(location).ConfigureAwait(false);
+                        }
+
+                        return await _opening.DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false);
                     }
 
-                    // An entry that could not be written when the session was opened, or was lost since.
-                    if (!_index.Knows(location))
-                    {
-                        await _index.RecordAsync(location).ConfigureAwait(false);
-                    }
-
-                    return await _opening.DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false);
+                    await already.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(NoLongerLiveWhenItWasWritten)).ConfigureAwait(false);
                 }
 
                 // A closed session holds no browsers, so a reinstall can run beside it. Nothing of
@@ -843,13 +862,6 @@ internal sealed class SessionManager : IAsyncDisposable
             if (SpellingNote(named, location, verdict) is { } spelling)
             {
                 notes.Add(spelling);
-            }
-
-            // An init there is refused, and a folder can still be moved there. The resume goes on,
-            // because it is the way to the logins in it.
-            if (TheOneAround(location, _environment.InstallRoots) is { } program)
-            {
-                notes.Add(SessionErrors.SessionLiesInTheProgramFolder(program));
             }
 
             // Read before OpenAsync, which writes this build's version into the record. A record
@@ -1211,14 +1223,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <param name="live">The session.</param>
     /// <param name="row">The call's entry, which is settled as failed when this is refused.</param>
     /// <param name="purpose">The new purpose.</param>
-    /// <returns>The answer, or <c>null</c> when the purpose was written.</returns>
-    private static async Task<string?> PurposeRefusedAsync(LiveSession live, long row, string purpose)
+    /// <returns>The answer, or <c>null</c> when the purpose was written, and then the one it took the place of.</returns>
+    private static async Task<(string? Refusal, string Previous)> PurposeRefusedAsync(LiveSession live, long row, string purpose)
     {
         try
         {
-            await live.Lock.AppendPurposeAsync(purpose).ConfigureAwait(false);
-
-            return null;
+            return (null, await live.Lock.AppendPurposeAsync(purpose).ConfigureAwait(false));
         }
         catch (SqliteException refused)
         {
@@ -1227,7 +1237,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
             await live.Lock.SettleAsync(row, SessionStore.Failed, Encoding.UTF8.GetBytes(told)).ConfigureAwait(false);
 
-            return told;
+            return (told, live.Lock.Record.Purpose);
         }
     }
 
@@ -1246,19 +1256,21 @@ internal sealed class SessionManager : IAsyncDisposable
 
         if (claimed.Live is { } live)
         {
-            var previous = RecordText.OneLine(live.Lock.Record.Purpose);
-
             // The row first and the statement second. A reader that comes between the two finds the
             // explanation before the change, and in the other order it would find a purpose that
             // nothing accounts for.
             var row = await live.Lock.AppendAsync(SessionToolSurface.ChangePurpose, why).ConfigureAwait(false);
 
-            if (await PurposeRefusedAsync(live, row, purpose).ConfigureAwait(false) is { } unchanged)
+            var (unchanged, replaced) = await PurposeRefusedAsync(live, row, purpose).ConfigureAwait(false);
+
+            if (unchanged is not null)
             {
                 return new ToolOutcome(unchanged, IsError: true);
             }
 
             await live.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+
+            var previous = RecordText.OneLine(replaced);
 
             SessionToolLog.Why(live.Logger, SessionToolSurface.ChangePurpose, why);
             SessionToolLog.PurposeChanged(_logger, location.FullPath, previous, purpose);
