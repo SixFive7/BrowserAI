@@ -74,14 +74,15 @@ internal static partial class SignInTask
     /// <remarks>
     /// Every version with a task has a background, and only a background installs an update. So a task that is
     /// missing at any later update was deleted by a person, and stays away until that person starts BrowserAI.
-    /// <see cref="SavedDefinitionFileName"/> tells nothing about that, because it can fail by itself.
+    /// <see cref="SavedDefinitionFileName"/> tells nothing about that, because it can fail by itself. A file under the
+    /// folder's name counts as well: no background can make its folder there, and one may have run.
     /// </remarks>
     /// <param name="dataRoot">The data root of the install.</param>
     public static bool NeverHadOne(string dataRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
 
-        return !Directory.Exists(Path.Combine(dataRoot, BackgroundRecord.DirectoryName));
+        return !Path.Exists(Path.Combine(dataRoot, BackgroundRecord.DirectoryName));
     }
 
     /// <summary>The task's name for one pack id and one install root, in the scheduler's root folder.</summary>

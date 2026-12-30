@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using BrowserAI.Hosting;
+using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 
 namespace BrowserAI.Registration;
@@ -329,78 +330,77 @@ internal sealed class RegistrationSettingsFile(string path)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        JsonDocument document;
-
         try
         {
-            document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text);
+
+            return Read(document.RootElement, where);
         }
-        catch (JsonException failure)
+        catch (Exception failure) when (WireJson.IsUnreadable(failure))
         {
-            return Unusable(where, $"it is not JSON ({failure.Message})");
+            // Half a character parses, and fails only where its text is asked for.
+            return Unusable(where, $"{(failure is JsonException ? "it is not JSON" : "it holds a text that cannot be read")} ({failure.Message})");
         }
+    }
 
-        using (document)
+    private static RegistrationSettingsReading Read(JsonElement root, string where)
+    {
+        if (root.ValueKind is not JsonValueKind.Object)
         {
-            var root = document.RootElement;
-
-            if (root.ValueKind is not JsonValueKind.Object)
-            {
-                return Unusable(where, "it holds no object");
-            }
-
-            if (!root.TryGetProperty("schemaVersion", out var schema) || schema.ValueKind is not JsonValueKind.Number || !schema.TryGetInt32(out var number) || number is not SchemaVersion)
-            {
-                return Unusable(where, $"its schemaVersion is {(root.TryGetProperty("schemaVersion", out var written) ? written.GetRawText() : "missing")}, and this BrowserAI reads {SchemaVersion}");
-            }
-
-            var setUpIn = ImmutableDictionary<string, bool>.Empty.WithComparers(StringComparer.Ordinal);
-
-            if (root.TryGetProperty("setUpIn", out var clients))
-            {
-                if (clients.ValueKind is not JsonValueKind.Object)
-                {
-                    return Unusable(where, "its setUpIn is not an object");
-                }
-
-                foreach (var client in clients.EnumerateObject())
-                {
-                    if (client.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    {
-                        return Unusable(where, $"its setUpIn names '{client.Name}' with {client.Value.GetRawText()}, which is neither true nor false");
-                    }
-
-                    setUpIn = setUpIn.SetItem(client.Name, client.Value.GetBoolean());
-                }
-            }
-
-            var approval = ToolsWithoutAsking.NeverUsed;
-
-            if (root.TryGetProperty("toolsWithoutAsking", out var word))
-            {
-                switch (word.ValueKind is JsonValueKind.String ? word.GetString() : null)
-                {
-                    case "on":
-                        approval = ToolsWithoutAsking.On;
-                        break;
-
-                    case "off":
-                        approval = ToolsWithoutAsking.Off;
-                        break;
-
-                    default:
-                        return Unusable(where, $"its toolsWithoutAsking is {word.GetRawText()}, which is neither \"on\" nor \"off\"");
-                }
-            }
-
-            // Not a choice of the person's, so a part of it that cannot be read is dropped and does not make the file unusable.
-            var settings = new RegistrationSettings { SetUpIn = setUpIn, ToolsWithoutAsking = approval };
-            var toTakeOut = root.TryGetProperty("toTakeOut", out var apps) && apps.ValueKind is JsonValueKind.Array
-                ? apps.EnumerateArray().Where(static app => app.ValueKind is JsonValueKind.String).Select(static app => app.GetString()!).Where(app => app.Length > 0 && !settings.IsSetUpIn(app))
-                : [];
-
-            return new RegistrationSettingsReading(settings with { ToTakeOut = settings.ToTakeOut.Union(toTakeOut) }, null);
+            return Unusable(where, "it holds no object");
         }
+
+        if (!root.TryGetProperty("schemaVersion", out var schema) || schema.ValueKind is not JsonValueKind.Number || !schema.TryGetInt32(out var number) || number is not SchemaVersion)
+        {
+            return Unusable(where, $"its schemaVersion is {(root.TryGetProperty("schemaVersion", out var written) ? written.GetRawText() : "missing")}, and this BrowserAI reads {SchemaVersion}");
+        }
+
+        var setUpIn = ImmutableDictionary<string, bool>.Empty.WithComparers(StringComparer.Ordinal);
+
+        if (root.TryGetProperty("setUpIn", out var clients))
+        {
+            if (clients.ValueKind is not JsonValueKind.Object)
+            {
+                return Unusable(where, "its setUpIn is not an object");
+            }
+
+            foreach (var client in clients.EnumerateObject())
+            {
+                if (client.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return Unusable(where, $"its setUpIn names '{client.Name}' with {client.Value.GetRawText()}, which is neither true nor false");
+                }
+
+                setUpIn = setUpIn.SetItem(client.Name, client.Value.GetBoolean());
+            }
+        }
+
+        var approval = ToolsWithoutAsking.NeverUsed;
+
+        if (root.TryGetProperty("toolsWithoutAsking", out var word))
+        {
+            switch (word.ValueKind is JsonValueKind.String ? word.GetString() : null)
+            {
+                case "on":
+                    approval = ToolsWithoutAsking.On;
+                    break;
+
+                case "off":
+                    approval = ToolsWithoutAsking.Off;
+                    break;
+
+                default:
+                    return Unusable(where, $"its toolsWithoutAsking is {word.GetRawText()}, which is neither \"on\" nor \"off\"");
+            }
+        }
+
+        // Not a choice of the person's, so a part of it that is something else is dropped and does not make the file unusable.
+        var settings = new RegistrationSettings { SetUpIn = setUpIn, ToolsWithoutAsking = approval };
+        var toTakeOut = root.TryGetProperty("toTakeOut", out var apps) && apps.ValueKind is JsonValueKind.Array
+            ? apps.EnumerateArray().Where(static app => app.ValueKind is JsonValueKind.String).Select(static app => app.GetString()!).Where(app => app.Length > 0 && !settings.IsSetUpIn(app))
+            : [];
+
+        return new RegistrationSettingsReading(settings with { ToTakeOut = settings.ToTakeOut.Union(toTakeOut) }, null);
     }
 
     private static RegistrationSettingsReading Unusable(string where, string why) =>

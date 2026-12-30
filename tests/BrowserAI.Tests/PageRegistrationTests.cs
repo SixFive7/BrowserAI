@@ -1325,10 +1325,10 @@ internal sealed partial class PageRegistrationTests
     /// once by the defaults, and says where the file is.
     /// </summary>
     [Test]
-    public async Task AResetKeepsTheUnreadableFileAndSetsEveryAppUpAtOnce()
+    [Arguments("""{ "schemaVersion": 1, "toolsWithoutAsking": "off", "setUpIn": { "codex": "off" """)]
+    [Arguments("""{ "schemaVersion": 1, "toolsWithoutAsking": "\uD800" }""")]
+    public async Task AResetKeepsTheUnreadableFileAndSetsEveryAppUpAtOnce(string broken)
     {
-        const string Broken = "{ \"schemaVersion\": 1, \"toolsWithoutAsking\": \"off\", \"setUpIn\": { \"codex\": \"off\"";
-
         using var install = await ScratchDirectory.CreateAsync("page-registration-reset");
         using var data = await ScratchDirectory.CreateAsync("page-registration-reset-data");
 
@@ -1348,7 +1348,7 @@ internal sealed partial class PageRegistrationTests
 
         await using var following = FollowerFor(tool, image, data.Path);
 
-        await File.WriteAllTextAsync(following.Settings.Where, Broken);
+        await File.WriteAllTextAsync(following.Settings.Where, broken);
 
         await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
@@ -1371,7 +1371,7 @@ internal sealed partial class PageRegistrationTests
 
         await Assert.That(kept.Length).IsEqualTo(1);
         await Assert.That(KeptName().IsMatch(Path.GetFileName(kept[0]))).IsTrue().Because(kept[0]);
-        await Assert.That(await File.ReadAllTextAsync(kept[0])).IsEqualTo(Broken);
+        await Assert.That(await File.ReadAllTextAsync(kept[0])).IsEqualTo(broken);
         await Assert.That(html!).Contains(PageContent.Text($"The file it could not read is kept as {kept[0]}."));
 
         // Every app in one run with the approval, also the one the file had switched off.

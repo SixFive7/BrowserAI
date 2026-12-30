@@ -205,10 +205,12 @@ internal sealed class SignInTaskTests
     /// person's own start has done so.
     /// </summary>
     /// <param name="copied">Whether the copy is there. It is saved after the task and can fail by itself, so that it is missing says nothing.</param>
+    /// <param name="recorded">Whether the background could write its record. A file where its folder goes prevents that.</param>
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task AnUpdateLeavesADeletedTaskDeleted(bool copied)
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public async Task AnUpdateLeavesADeletedTaskDeleted(bool copied, bool recorded)
     {
         using var install = await ScratchDirectory.CreateAsync("sign-in-deleted");
         using var data = await ScratchDirectory.CreateAsync("sign-in-deleted-data");
@@ -219,7 +221,16 @@ internal sealed class SignInTaskTests
         var name = SignInTask.NameFor(ScratchLogonTasks.AppId, install.Path);
 
         _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
-        await ABackgroundRunsAsync(data.Path, install.Path);
+
+        if (recorded)
+        {
+            await ABackgroundRunsAsync(data.Path, install.Path);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(Path.Combine(data.Path, BackgroundRecord.DirectoryName), "somebody's");
+            _ = await Assert.ThrowsAsync<IOException>(() => ABackgroundRunsAsync(data.Path, install.Path));
+        }
 
         await Assert.That(tasks.Registered.TryRemove(name, out _)).IsTrue();
 
@@ -250,6 +261,36 @@ internal sealed class SignInTaskTests
 
         await Assert.That(tasks.Registered.ContainsKey(name)).IsTrue();
         await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsTrue();
+    }
+
+    /// <summary>
+    /// Settings that cannot be read cost the registration in the AI apps and none of the steps after it, also when they are
+    /// JSON and only one of their texts is none: .NET parses half a character, and throws when it is asked for.
+    /// </summary>
+    /// <param name="settings">What is in the file.</param>
+    [Test]
+    [Arguments("""{"schemaVersion":1,"toolsWithoutAsking":"\uD800"}""")]
+    [Arguments("""{"schemaVersion":1,"setUpIn":{"\uD800":true}}""")]
+    [Arguments("""{"schemaVersion":1,"toTakeOut":["\uD800"]}""")]
+    [Arguments("""{"schemaVersion":1,""")]
+    public async Task AnInstallOverSettingsThatCannotBeReadStillMakesTheTask(string settings)
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-unreadable");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-unreadable-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tasks = new ScratchLogonTasks();
+        var file = RegistrationSettingsFile.In(data.Path).Where;
+
+        await File.WriteAllTextAsync(file, settings);
+
+        var outcome = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
+
+        await Assert.That(outcome.Problem).Contains("cannot be used as BrowserAI's settings");
+        await Assert.That(outcome.PathEntry).IsNotNull();
+        await Assert.That(tasks.Registered.ContainsKey(SignInTask.NameFor(ScratchLogonTasks.AppId, install.Path))).IsTrue();
+        await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNotNull();
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(settings);
     }
 
     /// <summary>
