@@ -18,7 +18,8 @@ internal sealed class QuickCheckTests
 
     /// <summary>
     /// Each kind of change asks for its groups. A test file asks for those of its own tests and of the tests that use
-    /// something of it, and a path that no line of the table knows asks for all of them.
+    /// something of it, a shared file that only tests use asks for those of these tests, and a path that no line of the
+    /// table knows asks for all of them.
     /// </summary>
     [Test]
     [Property("Ring", "Scripts")]
@@ -37,6 +38,11 @@ internal sealed class QuickCheckTests
     [Arguments("upstream/payload/package.json", "Program, Browser, Scripts, Installed")]
     [Arguments("tests/BrowserAI.Tests/Harness/RelayRig.cs", "Program, Browser, Scripts, Installed")]
     [Arguments("tests/BrowserAI.Tests/Harness/HigherPack.cs", "Installed")]
+    [Arguments("tests/BrowserAI.Tests/Harness/ScriptedModel.cs", "Installed")]
+    [Arguments("tests/BrowserAI.Tests/Harness/ProbeChild.cs", "")]
+    [Arguments("tests/BrowserAI.Tests/Harness/HStringText.cs;docs/updates.md", "")]
+    [Arguments("tests/BrowserAI.Tests/Harness/NoSuchFile.cs", "Program, Browser, Scripts, Installed")]
+    [Arguments("src/BrowserAI/Relay/BackgroundFinder.cs", "Program, Browser, Installed")]
     [Arguments("tests/BrowserAI.Tests/QuickCheckTests.cs", "Scripts")]
     [Arguments("tests/BrowserAI.Tests/ConversationsMapTests.cs", "Browser")]
     [Arguments("tests/BrowserAI.Tests/UpstreamSnapshotTests.cs", "Scripts")]
@@ -55,19 +61,6 @@ internal sealed class QuickCheckTests
         var owed = Array.Find(lines, static line => line.StartsWith("Still owed by this change: ", StringComparison.Ordinal));
 
         await Assert.That(owed is null ? string.Empty : owed["Still owed by this change: ".Length..owed.IndexOf('.', StringComparison.Ordinal)]).IsEqualTo(groups);
-    }
-
-    /// <summary>
-    /// Its build puts nothing of a commit into the programs: not the number of commits, which the version has,
-    /// and not the commit's hash, which goes to the compiler for the debugger. With either, a commit alone
-    /// would make the next quick check compile everything again.
-    /// </summary>
-    [Test]
-    public async Task ItsBuildPutsNothingOfACommitIntoThePrograms()
-    {
-        var script = await File.ReadAllTextAsync(Script);
-
-        await Assert.That(script).Contains("-p:MinVerVersionOverride=").And.Contains("'-p:EnableSourceLink=false'");
     }
 
     /// <summary>
@@ -144,9 +137,20 @@ internal sealed class QuickCheckTests
     /// the scripts use it too, where there is one. And a program is never published without its payload.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Each case has a small tree of its own, and one PowerShell runs the script in all of them. A stand-in for
     /// <c>dotnet</c> and one for the test program write down that they were started. The patterns of what a publish
     /// is made from are the program's own.
+    /// </para>
+    /// <para>
+    /// The build puts nothing of a commit into the programs: not the number of commits, which the version has, and
+    /// not the commit's hash, which goes to the compiler for the debugger. With either, a commit alone would make the
+    /// next quick check compile everything again. The publish has the version that every other publish has.
+    /// </para>
+    /// <para>
+    /// That one PowerShell stays open, as a person's does. So the lock of a check that ended is free, however it
+    /// ended, and the variable that the check hands to its tests is what it was.
+    /// </para>
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -155,11 +159,12 @@ internal sealed class QuickCheckTests
         const string Published = "src/BrowserAI/bin/Release/net11.0-windows/win-x64/";
         const string Marker = Published + "publish/payload/payload.json";
 
-        // A path with a plus is written anew, one with a minus is taken away.
+        // A path with a plus is written anew, one with a minus is taken away, and one with an equals sign gets a line more.
         (string Name, string Arguments, string Change, string Does)[] cases =
         [
             ("nothing changed", "-Owed -Paths src/BrowserAI/Program.cs", "", "build, run Quick,Program,Browser"),
             ("a source file", "-Owed -Paths src/BrowserAI/Relay/One.cs", "+src/BrowserAI/Program.cs", "build, publish, run Quick,Program,Browser"),
+            ("a record that was not finished", "-Owed -Paths src/BrowserAI/Relay/One.cs", $"={Published}publish-inputs.txt", "build, publish, run Quick,Program,Browser"),
             ("nothing owed is run", "-Paths src/BrowserAI/Relay/One.cs", "+src/BrowserAI/Program.cs", "build, run Quick"),
             ("the changelog", "-Owed -Paths CHANGELOG.md", "+CHANGELOG.md", "build, publish, run Quick,Scripts"),
             ("the changelog, and no publish", "-Owed -Paths CHANGELOG.md", $"+CHANGELOG.md -{Published}publish -{Published}publish-inputs.txt", "build, run Quick,Scripts"),
@@ -199,13 +204,17 @@ internal sealed class QuickCheckTests
             await writeAsync(tree + Published + "publish/BrowserAI.exe", "a program");
             await writeAsync(tree + Marker, "{}");
             await writeAsync(tree + Published + "publish-inputs.txt", string.Concat(await Task.WhenAll(madeFrom.Select(async file =>
-                $"{Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(pathOf(tree + file))))} {pathOf(tree + file)}\r\n"))));
+                $"{Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(pathOf(tree + file))))} {pathOf(tree + file)}\r\n"))) + "\r\n");
 
             foreach (var change in one.Change.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 if (change[0] is '+')
                 {
                     await writeAsync(tree + change[1..], "as it is now");
+                }
+                else if (change[0] is '=')
+                {
+                    await File.AppendAllTextAsync(pathOf(tree + change[1..]), "unfinished\r\n");
                 }
                 else if (Directory.Exists(pathOf(tree + change[1..])))
                 {
@@ -219,11 +228,16 @@ internal sealed class QuickCheckTests
 
             await writeAsync(tree + "build/test/Invoke-QuickCheck.ps1", script);
             start.Add($"& '{pathOf(tree + "build/test/Invoke-QuickCheck.ps1")}' {one.Arguments} *> '{pathOf(tree + "said.txt")}'");
+            start.Add($"try {{ [System.IO.File]::Open('{pathOf(tree + ".work/suite/quick-check.lock")}', 'Open', 'ReadWrite', 'None').Dispose() }} catch {{ '{one.Name}: the lock is held' }}");
         }
 
-        // The script starts both with the tree as their folder.
-        await writeAsync("bin/dotnet.cmd", "@>> did.txt echo %~1\r\n");
-        await writeAsync("bin/git.cmd", "@exit /b 1\r\n");
+        start.Insert(0, $"$env:{QuickCheck.Variable} = '1'");
+        start.Add($"\"The variable is $env:{QuickCheck.Variable}.\"");
+
+        // The script starts both with the tree as their folder. One tree has a tag.
+        await writeAsync("tree-1/tag.txt", "v2.1.0");
+        await writeAsync("bin/dotnet.cmd", "@>> did.txt echo %~1\r\n@>> asked.txt echo %*\r\n");
+        await writeAsync("bin/git.cmd", "@if not \"%~3\"==\"describe\" exit /b 1\r\n@if not exist \"%~2\\tag.txt\" exit /b 1\r\n@type \"%~2\\tag.txt\"\r\n");
         await writeAsync("start.ps1", string.Join("\r\n", start));
 
         var run = await ChildRunner.RunAsync(
@@ -255,6 +269,16 @@ internal sealed class QuickCheckTests
             .IsEqualTo(string.Join(Environment.NewLine, cases.Select(static one => $"{one.Name}: {one.Does}")))
             .Because($"{said}{run.StandardError}");
         await Assert.That(await File.ReadAllTextAsync(pathOf($"tree-{cases.Length - 1}/said.txt"))).Contains("NOT PUBLISHED: there is no payload").And.Contains("Build-Payload.ps1");
+
+        await Assert.That(run.StandardOutput.Trim()).IsEqualTo("The variable is 1.");
+
+        var tagged = await File.ReadAllLinesAsync(pathOf("tree-1/asked.txt"));
+        var untagged = await File.ReadAllLinesAsync(pathOf("tree-0/asked.txt"));
+
+        await Assert.That(tagged.Length).IsEqualTo(2);
+        await Assert.That(tagged[0]).Contains("-p:MinVerVersionOverride=2.1.0-alpha.0").And.Contains("-p:EnableSourceLink=false");
+        await Assert.That(tagged[1]).DoesNotContain("MinVer").And.DoesNotContain("EnableSourceLink");
+        await Assert.That(untagged.Single()).DoesNotContain("MinVer").And.Contains("-p:EnableSourceLink=false");
 
         string pathOf(string path) => Path.Combine(scratch.Path, path.Replace('/', Path.DirectorySeparatorChar));
 

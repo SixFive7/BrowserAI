@@ -74,15 +74,16 @@ $table = @(
     @{ Path = '^src/BrowserAI\.Page/(Start|Interop)/'; Asks = @('Program', 'Installed') }
     @{ Path = '^src/BrowserAI\.Page/'; Asks = @('Program', 'Browser') }
     @{ Path = '^src/BrowserAI\.Core/(Registration|Updates|Hosting)/'; Asks = @('Program', 'Installed') }
+    # Only a relay of an installed program asks Windows for the task in here.
+    @{ Path = '^src/BrowserAI/Relay/BackgroundFinder\.cs$'; Asks = @('Program', 'Browser', 'Installed') }
     @{ Path = '^src/BrowserAI/(Sessions|Proxy|Protocol|Relay|Background|Storage|Clients|Runtime)/'; Asks = @('Program', 'Browser') }
     @{ Path = '^src/'; Asks = @('Program', 'Browser', 'Installed') }
 
     @{ Path = '^(build|\.claude)/'; Asks = @('Scripts') }
 
-    # A test class of its own is read below. Of what the tests share, only the tests of a real
-    # update use the second pack. The rest may be used by any test.
+    # What the tests share may be used by any test. For a file with tests, and for a shared file
+    # that only tests use, Get-Owed reads who uses it.
     @{ Path = '^tests/BrowserAI\.Tests/[^/]+\.cs$'; Asks = @() }
-    @{ Path = '^tests/BrowserAI\.Tests/Harness/HigherPack\.cs$'; Asks = @('Installed') }
     @{ Path = '^tests/'; Asks = $everything }
 )
 
@@ -115,13 +116,15 @@ function Get-ChangedPath {
     return @($paths | Sort-Object -Unique)
 }
 
-# The test files, read once: the class each belongs to, its code without the comments, and
-# the groups that its tests are in.
+# The test files and the files they share, read once: the class each belongs to, its code
+# without the comments, and the groups that its tests are in.
 function Get-TestFile {
     if ($null -eq $script:testFiles) {
-        $script:testFiles = @(foreach ($file in Get-ChildItem -LiteralPath $suite -Filter '*.cs' -File) {
+        $script:testFiles = @(foreach ($file in Get-ChildItem -LiteralPath $suite, (Join-Path $suite 'Harness') -Filter '*.cs' -File) {
             $text = [System.IO.File]::ReadAllText($file.FullName)
             @{
+                Path = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
+                Shared = $file.Directory.Name -eq 'Harness'
                 Class = $file.BaseName.Split('.')[0]
                 Code = [regex]::Replace($text, '(?m)^\s*//.*$', '')
                 Rings = @([regex]::Matches($text, '\[Property\("Ring", "(\w+)"\)\]') | ForEach-Object { $_.Groups[1].Value })
@@ -147,7 +150,17 @@ function Get-Owed([string[]] $Changed) {
         if ($path -match '^tests/BrowserAI\.Tests/([^/.]+)[^/]*\.cs$') {
             $class = $Matches[1]
             $use = '\b' + [regex]::Escape($class) + '\.(?!cs\b)\w'
-            $asks = @(Get-TestFile | Where-Object { $_.Class -eq $class -or $_.Code -cmatch $use } | ForEach-Object { $_.Rings } | Sort-Object -Unique)
+            $asks = @(Get-TestFile | Where-Object { -not $_.Shared -and ($_.Class -eq $class -or $_.Code -cmatch $use) } | ForEach-Object { $_.Rings } | Sort-Object -Unique)
+        }
+
+        # A shared file asks for the groups of the tests that name one of its types, as long as
+        # no other shared file does.
+        if ($path -like 'tests/BrowserAI.Tests/Harness/*.cs') {
+            $shared = Get-TestFile | Where-Object { $_.Path -eq $path }
+            $types = [regex]::Matches($shared.Code, '\b(?:class|struct|interface|enum|record(?! (?:class|struct)))\s+(\w+)') | ForEach-Object { $_.Groups[1].Value }
+            $use = '\b(?:' + ($types -join '|') + ')\b(?!\.cs\b)'
+            $users = @(Get-TestFile | Where-Object { $types -and $_.Path -ne $path -and $_.Code -cmatch $use })
+            if ($users -and -not ($users | Where-Object { $_.Shared })) { $asks = @($users | ForEach-Object { $_.Rings } | Sort-Object -Unique) }
         }
 
         foreach ($ring in $asks) {
@@ -199,13 +212,14 @@ $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 # Runs a command with its output in a file, and waits for that command alone. Through a
 # pipe it would wait for every program that a test left behind.
-function Invoke-Logged([string] $File, [string[]] $Arguments, [string] $Log) {
+function Invoke-Logged([string] $File, [string[]] $Arguments, [string] $Log, [hashtable] $Environment = @{}) {
     $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $env:SystemRoot 'System32' 'cmd.exe'))
     $command = (@($File) + $Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
     $start.Arguments = '/d /s /c "' + $command + ' > "' + $Log + '" 2>&1"'
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.WorkingDirectory = $root
+    foreach ($name in $Environment.Keys) { $start.Environment[$name] = $Environment[$name] }
     $run = [System.Diagnostics.Process]::Start($start)
     $run.WaitForExit()
     return $run.ExitCode
@@ -254,8 +268,9 @@ function Test-Publish {
 
     $known = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($line in [System.IO.File]::ReadAllLines($record)) {
+        if (-not $line) { continue }
         $cut = $line.IndexOf(' ')
-        if ($cut -lt 1) { continue }
+        if ($cut -lt 1) { return $false }
         $file = $line.Substring($cut + 1)
         $null = $known.Add($file)
         if (-not [System.IO.File]::Exists($file)) { return $false }
@@ -275,60 +290,63 @@ function Test-NeedsPublish {
         ($now -contains 'Scripts' -and [System.IO.Directory]::Exists((Join-Path $published 'publish')))
 }
 
-# A configuration of its own, because MSBuild does not compile again when only the rules
-# changed: after a build here, the next ordinary one would pass without the three.
-$configuration = 'Quick'
-$buildLog = Join-Path $logs 'quick-build.log'
+# Whatever ends it, the lock goes: a person can call this script in a shell that stays open.
+try {
+    # A configuration of its own, because MSBuild does not compile again when only the rules
+    # changed: after a build here, the next ordinary one would pass without the three.
+    $configuration = 'Quick'
+    $buildLog = Join-Path $logs 'quick-build.log'
 
-# Nothing of a commit goes into the programs, or each commit would compile all of them
-# again. The version has the number of commits in it, so all since the last tag get one.
-# The commit's hash is for a debugger that looks up the source online.
-$version = @()
-$tag = Invoke-Git @('describe', '--tags', '--abbrev=0', '--match', 'v*')
-if ($tag) { $version = @("-p:MinVerVersionOverride=$($tag[0].Substring(1))-alpha.0") }
-Write-Host 'Compiling the tests ...'
-$code = Invoke-Logged 'dotnet' (@('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403', '-p:EnableSourceLink=false') + $version) $buildLog
-if ($code -ne 0) {
-    Select-String -LiteralPath $buildLog -Pattern ': error ' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 40 | Write-Host
-    Write-Host "NOT COMPILED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $buildLog"
-    exit 1
-}
-Write-Host "Compiled after $([int]$clock.Elapsed.TotalSeconds) s."
-
-if ((Test-NeedsPublish) -and -not (Test-Publish)) {
-    # Without a payload the publish would have none either, and every test of the program would fail.
-    if (-not (Test-Path -LiteralPath (Join-Path $root 'payload' 'payload.json'))) {
-        Write-Host 'NOT PUBLISHED: there is no payload, and a program that is published without one starts no browser. Make it first: pwsh -File build/payload/Build-Payload.ps1 -FromLock'
-        exit 1
-    }
-    $publishLog = Join-Path $logs 'quick-publish.log'
-    Write-Host 'Publishing the program ...'
-    $code = Invoke-Logged 'dotnet' @('publish', (Join-Path $root 'src' 'BrowserAI' 'BrowserAI.csproj'), '-c', 'Release', '-r', 'win-x64', '--self-contained', '-nologo', '-v:minimal') $publishLog
+    # Nothing of a commit goes into the programs, or each commit would compile all of them
+    # again. The version has the number of commits in it, so all since the last tag get one.
+    # The commit's hash is for a debugger that looks up the source online.
+    $version = @()
+    $tag = Invoke-Git @('describe', '--tags', '--abbrev=0', '--match', 'v*')
+    if ($tag) { $version = @("-p:MinVerVersionOverride=$($tag[0].Substring(1))-alpha.0") }
+    Write-Host 'Compiling the tests ...'
+    $code = Invoke-Logged 'dotnet' (@('build', (Join-Path $suite 'BrowserAI.Tests.csproj'), '-c', $configuration, '-nologo', '-v:minimal', '-p:NoWarn=1701%3B1702%3BCA2000%3BCA5390%3BCA5403', '-p:EnableSourceLink=false') + $version) $buildLog
     if ($code -ne 0) {
-        Write-Host "NOT PUBLISHED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $publishLog"
+        Select-String -LiteralPath $buildLog -Pattern ': error ' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 40 | Write-Host
+        Write-Host "NOT COMPILED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $buildLog"
         exit 1
     }
-    Write-Host "Published after $([int]$clock.Elapsed.TotalSeconds) s."
+    Write-Host "Compiled after $([int]$clock.Elapsed.TotalSeconds) s."
+
+    if ((Test-NeedsPublish) -and -not (Test-Publish)) {
+        # Without a payload the publish would have none either, and every test of the program would fail.
+        if (-not (Test-Path -LiteralPath (Join-Path $root 'payload' 'payload.json'))) {
+            Write-Host 'NOT PUBLISHED: there is no payload, and a program that is published without one starts no browser. Make it first: pwsh -File build/payload/Build-Payload.ps1 -FromLock'
+            exit 1
+        }
+        $publishLog = Join-Path $logs 'quick-publish.log'
+        Write-Host 'Publishing the program ...'
+        $code = Invoke-Logged 'dotnet' @('publish', (Join-Path $root 'src' 'BrowserAI' 'BrowserAI.csproj'), '-c', 'Release', '-r', 'win-x64', '--self-contained', '-nologo', '-v:minimal') $publishLog
+        if ($code -ne 0) {
+            Write-Host "NOT PUBLISHED after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $publishLog"
+            exit 1
+        }
+        Write-Host "Published after $([int]$clock.Elapsed.TotalSeconds) s."
+    }
+
+    # Every test but those of the groups that do not run now. So a test that forgets its
+    # mark runs here, and the harness then says which mark it needs. The groups go to the test
+    # program by themselves as well, and it fails when the filter gave it other tests than those.
+    $without = @($rings | Where-Object { $_ -notin $now } | ForEach-Object { "(Ring!=$_)" }) -join '&'
+    $testLog = Join-Path $logs 'quick-check.log'
+    Write-Host 'Running the tests ...'
+    $code = Invoke-Logged (Join-Path $suite 'bin' $configuration 'net11.0-windows' 'BrowserAI.Tests.exe') @('--disable-logo', '--progress', 'off', '--treenode-filter', "/*/*/*/*[$without]") $testLog @{ BROWSERAI_QUICK_CHECK = @('Quick') + $now -join ',' }
+
+    $lines = [System.IO.File]::ReadAllLines($testLog)
+    for ($at = 0; $at -lt $lines.Count; $at++) {
+        if ($lines[$at] -match '^failed ') { $lines[$at..([Math]::Min($at + 4, $lines.Count - 1))] | Write-Host }
+    }
+    $lines | Where-Object { $_ -match '^\s*(total|failed|succeeded|skipped|duration):' } | Write-Host
+
+    $word = if ($code -eq 0) { 'GREEN' } else { "RED (exit $code)" }
+    Write-Host "$word after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $testLog"
+    Write-End
+    exit $(if ($code -eq 0) { 0 } else { 1 })
 }
-
-# Every test but those of the groups that do not run now. So a test that forgets its
-# mark runs here, and the harness then says which mark it needs. The groups go to the test
-# program by themselves as well, and it fails when the filter gave it other tests than those.
-$without = @($rings | Where-Object { $_ -notin $now } | ForEach-Object { "(Ring!=$_)" }) -join '&'
-$env:BROWSERAI_QUICK_CHECK = @('Quick') + $now -join ','
-$testLog = Join-Path $logs 'quick-check.log'
-Write-Host 'Running the tests ...'
-$code = Invoke-Logged (Join-Path $suite 'bin' $configuration 'net11.0-windows' 'BrowserAI.Tests.exe') @('--disable-logo', '--progress', 'off', '--treenode-filter', "/*/*/*/*[$without]") $testLog
-$env:BROWSERAI_QUICK_CHECK = $null
-
-$lines = [System.IO.File]::ReadAllLines($testLog)
-for ($at = 0; $at -lt $lines.Count; $at++) {
-    if ($lines[$at] -match '^failed ') { $lines[$at..([Math]::Min($at + 4, $lines.Count - 1))] | Write-Host }
+finally {
+    $only.Dispose()
 }
-$lines | Where-Object { $_ -match '^\s*(total|failed|succeeded|skipped|duration):' } | Write-Host
-
-$word = if ($code -eq 0) { 'GREEN' } else { "RED (exit $code)" }
-Write-Host "$word after $([int]$clock.Elapsed.TotalSeconds) s. The whole output: $testLog"
-Write-End
-$only.Dispose()
-exit $(if ($code -eq 0) { 0 } else { 1 })
