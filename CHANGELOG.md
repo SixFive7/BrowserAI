@@ -32,6 +32,8 @@ puts each headline on the release page, with a link to its details.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-30
+
 This version repairs more than a hundred faults, most of them rare. The whole program was read again
 for it, from end to end.
 
