@@ -128,7 +128,7 @@ The run looks up what the PC has and lists it. When something is missing, the te
 |---|---|---|
 | `published slice` | The published program, called the slice in the code | The `dotnet publish` above |
 | `repository payload` | Node and Playwright in `payload/` | `pwsh -File build/payload/Build-Payload.ps1 -FromLock` |
-| `Chromium`, `Firefox` | The browsers in `%LocalAppData%\BrowserAI` | Open a session in BrowserAI with that browser. It downloads what is missing |
+| `Chromium`, `Firefox` | The browsers in `%LocalAppData%\BrowserAI` | Open a session in BrowserAI with that browser. It downloads what is missing, but it looks at the markers alone. When only its program is missing, close every session and call `browserai_reinstall_browser` for it instead |
 | `packed release`, `release installer` | The test copy of the installer | `pwsh -File build/release/New-Release.ps1 -TestPackOnly`. The run scripts do this |
 | `shipping release` | The real package in `Releases` | `pwsh -File build/release/New-Release.ps1`, on a tagged commit |
 | `client CLI`, `Codex CLI` | Claude Code and Codex, as BrowserAI itself finds them | Install them. The tests give them empty settings folders and never touch yours |

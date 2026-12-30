@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -208,6 +209,12 @@ internal sealed class SuiteCasesTests
         }
 
         await Assert.That(SuiteEnvironment.StateOfABrowser(directory, executable)).IsEqualTo(CapabilityState.Present);
+
+        // With its markers a browser counts as installed, so no open downloads it again: only a reinstall does.
+        File.Delete(executable);
+
+        await Assert.That(SuiteEnvironment.MissingOfABrowser(directory, executable)).IsEqualTo(executable);
+        await Assert.That(SuiteEnvironment.RemedyFor(SuiteCapability.ProvisionedChromium)).Contains($"When only its program is missing, close every session and call `{SessionToolSurface.ReinstallBrowser}` for it instead");
 
         // What a run says to do about it is what the page about the tests says. No run of the suite brings a browser
         // where a person's own are.
