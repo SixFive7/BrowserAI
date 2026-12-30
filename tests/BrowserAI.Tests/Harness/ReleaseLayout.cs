@@ -208,16 +208,28 @@ internal static partial class ReleaseLayout
     public static string TestFeedManifest { get; } = Path.Combine(TestDirectory, $"releases.{Channel}.json");
 
     /// <summary>The newest full package of the test pack or the shipping pack, or <see langword="null"/>.</summary>
-    public static FileInfo? FullPackage(bool test)
+    public static FileInfo? FullPackage(bool test) =>
+        FullPackageIn(test ? TestDirectory : Directory, test ? TestPackId : PackId, SearchOption.TopDirectoryOnly);
+
+    /// <summary>The newest full package with this id in a folder, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// Only one with a whole version in its name and nothing else, as <c>vpk</c> writes it. Somebody can keep an older
+    /// one there under a name of his own to compare with, and <c>Clear-TestPackFeed.ps1</c> leaves that alone.
+    /// </remarks>
+    internal static FileInfo? FullPackageIn(string folder, string packId, SearchOption depth)
     {
-        var directory = new DirectoryInfo(test ? TestDirectory : Directory);
+        var directory = new DirectoryInfo(folder);
 
         return directory.Exists
-            ? directory.EnumerateFiles($"{(test ? TestPackId : PackId)}-*-full.nupkg", SearchOption.TopDirectoryOnly)
+            ? directory.EnumerateFiles($"{packId}-*-full.nupkg", depth)
+                .Where(file => WholeVersion().IsMatch(file.Name[(packId.Length + 1)..^"-full.nupkg".Length]))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .FirstOrDefault()
             : null;
     }
+
+    [GeneratedRegex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")]
+    private static partial Regex WholeVersion();
 
     /// <summary>
     /// The Add/Remove Programs keys of this user. Velopack names a key for the pack id and not

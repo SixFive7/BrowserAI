@@ -173,6 +173,25 @@ internal sealed class PackComparisonTests
             (ReleaseLayout.ShippingTwinOf(testPackage, scratch.Path, isReleaseRun)?.FullName, SuiteEnvironment.NewestPackageIn(scratch.Path, isReleaseRun));
     }
 
+    /// <summary>A package that somebody keeps in the folder to compare with, under a name of his own, is never taken for the pack.</summary>
+    [Test]
+    public async Task APackageThatIsKeptToCompareWithIsNotTakenForThePack()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-packages-kept");
+
+        var pack = $"{ReleaseLayout.TestPackId}-1.0.1-alpha.0.19-full.nupkg";
+
+        foreach (var (at, name) in new[] { pack, $"{ReleaseLayout.TestPackId}-1.0.0 (local)-full.nupkg", $"{ReleaseLayout.TestPackId}-1.0.0_old-full.nupkg" }.Index())
+        {
+            var package = Path.Combine(scratch.Path, name);
+
+            await File.WriteAllTextAsync(package, "a package");
+            File.SetLastWriteTimeUtc(package, DateTime.UnixEpoch.AddDays(at));
+        }
+
+        await Assert.That(ReleaseLayout.FullPackageIn(scratch.Path, ReleaseLayout.TestPackId, SearchOption.TopDirectoryOnly)?.Name).IsEqualTo(pack);
+    }
+
     private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     /// <summary>A pack of one entry that no rule treats apart, with this text.</summary>

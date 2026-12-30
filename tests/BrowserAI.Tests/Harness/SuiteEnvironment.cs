@@ -816,16 +816,8 @@ internal static class SuiteEnvironment
     /// The newest full package of a release folder. What ships is at the top. Below it the archive
     /// has the older ones, and the test pack a twin with the shipping id too.
     /// </summary>
-    internal static string? NewestPackageIn(string releases, bool onlyTheOneThatShips)
-    {
-        var folder = new DirectoryInfo(releases);
-
-        return folder.Exists
-            ? folder.EnumerateFiles($"{ReleaseLayout.PackId}-*-full.nupkg", onlyTheOneThatShips ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .FirstOrDefault()?.FullName
-            : null;
-    }
+    internal static string? NewestPackageIn(string releases, bool onlyTheOneThatShips) =>
+        ReleaseLayout.FullPackageIn(releases, ReleaseLayout.PackId, onlyTheOneThatShips ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)?.FullName;
 
     private static async Task RequireAsync(SuiteCapability capability, string test)
     {
