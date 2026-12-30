@@ -147,7 +147,7 @@ internal sealed class BackgroundPageUsage : IPageUsage, IDisposable
             shared = Math.Max(shared, member.Use.SharedWorkingSet);
         }
 
-        return new SessionReading(OpaqueId.Of(directory), cpu, browser, server, shared);
+        return new SessionReading(OpaqueId.Of(directory), cpu, browser, server, shared) { Job = job };
     }
 
     /// <summary>Whether an image is under the browsers root, in any spelling Windows answers with.</summary>

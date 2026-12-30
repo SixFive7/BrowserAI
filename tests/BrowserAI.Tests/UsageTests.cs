@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using BrowserAI.Page;
 using BrowserAI.Relay;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -111,6 +112,65 @@ internal sealed partial class UsageTests
 
         // From then on it is compared again: 0.2 s more in two seconds on four processors.
         await Assert.That(Rounded(PageUsage.Next(back, Reading(relays: [relay(122_000_000)]), Start.AddSeconds(6), Window).Cpu)).IsEqualTo(0.025);
+    }
+
+    /// <summary>
+    /// A session that was closed and opened again has a new job and its old name. By the next reading the new job can have
+    /// used more than the old one had, and all of that was used since.
+    /// </summary>
+    [Test]
+    public async Task ASessionThatWasOpenedAgainCountsFromTheStartOfItsNewJob()
+    {
+        var (closed, opened) = (new object(), new object());
+
+        static UsageReading reading(long ticks, object job) => Reading(sessions: [new SessionReading("a", ticks, 0, 0, 0) { Job = job }]);
+
+        var before = PageUsage.Next(null, reading(6_000_000, closed), Start, Window);
+        var again = PageUsage.Next(before, reading(8_000_000, opened), Start.AddSeconds(20), Window);
+        var same = PageUsage.Next(before, reading(8_000_000, closed), Start.AddSeconds(20), Window);
+
+        // Twenty seconds on four processors is 80 s: the new job used 0.8 s of it, and the old one would have used 0.2 s.
+        await Assert.That(Rounded(again.Sessions["a"].Cpu)).IsEqualTo(0.01);
+        await Assert.That(Rounded(again.Cpu)).IsEqualTo(0.01);
+        await Assert.That(Rounded(same.Sessions["a"].Cpu)).IsEqualTo(0.0025);
+    }
+
+    /// <summary>
+    /// The PC's clock can be set between two readings. The CPU is still a share of the time that passed, the charts keep
+    /// their readings and the distance between them, and figures of an hour ago are not taken for those of now.
+    /// </summary>
+    [Test]
+    public async Task AClockThatIsSetBetweenTwoReadingsChangesNoFigure()
+    {
+        var clock = new ManualClock();
+        var source = new FakeUsage();
+        var ticks = 0L;
+
+        using var figures = new ShownFigures(source, clock, NullLogger.Instance, static _ => { });
+
+        foreach (var set in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.FromHours(-1), TimeSpan.FromHours(2) })
+        {
+            clock.SetTheWallClock(set);
+            source.Reading = Reading(sessions: [new SessionReading("a", ticks, 0, 0, 0)]);
+            await figures.ReadAsync();
+
+            ticks += TimeSpan.TicksPerSecond;
+            clock.Advance(PageService.UsageInterval);
+        }
+
+        // One second more in every two, on four processors.
+        await Assert.That(Rounded(figures.Last!.Sessions["a"].Cpu)).IsEqualTo(0.125);
+        await Assert.That(string.Join(' ', figures.Last.History.Select(point => $"{(figures.Last.At - point.At).TotalSeconds}s={Rounded(point.Cpu) * 1000}"))).IsEqualTo("6s= 4s=125 2s=125 0s=125");
+
+        // An hour in which nothing was read, and the clock is set back by all the time since the last reading.
+        clock.Advance(TimeSpan.FromHours(1));
+        clock.SetTheWallClock(-(TimeSpan.FromHours(1) + PageService.UsageInterval));
+
+        var reads = source.Reads;
+
+        await figures.ReadForAPageAsync();
+        await Assert.That(source.Reads).IsEqualTo(reads + 1);
+        await Assert.That(figures.Last.Cpu).IsNull();
     }
 
     /// <summary>

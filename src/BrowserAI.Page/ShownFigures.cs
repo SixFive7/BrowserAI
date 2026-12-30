@@ -20,6 +20,9 @@ internal sealed class ShownFigures : IDisposable
 
     private PageUsage? _usage;
 
+    /// <summary>When <see cref="_usage"/> was read, by the clock's own count, which goes on when the time of day is set.</summary>
+    private long _readAt;
+
     /// <summary>
     /// Whether <see cref="_usage"/> is from before a time in which nothing was read. The next reading compares with it,
     /// and no page shows it.
@@ -82,7 +85,7 @@ internal sealed class ShownFigures : IDisposable
 
         lock (_gate)
         {
-            if (_usage is { } last && (_clock.GetUtcNow() - last.At).Duration() < PageService.UsageInterval)
+            if (_usage is not null && _clock.GetElapsedTime(_readAt) < PageService.UsageInterval)
             {
                 return Task.CompletedTask;
             }
@@ -122,7 +125,11 @@ internal sealed class ShownFigures : IDisposable
 
                 lock (_gate)
                 {
-                    usage = _usage = PageUsage.Next(_usage, reading, _clock.GetUtcNow(), PageService.UsageWindow);
+                    var count = _clock.GetTimestamp();
+                    var now = _clock.GetUtcNow();
+
+                    usage = _usage = PageUsage.Next(_usage?.MovedTo(now - _clock.GetElapsedTime(_readAt, count)), reading, now, PageService.UsageWindow);
+                    _readAt = count;
                     _outdated = false;
                 }
 

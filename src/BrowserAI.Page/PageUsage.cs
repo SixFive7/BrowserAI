@@ -26,7 +26,11 @@ internal sealed record RelayReading(int ProcessId, long CreatedFileTime, Process
 /// has held, ended ones included. The server's memory includes its console host, and the shared memory is
 /// the largest that any one process holds.
 /// </summary>
-internal sealed record SessionReading(string Id, long CpuTicks, long BrowserBytes, long ServerBytes, long SharedBytes);
+internal sealed record SessionReading(string Id, long CpuTicks, long BrowserBytes, long ServerBytes, long SharedBytes)
+{
+    /// <summary>The job itself, only to tell it from another one: a session that was closed and opened again has a new job and the old id.</summary>
+    public object? Job { get; init; }
+}
 
 /// <summary>One reading of every one of BrowserAI's processes. The processors are the PC's logical ones.</summary>
 internal sealed record UsageReading(
@@ -103,6 +107,12 @@ internal sealed record PageUsage
     /// <summary>Whether Windows would not report the figures (<see cref="UsageReading.Unreadable"/>).</summary>
     public bool Unreadable { get; init; }
 
+    /// <summary>
+    /// The same figures with their moment moved, and every point of the charts along with it. The PC's clock can have been
+    /// set since they were read, and this puts them as far back from now as they are.
+    /// </summary>
+    public PageUsage MovedTo(DateTimeOffset at) => this with { At = at, History = [.. History.Select(point => point with { At = point.At + (at - At) })] };
+
     /// <summary>The figures after one more reading; <paramref name="window"/> is how far back the charts reach.</summary>
     public static PageUsage Next(PageUsage? before, UsageReading reading, DateTimeOffset at, TimeSpan window)
     {
@@ -121,7 +131,7 @@ internal sealed record PageUsage
         double? shareOf(long ticks) => compared ? Math.Clamp(ticks / (double)elapsed.Ticks / processors, 0, 1) : null;
 
         var relaysBefore = previous?.Relays.ToDictionary(static relay => (relay.ProcessId, relay.CreatedFileTime), static relay => relay.Counters.CpuTicks) ?? [];
-        var sessionsBefore = previous?.Sessions.ToDictionary(static session => session.Id, static session => session.CpuTicks, StringComparer.Ordinal) ?? [];
+        var sessionsBefore = previous?.Sessions.ToDictionary(static session => session.Id, StringComparer.Ordinal) ?? [];
 
         var background = Added(reading.Background.CpuTicks, previous?.Background.CpuTicks);
         var sessions = new Dictionary<string, SessionUsage>(StringComparer.Ordinal);
@@ -140,7 +150,7 @@ internal sealed record PageUsage
 
         foreach (var session in reading.Sessions)
         {
-            var added = Added(session.CpuTicks, sessionsBefore.TryGetValue(session.Id, out var ticks) ? ticks : null);
+            var added = Added(session.CpuTicks, sessionsBefore.TryGetValue(session.Id, out var last) && ReferenceEquals(last.Job, session.Job) ? last.CpuTicks : null);
 
             used += added;
             sessions[session.Id] = new SessionUsage(shareOf(added), session.BrowserBytes, session.ServerBytes);
