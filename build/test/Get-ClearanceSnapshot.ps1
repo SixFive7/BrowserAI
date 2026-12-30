@@ -212,10 +212,12 @@ $out += Read-WhatMustBeAbsent {
 
 # 6. Codex's registration, line for line as it stands in the file:
 #   - a `[mcp_servers.browserai]` table with its sub-tables, which `codex mcp add` writes;
-#   - or, as a person may write it, each line that names browserai at the top of the file or
-#     in the table `[mcp_servers]`. The line after it can be about another server, with a
-#     value that is nobody's business here. The line `[mcp_servers]` stands before them,
-#     because without it the same keys are no registration.
+#   - or, as a person may write it, each line about browserai at the top of the file or in
+#     the table `[mcp_servers]`. The line after it can be about another server, with a value
+#     that is nobody's business here. The line `[mcp_servers]` stands before them, because
+#     without it the same keys are no registration.
+# Another server can have browserai in a longer name, as in browserai_dev, or in a value. So
+# the whole name counts, with or without quotes around it, and only where a key stands.
 # TOML has many ways to write one value, so no value is read here, only whether it ends on
 # its own line: every string is closed, and every bracket outside them. One that does not
 # counts up to the next table, and a few of those lines can be about something else. A line
@@ -227,6 +229,10 @@ $endsOnItsLine = [regex] @'
     [^"'\[\]{}\#] | (?<open>[\[{]) | (?<-open>[\]}])
 )*(?(open)(?!))(?:\#.*)?$
 '@
+$servers = '(?<q>["'']?)mcp_servers\k<q>\s*'
+$browserai = '(?<n>["'']?)browserai\k<n>\s*'
+$ourTable = "^\s*\[\s*$servers\.\s*$browserai[.\]]"
+$ourLine = "^\s*(?:$servers\.\s*)?$browserai[.=]|^\s*$servers=[^#]*[{,]\s*$browserai[.=]"
 $codex = Join-Path $env:USERPROFILE '.codex\config.toml'
 $out += '--- ~/.codex/config.toml [mcp_servers.browserai], read as text ---'
 if (Test-Path -LiteralPath $codex) {
@@ -248,15 +254,13 @@ if (Test-Path -LiteralPath $codex) {
 
         foreach ($line in ($toml -split "`r?`n")) {
             if ($line -match '^\s*\[') {
-                # Quotes and blanks around a name mean nothing.
-                $table = $line -replace '["''\s]'
-                $ours = $table -match '^\[mcp_servers\.browserai[.\]]'
-                $canBegin = $table -match '^\[mcp_servers\]'
+                $ours = $line -match $ourTable
+                $canBegin = $line -match "^\s*\[\s*$servers\]"
                 $goesOn = $false
                 $above = if ($canBegin) { $line }
             }
             elseif ($canBegin -and -not $goesOn) {
-                $ours = $line -match '^[^#]*browserai'
+                $ours = $line -match $ourLine
                 $goesOn = $ours -and -not $endsOnItsLine.IsMatch($line)
             }
 
@@ -524,15 +528,17 @@ else {
 }
 
 # 13. DeepSeek Harness's settings, as lines and not as YAML: the app breaks a long row
-# over several lines when it writes the file. A line that names browserai stands for its
-# whole row, because the other settings of that row are on lines without the name. The row
-# goes on to the next line that is no deeper than its dash. An empty line and a comment
-# end nothing, wherever they stand. The indentation is kept, because it says what belongs
-# to what.
+# over several lines when it writes the file. A line that has browserai as an id or as the
+# name of a server stands for its whole row, because the other settings of that row are on
+# lines without the name. As with Codex, another row can have it in a longer name or in a
+# path. The row goes on to the next line that is no deeper than its dash. An empty line and
+# a comment end nothing, wherever they stand. The indentation is kept, because it says what
+# belongs to what.
+$ourRow = '(?:^|[\s{,])(?<k>["'']?)(?:id|serverName)\k<k>\s*:\s*(?<n>["'']?)browserai\k<n>\s*(?:[,}#]|$)'
 function Get-RowNaming([string[]] $Lines) {
     $taken = [System.Collections.Generic.SortedSet[int]]::new()
     for ($at = 0; $at -lt $Lines.Count; $at++) {
-        if ($Lines[$at] -notlike '*browserai*') { continue }
+        if ($Lines[$at] -notmatch $ourRow) { continue }
         $null = $taken.Add($at)
         $first = $at
         while ($first -ge 0 -and -not ($Lines[$first] -match '^ *-(\s|$)' -and ($first -eq $at -or (Get-Indent $Lines[$first]) -lt (Get-Indent $Lines[$at])))) { $first-- }

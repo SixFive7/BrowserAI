@@ -27,7 +27,11 @@ internal sealed partial class SuiteCoverageTests
     {
         const string Home = "cordis.patch.yml";
         const string Desktop = "profiles/desktop/cordis.patch.yml";
-        const string Theirs = "- { id: theirs, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: theirs, env: { A_NAME_OF_THEIRS: secret } } }\n";
+        const string Theirs = """
+            - { id: theirs, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: theirs, env: { A_NAME_OF_THEIRS: secret } } }
+            - { id: browserai-dev, config: { serverName: "browserai.dev", args: ['C:/Source/BrowserAI'], env: { A_NAME_OF_THEIRS: secret } } }
+
+            """;
         const string Row = """- { id: browserai, config: { serverName: browserai, command: "C:\\somewhere\\BrowserAI.exe", args: ["--mcp"] } }""";
 
         using var profile = await ScratchDirectory.CreateAsync("clearance-dsh");

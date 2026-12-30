@@ -1490,6 +1490,40 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>
+    /// Another server of Codex is nobody's business here, also when browserai is a part of its name or stands in one of its
+    /// values: a change of it would stop a gate.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task TheClearanceLeavesOutAServerThatOnlyNamesBrowserAi()
+    {
+        using var profile = await ScratchDirectory.CreateAsync("clearance-others");
+
+        const string Entry = "browserai.command = 'C:/x/BrowserAI.exe'";
+        const string Others = """
+            browserai_dev.command = 'C:/other/1.exe'
+            other.args = ['C:/Source/BrowserAI', 'C:/other/1']
+            "browserai.dev".command = 'C:/other/1.exe'
+
+            [mcp_servers.'browserai.two']
+            command = 'C:/other/1.exe'
+            """;
+
+        var codex = Path.Combine(Directory.CreateDirectory(Path.Combine(profile.Path, ".codex")).FullName, "config.toml");
+
+        await File.WriteAllTextAsync(codex, $"[mcp_servers]\n{Entry}\n{Others}");
+
+        var before = string.Join("\n", await RegistrationReadingsAsync(profile.Path));
+
+        await Assert.That(before).Contains(Entry).And.DoesNotContain("C:/other");
+
+        // Nor is one of them in a map on one line, which is copied whole when BrowserAI is in it.
+        await File.WriteAllTextAsync(codex, "mcp_servers = { other = { args = ['C:/Source/BrowserAI.exe', 'C:/other/1'] }, browserai-dev = { command = 'C:/other/1.exe' }, 'browserai.two' = { command = 'C:/other/1.exe' } }");
+
+        await Assert.That(string.Join("\n", await RegistrationReadingsAsync(profile.Path))).DoesNotContain("C:/other");
+    }
+
+    /// <summary>
     /// A Codex entry whose keys stand under <c>[mcp_servers]</c> is gone when that line is, because Codex then reads the
     /// same keys as something else. So the clearance shows a difference.
     /// </summary>
