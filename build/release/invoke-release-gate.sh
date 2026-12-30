@@ -70,7 +70,7 @@ count_of() { # <count> <log>
 
 # Writes down a run that ended with 0, when its summary says too that nothing failed and
 # nothing was skipped, and every file of a release was there. Of any other it says that it
-# does not count.
+# does not count. It fails when the line could not be written.
 add_green_run() { # <commit> <package> <tag> <log>
   local failed skipped said
   failed=$(count_of failed "$4")
@@ -221,7 +221,10 @@ while [ "$n" -le "$runs" ]; do
   fi
 
   echo "=== RELEASE RUN $tag done $(date +%H:%M:%S), clearance clean ==="
-  add_green_run "$commit" "$package" "$tag" "$log"
+  if ! add_green_run "$commit" "$package" "$tag" "$log"; then
+    echo 'RELEASE-BASH-ABORTED-ON-ERROR'
+    exit 1
+  fi
   n=$((n + 1))
 done
 

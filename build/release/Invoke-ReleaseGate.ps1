@@ -162,7 +162,8 @@ function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [strin
         return
     }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
-    Add-Content -LiteralPath (Join-Path $root '.work' 'suite' 'release-runs.txt') -Value "$Commit PowerShell $Tag $at $said package $Package"
+    # A line that cannot be written stops the gate, where Add-Content would let it go on.
+    [System.IO.File]::AppendAllText((Join-Path $root '.work' 'suite' 'release-runs.txt'), "$Commit PowerShell $Tag $at $said package $Package`r`n")
 }
 
 # The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.

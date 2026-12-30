@@ -118,6 +118,43 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
+    /// The push counts the lines of the record, so a green run that could not be written down ends the release half red, and
+    /// no other run is started.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-ReleaseGate.ps1")]
+    [Arguments("invoke-release-gate.sh")]
+    public async Task AReleaseHalfStopsWhenAGreenRunCouldNotBeWrittenDown(string driver)
+    {
+        using var tree = await GateTree.CreateAsync(driver, "gate-driver-record");
+
+        tree.Runs = 2;
+
+        var record = tree.PathOf(".work", "suite", "release-runs.txt");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(record)!);
+        await File.WriteAllTextAsync(tree.PathOf("document.txt"), GreenSummary);
+
+        int? exit;
+        string said;
+
+        await using (new FileStream(record, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, FileOptions.Asynchronous))
+        {
+            (_, exit, said) = await tree.RunAsync([$"{(tree.Bash ? "cat" : "type")} {tree.Quoted(tree.PathOf("document.txt"))}"]);
+        }
+
+        var events = await tree.EventsAsync();
+
+        await Assert.That(exit).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains(tree.ErrorStop).Because(said);
+        await Assert.That(said).DoesNotContain(tree.Outcome).Because(said);
+        await Assert.That(events.Count(entry => entry.StartsWith("run ", StringComparison.Ordinal))).IsEqualTo(1).Because(string.Join(", ", events));
+        await Assert.That(events[^1]).IsEqualTo("release");
+        await Assert.That(await tree.GreenRunsAsync()).IsEmpty();
+    }
+
+    /// <summary>
     /// A driver copies every folder under <c>.work\kept</c> to its run's records and names each
     /// one, in its own output and in the run's log, with whether this run kept it. A folder it
     /// could not copy whole is named too.
@@ -667,6 +704,9 @@ internal sealed class GateDriverTests
 
         /// <summary>The line it ends with when the PC is not what it was before the run.</summary>
         public string ClearanceStop => $"{_driver.Word}-ABORTED-ON-CLEARANCE";
+
+        /// <summary>The line it ends with when a step of its own failed.</summary>
+        public string ErrorStop => $"{_driver.Word}-ABORTED-ON-ERROR";
 
         /// <summary>What the driver is told to name its logs after. Set before the driver runs.</summary>
         public string Prefix { get; set; } = "gate-arm";
