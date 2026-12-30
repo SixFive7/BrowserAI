@@ -43,10 +43,10 @@ this PC*, under *Your AI apps*. Everything else that an agent does in the browse
 **BrowserAI goes around a fault in .NET 11**, the software of Microsoft that it is built with. When very
 much was going on at once, that fault could end BrowserAI, and every browser with it.
 
-**It takes better care of your sessions.** Other people's accounts on your PC cannot open the browser
-profile that BrowserAI makes for a new session, which holds its logins. Most USB sticks have no such
-protection, and a recording that an agent asks for lies beside the profile and can hold a login too, so
-keep a session in your own user folder. Deleting a session leaves the other sessions in its folder alone.
+**It takes better care of your sessions.** Other people's accounts on your PC, except administrators,
+cannot open the browser profile that BrowserAI makes for a new session, which holds its logins. Most USB
+sticks have no such protection, and a recording that an agent asks for lies beside the profile and can hold
+a login too, so keep a session in your own user folder. Deleting a session leaves the other sessions in its folder alone.
 An agent is stopped once before it opens a session folder that somebody else made.
 
 The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions keep their logins.
@@ -581,7 +581,7 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
   The call is refused when the list of tabs does not say for certain which page is in front.
 
-- 🔒 **Other accounts on your PC can no longer open the browser profile that BrowserAI makes for a session.**
+- 🔒 **Other accounts, except administrators, can no longer open the browser profile of a new session.**
   A session in a folder that others can read, such as one made on `C:\`, let them into the browser's
   profile: what sites keep there to know you, and in Firefox the cookies as well. The folder `profile`
   is now open to your account, Windows and the administrators only, on a drive that has permissions. What the
