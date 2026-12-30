@@ -544,8 +544,9 @@ internal abstract class JsonLinesTransport : TransportBase
     /// <summary>Notes the open calls whose id stands in a line, or in a part of one, that cannot be taken as a message.</summary>
     /// <remarks>
     /// The bytes are searched and not parsed, because Playwright (1.66) writes the id behind the result, and so behind what
-    /// cannot be read. Nothing on a page can name a call: the quotes of a text are escaped inside JSON, and an id has random
-    /// characters. Nothing is watched on the caller's side, so nothing is noted there.
+    /// cannot be read. It writes no space behind a colon (<c>JSON.stringify</c>), so none is looked for. Nothing on a page
+    /// can name a call: the quotes of a text are escaped inside JSON, and an id has random characters. Nothing is watched on
+    /// the caller's side, so nothing is noted there.
     /// </remarks>
     private void NoteTheCallsItAnswers(in ReadOnlySequence<byte> bytes)
     {
