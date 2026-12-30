@@ -294,7 +294,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The storage page shows the same folder sizes as an agent is told.**
   When an agent asked for the list of sessions, BrowserAI measured their folders again, and an open page
   went on showing the sizes from before. And a session no longer leaves that page while another program has
-  BrowserAI's own note of it open.
+  BrowserAI's own note of it open. One that is opened while BrowserAI is still measuring is there at once when
+  that is done.
 
 - 🐛 **The storage page says so when BrowserAI could not measure your session folders.**
   It said *Measuring the session folders* for good, without a button to try again. And a single folder

@@ -134,6 +134,34 @@ internal sealed partial class BackgroundPageFoldersTests
     }
 
     /// <summary>
+    /// Weighing can take minutes, and a session can be opened in that time. The page then asks for a measurement and gets
+    /// the one that runs, so that one has to have the session in it.
+    /// </summary>
+    [Test]
+    public async Task ASessionThatIsOpenedDuringAMeasurementIsInIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-opened");
+
+        var first = await SessionAsync(scratch.Path, "first", 3_000);
+        var second = await SessionAsync(scratch.Path, "second", 5_000);
+        var third = await SessionAsync(scratch.Path, "third", 7_000);
+        string[] all = [first, second, third];
+        var looks = 0;
+
+        // One more is open at each look.
+        var folders = new BackgroundPageFolders(
+            new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance),
+            () => all.Take(++looks),
+            new ManualClock());
+
+        var measured = await folders.MeasureAsync();
+
+        await Assert.That(string.Join(" | ", measured.Folders.Select(static folder => folder.Directory))).IsEqualTo($"{third} | {second} | {first}");
+        await Assert.That(measured.Folders[0].Bytes).IsEqualTo(7_000 + Record.Length);
+        await Assert.That(ReferenceEquals(folders.Latest, measured)).IsTrue();
+    }
+
+    /// <summary>
     /// One item for all folders would keep the page, and a click on BrowserAI, waiting for all of them.
     /// </summary>
     [Test]

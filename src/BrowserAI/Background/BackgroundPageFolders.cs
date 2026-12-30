@@ -87,12 +87,37 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     {
         try
         {
-            var measured = await MeasureNowAsync().ConfigureAwait(false);
+            var folders = new Dictionary<string, string>(StringComparer.Ordinal);
+            var before = (Latest?.Folders ?? []).Select(static folder => Canonical(folder.Directory)).OfType<SessionPath>().ToList();
 
-            lock (_state)
+            foreach (var session in await index.PresentAsync(before).ConfigureAwait(false))
             {
-                Volatile.Write(ref _latest, measured);
-                _running = null;
+                _ = folders.TryAdd(session.Key, session.FullPath);
+            }
+
+            _ = AddTheHeld(folders);
+
+            var weighed = new List<SessionFolder>();
+            List<string> left = [.. folders.Values];
+            FolderMeasure? measured = null;
+
+            // Weighing can take minutes, and who asks meanwhile because a session was opened joins this measurement. So it
+            // is over only when every session that is held is in it, which is asked under the lock that a joiner takes.
+            while (measured is null)
+            {
+                weighed.AddRange(await WeighEachAsync(left, folders.Values).ConfigureAwait(false));
+
+                lock (_state)
+                {
+                    left = AddTheHeld(folders);
+
+                    if (left.Count is 0)
+                    {
+                        measured = MeasuredNow(weighed);
+                        Volatile.Write(ref _latest, measured);
+                        _running = null;
+                    }
+                }
             }
 
             _ = mine.TrySetResult(measured);
@@ -110,27 +135,12 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
         }
     }
 
-    private async Task<FolderMeasure> MeasureNowAsync()
-    {
-        var folders = new Dictionary<string, string>(StringComparer.Ordinal);
-        var before = (Latest?.Folders ?? []).Select(static folder => Canonical(folder.Directory)).OfType<SessionPath>().ToList();
+    /// <summary>Adds the folders of the sessions that are held now, and gives those that were not among them.</summary>
+    private List<string> AddTheHeld(Dictionary<string, string> folders) =>
+        [.. held().Select(Canonical).OfType<SessionPath>().Where(session => folders.TryAdd(session.Key, session.FullPath)).Select(static session => session.FullPath)];
 
-        foreach (var session in await index.PresentAsync(before).ConfigureAwait(false))
-        {
-            _ = folders.TryAdd(session.Key, session.FullPath);
-        }
-
-        foreach (var directory in held())
-        {
-            if (Canonical(directory) is { } session)
-            {
-                _ = folders.TryAdd(session.Key, session.FullPath);
-            }
-        }
-
-        var weighed = await WeighEachAsync(folders.Values, folders.Values).ConfigureAwait(false);
-
-        return new FolderMeasure(
+    private FolderMeasure MeasuredNow(IEnumerable<SessionFolder> weighed) =>
+        new(
             clock.GetUtcNow(),
             [
                 .. weighed
@@ -140,7 +150,6 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
         {
             Timestamp = clock.GetTimestamp(),
         };
-    }
 
     /// <summary>
     /// Weighs folders on the file-system thread, one item for each: that thread runs its items in order,
