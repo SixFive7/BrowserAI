@@ -137,6 +137,36 @@ internal sealed class SessionLogTests
     }
 
     /// <summary>
+    /// The resume of an open session reads the record once more for the time of its last use. When that fails, the call is
+    /// written down and the session as it was, so the answer is that of any other.
+    /// </summary>
+    [Test]
+    public async Task AResumeOfAnOpenSessionWhoseRecordCannotBeReadOnceMoreIsAnsweredLikeAnyOther()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = Path.Combine(sessions.Root, "not-read-once-more");
+
+        _ = await CallAsync(rig, SessionToolSurface.Init, Opening(directory, "purpose", "a session whose record cannot be read for a moment"));
+
+        using var beside = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile);
+
+        beside.SetBusyTimeout(TestDefaults.InProcessHang);
+
+        // Every read of the record needs this column, and no row of a call does.
+        beside.Execute("ALTER TABLE statements RENAME COLUMN value TO kept;");
+
+        var resumed = await CallAsync(rig, SessionToolSurface.Resume, Opening(directory, "why", "the suite resuming a session that is open"));
+
+        beside.Execute("ALTER TABLE statements RENAME COLUMN kept TO value;");
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).StartsWith(SessionAnswers.AlreadyLive(browserUp: false, purposeChanged: false));
+        await Assert.That((await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume)).Outcome).IsEqualTo(SessionStore.Successful);
+    }
+
+    /// <summary>
     /// Two changes of the purpose can be under way at once, and both have looked at it before either is written. Each says
     /// which purpose it took the place of.
     /// </summary>

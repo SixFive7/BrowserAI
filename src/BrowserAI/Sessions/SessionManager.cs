@@ -677,8 +677,15 @@ internal sealed class SessionManager : IAsyncDisposable
                         return new ToolOutcome(unchanged, IsError: true);
                     }
 
-                    // The answer says when the session was last used.
-                    await already.Lock.ReadAgainAsync().ConfigureAwait(false);
+                    // The answer says when the session was last used. This call has written what it had to by
+                    // now, so a read that fails costs the answer that moment and nothing else.
+                    try
+                    {
+                        await already.Lock.ReadAgainAsync().ConfigureAwait(false);
+                    }
+                    catch (SqliteException)
+                    {
+                    }
 
                     // Asked again, because all of that waits for the disk. A session that was closed meanwhile, or whose
                     // browser server ended, is opened again below, as if this call had come a moment later.
