@@ -160,6 +160,11 @@ internal static class ProcessBounds
     public static TimeSpan SavedTaskPatience { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// How long BrowserAI tries to read its own program again, before it says that an AI app may not be pointed at it.
+    /// </summary>
+    public static TimeSpan ProgramReadPatience { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
     /// How long the background waits before a registration pass, after an install or an update hook has
     /// ended and after another process's pass it waited for. Velopack ends every BrowserAI process in
     /// that time when there was a hook.

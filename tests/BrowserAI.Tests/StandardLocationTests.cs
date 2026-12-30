@@ -162,6 +162,45 @@ internal sealed class StandardLocationTests
     }
 
     /// <summary>
+    /// A copy elsewhere is known by its folder, also while something holds its program. So its uninstall asks nothing about
+    /// the data of the standard install and starts no RegisterAI on the entries of that one.
+    /// </summary>
+    [Test]
+    public async Task ARefusedCopyWhoseProgramCannotBeReadIsRefusedToo()
+    {
+        using var install = await ScratchDirectory.CreateAsync("refused-copy-held");
+        using var standard = await ScratchDirectory.CreateAsync("refused-copy-held-standard");
+        using var data = await ScratchDirectory.CreateAsync("refused-copy-held-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var asked = 0;
+
+        using var holder = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+
+        var outcome = await HookRegistration.RunAsync(
+            RegistrationIntent.Uninstall,
+            "9.9.9",
+            image,
+            tool,
+            new LocalAppDataPaths(data.Path),
+            new ScratchUserPath(),
+            new ScratchLogonTasks(),
+            ReleaseLayout.PackId,
+            silent: false,
+            ask: _ =>
+            {
+                asked++;
+                return Task.FromResult(false);
+            },
+            standardRoot: standard.Path);
+
+        await Assert.That(asked).IsEqualTo(0).Because("the uninstall asked whether the data of the standard install goes");
+        await Assert.That(outcome.NotSetUp).IsNotNull();
+        await Assert.That(tool.Calls).IsEmpty();
+    }
+
+    /// <summary>
     /// The exit code makes the installer's log say that the hook failed. An update or an uninstall of such a copy
     /// ends as usual.
     /// </summary>

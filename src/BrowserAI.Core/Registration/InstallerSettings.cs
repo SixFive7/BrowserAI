@@ -68,7 +68,7 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// alone for an image that is not an install.
     /// </summary>
     public static async Task<IReadOnlyList<string>> RelayArgumentsForAsync(string? imagePath, string? packId) =>
-        (await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)).Target is { } target
+        RegistrationTarget.NamedBy(imagePath) is { } target
             ? (await SavedForAsync(target.InstallRoot, packId).ConfigureAwait(false)).RelayArguments
             : None.RelayArguments;
 

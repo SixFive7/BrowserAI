@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using BrowserAI.Sessions;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.Runtime;
@@ -41,67 +43,92 @@ internal static class PeSubsystem
     private const long SmallestPossible = LfaNewOffset + 4;
 
     /// <summary>The subsystem the file at <paramref name="path"/> declares, or <see langword="null"/> when it declares none this can read.</summary>
-    public static async Task<int?> OfAsync(string path)
+    /// <param name="path">The file.</param>
+    /// <param name="patience">
+    /// How long a file that Windows refuses is tried again, for a caller whose wrong answer would last. By default it is
+    /// tried once.
+    /// </param>
+    public static async Task<int?> OfAsync(string path, TimeSpan patience = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        try
+        var began = Stopwatch.GetTimestamp();
+        var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        while (true)
         {
-            using var file = File.OpenHandle(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                FileOptions.Asynchronous);
-
-            var length = RandomAccess.GetLength(file);
-
-            if (length < SmallestPossible)
+            try
             {
-                return null;
+                return await ReadAsync(path).ConfigureAwait(false);
             }
-
-            // "MZ", checked before the offset is believed: in a file that is not a PE those are four
-            // arbitrary bytes.
-            if (await ReadUInt16Async(file, 0).ConfigureAwait(false) is not 0x5A4D)
-            {
-                return null;
-            }
-
-            var peHeader = await ReadUInt32Async(file, LfaNewOffset).ConfigureAwait(false);
-
-            if (peHeader is 0 or > (uint)(int.MaxValue - OptionalHeaderOffset - SubsystemOffset - 2))
-            {
-                return null;
-            }
-
-            // "PE\0\0".
-            if (await ReadUInt32Async(file, (long)peHeader).ConfigureAwait(false) is not 0x0000_4550)
-            {
-                return null;
-            }
-
-            var optional = (long)peHeader + OptionalHeaderOffset;
-
-            if (length < optional + SubsystemOffset + 2)
-            {
-                return null;
-            }
-
-            // PE32 and PE32+. In anything else Subsystem is not at the offset below.
-            if (await ReadUInt16Async(file, optional).ConfigureAwait(false) is not (0x010B or 0x020B))
-            {
-                return null;
-            }
-
-            return await ReadUInt16Async(file, optional + SubsystemOffset).ConfigureAwait(false);
-        }
 #pragma warning disable CA1031 // A file that cannot be read may not be registered, the same as a file of the wrong kind.
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
 #pragma warning restore CA1031
+            {
+                // A file that is not there, or that ends too early, is no refusal.
+                if (failure is NotSupportedException or ArgumentException or FileNotFoundException or DirectoryNotFoundException or EndOfStreamException
+                    || Stopwatch.GetElapsedTime(began) >= patience)
+                {
+                    return null;
+                }
+            }
+
+            await Task.Delay(delay).ConfigureAwait(false);
+            delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
+        }
+    }
+
+    /// <summary>One read, which throws when Windows refuses the file.</summary>
+    private static async Task<int?> ReadAsync(string path)
+    {
+        using var file = File.OpenHandle(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            FileOptions.Asynchronous);
+
+        var length = RandomAccess.GetLength(file);
+
+        if (length < SmallestPossible)
         {
             return null;
         }
+
+        // "MZ", checked before the offset is believed: in a file that is not a PE those are four
+        // arbitrary bytes.
+        if (await ReadUInt16Async(file, 0).ConfigureAwait(false) is not 0x5A4D)
+        {
+            return null;
+        }
+
+        var peHeader = await ReadUInt32Async(file, LfaNewOffset).ConfigureAwait(false);
+
+        if (peHeader is 0 or > (uint)(int.MaxValue - OptionalHeaderOffset - SubsystemOffset - 2))
+        {
+            return null;
+        }
+
+        // "PE\0\0".
+        if (await ReadUInt32Async(file, (long)peHeader).ConfigureAwait(false) is not 0x0000_4550)
+        {
+            return null;
+        }
+
+        var optional = (long)peHeader + OptionalHeaderOffset;
+
+        if (length < optional + SubsystemOffset + 2)
+        {
+            return null;
+        }
+
+        // PE32 and PE32+. In anything else Subsystem is not at the offset below.
+        if (await ReadUInt16Async(file, optional).ConfigureAwait(false) is not (0x010B or 0x020B))
+        {
+            return null;
+        }
+
+        return await ReadUInt16Async(file, optional + SubsystemOffset).ConfigureAwait(false);
     }
 
     private static async Task<ushort> ReadUInt16Async(SafeFileHandle file, long offset)

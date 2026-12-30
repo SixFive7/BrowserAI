@@ -99,8 +99,7 @@ internal static class HookRegistration
     /// <returns>What happened.</returns>
     public static async Task<HookOutcome> RunAsync(RegistrationIntent intent, string version)
     {
-        var running = await RegistrationTarget.ResolveAsync(Environment.ProcessPath).ConfigureAwait(false);
-        var overridden = await InstallerSettings.ReadAsync(running.Target?.InstallRoot, InstallLocation.AppId).ConfigureAwait(false);
+        var overridden = await InstallerSettings.ReadAsync(RegistrationTarget.NamedBy(Environment.ProcessPath)?.InstallRoot, InstallLocation.AppId).ConfigureAwait(false);
 
         return await RunAsync(intent, version, overridden).ConfigureAwait(false);
     }
@@ -205,11 +204,14 @@ internal static class HookRegistration
 
         var steps = new HookSteps(elapsed);
 
+        // By the path alone, because the program at it is the one that runs. Without its install a hook leaves out the
+        // sign-in task, which nothing else ever makes, and an uninstall leaves all of it behind. So no file that
+        // something holds at this moment may decide it. What an app is pointed at is read where that is registered.
+        var located = RegistrationTarget.NamedBy(imagePath);
+
         // A shipping copy outside the standard folder sets nothing up. The refusal is here because Setup
         // accepts --installto and a hook that fails undoes nothing. On an uninstall such a copy must not
         // touch the standard install's data root or its apps.
-        var located = (await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)).Target;
-
         if (located is not null
             && StandardLocation.Judge(appId, located.InstallRoot, standardRoot ?? StandardLocation.InstallRoot) is { } notSetUp)
         {
@@ -234,16 +236,15 @@ internal static class HookRegistration
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
                 steps.Ended("start");
 
-                // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it. It
-                // needs only where the hook runs: whatever else is wrong with the new program, the old one goes.
+                // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it.
                 // What the tries take comes out of the wait for another pass, and at an install out of the run's budget.
                 var tries = TimeSpan.Zero;
 
-                if (intent is not RegistrationIntent.Uninstall && RegistrationTarget.InstallRootOf(imagePath) is { } root)
+                if (intent is not RegistrationIntent.Uninstall && located is not null)
                 {
                     var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWait : RegistrationBudget.UpdatePassWaitAfter(elapsed());
 
-                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, root, most, logger).ConfigureAwait(false);
+                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
                     steps.Ended("sessions");
                 }
 

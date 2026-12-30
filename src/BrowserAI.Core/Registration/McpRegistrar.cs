@@ -89,7 +89,11 @@ internal static class McpRegistrar
 
         try
         {
-            var resolution = await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false);
+            // What is taken out starts nothing, so the program need not be read for it: no later pass makes up for an
+            // uninstall that did not do it.
+            var resolution = removing && RegistrationTarget.NamedBy(imagePath) is { } named
+                ? new RegistrationResolution(named, string.Empty)
+                : await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false);
 
             if (resolution.Target is not { } target)
             {

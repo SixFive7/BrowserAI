@@ -167,6 +167,50 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>
+    /// A virus scanner can hold the program that a hook runs in. That costs an install the apps' entries, which the next
+    /// start makes, and nothing else: no start makes the task, and nothing comes after an uninstall.
+    /// </summary>
+    [Test]
+    public async Task AProgramThatSomethingHoldsCostsAHookNothingThatLasts()
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-held");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-held-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tasks = new ScratchLogonTasks();
+        var tool = new FakeRegisterAi();
+        var steps = new List<RegistrationIntent>();
+
+        string step(RegistrationIntent intent, string root)
+        {
+            steps.Add(intent);
+            return root;
+        }
+
+        using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            await Assert.That((await RegistrationTarget.ResolveAsync(image)).Resolved).IsFalse().Because("the control: the program cannot be read");
+
+            var installed = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step);
+
+            await Assert.That(installed.SignInTask?.Change).IsEqualTo(TaskChange.Registered);
+            await Assert.That(installed.PathEntry?.Change).IsEqualTo(UserPathChange.Added);
+            await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsEqualTo(tasks.Registered.Values.Single());
+
+            tool.Register("claude-code", image);
+
+            var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step);
+
+            await Assert.That(removed.SignInTask?.Change).IsEqualTo(TaskChange.Removed);
+            await Assert.That(removed.PathEntry).IsNotNull();
+            await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNull();
+            await Assert.That(tool.UserEntry("claude-code")).IsNull();
+        }
+
+        await Assert.That(string.Join(", ", steps)).IsEqualTo("Install, Install, Uninstall, Uninstall");
+    }
+
+    /// <summary>
     /// A task that a person disabled stays disabled through an update, and gets the new definition. The saved
     /// copy is the enabled one, because a person's start registers a deleted task from it.
     /// </summary>

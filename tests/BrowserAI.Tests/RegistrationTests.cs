@@ -113,6 +113,27 @@ internal sealed class RegistrationTests
     }
 
     /// <summary>
+    /// A program that something holds for a moment is read again, because an app would go without its entry until the next
+    /// start of BrowserAI.
+    /// </summary>
+    [Test]
+    public async Task AProgramThatIsHeldForAMomentIsReadAgain()
+    {
+        using var install = await ScratchDirectory.CreateAsync("target-held");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        Task<RegistrationResolution> asked;
+
+        // The first try is made before the call returns, so it meets the holder.
+        await using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            asked = RegistrationTarget.ResolveAsync(image);
+        }
+
+        await Assert.That((await asked).Refusal).IsEmpty();
+    }
+
+    /// <summary>
     /// A file at the one executable's name that is not windowless is refused, and so is one that is
     /// not an executable at all.
     /// </summary>

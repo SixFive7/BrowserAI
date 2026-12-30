@@ -367,6 +367,11 @@ puts each headline on the release page, with a link to its details.
   looks for it too. When BrowserAI cannot look at its whole folder it waits as well, and goes on after the
   third time.
 
+- 🐛 **An install and a removal are complete also when a virus scanner has `BrowserAI.exe` open.**
+  An install that met one at the wrong moment left out the task that starts BrowserAI. The Start Menu then
+  asked you to install again, and your AI apps got no browser. A removal could leave BrowserAI in your AI
+  apps, and its task and its data on your PC.
+
 - 🐛 **An update waits for a session that was made inside BrowserAI's own program folder.**
   An install empties that folder, `%LocalAppData%\BrowserAI.app`, and the logins of such a session went
   with it. The **Update** page now names the session's folder. Move that folder to another place or let an

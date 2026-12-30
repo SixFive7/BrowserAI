@@ -402,7 +402,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
                 return Entry.Stopping;
             }
 
-            if ((await RegistrationTarget.ResolveAsync(_imagePath).ConfigureAwait(false)).Target?.InstallRoot is not { } root)
+            if (RegistrationTarget.NamedBy(_imagePath)?.InstallRoot is not { } root)
             {
                 kept = true;
                 return new Entry(null, null, null, MayComeFree: false);

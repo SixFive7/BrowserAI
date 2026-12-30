@@ -50,14 +50,19 @@ internal sealed record RegistrationTarget
     public required string InstallRoot { get; init; }
 
     /// <summary>
-    /// The install root that a running image's path names, or <see langword="null"/> for a path outside a <c>current</c>
-    /// directory. It reads no file, so it says nothing about what a client may be pointed at.
+    /// The install that a running image's path names, or <see langword="null"/> for a path outside a <c>current</c>
+    /// directory. It reads no file, so it says nothing about whether a client may be pointed there.
     /// </summary>
-    public static string? InstallRootOf(string? imagePath) =>
+    /// <remarks>
+    /// For whatever is about the install and not about the file: a virus scanner that has the file at that moment must
+    /// not make an install look like none.
+    /// </remarks>
+    public static RegistrationTarget? NamedBy(string? imagePath) =>
         Path.IsPathFullyQualified(imagePath ?? string.Empty)
         && Path.GetDirectoryName(imagePath) is { } directory
         && string.Equals(Path.GetFileName(directory), CurrentDirectoryName, StringComparison.OrdinalIgnoreCase)
-            ? Path.GetDirectoryName(directory)
+        && Path.GetDirectoryName(directory) is { } root
+            ? new RegistrationTarget { Command = Path.Combine(directory, AppFileName), InstallRoot = root }
             : null;
 
     /// <summary>Decides what to register from the running image's path.</summary>
@@ -109,7 +114,8 @@ internal sealed record RegistrationTarget
             return RegistrationResolution.Refused($"'{server}' is not there. BrowserAI registers the {AppFileName} in the folder its hooks run in, and this install has no such file. Nothing is registered: a client pointed at a missing file reports a server that will not start, without saying which file is missing. Reinstall BrowserAI.");
         }
 
-        var subsystem = await Runtime.PeSubsystem.OfAsync(server).ConfigureAwait(false);
+        // The answer lasts until the next start: an app without its entry, or a page that shows no command.
+        var subsystem = await Runtime.PeSubsystem.OfAsync(server, ProcessBounds.ProgramReadPatience).ConfigureAwait(false);
 
         if (subsystem is not Runtime.PeSubsystem.WindowsGui)
         {
