@@ -359,7 +359,7 @@ internal static partial class AppLog
     [LoggerMessage(
         EventId = 6008,
         Level = LogLevel.Error,
-        Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Seconds} seconds of asking. {Detail} BrowserAI starts at the next sign-in, or when it is opened from the Start Menu.")]
+        Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Seconds} seconds of asking. {Detail} Open BrowserAI from the Start Menu, which starts it or says what to do.")]
     public static partial void BackgroundNotStarted(ILogger logger, double seconds, string detail);
 
     [LoggerMessage(

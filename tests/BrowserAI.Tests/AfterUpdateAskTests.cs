@@ -31,7 +31,10 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(log.Records.Any(record => record.EventId.Id is 6008)).IsFalse();
     }
 
-    /// <summary>It is asked for as long as the bound says, and then an error line carries what it last said.</summary>
+    /// <summary>
+    /// It is asked for as long as the bound says, and then an error line carries what it last said. The line promises no
+    /// start: a task that is disabled starts nothing, also not at the next sign-in.
+    /// </summary>
     [Test]
     public async Task ASchedulerThatNeverStartsTheTaskIsGivenUpOnAtTheBound()
     {
@@ -43,7 +46,8 @@ internal sealed class AfterUpdateAskTests
 
         // Every ask takes the whole bound of one call here, and there is no pause between two.
         await Assert.That(tasks.Asked).IsEqualTo((int)(ProcessBounds.AfterUpdateAskBound / ScheduledTasks.CallBound));
-        await Assert.That(log.Records.Single(record => record.EventId.Id is 6008).Message).Contains(FailingScheduler.Answer);
+        await Assert.That(log.Records.Single(record => record.EventId.Id is 6008).Message)
+            .Contains($"{FailingScheduler.Answer} Open BrowserAI from the Start Menu").And.DoesNotContain("sign-in");
     }
 
     /// <summary>With no saved copy the start says so and ends.</summary>
