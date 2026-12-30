@@ -112,6 +112,42 @@ internal sealed class SessionIndexTests
     }
 
     /// <summary>
+    /// A folder that Windows does not show for a moment looks like one that was deleted. Its entry is the only way to the
+    /// session, so it stays, and the session is in the list again once Windows shows the folder.
+    /// </summary>
+    [Test]
+    public async Task AnEntryWhoseFolderWindowsDoesNotShowIsKept()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-not-shown");
+        var (index, path) = NewIndex(scratch, Path.Combine("above", "session"));
+
+        var lease = await SessionLock.TryAcquireAsync(path, Request("still there"), NullLogger.Instance);
+        await index.RecordAsync(path);
+        await lease.Acquired!.DisposeAsync();
+
+        // Both, because whoever may list a folder may read the attributes of what is in it.
+        using (DirectoryDenial.Apply(path.FullPath, FileSystemRights.ReadAttributes, InheritanceFlags.None, PropagationFlags.None))
+        using (DirectoryDenial.Apply(Path.GetDirectoryName(path.FullPath)!, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            await Assert.That(Directory.Exists(path.FullPath)).IsFalse();
+
+            var sweep = await index.SweepAsync();
+
+            await Assert.That(sweep.Followed).IsEqualTo(1);
+            await Assert.That(sweep.Removed).IsEmpty();
+            await Assert.That((await index.FollowAsync()).Single().State).IsEqualTo(SessionIndexEntryState.LockUnreadable);
+        }
+
+        await Assert.That((await index.FollowAsync()).Single().Record?.Purpose).IsEqualTo("still there");
+
+        // A file in the place of the folder is no session, and Windows shows it.
+        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(path.FullPath))).IsEmpty();
+        await File.WriteAllTextAsync(path.FullPath, "somebody's");
+
+        await Assert.That((await index.SweepAsync()).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
+    }
+
+    /// <summary>
     /// The sweep looks at an entry and deletes it a moment later. A session that is made in that folder in
     /// between has written the entry again, and it is then the only way to the session.
     /// </summary>

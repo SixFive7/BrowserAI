@@ -75,16 +75,16 @@ internal sealed class InstalledRevisions
         }
     }
 
-    /// <summary>Whether there is no such folder.</summary>
+    /// <summary>Whether nothing is at a path.</summary>
     /// <remarks>
-    /// <c>Directory.Exists</c> also says no when Windows refuses to answer. A refusal counts as a folder here, and its
-    /// manifest is then read or said to be unreadable.
+    /// <c>Directory.Exists</c> and <c>File.Exists</c> also say no when Windows refuses to answer. A refusal counts as
+    /// something that is there: a manifest is then read or said to be unreadable, and a session is not taken for deleted.
     /// </remarks>
-    private static bool IsMissing(string folder)
+    internal static bool IsMissing(string path)
     {
         try
         {
-            _ = File.GetAttributes(folder);
+            _ = File.GetAttributes(path);
             return false;
         }
         catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)

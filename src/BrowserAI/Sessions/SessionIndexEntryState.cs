@@ -9,7 +9,7 @@ internal enum SessionIndexEntryState
     /// <summary>The directory holds a <c>browserai.data</c>. Only a walk at <see cref="SessionIndexDepth.Record"/> has read it.</summary>
     Session,
 
-    /// <summary>The directory holds a record that cannot be used. Kept, because nothing else leads anyone to it.</summary>
+    /// <summary>The directory holds a record that cannot be used, or Windows does not let this process look at the directory. Kept, because nothing else leads anyone to it.</summary>
     LockUnreadable,
 
     /// <summary>The directory exists and has no <c>browserai.data</c>, so it is not ours. It can be a personal browser profile.</summary>

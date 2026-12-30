@@ -113,8 +113,9 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     private async Task<FolderMeasure> MeasureNowAsync()
     {
         var folders = new Dictionary<string, string>(StringComparer.Ordinal);
+        var before = (Latest?.Folders ?? []).Select(static folder => Canonical(folder.Directory)).OfType<SessionPath>().ToList();
 
-        foreach (var session in await index.PresentAsync().ConfigureAwait(false))
+        foreach (var session in await index.PresentAsync(before).ConfigureAwait(false))
         {
             _ = folders.TryAdd(session.Key, session.FullPath);
         }

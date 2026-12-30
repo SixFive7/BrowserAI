@@ -282,7 +282,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **The storage page shows the same folder sizes as an agent is told.**
   When an agent asked for the list of sessions, BrowserAI measured their folders again, and an open page
-  went on showing the sizes from before.
+  went on showing the sizes from before. And a session no longer leaves that page while another program has
+  BrowserAI's own note of it open.
 
 - 🐛 **The storage page says so when BrowserAI could not measure your session folders.**
   It said *Measuring the session folders* for good, without a button to try again. And a single folder
@@ -501,6 +502,7 @@ puts each headline on the release page, with a link to its details.
   protect those logins, copy the session's folder into your own user folder and delete the old one.
 
 - 🐛 **A session on a drive that is not connected stays in the list.**
+  So does one whose folder Windows does not show for a while, and no tool says then that there is no session.
   And records that cannot be read hold a list up for two seconds together, no longer each for itself.
 
 - 🐛 **Destroying a session no longer deletes other sessions that lie in its folder.**

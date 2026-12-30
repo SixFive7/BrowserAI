@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Hosting;
+using BrowserAI.Runtime;
 using BrowserAI.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -623,10 +624,13 @@ internal sealed class SessionLock : IAsyncDisposable
 
         if (!File.Exists(location.DataFile))
         {
-            // SQLite would only say that it cannot open it.
+            // SQLite would only say that it cannot open it. A record that Windows does not show for a moment is not a
+            // missing one, or an init would be advised over a session.
             return Directory.Exists(location.DataFile)
                 ? throw new SessionRecordException($"'{location.DataFile}' is there and BrowserAI could not read it: it is a directory and not a file.")
-                : new FoundRecord(Record: null, FileIsThere: false);
+                : InstalledRevisions.IsMissing(location.DataFile)
+                    ? new FoundRecord(Record: null, FileIsThere: false)
+                    : throw new SessionRecordException($"'{location.DataFile}' is there, or it can be, and Windows does not let BrowserAI look at it. Try again, and if it stays so, ask the person to give this Windows account access to that folder.");
         }
 
         try
@@ -638,7 +642,7 @@ internal sealed class SessionLock : IAsyncDisposable
         catch (SqliteException refused)
         {
             // A destroy can delete the record between the check above and the open. Then there is no record.
-            if (!File.Exists(location.DataFile))
+            if (InstalledRevisions.IsMissing(location.DataFile))
             {
                 return new FoundRecord(Record: null, FileIsThere: false);
             }

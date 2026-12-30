@@ -368,6 +368,50 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// A record that Windows does not show for a moment is still there. A tool does not say then that the folder is no
+    /// session, and a copy of it is not called a move.
+    /// </summary>
+    [Test]
+    public async Task ASessionThatWindowsDoesNotShowIsNotSaidToBeGone()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var original = await PlantKnownAsync(sessions, "the-original");
+        var copy = Path.Combine(sessions.Root, "the-copy");
+
+        foreach (var file in Directory.EnumerateFiles(original.FullPath))
+        {
+            await TestFiles.CopyAsync(file, Path.Combine(Directory.CreateDirectory(copy).FullName, Path.GetFileName(file)));
+        }
+
+        // Both, because whoever may list a folder may read the attributes of what is in it.
+        using (DirectoryDenial.Apply(original.FullPath, FileSystemRights.ReadAttributes, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+        using (DirectoryDenial.Apply(original.FullPath, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            await Assert.That(File.Exists(original.DataFile)).IsFalse();
+
+            foreach (var (tool, arguments) in new[]
+            {
+                (SessionToolSurface.Resume, Resume(original.FullPath)),
+                (SessionToolSurface.Destroy, new JsonObject { ["directory"] = original.FullPath, ["why"] = "the suite naming a session that is not shown" }),
+                (SessionToolSurface.CatchUp, new JsonObject { ["session"] = original.FullPath, ["why"] = "the suite naming a session that is not shown" }),
+            })
+            {
+                var refused = await CallAsync(rig, tool, arguments);
+
+                await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+                await Assert.That(TextOf(refused)).Contains($"'{original.DataFile}' is there, or it can be, and Windows does not let BrowserAI look at it.").Because(tool);
+            }
+
+            await Assert.That(TextOf(await ThroughAsync(rig, SessionToolSurface.Resume, Resume(copy)))).Contains(
+                $"This directory was moved, or it is a copy: its record said '{original.FullPath}', and the record that is there now cannot be read.");
+        }
+
+        _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(original.FullPath));
+    }
+
+    /// <summary>
     /// A change of purpose writes the folder it finds into the record and opens nothing, so the next resume still has
     /// to say that this is a copy, and of what.
     /// </summary>

@@ -1348,7 +1348,7 @@ internal sealed class SessionManager : IAsyncDisposable
         /// <summary>No session on this computer.</summary>
         Gone,
 
-        /// <summary>A record that cannot be read, so nobody can say which session it is.</summary>
+        /// <summary>A record that cannot be read or not even looked at, so nobody can say which session it is.</summary>
         CannotBeRead,
 
         /// <summary>The drive or the mounted volume of that path is away, so nobody can say.</summary>
@@ -1375,6 +1375,7 @@ internal sealed class SessionManager : IAsyncDisposable
             VolumeKind.NoSuchDrive => SessionThere.CannotBeAsked,
             VolumeKind.Local when File.Exists(path.DataFile) => await whoseIsItAsync().ConfigureAwait(false),
             VolumeKind.Local when await SessionIndex.VolumeThatIsAwayAsync(path.FullPath).ConfigureAwait(false) is not null => SessionThere.CannotBeAsked,
+            VolumeKind.Local when !InstalledRevisions.IsMissing(path.DataFile) => SessionThere.CannotBeRead,
             _ => SessionThere.Gone,
         };
 

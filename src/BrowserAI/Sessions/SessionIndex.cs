@@ -119,6 +119,14 @@ internal sealed class SessionIndex
     /// <summary>Every folder in the index that holds a <c>browserai.data</c> now, ordered by key. It opens no store and probes no lock, so it does not touch a session in use.</summary>
     public Task<IReadOnlyList<SessionPath>> PresentAsync() => PresentAsync(under: null);
 
+    /// <summary>
+    /// The same, and those of some folders of which nobody can say now whether they are there: another program has the entry
+    /// open, or Windows does not show the folder. Both pass, and the session has gone nowhere meanwhile.
+    /// </summary>
+    /// <param name="known">The folders that were there at an earlier look.</param>
+    /// <returns>The folders that are there, and those of <paramref name="known"/> that can be.</returns>
+    public Task<IReadOnlyList<SessionPath>> PresentAsync(IReadOnlyCollection<SessionPath> known) => PresentAsync(under: null, known);
+
     /// <summary>The same for the folders under one subtree only, and that folder itself.</summary>
     /// <param name="prefix">An upper-case, full path that ends in a separator, as <c>CanonicalPath.PrefixOf</c> makes it.</param>
     /// <returns>The folders under that subtree.</returns>
@@ -137,19 +145,26 @@ internal sealed class SessionIndex
         return File.Exists(Path.Combine(Root, session.IndexKey));
     }
 
-    private async Task<IReadOnlyList<SessionPath>> PresentAsync(string? under) =>
-    [
-        .. (await WalkAsync(under, SessionIndexDepth.Presence).ConfigureAwait(false))
-            .Where(static entry => entry.State is SessionIndexEntryState.Session)
-            .Select(static entry => entry.Session)
-            .OfType<SessionPath>(),
-    ];
+    private async Task<IReadOnlyList<SessionPath>> PresentAsync(string? under, IReadOnlyCollection<SessionPath>? known = null)
+    {
+        var entries = await WalkAsync(under, SessionIndexDepth.Presence).ConfigureAwait(false);
+        var unsure = entries
+            .Where(static entry => entry.State is SessionIndexEntryState.EntryUnreadable or SessionIndexEntryState.LockUnreadable)
+            .Select(static entry => entry.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return
+        [
+            .. entries.Where(static entry => entry.State is SessionIndexEntryState.Session).Select(static entry => entry.Session).OfType<SessionPath>(),
+            .. (known ?? []).Where(session => unsure.Contains(session.IndexKey) && !InstalledRevisions.IsMissing(session.DataFile)),
+        ];
+    }
 
     /// <summary>Removes every entry that can never be followed to a session, and this store's own leftover temporary files. It never touches a session directory.</summary>
     /// <remarks>
     /// Two kinds of entry are kept although they lead to nothing usable, because nothing would ever write them
-    /// again: a session whose record cannot be read, because opening it is refused, and a path on a volume that is
-    /// not mounted.
+    /// again: a session whose folder or record cannot be read, because opening it is refused, and a path on a volume
+    /// that is not mounted.
     /// </remarks>
     public async Task<SessionIndexSweep> SweepAsync()
     {
@@ -425,9 +440,15 @@ internal sealed class SessionIndex
         if (!Directory.Exists(session.FullPath))
         {
             // A volume that is not mounted is not a destroyed session.
-            return await VolumeThatIsAwayAsync(session.FullPath).ConfigureAwait(false) is { } volume
-                ? entry.As(SessionIndexEntryState.VolumeMissing, $"'{volume}' is not mounted, so whether the session still exists cannot be known")
-                : entry.As(SessionIndexEntryState.DirectoryMissing, "the directory it names no longer exists");
+            if (await VolumeThatIsAwayAsync(session.FullPath).ConfigureAwait(false) is { } volume)
+            {
+                return entry.As(SessionIndexEntryState.VolumeMissing, $"'{volume}' is not mounted, so whether the session still exists cannot be known");
+            }
+
+            // Nor is a folder that Windows does not let this process look at. A file in its place is no session.
+            return InstalledRevisions.IsMissing(session.FullPath) || File.Exists(session.FullPath)
+                ? entry.As(SessionIndexEntryState.DirectoryMissing, "the directory it names no longer exists")
+                : entry.As(SessionIndexEntryState.LockUnreadable, $"Windows does not let BrowserAI look at '{session.FullPath}'");
         }
 
         if (depth is SessionIndexDepth.Guard)

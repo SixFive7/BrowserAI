@@ -99,6 +99,41 @@ internal sealed partial class BackgroundPageFoldersTests
     }
 
     /// <summary>
+    /// Another program can have the index's entry of a session open for a moment. The session that was measured before stays
+    /// among the folders then, and one whose folder went meanwhile does not.
+    /// </summary>
+    [Test]
+    public async Task AFolderWhoseEntryCannotBeReadForAMomentStaysAmongThem()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-entry-held");
+
+        var index = new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance);
+        var folders = new BackgroundPageFolders(index, () => [], new ManualClock());
+        var kept = SessionPath.For(await SessionAsync(scratch.Path, "kept", 3_000));
+        var gone = SessionPath.For(await SessionAsync(scratch.Path, "gone", 5_000));
+
+        await index.RecordAsync(kept);
+        await index.RecordAsync(gone);
+        await Assert.That((await folders.MeasureAsync()).Folders.Select(static folder => folder.Directory)).IsEquivalentTo([kept.FullPath, gone.FullPath]);
+
+        await using (heldOpen(kept))
+        await using (heldOpen(gone))
+        {
+            await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(gone.FullPath))).IsEmpty();
+
+            var measured = await folders.MeasureAsync();
+
+            await Assert.That(measured.Folders.Select(static folder => folder.Directory)).IsEquivalentTo([kept.FullPath]);
+            await Assert.That(measured.Folders.Single().Bytes).IsEqualTo(3_000 + Record.Length);
+        }
+
+        await Assert.That((await folders.MeasureAsync()).Folders.Select(static folder => folder.Directory)).IsEquivalentTo([kept.FullPath]);
+
+        FileStream heldOpen(SessionPath session) =>
+            new(Path.Combine(index.Root, session.IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous);
+    }
+
+    /// <summary>
     /// One item for all folders would keep the page, and a click on BrowserAI, waiting for all of them.
     /// </summary>
     [Test]
