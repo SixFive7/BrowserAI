@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -406,6 +407,34 @@ internal sealed class NestedSessionTests
                 denial.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// A program can have the folder open in a way that lets nobody hold it, and then it can still be moved away. When that
+    /// comes just before the look at its own files, none is there, and that does not say that the session was destroyed.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatIsMovedAwayJustBeforeTheLookAtItsFilesIsSaidToBeElsewhere()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("destroy-moved-away-before-the-look");
+
+        var path = await SessionFolders.PlantAsync(Path.Combine(scratch.Path, "a-session"));
+        var record = (await SessionLock.ReadRecordAsync(path))!;
+        var folder = FileIdentity.Of(path.FullPath);
+        var away = Path.Combine(scratch.Path, "moved-away");
+        IReadOnlyList<string> others;
+
+        // Holding a folder asks to list it, and moving it does not.
+        using (DirectoryDenial.Apply(path.FullPath, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            (others, _) = await DestroyTool.RemoveButSessionsAsync(path, record, folder, [], between: () => Directory.Move(path.FullPath, away));
+
+            // The folder with the denial goes back to where it is lifted.
+            Directory.Move(away, path.FullPath);
+        }
+
+        await Assert.That(others).IsEquivalentTo([path.FullPath]);
+        await Assert.That(File.Exists(path.DataFile)).IsTrue();
     }
 
     /// <summary>

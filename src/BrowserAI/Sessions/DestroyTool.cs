@@ -329,11 +329,12 @@ internal sealed class DestroyTool(
     /// <param name="record">What was read from it when it was taken.</param>
     /// <param name="folder">Which folder that was.</param>
     /// <param name="failures">What the last walk could not remove.</param>
+    /// <param name="between">What happens between the question which folder this is and its files. Only a test gives one.</param>
     /// <returns>
     /// The sessions that were left, or the path of the folder itself when it is there no longer, and which of
     /// BrowserAI's own files are still directly in it.
     /// </returns>
-    private static async Task<(IReadOnlyList<string> Others, IReadOnlyList<string> Own)> RemoveButSessionsAsync(SessionPath location, SessionRecord record, string folder, List<string> failures)
+    internal static async Task<(IReadOnlyList<string> Others, IReadOnlyList<string> Own)> RemoveButSessionsAsync(SessionPath location, SessionRecord record, string folder, List<string> failures, Action? between = null)
     {
         while (true)
         {
@@ -350,8 +351,13 @@ internal sealed class DestroyTool(
             if (held.IsInvalid)
             {
                 failures.Add($"  {location.FullPath}\\: {Marshal.GetPInvokeErrorMessage(refusal)}");
+                between?.Invoke();
 
-                return ([], OwnFilesIn(location));
+                var left = OwnFilesIn(location);
+
+                // Asked again, because nothing keeps it here. One that is moved away before its files are looked for has
+                // none at this path, and that would read as a session that was destroyed.
+                return string.Equals(FileIdentity.Of(location.FullPath), folder, StringComparison.Ordinal) ? ([], left) : ([location.FullPath], left);
             }
 
             IReadOnlyList<string>? own = null;
