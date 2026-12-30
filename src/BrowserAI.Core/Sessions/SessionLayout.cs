@@ -87,7 +87,8 @@ internal static class SessionLayout
         return File.Exists(legacy)
             ? $"'{location.FullPath}' holds a '{LegacyRecordFileName}', which is the record format BrowserAI used before {DataFileName} and this build does not read. "
                 + $"It is not damaged and nothing was changed. There is no converter: a session in that format cannot be opened, listed, caught up on or destroyed by this build. "
-                + $"Delete the directory yourself if you no longer need it, or move '{LegacyRecordFileName}' aside and call browserai_init to start a session here -- the profile beneath it is a browser profile and is not BrowserAI's to read."
+                + $"Delete the directory yourself if you no longer need it, or move '{LegacyRecordFileName}' aside and call browserai_init to start a session here -- the profile beneath it is a browser profile and is not BrowserAI's to read. "
+                + $"Before you delete it, look for a '{DataFileName}' in the folders below it, however deep: that belongs to another session, whose logins would go too."
             : null;
     }
 

@@ -527,7 +527,8 @@ internal sealed class SessionDestroyTests
 
     /// <summary>
     /// The tool that deletes trees must not delete one whose record it cannot read, and it has no other
-    /// tool to offer, so it tells the caller to remove the directory.
+    /// tool to offer, so it tells the caller to remove the directory. It did not look through it either, and a session
+    /// of its own can lie in it, so whoever removes it is told to look first.
     /// </summary>
     [Test]
     public async Task ADirectoryHoldingTheOldRecordIsRefusedAndDestroySaysToRemoveItYourself()
@@ -544,6 +545,7 @@ internal sealed class SessionDestroyTests
 
         await File.WriteAllTextAsync(legacy, """{"schemaVersion": 4, "purpose": [], "log": []}""");
 
+        var inside = await SessionFolders.PlantAsync(Path.Combine(directory, "deeper", "inside"));
         var answer = await rig.Client.RoundTripAsync("tools/call", new JsonObject
         {
             ["name"] = SessionToolSurface.Destroy,
@@ -558,7 +560,8 @@ internal sealed class SessionDestroyTests
 
         var text = LinesOf(answer);
 
-        await Assert.That(text).Contains("I cannot clean this up -- remove the entire directory yourself.");
+        await Assert.That(text).Contains($"Before you delete it, look for a '{SessionLayout.DataFileName}' in the folders below it, however deep: that belongs to another session, whose logins would go too.");
+        await Assert.That(text).Contains($"I cannot clean this up -- remove the entire directory yourself, once no folder below it holds a '{SessionLayout.DataFileName}'.");
 
         // The format is the reason, not damage, and no converter is offered.
         await Assert.That(text).Contains(SessionLayout.LegacyRecordFileName);
@@ -566,6 +569,7 @@ internal sealed class SessionDestroyTests
 
         // Nothing was touched: a refusal half way would leave half a directory.
         await Assert.That(File.Exists(legacy)).IsTrue();
+        await Assert.That(File.Exists(inside.DataFile)).IsTrue();
         await Assert.That(Directory.Exists(Path.Combine(directory, SessionLayout.ProfileFolderName))).IsTrue();
         await Assert.That(File.Exists(location.LockFile)).IsFalse();
         await Assert.That(File.Exists(location.DataFile)).IsFalse();

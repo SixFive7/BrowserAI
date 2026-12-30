@@ -138,7 +138,7 @@ internal sealed class DestroyTool(
         if (SessionLayout.OldFormatRefusal(location) is { } notThisFormat)
         {
             return new ToolOutcome(
-                $"{notThisFormat}\n\nI cannot clean this up -- remove the entire directory yourself.{(live is null ? string.Empty : ClosedBeforeTheRefusal)}",
+                $"{notThisFormat}\n\nI cannot clean this up -- remove the entire directory yourself, once no folder below it holds a '{SessionLayout.DataFileName}'.{(live is null ? string.Empty : ClosedBeforeTheRefusal)}",
                 IsError: true);
         }
 
