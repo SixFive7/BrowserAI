@@ -649,7 +649,7 @@ internal sealed class SessionRecordTests
         await Assert.That(refused.Message).Contains(SessionLayout.LegacyRecordFileName);
         await Assert.That(refused.Message).Contains("There is no converter");
         await Assert.That(refused.Message).Contains("Delete the directory yourself");
-        await Assert.That(refused.Message).Contains($"look for a '{SessionLayout.DataFileName}' in the folders below it");
+        await Assert.That(refused.Message).Contains($"look for a '{SessionLayout.DataFileName}' or a '{SessionLayout.LegacyRecordFileName}' in the folders below it");
 
         // No guard and no store were written.
         await Assert.That(File.Exists(path.LockFile)).IsFalse();
