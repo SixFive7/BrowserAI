@@ -174,6 +174,17 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That((bool?)noWhy["isError"]).IsTrue();
         Match(TextOf(noWhy), nameof(SessionErrors.WhyMissing), SessionErrors.WhyMissing("browser_navigate"));
 
+        // The same session, open, under another spelling of its folder.
+        var spelled = await CallAsync(rig, "browser_navigate", new JsonObject
+        {
+            ["url"] = "data:text/html,x",
+            ["session"] = rig.Session!.Replace('\\', '/'),
+            ["why"] = "the suite exercising this call",
+        });
+
+        await Assert.That((bool?)spelled["isError"]).IsTrue();
+        Match(TextOf(spelled), nameof(SessionErrors.SessionSpelledAnotherWay), SessionErrors.SessionSpelledAnotherWay("browser_navigate", SessionPath.For(rig.Session!).FullPath));
+
         // Nothing was forwarded, which the refusal promises and a retry relies on.
         await Assert.That(sessions.SessionChildren.Sum(child =>
             child.ToolCallsReceived.Count(tool => tool == "browser_navigate"))).IsEqualTo(0);
@@ -2860,7 +2871,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(72);
+        await Assert.That(rows.Count).IsEqualTo(73);
     }
 
     /// <summary>

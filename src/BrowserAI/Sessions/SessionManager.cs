@@ -103,7 +103,7 @@ internal sealed class SessionManager : IAsyncDisposable
     /// <summary>The session that drives a folder in this process, if there is one.</summary>
     /// <remarks>
     /// Every forwarded call comes through here, so it does not resolve the path. A spelling that is
-    /// not canonical misses, and <see cref="ExplainUnknownSessionAsync"/> then names the right one.
+    /// not canonical misses, and <see cref="SessionErrors.SessionSpelledAnotherWay"/> then names the right one.
     /// </remarks>
     public LiveSession? Find(string? directory) =>
         Located(directory) is { } location && _live.TryGetValue(location.Key, out var session) ? session : null;

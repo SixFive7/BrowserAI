@@ -190,7 +190,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A refused call keeps its session open in every spelling of the folder.**
   With `C:/work` in the place of `C:\work` the browser could close a moment later, and some of those calls
-  were missing from the session's log.
+  were missing from the session's log. A call for the browser with such a spelling was told to resume a
+  session that was open. It now hears which spelling to use.
 
 - 🐛 **A session as a phone, made over an existing Chromium profile, opens with that profile's tabs.**
   They were lost when the browser still had to be downloaded. `browserai_init` now waits for the browser

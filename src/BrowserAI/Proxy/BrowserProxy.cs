@@ -409,6 +409,17 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
 
         if (_sessions.Find(session) is not { } live)
         {
+            // Held here, and the call spells its folder another way. A resume would change nothing about that.
+            if (_sessions.FindNamed(session) is { } open)
+            {
+                var spelled = SessionErrors.SessionSpelledAnotherWay(tool, open.Location.FullPath);
+
+                ProxyLog.CallRefused(open.Logger, tool, spelled);
+                await RefusedAsync(open, tool, why, spelled).ConfigureAwait(false);
+                await RefuseAsync(call, spelled).ConfigureAwait(false);
+                return;
+            }
+
             await RefuseAnUnknownSessionAsync(call, tool, session).ConfigureAwait(false);
             return;
         }

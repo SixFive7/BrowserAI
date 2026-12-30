@@ -354,6 +354,54 @@ internal sealed class SessionClaimTests
     }
 
     /// <summary>
+    /// A browser tool finds a session by one spelling of its folder. A call with another one is told which that is and is
+    /// sent to no resume, because the session is open, and that session's log has the refusal.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ACallForTheBrowserThatSpellsTheFolderAnotherWayIsToldTheRightSpelling(bool withSlashes)
+    {
+        var clock = new ManualClock();
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools["browser_navigate"] = new FakeToolBehaviour(), opensDefaultSession: false, clock: clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var folder = Directory.CreateDirectory(Path.Combine(sessions.Root, "the-folder")).FullName;
+        var link = Path.Combine(sessions.Root, "a-link-to-it");
+        var directory = Path.Combine(folder, "a-session");
+
+        await PathAliases.JunctionAsync(link, folder);
+
+        var client = await rig.ConnectAsync("a client that spells the folder its own way");
+        var opened = await client.CallAsync(SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, directory));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+
+        var live = rig.Host.Sessions.Find(directory)!;
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        var arguments = ArgumentsOf("browser_navigate", withSlashes ? directory.Replace('\\', '/') : Path.Combine(link, "a-session"));
+        var refused = await client.CallAsync("browser_navigate", arguments);
+
+        await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+        await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionSpelledAnotherWay("browser_navigate", live.Location.FullPath));
+        await Assert.That(sessions.SessionChildren[0].ToolCallsReceived).DoesNotContain("browser_navigate");
+        await Assert.That(live.LastActivity).IsEqualTo(clock.GetUtcNow());
+
+        var row = (await RecordedSession.LogOfAsync(directory))[^1];
+
+        await Assert.That((row.Tool, row.Outcome, row.Why, row.Failure))
+            .IsEqualTo(("browser_navigate", SessionStore.Failed, (string)arguments["why"]!, TextOf(refused)));
+
+        // What the answer says to do.
+        var answer = await client.CallAsync("browser_navigate", ArgumentsOf("browser_navigate", live.Location.FullPath));
+
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+    }
+
+    /// <summary>
     /// The same for a call that is refused before it looks for a session: an init where one is open, and one with an
     /// argument that no tool has. The refusal goes into the session's log with what the call gave as its reason.
     /// </summary>

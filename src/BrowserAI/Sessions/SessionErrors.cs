@@ -161,6 +161,12 @@ internal static class SessionErrors
         + (lastClose is null ? string.Empty : $"Its last close: {lastClose} ")
         + $"Call {SessionToolSurface.Resume} with directory='{path}' first -- a session is resumable forever, so one that exists can always be reopened.";
 
+    /// <summary>The call spells the folder of a session that is held here another way than a browser tool finds it by.</summary>
+    /// <remarks>Apart from <see cref="SessionNotOpen"/>, whose resume would change nothing about that.</remarks>
+    public static string SessionSpelledAnotherWay(string tool, string path) =>
+        $"'{tool}' was not run and nothing was changed: a browser tool finds a session by the one spelling of its directory only, and this call spells it another way. "
+        + $"Call it again with {SessionToolSurface.SessionParameter}='{path}'.";
+
     /// <summary>
     /// The session a call was about has gone, and <c>another</c> says whether a new one was made in
     /// its folder since.
