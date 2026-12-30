@@ -682,8 +682,8 @@ internal sealed partial class ReleaseScriptTests
         await File.WriteAllTextAsync(Path.Combine(twin, "my results", "sizes.txt"), "mine");
         await File.WriteAllTextAsync(Path.Combine(twin, $"{ReleaseLayout.PackId}-0.0.1-full.nupkg"), "the last one");
 
-        // The last three have names like those of a pack, which gives none of them to a file of the twin.
-        string[] notes = ["my note.txt", $"{ReleaseLayout.DownloadId}-notes.txt", $"{ReleaseLayout.DownloadId}-installer.exe", $"{ReleaseLayout.DownloadId}-portable.zip", $"{ReleaseLayout.PackId}-comparison.nupkg"];
+        // The last four have names like those of a pack, which gives none of them to a file of the twin.
+        string[] notes = ["my note.txt", $"{ReleaseLayout.DownloadId}-notes.txt", $"{ReleaseLayout.DownloadId}-installer.exe", $"{ReleaseLayout.DownloadId}-portable.zip", $"{ReleaseLayout.PackId}-comparison.nupkg", "releases.saved.json"];
 
         foreach (var note in notes)
         {
@@ -1770,7 +1770,7 @@ internal sealed partial class ReleaseScriptTests
     private static string PackedIn(string folder) =>
         Listed(Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).Where(static name => NameOfAPack().IsMatch(name!)));
 
-    [GeneratedRegex(@"^(?:twin|RELEASES|(?:assets|releases)\.[^.]+\.json|BrowserAI\.test-(?:installer\.exe|portable\.zip)|BrowserAI\.app(?:\.test)?-(?:\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-(?:full|delta)\.nupkg|.+-(?:Setup\.exe|Portable\.zip)))$")]
+    [GeneratedRegex(@"^(?:twin|RELEASES|(?:assets|releases)\." + ReleaseLayout.Channel + @"\.json|BrowserAI\.test-(?:installer\.exe|portable\.zip)|BrowserAI\.app(?:\.test)?-(?:\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-(?:full|delta)\.nupkg|" + ReleaseLayout.Channel + @"-(?:Setup\.exe|Portable\.zip)))$")]
     private static partial Regex NameOfAPack();
 
     /// <summary>The files and folders directly in a folder, as one comparable string.</summary>
