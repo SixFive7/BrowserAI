@@ -262,6 +262,10 @@ internal sealed class RegistrationBudgetTests
             await Assert.That(RegistrationBudget.ForInstallAfter(spent).Wait).IsGreaterThanOrEqualTo(RegistrationBudget.Uninstall.Wait);
         }
 
+        // A file that a program has open is waited for in what is left then, and is tried once when that is nothing.
+        await Assert.That(RegistrationBudget.InstallFilePatienceAfter(TimeSpan.Zero)).IsEqualTo(ProcessBounds.VelopackInstallHookLimit - margin);
+        await Assert.That(RegistrationBudget.InstallFilePatienceAfter(ProcessBounds.VelopackInstallHookLimit)).IsEqualTo(TimeSpan.Zero);
+
         // A task that takes its whole bound costs the run nothing.
         await Assert.That(RegistrationBudget.ForInstallAfter(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
         await Assert.That(RegistrationBudget.ForInstallAfter(task)).IsEqualTo(RegistrationBudget.Install);

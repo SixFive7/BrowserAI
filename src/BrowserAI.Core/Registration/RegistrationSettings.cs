@@ -209,9 +209,11 @@ internal sealed class RegistrationSettingsFile(string path)
     }
 
     /// <summary>Writes the settings, beside the file and then moved over it, so a reader never meets half a file.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="patience">How long a program that has the file open is waited out, or <see langword="null"/> for the ordinary time.</param>
     /// <exception cref="IOException">The file could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The file could not be written.</exception>
-    public async Task WriteAsync(RegistrationSettings settings)
+    public async Task WriteAsync(RegistrationSettings settings, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -232,7 +234,7 @@ internal sealed class RegistrationSettingsFile(string path)
             await stream.WriteAsync(ToUtf8(settings)).ConfigureAwait(false);
         }
 
-        await FileSystemThread.ReplaceFileAsync(temporary, path).ConfigureAwait(false);
+        await FileSystemThread.ReplaceFileAsync(temporary, path, patience).ConfigureAwait(false);
     }
 
     /// <summary>

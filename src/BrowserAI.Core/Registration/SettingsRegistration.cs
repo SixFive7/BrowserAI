@@ -175,7 +175,11 @@ internal static class SettingsRegistration
     /// written, and another writer in between would lose its change. It is read again and not taken from
     /// the start of the pass, because the pass can have taken minutes.
     /// </remarks>
-    internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger)
+    /// <param name="dataRoot">The data root, which holds the settings.</param>
+    /// <param name="pass">What the pass did.</param>
+    /// <param name="logger">Where a failure is said.</param>
+    /// <param name="patience">How long a program that has the file open is waited out, or <see langword="null"/> for the ordinary time.</param>
+    internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(pass);
 
@@ -190,7 +194,7 @@ internal static class SettingsRegistration
         {
             if ((await file.ReadAsync().ConfigureAwait(false)).Settings is { } settings && settings.After(removals) is var after && !after.Equals(settings))
             {
-                await file.WriteAsync(after).ConfigureAwait(false);
+                await file.WriteAsync(after, patience).ConfigureAwait(false);
             }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)

@@ -334,10 +334,11 @@ internal static class HookRegistration
 
                     // Only under the lock: the pass that has it writes the settings as well, and writing them here
                     // could undo a switch that a person flips at this moment. What stays noted costs the next pass
-                    // one more removal of an entry that is gone.
+                    // one more removal of an entry that is gone. That is also why a program that has the file open does
+                    // not cost the steps below their time.
                     if (held?.NotHeld is null)
                     {
-                        await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger).ConfigureAwait(false);
+                        await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger, RegistrationBudget.InstallFilePatienceAfter(elapsed())).ConfigureAwait(false);
                     }
 
                     if (pass.FoundNoApp)
