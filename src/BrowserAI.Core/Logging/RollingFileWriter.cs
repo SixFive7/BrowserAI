@@ -185,7 +185,15 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
                 {
                     // Not when one of those files could not be opened: the next record tries it again.
                     _saidThatTheDayIsFull = true;
-                    _ = TryWrite(FileLoggerProvider.RecordOf(LogLevel.Warning, "BrowserAI.Log", DayIsFull), FilesForWarnings);
+
+                    var day = _currentDay;
+
+                    // The wait for a lock can pass midnight. This line is then not true of the new day, whose files take
+                    // the record itself.
+                    if (!TryWrite(FileLoggerProvider.RecordOf(LogLevel.Warning, "BrowserAI.Log", DayIsFull), FilesForWarnings, onlyOn: day) && _currentDay != day)
+                    {
+                        _ = TryWrite(record, FilesForEverything);
+                    }
                 }
             }
 #pragma warning disable CA1031 // Logging never passes on a failure; see the class remarks.
@@ -220,14 +228,17 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// Writes one record into the first of today's files that takes it, or answers <see langword="false"/>
     /// when none of the first <paramref name="files"/> does.
     /// </summary>
-    private bool TryWrite(string record, int files)
+    /// <param name="record">The record.</param>
+    /// <param name="files">How many of the day's files it may go into.</param>
+    /// <param name="onlyOn">The one day whose files it may go into, or <see langword="null"/> for a record of any day.</param>
+    private bool TryWrite(string record, int files, string? onlyOn = null)
     {
         if (writeInTheFirstThatTakesIt())
         {
             return true;
         }
 
-        if (_heldIndex is not { } held || held >= files)
+        if (_heldIndex is not { } held || held >= files || ofAnotherDay())
         {
             return false;
         }
@@ -244,7 +255,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         {
             // Turns over at most once for each file that is full or whose lock is not to be had. That lock is
             // not waited for again: whoever holds it may never let go.
-            while (EnsureOpen(files) is { } handle)
+            while (!ofAnotherDay() && EnsureOpen(files) is { } handle)
             {
                 if (TryAppend(handle, _lockHandle!, record))
                 {
@@ -260,6 +271,8 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
             return false;
         }
+
+        bool ofAnotherDay() => onlyOn is not null && onlyOn != _currentDay;
     }
 
     /// <summary>

@@ -1290,6 +1290,41 @@ internal sealed partial class ProcessLogTests
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, expected[1]))).Contains("the last line of a process that crashes");
     }
 
+    /// <summary>
+    /// The line that says that a day's files are full can meet midnight as well. It is not true of the new day, so it is
+    /// left out, and the record that did not fit goes into the new day's first file.
+    /// </summary>
+    [Test]
+    public async Task TheLineThatSaysThatADayIsFullStaysOutOfTheNextDay()
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-full-midnight");
+
+        for (var index = 0; index < RollingFileWriter.FilesForEverything; index++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(scratch.Path, $"browserai-19700101-{index:D3}.log"), new string('.', FileBytes));
+        }
+
+        // The clock starts at a midnight.
+        var clock = new ManualClock();
+        var lastTick = TimeSpan.FromTicks(ManualClock.OneTick);
+
+        clock.Advance(TimeSpan.FromDays(1) - lastTick);
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: clock))
+        {
+            // The first reading is for the day, the second for the line that says that it is full, once the lock is held.
+            clock.AtTheNextReading(() => clock.Advance(lastTick));
+            writer.Write(LogLevel.Information, "an ordinary record");
+        }
+
+        string[] ofTheNewDay = ["browserai-19700102-000.log"];
+
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, "browserai-19700102-*").Select(static file => Path.GetFileName(file))).IsEquivalentTo(ofTheNewDay);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, ofTheNewDay[0]))).Contains("an ordinary record").And.DoesNotContain(RollingFileWriter.DayIsFull);
+    }
+
     /// <summary>Holds the lock as another process does, through a handle of its own, and writes one record meanwhile.</summary>
     private static void WriteWhileTheLockIsHeld(RollingFileWriter writer, string file)
     {
