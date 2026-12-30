@@ -502,8 +502,11 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>A relay, and the client that speaks to it, whose process is the relay's starter.</summary>
-    private sealed record RelayStart(RawStdioClient Client) : IAsyncDisposable
+    private sealed class RelayStart : IAsyncDisposable
     {
+        /// <summary>The client, which this disposes.</summary>
+        public required RawStdioClient Client { get; init; }
+
         /// <summary>The pid of the server under that starter.</summary>
         public int ServerId() => Client.JobProcessIds().Single(static processId => RoleOf(processId) == " " + Program.McpArgument && ProcessCommandLine.ImagePathOf(processId) is { } image && string.Equals(image, PublishedSlice.Executable, StringComparison.OrdinalIgnoreCase));
 
@@ -517,15 +520,16 @@ internal sealed class LowPriorityTests
     /// </summary>
     private static async Task<RelayStart> RelayAsync(string directory, string pipe, string label, bool listsTools = true)
     {
-        var client = await RawStdioClient.StartAsync(
-            Probe,
-            ["run-at-normal", PublishedSlice.Executable, Path.Combine(directory, label + ".txt"), Program.McpArgument, BackgroundPipe.PipeArgument, pipe],
-            directory,
-            PublishedSlice.InheritedEnvironment());
+        var relay = new RelayStart
+        {
+            Client = await RawStdioClient.StartAsync(
+                Probe,
+                ["run-at-normal", PublishedSlice.Executable, Path.Combine(directory, label + ".txt"), Program.McpArgument, BackgroundPipe.PipeArgument, pipe],
+                directory,
+                PublishedSlice.InheritedEnvironment()),
+        };
 
-        _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools);
-
-        var relay = new RelayStart(client);
+        _ = await relay.Client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools);
 
         if (listsTools)
         {

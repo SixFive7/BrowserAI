@@ -253,16 +253,19 @@ internal sealed partial class RealInstallerTests
 
             await TestFiles.CopyAsync(missing.App, copy);
 
-            foreach (var program in (string[])[missing.App, copy])
-            {
-                using var data = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-console");
-                await using var run = await OrphanedConsoleStart.BeginAsync(program, data.Path, startedByTheInstaller: true, TestDefaults.ProcessHang);
-
-                await run.HoldThatItEndsWithNobodyToServeAsync();
-            }
+            await EndsWithNobodyToServeAsync(missing.App);
+            await EndsWithNobodyToServeAsync(copy);
         }
 
         await SideBySideAsync(TheMissingTaskAsync(missing), TheDisabledTaskAsync(disabled));
+    }
+
+    private static async Task EndsWithNobodyToServeAsync(string program)
+    {
+        using var data = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-console");
+        await using var run = await OrphanedConsoleStart.BeginAsync(program, data.Path, startedByTheInstaller: true, TestDefaults.ProcessHang);
+
+        await run.HoldThatItEndsWithNobodyToServeAsync();
     }
 
     /// <summary>Waits for both halves of a test, and fails with what each of them found.</summary>
