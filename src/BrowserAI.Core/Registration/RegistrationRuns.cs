@@ -32,6 +32,9 @@ internal static class RegistrationRuns
     /// </summary>
     private const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
 
+    /// <summary>What a run is told that may not remove anything, because the settings do not say yet that it has to.</summary>
+    private const string NotNoted = "BrowserAI could not write into its settings that it has to be taken out there, so its next start does that.";
+
     /// <summary>
     /// Registers BrowserAI with every app but those a person switched off, and takes it out of those.
     /// It never throws.
@@ -53,6 +56,11 @@ internal static class RegistrationRuns
     /// <param name="clock">
     /// What the time the runs took is read from, or <see langword="null"/> for the system's clock.
     /// </param>
+    /// <param name="note">
+    /// Writes into the settings that BrowserAI still has to be taken out of these apps, and says whether that is written
+    /// now. Asked before the run that does it, for the apps that the settings do not name yet: a removal that fails can
+    /// take the entry and leave the approval, and then nothing but the settings says that there is something left.
+    /// </param>
     public static async Task<RegistrationPass> RegisterAsync(
         RegistrationSettings settings,
         RegistrationIntent intent,
@@ -62,7 +70,8 @@ internal static class RegistrationRuns
         ILogger logger,
         RegistrationBudget? within = null,
         Func<string?>? stopped = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Func<IReadOnlyList<string>, Task<bool>>? note = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(tool);
@@ -114,7 +123,11 @@ internal static class RegistrationRuns
         }
 
         var still = removals.Where(static app => app.Value).Select(static app => app.Key).ToList();
-        var notNow = still.Count is 0 ? null : stopped?.Invoke() ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
+        var unnoted = still.Where(app => !settings.ToTakeOut.Contains(app)).ToList();
+        var notNow = still.Count is 0 ? null
+            : stopped?.Invoke()
+                ?? (note is null || unnoted.Count is 0 || await note(unnoted).ConfigureAwait(false) ? null : NotNoted)
+                ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
         var removed = notNow is null
             ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false)
             : RegistrationPass.NotDone(notNow);

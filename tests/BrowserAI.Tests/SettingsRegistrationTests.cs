@@ -1331,8 +1331,6 @@ internal sealed class SettingsRegistrationTests
         var tool = new FakeRegisterAi();
         var file = RegistrationSettingsFile.In(data.Path);
         var schemes = new List<string>();
-        var spent = ProcessBounds.VelopackInstallHookLimit - ProcessBounds.HookMargin;
-
         // The new settings are written beside the old ones first, and stay there while the old ones cannot be replaced.
         var beside = file.Where + ".partial";
 
@@ -1341,23 +1339,9 @@ internal sealed class SettingsRegistrationTests
         var began = Stopwatch.GetTimestamp();
         TimeSpan took;
 
-        await using (new FileStream(file.Where, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous))
+        await using (OpenForReading(file.Where))
         {
-            _ = await HookRegistration.RunAsync(
-                RegistrationIntent.Install,
-                Version,
-                image,
-                tool,
-                new LocalAppDataPaths(data.Path),
-                new ScratchUserPath(),
-                new ScratchLogonTasks(),
-                ScratchLogonTasks.AppId,
-                linkScheme: (_, root) =>
-                {
-                    schemes.Add(File.Exists(beside) ? "after the settings" : root);
-                    return "made";
-                },
-                elapsed: () => spent);
+            _ = await SlowInstallHookAsync(image, tool, () => tool.Verbs, data.Path, root => schemes.Add(File.Exists(beside) ? "after the settings" : root));
 
             took = Stopwatch.GetElapsedTime(began);
         }
@@ -1371,6 +1355,128 @@ internal sealed class SettingsRegistrationTests
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
 
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+    }
+
+    /// <summary>The hook waits for a program that has the settings open as long as it has time left.</summary>
+    [Test]
+    public async Task TheInstallHookWaitsForAProgramThatHasTheSettingsOpen()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-late-settings");
+        using var data = await ScratchDirectory.CreateAsync("follow-late-settings-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var file = RegistrationSettingsFile.In(data.Path);
+
+        await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
+        var program = OpenForReading(file.Where);
+        var letsGo = Task.CompletedTask;
+
+        await using (program)
+        {
+            // After the last step before the settings, so the first try finds them open.
+            _ = await InstallHookAsync(image, new FakeRegisterAi(), data.Path, static () => TimeSpan.Zero, _ => letsGo = letGoLaterAsync());
+            await letsGo;
+        }
+
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+
+        async Task letGoLaterAsync()
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            await program.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// A removal that fails can take the entry and leave the approval of the tools. Then nothing but the settings says that
+    /// something is left, so they say it before the removal, and a program that has them open afterwards changes nothing
+    /// about that.
+    /// </summary>
+    /// <param name="byTheHook">Whether the install hook makes the removal, or a start.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARemovalIsNotedInTheSettingsBeforeItIsMade(bool byTheHook)
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-noted-first");
+        using var data = await ScratchDirectory.CreateAsync("follow-noted-first-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
+        var file = RegistrationSettingsFile.In(data.Path);
+        var noted = new List<string>();
+        var programs = new List<FileStream>();
+
+        tool.Claude.Allows = true;
+        _ = tool.Failing.Add("claude-code");
+        _ = tool.LosingTheEntry.Add("claude-code");
+
+        // Taken out before, and the entry came back since.
+        await file.WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false) with { ToTakeOut = [] });
+
+        var watched = new BeforeEachRun(tool, async verb =>
+        {
+            if (verb is "unregister")
+            {
+                noted.AddRange((await file.ReadAsync()).Settings!.ToTakeOut);
+                programs.Add(OpenForReading(file.Where));
+            }
+        });
+
+        if (byTheHook)
+        {
+            _ = await SlowInstallHookAsync(image, watched, () => tool.Verbs, data.Path);
+        }
+        else
+        {
+            _ = await FollowAsync(RegistrationIntent.Start, image, watched, data.Path);
+        }
+
+        await Assert.That(programs).Count().IsEqualTo(1);
+        await programs[0].DisposeAsync();
+
+        await Assert.That(noted).IsEquivalentTo(["claude-code"]);
+        await Assert.That(tool.UserEntry("claude-code")).IsNull();
+        await Assert.That(tool.Claude.Allows).IsTrue();
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEquivalentTo(["claude-code"]);
+
+        tool.Failing.Clear();
+        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+        await Assert.That(tool.Claude.Allows).IsFalse();
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+    }
+
+    /// <summary>
+    /// A removal that cannot be noted is left to the next start, with the entry in its place: that is what the next start
+    /// goes by.
+    /// </summary>
+    [Test]
+    public async Task ARemovalThatCannotBeNotedInTheSettingsIsLeftToTheNextStart()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-not-noted");
+        using var data = await ScratchDirectory.CreateAsync("follow-not-noted-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = Registered(InstalledLayout.ServerIn(install.Path));
+        var file = RegistrationSettingsFile.In(data.Path);
+
+        await file.WriteAsync(RegistrationSettings.Defaults.With("claude-code", on: false) with { ToTakeOut = [] });
+
+        await using (OpenForReading(file.Where))
+        {
+            var outcome = await SlowInstallHookAsync(image, tool, () => tool.Verbs, data.Path);
+
+            await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register");
+            await Assert.That(tool.UserEntry("claude-code")).IsNotNull();
+            await Assert.That(outcome.For("claude-code").Detail).EndsWith("BrowserAI could not write into its settings that it has to be taken out there, so its next start does that.");
+        }
+
+        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+        await Assert.That(tool.UserEntry("claude-code")).IsNull();
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
     }
 
@@ -1549,6 +1655,37 @@ internal sealed class SettingsRegistrationTests
             new ScratchUserPath(),
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId);
+
+    /// <summary>The install hook, with something that happens on the PC at its folder links, the last step before the settings.</summary>
+    private static Task<HookOutcome> InstallHookAsync(string image, IRegisterAi tool, string dataRoot, Func<TimeSpan> elapsed, Action<string>? atTheFolderLinks = null) =>
+        HookRegistration.RunAsync(
+            RegistrationIntent.Install,
+            Version,
+            image,
+            tool,
+            new LocalAppDataPaths(dataRoot),
+            new ScratchUserPath(),
+            new ScratchLogonTasks(),
+            ScratchLogonTasks.AppId,
+            linkScheme: (_, root) =>
+            {
+                atTheFolderLinks?.Invoke(root);
+                return "made";
+            },
+            elapsed: elapsed);
+
+    /// <summary>The install hook whose registering took all of its time, so that it waits for nothing any more.</summary>
+    private static Task<HookOutcome> SlowInstallHookAsync(string image, IRegisterAi tool, Func<List<string>> verbs, string dataRoot, Action<string>? atTheFolderLinks = null) =>
+        InstallHookAsync(
+            image,
+            tool,
+            dataRoot,
+            () => verbs().Contains("register") ? ProcessBounds.VelopackInstallHookLimit - ProcessBounds.HookMargin : TimeSpan.Zero,
+            atTheFolderLinks);
+
+    /// <summary>A program that reads a file and keeps others from replacing it meanwhile.</summary>
+    private static FileStream OpenForReading(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous);
 
     /// <summary>What the record says of one app, as text; empty for nothing.</summary>
     private static async Task<string> RecordedAsync(string dataRoot, string app, string property)

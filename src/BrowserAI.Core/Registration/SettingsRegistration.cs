@@ -127,7 +127,7 @@ internal static class SettingsRegistration
             }
 
             var relay = await InstallerSettings.RelayArgumentsForAsync(imagePath, packId).ConfigureAwait(false);
-            var pass = await RegistrationRuns.RegisterAsync(settings, intent, imagePath, tool, relay, logger, within: null, () => Stopped(target, stopping)).ConfigureAwait(false);
+            var pass = await RegistrationRuns.RegisterAsync(settings, intent, imagePath, tool, relay, logger, within: null, () => Stopped(target, stopping), note: apps => NoteAsync(dataRoot, apps, logger)).ConfigureAwait(false);
 
             // An uninstall that began while the apps were read is not undone by a pass that read them first.
             if (pass.Stopped)
@@ -166,6 +166,18 @@ internal static class SettingsRegistration
     }
 
     /// <summary>
+    /// Writes into the settings that BrowserAI still has to be taken out of these apps, before that is done. Never throws.
+    /// </summary>
+    /// <remarks>Only for a caller that has the lock of <see cref="RegistrationPassLock"/>, as <see cref="SettleAsync"/>.</remarks>
+    /// <param name="dataRoot">The data root, which holds the settings.</param>
+    /// <param name="apps">The apps, by id.</param>
+    /// <param name="logger">Where a failure is said.</param>
+    /// <param name="patience">How long a program that has the file open is waited out, or <see langword="null"/> for the ordinary time.</param>
+    /// <returns>Whether the settings say it now.</returns>
+    internal static Task<bool> NoteAsync(string dataRoot, IReadOnlyList<string> apps, ILogger logger, TimeSpan? patience = null) =>
+        WriteAsync(dataRoot, apps.ToDictionary(static app => app, static _ => true, StringComparer.Ordinal), logger, patience);
+
+    /// <summary>
     /// Writes into the settings which apps BrowserAI still has to be taken out of, where a pass has
     /// changed that. Never throws: after a failure the file still names the app, and the next start
     /// takes BrowserAI out of it once more.
@@ -183,23 +195,36 @@ internal static class SettingsRegistration
     {
         ArgumentNullException.ThrowIfNull(pass);
 
-        if (pass.Removals is not { Count: > 0 } removals)
+        if (pass.Removals is { Count: > 0 } removals)
         {
-            return;
+            _ = await WriteAsync(dataRoot, removals, logger, patience).ConfigureAwait(false);
         }
+    }
 
+    private static async Task<bool> WriteAsync(string dataRoot, IReadOnlyDictionary<string, bool> removals, ILogger logger, TimeSpan? patience)
+    {
         var file = RegistrationSettingsFile.In(dataRoot);
 
         try
         {
-            if ((await file.ReadAsync().ConfigureAwait(false)).Settings is { } settings && settings.After(removals) is var after && !after.Equals(settings))
+            if ((await file.ReadAsync().ConfigureAwait(false)).Settings is not { } settings)
+            {
+                return false;
+            }
+
+            var after = settings.After(removals);
+
+            if (!after.Equals(settings))
             {
                 await file.WriteAsync(after, patience).ConfigureAwait(false);
             }
+
+            return true;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             RegistrationLog.NotSettled(logger, file.Where, failure);
+            return false;
         }
     }
 

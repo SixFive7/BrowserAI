@@ -198,7 +198,7 @@ SessionRecordTests 39
 SessionTimeZoneTests 16
 SessionToolTests 10
 SettingsHoldBackTests 47
-SettingsRegistrationTests 47
+SettingsRegistrationTests 51
 SignInTaskTests 37
 SlowCallTests 45
 SqliteStorageTests 29

@@ -173,11 +173,21 @@ internal sealed partial class RegistrationPassLockTests
 
             await Assert.That(tool.UserEntry("codex")).IsNull();
             await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("codex");
+
+            // An entry that the settings do not name as one to remove stays too, because that would have to be written first.
+            await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false) with { ToTakeOut = [] });
+            tool.Register("codex", InstalledLayout.ServerIn(install.Path));
+
+            _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, passWait: TimeSpan.Zero);
+
+            await Assert.That(tool.UserEntry("codex")).IsNotNull();
+            await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
         }
 
         // With the lock it is written down.
         _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
 
+        await Assert.That(tool.UserEntry("codex")).IsNull();
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
         await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("codex")).IsFalse();
     }

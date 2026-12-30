@@ -328,7 +328,7 @@ internal static class HookRegistration
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
                     // counts.
-                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, elapsed, logger).ConfigureAwait(false);
+                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, elapsed, locked: held?.NotHeld is null, logger).ConfigureAwait(false);
 
                     if (pass.FoundNoApp)
                     {
@@ -565,6 +565,7 @@ internal static class HookRegistration
         string dataRoot,
         InstallerSettings installed,
         Func<TimeSpan> elapsed,
+        bool locked,
         ILogger logger)
     {
         var reading = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false);
@@ -580,7 +581,12 @@ internal static class HookRegistration
         // Asked after the read, which waits for a program that has the file open.
         var budget = RegistrationBudget.ForInstallAfter(elapsed());
 
-        return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget).ConfigureAwait(false);
+        return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget, note: noteAsync).ConfigureAwait(false);
+
+        // One try, because the steps for Windows come after this, and the next start makes a removal that was not noted.
+        // Without the lock none: the pass that has it can be a switch that a person flips.
+        Task<bool> noteAsync(IReadOnlyList<string> apps) =>
+            locked ? SettingsRegistration.NoteAsync(dataRoot, apps, logger, TimeSpan.Zero) : Task.FromResult(false);
     }
 
     /// <summary>
