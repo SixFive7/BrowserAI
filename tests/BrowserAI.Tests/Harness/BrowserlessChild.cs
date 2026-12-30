@@ -19,12 +19,13 @@ internal static class BrowserlessChild
     /// <param name="root">The scratch folder. The session's folder is <c>work</c> in it.</param>
     /// <param name="name">What the log calls the server.</param>
     /// <param name="saveSession">Whether Playwright writes its own log of the session.</param>
-    public static async Task<ChildProcessOptions> OptionsAsync(string root, string name, bool saveSession = false)
+    /// <param name="payload">Another payload than the repository's.</param>
+    public static async Task<ChildProcessOptions> OptionsAsync(string root, string name, bool saveSession = false, PayloadLayout? payload = null)
     {
         var work = Directory.CreateDirectory(Path.Combine(root, "work")).FullName;
 
         return await ChildLaunch.CreateAsync(
-            RepositoryPayload.Layout,
+            payload ?? RepositoryPayload.Layout,
             BrowserAiPaths.BrowsersDirectory,
             work,
             Path.Combine(work, "playwright-mcp.config.json"),

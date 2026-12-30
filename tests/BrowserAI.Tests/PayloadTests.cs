@@ -3,7 +3,9 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -74,18 +76,58 @@ internal sealed partial class PayloadTests
         await Assert.That(whole.PlaywrightFiles).IsEquivalentTo(loaded.Trim().Split('|').Append(Path.Combine(library, "entry", "oopBrowserDownload.js")));
 
         // The control: neither payload lacks anything.
-        payload.Verify();
-        whole.Verify();
+        payload.Verify(toInstall: true);
+        whole.Verify(toInstall: true);
 
         foreach (var file in payload.PlaywrightFiles)
         {
             await File.WriteAllBytesAsync(file, []);
-            await Assert.That(payload.Verify).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
+            await Assert.That(() => payload.Verify(toInstall: true)).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
 
             File.Delete(file);
-            await Assert.That(payload.Verify).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
+            await Assert.That(() => payload.Verify(toInstall: true)).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
 
             await File.WriteAllTextAsync(file, "{}");
+        }
+    }
+
+    /// <summary>
+    /// A session whose browser is there needs what Playwright loads when it starts, and not the script that only a
+    /// download runs. An install and a reinstall are refused without any of them.
+    /// </summary>
+    [Test]
+    public async Task ASessionStartsWithoutTheScriptThatOnlyADownloadRuns()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("payload-lacks-the-download-script");
+
+        var payload = await ScriptedPayload.CreateAsync(Path.Combine(scratch.Path, "payload"), "// Never run here.");
+        var notNeeded = new List<string>();
+
+        foreach (var file in payload.PlaywrightFiles)
+        {
+            File.Delete(file);
+
+            try
+            {
+                _ = await BrowserlessChild.OptionsAsync(scratch.Path, "lacks-a-file", payload: payload);
+                notNeeded.Add(Path.GetFileName(file));
+            }
+            catch (FileNotFoundException incomplete)
+            {
+                await Assert.That(incomplete.Message).Contains(file);
+            }
+
+            await Assert.That(installAsync).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
+            await Assert.That(await FileSystemThread.RunAsync(payload.WhyUnusableHere)).Contains(file);
+
+            await File.WriteAllTextAsync(file, "{}");
+        }
+
+        await Assert.That(string.Join(", ", notNeeded)).IsEqualTo("oopBrowserDownload.js");
+
+        async Task installAsync()
+        {
+            using var run = await NodeInstallerRun.StartAsync(payload, ProvisionedBrowsers.Chromium, Path.Combine(scratch.Path, "browsers"), NullLogger.Instance);
         }
     }
 

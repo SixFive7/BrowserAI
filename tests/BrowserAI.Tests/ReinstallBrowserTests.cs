@@ -109,6 +109,8 @@ internal sealed class ReinstallBrowserTests
     [Arguments(ProvisionedBrowsers.Shared, "no coreBundle.js")]
     [Arguments(ProvisionedBrowsers.Chromium, "an empty coreBundle.js")]
     [Arguments(ProvisionedBrowsers.Shared, "an empty coreBundle.js")]
+    [Arguments(ProvisionedBrowsers.Chromium, "no oopBrowserDownload.js")]
+    [Arguments(ProvisionedBrowsers.Shared, "no oopBrowserDownload.js")]
     [Arguments(ProvisionedBrowsers.Chromium, "a cli.js that somebody holds")]
     [Arguments(ProvisionedBrowsers.Shared, "a cli.js that somebody holds")]
     [Arguments(ProvisionedBrowsers.Chromium, "a script behind cli.js that somebody holds")]
@@ -164,6 +166,11 @@ internal sealed class ReinstallBrowserTests
 
             case "no coreBundle.js":
                 named = payload.PlaywrightFiles.Single(static file => file.EndsWith("coreBundle.js", StringComparison.Ordinal));
+                File.Delete(named);
+                break;
+
+            case "no oopBrowserDownload.js":
+                named = payload.PlaywrightFiles.Single(static file => file.EndsWith("oopBrowserDownload.js", StringComparison.Ordinal));
                 File.Delete(named);
                 break;
 

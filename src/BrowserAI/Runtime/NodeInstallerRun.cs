@@ -76,7 +76,7 @@ internal sealed class NodeInstallerRun : IInstallerRun
 
         var downloads = await FileSystemThread.RunAsync(() =>
         {
-            payload.Verify();
+            payload.Verify(toInstall: true);
             return DownloadDirectory(browsersDirectory, browser);
         }).ConfigureAwait(false);
 

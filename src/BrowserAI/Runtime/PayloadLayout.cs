@@ -15,8 +15,11 @@ internal sealed class PayloadLayout(string? root = null)
     /// <summary>The payload directory's name beside the binary, in an installed BrowserAI's <c>current</c> folder too.</summary>
     public const string DirectoryName = "payload";
 
+    /// <summary>The script of the process that Playwright downloads a browser in. Nothing else runs it.</summary>
+    private const string DownloadScript = @"lib\entry\oopBrowserDownload.js";
+
     private static readonly string[] NamesInPlaywrightCore =
-        ["browsers.json", "package.json", @"lib\bootstrap.js", @"lib\coreBundle.js", @"lib\utilsBundle.js", @"lib\entry\oopBrowserDownload.js"];
+        ["browsers.json", "package.json", @"lib\bootstrap.js", @"lib\coreBundle.js", @"lib\utilsBundle.js", DownloadScript];
 
     /// <summary>The payload directory.</summary>
     public string Root { get; } = root ?? Path.Combine(AppContext.BaseDirectory, DirectoryName);
@@ -32,7 +35,7 @@ internal sealed class PayloadLayout(string? root = null)
     public string BrowsersManifest =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "browsers.json");
 
-    /// <summary>What <c>cli.js</c> loads of <c>playwright-core</c> when it installs a browser, and the script of the process that it downloads in.</summary>
+    /// <summary>What <c>cli.js</c> loads of <c>playwright-core</c> whenever it starts, and the script of the process that it downloads a browser in.</summary>
     /// <remarks><c>PayloadTests</c> compares the list with what the Playwright in the payload loads.</remarks>
     public IReadOnlyList<string> PlaywrightFiles =>
         [.. NamesInPlaywrightCore.Select(name => Path.Combine(Root, "mcp", "node_modules", "playwright-core", name))];
@@ -42,12 +45,13 @@ internal sealed class PayloadLayout(string? root = null)
     public string TraceViewer =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "lib", "vite", "traceViewer");
 
-    /// <summary>Checks that the files without which Playwright installs no browser are there and not empty, so that an incomplete payload names what is missing.</summary>
+    /// <summary>Checks that the files that Playwright cannot do without are there and not empty, so that an incomplete payload names what is missing.</summary>
     /// <remarks>Node runs an empty script without an error, so nothing else would say so.</remarks>
+    /// <param name="toInstall">Whether it has to install a browser. A session whose browser is there does without the download script.</param>
     /// <exception cref="FileNotFoundException">One of them is missing or empty.</exception>
-    public void Verify()
+    public void Verify(bool toInstall)
     {
-        foreach (var file in (string[])[NodeExecutable, PlaywrightMcpCli, .. PlaywrightFiles])
+        foreach (var file in (string[])[NodeExecutable, PlaywrightMcpCli, .. PlaywrightFiles.Where(file => toInstall || !file.EndsWith(DownloadScript, StringComparison.Ordinal))])
         {
             if (new FileInfo(file) is not { Exists: true, Length: > 0 })
             {
@@ -67,7 +71,7 @@ internal sealed class PayloadLayout(string? root = null)
     {
         try
         {
-            Verify();
+            Verify(toInstall: true);
 
             foreach (var file in FileSystemThread.Here.Files(Path.Combine(Root, "mcp"), "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }))
             {

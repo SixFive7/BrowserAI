@@ -83,7 +83,7 @@ internal static class ChildLaunch
                 nameof(browsersDirectory));
         }
 
-        payload.Verify();
+        payload.Verify(toInstall: false);
 
         // Before anything is spawned: a Firefox that meets a held profile does not fail, it puts a dialog
         // on the desktop and waits out Playwright's three-minute launch timeout with nothing on stderr.
