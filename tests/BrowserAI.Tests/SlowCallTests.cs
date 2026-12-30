@@ -165,7 +165,7 @@ internal sealed partial class SlowCallTests
     [Test]
     public async Task ACallThatEndedGivesItsResultToTheSameCallUntilItsCallerMadeAnother()
     {
-        await using var rig = await SlowRig.StartAsync();
+        await using var rig = await SlowRig.StartAsync(NumberedAnswers());
         using var relay = await rig.Background.ConnectARelayAsync();
         using var other = await rig.Background.ConnectARelayAsync();
 
@@ -191,7 +191,7 @@ internal sealed partial class SlowCallTests
         rig.Clock.Advance(TimeSpan.FromMinutes(1));
         await relay.SendAsync(Repeat("again", directory));
 
-        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswerNumber(1))));
         await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
         await Assert.That(rig.Background.Host.Sessions.Find(directory)!.Idle!.ClosesAt).IsEqualTo(rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(SessionTimes.HiddenIdleMinutes));
 
@@ -204,11 +204,37 @@ internal sealed partial class SlowCallTests
         _ = await relay.AnswerToAsync("between");
         await relay.SendAsync(Call("runs", directory, Snapshot));
 
-        await Assert.That((await relay.AnswerToAsync("runs")).Answer.Text).IsEqualTo(FrameOf("runs", RawAnswer));
+        await Assert.That((await relay.AnswerToAsync("runs")).Answer.Text).IsEqualTo(FrameOf("runs", RawAnswerNumber(4)));
         await Assert.That(rig.Received(Snapshot)).IsEqualTo(2);
 
         // The first one's result is still under its value.
-        await Assert.That((await FetchAsync(relay, "fetch", second)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+        await Assert.That((await FetchAsync(relay, "fetch", second)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswerNumber(2)));
+    }
+
+    /// <summary>
+    /// A wait that fetches the result of another call changes nothing that the same call would do now, so it is no call in
+    /// between.
+    /// </summary>
+    [Test]
+    public async Task AWaitThatFetchesAnotherResultIsNoCallInBetween()
+    {
+        await using var rig = await SlowRig.StartAsync(NumberedAnswers());
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "fetches-another");
+        var snapshot = await rig.GoSlowAsync(relay, "slow-1", directory, Snapshot);
+        var navigation = await rig.GoSlowAsync(relay, "slow-2", directory, Navigate);
+
+        rig.Release(Snapshot);
+        await rig.IsReadyAsync(snapshot);
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(navigation);
+
+        await Assert.That((await FetchAsync(relay, "fetch", snapshot)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswerNumber(1)));
+        await relay.SendAsync(Repeat("again", directory));
+
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswerNumber(2))));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
     }
 
     /// <summary>
@@ -218,7 +244,8 @@ internal sealed partial class SlowCallTests
     [Test]
     public async Task ACallThatCameBeforeStillRunningWentOutIsOneInBetweenToo()
     {
-        await using var rig = await SlowRig.StartAsync();
+        // The navigation gives the first answer.
+        await using var rig = await SlowRig.StartAsync(NumberedAnswers());
         using var relay = await rig.Background.ConnectARelayAsync();
 
         var directory = await rig.OpenAsync(relay, "one-turn");
@@ -236,11 +263,11 @@ internal sealed partial class SlowCallTests
         await rig.IsReadyAsync(before);
         await relay.SendAsync(Call("after", directory, Snapshot));
 
-        await Assert.That((await relay.AnswerToAsync("after")).Answer.Text).IsEqualTo(FrameOf("after", RawAnswer));
+        await Assert.That((await relay.AnswerToAsync("after")).Answer.Text).IsEqualTo(FrameOf("after", RawAnswerNumber(3)));
         await Assert.That(rig.Received(Snapshot)).IsEqualTo(2);
 
         // The first one's result is still under its value.
-        await Assert.That((await FetchAsync(relay, "fetch", before)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+        await Assert.That((await FetchAsync(relay, "fetch", before)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswerNumber(2)));
     }
 
     [Test]
@@ -892,7 +919,7 @@ internal sealed partial class SlowCallTests
     [Test]
     public async Task AfterTheAppConnectedAgainTheSameCallRunsAndTheValueGivesTheFirstOnesResult()
     {
-        await using var rig = await SlowRig.StartAsync();
+        await using var rig = await SlowRig.StartAsync(NumberedAnswers());
         using var before = await rig.Background.ConnectARelayAsync();
 
         var directory = await rig.OpenAsync(before, "connected-again");
@@ -906,9 +933,9 @@ internal sealed partial class SlowCallTests
         using var after = await rig.Background.ConnectARelayAsync();
         await after.SendAsync(Repeat("again", directory));
 
-        await Assert.That((await after.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", RawAnswer));
+        await Assert.That((await after.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", RawAnswerNumber(2)));
         await Assert.That(rig.Received(Navigate)).IsEqualTo(2);
-        await Assert.That((await FetchAsync(after, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+        await Assert.That((await FetchAsync(after, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswerNumber(1)));
     }
 
     /// <summary>
@@ -1448,6 +1475,20 @@ internal sealed partial class SlowCallTests
             ["name"] = Navigate,
             ["arguments"] = new JsonObject { ["url"] = Page, ["why"] = "the suite sending the same call again", ["session"] = directory },
         });
+
+    /// <summary>
+    /// A browser server that numbers its answers, in the order in which it gives them. With one answer for every call, a
+    /// test cannot tell whose result it got.
+    /// </summary>
+    private static FakeToolBehaviour NumberedAnswers()
+    {
+        var given = 0;
+
+        return new FakeToolBehaviour { RawResultFor = _ => RawAnswerNumber(Interlocked.Increment(ref given)) };
+    }
+
+    private static string RawAnswerNumber(int number) =>
+        $$"""{"content":[{"type":"text","text":"answer {{number}}"}],"isError":false}""";
 
     /// <summary>A result with the sentence behind it that a repeat reads.</summary>
     private static string OfTheCallBefore(string result) =>
