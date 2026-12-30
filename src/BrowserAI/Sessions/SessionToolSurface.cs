@@ -357,9 +357,8 @@ internal static class SessionToolSurface
             "Close a session's browser and keep the session.",
             "Closes the session's browser cleanly and keeps the session: its profile with the logins and cookies, its site storage, its tabs with their history, and its directory and log. "
             + "The browser is asked to close itself and given up to a minute to write what it holds to disk. "
-            // Firefox reopens its tabs at the resume itself, because the resume starts its browser.
             + $"After this, every browser call that names the session is refused, saying who closed it and why, until {Resume} opens it again; {CatchUp}, {ChangePurpose}, {Destroy} and this tool still answer it. "
-            + $"The tabs reopen when the browser starts again: at that {Resume} in a Firefox session, at the first browser call after it in a Chromium one. "
+            + $"The tabs reopen when the browser starts again: at that {Resume} in {SessionAnswers.StartsAtTheResume}, at the first browser call after it in any other. "
             + "Call it when the work in a session is done for now and the session should stay resumable, or to free what an open browser holds. "
             + $"To delete the session and everything in it, call {Destroy} instead.",
             new JsonObject

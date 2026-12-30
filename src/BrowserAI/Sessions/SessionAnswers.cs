@@ -79,11 +79,17 @@ internal static class SessionAnswers
             ? " It has no idle countdown, because its idle setting is never."
             : " This call started its idle countdown again, as every call that names the session does.");
 
+    /// <summary>
+    /// The sessions whose browser a resume starts itself, as the end of a sentence. See <see cref="TabRestore"/> and
+    /// <see cref="DeviceTabs"/>.
+    /// </summary>
+    public const string StartsAtTheResume = "a Firefox session or one that acts as a phone or a tablet";
+
     /// <summary>What <c>browserai_close</c> answers once the browser has closed itself.</summary>
     public const string ClosedByTheAgent =
         "Closed. The browser closed itself, so what it held is written to disk, and the session is kept: its profile with the logins and cookies, its site storage, and its tabs with their history. "
         + "Every browser call that names this session is refused until browserai_resume opens it again. "
-        + "The tabs reopen when the browser starts again: at that resume in a Firefox session, at the first browser call after it in a Chromium one.";
+        + $"The tabs reopen when the browser starts again: at that resume in {StartsAtTheResume}, at the first browser call after it in any other.";
 
     /// <summary>What <c>browserai_close</c> answers when no browser was up.</summary>
     /// <remarks>

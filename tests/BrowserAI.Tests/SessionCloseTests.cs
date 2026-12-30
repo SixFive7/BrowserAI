@@ -838,7 +838,7 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)held["isError"]).IsTrue();
         await Assert.That(TextOf(held)).Contains($"- viewport: the last run had '1280x720', this call asks for '{BrowserConfiguration.DefaultViewport}' (the default, because the call left it out)\n");
-        await Assert.That(TextOf(held)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.");
+        await Assert.That(TextOf(held)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session or one that acts as a phone or a tablet, and at the first browser call after it in any other.");
 
         // Nothing was started, and the one child keeps the config it was launched with.
         await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
@@ -1557,6 +1557,29 @@ internal sealed class SessionCloseTests
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// A resume starts the browser of a Firefox session itself, and so it does for a Chromium that acts as a phone or a
+    /// tablet. Whoever closes a session is told of both, because those pages load at the resume.
+    /// </summary>
+    [Test]
+    public async Task EveryTextAboutAClosedSessionsTabsNamesTheOnesThatOpenAtTheResume()
+    {
+        const string Rest = " in a Firefox session or one that acts as a phone or a tablet, at the first browser call after it in any other.";
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync();
+
+        var listed = await rig.Client.RoundTripAsync("tools/list");
+        var close = (string)listed["tools"]!.AsArray().Single(tool => (string?)tool!["name"] is SessionToolSurface.Close)!["description"]!;
+
+        await Assert.That(DeviceTabs.Concern(ProvisionedBrowsers.Chromium, RunOptions.Default with { Device = "Pixel 7" })).IsTrue();
+        await Assert.That(DeviceTabs.Concern(ProvisionedBrowsers.Chromium, RunOptions.Default)).IsFalse();
+
+        await Assert.That(close).Contains($"The tabs reopen when the browser starts again: at that browserai_resume{Rest}");
+        await Assert.That(SessionAnswers.ClosedByTheAgent).Contains($"The tabs reopen when the browser starts again: at that resume{Rest}");
+        await Assert.That(SessionErrors.SessionWasClosed("browser_snapshot", @"C:\a", new SessionClosure(SessionCloseCause.Idle, DateTimeOffset.Now, null)))
+            .Contains($"The tabs reopen when the browser starts again: at the resume{Rest}");
     }
 
     /// <summary>A process's creation time, or <see langword="null"/> once it has gone.</summary>

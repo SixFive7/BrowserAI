@@ -856,7 +856,7 @@ internal static class SessionErrors
         {
             _ when CloseReasons.WasACleanClose(closure) =>
                 "Kept: the profile on disk, with its persistent cookies, localStorage and IndexedDB, and the tabs that were open, with their history, sessionStorage, typed text and session cookies. "
-                + "The tabs reopen when the browser starts again: at the resume in a Firefox session, at the first browser call after it in a Chromium one. "
+                + $"The tabs reopen when the browser starts again: at the resume in {SessionAnswers.StartsAtTheResume}, at the first browser call after it in any other. "
                 + "Lost: refs from earlier snapshots, so call browser_tabs and browser_snapshot before you act; which tab was selected; and a page that was the answer to a form POST, which does not come back as it was.",
 
             SessionCloseCause.WindowClosed =>
@@ -965,8 +965,7 @@ internal static class SessionErrors
             .Append(session switch
             {
                 ResumeFinds.LiveWithItsBrowserUp => "The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n",
-                // A resume of a Firefox session starts its browser itself.
-                ResumeFinds.LiveWithNoBrowserYet => "The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.\n",
+                ResumeFinds.LiveWithNoBrowserYet => $"The session's browser has not started yet, so it starts with these settings: at the call that goes through in {SessionAnswers.StartsAtTheResume}, and at the first browser call after it in any other.\n",
                 _ => "The call opens the session with these settings.\n",
             })
             .Append("To keep the last run's settings, send them instead: ").Append(SettingsHoldBack.LastRunAsACall(lastRun)).Append(".\n")

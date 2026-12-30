@@ -171,7 +171,7 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That((bool?)again["isError"]).IsTrue();
         await Assert.That(TextOf(again)).Contains("- headed: the last run had true, this call asks for false\n");
-        await Assert.That(TextOf(again)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session, and at the first browser call after it in a Chromium one.\n");
+        await Assert.That(TextOf(again)).Contains("The session's browser has not started yet, so it starts with these settings: at the call that goes through in a Firefox session or one that acts as a phone or a tablet, and at the first browser call after it in any other.\n");
     }
 
     /// <summary>
