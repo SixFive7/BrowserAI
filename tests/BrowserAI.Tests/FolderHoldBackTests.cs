@@ -319,6 +319,23 @@ internal sealed class FolderHoldBackTests
     }
 
     /// <summary>
+    /// A listing can also fail after its first entry, as on a disk that breaks. A folder of which only that was seen is
+    /// not said to be empty.
+    /// </summary>
+    [Test]
+    public async Task AFolderWhoseListingBreaksOffIsNotSaidToBeEmpty()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-contents-cut-off");
+
+        const string Said = "the disk broke under the listing";
+
+        var seen = await FolderContents.OfAsync(SessionPath.For(scratch.Path), static (_, most) => most is 1 ? [] : throw new IOException(Said));
+
+        await Assert.That(seen.IsEmpty).IsFalse();
+        await Assert.That(seen.CannotBeListed).IsEqualTo(Said);
+    }
+
+    /// <summary>
     /// A folder inside it that cannot be listed counts as one folder, also under a name that is
     /// BrowserAI's own.
     /// </summary>

@@ -42,11 +42,13 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
     /// Counts what a folder holds. A folder that is not there holds nothing; one that cannot be
     /// listed says so, because an account can be allowed to write there and not to look.
     /// </summary>
-    public static Task<FolderContents> OfAsync(SessionPath location)
+    /// <param name="location">The folder.</param>
+    /// <param name="list">Lists the first entries of a folder. Only a test gives another way.</param>
+    public static Task<FolderContents> OfAsync(SessionPath location, Func<string, int, IReadOnlyList<FileSystemInfo>>? list = null)
     {
         ArgumentNullException.ThrowIfNull(location);
 
-        return FileSystemThread.RunAsync(() => Count(location.FullPath));
+        return FileSystemThread.RunAsync(() => Count(location.FullPath, list ?? FileSystemThread.Here.Entries));
     }
 
     /// <summary>The count in words, for example <c>12 files and 3 folders</c>.</summary>
@@ -68,13 +70,8 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         };
     }
 
-    private static FolderContents Count(string root)
+    private static FolderContents Count(string root, Func<string, int, IReadOnlyList<FileSystemInfo>> list)
     {
-        if (WhyItCannotBeListed(root) is { } said)
-        {
-            return new FolderContents(Files: 0, Folders: 0, More: false) { CannotBeListed = said };
-        }
-
         var files = 0;
         var folders = 0;
         var partly = false;
@@ -82,14 +79,27 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
 
         while (waiting.TryPop(out var directory))
         {
-            // One more than may still be counted, so that "more" is seen and not guessed. The
-            // session's own names lie only directly in the folder.
-            var entries = EntriesOf(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0));
+            IReadOnlyList<FileSystemInfo> entries;
 
-            // The folder itself was looked at above, and is no folder in it.
-            partly |= entries is null && directory != root;
+            try
+            {
+                // One more than may still be counted, so that "more" is seen and not guessed. The
+                // session's own names lie only directly in the folder.
+                entries = list(directory, CountedAtMost - files - folders + 1 + (directory == root ? OwnNamesAtMost : 0));
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                if (directory == root)
+                {
+                    // A folder that is not there, and a file of that name, are left for the init to answer.
+                    return new FolderContents(Files: 0, Folders: 0, More: false) { CannotBeListed = Directory.Exists(root) ? failure.Message : null };
+                }
 
-            foreach (var entry in entries ?? [])
+                partly = true;
+                continue;
+            }
+
+            foreach (var entry in entries)
             {
                 if (directory == root && IsAnInitsOwn(entry))
                 {
@@ -137,36 +147,19 @@ internal sealed record FolderContents(int Files, int Folders, bool More)
         entry is DirectoryInfo
             ? OwnFolders.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)
                 && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
-                && EntriesOf(entry.FullName, 1) is { Count: 0 }
+                && HoldsNothing(entry.FullName)
             : SessionLayout.IsOwnRecordFile(entry.Name);
 
-    /// <summary>
-    /// What Windows says when a folder that is there cannot be listed, or <c>null</c>.
-    /// </summary>
-    private static string? WhyItCannotBeListed(string directory)
+    /// <summary>Whether a folder is empty. One that cannot be listed is not said to be.</summary>
+    private static bool HoldsNothing(string directory)
     {
         try
         {
-            _ = FileSystemThread.Here.Entries(directory, 1);
-            return null;
+            return FileSystemThread.Here.Entries(directory, 1) is [];
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // A folder that is not there, and a file of that name, are left for the init to answer.
-            return Directory.Exists(directory) ? failure.Message : null;
-        }
-    }
-
-    /// <summary>What a folder holds, or <c>null</c> when it cannot be listed.</summary>
-    private static IReadOnlyList<FileSystemInfo>? EntriesOf(string directory, int most)
-    {
-        try
-        {
-            return FileSystemThread.Here.Entries(directory, most);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return null;
+            return false;
         }
     }
 }
