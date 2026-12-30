@@ -457,14 +457,16 @@ internal sealed class SessionOpening(
         // Of its own, because the start goes on when its caller has gone.
         using var running = session.Running(onlyWaits: false);
         using var limit = new CancellationTokenSource(cap, _environment.Clock);
+        var cameUp = false;
 
         try
         {
             var note = await startAsync(limit.Token).ConfigureAwait(false);
 
-            // Once more for a browser that came up and could not be told from its helpers. A person can use
-            // its window from now on, and that counts only for one that is watched.
-            if (session.BrowserWasSeenUp)
+            // Once more for a browser that came up and could not be found, or told from its helpers. A person can
+            // use its window from now on, and that counts only for one that is watched. Not after a start that failed:
+            // that browser can still be ending, and its end would close the session that the next call can still use.
+            if (cameUp || session.BrowserWasSeenUp)
             {
                 session.WatchTheBrowser();
             }
@@ -486,11 +488,19 @@ internal sealed class SessionOpening(
         {
             try
             {
-                return !await browsers.TheBrowserIsInstalledAsync(browser).ConfigureAwait(false)
-                    ? WhatTheFirstBrowserCallReopens
-                    : BrowserConfiguration.IsFirefox(browser)
-                        ? TabRestore.Note(await TabRestore.StartFirefoxAsync(session, _environment.Clock, cancellationToken).ConfigureAwait(false))
-                        : TabRestore.Note(await TabRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, cancellationToken).ConfigureAwait(false), "Chromium");
+                if (!await browsers.TheBrowserIsInstalledAsync(browser).ConfigureAwait(false))
+                {
+                    return WhatTheFirstBrowserCallReopens;
+                }
+
+                var isFirefox = BrowserConfiguration.IsFirefox(browser);
+                var start = isFirefox
+                    ? await TabRestore.StartFirefoxAsync(session, _environment.Clock, cancellationToken).ConfigureAwait(false)
+                    : await TabRestore.ReopenAsync(session, mayReopen, readsErrorPages: false, _environment.Clock, cancellationToken).ConfigureAwait(false);
+
+                cameUp = start.Outcome is not BrowserStartOutcome.DidNotStart;
+
+                return TabRestore.Note(start, isFirefox ? "Firefox" : "Chromium");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

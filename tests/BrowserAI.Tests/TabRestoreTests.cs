@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
@@ -285,18 +286,41 @@ internal sealed partial class TabRestoreTests
     }
 
     /// <summary>
-    /// Windows can fail for a moment to say which process is the browser itself. The browser is looked for once more when the
-    /// start is over: a person can work in its window without a call after it, and that has to count.
+    /// Windows can fail for a moment to list the processes of the browser server, or to say which one is the browser itself.
+    /// The browser is looked for once more when the start is over: a person can work in its window without a call after it,
+    /// and that has to count.
     /// </summary>
+    /// <param name="theListFails">Whether it is the list that fails, or the look for the browser in it.</param>
     [Test]
-    public async Task ABrowserThatIsNotFoundAsItComesUpIsLookedForOnceMore()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ABrowserThatIsNotFoundAsItComesUpIsLookedForOnceMore(bool theListFails)
     {
+        var counts = 0;
         var looks = 0;
+        var listed = false;
 
         await using var sessions = await FirefoxRigAsync(new FakeFirefoxTabs([Reopened]).Behaviour());
         await using var rig = await SessionHostRig.StartAsync(sessions, environment => environment with
         {
-            WatchTheBrowser = (child, executable, ended) => Interlocked.Increment(ref looks) is 1 ? null : environment.WatchTheBrowser(child, executable, ended),
+            BrowserIsOpen = child =>
+            {
+                var up = environment.BrowserIsOpen(child);
+
+                // The first question that finds a browser is the one after the first answer with the tabs.
+                if (up && Interlocked.Increment(ref counts) is 1)
+                {
+                    listed = sessions.SessionChildren[^1].FramesSent.Any(static frame => Encoding.UTF8.GetString(frame).Contains("about:blank", StringComparison.Ordinal));
+
+                    if (theListFails)
+                    {
+                        throw new System.ComponentModel.Win32Exception(5);
+                    }
+                }
+
+                return up;
+            },
+            WatchTheBrowser = (child, executable, ended) => Interlocked.Increment(ref looks) is 1 && !theListFails ? null : environment.WatchTheBrowser(child, executable, ended),
         });
 
         var client = await rig.ConnectAsync("the client that resumes a visible Firefox");
@@ -323,8 +347,9 @@ internal sealed partial class TabRestoreTests
             await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
         }
 
-        await Assert.That(looks).IsEqualTo(2);
+        await Assert.That(listed).IsTrue().Because("the first question came before the browser server had listed the tabs");
         await Assert.That(sessions.SessionChildren[^1].IsWatched).IsTrue();
+        await Assert.That(looks).IsEqualTo(theListFails ? 1 : 2);
 
         // It runs for a visible session whose browser is watched, and tells it that a person used its window.
         await Assert.That(sessions.Desktop.CheckIsRunning).IsTrue();
@@ -355,6 +380,10 @@ internal sealed partial class TabRestoreTests
             $"its browser did not start: {(theToolSaysSo ? string.Empty : "Request failed (remote): ")}TimeoutError: async initializeServer: Timeout 180000ms exceeded. The next browser call starts it again and acts on the blank page it starts on. "
             + "A tab Firefox reopens appears in browser_tabs once it is up, with the blank page beside it.");
         await Assert.That(sessions.SessionChildren[^1].ToolCallsReceived.Count(tool => tool == TabRestore.TabsTool)).IsEqualTo(1);
+
+        // The browser that failed can still be ending. Its end would close the session, and the next call would be refused.
+        await Assert.That(sessions.SessionChildren[^1].BrowserIsOpen).IsTrue();
+        await Assert.That(sessions.SessionChildren[^1].IsWatched).IsFalse();
     }
 
     [Test]
