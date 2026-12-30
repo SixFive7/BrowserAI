@@ -66,6 +66,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     private readonly Lock _gate = new();
     private readonly string _directory;
     private readonly long _maxBytesPerFile;
+    private readonly TimeProvider _clock;
 
     private SafeFileHandle? _handle;
     private SafeFileHandle? _lockHandle;
@@ -85,10 +86,12 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// <param name="directory">Where the log files live.</param>
     /// <param name="maxBytesPerFile">At what size a file is full. Only a test gives another one.</param>
     /// <param name="volumeOf">What a drive letter names. Only a test gives another reading.</param>
-    public RollingFileWriter(string directory, long maxBytesPerFile = MaxBytesPerFile, Func<string, VolumeReading>? volumeOf = null)
+    /// <param name="clock">What time a record gets, and which day's file. Only a test gives another one.</param>
+    public RollingFileWriter(string directory, long maxBytesPerFile = MaxBytesPerFile, Func<string, VolumeReading>? volumeOf = null, TimeProvider? clock = null)
     {
         _directory = directory;
         _maxBytesPerFile = maxBytesPerFile;
+        _clock = clock ?? TimeProvider.System;
 
         // Before anything touches the folder, because this runs while BrowserAI starts.
         if (IsOnANetwork(directory, volumeOf))
@@ -250,6 +253,9 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
                 Close();
                 _currentIndex++;
+
+                // The wait for the lock can have passed midnight, and the line gets the time of after it.
+                StartTheDay();
             }
 
             return false;
@@ -299,7 +305,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     private byte[] LineOf(string record)
     {
         // LF and not CRLF, like every other file BrowserAI writes.
-        var line = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(DateTime.UtcNow) + record + "\n");
+        var line = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(_clock.GetUtcNow().UtcDateTime) + record + "\n");
 
         if (line.Length <= _maxBytesPerFile)
         {
@@ -330,7 +336,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// <summary>Goes back to the first file when a new day has begun.</summary>
     private void StartTheDay()
     {
-        var today = DayOf(DateTime.UtcNow);
+        var today = DayOf(_clock.GetUtcNow().UtcDateTime);
 
         if (_currentDay != today)
         {

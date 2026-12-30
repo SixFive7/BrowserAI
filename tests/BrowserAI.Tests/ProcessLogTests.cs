@@ -1254,6 +1254,38 @@ internal sealed partial class ProcessLogTests
         await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, 1))).Contains("while the lock is held").And.Contains("after");
     }
 
+    /// <summary>
+    /// A line can wait for the lock of a full file until after midnight. It gets the time of after the wait, so it goes
+    /// into the new day's first file: whoever looks for what a crash left opens the files of that day.
+    /// </summary>
+    [Test]
+    public async Task ALineThatMeetsMidnightAtAFullFileGoesIntoTheNewDay()
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-midnight");
+
+        // The clock starts at a midnight.
+        var clock = new ManualClock();
+        var lastTick = TimeSpan.FromTicks(ManualClock.OneTick);
+
+        clock.Advance(TimeSpan.FromDays(1) - lastTick);
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: clock))
+        {
+            writer.Write(LogLevel.Information, "leaves no room" + new string('.', FileBytes - 64));
+
+            // The first reading is for the day, the second for the line, once the lock is held.
+            clock.AtTheNextReading(() => clock.Advance(lastTick));
+            writer.Write(LogLevel.Critical, "the last line of a process that crashes");
+        }
+
+        string[] expected = ["browserai-19700101-000.log", "browserai-19700102-000.log"];
+
+        await Assert.That(Directory.EnumerateFiles(scratch.Path).Select(static file => Path.GetFileName(file))).IsEquivalentTo(expected);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, expected[1]))).Contains("the last line of a process that crashes");
+    }
+
     /// <summary>Holds the lock as another process does, through a handle of its own, and writes one record meanwhile.</summary>
     private static void WriteWhileTheLockIsHeld(RollingFileWriter writer, string file)
     {
