@@ -190,7 +190,8 @@ internal static class SessionErrors
         + "If that conversation ends, the next call that names this session takes it over.";
 
     /// <summary>
-    /// The session is open in another BrowserAI process, and only its holder can close its browser.
+    /// The session is held and is not open here: another BrowserAI process has it, or a call of this one still opens
+    /// or deletes it.
     /// </summary>
     /// <remarks>
     /// <see cref="SessionNotOpen"/> would send the caller to a resume that the same holder refuses.
@@ -199,8 +200,8 @@ internal static class SessionErrors
     public static string SessionHeldByAnotherBrowserAi(string path) =>
         // No advice to go to the other client, because a model has no way into another
         // conversation.
-        $"'{path}' is open in another BrowserAI process, so nothing was done: only the BrowserAI that holds a session can close its browser. "
-        + $"Use a session of your own: {SessionToolSurface.Init} creates one.";
+        $"'{path}' is open in another BrowserAI process, or a call is opening or destroying it right now, so nothing was done. "
+        + $"If a call of yours on this session still runs, wait for its answer and then call {SessionToolSurface.Close} again. Otherwise use a session of your own: {SessionToolSurface.Init} creates one.";
 
     /// <summary>The directory is empty, relative or malformed.</summary>
     public static string DirectoryNotAbsolute(string argument, string value) =>
