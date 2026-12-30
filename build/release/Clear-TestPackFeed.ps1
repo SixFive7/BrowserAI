@@ -12,7 +12,9 @@
     the release, and the pack would stop after the release itself was built.
 
     It deletes, by name, exactly the files the next pack writes again, and never the
-    folder, in which somebody may have left something. It is handed the folder and never
+    folder, in which somebody may have left something. So a package counts only with a
+    version in its name, and the two downloads only where the pack renames its own to
+    them, which the twin does not. It is handed the folder and never
     works out the shipping feed or `archive/`, so a wrong argument cannot reach them. An
     absent or empty folder is no error.
 
@@ -23,7 +25,8 @@
     The pack id of what is packed there: `BrowserAI.app.test`, or `BrowserAI.app` for the twin.
 
 .PARAMETER DownloadId
-    The name the two renamed files carry: `BrowserAI.test`, or `BrowserAI` for the twin.
+    The name the two renamed files carry: `BrowserAI.test`. Leave it out for a pack whose
+    files keep the names that vpk gave them, as the twin's do.
 
 .PARAMETER Channel
     The Velopack channel, which is part of two of the names.
@@ -40,7 +43,6 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $PackId,
 
-    [Parameter(Mandatory = $true)]
     [string] $DownloadId,
 
     [string] $Channel = 'win'
@@ -56,23 +58,24 @@ if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
 # The `-Setup.exe` and `-Portable.zip` names are the ones before the rename: a run that
 # stopped between the pack and the rename leaves those.
 $regenerated = @(
-    "$PackId-*.nupkg"
+    "$PackId-[0-9]*-full.nupkg"
+    "$PackId-[0-9]*-delta.nupkg"
     "releases.$Channel.json"
     'RELEASES'
     "assets.$Channel.json"
-    "$DownloadId-installer.exe"
-    "$DownloadId-portable.zip"
     "$PackId-$Channel-Setup.exe"
     "$PackId-$Channel-Portable.zip"
+    if ($DownloadId) {
+        "$DownloadId-installer.exe"
+        "$DownloadId-portable.zip"
+    }
 )
 
 $removed = @()
 
-foreach ($pattern in $regenerated) {
-    # Files only, so nothing here ever needs a recursive delete.
-    $matched = Get-ChildItem -LiteralPath $Directory -Filter $pattern -File -Force -ErrorAction SilentlyContinue
-
-    foreach ($file in $matched) {
+# Files only, so nothing here ever needs a recursive delete.
+foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Force) {
+    if ($regenerated | Where-Object { $file.Name -like $_ }) {
         Remove-Item -LiteralPath $file.FullName -Force
         $removed += $file.Name
     }

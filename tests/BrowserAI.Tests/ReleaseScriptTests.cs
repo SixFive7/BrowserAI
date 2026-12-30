@@ -5,6 +5,7 @@ using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using BrowserAI.Tests.Harness;
 
@@ -20,7 +21,7 @@ namespace BrowserAI.Tests;
 /// decisions are still in the file, not that a pack behaves. The installer itself is never run
 /// here: it renames a non-empty install root aside and deletes it.
 /// </remarks>
-internal sealed class ReleaseScriptTests
+internal sealed partial class ReleaseScriptTests
 {
     private static string ValidationScript => RepositoryLayout.Script("Test-ReleaseVersion.ps1");
 
@@ -679,8 +680,15 @@ internal sealed class ReleaseScriptTests
 
         _ = Directory.CreateDirectory(Path.Combine(twin, "my results"));
         await File.WriteAllTextAsync(Path.Combine(twin, "my results", "sizes.txt"), "mine");
-        await File.WriteAllTextAsync(Path.Combine(twin, "my note.txt"), "mine");
         await File.WriteAllTextAsync(Path.Combine(twin, $"{ReleaseLayout.PackId}-0.0.1-full.nupkg"), "the last one");
+
+        // The last three have names like those of a pack, which gives none of them to a file of the twin.
+        string[] notes = ["my note.txt", $"{ReleaseLayout.DownloadId}-notes.txt", $"{ReleaseLayout.DownloadId}-installer.exe", $"{ReleaseLayout.DownloadId}-portable.zip", $"{ReleaseLayout.PackId}-comparison.nupkg"];
+
+        foreach (var note in notes)
+        {
+            await File.WriteAllTextAsync(Path.Combine(twin, note), "mine");
+        }
 
         // The folder is there and empty, or it comes with the file.
         if (savedBy is not "the publish")
@@ -704,7 +712,7 @@ internal sealed class ReleaseScriptTests
             Path.Combine(standIn, "vpk.cmd"),
             $"@if \"%~1\"==\"pack\" echo the stand-in was asked to pack\r\n@if \"%~1\"==\"pack\" {(packs ? "goto pack" : "exit /b 1")}\r\n{(savedBy is "vpk" ? save : string.Empty)}@echo Velopack CLI 1.2.3, for distributing applications\r\n"
             + "@exit /b 0\r\n:pack\r\n@if \"%~1\"==\"--packId\" set id=%~2\r\n@if \"%~1\"==\"--outputDir\" set out=%~2\r\n@shift\r\n@if not \"%~1\"==\"\" goto pack\r\n"
-            + "@mkdir \"%out%\" 2>nul\r\n@if exist \"%out%\\*.nupkg\" exit /b 1\r\n@>\"%out%\\%id%-9.9.9-full.nupkg\" echo packed\r\n@>\"%out%\\%id%-win-Setup.exe\" echo packed\r\n@>\"%out%\\%id%-win-Portable.zip\" echo packed\r\n"
+            + "@mkdir \"%out%\" 2>nul\r\n@if exist \"%out%\\*-full.nupkg\" exit /b 1\r\n@>\"%out%\\%id%-9.9.9-full.nupkg\" echo packed\r\n@>\"%out%\\%id%-win-Setup.exe\" echo packed\r\n@>\"%out%\\%id%-win-Portable.zip\" echo packed\r\n"
             + $"@>\"{Path.Combine(releases, "RELEASES")}\" echo another release\r\n@exit /b 0\r\n");
         await File.WriteAllTextAsync(
             Path.Combine(standIn, "dotnet.cmd"),
@@ -740,7 +748,10 @@ internal sealed class ReleaseScriptTests
                 await Assert.That(said).Contains("  new: RELEASES").Because(said);
                 await Assert.That(EntriesOf(Path.Combine(releases, "test-pack")))
                     .IsEqualTo(Listed([$"{ReleaseLayout.TestPackId}-9.9.9-full.nupkg", $"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip", "twin"]));
-                await Assert.That(EntriesOf(twin)).IsEqualTo(Listed(["my note.txt", "my results"]));
+                await Assert.That(EntriesOf(twin)).IsEqualTo(Listed([.. notes, "my results"]));
+                await Assert.That(string.Concat(await Task.WhenAll(notes.Select(note => File.ReadAllTextAsync(Path.Combine(twin, note)))))).IsEqualTo(string.Concat(notes.Select(static _ => "mine")));
+                await Assert.That(PackedIn(twin)).IsEmpty();
+                await Assert.That(PackedIn(Path.Combine(releases, "test-pack"))).IsEqualTo(EntriesOf(Path.Combine(releases, "test-pack")));
                 await Assert.That(File.Exists(Path.Combine(twin, "my results", "sizes.txt"))).IsTrue();
             }
         }
@@ -772,7 +783,7 @@ internal sealed class ReleaseScriptTests
     [Property("Ring", "Scripts")]
     public async Task AProcessThatThePublishLeavesBehindDoesNotHoldTheReleaseUp()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("release-left-behind");
+        using var scratch = await ScratchDirectory.CreateAsync("release-left-o'behind");
         var tree = Path.Combine(scratch.Path, "tree");
         var standIn = Directory.CreateDirectory(Path.Combine(scratch.Path, "bin")).FullName;
         var project = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "src", "BrowserAI")).FullName;
@@ -791,14 +802,14 @@ internal sealed class ReleaseScriptTests
             Path.Combine(standIn, "publish.ps1"),
             $$"""
             $left = Start-Process (Join-Path $env:SystemRoot 'System32' 'PING.EXE') -ArgumentList '-n', '60', '127.0.0.1' -NoNewWindow -PassThru
-            Set-Content -LiteralPath '{{left}}' -Value $left.Id
+            Set-Content -LiteralPath {{Shells.Quoted(left)}} -Value $left.Id
             'the publish wrote this line'
             """);
         await File.WriteAllTextAsync(
             RepositoryLayout.ScriptIn(tree, "Test-IlcFullPass.ps1"),
             $$"""
             param([string] $Log)
-            $left = Get-Process -Id (Get-Content -LiteralPath '{{left}}') -ErrorAction SilentlyContinue
+            $left = Get-Process -Id (Get-Content -LiteralPath {{Shells.Quoted(left)}}) -ErrorAction SilentlyContinue
             $alive = $null -ne $left -and $left.Path -eq (Join-Path $env:SystemRoot 'System32' 'PING.EXE')
             Write-Host "the process left behind is alive: $alive"
             if ($alive) { $left.Kill() }
@@ -1469,9 +1480,10 @@ internal sealed class ReleaseScriptTests
             // archive/, which holds the only copy of an older release.
             Path.Combine(archive, $"{ReleaseLayout.PackId}-1.0.0-full.nupkg"),
 
-            // A file under test-pack/ that no pack writes: the step clears what is about to be rewritten,
-            // and does not wipe the directory.
+            // Files under test-pack/ that no pack writes: the step clears what is about to be rewritten,
+            // and does not wipe the directory. The second has no version in its name.
             Path.Combine(testPack, "a-note-somebody-left.txt"),
+            Path.Combine(testPack, $"{ReleaseLayout.TestPackId}-comparison.nupkg"),
         ];
 
         foreach (var file in survivors)
@@ -1540,7 +1552,7 @@ internal sealed class ReleaseScriptTests
     [Property("Ring", "Scripts")]
     public async Task AFileOfAReleaseThatChangesWhileTheTestPackIsMadeIsFound()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("release-files-left-alone");
+        using var scratch = await ScratchDirectory.CreateAsync("release-files-left-o'alone");
 
         var releases = Path.Combine(scratch.Path, "Releases");
         var driver = Path.Combine(scratch.Path, "driver.ps1");
@@ -1554,21 +1566,21 @@ internal sealed class ReleaseScriptTests
             await File.WriteAllTextAsync(file, $"keep {Path.GetFileName(file)}");
         }
 
-        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath '{pack}' -Value 'another pack'")).IsEqualTo((0, string.Empty));
+        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath {Shells.Quoted(pack)} -Value 'another pack'")).IsEqualTo((0, string.Empty));
 
-        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath '{archived}.new' -Value 'more'"))
+        await Assert.That(await meanwhileAsync($"Set-Content -LiteralPath {Shells.Quoted(archived + ".new")} -Value 'more'"))
             .IsEqualTo((1, $"new: {Path.GetRelativePath(releases, archived)}.new"));
 
         await Assert.That(await meanwhileAsync(
             $"""
-            $file = Get-Item -LiteralPath '{feed}'
+            $file = Get-Item -LiteralPath {Shells.Quoted(feed)}
             $made, $written = $file.CreationTimeUtc, $file.LastWriteTimeUtc
             [System.IO.File]::WriteAllText($file.FullName, [System.IO.File]::ReadAllText($file.FullName).ToUpperInvariant())
             $file.CreationTimeUtc = $made
             $file.LastWriteTimeUtc = $written
             """)).IsEqualTo((1, $"other bytes: {Path.GetFileName(feed)}"));
 
-        await Assert.That(await meanwhileAsync($"Remove-Item -LiteralPath '{archived}'"))
+        await Assert.That(await meanwhileAsync($"Remove-Item -LiteralPath {Shells.Quoted(archived)}"))
             .IsEqualTo((1, $"gone: {Path.GetRelativePath(releases, archived)}"));
 
         // Both looks in one PowerShell, as in the release script, with a change in between: the exit code, and which
@@ -1579,9 +1591,9 @@ internal sealed class ReleaseScriptTests
                 driver,
                 $"""
                 $ErrorActionPreference = 'Stop'
-                $before = & '{ShippingFilesScript}' -Directory '{releases}'
+                $before = & {Shells.Quoted(ShippingFilesScript)} -Directory {Shells.Quoted(releases)}
                 {change}
-                & '{ShippingFilesScript}' -Directory '{releases}' -Before $before
+                & {Shells.Quoted(ShippingFilesScript)} -Directory {Shells.Quoted(releases)} -Before $before
                 exit $LASTEXITCODE
                 """);
 
@@ -1743,19 +1755,21 @@ internal sealed class ReleaseScriptTests
         var package = $"{ReleaseLayout.TestPackId}-{version}-full.nupkg";
         string[] feed = ["RELEASES", $"assets.{ReleaseLayout.Channel}.json", $"releases.{ReleaseLayout.Channel}.json"];
 
-        await Assert.That(packedIn(testPack))
+        await Assert.That(isFresh ? EntriesOf(testPack) : PackedIn(testPack))
             .IsEqualTo(Listed([.. feed, package, $"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip", "twin"]));
         await Assert.That(await ReleaseLayout.MismatchBetweenAsync(Path.Combine(testPack, package), binaries)).IsNull();
 
         // The twin is under the shipping id, with nothing an installer could run.
-        await Assert.That(packedIn(Path.Combine(testPack, "twin")))
+        await Assert.That(isFresh ? EntriesOf(Path.Combine(testPack, "twin")) : PackedIn(Path.Combine(testPack, "twin")))
             .IsEqualTo(Listed([.. feed, $"{ReleaseLayout.PackId}-{version}-full.nupkg"]));
-
-        string packedIn(string folder) =>
-            Listed(Directory.EnumerateFileSystemEntries(folder)
-                .Select(static entry => Path.GetFileName(entry))
-                .Where(name => isFresh || name is "twin" || feed.Contains(name, StringComparer.Ordinal) || name.StartsWith(ReleaseLayout.DownloadId, StringComparison.Ordinal)));
     }
+
+    /// <summary>What a test pack wrote directly in a folder, as one comparable string, by the names that it gives.</summary>
+    private static string PackedIn(string folder) =>
+        Listed(Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).Where(static name => NameOfAPack().IsMatch(name!)));
+
+    [GeneratedRegex(@"^(?:twin|RELEASES|(?:assets|releases)\.[^.]+\.json|BrowserAI\.test-(?:installer\.exe|portable\.zip)|BrowserAI\.app(?:\.test)?-(?:\d.*-(?:full|delta)\.nupkg|.+-(?:Setup\.exe|Portable\.zip)))$")]
+    private static partial Regex NameOfAPack();
 
     /// <summary>The files and folders directly in a folder, as one comparable string.</summary>
     private static string EntriesOf(string folder) =>

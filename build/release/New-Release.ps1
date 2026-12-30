@@ -714,8 +714,9 @@ Write-Host "Packed the suite's own installer as $testDownloadId-installer.exe un
 # shipping id must not lie about after a gate.
 if ($TestPackOnly) {
     $twinOutputDir = Join-Path $testOutputDir 'twin'
-    # A feed of its own, so cleared like the one above it: by the names that a pack writes.
-    $twinFeed = @{ Directory = $twinOutputDir; PackId = $packId; DownloadId = $downloadId; Channel = $Channel }
+    # A feed of its own, so cleared like the one above it: by the names that a pack writes. None
+    # of them is a download's, because the twin's two are deleted below and never renamed.
+    $twinFeed = @{ Directory = $twinOutputDir; PackId = $packId; Channel = $Channel }
     & (Join-Path $PSScriptRoot 'Clear-TestPackFeed.ps1') @twinFeed
 
     $twinPackArgs = @()
