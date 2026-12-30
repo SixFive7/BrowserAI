@@ -356,6 +356,9 @@ internal sealed class PageBrowserTests
             var port = rig.Gate.Port;
             var eventsAt = rig.Gate.CookiePath + "events";
 
+            // The PC's clock is set back an hour, as this tab sees it. The tab asks again after seconds all the same.
+            _ = await evaluateAsync("() => { const real = Date.now; Date.now = () => real() - 3600000; return 'set back'; }");
+
             // With nothing said to the tab first, as when the background was ended.
             await rig.Page.DisposeAsync();
 
@@ -615,7 +618,8 @@ internal sealed class PageBrowserTests
 
     /// <summary>
     /// Two presses can be answered the wrong way round, because Windows takes its own time over each folder, and one can
-    /// get no answer at all. The page keeps what it says about the later one, and what it says last of all.
+    /// get no answer at all. The page keeps what it says about the later one, and what it says last of all. When the later
+    /// one worked it says nothing about that, and the folder of the first that did not open is still told.
     /// </summary>
     [Test]
     [Property("Ring", "Browser")]
@@ -634,8 +638,10 @@ internal sealed class PageBrowserTests
             var lost = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var data = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var logs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var late = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var again = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var answers = new Queue<TaskCompletionSource<bool>>([lost, data, logs, again]);
+            var answers = new Queue<TaskCompletionSource<bool>>([lost, data, logs, late, opened, again]);
 
             rig.Host.Answers = () => answers.Dequeue().Task;
 
@@ -676,9 +682,20 @@ internal sealed class PageBrowserTests
             await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("a press before that one got no answer");
             lost.SetResult(false);
 
-            // The page's last word is its last.
             _ = await evaluateAsync(press("data"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 4)).IsTrue();
+            _ = await evaluateAsync(press("logs"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 5)).IsTrue();
+            opened.SetResult(true);
+            await isAnsweredAsync("logs");
+            await Assert.That(await evaluateAsync(Banner)).Contains("banner=hidden");
+            late.SetResult(false);
+            await isAnsweredAsync("data");
+            await Assert.That(await evaluateAsync(Banner)).Contains("Windows did not open the folder ").And.Contains("data. Check whether it is still there.");
+
+            // The page's last word is its last.
+            _ = await evaluateAsync(press("data"));
+            await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 6)).IsTrue();
             rig.Page.Tell(Goodbye);
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Goodbye, StringComparison.Ordinal))).IsTrue();
             again.SetResult(false);

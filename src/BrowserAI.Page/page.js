@@ -12,8 +12,9 @@
   let told = 0;
   const say = (text, press = 0) => { banner.textContent = text; banner.hidden = false; told = press; };
   // An answer can come late, or not at all: what is said of a press takes away neither the
-  // answer to a later one nor the page's last word. Until is the press it stays for, or 0
-  // for words that a new state takes away.
+  // answer to a later one nor the page's last word. A later one that worked has no words, and
+  // then a folder that did not open is still told: the sentence names it. Until is the press it
+  // stays for, or 0 for words that a new state takes away.
   const reply = (press, text, until = press) => { if (press >= told && !finished) { say(text, until); } };
   const unanswered = body.dataset.unanswered;
   const subject = body.dataset.subject ? '&id=' + encodeURIComponent(body.dataset.subject) : '';
@@ -376,8 +377,9 @@
   };
 
   // The stream is a WebSocket: a browser gives every tab one of its own, and opens only
-  // six event streams to one address over all its tabs.
-  let tried = Date.now();
+  // six event streams to one address over all its tabs. The time between two tries is by the
+  // page's own count, because the wait would get longer by as much as the PC's clock is set back.
+  let tried = performance.now();
   const connect = (answered) => {
     const address = new URL(stream);
     address.protocol = 'ws:';
@@ -394,7 +396,7 @@
       // BrowserAI just answered over HTTP and the WebSocket did not open: something between
       // the two lets the one through and not the other, so the page says that it stands still.
       if (answered && !opened) { say('Something on this PC, such as security software, keeps this page from staying up to date. Reload it to see how things are now.'); }
-      setTimeout(again, Math.max(0, tried + '{{RETRY}}' - Date.now()));
+      setTimeout(again, Math.max(0, tried + '{{RETRY}}' - performance.now()));
     };
   };
 
@@ -402,7 +404,7 @@
   // that BrowserAI is gone, and is asked again; 426 means that it takes the WebSocket;
   // any other answer means that it runs and does not know this tab, which ends the asking.
   const again = async () => {
-    tried = Date.now();
+    tried = performance.now();
     const answer = await fetch(stream, { cache: 'no-store' }).catch(() => null);
     if (answer?.status === 426) { connect(true); return; }
     say(unanswered);
