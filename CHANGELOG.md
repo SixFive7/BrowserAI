@@ -170,8 +170,9 @@ puts each headline on the release page, with a link to its details.
   This is about Firefox, and about a session that acts as a phone or a tablet. BrowserAI saw no browser yet,
   and ended the session under the resume. Whoever comes back now finds it open.
 
-- 🐛 **A session whose browser server stopped, or that was deleted, while it opened is not said to be ready.**
-  The next call on it was refused.
+- 🐛 **A session that was deleted, or lost its browser server, while it opened is not said to be ready.**
+  The next call on it was refused. And a `browserai_init` that was sent again meanwhile no longer makes the
+  session anew after somebody deleted it.
 
 - 🐛 **A resume that hides the window no longer says that the browser was kept.**
   After a restart of the AI app the answer said that nothing was closed, and also that a new browser server

@@ -149,7 +149,7 @@ internal sealed class SlowCalls : IAsyncDisposable
         // The limit starts before the work, so that whoever sees the work begin knows that the limit runs.
         var bound = call.MayTurnLate ? BoundAsync(call, answered.Token) : Task.Delay(Timeout.InfiniteTimeSpan, answered.Token);
 
-        _ = Task.Run(() => DoAsync(call, first is null ? work : (repeat, token) => JoinAsync(repeat, first, work, token)), CancellationToken.None);
+        _ = Task.Run(() => DoAsync(call, first is null ? work : (repeat, token) => JoinAsync(repeat, first, token)), CancellationToken.None);
 
         var cancel = cancelled.UnsafeRegister(static state => ((CallInHand)state!).TheClientCancelled(), call);
 
@@ -206,21 +206,18 @@ internal sealed class SlowCalls : IAsyncDisposable
         }
     }
 
-    /// <summary>Answers a repeat with the result of the call it repeats. When that was released meanwhile, the repeat runs like any other call.</summary>
-    private async Task JoinAsync(CallInHand repeat, CallInHand first, Func<CallInHand, CancellationToken, Task> work, CancellationToken cancellationToken)
+    /// <summary>Answers a repeat with the result of the call it repeats, or says that its session was deleted meanwhile.</summary>
+    /// <remarks>It never runs by itself: an <c>init</c> would make the session anew that somebody had just deleted.</remarks>
+    private async Task JoinAsync(CallInHand repeat, CallInHand first, CancellationToken cancellationToken)
     {
         // Every call that names an open session starts its countdown again, and this one names it.
         _sessions.NoteActivity(first.Session?.FullPath);
 
-        if (await AnswerWithTheResultOfAsync(repeat, first, first.Value!, cancellationToken).ConfigureAwait(false))
+        if (!await AnswerWithTheResultOfAsync(repeat, first, first.Value!, cancellationToken).ConfigureAwait(false))
         {
-            return;
+            // Only the deletion of its session releases a call before its result is there.
+            await repeat.AnswerAsync(CallAnswer.Text(SessionErrors.SessionWasDeletedWhileTheCallWaited(first.Session!.FullPath, another: false), isError: true)).ConfigureAwait(false);
         }
-
-        repeat.JoinsAnother = false;
-        repeat.Connection.MadeACall(repeat.Came);
-
-        await work(repeat, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Answers one request with another call's result, or with <c>still_running</c> when it has waited as long as it may.</summary>

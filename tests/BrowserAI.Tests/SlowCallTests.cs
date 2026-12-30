@@ -412,7 +412,7 @@ internal sealed partial class SlowCallTests
         await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
 
         // The destroy ends the browser server, and with it the first call, before it forgets that call. So the
-        // repeat hears either how the first one ended or what any call hears on a session that is gone.
+        // repeat hears either how the first one ended or that its session was deleted.
         var said = told.Error is { } error ? (string?)error["message"] : told.IsToolError ? told.ToolText : null;
 
         await Assert.That(said).IsNotNull().Because(told.Text);
@@ -691,7 +691,7 @@ internal sealed partial class SlowCallTests
 
     /// <summary>
     /// An <c>init</c> has made its session some time before it answers. When that session is deleted in between, nobody
-    /// is told that it is ready.
+    /// is told that it is ready, and the same call sent again meanwhile does not make the session anew.
     /// </summary>
     [Test]
     public async Task AnInitWhoseSessionWasDeletedBeforeItAnsweredHasNoResult()
@@ -724,24 +724,45 @@ internal sealed partial class SlowCallTests
             },
             CancellationToken.None);
 
-        // Whichever ends first, so that an init that throws says so.
-        await await Task.WhenAny(made.Task, served).WaitAsync(TestDefaults.InProcessHang);
+        CallInHand late;
+        JsonObject repeated;
+        JsonObject destroyed;
 
-        var (late, outcome) = await made.Task;
+        try
+        {
+            // Whichever ends first, so that an init that throws says so.
+            await await Task.WhenAny(made.Task, served).WaitAsync(TestDefaults.InProcessHang);
 
-        await Assert.That(outcome.IsError).IsFalse().Because(outcome.Text);
+            (late, var outcome) = await made.Task;
 
-        clock.Advance(RelayConstants.AnswerWithin);
-        await served.WaitAsync(TestDefaults.InProcessHang);
+            await Assert.That(outcome.IsError).IsFalse().Because(outcome.Text);
 
-        var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(directory));
+            clock.Advance(RelayConstants.AnswerWithin);
+            await served.WaitAsync(TestDefaults.InProcessHang);
 
-        await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
-        await Assert.That(Directory.Exists(directory)).IsFalse();
+            var again = await rig.Client.BeginAsync("tools/call", Init(directory, headed: false));
 
-        goOn.SetResult();
+            await WaitUntilAsync(() => rig.Host.SlowCalls.Waiting is 1, "the same call sent again never joined the first one");
+
+            var destroying = await rig.Client.BeginAsync("tools/call", Destroy(directory));
+
+            // Read together: two readers of one pipe would each throw the other's answer away.
+            var answers = (await rig.Client.AwaitManyAsync([again, destroying])).ToDictionary(static answer => answer.Id, static answer => answer.Envelope["result"]!.AsObject());
+
+            (repeated, destroyed) = (answers[again], answers[destroying]);
+        }
+        finally
+        {
+            // Also after a failure: the end of the rig waits for the first call, by a clock that nobody moves then.
+            goOn.SetResult();
+        }
+
         await late.WorkIsDone.WaitAsync(TestDefaults.InProcessHang);
 
+        await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
+        await Assert.That(TextOf(repeated)).IsEqualTo(SessionErrors.SessionWasDeletedWhileTheCallWaited(directory, another: false));
+        await Assert.That((bool?)repeated["isError"]).IsTrue();
+        await Assert.That(Directory.Exists(directory)).IsFalse();
         await Assert.That(late.IsLate).IsTrue();
         await Assert.That(TextOf(await rig.Client.RoundTripAsync("tools/call", Wait(late.Value!)))).IsEqualTo(SessionErrors.NoResultUnderThatCall());
         await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0);

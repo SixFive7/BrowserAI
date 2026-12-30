@@ -58,15 +58,6 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <remarks>A count and not a clock: two calls sent side by side can have the same time.</remarks>
     public long NextMoment() => Interlocked.Increment(ref _moments);
 
-    /// <summary>Records a call that was made for itself: not a wait for a result, and not a repeat that joined another call.</summary>
-    public void MadeACall(long came)
-    {
-        lock (_gate)
-        {
-            _lastCall = Math.Max(_lastCall, came);
-        }
-    }
-
     /// <summary>When a request came and which call it repeats, as its arrival settled it. Read once.</summary>
     public CallArrival TakeArrival(JsonRpcRequest call)
     {
