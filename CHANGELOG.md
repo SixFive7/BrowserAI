@@ -583,7 +583,7 @@ puts each headline on the release page, with a link to its details.
   A very long error is now shortened on page 1, with the number of characters left out. And a page no
   longer shows a call that came after its entries were counted, as in "entries 2-3 of 2".
 
-- 🐛 **A session's last close, its purpose and its age are right after the PC's clock was set back.**
+- 🐛 **A session's last close, last use, purpose and age are right after the PC's clock was set back.**
   And a close that came while the session was still opening no longer reads as a crash of BrowserAI.
 
 - 🐛 **After a crash of BrowserAI, a session that is not free yet says that it will be in a moment.**

@@ -45,9 +45,9 @@ internal static class RecordFields
     public const string Settings = "settings";
 
     /// <summary>
-    /// The clock was behind the newest statement when a call was made. It says nothing else, and its time is that
-    /// call's: the statements are read in their order, so the session counts as last used by a call after all of them,
-    /// also where only the times could tell the two tables apart.
+    /// The clock was behind the newest statement when a call was made, or when it ended. It says nothing else, and its
+    /// time is that moment's: the statements are read in their order, so the session counts as last used by a call after
+    /// all of them, also where only the times could tell the two tables apart.
     /// </summary>
     public const string ClockSetBack = "clockSetBack";
 }

@@ -498,14 +498,7 @@ internal sealed partial class SessionStoreConnection
         return InOneTransaction(() =>
         {
             RefuseAFullLog(most);
-
-            // Asked of the times as moments, because their text also holds the PC's distance from UTC.
-            if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at)
-                && new StoredStatement(RecordFields.ClockSetBack, at, string.Empty) is var mark
-                && HasRoomFor(mark))
-            {
-                Insert(mark);
-            }
+            SayWhenTheClockIsBehind(at);
 
             using (var statement = _database.Prepare(
                 "INSERT INTO log (at, tool, why, outcome, settled_at, failure) VALUES (?, ?, ?, ?, NULL, NULL);"))
@@ -523,23 +516,42 @@ internal sealed partial class SessionStoreConnection
     }
 
     /// <summary>Settles a log row that was written before its call was forwarded, and answers whether there was such a row.</summary>
+    /// <remarks>The end of a call is a use of the session too, and the clock can have been set back while it ran.</remarks>
     /// <exception cref="SqliteException">SQLite refused.</exception>
-    public bool Settle(long id, string outcome, string settledAt, byte[]? failure)
-    {
-        Require();
-
-        using (var statement = _database.Prepare(
-            "UPDATE log SET outcome = ?, settled_at = ?, failure = ? WHERE id = ?;"))
+    public bool Settle(long id, string outcome, string settledAt, byte[]? failure) =>
+        InOneTransaction(() =>
         {
-            statement
-                .BindText(1, outcome)
-                .BindText(2, settledAt)
-                .BindBlob(3, failure)
-                .BindInt64(4, id)
-                .Run();
-        }
+            using (var statement = _database.Prepare(
+                "UPDATE log SET outcome = ?, settled_at = ?, failure = ? WHERE id = ?;"))
+            {
+                statement
+                    .BindText(1, outcome)
+                    .BindText(2, settledAt)
+                    .BindBlob(3, failure)
+                    .BindInt64(4, id)
+                    .Run();
+            }
 
-        return _database.Changes is not 0;
+            if (_database.Changes is 0)
+            {
+                return false;
+            }
+
+            SayWhenTheClockIsBehind(settledAt);
+
+            return true;
+        });
+
+    /// <summary>Adds <see cref="RecordFields.ClockSetBack"/> when the newest statement is later than this moment of a call.</summary>
+    private void SayWhenTheClockIsBehind(string at)
+    {
+        // Asked of the times as moments, because their text also holds the PC's distance from UTC.
+        if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at)
+            && new StoredStatement(RecordFields.ClockSetBack, at, string.Empty) is var mark
+            && HasRoomFor(mark))
+        {
+            Insert(mark);
+        }
     }
 
     /// <summary>Adds the row of one look to the log, already settled, with who looked and what they read.</summary>

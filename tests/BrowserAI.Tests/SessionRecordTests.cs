@@ -321,6 +321,46 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// Nothing is written about the session at the end of an ordinary call, so that end says itself that the clock is behind
+    /// the opening. A call after it counts as always.
+    /// </summary>
+    [Test]
+    public async Task ACallDuringWhichTheClockWasSetBackIsTheLastUseAlsoWhenNothingIsSaidAfterIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-called-before-the-clock");
+        var path = NewSession(scratch, "called");
+        var noon = new DateTimeOffset(2030, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var end = noon.AddMinutes(-55);
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Directory, SessionRecordReader.Stamp(noon.AddMinutes(-5)), path.FullPath));
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon.AddMinutes(-5)), SessionToolSurface.Init));
+
+            await callAsync(store, noon, end);
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastUsed).IsEqualTo(end);
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await callAsync(store, end.AddMinutes(1), end.AddMinutes(2));
+
+            // Said once, and not at each call until the clock has caught up.
+            await Assert.That(await store.RunAsync(static opened => opened.Statements().Count(static statement => statement.Field is RecordFields.ClockSetBack))).IsEqualTo(1);
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastUsed).IsEqualTo(end.AddMinutes(2));
+
+        static async Task callAsync(SessionStore store, DateTimeOffset began, DateTimeOffset ended)
+        {
+            var row = await store.AppendLogAsync(SessionRecordReader.Stamp(began), "browser_navigate", "a call", SessionStore.InFlight);
+
+            await Assert.That(await store.RunAsync(opened => opened.Settle(row, SessionStore.Successful, SessionRecordReader.Stamp(ended), failure: null))).IsTrue();
+        }
+    }
+
+    /// <summary>
     /// A call that worked has given its answer to the caller, and a copy here would make the record a transcript of
     /// every page. What a failed call said cannot be found again.
     /// </summary>
