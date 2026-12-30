@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Reflection;
+using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -178,6 +179,35 @@ internal sealed class SuiteCasesTests
                 .Throws<InvalidOperationException>()
                 .WithMessageContaining("Chromium: a made-up reading. ", StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// A browser is there when the program would start it as it is. Without a marker that the program asks for, it would
+    /// download that browser on the PC of whoever runs one test, so to the suite such a browser is broken.
+    /// </summary>
+    [Test]
+    public async Task ABrowserThatTheProgramWouldDownloadAgainIsBroken()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("browser-state");
+
+        var directory = Path.Combine(scratch.Path, "browser-1");
+        var executable = Path.Combine(directory, "browser.exe");
+        var markers = BrowserAiPaths.SharedComponentDirectoriesIn(scratch.Path).Prepend(directory).Select(static folder => Path.Combine(folder, BrowsersManifest.InstallationCompleteMarker));
+
+        await Assert.That(SuiteEnvironment.StateOfABrowser(directory, executable)).IsEqualTo(CapabilityState.AbsentAsAWhole);
+
+        _ = Directory.CreateDirectory(directory);
+
+        foreach (var file in markers.Prepend(executable))
+        {
+            await Assert.That(SuiteEnvironment.StateOfABrowser(directory, executable)).IsEqualTo(CapabilityState.Partial).Because(file);
+            await Assert.That(SuiteEnvironment.MissingOfABrowser(directory, executable)).IsEqualTo(file);
+
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, string.Empty);
+        }
+
+        await Assert.That(SuiteEnvironment.StateOfABrowser(directory, executable)).IsEqualTo(CapabilityState.Present);
     }
 
     /// <summary>

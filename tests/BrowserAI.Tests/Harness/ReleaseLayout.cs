@@ -96,10 +96,17 @@ internal static partial class ReleaseLayout
     public static string TwinDirectory { get; } = Path.Combine(TestDirectory, "twin");
 
     /// <summary>
-    /// The shipping-id package of the same version as a test pack: the twin, or at a release cut
-    /// the shipping pack itself. <see langword="null"/> when neither is there.
+    /// The shipping-id package of the same version as a test pack: the twin, or in a release run
+    /// the shipping pack itself. <see langword="null"/> when that is not there.
     /// </summary>
-    public static FileInfo? ShippingTwinOf(FileInfo testPackage)
+    public static FileInfo? ShippingTwinOf(FileInfo testPackage) => ShippingTwinOf(testPackage, Directory, SuiteEnvironment.IsReleaseRun);
+
+    /// <summary>The same, in a release folder and for a run that a test names.</summary>
+    /// <remarks>
+    /// A release run counts for the package at the top of the folder, which was packed before the
+    /// run began. The gate makes a twin as well, and a fault in the package is not in that one.
+    /// </remarks>
+    internal static FileInfo? ShippingTwinOf(FileInfo testPackage, string releases, bool isReleaseRun)
     {
         ArgumentNullException.ThrowIfNull(testPackage);
 
@@ -115,17 +122,9 @@ internal static partial class ReleaseLayout
         var version = testPackage.Name[prefix.Length..^suffix.Length];
         var name = $"{PackId}-{version}{suffix}";
 
-        foreach (var directory in new[] { TwinDirectory, Directory })
-        {
-            var candidate = new FileInfo(Path.Combine(directory, name));
+        string[] places = isReleaseRun ? [releases] : [Path.Combine(releases, Path.GetRelativePath(Directory, TwinDirectory)), releases];
 
-            if (candidate.Exists)
-            {
-                return candidate;
-            }
-        }
-
-        return null;
+        return places.Select(place => new FileInfo(Path.Combine(place, name))).FirstOrDefault(static candidate => candidate.Exists);
     }
 
     /// <summary>

@@ -140,6 +140,39 @@ internal sealed class PackComparisonTests
         await Assert.That(await ReleaseLayout.MismatchBetweenAsync(missing, binaries)).Contains("carries no lib/app/BrowserAI.exe");
     }
 
+    /// <summary>
+    /// A release run reads the package that ships, also beside a twin of the test pack with the same name and a later time,
+    /// because it counts for that package alone. Without that package it reads nothing. Any other run reads the twin.
+    /// </summary>
+    [Test]
+    public async Task AReleaseRunReadsThePackageThatShipsAndNotItsTwin()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-packages");
+
+        const string Full = "-9.9.9-full.nupkg";
+
+        var ships = Path.Combine(scratch.Path, ReleaseLayout.PackId + Full);
+        var twin = Path.Combine(scratch.Path, "test-pack", "twin", ReleaseLayout.PackId + Full);
+        var testPackage = new FileInfo(Path.Combine(scratch.Path, "test-pack", ReleaseLayout.TestPackId + Full));
+
+        foreach (var (at, package) in new[] { ships, twin }.Index())
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(package)!);
+            await File.WriteAllTextAsync(package, "a package");
+            File.SetLastWriteTimeUtc(package, DateTime.UnixEpoch.AddDays(at));
+        }
+
+        await Assert.That(read(isReleaseRun: false)).IsEqualTo((twin, twin));
+        await Assert.That(read(isReleaseRun: true)).IsEqualTo((ships, ships));
+
+        File.Delete(ships);
+
+        await Assert.That(read(isReleaseRun: true)).IsEqualTo((null, null));
+
+        (string? Compared, string? Notices) read(bool isReleaseRun) =>
+            (ReleaseLayout.ShippingTwinOf(testPackage, scratch.Path, isReleaseRun)?.FullName, SuiteEnvironment.NewestPackageIn(scratch.Path, isReleaseRun));
+    }
+
     private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     /// <summary>A pack of one entry that no rule treats apart, with this text.</summary>

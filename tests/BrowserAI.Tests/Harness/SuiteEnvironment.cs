@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -24,7 +25,7 @@ internal enum SuiteCapability
     /// <summary>A provisioned Firefox under the browsers root.</summary>
     ProvisionedFirefox,
 
-    /// <summary>A packed <c>.nupkg</c> under <c>Releases/</c>. The test pack's twin counts too.</summary>
+    /// <summary>A packed <c>.nupkg</c> under <c>Releases/</c>. Outside a release run the test pack's twin counts too.</summary>
     PackagedRelease,
 
     /// <summary>
@@ -749,14 +750,9 @@ internal static class SuiteEnvironment
             ? CapabilityState.Present
             : RepositoryPayload.IsAbsentAsAWhole ? CapabilityState.AbsentAsAWhole : CapabilityState.Partial,
 
-        // A revision folder without its executable is a broken download, not a clean machine.
-        SuiteCapability.ProvisionedChromium => File.Exists(BrowserAiPaths.ExpectedChromiumExecutable)
-            ? CapabilityState.Present
-            : Directory.Exists(BrowserAiPaths.ChromiumDirectory) ? CapabilityState.Partial : CapabilityState.AbsentAsAWhole,
+        SuiteCapability.ProvisionedChromium => StateOfABrowser(BrowserAiPaths.ChromiumDirectory, BrowserAiPaths.ExpectedChromiumExecutable),
 
-        SuiteCapability.ProvisionedFirefox => File.Exists(BrowserAiPaths.FirefoxExecutable)
-            ? CapabilityState.Present
-            : Directory.Exists(BrowserAiPaths.FirefoxDirectory) ? CapabilityState.Partial : CapabilityState.AbsentAsAWhole,
+        SuiteCapability.ProvisionedFirefox => StateOfABrowser(BrowserAiPaths.FirefoxDirectory, BrowserAiPaths.FirefoxExecutable),
 
         // Found, not found, or no answer. There is nothing half installed here.
         SuiteCapability.ClientCommandLine => (await ClientsRegisterAiFinds.Value).Claude.State,
@@ -782,8 +778,25 @@ internal static class SuiteEnvironment
         _ => PackagedRelease() is not null ? CapabilityState.Present : CapabilityState.AbsentAsAWhole,
     };
 
+    /// <summary>What there is of a browser. A revision folder that is not whole is a broken download, not a clean machine.</summary>
+    internal static CapabilityState StateOfABrowser(string directory, string executable) =>
+        !Directory.Exists(directory) ? CapabilityState.AbsentAsAWhole
+        : MissingOfABrowser(directory, executable) is null ? CapabilityState.Present : CapabilityState.Partial;
+
     /// <summary>
-    /// The newest full package under <c>Releases/</c>, or the one the environment names. It does
+    /// The first file that a browser lacks: its executable, or a marker without which the program would download it, or a
+    /// shared component beside it, before it starts the browser.
+    /// </summary>
+    internal static string? MissingOfABrowser(string directory, string executable) =>
+        BrowserAiPaths.SharedComponentDirectoriesIn(Path.GetDirectoryName(directory)!)
+            .Prepend(directory)
+            .Select(static folder => Path.Combine(folder, BrowsersManifest.InstallationCompleteMarker))
+            .Prepend(executable)
+            .FirstOrDefault(static file => !File.Exists(file));
+
+    /// <summary>
+    /// The newest full package under <c>Releases/</c>, or the one the environment names. In a
+    /// release run it is the one that ships, because that run counts for no other. It does
     /// not search <c>.work/</c>, where an old package could satisfy a check about today's.
     /// </summary>
     public static string? PackagedRelease()
@@ -793,25 +806,22 @@ internal static class SuiteEnvironment
             return File.Exists(named) ? named : null;
         }
 
-        var releases = new DirectoryInfo(ReleaseLayout.Directory);
-
-        return releases.Exists
-            ? releases.EnumerateFiles($"{ReleaseLayout.PackId}-*-full.nupkg", SearchOption.AllDirectories)
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .FirstOrDefault()?.FullName
-            : null;
+        return NewestPackageIn(ReleaseLayout.Directory, onlyTheOneThatShips: IsReleaseRun);
     }
 
-    /// <summary>
-    /// The newest full package at the top of the release folder. Only the top, because the test
-    /// pack's twin below it has the shipping id too.
-    /// </summary>
-    public static string? ShippingRelease()
-    {
-        var releases = new DirectoryInfo(ReleaseLayout.Directory);
+    /// <summary>The newest full package at the top of the release folder.</summary>
+    public static string? ShippingRelease() => NewestPackageIn(ReleaseLayout.Directory, onlyTheOneThatShips: true);
 
-        return releases.Exists
-            ? releases.EnumerateFiles($"{ReleaseLayout.PackId}-*-full.nupkg", SearchOption.TopDirectoryOnly)
+    /// <summary>
+    /// The newest full package of a release folder. What ships is at the top. Below it the archive
+    /// has the older ones, and the test pack a twin with the shipping id too.
+    /// </summary>
+    internal static string? NewestPackageIn(string releases, bool onlyTheOneThatShips)
+    {
+        var folder = new DirectoryInfo(releases);
+
+        return folder.Exists
+            ? folder.EnumerateFiles($"{ReleaseLayout.PackId}-*-full.nupkg", onlyTheOneThatShips ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .FirstOrDefault()?.FullName
             : null;
@@ -888,8 +898,8 @@ internal static class SuiteEnvironment
     {
         SuiteCapability.PublishedSlice => PublishedSlice.Executable,
         SuiteCapability.RepositoryPayload => Path.Combine(RepositoryPayload.Layout.Root, "payload.json"),
-        SuiteCapability.ProvisionedChromium => BrowserAiPaths.ExpectedChromiumExecutable,
-        SuiteCapability.ProvisionedFirefox => BrowserAiPaths.FirefoxExecutable,
+        SuiteCapability.ProvisionedChromium => MissingOfABrowser(BrowserAiPaths.ChromiumDirectory, BrowserAiPaths.ExpectedChromiumExecutable) ?? BrowserAiPaths.ExpectedChromiumExecutable,
+        SuiteCapability.ProvisionedFirefox => MissingOfABrowser(BrowserAiPaths.FirefoxDirectory, BrowserAiPaths.FirefoxExecutable) ?? BrowserAiPaths.FirefoxExecutable,
         SuiteCapability.ClientCommandLine => WitnessOf(ClaudeProgram, (await ClientsRegisterAiFinds.Value).Claude),
         SuiteCapability.CodexCommandLine => WitnessOf(CodexProgram, (await ClientsRegisterAiFinds.Value).Codex),
         SuiteCapability.ReleaseInstaller => string.Join(
