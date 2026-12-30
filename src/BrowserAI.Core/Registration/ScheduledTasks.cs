@@ -267,11 +267,15 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     /// thread joins the multi-threaded apartment, which the caller's own thread may not be in. A call
     /// that takes longer than <see cref="CallBound"/> is left to finish by itself.
     /// </remarks>
-    internal static async Task<TaskReport> CallAsync(string what, Func<ITaskFolder, TaskReport> work)
+    internal static Task<TaskReport> CallAsync(string what, Func<ITaskFolder, TaskReport> work) =>
+        AnsweredAsync(what, WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI task scheduler call", () => Call(what, work)), TimeProvider.System);
+
+    /// <summary>Awaits a call for as long as one may take, and says of a longer one that it can still do its work.</summary>
+    internal static async Task<TaskReport> AnsweredAsync(string what, Task<TaskReport> call, TimeProvider clock)
     {
         try
         {
-            return await WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI task scheduler call", () => Call(what, work)).WaitAsync(CallBound).ConfigureAwait(false);
+            return await call.WaitAsync(CallBound, clock).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

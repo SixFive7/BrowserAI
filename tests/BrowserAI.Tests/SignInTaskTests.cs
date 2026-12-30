@@ -935,6 +935,34 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>
+    /// A call that the scheduler does not answer in time says that it can still do its work, which is what a click on the
+    /// Start Menu waits on. It says so in the words that the tests here take for a scheduler that was late.
+    /// </summary>
+    [Test]
+    public async Task ACallThatIsNotAnsweredInTimeSaysThatItCanStillCome()
+    {
+        var clock = new ManualClock();
+        var silent = new TaskCompletionSource<TaskReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = ScheduledTasks.AnsweredAsync("start 'x'", silent.Task, clock);
+
+        clock.Advance(ScheduledTasks.CallBound - TimeSpan.FromMilliseconds(1));
+        await Assert.That(asked.IsCompleted).IsFalse();
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        var late = await asked.WaitAsync(TestDefaults.ProcessHang);
+
+        await Assert.That(late.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(late.CanStillCome).IsTrue();
+        await Assert.That(InstalledTask.SaysTooLate(late.Detail)).IsTrue().Because(late.Detail);
+
+        // A refusal is an answer, and nothing comes after it.
+        var refused = ScheduledTasks.Failed("start 'x'", "Access is denied.");
+
+        await Assert.That(await ScheduledTasks.AnsweredAsync("start 'x'", Task.FromResult(refused), clock)).IsEqualTo(refused);
+        await Assert.That(refused.CanStillCome).IsFalse();
+    }
+
+    /// <summary>
     /// An installer test gets the task that a busy scheduler kept from the hook, from the definition that the hook
     /// saved. A task that is missing for any other reason fails that test, with the hook's own line.
     /// </summary>
