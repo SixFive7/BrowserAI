@@ -49,7 +49,7 @@ Three things you can ask for:
 
 ## Before you install
 
-- **It runs in the background** from the moment you sign in to Windows, and it starts again by itself after an update.
+- **It runs in the background** from the moment you sign in to Windows, and it starts again by itself after an update, unless you disabled or deleted its task in the Task Scheduler.
 - **Your AI apps may use BrowserAI's tools without asking you first.** One switch on BrowserAI's page takes this approval back from Claude Code and Codex. DeepSeek Harness never asks before any tool.
 - **One tool runs code that the agent writes, and it is off until you switch it on.** That code can do on your PC what any program of yours can. [The switch](docs/guide/ai-apps.md#change-it-on-browserais-page) is on BrowserAI's page and counts for all your apps at once.
 - **The agent can do what you can do** on a site where you signed in for it. What it reads there goes to your AI app, and from there usually to the company whose model it uses.

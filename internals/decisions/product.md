@@ -7,7 +7,7 @@
 
 ## What BrowserAI is and is not
 
-- **One install for the whole PC, with one way to update.** The alternative is a script that is copied into each project: a fix reaches one copy, every start fetches a version nobody tested, a wrong setting is dropped without a word, and a relative path loses a login. In BrowserAI what was tested is what runs, and nothing is resolved from the internet on the user's PC but the browsers, at a revision the build fixed.
+- **One install for each Windows user, which all their projects share, with one way to update.** [Where things are](../facts/installer.md#where-things-are) has the folders. The alternative is a script that is copied into each project: a fix reaches one copy, every start fetches a version nobody tested, a wrong setting is dropped without a word, and a relative path loses a login. In BrowserAI what was tested is what runs, and nothing is resolved from the internet on the user's PC but the browsers, at a revision the build fixed.
 - **A failure is always told.** To the model in the answer, to the person on the page or in a notification, and to a builder in the log. The failure that nobody can see is the one that costs days.
 - **It is a proxy and not an implementation.** Playwright's MCP server does the browser work. BrowserAI adds what is around it: sessions, their lifetime and record, the browsers, the AI apps and the updates. So there is no `Microsoft.Playwright` package, no snapshot system of our own, no schema written by hand for a Playwright tool, and no tool made of several Playwright calls. Whatever is built beside Playwright has to follow it for ever.
 - **Playwright is the only engine.** Others offer fewer tools, and a second one doubles every review.

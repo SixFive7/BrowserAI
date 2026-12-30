@@ -239,6 +239,8 @@ internal sealed partial class UserPagesTests
     [Arguments("docs/guide/first-session.md", "**In a project under git", ".gitignore")]
     [Arguments("docs/reference/for-agents.md", "- Do not make a session inside", "the inner one")]
     [Arguments("docs/reference/for-agents.md", "| `Held back once, and the call is valid:`", "a second time")]
+    [Arguments("README.md", "- **It runs in the background**", "unless you disabled or deleted its task")]
+    [Arguments("docs/reference/browser-tools.md", "| `browser_tabs` |", "with `\"default\"`, the tab is an ordinary one")]
     [Arguments("README.md", "You need ", "(docs/guide/ai-apps.md#set-up-another-app)")]
     public async Task ALineOnAPageSaysWhatAPersonWouldLoseBy(string page, string line, string words)
     {

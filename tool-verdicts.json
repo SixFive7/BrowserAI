@@ -189,7 +189,7 @@
     },
     "browser_tabs": {
       "verdict": "allow",
-      "note": "In a session with captureNetwork on, BrowserAI refuses isolatedContext, because Playwright leaves a tab in an isolated context out of the session's HTTP Archive and does not plan to change that. To record what a tab in an isolated context does, call browser_start_tracing in a session with captureNetwork off: each isolated context gets a trace and a network log of its own, and browser_stop_tracing names them. Nothing of an isolated context is kept in the session's profile: its cookies, storage and logins are gone when the browser closes. As in a person's browser, a window that a page opens by itself, or more than about 5 seconds after a click, is stopped, and no answer says so: when you expected a new tab and there is none, open its address with 'action: \"new\"'.",
+      "note": "In a session with captureNetwork on, BrowserAI refuses isolatedContext with any name but \"default\", because Playwright leaves a tab in an isolated context out of the session's HTTP Archive and does not plan to change that. To record what a tab in an isolated context does, call browser_start_tracing in a session with captureNetwork off: each isolated context gets a trace and a network log of its own, and browser_stop_tracing names them. Nothing of an isolated context is kept in the session's profile: its cookies, storage and logins are gone when the browser closes. As in a person's browser, a window that a page opens by itself, or more than about 5 seconds after a click, is stopped, and no answer says so: when you expected a new tab and there is none, open its address with 'action: \"new\"'.",
       "refuse": [
         {
           "argument": "isolatedContext",

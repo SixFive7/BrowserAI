@@ -10,7 +10,7 @@
 ### Where they come from
 
 - **The full Chrome for Testing always, also for a hidden session**, and Playwright's own Firefox. The headless shell is a different program: it does not even stop a second one from opening the same profile, and it would be a second way for everything to behave. *Not taken:* the person's own Chrome or Edge (`channel: chrome`), whose version moves without us and whose policies are not ours.
-- **A browser is downloaded at its first use, once for the PC, and is not in the installer.** Not everybody needs both, and one browser is larger than all the rest together. The revision is the one that belongs to the Playwright shipped. A call waits for the download.
+- **A browser is downloaded at its first use, once for each Windows user, and is not in the installer.** Not everybody needs both, and one browser is larger than all the rest together. The revision is the one that belongs to the Playwright shipped. A call waits for the download.
 - **A download ends when it stands still, and not when it is slow.** A failed one is told before the next is tried, with a pause of five minutes between, so that a full disk or a blocked address does not become a loop.
 - **A whole browser is kept when only a helper program beside it is missing.** What is missing is fetched by itself.
 - **`browserai_reinstall_browser` must be told which**: `chromium`, `firefox` or `shared`. It refuses while any session is open and has no way to force it, because the sessions belong to other conversations.

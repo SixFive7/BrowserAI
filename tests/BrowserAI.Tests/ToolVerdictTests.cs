@@ -332,6 +332,10 @@ internal sealed class ToolVerdictTests
                 faults.Add($"'{row.Name}' refuses '{refusal.Argument}' while '{refusal.Setting}' is on, and its note does not name both, so a model reading the tool is not told");
             }
 
+            faults.AddRange(refusal.Exempt
+                .Where(name => row.Note?.Contains($"\"{name}\"", StringComparison.Ordinal) is not true)
+                .Select(name => $"'{row.Name}' takes '{refusal.Argument}' with \"{name}\" also while '{refusal.Setting}' is on, and its note does not say so"));
+
             if (!described.TryGetValue(refusal.Setting, out var description) || !description.Contains(refusal.Argument, StringComparison.Ordinal))
             {
                 faults.Add($"'{refusal.Setting}' turns on the refusal of '{row.Name}' with '{refusal.Argument}', and its description on {SessionToolSurface.Init} does not name the argument, so a model choosing the setting is not told");
