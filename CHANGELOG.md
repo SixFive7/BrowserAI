@@ -374,7 +374,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **An update that installs by itself does not cut off an AI app that has just connected.**
   An app that connected in the last moment before the install lost its first call. *Install now* does not
   ask such an app, but tells it about the update as it tells the others, and gives it the same moment to
-  end. Before, that one could still open a browser, and lost it a moment later.
+  end. Before, that one could still open a browser, and lost it a moment later. The notification after
+  the update counts such an app too when it says how many conversations have to connect again.
 
 - 🐛 **An update that installs by itself waits for a call that goes on after its conversation has closed.**
   When you close a conversation while a browser is being reinstalled for it, the reinstall goes on. An

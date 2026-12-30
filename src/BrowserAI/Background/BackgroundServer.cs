@@ -518,7 +518,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
 
         // Before the answer: from the answer on the relay passes on its client's calls, and an update that
         // did not see it could cut one off.
-        if (!_roster.TryReserve(greeting.Id))
+        if (!_roster.TryReserve(greeting, idleAt))
         {
             await RefuseRelayAsync(stream, hello.Id, relayPid, RefusedForTheInstall).ConfigureAwait(false);
             return;

@@ -82,10 +82,9 @@ internal sealed class RelayRoster : IUpdateRelays
     private readonly OrderedDictionary<string, Entry> _entries = [with(StringComparer.Ordinal)];
 
     /// <summary>
-    /// The relays whose greeting is being answered: they count for an update, and nothing else sees them yet. Each
-    /// completes once its relay is served, or has gone when an update ended it before that.
+    /// The relays whose greeting is being answered: they count for an update, and nothing else sees them yet.
     /// </summary>
-    private readonly Dictionary<string, TaskCompletionSource> _arriving = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, Arriving> _arriving = [with(StringComparer.Ordinal)];
 
     private readonly TimeProvider _clock;
     private readonly ConversationReader _reader;
@@ -137,13 +136,16 @@ internal sealed class RelayRoster : IUpdateRelays
     /// Keeps a place for a relay, before its greeting is answered. From then on an update that asks nobody
     /// waits for it.
     /// </summary>
-    /// <param name="id">The relay's <see cref="RelayGreeting.Id"/>.</param>
+    /// <param name="greeting">What the relay said about itself.</param>
+    /// <param name="idleAt">When its countdown runs out, from its greeting.</param>
     /// <returns>Whether it may connect: not while an update installs.</returns>
-    public bool TryReserve(string id)
+    public bool TryReserve(RelayGreeting greeting, DateTimeOffset idleAt)
     {
+        ArgumentNullException.ThrowIfNull(greeting);
+
         lock (_gate)
         {
-            return !_closedToNewcomers && _arriving.TryAdd(id, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            return !_closedToNewcomers && _arriving.TryAdd(greeting.Id, new Arriving(greeting, idleAt));
         }
     }
 
@@ -153,7 +155,7 @@ internal sealed class RelayRoster : IUpdateRelays
     /// </summary>
     public void Release(string id)
     {
-        TaskCompletionSource? place;
+        Arriving? place;
 
         lock (_gate)
         {
@@ -162,7 +164,7 @@ internal sealed class RelayRoster : IUpdateRelays
 
         if (place is not null)
         {
-            place.SetResult();
+            place.IsOver.SetResult();
             _changed();
         }
     }
@@ -223,7 +225,7 @@ internal sealed class RelayRoster : IUpdateRelays
             // One that is told to end keeps its place until it has gone, because the update waits for that.
             if (ending is null && _arriving.Remove(greeting.Id, out var place))
             {
-                place.SetResult();
+                place.IsOver.SetResult();
             }
 
             _ = _entries.TryGetValue(greeting.Id, out replaced);
@@ -347,7 +349,22 @@ internal sealed class RelayRoster : IUpdateRelays
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<RelayState> Conversations() => [.. Read().Select(StateOf)];
+    /// <remarks>With those whose greeting is being answered, because an update ends them too. One that dials again is in the list already.</remarks>
+    public IReadOnlyList<RelayState> Conversations()
+    {
+        lock (_gate)
+        {
+            var connected = Read();
+
+            return
+            [
+                .. connected.Select(StateOf),
+                .. _arriving.Values
+                    .Where(arriving => !connected.Any(relay => relay.Greeting.Id == arriving.Greeting.Id || (relay.Greeting.RelayPid is not 0 and var pid && pid == arriving.Greeting.RelayPid)))
+                    .Select(static arriving => StateOf(new NamedRelay(arriving.Greeting.Id, arriving.Greeting, arriving.IdleAt, CallInFlight: false, ConversationReading.Unread))),
+            ];
+        }
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<RelayState>> ConnectedWithNamesAsync() => [.. (await NamedAsync().ConfigureAwait(false)).Select(StateOf)];
@@ -481,7 +498,7 @@ internal sealed class RelayRoster : IUpdateRelays
             // For a relay whose greeting is being answered: it is in no list yet, and is told once it is.
             _ending = ending;
             entries = [.. _entries.Values];
-            arriving = [.. _arriving.Values.Select(static place => place.Task)];
+            arriving = [.. _arriving.Values.Select(static place => place.IsOver.Task)];
 
             // Marked before any is told, so a connection that closes on the notice is always read as the
             // update's end.
@@ -572,6 +589,13 @@ internal sealed class RelayRoster : IUpdateRelays
     /// <param name="Version">What it installs.</param>
     /// <param name="Now">Whether a person chose Install now, so that calls in flight are cut off.</param>
     private sealed record UpdateEnd(string Version, bool Now);
+
+    /// <summary>A relay whose greeting is being answered.</summary>
+    private sealed record Arriving(RelayGreeting Greeting, DateTimeOffset IdleAt)
+    {
+        /// <summary>Completes once the relay is served, or has gone when an update ended it before that.</summary>
+        public TaskCompletionSource IsOver { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     private sealed class Entry(RelayGreeting greeting, IRelayLink link)
     {

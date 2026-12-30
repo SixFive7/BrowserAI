@@ -286,6 +286,61 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// The notification after an update counts what the relays it ended need, and one whose greeting was being answered
+    /// is ended as well. A relay that dials again while its lost connection has not ended counts once.
+    /// </summary>
+    /// <param name="dialsAgain">Whether an earlier connection of the same relay is still there.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WhatARelayNeedsIsKeptAlsoWhenItsGreetingIsBeingAnsweredAsAnUpdateInstalls(bool dialsAgain)
+    {
+        const string Version = "1.2.0";
+
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var greeted = Task.CompletedTask;
+
+        await using var rig = await BackgroundServerRig.StartAsync(greeted: () => Volatile.Read(ref greeted));
+        using var core = new BackgroundUpdateRig();
+
+        // Both rigs stand for one PC, which has one clock.
+        rig.Clock.Advance(core.Clock.GetUtcNow() - rig.Clock.GetUtcNow());
+
+        using var lost = dialsAgain ? await rig.ConnectARelayAsync(core.Clock.GetUtcNow() + RelayConstants.IdleCountdown) : null;
+
+        Volatile.Write(ref greeted, answered.Task);
+
+        using var relay = await rig.ConnectAsync();
+        Task<string?> installing;
+
+        try
+        {
+            await relay.SendAsync(rig.Hello());
+            await Assert.That((await relay.NextAsync()).Result).IsNotNull();
+            await Assert.That(rig.Roster.Count).IsEqualTo(dialsAgain ? 1 : 0);
+
+            core.Client.Offer = BackgroundUpdateRig.Candidate(Version);
+
+            var updates = await core.StartAsync(relays: rig.Roster);
+
+            await Assert.That(core.EventsStartingWith("reconnects")).IsEmpty().Because("nothing installs unasked while a relay connects");
+
+            installing = updates.InstallNowAsync(Version, CancellationToken.None);
+            await WaitUntilAsync(() => core.EventsStartingWith("reconnects").Count is 1, "nothing was kept for the notification after the update");
+            await Assert.That(core.EventsStartingWith("reconnects")[0]).IsEqualTo($"reconnects {Version} [{nameof(RelayReconnect.McpReconnect)}]");
+        }
+        finally
+        {
+            // Also when this fails: the background ends only once every greeting is answered.
+            answered.SetResult();
+            lost?.Dispose();
+            relay.Dispose();
+        }
+
+        await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+    }
+
+    /// <summary>
     /// An update that a person installs asks no relay. One whose greeting is being answered at that moment is in
     /// nobody's list yet when the others are ended, so it is told as soon as it is, and the install waits until it has
     /// gone as it does for the others. No call of its client is run: the session it opened would end with the background.
