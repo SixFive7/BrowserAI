@@ -162,6 +162,47 @@ internal sealed partial class BackgroundPageFoldersTests
     }
 
     /// <summary>
+    /// A session can also be made during a measurement and be closed again before it ends. Then no look at the open ones
+    /// finds it, and the list of sessions that names it still gets its size.
+    /// </summary>
+    [Test]
+    public async Task ASessionThatIsMadeAndClosedDuringAMeasurementIsInTheAnswerOfTheListThatNamesIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-closed-again");
+
+        var index = new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance);
+        var first = SessionPath.For(await SessionAsync(scratch.Path, "first", 3_000));
+        var late = SessionPath.For(await SessionAsync(scratch.Path, "late", 5_000));
+        var entry = Path.Combine(index.Root, late.IndexKey);
+        var aside = Path.Combine(scratch.Path, "the-entry-of-the-late-one");
+        BackgroundPageFolders? folders = null;
+        Task<FolderMeasure>? listed = null;
+
+        await index.RecordAsync(first);
+        await index.RecordAsync(late);
+        File.Move(entry, aside);
+
+        folders = new BackgroundPageFolders(index, held, new ManualClock());
+
+        var measured = await folders.MeasureAsync();
+
+        await Assert.That(measured.Folders.Select(static folder => folder.Directory)).IsEquivalentTo([first.FullPath]);
+        await Assert.That((await listed!).ById(OpaqueId.Of(late.FullPath))?.Bytes).IsEqualTo(5_000 + Record.Length);
+
+        // Asked for once the measurement has read the index, and again when it has weighed what it found.
+        IEnumerable<string> held()
+        {
+            if (listed is null)
+            {
+                File.Move(aside, entry);
+                listed = folders!.ForAsync([first, late], SessionTimes.FolderSizesFreshFor);
+            }
+
+            return [];
+        }
+    }
+
+    /// <summary>
     /// One item for all folders would keep the page, and a click on BrowserAI, waiting for all of them.
     /// </summary>
     [Test]

@@ -60,9 +60,12 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
 
         var latest = Latest;
 
-        if (latest is null || sessions.Any(session => latest.ById(OpaqueId.Of(session.FullPath)) is null))
+        if (latest is null || misses(latest))
         {
-            return await MeasureAsync().ConfigureAwait(false);
+            var measured = await MeasureAsync().ConfigureAwait(false);
+
+            // That one can have begun before a session was made that is closed again by now. The next one has it.
+            return misses(measured) ? await MeasureAsync().ConfigureAwait(false) : measured;
         }
 
         var age = clock.GetElapsedTime(latest.Timestamp);
@@ -79,6 +82,8 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
         }
 
         return latest with { MeasuredAt = clock.GetUtcNow() - age };
+
+        bool misses(FolderMeasure measure) => sessions.Any(session => measure.ById(OpaqueId.Of(session.FullPath)) is null);
     }
 
     /// <summary>Runs one measurement, keeps it, and lets the next asker start another.</summary>
