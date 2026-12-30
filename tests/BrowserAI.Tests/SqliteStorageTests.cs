@@ -321,6 +321,45 @@ internal sealed class SqliteStorageTests
     }
 
     /// <summary>
+    /// A new store is made without a rollback journal beside it. One that is left there by a BrowserAI that was ended makes
+    /// every read refuse the folder for good, and its name is the longest of all: a folder as deep as a session's may be has
+    /// no room for it on a PC without long paths. A folder of that name stands where the file would come.
+    /// </summary>
+    [Test]
+    public async Task ANewStoreIsMadeWithoutARollbackJournal()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sqlite-no-journal");
+
+        var path = Path.Combine(scratch.Path, SessionStore.DataFileName);
+        var inTheWay = Directory.CreateDirectory($"{path}-journal");
+
+        // The control: a database that is made in SQLite's own way asks for that file.
+        using (var other = SqliteDatabase.OpenForWriting(path))
+        {
+            _ = Assert.Throws<SqliteException>(() => _ = other.Query("PRAGMA journal_mode=WAL;"));
+        }
+
+        await using (var writer = await SessionStore.OpenForWritingAsync(path))
+        {
+            await writer.AppendAsync(new StoredStatement("purpose", Now(), "the first statement"));
+        }
+
+        // The next holder finds the mode in the file, and goes on in it.
+        await using (var writer = await SessionStore.OpenForWritingAsync(path))
+        {
+            await writer.AppendAsync(new StoredStatement("purpose", Now(), "the second statement"));
+        }
+
+        inTheWay.Delete();
+
+        await Assert.That(SessionStores.JournalMode(path)).IsEqualTo("wal");
+
+        await using var reader = await SessionStore.OpenForReadingAsync(path);
+
+        await Assert.That((await reader.StatementsAsync()).Count).IsEqualTo(2);
+    }
+
+    /// <summary>
     /// A store with its tables and without a holder is a session that nobody made: it cannot be resumed, and an
     /// <c>init</c> finds a session in the way.
     /// </summary>

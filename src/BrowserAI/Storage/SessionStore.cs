@@ -304,12 +304,22 @@ internal sealed partial class SessionStoreConnection
     /// <summary>Opens for writing. The busy timeout comes before the first statement that contention can refuse, and the journal mode before the schema.</summary>
     private static SessionStoreConnection OpenForWriting(string path, DedicatedThread thread, Action<SessionStoreConnection>? first)
     {
+        // Asked before the open, which makes the file.
+        var isNew = new FileInfo(path) is not { Exists: true, Length: > 0 };
         var database = SqliteDatabase.OpenForWriting(path);
 
         try
         {
             database.SetBusyTimeout(SessionStore.BusyTimeout);
             database.SetLongestValue(SessionStore.MostReadAtOnce);
+
+            // A new file has nothing to go back to, and SQLite would still write a rollback journal beside it before the
+            // switch to the log. One that is left there, because this process is ended at that moment, makes every later
+            // read refuse the folder. And its name is longer than SessionPath leaves room for.
+            if (isNew)
+            {
+                _ = database.Query("PRAGMA journal_mode=OFF;");
+            }
 
             // The pragma answers with the mode the database ended up in, which can be another one without an error: on
             // a file system without shared memory it keeps the old mode, and then every commit would block the readers.

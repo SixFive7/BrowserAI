@@ -39,7 +39,8 @@ internal sealed class SessionPath
     /// <summary>
     /// The longest a session directory may be: <see cref="MaxPath"/> less its terminator and less the
     /// longest name anything puts directly inside it. That is SQLite's <c>browserai.data-shm</c>: its
-    /// file opens are bound by <c>MAX_PATH</c> too, and fail with <c>SQLITE_CANTOPEN</c>.
+    /// file opens are bound by <c>MAX_PATH</c> too, and fail with <c>SQLITE_CANTOPEN</c>. A rollback
+    /// journal would be longer, and the store makes none.
     /// </summary>
     /// <remarks>
     /// Asked here and not in <c>CanonicalPath</c>, because <c>browserai_list</c> may name a directory

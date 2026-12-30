@@ -28,8 +28,8 @@ internal static class SessionLayout
 
     /// <summary>
     /// The files SQLite keeps beside <see cref="DataFileName"/>: its write-ahead log, the log's index,
-    /// and a rollback journal, which exists only around a write the store makes before it switches to
-    /// the log.
+    /// and a rollback journal. The store makes no journal, and one that another version or another
+    /// program left there belongs to the record all the same.
     /// </summary>
     public static IReadOnlyList<string> DataCompanionFileNames { get; } =
         [DataFileName + "-wal", DataFileName + "-shm", DataFileName + "-journal"];
