@@ -211,6 +211,30 @@ foreach ($stray in $strays) {
     Remove-Item -LiteralPath $stray.FullName -Recurse -Force
 }
 
+$browsersJson = Join-Path $mcpDir 'node_modules' 'playwright-core' 'browsers.json'
+$browsers = (Get-Content -LiteralPath $browsersJson -Raw | ConvertFrom-Json).browsers
+$chromium = $browsers | Where-Object { $_.name -ceq 'chromium' } | Select-Object -First 1
+
+# The outer folder has underscores where the browser's name has dashes; the inner one
+# has dashes.
+function Get-BrowserDirectoryName {
+    param([Parameter(Mandatory)][pscustomobject] $Browser)
+
+    return "$($Browser.name -replace '-', '_')-$($Browser.revision)"
+}
+
+# Playwright's installer deletes the folder of a browser that is not marked as complete, also
+# while something runs from it. The program asks the same before its own downloads
+# (BrowserProvisioner.EmptyAsync). Asked here, because Node and the browser take long to come.
+$chromiumDir = Join-Path $BrowsersPath (Get-BrowserDirectoryName -Browser $chromium)
+if (-not $SkipBrowser -and -not (Test-Path -LiteralPath (Join-Path $chromiumDir 'INSTALLATION_COMPLETE'))) {
+    $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$chromiumDir\", [System.StringComparison]::OrdinalIgnoreCase) })
+
+    if ($running.Count -gt 0) {
+        throw "'$chromiumDir' is not marked as complete, and something runs from it (pid $($running.Id -join ', ')). The install of the browser would delete that folder. Close what runs there, and start this build again."
+    }
+}
+
 # ---------------------------------------------------------------------------
 # 2. node.exe, and Node's full LICENSE.
 # ---------------------------------------------------------------------------
@@ -303,18 +327,6 @@ Write-Host "node.exe --version: $reported"
 # ---------------------------------------------------------------------------
 # 3. The suite's browser. The product downloads its own.
 # ---------------------------------------------------------------------------
-
-$browsersJson = Join-Path $mcpDir 'node_modules' 'playwright-core' 'browsers.json'
-$browsers = (Get-Content -LiteralPath $browsersJson -Raw | ConvertFrom-Json).browsers
-$chromium = $browsers | Where-Object { $_.name -ceq 'chromium' } | Select-Object -First 1
-
-# The outer folder has underscores where the browser's name has dashes; the inner one
-# has dashes.
-function Get-BrowserDirectoryName {
-    param([Parameter(Mandatory)][pscustomobject] $Browser)
-
-    return "$($Browser.name -replace '-', '_')-$($Browser.revision)"
-}
 
 if ($SkipBrowser) {
     Write-Step 'Skipping the browser install (-SkipBrowser)'

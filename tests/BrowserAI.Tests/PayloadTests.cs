@@ -347,6 +347,35 @@ internal sealed partial class PayloadTests
     }
 
     /// <summary>
+    /// The payload build ends before it downloads anything when the browser of the tests runs and has lost the file that
+    /// marks it complete, because Playwright's installer deletes that folder. A browser that has the file is left alone by
+    /// the installer, so the build goes on.
+    /// </summary>
+    /// <remarks>As in <see cref="FromTheLockThePayloadBuildTakesWhatTheCommitRecords"/>, the script ends at its first read from nodejs.org.</remarks>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ThePayloadBuildEmptiesNoBrowserThatStillRuns(bool isComplete)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("payload-under-a-running-browser");
+        using var scope = new JobObjectScope();
+
+        var directory = Path.Combine(scratch.Path, "browsers", $"chromium-{BrowserAiPaths.ChromiumRevision}");
+        var (running, _) = await PlantedProcess.StartInAsync(scope, Path.Combine(directory, "chrome-win64"), directory);
+
+        if (isComplete)
+        {
+            await InstallationMarker.WriteAsync(directory);
+        }
+
+        var (_, _, said) = await BuildPayloadAsync(scratch.Path);
+
+        await Assert.That(said.Contains("Resolving the newest Node LTS", StringComparison.Ordinal)).IsEqualTo(isComplete).Because(said);
+        await Assert.That(said.Contains($"pid {running.Id}", StringComparison.Ordinal)).IsEqualTo(!isComplete).Because(said);
+    }
+
+    /// <summary>
     /// With <c>-FromLock</c> the payload build installs from the committed lock, asks for the Node the
     /// commit records, and leaves the lock as it is. Without it, npm resolves anew and its lock replaces
     /// the committed one.
@@ -360,17 +389,14 @@ internal sealed partial class PayloadTests
     [Property("Ring", "Scripts")]
     public async Task FromTheLockThePayloadBuildTakesWhatTheCommitRecords()
     {
-        const string Committed = "1.0.0";
-        const string Newest = "2.0.0";
-
-        var (taken, written, said) = await runAsync("from-lock", "-FromLock");
+        var (taken, written, said) = await runAsync("from-lock", "-SkipBrowser", "-FromLock");
 
         await Assert.That(taken).Contains(Committed);
         await Assert.That(taken).DoesNotContain(Newest);
         await Assert.That(written).IsEqualTo(LockOf(Committed));
         await Assert.That(said).Contains("Taking Node v20.0.0");
 
-        (taken, written, said) = await runAsync("newest");
+        (taken, written, said) = await runAsync("newest", "-SkipBrowser");
 
         await Assert.That(taken).Contains(Newest);
         await Assert.That(written).IsEqualTo(LockOf(Newest));
@@ -380,42 +406,63 @@ internal sealed partial class PayloadTests
         {
             using var scratch = await ScratchDirectory.CreateAsync("payload-" + label);
 
-            var recorded = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream", "payload")).FullName;
-            var tools = Directory.CreateDirectory(Path.Combine(scratch.Path, "tools")).FullName;
-            var snapshots = Directory.CreateDirectory(Path.Combine(scratch.Path, "upstream", "snapshots")).FullName;
-            var script = RepositoryLayout.ScriptIn(scratch.Path, "Build-Payload.ps1");
-            var kept = Path.Combine(recorded, "package-lock.json");
-
-            await TestFiles.CopyAsync(RepositoryLayout.Script("Build-Payload.ps1"), script);
-            await File.WriteAllTextAsync(Path.Combine(recorded, "package.json"), "{}");
-            await File.WriteAllTextAsync(kept, LockOf(Committed));
-            await File.WriteAllTextAsync(Path.Combine(snapshots, "tools-list.json"), "{\"resolvedFrom\":{\"node\":\"v20.0.0\"}}");
-            await File.WriteAllTextAsync(Path.Combine(tools, "newest.json"), LockOf(Newest));
-            await File.WriteAllTextAsync(
-                Path.Combine(tools, "npm.cmd"),
-                "@echo off\r\n"
-                + "if \"%1\"==\"install\" copy /y \"%~dp0newest.json\" package-lock.json >nul\r\n"
-                + "if \"%1\"==\"ci\" copy /y package-lock.json \"%~dp0installed.json\" >nul\r\n"
-                + "exit /b 0\r\n");
-
-            var run = await ChildRunner.RunAsync(
-                "pwsh",
-                ["-NoProfile", "-NonInteractive", "-File", script, "-SkipBrowser", "-BrowsersPath", Path.Combine(scratch.Path, "browsers"), .. arguments],
-                scratch.Path,
-                TestDefaults.ProcessHang,
-                new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
-                    ["HTTPS_PROXY"] = "http://127.0.0.1:9",
-                    ["NO_PROXY"] = null,
-                });
-            var output = run.StandardOutput + run.StandardError;
-            var installed = Path.Combine(tools, "installed.json");
-
-            await Assert.That(File.Exists(installed)).IsTrue().Because($"the script never came to `npm ci`: {output}");
-
-            return (await File.ReadAllTextAsync(installed), await File.ReadAllTextAsync(kept), output);
+            return await BuildPayloadAsync(scratch.Path, arguments);
         }
+    }
+
+    /// <summary>The version of Playwright that the lock of <see cref="BuildPayloadAsync"/> records.</summary>
+    private const string Committed = "1.0.0";
+
+    /// <summary>The version of Playwright that the npm of <see cref="BuildPayloadAsync"/> finds.</summary>
+    private const string Newest = "2.0.0";
+
+    /// <summary>
+    /// Runs a copy of the payload build in a folder, with an npm of its own that downloads nothing, until it asks
+    /// nodejs.org, where nobody answers.
+    /// </summary>
+    /// <param name="root">The folder, in which <c>browsers</c> is the browsers root.</param>
+    /// <param name="arguments">The script's arguments beside that root.</param>
+    /// <returns>The lock that npm installed, the lock that is in the repository after it, and what the script said.</returns>
+    private static async Task<(string Installed, string Kept, string Output)> BuildPayloadAsync(string root, params string[] arguments)
+    {
+        var recorded = Directory.CreateDirectory(Path.Combine(root, "upstream", "payload")).FullName;
+        var tools = Directory.CreateDirectory(Path.Combine(root, "tools")).FullName;
+        var snapshots = Directory.CreateDirectory(Path.Combine(root, "upstream", "snapshots")).FullName;
+        var script = RepositoryLayout.ScriptIn(root, "Build-Payload.ps1");
+        var kept = Path.Combine(recorded, "package-lock.json");
+
+        await TestFiles.CopyAsync(RepositoryLayout.Script("Build-Payload.ps1"), script);
+        await File.WriteAllTextAsync(Path.Combine(recorded, "package.json"), "{}");
+        await File.WriteAllTextAsync(kept, LockOf(Committed));
+        await File.WriteAllTextAsync(Path.Combine(snapshots, "tools-list.json"), "{\"resolvedFrom\":{\"node\":\"v20.0.0\"}}");
+        await File.WriteAllTextAsync(Path.Combine(tools, "newest.json"), LockOf(Newest));
+        await File.WriteAllBytesAsync(Path.Combine(tools, "browsers.json"), RepositoryCopy.Bytes(RepositoryCopy.BrowsersSnapshot));
+        await File.WriteAllTextAsync(
+            Path.Combine(tools, "npm.cmd"),
+            "@echo off\r\n"
+            + "if \"%1\"==\"install\" copy /y \"%~dp0newest.json\" package-lock.json >nul\r\n"
+            + "if \"%1\"==\"ci\" copy /y package-lock.json \"%~dp0installed.json\" >nul\r\n"
+            + "if \"%1\"==\"ci\" mkdir node_modules\\playwright-core\r\n"
+            + "if \"%1\"==\"ci\" copy /y \"%~dp0browsers.json\" node_modules\\playwright-core >nul\r\n"
+            + "exit /b 0\r\n");
+
+        var run = await ChildRunner.RunAsync(
+            "pwsh",
+            ["-NoProfile", "-NonInteractive", "-File", script, "-BrowsersPath", Path.Combine(root, "browsers"), .. arguments],
+            root,
+            TestDefaults.ProcessHang,
+            new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
+                ["HTTPS_PROXY"] = "http://127.0.0.1:9",
+                ["NO_PROXY"] = null,
+            });
+        var output = run.StandardOutput + run.StandardError;
+        var installed = Path.Combine(tools, "installed.json");
+
+        await Assert.That(File.Exists(installed)).IsTrue().Because($"the script never came to `npm ci`: {output}");
+
+        return (await File.ReadAllTextAsync(installed), await File.ReadAllTextAsync(kept), output);
     }
 
     /// <summary>A lock with one version of <c>@playwright/mcp</c> and the <c>playwright-core</c> it asks for.</summary>
