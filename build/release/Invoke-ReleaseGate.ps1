@@ -161,8 +161,11 @@ function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [strin
 
 # The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.
 function Read-Clearance([string] $Tag) {
-    & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '..' 'test' 'Get-ClearanceSnapshot.ps1') -Tag $Tag | Out-Null
-    if ($LASTEXITCODE -ne 0) { return $null }
+    $said = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '..' 'test' 'Get-ClearanceSnapshot.ps1') -Tag $Tag 2>&1 | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+    if ($LASTEXITCODE -ne 0) {
+        $said | ForEach-Object { Write-Host "$_" }
+        return $null
+    }
     try { $text = [System.IO.File]::ReadAllText((Join-Path $root '.work' 'clearance' "$Tag.txt")) } catch { return $null }
     if ($text.Trim().Length -eq 0) { return $null }
     return $text
@@ -193,6 +196,15 @@ function Remove-Coverage {
 
 function Test-Coverage {
     try { return [System.IO.File]::ReadAllText($coverage) -cmatch '(?m)^  filter +FULL RUN ' } catch { return $false }
+}
+
+# A run counts for the package in Releases, so the tests may look at no other one.
+foreach ($elsewhere in 'BROWSERAI_RELEASE_FEED', 'BROWSERAI_RELEASE_PACKAGE') {
+    if ([Environment]::GetEnvironmentVariable($elsewhere)) {
+        Write-Host "$elsewhere is set, so the tests would look at another package than the one in Releases, which the runs are counted for. Unset it."
+        Write-Host 'RELEASE-PS-REFUSED-ON-ENVIRONMENT'
+        exit 1
+    }
 }
 
 # The installer lock, held across all runs so that nobody installs between two of them.

@@ -117,6 +117,15 @@ unchanged() { # <tag>
   return 1
 }
 
+# A run counts for the package in Releases, so the tests may look at no other one.
+for elsewhere in BROWSERAI_RELEASE_FEED BROWSERAI_RELEASE_PACKAGE; do
+  if [ -n "${!elsewhere:-}" ]; then
+    echo "$elsewhere is set, so the tests would look at another package than the one in Releases, which the runs are counted for. Unset it."
+    echo 'RELEASE-BASH-REFUSED-ON-ENVIRONMENT'
+    exit 1
+  fi
+done
+
 # The installer lock, held across all runs by this bash process under its Windows pid.
 # The trap lets it go on every way out.
 winpid=$(cat /proc/$$/winpid)

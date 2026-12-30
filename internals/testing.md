@@ -60,7 +60,7 @@ Windows accepts `C:\` and `c:\` for the same folder, and programs hand over both
 ### What the scripts do around the run
 
 1. They take the installer lock, `.work/installer.lock`, with `build/test/InstallerLock.ps1`. The tests really install a test copy of BrowserAI for the current user, and only one run on the PC can do that at a time. The second waits up to thirty minutes. The empty file `.work/installer.lock.guard` beside it stays: it lets one of two runs at a time look at the lock and take it.
-2. They look at what the PC holds, with `build/test/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. A settings file of an AI app that is there and cannot be read counts as that. The log gives the command that removes it. For a program that still runs from the folder of the tests, `build/test/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
+2. They look at what the PC holds, with `build/test/Get-ClearanceSnapshot.ps1`, and stop when something of an earlier test is still there, or when they could not look. The log gives the command that removes what is still there. A settings file of an AI app that is there and cannot be read counts as not having looked: the log names the file and what is wrong with it. For a program that still runs from the folder of the tests, `build/test/Get-ScratchProcesses.ps1` finds it and prints the command that ends it.
 3. They pack the test copy of the installer from what you published.
 4. They remove what the last run wrote about itself, so that it cannot be taken for this run's.
 5. After the run they copy the folders of failed tests, look at the PC again and compare. They do so after a red run as well.
@@ -90,7 +90,7 @@ It compiles the tests and runs every one that needs nothing but that, in 2 to 3 
 - It takes no installer lock, and it compiles and works in folders of its own: `bin/Quick` and `.work/quick-scratch`. So it can run beside a full run, though both get slower. With `-Owed` it may publish, so wait with that until the full run is over.
 - Its build leaves out three slow analyzer rules, CA2000, CA5390 and CA5403. Every other build has them.
 - The mark stands under `[Test]`: `[Property("Ring", "Program")]`. You need not remember it. `SuiteEnvironment` fails a test that asks for something its mark does not allow, in every run, and the message has the line to write. A test without a mark is a quick one, so a new test never falls out of every run.
-- Which part of the code asks for which group stands in a table in the script. A file that no line of it knows asks for all of them. A test file asks for the groups of its own tests, and of the tests in other files that use something of it.
+- Which part of the code asks for which group stands in a table in the script. A file that no line of it knows asks for all of them. A test file asks for the groups of its own tests, and of the tests in other files that use something of it. A file in `Harness` that no other file there uses asks for the groups of the tests that use it.
 
 ### One test, or a few
 
@@ -116,7 +116,7 @@ The four scripts set what they need. The rest is for you, or for a test.
 | `BROWSERAI_INSTALLER_LOCK_HELD` | All four scripts | Says that the script holds the installer lock, so that the run does not wait for it |
 | `BROWSERAI_QUICK_CHECK` | [The quick check](#while-you-work-the-quick-check) | The groups that the run has, such as `Quick,Program`, or `1` for a run that names none. It takes no installer lock and does not look at what the PC holds. It fails when it has no filter, when its filter gave it other tests than those groups have, or when it is a release run too |
 | `BROWSERAI_FIRST_RUN_CACHE` | You | With `off`, the test of a first start downloads its browser, whatever the cache holds |
-| `BROWSERAI_RELEASE_PACKAGE`, `BROWSERAI_RELEASE_FEED` | You | A packed `.nupkg`, or a folder with an installer and its feed, to test in place of those in `Releases` |
+| `BROWSERAI_RELEASE_PACKAGE`, `BROWSERAI_RELEASE_FEED` | You | A packed `.nupkg`, or a folder with an installer and its feed, to test in place of those in `Releases`. The two scripts of a release refuse to start with one of them, because they count their runs for the package in `Releases` |
 | `BROWSERAI_EXPECTED_ABSENT` | Nobody today | What this PC cannot have, or `none`. Anything else that is missing then fails the run |
 | `BROWSERAI_FILTER_PROBE`, `BROWSERAI_SCRATCH_RECLAIM_PROBE`, `BROWSERAI_SUITE_WINDOW_PLANT`, `BROWSERAI_TOOL_LIST_PLANT` | A test, for a second test program that it starts | Tells that second program what to do or to write down. Do not set one yourself |
 

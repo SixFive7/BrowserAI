@@ -396,8 +396,9 @@ internal sealed class GateDriverTests
 
     /// <summary>
     /// A driver whose before snapshot was not made runs nothing, although the clean one of an earlier run under the
-    /// same name is still there.
+    /// same name is still there. Its log has why there is none.
     /// </summary>
+    /// <remarks>The log of a driver in PowerShell has its standard output alone.</remarks>
     [Test]
     [Property("Ring", "Scripts")]
     [Arguments("Invoke-OrdinaryGate.ps1")]
@@ -418,8 +419,34 @@ internal sealed class GateDriverTests
 
         await Assert.That(exit).IsEqualTo(1).Because(said);
         await Assert.That(said).Contains("=== CLEARANCE BEFORE gate-arm COULD NOT BE READ - NOTHING RUNS ===").Because(said);
+        await Assert.That(said.Split('\n').Select(static line => line.Trim())).Contains(GateTree.WhyThereIsNoSnapshot).Because(said);
 
         await RanNothingAsync(tree, ran, said, "its before snapshot was not made");
+    }
+
+    /// <summary>
+    /// A release half counts its runs for the package in <c>Releases</c>, so it refuses to start where the tests would
+    /// take another one, and says which variable does that.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-ReleaseGate.ps1", ReleaseLayout.FeedVariable)]
+    [Arguments("Invoke-ReleaseGate.ps1", SuiteEnvironment.ReleasePackageVariable)]
+    [Arguments("invoke-release-gate.sh", ReleaseLayout.FeedVariable)]
+    [Arguments("invoke-release-gate.sh", SuiteEnvironment.ReleasePackageVariable)]
+    public async Task AReleaseHalfRefusesToTestAnotherPackageThanTheOneItCounts(string driver, string variable)
+    {
+        using var tree = await GateTree.CreateAsync(driver, "gate-driver-elsewhere");
+
+        tree.Inherited[variable] = tree.PathOf("elsewhere");
+
+        var (_, exit, said) = await tree.RunAsync([]);
+
+        await Assert.That(exit).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains($"{variable} is set").Because(said);
+        await Assert.That(said).DoesNotContain(tree.Outcome).Because(said);
+        await Assert.That(await tree.EventsAsync()).IsEmpty().Because(said);
+        await Assert.That(await tree.GreenRunsAsync()).IsEmpty();
     }
 
     /// <summary>
@@ -570,6 +597,9 @@ internal sealed class GateDriverTests
         /// <summary>The block <see cref="LeaveAnOlderCoverageBlockAsync"/> leaves.</summary>
         public const string CoverageOfAnEarlierRun = "the coverage block of an earlier run";
 
+        /// <summary>What the stand-in snapshot says on its standard error when it ends with an error.</summary>
+        public const string WhyThereIsNoSnapshot = "the stand-in could not read a settings file";
+
         private const string Tag = "gate-arm";
 
         /// <summary>What the full package in the tree holds.</summary>
@@ -644,6 +674,9 @@ internal sealed class GateDriverTests
         /// </summary>
         public Dictionary<string, string[]?> Snapshots { get; } = [];
 
+        /// <summary>The variables that the shell of the driver has beside this harness's own. Set before the driver runs.</summary>
+        public Dictionary<string, string> Inherited { get; } = [];
+
         /// <summary>The lines that the stand-in snapshot has beside its clean one. Set before the driver runs.</summary>
         public string[] SnapshotFlags { get; set; } = [];
 
@@ -708,7 +741,7 @@ internal sealed class GateDriverTests
                 (true, true) => ["--noprofile", "--norc", driver, Runs.ToString(CultureInfo.InvariantCulture), Tag],
             };
 
-            var running = await _scope.LaunchWithAsync(_shell, _scratch.Path, ChildEnvironment.Build([standIns]), arguments);
+            var running = await _scope.LaunchWithAsync(_shell, _scratch.Path, ChildEnvironment.Build([standIns, .. Inherited]), arguments);
             var finished = await running.WaitForExitAsync(TestDefaults.ProcessHang);
 
             return (finished, running.TryReadExitCode(), await _scope.SaidByAsync(running.Id));
@@ -817,7 +850,7 @@ internal sealed class GateDriverTests
                 param([string] $Tag)
                 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
                 Add-Content -LiteralPath (Join-Path $root 'events.txt') -Value "snapshot $Tag"
-                if (Test-Path -LiteralPath (Join-Path $root 'snapshots' "$Tag.fails")) { exit 1 }
+                if (Test-Path -LiteralPath (Join-Path $root 'snapshots' "$Tag.fails")) { Write-Error 'the stand-in could not read a settings file' -ErrorAction Continue; exit 1 }
                 $clearance = Join-Path $root '.work' 'clearance'
                 $null = New-Item -ItemType Directory -Force -Path $clearance
                 $own = Join-Path $root 'snapshots' "$Tag.txt"
@@ -847,7 +880,9 @@ internal sealed class GateDriverTests
                     param([switch] $NoProfile, [switch] $NonInteractive, [string] $File, [string] $Tag, [switch] $TestPackOnly, [switch] $FromReleasePublish)
                     if ($Tag) { & $File -Tag $Tag } elseif ($File -like '*Get-PackageDigest.ps1') { & $File } else { & $File -TestPackOnly:$TestPackOnly -FromReleasePublish:$FromReleasePublish }
                 }
-                & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}}
+                & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}} 2>&1 | ForEach-Object {
+                    if ($_ -is [System.Management.Automation.ErrorRecord]) { "beside the log: $_" } else { $_ }
+                }
                 exit $LASTEXITCODE
                 """);
         }
@@ -873,7 +908,7 @@ internal sealed class GateDriverTests
             return File.WriteAllTextAsync(PathOf("stand-ins.sh"), $$"""
                 snapshot() {
                   echo "snapshot $1" >> '{{root}}/events.txt'
-                  [ -f "{{root}}/snapshots/$1.fails" ] && return 1
+                  if [ -f "{{root}}/snapshots/$1.fails" ]; then echo '{{WhyThereIsNoSnapshot}}' >&2; return 1; fi
                   local own="{{root}}/snapshots/$1.txt"
                   [ -f "$own" ] || own='{{root}}/snapshots/clean.txt'
                   mkdir -p '{{root}}/.work/clearance' && cp "$own" "{{root}}/.work/clearance/$1.txt"

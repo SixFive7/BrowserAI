@@ -139,10 +139,14 @@ function Copy-Kept([string] $Root, [string] $Tag, [string[]] $Before, [string] $
 }
 
 # One reading of this PC, as its text, or $null when it was not made. In a process of its
-# own, whose exit code says so.
+# own, whose exit code says so. What it says about that goes to its standard error, and the
+# log of this script has only what stands on standard output.
 function Read-Clearance([string] $Tag) {
-    & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag $Tag | Out-Null
-    if ($LASTEXITCODE -ne 0) { return $null }
+    $said = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Get-ClearanceSnapshot.ps1') -Tag $Tag 2>&1 | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+    if ($LASTEXITCODE -ne 0) {
+        $said | ForEach-Object { Write-Host "$_" }
+        return $null
+    }
     try { $text = [System.IO.File]::ReadAllText((Join-Path $root '.work' 'clearance' "$Tag.txt")) } catch { return $null }
     if ($text.Trim().Length -eq 0) { return $null }
     return $text
