@@ -28,7 +28,7 @@ public static class Render
     const string Login = @"C:\Work\webshop\sessions\login-after-reload";
 
     static ConnectionEntry C(int pid, string client, string v, string folder, bool runs) =>
-        new ConnectionEntry(pid + "-1", pid, 0, client, v, folder, runs);
+        new ConnectionEntry(pid + "-1", pid, client, v, folder, runs);
 
     static SessionsSnapshot Busy(DateTimeOffset now)
     {

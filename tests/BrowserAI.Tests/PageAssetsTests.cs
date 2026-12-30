@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using BrowserAI.Page;
+using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
@@ -28,5 +29,35 @@ internal sealed class PageAssetsTests
         await Assert.That(PageAssets.Css + PageAssets.Script).DoesNotContain("{{");
         await Assert.That(PageAssets.Css + PageAssets.Script).DoesNotContain("SPDX");
         await Assert.That(PageAssets.Css + PageAssets.Script).DoesNotContain("\r");
+    }
+
+    /// <summary>
+    /// The pictures of the page are taken from files that a script writes through the page's own code. No build
+    /// compiles that script, so a change of the page would break it until somebody takes the pictures again.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task TheScriptBehindThePicturesWritesThePagesAndTheCardsThatArePhotographed()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-pictures");
+        var pictures = Path.Combine(RepositoryLayout.Root.FullName, "build", "pictures");
+
+        var run = await ChildRunner.RunAsync(
+            "pwsh",
+            ["-NoProfile", "-NonInteractive", "-File", Path.Combine(pictures, "render.ps1"), "-Libraries", AppContext.BaseDirectory, "-Out", scratch.Path],
+            RepositoryLayout.Root.FullName,
+            TestDefaults.ProcessHang);
+
+        await Assert.That(run.ExitCode ?? -1).IsEqualTo(0).Because(run.StandardOutput + run.StandardError);
+
+        var shoot = await File.ReadAllTextAsync(Path.Combine(pictures, "shoot.js"));
+
+        foreach (var (page, card) in new[] { ("sessions", "inspector"), ("home", "card-install"), ("setup", "client-claude-code"), ("storage", "card spaced") })
+        {
+            var written = await File.ReadAllTextAsync(Path.Combine(scratch.Path, page + ".html"));
+
+            await Assert.That(shoot).Contains(page).And.Contains(card.Replace(' ', '.'));
+            await Assert.That(written).Contains($"\"{card}").Because($"{page}.html ends its picture there");
+        }
     }
 }
