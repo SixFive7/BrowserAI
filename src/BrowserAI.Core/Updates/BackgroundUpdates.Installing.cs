@@ -121,8 +121,8 @@ internal sealed partial class BackgroundUpdates
 
     /// <summary>
     /// Begins an install that asks nobody, unless an app connected or is connecting since the relays were
-    /// read, or a check found a newer version since, whose download deletes this package. The relay's arrival or
-    /// the end of that check brings the next look.
+    /// read, or came and left a call that runs, or a check found a newer version since, whose download deletes
+    /// this package. The relay's arrival, its going or the end of that check brings the next look.
     /// </summary>
     private bool TakesTheInstall(UpdateCandidate candidate)
     {
@@ -132,12 +132,14 @@ internal sealed partial class BackgroundUpdates
             return false;
         }
 
+        // Only from here on can no app come, begin a call and go unseen.
+        var isFree = TryRead(out var sessions, out var relays, out var calls) && !Holding.Of(_clock.GetUtcNow(), sessions, relays, calls).Any;
         bool begins;
         bool installing;
 
         lock (_gate)
         {
-            begins = !_disposed && _phase is Phase.Held && _downloading is null && ReferenceEquals(_held, candidate);
+            begins = isFree && !_disposed && _phase is Phase.Held && _downloading is null && ReferenceEquals(_held, candidate);
 
             if (begins)
             {

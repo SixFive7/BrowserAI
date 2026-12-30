@@ -117,8 +117,9 @@ internal sealed partial class BackgroundUpdates
     /// <summary>Every relay said yes: one last look at what holds, then the commit, after which nothing calls the update off.</summary>
     private void Commit(UpdateAttempt attempt)
     {
+        // Looked at twice: only once no app is taken any more can none come, begin a call and go unseen.
         var began = WhatBeganToHold(attempt)
-            ?? (_relays.TryCloseToNewcomers(attempt.Asked) ? null : "an app connected while the question was out");
+            ?? (_relays.TryCloseToNewcomers(attempt.Asked) ? WhatBeganToHold(attempt) : "an app connected while the question was out");
         IBackgroundUpdateClient? client = null;
         var installs = false;
         var takenOver = false;

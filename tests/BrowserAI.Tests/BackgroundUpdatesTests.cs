@@ -673,6 +673,52 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// An app that connects, starts a long call and leaves, all of it between the look at what runs and the moment from
+    /// which no app is taken: that call holds the update as any other does.
+    /// </summary>
+    /// <param name="anotherAgreed">Whether another app was asked and said yes, or there was nobody to ask.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ACallThatBeginsRightBeforeAnInstallHoldsTheUpdate(bool anotherAgreed)
+    {
+        using var rig = new BackgroundUpdateRig();
+        var calls = 0;
+
+        if (anotherAgreed)
+        {
+            rig.Relays.Connect(QuietRelay(rig, "a"));
+        }
+
+        rig.Sessions.CallsThatRun = () => calls;
+        rig.Relays.Answer = _ => Yes(rig);
+        rig.Relays.BeforeItCloses = () =>
+        {
+            calls = 1;
+            rig.Relays.BeforeItCloses = null;
+        };
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        // The background says so of an app that has gone.
+        updates.Changed();
+        rig.Settle();
+
+        await Assert.That(calls).IsEqualTo(1).Because("the control: the install was about to begin");
+        await Assert.That(rig.EventsStartingWith("end relays")).IsEmpty();
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+
+        calls = 0;
+        updates.Changed();
+        rig.Settle();
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
     /// <summary>An app whose greeting is being answered sends its first call at once, and nothing installs under that call.</summary>
     [Test]
     public async Task AnUpdateThatAsksNobodyWaitsForAnAppThatIsConnecting()
