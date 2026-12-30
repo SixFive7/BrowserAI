@@ -47,6 +47,48 @@ internal sealed partial class PayloadTests
         await Assert.That(dependencies[0].Value).IsEqualTo("latest");
     }
 
+    /// <summary>
+    /// A payload without one of the files that an install cannot do without says which one, also when the file is there
+    /// and empty. They are the ones that the Playwright in the payload loads.
+    /// </summary>
+    [Test]
+    public async Task APayloadThatLacksAFileOfPlaywrightNamesIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("payload-lacks-a-file");
+
+        var payload = await ScriptedPayload.CreateAsync(Path.Combine(scratch.Path, "payload"), "// Never run here.");
+        var whole = RepositoryPayload.Layout;
+        var library = Path.Combine(Path.GetDirectoryName(whole.BrowsersManifest)!, "lib");
+
+        // As cli.js begins an install. It then downloads in a process of its own, which runs the last script.
+        var (exit, loaded) = await RunAsync(
+            whole.NodeExecutable,
+            [
+                "-e",
+                "const lib = process.argv[1]; const { program } = require(lib + '/utilsBundle'); require(lib + '/coreBundle').libCli.decorateProgram(program); console.log(Object.keys(require.cache).join('|'));",
+                library,
+            ]);
+
+        await Assert.That(exit).IsEqualTo(0).Because(loaded);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(library, "coreBundle.js"))).Contains("libPath(\"entry\", \"oopBrowserDownload.js\")");
+        await Assert.That(whole.PlaywrightFiles).IsEquivalentTo(loaded.Trim().Split('|').Append(Path.Combine(library, "entry", "oopBrowserDownload.js")));
+
+        // The control: neither payload lacks anything.
+        payload.Verify();
+        whole.Verify();
+
+        foreach (var file in payload.PlaywrightFiles)
+        {
+            await File.WriteAllBytesAsync(file, []);
+            await Assert.That(payload.Verify).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
+
+            File.Delete(file);
+            await Assert.That(payload.Verify).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
+
+            await File.WriteAllTextAsync(file, "{}");
+        }
+    }
+
     [Test]
     public async Task TheLockRecordsUpstreamsOwnExactPinOfPlaywrightCore()
     {

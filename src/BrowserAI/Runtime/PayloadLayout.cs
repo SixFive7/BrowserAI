@@ -15,6 +15,9 @@ internal sealed class PayloadLayout(string? root = null)
     /// <summary>The payload directory's name beside the binary, in an installed BrowserAI's <c>current</c> folder too.</summary>
     public const string DirectoryName = "payload";
 
+    private static readonly string[] NamesInPlaywrightCore =
+        ["browsers.json", "package.json", @"lib\bootstrap.js", @"lib\coreBundle.js", @"lib\utilsBundle.js", @"lib\entry\oopBrowserDownload.js"];
+
     /// <summary>The payload directory.</summary>
     public string Root { get; } = root ?? Path.Combine(AppContext.BaseDirectory, DirectoryName);
 
@@ -29,17 +32,22 @@ internal sealed class PayloadLayout(string? root = null)
     public string BrowsersManifest =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "browsers.json");
 
+    /// <summary>What <c>cli.js</c> loads of <c>playwright-core</c> when it installs a browser, and the script of the process that it downloads in.</summary>
+    /// <remarks><c>PayloadTests</c> compares the list with what the Playwright in the payload loads.</remarks>
+    public IReadOnlyList<string> PlaywrightFiles =>
+        [.. NamesInPlaywrightCore.Select(name => Path.Combine(Root, "mcp", "node_modules", "playwright-core", name))];
+
     /// <summary><c>playwright-core</c>'s own trace viewer, the static page in which a session's trace opens.</summary>
     /// <remarks>List the folder and never name its files: each name carries a hash that changes with every upstream build.</remarks>
     public string TraceViewer =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "lib", "vite", "traceViewer");
 
-    /// <summary>Checks that the payload's two required files are there and not empty, so that an incomplete payload names what is missing.</summary>
+    /// <summary>Checks that the files without which Playwright installs no browser are there and not empty, so that an incomplete payload names what is missing.</summary>
     /// <remarks>Node runs an empty script without an error, so nothing else would say so.</remarks>
     /// <exception cref="FileNotFoundException">One of them is missing or empty.</exception>
     public void Verify()
     {
-        foreach (var file in new[] { NodeExecutable, PlaywrightMcpCli })
+        foreach (var file in (string[])[NodeExecutable, PlaywrightMcpCli, .. PlaywrightFiles])
         {
             if (new FileInfo(file) is not { Exists: true, Length: > 0 })
             {

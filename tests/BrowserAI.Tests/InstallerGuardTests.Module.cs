@@ -24,13 +24,8 @@ internal sealed partial class InstallerGuardTests
         using var scratch = await ScratchDirectory.CreateAsync("installer-guard-others");
         await using var stranger = LocalServer.Answering(Download());
 
-        var payload = new PayloadLayout(Path.Combine(scratch.Path, "payload"));
-
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.PlaywrightMcpCli)!);
-        await PathAliases.JunctionAsync(Path.GetDirectoryName(payload.NodeExecutable)!, Path.GetDirectoryName(RepositoryPayload.Layout.NodeExecutable)!);
-
-        await File.WriteAllTextAsync(
-            payload.PlaywrightMcpCli,
+        var payload = await ScriptedPayload.CreateAsync(
+            Path.Combine(scratch.Path, "payload"),
             $$"""
             const { fork } = require('node:child_process');
             const plain = '{{stranger.Address}}';

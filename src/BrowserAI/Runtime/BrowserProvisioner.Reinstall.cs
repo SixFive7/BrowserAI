@@ -106,11 +106,11 @@ internal sealed partial class BrowserProvisioner
 
         try
         {
-            await FileSystemThread.RunAsync(() => TryToWriteInHere(downloads)).ConfigureAwait(false);
+            await FileSystemThread.RunAsync(() => TryToWriteInHere(downloads, BrowsersDirectory)).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
-            return $"a browser is downloaded into '{downloads}', and no file or folder can be made there. {refused.Message}";
+            return $"a browser is downloaded into '{downloads}' and unpacked into '{BrowsersDirectory}', and Windows does not let BrowserAI make a file or a folder there. {refused.Message}";
         }
 
         return await JobLauncher.WhyNotAProgramAsync(_payload.NodeExecutable).ConfigureAwait(false)
@@ -118,23 +118,25 @@ internal sealed partial class BrowserProvisioner
     }
 
     /// <summary>
-    /// Makes a folder, and a file in it and a folder beside it that go at once. The start of an installer deletes the
-    /// folder and makes it again, and whether that may be is the right of the folder above.
+    /// Makes a folder, and a file in it, a folder beside it and one in the browsers folder, which go at once. The start of
+    /// an installer deletes the first and makes it again, and Playwright makes the one of the browser. Whether that may be
+    /// is the right of the folder above.
     /// </summary>
     /// <remarks>
     /// What is in the folder stays, because another process may be downloading into it. The file is empty: a full disk is
     /// no reason to refuse, because the delete makes room.
     /// </remarks>
-    private static void TryToWriteInHere(string directory)
+    private static void TryToWriteInHere(string directory, string browsers)
     {
         _ = FileSystemThread.Here.CreateDirectory(directory);
 
         File.OpenHandle(Path.Combine(directory, $"{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.Asynchronous | FileOptions.DeleteOnClose).Dispose();
 
-        var beside = $"{directory}-{Guid.NewGuid():N}.tmp";
-
-        _ = FileSystemThread.Here.CreateDirectory(beside);
-        TreeDelete.RemoveHere(beside, []);
+        foreach (var tried in (string[])[$"{directory}-{Guid.NewGuid():N}.tmp", Path.Combine(browsers, $"{Guid.NewGuid():N}.tmp")])
+        {
+            _ = FileSystemThread.Here.CreateDirectory(tried);
+            TreeDelete.RemoveHere(tried, []);
+        }
     }
 
     /// <summary>Where each shared component is, or would be, in the order of <see cref="ProvisionedBrowsers.SharedComponents"/>.</summary>

@@ -176,6 +176,10 @@ internal sealed class FakeInstaller : IInstallerRun
             {
                 // Disposed with the rig before the test released it.
             }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                installer.FailWith(failure);
+            }
         });
 
         return installer;
@@ -219,6 +223,10 @@ internal sealed class FakeInstaller : IInstallerRun
             {
                 // Disposed with the rig before the test released it.
             }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                installer.FailWith(failure);
+            }
         });
 
         return installer;
@@ -242,6 +250,17 @@ internal sealed class FakeInstaller : IInstallerRun
 
         _stopped.Cancel();
         _stopped.Dispose();
+    }
+
+    /// <summary>
+    /// Ends the install when it cannot write, as a real installer does. A double that only stopped would keep the product
+    /// waiting until its limit for an install that writes nothing.
+    /// </summary>
+    private void FailWith(Exception failure)
+    {
+        Output = $"Error: {failure.Message}";
+        ExitCode = 1;
+        HasExited = true;
     }
 
     /// <summary>
@@ -342,6 +361,10 @@ internal sealed class FakeInstaller : IInstallerRun
             catch (OperationCanceledException)
             {
                 // Stopped by a cap or by the disposal.
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                installer.FailWith(failure);
             }
         });
 

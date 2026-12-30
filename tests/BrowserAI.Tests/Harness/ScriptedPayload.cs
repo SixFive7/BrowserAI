@@ -24,7 +24,13 @@ internal static class ScriptedPayload
         await PathAliases.JunctionAsync(Path.GetDirectoryName(payload.NodeExecutable)!, Path.GetDirectoryName(RepositoryPayload.Layout.NodeExecutable)!);
         await File.WriteAllTextAsync(payload.PlaywrightMcpCli, script);
 
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.BrowsersManifest)!);
+        // They are there, as in a whole payload, and the test's own script loads none of them.
+        foreach (var loaded in payload.PlaywrightFiles)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(loaded)!);
+            await File.WriteAllTextAsync(loaded, "{}");
+        }
+
         await File.WriteAllBytesAsync(payload.BrowsersManifest, await File.ReadAllBytesAsync(RepositoryPayload.Layout.BrowsersManifest));
 
         return payload;

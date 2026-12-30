@@ -89,6 +89,7 @@ internal sealed class ReinstallBrowserTests
         var downloads = BrowserProvisioner.DownloadDirectoryOf(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium);
 
         await Assert.That(string.Join("|", Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(downloads)!, "*", SearchOption.AllDirectories))).IsEqualTo(downloads);
+        await Assert.That(Directory.EnumerateDirectories(sessions.Environment.Paths.BrowsersDirectory, "*.tmp")).IsEmpty();
     }
 
     /// <summary>
@@ -104,6 +105,10 @@ internal sealed class ReinstallBrowserTests
     [Arguments(ProvisionedBrowsers.Shared, "an empty cli.js")]
     [Arguments(ProvisionedBrowsers.Chromium, "an empty node.exe")]
     [Arguments(ProvisionedBrowsers.Shared, "an empty node.exe")]
+    [Arguments(ProvisionedBrowsers.Chromium, "no coreBundle.js")]
+    [Arguments(ProvisionedBrowsers.Shared, "no coreBundle.js")]
+    [Arguments(ProvisionedBrowsers.Chromium, "an empty coreBundle.js")]
+    [Arguments(ProvisionedBrowsers.Shared, "an empty coreBundle.js")]
     [Arguments(ProvisionedBrowsers.Chromium, "a cli.js that somebody holds")]
     [Arguments(ProvisionedBrowsers.Shared, "a cli.js that somebody holds")]
     [Arguments(ProvisionedBrowsers.Chromium, "a script behind cli.js that somebody holds")]
@@ -113,6 +118,8 @@ internal sealed class ReinstallBrowserTests
     [Arguments(ProvisionedBrowsers.Shared, "no right to write a download")]
     [Arguments(ProvisionedBrowsers.Chromium, "no right to make the folder for a download again")]
     [Arguments(ProvisionedBrowsers.Shared, "no right to make the folder for a download again")]
+    [Arguments(ProvisionedBrowsers.Chromium, "no right to make the folder of a browser")]
+    [Arguments(ProvisionedBrowsers.Shared, "no right to make the folder of a browser")]
     public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target, string fault)
     {
         using var scratch = await ScratchDirectory.CreateAsync("reinstall-incomplete-payload");
@@ -155,6 +162,16 @@ internal sealed class ReinstallBrowserTests
                 await File.WriteAllBytesAsync(payload.PlaywrightMcpCli, []);
                 break;
 
+            case "no coreBundle.js":
+                named = payload.PlaywrightFiles.Single(static file => file.EndsWith("coreBundle.js", StringComparison.Ordinal));
+                File.Delete(named);
+                break;
+
+            case "an empty coreBundle.js":
+                named = payload.PlaywrightFiles.Single(static file => file.EndsWith("coreBundle.js", StringComparison.Ordinal));
+                await File.WriteAllBytesAsync(named, []);
+                break;
+
             case "an empty node.exe":
                 // In the payload that folder is a link to the real one.
                 named = payload.NodeExecutable;
@@ -191,6 +208,7 @@ internal sealed class ReinstallBrowserTests
 
             // An installer empties the folder by deleting it, and makes it again.
             "no right to make the folder for a download again" => DirectoryDenial.Apply(Path.GetDirectoryName(downloads)!, FileSystemRights.CreateDirectories, InheritanceFlags.None, PropagationFlags.None),
+            "no right to make the folder of a browser" => DirectoryDenial.Apply(browsers, FileSystemRights.CreateDirectories, InheritanceFlags.None, PropagationFlags.None),
             _ => null,
         };
 
