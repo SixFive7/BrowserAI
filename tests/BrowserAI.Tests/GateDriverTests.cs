@@ -155,6 +155,36 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
+    /// The push counts whole lines, so a green run stands on a line of its own also behind one that was never finished,
+    /// and a finished line gets no empty one behind it.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-ReleaseGate.ps1")]
+    [Arguments("invoke-release-gate.sh")]
+    public async Task AGreenRunStandsOnALineOfItsOwnBehindOneThatWasNeverFinished(string driver)
+    {
+        const string Unfinished = "0123456789abcdef PowerShell broken-off";
+
+        using var tree = await GateTree.CreateAsync(driver, "gate-driver-unfinished");
+
+        tree.Runs = 2;
+
+        var record = tree.PathOf(".work", "suite", "release-runs.txt");
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(record)!);
+        await File.WriteAllTextAsync(record, Unfinished);
+        await File.WriteAllTextAsync(tree.PathOf("document.txt"), GreenSummary);
+
+        var (_, exit, said) = await tree.RunAsync([$"{(tree.Bash ? "cat" : "type")} {tree.Quoted(tree.PathOf("document.txt"))}"]);
+        var first = tree.OneGreenRun("total 3 failed 0 skipped 0");
+        var second = first.Replace(tree.RunTag, $"{tree.Prefix}-2", StringComparison.Ordinal);
+
+        await Assert.That(exit).IsEqualTo(0).Because(said);
+        await Assert.That(await tree.GreenRunsAsync()).IsEqualTo($"{Unfinished} | {first} | {second}").Because(said);
+    }
+
+    /// <summary>
     /// A driver copies every folder under <c>.work\kept</c> to its run's records and names each
     /// one, in its own output and in the run's log, with whether this run kept it. A folder it
     /// could not copy whole is named too.

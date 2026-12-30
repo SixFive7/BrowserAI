@@ -162,8 +162,11 @@ function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [strin
         return
     }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    $record = Join-Path $root '.work' 'suite' 'release-runs.txt'
+    # On a line of its own, also behind one that was never finished: only whole lines count.
+    $end = if ([System.IO.File]::Exists($record) -and [System.IO.File]::ReadAllText($record) -notmatch '(^|\n)\z') { "`r`n" }
     # A line that cannot be written stops the gate, where Add-Content would let it go on.
-    [System.IO.File]::AppendAllText((Join-Path $root '.work' 'suite' 'release-runs.txt'), "$Commit PowerShell $Tag $at $said package $Package`r`n")
+    [System.IO.File]::AppendAllText($record, "$end$Commit PowerShell $Tag $at $said package $Package`r`n")
 }
 
 # The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.

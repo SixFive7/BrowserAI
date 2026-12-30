@@ -72,7 +72,7 @@ count_of() { # <count> <log>
 # nothing was skipped, and every file of a release was there. Of any other it says that it
 # does not count. It fails when the line could not be written.
 add_green_run() { # <commit> <package> <tag> <log>
-  local failed skipped said
+  local failed skipped said end='' record=.work/suite/release-runs.txt
   failed=$(count_of failed "$4")
   skipped=$(count_of skipped "$4")
   said="total $(count_of total "$4") failed $failed skipped $skipped"
@@ -84,7 +84,9 @@ add_green_run() { # <commit> <package> <tag> <log>
     echo "run $3 does not count for the release: the package, the installer and the feed were not all in Releases when it started"
     return
   fi
-  echo "$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2" >> .work/suite/release-runs.txt
+  # On a line of its own, also behind one that was never finished: only whole lines count.
+  if [ -s "$record" ] && [ "$(tail -c 1 "$record" | wc -l)" -eq 0 ]; then end=$'\n'; fi
+  echo "$end$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2" >> "$record"
 }
 
 # One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not
