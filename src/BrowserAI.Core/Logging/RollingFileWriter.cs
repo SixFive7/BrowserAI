@@ -75,6 +75,9 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// <summary>The first file that could not be opened and that a record went past, or <see langword="null"/> when there is none.</summary>
     private int? _heldIndex;
 
+    /// <summary>Today's files whose lock a record waited for in vain. No record waits for one of them again.</summary>
+    private readonly HashSet<int> _locked = [];
+
     private bool _saidThatTheDayIsFull;
     private bool _disabled;
 
@@ -267,6 +270,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
         if (!claim.Taken)
         {
+            _ = _locked.Add(_currentIndex);
             return false;
         }
 
@@ -334,6 +338,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             _currentDay = today;
             _currentIndex = 0;
             _heldIndex = null;
+            _locked.Clear();
             _saidThatTheDayIsFull = false;
         }
     }
@@ -359,7 +364,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
         _ = Directory.CreateDirectory(_directory);
 #pragma warning restore RS0030
 
-        // Skips files that are full already. TryAppend decides for certain, under the lock.
+        // Skips files that are full already, and locked ones. TryAppend decides for certain, under the lock.
         var refused = 0;
         int? firstRefused = null;
 
@@ -368,7 +373,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             var candidate = FileNamed(_directory, _currentDay, index);
             var existing = new FileInfo(candidate);
 
-            if (existing.Exists && existing.Length >= _maxBytesPerFile)
+            if (_locked.Contains(index) || (existing.Exists && existing.Length >= _maxBytesPerFile))
             {
                 continue;
             }

@@ -1127,6 +1127,41 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
+    /// A line that goes back to the file that was held asks no more for a lock that a line has waited for in vain. Each
+    /// time would hold up every line of this process for two seconds.
+    /// </summary>
+    /// <remarks>What is written once that lock is free again shows it: a line that asked for the lock would be in that file.</remarks>
+    [Test]
+    public async Task ALineThatGoesBackToAHeldFileWaitsForNoLockASecondTime()
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-held-and-locked");
+
+        var locked = RollingFileWriter.FilesForEverything - 1;
+        var held = locked - 1;
+
+        for (var index = 0; index < held; index++)
+        {
+            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+        }
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            using (new FileStream(TodaysFile(scratch.Path, held), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                await Task.Run(() => WriteWhileTheLockIsHeld(writer, TodaysFile(scratch.Path, locked))).WaitAsync(TestDefaults.InProcessHang);
+                writer.Write(LogLevel.Information, "a line after the lock was let go");
+            }
+
+            writer.Write(LogLevel.Information, "a line once the held file is free");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, locked))).IsEmpty();
+        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, held))).Contains("a line once the held file is free").And.DoesNotContain("the lock");
+    }
+
+    /// <summary>
     /// A line that finds as many files held as it may try goes back to the one that was held before, and so do the lines
     /// after it. Not one is lost while a file is free.
     /// </summary>
