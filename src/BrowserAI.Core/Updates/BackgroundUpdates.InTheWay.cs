@@ -36,7 +36,7 @@ internal sealed partial class BackgroundUpdates
         return obstacle switch
         {
             { By: { } by } => $"{by.Program} has {by.Held} open, so BrowserAI {version} cannot be installed now. Nothing was closed. Close it there and install again, or leave it: {again}",
-            { Session: { } session } => $"The session in {session} is inside BrowserAI's own program folder, and installing BrowserAI {version} would delete it. So nothing was installed, and nothing was closed. Move that folder to another place or have an agent destroy the session, and install again.",
+            { Session: { } session } => $"The session in {session} is inside BrowserAI's own program folder, and installing BrowserAI {version} would delete it. So nothing was installed, and nothing was closed. Move that folder to another place once its browser is closed and the conversation that used it has ended, or have an agent destroy the session. Then install again.",
             _ => $"BrowserAI could not find out whether another program is in the way, so BrowserAI {version} was not installed. Nothing was closed. Try again, or leave it: {again}",
         };
     }

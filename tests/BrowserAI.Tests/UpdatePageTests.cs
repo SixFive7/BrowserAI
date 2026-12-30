@@ -457,6 +457,7 @@ internal sealed class UpdatePageTests
         var unfinished = blocked with { InTheWay = new UpdateObstacle(null, again) };
 
         await Assert.That(Render(session)).Contains(@"The session in C:\app\current\R&amp;D is inside BrowserAI&#x27;s own program folder, and installing the update would delete it.");
+        await Assert.That(Render(session)).Contains("Move that folder to another place once its browser is closed and the conversation that used it has ended, or have an agent destroy the session.");
         await Assert.That(Home(unfinished)).Contains("BrowserAI could not find out whether another program is in the way");
     }
 

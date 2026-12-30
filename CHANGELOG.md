@@ -522,7 +522,7 @@ puts each headline on the release page, with a link to its details.
 
 - 📝 **What you read about moving or deleting a session's folder says when Windows allows it.**
   BrowserAI holds the folder until the session's browser is closed and the conversation that used it has
-  ended. The guide and the tools said that a closed browser was enough.
+  ended. The guide, the page and the tools said that a closed browser was enough, or nothing at all.
 
 - 🐛 **When a browser does not confirm that it closed, the answer says so.**
   The next resume and the session's log say it too, so that an agent checks the login it made last.

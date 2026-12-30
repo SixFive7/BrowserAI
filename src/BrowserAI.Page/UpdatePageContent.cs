@@ -180,7 +180,7 @@ internal static class UpdatePageContent
             null => null,
             var obstacle when obstacle.LooksAgainAt <= now => null,
             { By: { } by } => $"{by.Program} has {by.Held} open, so the update cannot be installed now, and nothing was closed for it. Close it there before BrowserAI looks again.",
-            { Session: { } session } => $"The session in {session} is inside BrowserAI's own program folder, and installing the update would delete it. So the update was not installed, and nothing was closed for it. Move that folder to another place, or have an agent destroy the session.",
+            { Session: { } session } => $"The session in {session} is inside BrowserAI's own program folder, and installing the update would delete it. So the update was not installed, and nothing was closed for it. Move that folder to another place once its browser is closed and the conversation that used it has ended, or have an agent destroy the session.",
             _ => "BrowserAI could not find out whether another program is in the way, so the update was not installed, and nothing was closed for it.",
         };
     }

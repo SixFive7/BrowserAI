@@ -323,7 +323,7 @@ internal static partial class BackgroundUpdateLog
     [LoggerMessage(
         EventId = 82,
         Level = LogLevel.Warning,
-        Message = "Update {Version} was not installed, because it would delete the session in {Directory}, which is inside BrowserAI's own program folder. Nothing was closed for it. Move that folder to another place, or have an agent destroy the session. BrowserAI looks again at {Again:u}.")]
+        Message = "Update {Version} was not installed, because it would delete the session in {Directory}, which is inside BrowserAI's own program folder. Nothing was closed for it. Move that folder to another place once its browser is closed and the conversation that used it has ended, or have an agent destroy the session. BrowserAI looks again at {Again:u}.")]
     public static partial void SessionInTheProgramFolder(ILogger logger, string version, string directory, DateTimeOffset again);
 
     [LoggerMessage(

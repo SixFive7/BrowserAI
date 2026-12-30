@@ -739,7 +739,7 @@ internal sealed partial class ProvisioningTests
         await Assert.That(session!.IsWhole).IsTrue().Because(status.Detail);
         await Assert.That(File.Exists(Path.Combine(directory, "chrome.exe"))).IsFalse();
         await Assert.That(status.Detail).Contains($"there is a BrowserAI session in '{directory}'");
-        await Assert.That(status.Detail).Contains("has to be moved to another place first");
+        await Assert.That(status.Detail).Contains("has to be moved to another place first, such as the project it belongs to, once its browser is closed and the conversation that used it has ended.");
         await Assert.That(status.Detail).DoesNotContain("Nothing usable was left on disk");
         await Assert.That(status.Detail).Contains(stopped ? "was stopped" : "The suite's installer failed.");
     }

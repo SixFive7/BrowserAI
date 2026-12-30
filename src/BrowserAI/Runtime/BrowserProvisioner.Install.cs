@@ -422,7 +422,7 @@ internal sealed partial class BrowserProvisioner
 
     private static async Task<string?> ASessionIsInAsync(string directory) =>
         await FileSystemThread.RunAsync(() => SessionLayout.HoldsASessionHere(directory)).ConfigureAwait(false)
-            ? $"there is a BrowserAI session in '{directory}', or that folder could not be looked through, and an install empties it. The session's folder has to be moved to another place first, such as the project it belongs to."
+            ? $"there is a BrowserAI session in '{directory}', or that folder could not be looked through, and an install empties it. The session's folder has to be moved to another place first, such as the project it belongs to, once its browser is closed and the conversation that used it has ended."
             : null;
 
     /// <summary>

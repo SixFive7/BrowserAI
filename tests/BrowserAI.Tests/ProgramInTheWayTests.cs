@@ -201,7 +201,9 @@ internal sealed class ProgramInTheWayTests
         await Assert.That(rig.Logged(82)).IsTrue().Because("event 82 names the session's folder");
         await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(@"C:\app\current\work");
         await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None))
-            .StartsWith(@"The session in C:\app\current\work is inside BrowserAI's own program folder, and installing BrowserAI 1.2.0 would delete it.");
+            .IsEqualTo(
+                @"The session in C:\app\current\work is inside BrowserAI's own program folder, and installing BrowserAI 1.2.0 would delete it. So nothing was installed, and nothing was closed. "
+                + "Move that folder to another place once its browser is closed and the conversation that used it has ended, or have an agent destroy the session. Then install again.");
         await Assert.That(OtherThanChecks(rig)).IsEmpty();
 
         // However often it looks, the session stays.
