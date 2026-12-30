@@ -323,9 +323,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **BrowserAI's log goes on when one of its files cannot be used.**
   When an editor or a backup keeps today's file for itself, the lines go into the next file; they were
-  lost before. Once the others are full, BrowserAI comes back to that one. A BrowserAI process that stands
-  still while it writes no longer holds up the others. And one old file that is open somewhere no longer
-  keeps the other old files from being removed.
+  lost before. Once the others are full or in use themselves, BrowserAI comes back to that one. A
+  BrowserAI process that stands still while it writes no longer holds up the others. And one old file
+  that is open somewhere no longer keeps the other old files from being removed.
 
 - 🐛 **Your browsers stay open when BrowserAI's page cannot start.**
   Before, the Start Menu waited two and a half minutes for an answer, took BrowserAI for stuck and ended it,

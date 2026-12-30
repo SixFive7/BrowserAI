@@ -1091,6 +1091,41 @@ internal sealed partial class ProcessLogTests
         await Assert.That(File.Exists(TodaysFile(scratch.Path, last + 1))).IsFalse().Because("the log says that the day is full although one of its files has room");
     }
 
+    /// <summary>The same when the last file is held as well: the next line does not wait for that one, and goes back to the file that is free.</summary>
+    [Test]
+    [Arguments(LogLevel.Information, RollingFileWriter.FilesForEverything)]
+    [Arguments(LogLevel.Warning, RollingFileWriter.FilesForWarnings)]
+    public async Task AHeldFileIsTriedAgainWhileTheLastOneIsHeldAsWell(LogLevel level, int files)
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-two-held");
+
+        var first = files - 3;
+
+        for (var index = 0; index < first; index++)
+        {
+            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+        }
+
+        // The one between them has room for a single byte, so it opens and takes no line.
+        await File.WriteAllTextAsync(TodaysFile(scratch.Path, first + 1), new string('x', FileBytes - 1));
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (new FileStream(TodaysFile(scratch.Path, files - 1), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+        {
+            using (new FileStream(TodaysFile(scratch.Path, first), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                writer.Write(level, "a line while both are held");
+                writer.Write(level, "a line while both are still held");
+            }
+
+            writer.Write(level, "a line once one of them is free");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, first))).Contains("a line once one of them is free").And.DoesNotContain("held");
+    }
+
     /// <summary>
     /// A record goes into the next file when today's is open in a program that shares it with nobody, and
     /// once that program is gone, a new process uses the first file again.

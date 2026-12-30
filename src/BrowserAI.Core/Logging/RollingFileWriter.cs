@@ -218,13 +218,13 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             return true;
         }
 
-        if (_currentIndex < files || _heldIndex is not { } held || held >= files)
+        if (_heldIndex is not { } held || held >= files)
         {
             return false;
         }
 
-        // Back to the file that a record went past, because it may be free again. Once for each record: with every
-        // other file full and that one still held, this would go round without end.
+        // Back to the file that a record went past, because it may be free again, also when a later one is held now.
+        // Once for each record: with every other file full and that one still held, this would go round without end.
         Close();
         _currentIndex = held;
         _heldIndex = null;
