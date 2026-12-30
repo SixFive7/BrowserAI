@@ -230,7 +230,7 @@ Do this only when the owner asks for it, for instance after a change to one of t
 1. Make a copy: `git clone --local . <folder>`. The folder has to be **outside the user profile**, because some tests use the checkout as an example of a folder that is not in it. Do not use a worktree: it shares its tags with this checkout.
 2. Copy `payload` and `Releases`, with `archive` and `test-pack`, into it.
 3. Look at `lastChecked` in the `upstream/check.json` of the copy. When it is not today, do step 1 there first, or step 4 refuses to pack.
-4. Do steps 2 to 4 there with version 9.9.9, also in the paths that hold the version, and one run from each shell:
+4. Do steps 2 to 4 there with version 9.9.8, also in the paths that hold the version, and one run from each shell. Not 9.9.9: a test updates a real install to a higher version of the same length, and there is none after it.
 
    ```powershell
    pwsh -File build/release/Invoke-ReleaseGate.ps1 -Runs 1 -Prefix rehearsal-ps
