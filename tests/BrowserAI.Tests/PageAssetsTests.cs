@@ -80,6 +80,14 @@ internal sealed partial class PageAssetsTests
 
             await Assert.That(there).IsTrue().Because($"the script looks for {selector} on {page}.html");
         }
+
+        // Drawn as in an installed BrowserAI: a folder button is a link there, and a line explains the browser's question.
+        foreach (var page in new[] { "sessions", "home", "storage" })
+        {
+            var written = await File.ReadAllTextAsync(Path.Combine(scratch.Path, page + ".html"));
+
+            await Assert.That(written).Contains(" data-link-hint=\"").And.Contains(" href=\"browserai:").Because(page);
+        }
     }
 
     /// <summary>A selector in the script that takes the pictures: the quoted texts that begin as one, without the two file extensions.</summary>

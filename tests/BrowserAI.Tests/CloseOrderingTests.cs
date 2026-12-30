@@ -393,6 +393,9 @@ internal sealed class CloseOrderingTests
         await Assert.That((bool?)resumed?["isError"]).IsTrue();
         await Assert.That(TextOf(resumed)).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again before this call was answered, so no browser is open in it. ");
         await Assert.That(TextOf(resumed)).Contains("the suite closing it while it opens");
+
+        // Every browser call is refused until the next resume, so nothing is said of the first one.
+        await Assert.That(TextOf(resumed)).DoesNotContain(SessionAnswers.WhatTheFirstBrowserCallReopens);
         await Assert.That(TextOf(resumed)).DoesNotContain("Session ready");
 
         var record = (await SessionLock.ReadRecordAsync(path))!;
