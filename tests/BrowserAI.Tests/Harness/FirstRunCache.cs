@@ -356,10 +356,11 @@ internal static class FirstRunCache
             return (null, $"{name} carries no chrome-win64\\chrome.exe");
         }
 
-        if (!Directory.EnumerateDirectories(browsers, "ffmpeg-*")
-            .Any(directory => File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))))
+        // Both helpers, because BrowserAI counts an install that left one out as failed.
+        if (BrowserAiPaths.SharedComponentDirectoriesIn(browsers)
+            .FirstOrDefault(static helper => !File.Exists(Path.Combine(helper, BrowsersManifest.InstallationCompleteMarker))) is { } missing)
         {
-            return (null, $"{name} carries no completed ffmpeg-*");
+            return (null, $"{name} carries no {BrowsersManifest.InstallationCompleteMarker} for {Path.GetFileName(missing)}");
         }
 
         // The first-run test asserts that BrowserAI installs no headless shell. An entry that held

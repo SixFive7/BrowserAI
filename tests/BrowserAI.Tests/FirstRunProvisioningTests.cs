@@ -198,13 +198,16 @@ internal sealed class FirstRunProvisioningTests
         await Assert.That((bool?)navigate["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(navigate)).Contains("Page URL: data:text/html");
 
-        // ffmpeg gets its own wait: upstream installs one component at a time, and Chromium's
-        // marker lands when ffmpeg's download begins. The headless shell stands before ffmpeg in
-        // browsers.json, so one that was coming would be there by now. A cached run keeps that
-        // order, because every byte is copied before the first marker.
-        var ffmpeg = await WaitForAnyMarkerAsync(browsers, "ffmpeg-*", Patience);
+        // Each helper gets its own wait: upstream installs one component at a time, and Chromium's
+        // marker lands when ffmpeg's download begins. An install that leaves one out has failed. The
+        // headless shell stands before both in browsers.json, so one that was coming would be there by
+        // now. A cached run keeps that order, because every byte is copied before the first marker.
+        foreach (var helper in BrowserAiPaths.SharedComponentDirectoriesIn(browsers))
+        {
+            var (came, failed) = await WaitForMarkerAsync(helper, Patience, () => ProvisioningFailureInAsync(appRoot));
 
-        await Assert.That(ffmpeg).IsNotNull();
+            await Assert.That(came).IsTrue().Because($"{helper}: {failed ?? "the marker did not land within the patience, and BrowserAI's log reported no failure"}");
+        }
 
         // The session is open, so a reinstall is refused. It is asked for here and nowhere else over the published program,
         // because a session can close before the call arrives, and these are browsers that nobody else uses.
@@ -238,34 +241,8 @@ internal sealed class FirstRunProvisioningTests
     }
 
     /// <summary>
-    /// Waits for any folder that matches <paramref name="pattern"/> to carry the marker upstream
-    /// writes last, and returns that folder. The folder alone says nothing: it exists from the
-    /// moment its archive starts to unpack.
-    /// </summary>
-    private static async Task<string?> WaitForAnyMarkerAsync(string root, string pattern, TimeSpan patience)
-    {
-        var waited = Stopwatch.StartNew();
-
-        while (waited.Elapsed < patience)
-        {
-            var landed = Directory.Exists(root)
-                ? Directory.EnumerateDirectories(root, pattern)
-                    .FirstOrDefault(directory => File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker)))
-                : null;
-
-            if (landed is not null)
-            {
-                return landed;
-            }
-
-            await Task.Delay(250);
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Waits for the marker in one folder, or for BrowserAI to report that the install failed.
+    /// Waits for the marker in one folder, or for BrowserAI to report that the install failed. The
+    /// folder alone says nothing: it exists from the moment its archive starts to unpack.
     /// </summary>
     internal static async Task<(bool Landed, string? Failure)> WaitForMarkerAsync(string directory, TimeSpan patience, Func<Task<string?>> failed)
     {

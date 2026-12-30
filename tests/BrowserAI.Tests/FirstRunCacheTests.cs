@@ -19,12 +19,6 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class FirstRunCacheTests
 {
-    /// <summary>
-    /// The ffmpeg folder of the trees made here. Not a real revision: the cache matches
-    /// <c>ffmpeg-*</c>, and a real number would look like a claim about what this build installs.
-    /// </summary>
-    private const string PlantedFfmpeg = "ffmpeg-0";
-
     [Test]
     public async Task TheCeilingIsAnHourAndAReleaseRunAlwaysAsksTheCdn()
     {
@@ -117,14 +111,22 @@ internal sealed class FirstRunCacheTests
         }))
             .Contains(BrowsersManifest.InstallationCompleteMarker);
 
-        // The first-run test waits for ffmpeg's marker, so a cache without ffmpeg would leave it
-        // waiting for something nobody writes.
-        await Assert.That(await RefusalForAsync(scratch, "no-ffmpeg", entry =>
+        // An install that left a helper out, whose files the stamp counts right. The first-run test waits for
+        // the marker of each, so with such a cache it would wait for something nobody writes.
+        foreach (var helper in BrowserAiPaths.SharedComponentDirectoriesIn(string.Empty))
         {
-            _ = ScratchDirectory.RemoveTree(Path.Combine(entry, "browsers", PlantedFfmpeg));
-            return Task.CompletedTask;
-        }))
-            .Contains("ffmpeg");
+            var root = Path.Combine(scratch.Path, $"without-{helper}");
+            var browsers = await PlantAsync(Path.Combine(scratch.Path, $"without-{helper}-browsers"));
+
+            _ = ScratchDirectory.RemoveTree(Path.Combine(browsers, helper));
+
+            await Assert.That(await FirstRunCache.PublishAsync(browsers, DateTimeOffset.UtcNow, root)).StartsWith("Cached ");
+
+            var (entry, reason) = await FirstRunCache.NewestAsync(root);
+
+            await Assert.That(entry).IsNull().Because(helper);
+            await Assert.That(reason).Contains($"for {helper}");
+        }
 
         // A cached headless shell is refused, or the first-run test's check that there is none
         // would say nothing about `--no-shell`.
@@ -229,7 +231,7 @@ internal sealed class FirstRunCacheTests
         await File.WriteAllTextAsync(Path.Combine(chromium, "chrome-win64", "resources.pak"), "not resources");
 
         await InstallationMarker.WriteAsync(chromium);
-        await InstallationMarker.WriteAsync(Path.Combine(browsers, PlantedFfmpeg));
+        await InstallationMarker.WriteHelpersAsync(browsers);
 
         return browsers;
     }
