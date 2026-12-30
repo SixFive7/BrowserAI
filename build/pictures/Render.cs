@@ -111,6 +111,9 @@ public static class Render
             Usage = Usage(now, sessions),
             Holds = UpdateHoldSnapshot.Nothing(now),
             OwnCode = new OwnCodeReading(On: false, Unread: null),
+
+            // As in an installed BrowserAI, where a folder button is a link and the page explains the browser's question.
+            Links = new PageLinkContext("browserai", "token"),
         };
         File.WriteAllText(Path.Combine(outDir, "page.css"), PageAssets.Css);
         File.WriteAllText(Path.Combine(outDir, "page.js"), PageAssets.Script);
