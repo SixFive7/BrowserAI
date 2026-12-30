@@ -769,7 +769,7 @@ internal sealed class SessionLock : IAsyncDisposable
     /// still be told.
     /// </para>
     /// </remarks>
-    private static async Task<SessionLockResult?> ProbeForHolderAsync(SessionPath location, ILogger logger)
+    public static async Task<SessionLockResult?> ProbeForHolderAsync(SessionPath location, ILogger logger)
     {
         if (ProbeLiveness(location).State is not SessionLiveness.Held)
         {

@@ -524,6 +524,57 @@ internal sealed class SettingsHoldBackTests
         await Assert.That(text).Contains("is in use by").Because(text);
     }
 
+    /// <summary>
+    /// A change of purpose holds a closed session for a moment. A resume that comes in that moment is refused, also when
+    /// the other call lets go before the resume would take the session, and the settings stay as they were.
+    /// </summary>
+    [Test]
+    public async Task AResumeThatMeetsAHolderForAMomentOpensNothingWithOtherSettings()
+    {
+        Action? letGo = null;
+
+        await using var sessions = await SessionsAsync(new ManualClock());
+        await using var host = await SessionHostRig.StartAsync(sessions, environment => environment with
+        {
+            // The last thing an opening does before it takes the session.
+            OpenSessionLog = (directory, level) =>
+            {
+                letGo?.Invoke();
+
+                return environment.OpenSessionLog(directory, level);
+            },
+        });
+
+        var first = await host.ConnectAsync("the client that made the session");
+        var path = SessionPath.For(Path.Combine(sessions.Root, "held-for-a-moment"));
+        var made = Settings(headed: false, viewport: OtherViewport);
+
+        await OpenAsync(first, path.FullPath, made);
+
+        // No browser was up, so the session is let go when its client goes.
+        await first.EndAsync();
+        await WaitUntilAsync(() => host.Host.Sessions.Find(path.FullPath) is null, "the session was never let go");
+
+        var second = await host.ConnectAsync("a client that did not make it");
+
+        using (var holding = LockFile.Hold(path.LockFile))
+        {
+            letGo = holding.Dispose;
+
+            var refused = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(path.FullPath, Settings(headed: false)));
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+            await Assert.That(TextOf(refused)).Contains("is in use by");
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.SettingsHistory.Single().Value).IsEqualTo(Run(made).Write());
+
+        // The question that a changed setting gets is still to come.
+        var held = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(path.FullPath, Settings(headed: false)));
+
+        await Assert.That(TextOf(held)).StartsWith(SettingsHoldBack.HeldBackOnce);
+    }
+
     /// <summary>Such a record is treated as an init, because there is nothing to compare with.</summary>
     [Test]
     public async Task ASessionWhoseRecordKeepsNoSettingsIsHeldBackOnlyForALongerIdleTime()

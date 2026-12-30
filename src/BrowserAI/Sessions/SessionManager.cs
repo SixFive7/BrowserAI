@@ -813,10 +813,17 @@ internal sealed class SessionManager : IAsyncDisposable
             var before = record.DirectoryWhenLastOpened;
             var isWhereItWasMade = SamePath(before, location);
 
+            // Refused here and not at the take below: for a session that another call or process
+            // holds, a hold-back would promise that the same call opens it. And one that lets go
+            // before the take would leave this call with settings that nobody was warned of.
+            if (already is null && await SessionLock.ProbeForHolderAsync(location, _logger).ConfigureAwait(false) is { } inUse)
+            {
+                return new ToolOutcome(inUse.Message, IsError: true);
+            }
+
             // Compared with the last run in the record. Older records have none, and then only a
-            // longer idle time is held back. The guard is asked first: for a session that another
-            // process holds, a hold-back would promise that the same call opens it.
-            if (already is null && SessionLock.ProbeLiveness(location).State is not SessionLiveness.Held)
+            // longer idle time is held back.
+            if (already is null)
             {
                 var madeAt = isWhereItWasMade || IsKnownHere(location, before) ? null : before;
                 var opening = madeAt is null ? null : SessionErrors.SessionFromElsewhereHeldBack(location.FullPath, madeAt);

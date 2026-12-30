@@ -202,6 +202,11 @@ puts each headline on the release page, with a link to its details.
   It gave the time of the opening, also after many calls. And of two changes of the purpose at the same moment,
   both named the same earlier one.
 
+- 🐛 **A session no longer opens with other settings unasked when two agents come at the same moment.**
+  An agent that asks for other settings than last time is told so once, and has to ask again. That was left
+  out when another conversation was just changing the purpose of the session.
+
+
 - 🐛 **A session shows its last use also after the clock of your PC was set back.**
   The list kept the time from before, until the clock had passed it again. The sizes in that list are as old as it
   says, and on BrowserAI's page the CPU figures stay right, the storage page goes on saying how old its sizes
