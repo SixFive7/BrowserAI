@@ -592,7 +592,7 @@ internal sealed partial class HouseRuleTests
     /// </para>
     /// <para>
     /// The unit is the file and not the test, because the scope is usually opened through a helper. The
-    /// attribute on the class is enough.
+    /// attribute on the class is enough for the tests in that class.
     /// </para>
     /// <para>
     /// The scan reads lines. The attribute has to stand on a line of its own, exactly as above, and a
@@ -647,6 +647,13 @@ internal sealed partial class HouseRuleTests
 
         await Assert.That(Offences(string.Join('\n', onTheArm))).IsEmpty();
         await Assert.That(Offences(string.Join('\n', onTheClass))).IsEmpty();
+
+        // The attribute of one class says nothing about the tests of another in the same file.
+        string[] another = ["internal sealed class Another", "{", .. armAndBody, "}"];
+
+        await Assert.That(Offences(string.Join('\n', [.. onTheClass, .. another])).Count).IsEqualTo(1);
+        await Assert.That(Offences(string.Join('\n', [.. another, .. onTheClass])).Count).IsEqualTo(1);
+        await Assert.That(Offences(string.Join('\n', [.. onTheClass, Exclusive, .. another]))).IsEmpty();
 
         // The construction as a factory method writes it, `new(` on a line that names the type.
         string[] throughAFactory =
@@ -718,12 +725,6 @@ internal sealed partial class HouseRuleTests
         var lines = code.Split('\n');
         var uncovered = new List<string>();
 
-        // On the class, whatever other attributes stand between: one line covers every test below it.
-        if (lines.Index().Any(entry => entry.Item.Trim() is Exclusive && DeclaresAType(lines, entry.Index + 1)))
-        {
-            return [];
-        }
-
         for (var index = 0; index < lines.Length; index++)
         {
             if (lines[index].Trim() is not "[Test]")
@@ -732,34 +733,37 @@ internal sealed partial class HouseRuleTests
             }
 
             var (first, last) = AttributeBlock(lines, index);
+            var type = TypeAround(lines, index);
 
-            if (!Enumerable.Range(first, last - first + 1).Any(line => lines[line].Trim() is Exclusive))
+            // On the test, or on its class, whatever other attributes stand there.
+            if (!isExclusive(first, last) && !(type >= 0 && isExclusive(AttributeBlock(lines, type).First, type)))
             {
                 uncovered.Add(Member(lines, last));
             }
         }
 
         return uncovered;
+
+        bool isExclusive(int from, int to) => lines[from..(to + 1)].Any(static line => line.Trim() is Exclusive);
     }
 
-    /// <summary>Whether a type declaration follows, past any further attributes.</summary>
-    private static bool DeclaresAType(string[] lines, int from)
+    /// <summary>The line that declares the type around a line, or -1. It is the nearest above that is further out.</summary>
+    private static int TypeAround(string[] lines, int at)
     {
-        for (var index = from; index < lines.Length; index++)
+        var type = at - 1;
+
+        while (type >= 0
+            && !(indentOf(lines[type]) < indentOf(lines[at])
+                && (lines[type].Contains(" class ", StringComparison.Ordinal)
+                    || lines[type].Contains(" record ", StringComparison.Ordinal)
+                    || lines[type].Contains(" struct ", StringComparison.Ordinal))))
         {
-            var line = lines[index].Trim();
-
-            if (line.Length is 0 || line.StartsWith('[', StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            return line.Contains(" class ", StringComparison.Ordinal)
-                || line.Contains(" record ", StringComparison.Ordinal)
-                || line.Contains(" struct ", StringComparison.Ordinal);
+            type--;
         }
 
-        return false;
+        return type;
+
+        static int indentOf(string line) => line.Length - line.TrimStart().Length;
     }
 
     /// <summary>

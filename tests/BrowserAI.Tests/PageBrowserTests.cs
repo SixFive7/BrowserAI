@@ -595,6 +595,24 @@ internal sealed class PageBrowserTests
         });
     }
 
+    /// <summary>The desktop of the next test shows a folder as asked for only once it has that folder's own answer.</summary>
+    [Test]
+    public async Task ARecordedFolderHasItsAnswerBeforeATestCanSeeIt()
+    {
+        var host = new RecordingHost();
+        var shown = -1;
+
+        host.Answers = () =>
+        {
+            shown = host.Opened.Count;
+            return Task.FromResult(false);
+        };
+
+        await Assert.That(await host.OpenFolderAsync("a folder")).IsFalse();
+        await Assert.That(shown).IsEqualTo(0);
+        await Assert.That(host.Opened.Count).IsEqualTo(1);
+    }
+
     /// <summary>
     /// Two presses can be answered the wrong way round, because Windows takes its own time over each folder, and one can
     /// get no answer at all. The page keeps what it says about the later one, and what it says last of all.

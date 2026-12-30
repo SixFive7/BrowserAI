@@ -306,8 +306,11 @@ internal sealed class RecordingHost : IPageHost
 
     public Task<bool> OpenFolderAsync(string directory)
     {
+        // The answer first: a test that sees this folder goes on to the next one, which would take the answer.
+        var answer = Answers?.Invoke() ?? Task.FromResult(Opens);
+
         Opened.Enqueue(directory);
-        return Answers?.Invoke() ?? Task.FromResult(Opens);
+        return answer;
     }
 }
 
