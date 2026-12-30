@@ -111,6 +111,9 @@ internal sealed record UpdateHoldSnapshot(
     /// </summary>
     public IReadOnlyList<HoldingSession> SessionsWithNoBrowser { get; init; } = [];
 
+    /// <summary>Whether a call runs, also one whose relay has gone and is in none of these lists.</summary>
+    public bool ACallRuns { get; init; }
+
     /// <summary>
     /// When the update is installed unasked again after a try that installed nothing, or
     /// <see langword="null"/> when no such wait runs. The person's <i>Install now</i> does not wait
@@ -185,7 +188,7 @@ internal sealed record UpdateHoldSnapshot(
             return new UpdateWaitReading(last == InTheWay?.LooksAgainAt ? UpdateWait.ProgramInTheWay : UpdateWait.Counting, last);
         }
 
-        if (holding.Any(relay => relay.CallInFlight))
+        if (ACallRuns || holding.Any(relay => relay.CallInFlight))
         {
             return new UpdateWaitReading(UpdateWait.CallRunning, null);
         }
@@ -230,7 +233,7 @@ internal enum UpdateWait
     /// <summary>Something is in the way in BrowserAI's own folder (<see cref="UpdateObstacle"/>), and every other countdown ends before BrowserAI looks again.</summary>
     ProgramInTheWay,
 
-    /// <summary>Every countdown has run out, and a relay is still answering a call.</summary>
+    /// <summary>Every countdown has run out, and a call still runs, of a relay that is connected or of one that has gone.</summary>
     CallRunning,
 
     /// <summary>Every countdown has run out, and a session is still closing.</summary>

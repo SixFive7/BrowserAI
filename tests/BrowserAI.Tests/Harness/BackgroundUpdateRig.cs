@@ -518,6 +518,12 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
         }
     }
 
+    /// <summary>Says how many calls run.</summary>
+    public Func<int> CallsThatRun { get; set; } = static () => 0;
+
+    /// <inheritdoc />
+    public int RunningCalls => CallsThatRun();
+
     /// <summary>What a read of the sessions throws, if anything.</summary>
     public Exception? CountdownsFailure { get; set; }
 

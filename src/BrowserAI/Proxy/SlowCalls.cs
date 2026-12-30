@@ -78,6 +78,18 @@ internal sealed class SlowCalls : IAsyncDisposable
         }
     }
 
+    /// <summary>How many calls run now, with those whose client has gone.</summary>
+    public int Running
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _running.Count;
+            }
+        }
+    }
+
     /// <summary>How many requests wait for a call's result now.</summary>
     public int Waiting => Volatile.Read(ref _waiting);
 

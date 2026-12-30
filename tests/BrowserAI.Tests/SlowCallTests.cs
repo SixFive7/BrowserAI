@@ -6,11 +6,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BrowserAI.Background;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
@@ -743,6 +745,61 @@ internal sealed partial class SlowCallTests
         await Assert.That(late.IsLate).IsTrue();
         await Assert.That(TextOf(await rig.Client.RoundTripAsync("tools/call", Wait(late.Value!)))).IsEqualTo(SessionErrors.NoResultUnderThatCall());
         await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// A call goes on when its client has gone, and no relay says so then. An update waits for it all the same, and
+    /// installs as soon as it is done, without a look that is due only minutes later.
+    /// </summary>
+    /// <remarks>
+    /// The calls, the roster and the update core are the product's own. The session is left out of what the core reads,
+    /// because its countdown would hold the update as well, and a call that installs a browser again has none.
+    /// </remarks>
+    /// <param name="late">Whether the client was answered <c>still_running</c> before it went.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnUpdateWaitsForACallWhoseClientHasGone(bool late)
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var core = new BackgroundUpdateRig();
+        using var leaving = await rig.Background.ConnectARelayAsync();
+
+        var calls = new BackgroundSessions(rig.Background.Host);
+        var directory = await rig.OpenAsync(leaving, "goes-on-alone");
+
+        if (late)
+        {
+            _ = await rig.GoSlowAsync(leaving, "slow", directory, Navigate);
+        }
+        else
+        {
+            await rig.SendSlowAsync(leaving, "slow", directory, Navigate);
+        }
+
+        leaving.Dispose();
+        await WaitUntilAsync(() => rig.Background.Roster.Count is 0, "the client that left is still on the roster");
+
+        core.Sessions.CallsThatRun = () => calls.RunningCalls;
+        core.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await core.StartAsync(relays: rig.Background.Roster);
+
+        rig.Background.Roster.TellUpdatesThrough(updates.Changed, static _ => { });
+
+        await Assert.That(core.EventsStartingWith("apply")).IsEmpty().Because("the update would cut the call off");
+        await Assert.That(updates.ReadCountdown().WaitAt(core.Clock.GetUtcNow()).Wait).IsEqualTo(UpdateWait.CallRunning);
+
+        rig.Release(Navigate);
+
+        await WaitUntilAsync(
+            () =>
+            {
+                core.Settle();
+                return core.EventsStartingWith("apply").Count is 1;
+            },
+            "nothing told the update that the call had ended");
+        await Assert.That(calls.RunningCalls).IsEqualTo(0);
     }
 
     /// <summary>The same holds for a wait whose client went.</summary>

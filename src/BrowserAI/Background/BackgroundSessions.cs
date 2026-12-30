@@ -15,6 +15,9 @@ internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
     public IReadOnlyList<SessionCountdown> Countdowns() => host.Sessions.Countdowns();
 
     /// <inheritdoc />
+    public int RunningCalls => host.SlowCalls.Running;
+
+    /// <inheritdoc />
     /// <remarks>
     /// Closes the sessions and leaves their host alone: when the hand-over to the installer fails, the
     /// background goes on serving, and a disposed host can neither serve nor close its sessions cleanly

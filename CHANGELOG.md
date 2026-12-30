@@ -376,6 +376,10 @@ puts each headline on the release page, with a link to its details.
   ask such an app, but tells it about the update as it tells the others, and gives it the same moment to
   end. Before, that one could still open a browser, and lost it a moment later.
 
+- 🐛 **An update that installs by itself waits for a call that goes on after its conversation has closed.**
+  When you close a conversation while a browser is being reinstalled for it, the reinstall goes on. An
+  update could stop it half way. *Install now* still waits for no call.
+
 - 🐛 **What you change on BrowserAI's page while it is being installed stays.**
   When the installer had to wait too long for the page, it wrote back the settings it had read before.
 

@@ -169,12 +169,12 @@ internal sealed partial class BackgroundUpdates
     /// <summary>A relay that nobody asked, or else what began to hold while the question was out, as one clause for the log, or <see langword="null"/>.</summary>
     private string? WhatBeganToHold(UpdateAttempt attempt)
     {
-        if (!TryRead(out var sessions, out var relays))
+        if (!TryRead(out var sessions, out var relays, out var calls))
         {
             return "the sessions or the relays could not be read";
         }
 
-        return attempt.NewcomerAmong(relays) ?? BeganToHold(Holding.Of(_clock.GetUtcNow(), sessions, relays));
+        return attempt.NewcomerAmong(relays) ?? BeganToHold(Holding.Of(_clock.GetUtcNow(), sessions, relays, calls));
     }
 
     /// <summary>While the question is out, a holder or a relay that was not asked calls it off. Answers whether this call did. Under <see cref="_gate"/>.</summary>

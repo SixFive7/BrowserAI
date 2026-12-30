@@ -430,13 +430,13 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
             }
         }
 
-        if (!TryRead(out var sessions, out var relays))
+        if (!TryRead(out var sessions, out var relays, out var calls))
         {
             return;
         }
 
         var now = _clock.GetUtcNow();
-        var holding = Holding.Of(now, sessions, relays);
+        var holding = Holding.Of(now, sessions, relays, calls);
         var lookAgain = Timeout.InfiniteTimeSpan;
         var calledOff = false;
         string? waiting = null;
@@ -536,12 +536,15 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
     }
 
     /// <summary>Reads both seams. When one cannot be read, nothing is asked and nothing installs.</summary>
-    private bool TryRead(out IReadOnlyList<SessionCountdown> sessions, out IReadOnlyList<RelayState> relays)
+    private bool TryRead(out IReadOnlyList<SessionCountdown> sessions, out IReadOnlyList<RelayState> relays, out int calls)
     {
         try
         {
             sessions = _sessions.Countdowns();
             relays = _relays.Connected();
+
+            // After the relays, so that a call whose relay goes in between is seen here.
+            calls = _sessions.RunningCalls;
             return true;
         }
 #pragma warning disable CA1031 // What cannot be read cannot be shown to hold nothing, so the update stays held; a log line says why.
@@ -551,6 +554,7 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
             BackgroundUpdateLog.SeamFailed(_logger, "Reading the sessions and the relays", failure);
             sessions = [];
             relays = [];
+            calls = 0;
             return false;
         }
     }
@@ -567,8 +571,8 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
         /// <summary>One clause for the log.</summary>
         public string Summary => string.Create(CultureInfo.InvariantCulture, $"{Sessions} session(s) and {Relays} relay(s)");
 
-        /// <summary>Reads the holders out of every listed session and every connected relay.</summary>
-        public static Holding Of(DateTimeOffset now, IReadOnlyList<SessionCountdown> sessions, IReadOnlyList<RelayState> relays)
+        /// <summary>Reads the holders out of every listed session, every connected relay and the number of calls that run.</summary>
+        public static Holding Of(DateTimeOffset now, IReadOnlyList<SessionCountdown> sessions, IReadOnlyList<RelayState> relays, int calls)
         {
             var bySessions = 0;
             var byRelays = 0;
@@ -598,6 +602,12 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
                 {
                     byRelays++;
                 }
+            }
+
+            // A call whose relay has gone holds the update as if that relay were still here.
+            if (byRelays is 0 && calls > 0)
+            {
+                byRelays = 1;
             }
 
             return new Holding(bySessions, byRelays, earliest);

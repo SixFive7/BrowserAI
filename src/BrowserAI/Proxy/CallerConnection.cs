@@ -197,7 +197,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <remarks>The relay no longer holds such a call, so this is what tells an update that it would cut one off.</remarks>
     public bool HasACallStillRunning => Volatile.Read(ref _late) > 0;
 
-    /// <summary>What to do when <see cref="HasACallStillRunning"/> may have changed. Set once, by the link this connection came on.</summary>
+    /// <summary>What to do when the work of a call is done. Set once, by the link this connection came on.</summary>
+    /// <remarks>Also when the client has gone by then, because an update waits for such a call too.</remarks>
     public Action? CallsChanged { get; set; }
 
     public void Began(CallInHand call)
@@ -213,7 +214,12 @@ internal sealed class CallerConnection(int? clientProcessId = null)
         }
     }
 
-    public void Ended(CallInHand call) => _ = _calls.TryRemove(call, out _);
+    /// <summary>The work of a call is done.</summary>
+    public void Ended(CallInHand call)
+    {
+        _ = _calls.TryRemove(call, out _);
+        CallsChanged?.Invoke();
+    }
 
     /// <summary>A call's request is about to be answered with <c>still_running</c>.</summary>
     public void TurnedLate(CallInHand call)
@@ -235,12 +241,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
         }
     }
 
-    /// <summary>The work of a call that had answered <c>still_running</c> is done.</summary>
-    public void LateCallEnded()
-    {
-        _ = Interlocked.Decrement(ref _late);
-        CallsChanged?.Invoke();
-    }
+    /// <summary>The work of a call that had answered <c>still_running</c> is done. <see cref="Ended"/> comes right after it, and tells.</summary>
+    public void LateCallEnded() => _ = Interlocked.Decrement(ref _late);
 
     public void WaitedInTheRelay(RequestId request, TimeSpan waited) => _waited[request] = waited;
 

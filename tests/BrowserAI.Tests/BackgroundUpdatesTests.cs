@@ -630,6 +630,49 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
     }
 
+    /// <summary>
+    /// A call whose app has gone holds the update until it is done, and the notification says what it waits for. A
+    /// person's <i>Install now</i> waits for no call.
+    /// </summary>
+    /// <param name="aPersonInstallsIt">Whether a person installs the update while the call runs.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ACallThatNoRelaySpeaksForHoldsTheUpdateAndNotInstallNow(bool aPersonInstallsIt)
+    {
+        using var rig = new BackgroundUpdateRig();
+        var calls = 1;
+
+        rig.Sessions.CallsThatRun = () => calls;
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+        rig.Clock.Advance(BackgroundUpdates.CheckInterval * 2);
+
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty().Because("a call still runs");
+
+        var now = rig.Clock.GetUtcNow();
+        var held = await updates.ReadAsync();
+        var (said, _) = UpdateToastContent.ReadyData(held, now, TimeZoneInfo.Utc, default);
+
+        await Assert.That(held.State).IsEqualTo(UpdateHoldState.Held);
+        await Assert.That(held.WaitAt(now)).IsEqualTo(new UpdateWaitReading(UpdateWait.CallRunning, null));
+        await Assert.That(said[UpdateToastContent.HoldersField]).IsEqualTo("A call of an agent that has gone");
+
+        if (aPersonInstallsIt)
+        {
+            await Assert.That(await updates.InstallNowAsync("1.2.0", CancellationToken.None)).IsNull();
+        }
+        else
+        {
+            calls = 0;
+            updates.Changed();
+            rig.Settle();
+        }
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
     /// <summary>An app whose greeting is being answered sends its first call at once, and nothing installs under that call.</summary>
     [Test]
     public async Task AnUpdateThatAsksNobodyWaitsForAnAppThatIsConnecting()

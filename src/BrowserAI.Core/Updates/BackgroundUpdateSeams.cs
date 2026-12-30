@@ -150,6 +150,12 @@ internal interface IUpdateSessions
     IReadOnlyList<SessionCountdown> Countdowns();
 
     /// <summary>
+    /// How many calls run now. A call goes on when its client has gone, such as one that installs a browser again, and
+    /// then neither a relay nor a session has to say so.
+    /// </summary>
+    int RunningCalls { get; }
+
+    /// <summary>
     /// Closes every session cleanly for the person's <i>Install now</i>, side by side, each within
     /// <see cref="Sessions.SessionTimes.BrowserCloseCap"/>, which is also the most the core waits.
     /// </summary>

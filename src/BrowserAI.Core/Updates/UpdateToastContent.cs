@@ -596,7 +596,9 @@ internal static class UpdateToastContent
             parts.Add(string.Join(", ", [.. parts, whole]).Length <= HoldersLineCharacters ? whole : counted);
         }
 
-        return parts.Count is 0 ? "Nothing uses BrowserAI now" : string.Join(", ", parts);
+        return parts.Count > 0 ? string.Join(", ", parts)
+            : holds.ACallRuns ? "A call of an agent that has gone"
+            : "Nothing uses BrowserAI now";
     }
 
     /// <summary>The arguments a click carries, with the word it is spelled as.</summary>

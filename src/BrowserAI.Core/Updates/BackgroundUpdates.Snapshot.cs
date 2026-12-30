@@ -106,6 +106,7 @@ internal sealed partial class BackgroundUpdates
             relays)
         {
             SessionsWithNoBrowser = withNoBrowser,
+            ACallRuns = _sessions.RunningCalls > 0,
             NotBefore = notBefore,
             InTheWay = inTheWay,
             LastFailure = failed,
