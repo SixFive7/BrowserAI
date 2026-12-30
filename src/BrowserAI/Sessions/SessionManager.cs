@@ -618,13 +618,6 @@ internal sealed class SessionManager : IAsyncDisposable
 
             var already = claimed.Live;
 
-            // Only when the browser really was kept. A session can also be taken over after its close
-            // or its browser server's end, and then the answer below says what the reopen did.
-            if (claimed.TakenOver && already is { Closed: null, Child.ChildHasGone: false })
-            {
-                notes.Add(KeptWhileItsClientWasAway);
-            }
-
             if (already is not null)
             {
                 // That this process holds the session does not say that its child lives, or that a
@@ -676,6 +669,14 @@ internal sealed class SessionManager : IAsyncDisposable
                     }
 
                     await already.Lock.SettleAsync(row, SessionStore.Successful, failure: null).ConfigureAwait(false);
+
+                    // Only here, where the browser stays as it is. A session that is taken over with other
+                    // settings, after its close or after its browser server's end is opened again below, and
+                    // the answer then says what that did.
+                    if (claimed.TakenOver && browserUp)
+                    {
+                        notes.Add(KeptWhileItsClientWasAway);
+                    }
 
                     // An entry that could not be written when the session was opened, or was lost since.
                     if (!_index.Knows(location))

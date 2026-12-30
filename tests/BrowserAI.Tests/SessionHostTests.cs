@@ -338,6 +338,106 @@ internal sealed class SessionHostTests
     }
 
     /// <summary>
+    /// A resume that hides the window of a kept session closes its browser and starts another. It does not say that the
+    /// browser was kept as well.
+    /// </summary>
+    [Test]
+    public async Task AResumeThatTakesOverAKeptSessionAndHidesItsWindowDoesNotSayItsBrowserWasKept()
+    {
+        await using var sessions = await NewSessionsAsync();
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var first = await rig.ConnectAsync();
+        var directory = await OpenAsync(first, sessions, "hidden-after-a-restart", headed: true);
+
+        _ = await NavigateOkAsync(first.Client, directory);
+        await first.EndAsync();
+
+        var second = await rig.ConnectAsync();
+        var resumed = await second.CallAsync(SessionToolSurface.Resume, ResumeArguments(directory, "the suite's client after a restart, which wants no window"));
+        var text = TextOf(resumed);
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
+        await Assert.That(text).Contains("This resume started a new browser server");
+        await Assert.That(text).DoesNotContain(SessionAnswers.KeptWhileItsClientWasAway);
+    }
+
+    /// <summary>
+    /// A resume that starts the browser can take longer than the time without a call after which the browser closes, and
+    /// its client can go meanwhile. The countdown stands still until the resume is over.
+    /// </summary>
+    /// <remarks>
+    /// The line that says that the session is open comes after its entry in the list of sessions, which a slow disk makes
+    /// long, and before the start of the browser. The clock goes on there.
+    /// </remarks>
+    [Test]
+    public async Task TheCountdownStandsStillForAsLongAsAResumeThatStartsTheBrowserRuns()
+    {
+        var clock = new ManualClock();
+        var tabs = new FakeFirefoxTabs([]);
+
+        await using var sessions = await NewSessionsAsync(child => child.Tools[TabRestore.TabsTool] = tabs.Behaviour(), clock: clock);
+
+        // Marked as installed, so that the resume starts the browser.
+        await InstallationMarker.WriteAsync(Path.Combine(sessions.Environment.Paths.BrowsersDirectory, $"firefox-{BrowserAiPaths.FirefoxRevision}"));
+
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var first = await rig.ConnectAsync();
+        var directory = Path.Combine(sessions.Root, "slow-to-resume");
+        var opened = await first.CallAsync(SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "the Firefox session whose resume takes long",
+            ["browser"] = ProvisionedBrowsers.Firefox,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 1,
+        });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await first.EndAsync();
+        await AssertLetGoAsync(rig, directory, sessions.SessionChildren[^1]);
+
+        var second = await rig.ConnectAsync();
+        LiveSession? resumed = null;
+        DateTimeOffset? closesAt = null;
+
+        rig.Logs.Written = record =>
+        {
+            if (resumed is null
+                && record.Message.StartsWith("Session open at ", StringComparison.Ordinal)
+                && rig.Host.Sessions.Find(directory) is { } session)
+            {
+                resumed = session;
+                closesAt = session.Idle!.ClosesAt;
+
+                _ = session.DetachFrom(session.AttachedTo!);
+                clock.Advance(session.Idle.Period);
+            }
+        };
+
+        var arguments = ResumeArguments(directory, "the suite resuming the session, which takes long");
+
+        arguments["idleMinutes"] = 1;
+
+        var answer = await second.CallAsync(SessionToolSurface.Resume, arguments);
+
+        rig.Logs.Written = null;
+
+        await Assert.That(resumed).IsNotNull().Because(TextOf(answer));
+        await Assert.That(closesAt).IsNull().Because("the countdown ran while the resume did");
+        await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+        await Assert.That(rig.Host.Sessions.Find(directory)).IsSameReferenceAs(resumed);
+        await Assert.That(sessions.SessionChildren[^1].HasStopped).IsFalse();
+
+        // And it runs again from the end of the resume.
+        await Assert.That(resumed!.Idle!.ClosesAt).IsEqualTo(clock.GetUtcNow() + resumed.Idle.Period);
+    }
+
+    /// <summary>
     /// A resume tears the closed session down before it opens it again, so who created it must not be lost
     /// when the second half is refused.
     /// </summary>

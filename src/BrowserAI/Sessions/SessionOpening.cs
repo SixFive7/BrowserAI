@@ -67,8 +67,10 @@ internal sealed class SessionOpening(
         // What the calls wait for while a resume starts the browser. Completed on every path.
         TaskCompletionSource? browserStart = null;
 
-        // A resume that starts the browser runs on the session as a call does, until its row is settled.
+        // A resume that starts the browser runs on the session as a call does, until its row is settled,
+        // and holds its countdown as one.
         LiveSession.RunningScope? running = null;
+        IDisposable? countdown = null;
 
         // A browser server can hang at any of its answers, and no call can close a session that is not
         // published yet. So the opening has the limit itself, and what is left of it is the browser's.
@@ -195,6 +197,7 @@ internal sealed class SessionOpening(
             {
                 browserStart = session.BeginTheBrowserStart();
                 running = session.Running(onlyWaits: false);
+                countdown = session.Idle?.Call();
             }
 
             // Attached before it is published too, so that no other connection finds it with nobody
@@ -225,6 +228,13 @@ internal sealed class SessionOpening(
                 unrecorded is not null && taken.Holder?.LastClose is { Value.Cause: SessionCloseCause.Unrecorded } nobodyRecorded ? nobodyRecorded : null,
                 settings,
                 sessionLogger).ConfigureAwait(false);
+
+            // It can have ended since it listed its tools, and a session without it serves no call.
+            if (child.ChildHasGone)
+            {
+                await session.RecordTheServerEndedAsync().ConfigureAwait(false);
+                throw new IOException("The browser server ended before the session was open.");
+            }
 
             // The dictionary owns everything above from here on. Only a call that holds the folder's lock
             // adds an entry, so none stands here.
@@ -366,6 +376,7 @@ internal sealed class SessionOpening(
 
             // Before the session is judged or disposed below, because both ask whether a call runs on it.
             running?.Dispose();
+            countdown?.Dispose();
 
             // A connection that ended while this open ran has already detached what it found in the
             // dictionary, and this session was not in it yet. Asked after the add, so that one of

@@ -169,8 +169,12 @@ puts each headline on the release page, with a link to its details.
   This is about Firefox, and about a session that acts as a phone or a tablet. BrowserAI saw no browser yet,
   and ended the session under the resume. Whoever comes back now finds it open.
 
-- 🐛 **A resume says so when its browser server stopped or its session was deleted during the start.**
-  It answered that the session was ready, and the next call was refused.
+- 🐛 **A session whose browser server stopped, or that was deleted, while it opened is not said to be ready.**
+  The next call on it was refused.
+
+- 🐛 **A resume that hides the window no longer says that the browser was kept.**
+  After a restart of the AI app the answer said that nothing was closed, and also that a new browser server
+  had started. The second is true.
 
 - 🐛 **A browser that crashes while it is being closed is no longer said to have closed well.**
   The answer was that no browser had started and nothing was lost. It now says that the last logins may be

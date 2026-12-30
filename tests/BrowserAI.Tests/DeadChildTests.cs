@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
 
@@ -74,6 +75,52 @@ internal sealed class DeadChildTests
 
         await Assert.That((bool?)after["isError"]).IsNotEqualTo(true);
         await Assert.That(sessions.SessionChildren[1].ToolCallsReceived).Contains("browser_navigate");
+    }
+
+    /// <summary>
+    /// A browser server can end between its list of tools and the end of the opening. A session without one serves no
+    /// call, so the init or the resume that opened it says that it did not come about.
+    /// </summary>
+    [Test]
+    public async Task AnOpeningWhoseBrowserServerEndsBeforeItIsDoneSaysSo()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        var ending = new EndsTheBrowserServer(sessions);
+
+        await using var rig = await SessionHostRig.StartAsync(sessions, environment => environment with
+        {
+            InstallHealth = ending,
+            ConnectChild = async (options, loggers, prefix, relay, cancellationToken) =>
+            {
+                var server = await environment.ConnectChild(options, loggers, prefix, relay, cancellationToken);
+
+                ending.HasNoticed = () => server.ChildHasGone;
+                return server;
+            },
+        });
+
+        var directory = Path.Combine(sessions.Root, "ends-while-it-opens");
+        var client = await rig.ConnectAsync("a client whose browser server ends");
+
+        foreach (var tool in new[] { SessionToolSurface.Init, SessionToolSurface.Resume })
+        {
+            var refused = await client.CallAsync(tool, OpeningOf(tool, directory));
+
+            await Assert.That(TextOf(refused)).IsEqualTo(
+                SessionErrors.BrowserRuntimeDidNotStart(SessionPath.For(directory).FullPath, "The browser server ended before the session was open."));
+            await Assert.That((bool?)refused["isError"]).IsTrue();
+            await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
+            await Assert.That((await RecordedSession.SettledRowAsync(directory, tool)).Outcome).IsEqualTo(SessionStore.Failed);
+        }
+
+        // The control: with a browser server that stays, the same resume opens it.
+        ending.Ends = false;
+
+        var opened = await client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, directory));
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+        await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1);
     }
 
     /// <summary>
@@ -331,6 +378,42 @@ internal sealed class DeadChildTests
 
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(answer)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
+    }
+
+    /// <summary>The arguments of an init or a resume that nothing holds back.</summary>
+    private static JsonObject OpeningOf(string tool, string directory) => new()
+    {
+        ["directory"] = directory,
+        [tool is SessionToolSurface.Init ? "purpose" : "why"] = "a session whose browser server ends while it opens",
+        ["headed"] = false,
+        ["transcript"] = false,
+        ["captureNetwork"] = false,
+        ["idleMinutes"] = 10,
+    };
+
+    /// <summary>
+    /// Hears that a browser server listed the right tools, which is after the last thing an opening asks of it, and
+    /// ends that server then.
+    /// </summary>
+    private sealed class EndsTheBrowserServer(RigSessionEnvironment sessions) : IInstallHealth
+    {
+        public bool Ends { get; set; } = true;
+
+        /// <summary>Whether BrowserAI has seen the end of the newest server.</summary>
+        public Func<bool> HasNoticed { get; set; } = static () => false;
+
+        /// <inheritdoc />
+        public Task BrokenAsync(string difference) => Task.CompletedTask;
+
+        /// <inheritdoc />
+        public async Task IntactAsync()
+        {
+            if (Ends)
+            {
+                await sessions.SessionChildren[^1].DisposeAsync();
+                await WaitUntilAsync(HasNoticed, "nobody saw the browser server end");
+            }
+        }
     }
 
     /// <summary>
