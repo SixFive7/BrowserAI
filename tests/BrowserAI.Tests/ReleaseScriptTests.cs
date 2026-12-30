@@ -1481,9 +1481,11 @@ internal sealed partial class ReleaseScriptTests
             Path.Combine(archive, $"{ReleaseLayout.PackId}-1.0.0-full.nupkg"),
 
             // Files under test-pack/ that no pack writes: the step clears what is about to be rewritten,
-            // and does not wipe the directory. The second has no version in its name.
+            // and does not wipe the directory. The second has no version in its name, and the others have more than one.
             Path.Combine(testPack, "a-note-somebody-left.txt"),
             Path.Combine(testPack, $"{ReleaseLayout.TestPackId}-comparison.nupkg"),
+            Path.Combine(testPack, $"{ReleaseLayout.TestPackId}-1.0.0 (local)-full.nupkg"),
+            Path.Combine(testPack, $"{ReleaseLayout.TestPackId}-1.0.0_old-delta.nupkg"),
         ];
 
         foreach (var file in survivors)
@@ -1768,7 +1770,7 @@ internal sealed partial class ReleaseScriptTests
     private static string PackedIn(string folder) =>
         Listed(Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).Where(static name => NameOfAPack().IsMatch(name!)));
 
-    [GeneratedRegex(@"^(?:twin|RELEASES|(?:assets|releases)\.[^.]+\.json|BrowserAI\.test-(?:installer\.exe|portable\.zip)|BrowserAI\.app(?:\.test)?-(?:\d.*-(?:full|delta)\.nupkg|.+-(?:Setup\.exe|Portable\.zip)))$")]
+    [GeneratedRegex(@"^(?:twin|RELEASES|(?:assets|releases)\.[^.]+\.json|BrowserAI\.test-(?:installer\.exe|portable\.zip)|BrowserAI\.app(?:\.test)?-(?:\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-(?:full|delta)\.nupkg|.+-(?:Setup\.exe|Portable\.zip)))$")]
     private static partial Regex NameOfAPack();
 
     /// <summary>The files and folders directly in a folder, as one comparable string.</summary>
