@@ -65,8 +65,8 @@ count_of() { # <count> <log>
 }
 
 # Writes down a run that ended with 0, when its summary says too that nothing failed and
-# nothing was skipped, and a package was there to test. Of any other it says that it does
-# not count.
+# nothing was skipped, and every file of a release was there. Of any other it says that it
+# does not count.
 add_green_run() { # <commit> <package> <tag> <log>
   local failed skipped said
   failed=$(count_of failed "$4")
@@ -77,7 +77,7 @@ add_green_run() { # <commit> <package> <tag> <log>
     return
   fi
   if [ -z "$2" ]; then
-    echo "run $3 does not count for the release: there was no full package in Releases when it started"
+    echo "run $3 does not count for the release: the package, the installer and the feed were not all in Releases when it started"
     return
   fi
   echo "$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2" >> .work/suite/release-runs.txt

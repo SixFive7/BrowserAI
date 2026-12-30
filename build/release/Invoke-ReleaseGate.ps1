@@ -139,8 +139,8 @@ function Copy-Kept([string] $Root, [string] $Tag, [string[]] $Before, [string] $
 }
 
 # Writes down a run that ended with 0, when its summary says too that nothing failed and
-# nothing was skipped, and a package was there to test. Of any other it says that it does
-# not count.
+# nothing was skipped, and every file of a release was there. Of any other it says that it
+# does not count.
 function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [string] $Log) {
     $counts = @{}
     foreach ($line in Get-Content -LiteralPath $Log) {
@@ -152,7 +152,7 @@ function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [strin
         return
     }
     if (-not $Package) {
-        Write-Host "run $Tag does not count for the release: there was no full package in Releases when it started"
+        Write-Host "run $Tag does not count for the release: the package, the installer and the feed were not all in Releases when it started"
         return
     }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)

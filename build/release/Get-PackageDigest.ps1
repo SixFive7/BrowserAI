@@ -3,21 +3,24 @@
 
 <#
 .SYNOPSIS
-    Says which package lies in Releases, by the SHA-256 of its bytes.
+    Says which release lies in Releases, by the SHA-256 of each file that it publishes.
 
 .DESCRIPTION
     A second pack of the same commit is another program: the native compiler does not
     write the same bytes twice. So the commit does not say what a release run tested. The
-    release gates write this digest behind each green run, and Test-ReleaseRuns.ps1 counts
-    only the runs of the package that lies there now.
+    release gates write these digests behind each green run, and Test-ReleaseRuns.ps1
+    counts only the runs of the files that lie there now.
+
+    The installer and the feed count too: with those of another pack beside the tested
+    package, people would get something that no run has seen.
 
 .PARAMETER Releases
-    The folder with the package. Defaults to Releases at the root.
+    The folder with the files. Defaults to Releases at the root.
 
 .OUTPUTS
-    The digest in lower case. When more than one full package lies there, the digest of
-    each, by name and with a comma between them. With none it writes nothing and exits
-    with 1.
+    The digests in lower case with a comma between them: of the full package, the
+    installer and the feed. When more than one full package lies there, the digest of
+    each, by name. When a file is missing it writes nothing and exits with 1.
 #>
 [CmdletBinding()]
 param([string] $Releases)
@@ -31,11 +34,14 @@ if (-not $Releases) {
     $Releases = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'Releases'))
 }
 
-$packages = @(if (Test-Path -LiteralPath $Releases -PathType Container) {
-        Get-ChildItem -LiteralPath $Releases -File -Filter 'BrowserAI.app-*-full.nupkg' | Sort-Object Name
-    })
+if (-not (Test-Path -LiteralPath $Releases -PathType Container)) { exit 1 }
 
-if ($packages.Count -eq 0) { exit 1 }
+# What $uploadSet of New-Release.ps1 names.
+$digests = foreach ($name in 'BrowserAI.app-*-full.nupkg', 'BrowserAI.exe', 'releases.win.json') {
+    $files = @(Get-ChildItem -LiteralPath $Releases -File -Filter $name | Sort-Object Name)
+    if ($files.Count -eq 0) { exit 1 }
+    $files | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
 
-@($packages | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }) -join ','
+$digests -join ','
 exit 0

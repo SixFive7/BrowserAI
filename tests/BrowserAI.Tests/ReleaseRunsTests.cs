@@ -8,7 +8,7 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// <c>build/release/Test-ReleaseRuns.ps1</c> lets a release go only when its commit and its package have three green
+/// <c>build/release/Test-ReleaseRuns.ps1</c> lets a release go only when its commit and its files have three green
 /// runs from each shell. <see cref="GateDriverTests"/> holds that the two release gates write the lines it counts.
 /// </summary>
 internal sealed class ReleaseRunsTests
@@ -16,6 +16,12 @@ internal sealed class ReleaseRunsTests
     private const string Released = "1111111111111111111111111111111111111111";
     private const string Another = "2222222222222222222222222222222222222222";
     private const string Tested = "the package that was tested";
+
+    /// <summary>What the installer and the feed of a release hold in these tests.</summary>
+    private const string OfTheRelease = "of the release";
+
+    /// <summary>What a release publishes with its package.</summary>
+    private static readonly string[] BesideThePackage = ["BrowserAI.exe", "releases.win.json"];
 
     private static string Script { get; } = RepositoryLayout.Script("Test-ReleaseRuns.ps1");
 
@@ -92,32 +98,93 @@ internal sealed class ReleaseRunsTests
         await Assert.That(none.StandardError).Contains("no full package").Because(none.Said);
     }
 
-    /// <summary>What a package with this content is called in a line of the record.</summary>
-    internal static string Digest(string package) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(package)));
-
-    /// <summary>Runs the script over a record with these lines, beside a package with this content.</summary>
-    private static async Task<ScriptRun> CountAsync(ScratchDirectory scratch, string name, string[] lines, string? package = Tested)
+    /// <summary>
+    /// A pushed tag stays, so nothing is pushed when a file that the release publishes beside the package has gone since the
+    /// runs.
+    /// </summary>
+    [Test]
+    [Arguments("BrowserAI.exe")]
+    [Arguments("releases.win.json")]
+    public async Task AReleaseThatHasLostAnotherOfItsFilesIsRefused(string gone)
     {
-        var record = Path.Combine(scratch.Path, $"{name}.txt");
-        await File.WriteAllLinesAsync(record, lines);
+        using var scratch = await ScratchDirectory.CreateAsync("release-runs-files");
 
-        return await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", await ReleasesAsync(scratch, package));
+        string[] six = [.. from shell in (string[])["PowerShell", "GitBash"] from number in (int[])[1, 2, 3] select Line(Released, shell, number)];
+        var run = await CountAsync(scratch, "gone", six, gone: gone);
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Said);
+        await Assert.That(run.StandardError).Contains($"{gone} is not in ").Because(run.Said);
     }
 
-    /// <summary>A folder with one full package in it, or none.</summary>
-    private static async Task<string> ReleasesAsync(ScratchDirectory scratch, string? package)
+    /// <summary>Runs count only for the very files that the release publishes: one of another pack beside the others is refused.</summary>
+    [Test]
+    [Arguments("BrowserAI.app-9.9.9-full.nupkg")]
+    [Arguments("BrowserAI.exe")]
+    [Arguments("releases.win.json")]
+    public async Task RunsDoNotCountOnceAFileOfTheReleaseIsAnother(string replaced)
     {
-        var releases = Directory.CreateDirectory(Path.Combine(scratch.Path, Guid.NewGuid().ToString("N"))).FullName;
+        using var scratch = await ScratchDirectory.CreateAsync("release-runs-replaced");
+
+        var releases = await ReleasesAsync(scratch, Tested);
+        var record = Path.Combine(scratch.Path, "runs.txt");
+        var digest = await ScriptShell.RunAsync(RepositoryLayout.Script("Get-PackageDigest.ps1"), "-Releases", releases);
+
+        await File.WriteAllLinesAsync(
+            record,
+            from shell in (string[])["PowerShell", "GitBash"] from number in (int[])[1, 2, 3] select Line(Released, shell, number, digest.StandardOutput.Trim()));
+
+        var tested = await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", releases);
+
+        await Assert.That(tested.ExitCode).IsEqualTo(0).Because(tested.Said);
+
+        await File.WriteAllTextAsync(Path.Combine(releases, replaced), "of another pack");
+
+        var other = await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", releases);
+
+        await Assert.That(other.ExitCode).IsEqualTo(1).Because(other.Said);
+        await Assert.That(other.StandardError).Contains("runs: 0 of 3 from PowerShell, 0 of 3 from GitBash, by ").Because(other.Said);
+    }
+
+    /// <summary>What a release of <see cref="WriteAReleaseAsync"/> with this package is called in a line of the record.</summary>
+    internal static string Digest(string package) =>
+        string.Join(',', new[] { package, OfTheRelease, OfTheRelease }.Select(content => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))));
+
+    /// <summary>Writes the three files that a release publishes, with this package or none, and without the file that is gone.</summary>
+    internal static async Task WriteAReleaseAsync(string releases, string? package, string? gone = null)
+    {
+        _ = Directory.CreateDirectory(releases);
+
+        foreach (var file in BesideThePackage.Where(file => file != gone))
+        {
+            await File.WriteAllTextAsync(Path.Combine(releases, file), OfTheRelease);
+        }
 
         if (package is not null)
         {
             await File.WriteAllTextAsync(Path.Combine(releases, "BrowserAI.app-9.9.9-full.nupkg"), package);
         }
+    }
+
+    /// <summary>Runs the script over a record with these lines, beside a package with this content and without one of the other files.</summary>
+    private static async Task<ScriptRun> CountAsync(ScratchDirectory scratch, string name, string[] lines, string? package = Tested, string? gone = null)
+    {
+        var record = Path.Combine(scratch.Path, $"{name}.txt");
+        await File.WriteAllLinesAsync(record, lines);
+
+        return await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", await ReleasesAsync(scratch, package, gone));
+    }
+
+    /// <summary>A folder of its own with what <see cref="WriteAReleaseAsync"/> writes.</summary>
+    private static async Task<string> ReleasesAsync(ScratchDirectory scratch, string? package, string? gone = null)
+    {
+        var releases = Path.Combine(scratch.Path, Guid.NewGuid().ToString("N"));
+
+        await WriteAReleaseAsync(releases, package, gone);
 
         return releases;
     }
 
     /// <summary>One green run, as a release gate writes it down.</summary>
-    private static string Line(string commit, string shell, int number) =>
-        $"{commit} {shell} run-{number} 2026-12-29T03:04:05Z total 2090 failed 0 skipped 0 package {Digest(Tested)}";
+    private static string Line(string commit, string shell, int number, string? digest = null) =>
+        $"{commit} {shell} run-{number} 2026-12-29T03:04:05Z total 2090 failed 0 skipped 0 package {digest ?? Digest(Tested)}";
 }

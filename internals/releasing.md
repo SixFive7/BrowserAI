@@ -144,7 +144,7 @@ A release run is stricter than an ordinary one. Anything that would be skipped f
 - the changelog and the drift check carry the same day;
 - the tests, the published program and the packed program were all built as that version, and both programs carry this very changelog.
 
-Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell, its counts and the digest of the package in `Releases`, and step 7 counts them before it pushes. A second pack makes another program, also of the same commit, and needs six runs of its own. No test sees whether anybody really looked at the dependencies.
+Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell, its counts and the digest of each of the three files to publish in `Releases`, and step 7 counts them before it pushes. A second pack makes another program, also of the same commit, and needs six runs of its own. No test sees whether anybody really looked at the dependencies.
 
 ## 6. Get the owner's go
 
@@ -157,7 +157,7 @@ When his answer comes on another day, [start again after the stamp](#start-again
 
 From here nothing can be taken back.
 
-- [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit and the package in `Releases` do not have three green ones from each shell.
+- [ ] Push the commit, and then the tag. The first command counts the runs of step 5, and nothing is pushed when this commit and the three files to publish do not have three green ones from each shell.
 
   ```powershell
   pwsh -File build/release/Test-ReleaseRuns.ps1 && git push origin master && git push origin v2.2.0
@@ -259,8 +259,8 @@ Each says at its top what it does and how it is called.
 | `build/release/Set-UploadAssets.ps1` | Limits the list of `vpk` to the three files |
 | `build/release/Get-PublishCommand.ps1` | Gives the line that publishes them |
 | `build/release/Invoke-ReleaseGate.ps1`, `build/release/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
-| `build/release/Get-PackageDigest.ps1` | Says which package is in `Releases`, for those lines and for the script below |
-| `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit and the package do not have three green runs from each shell |
+| `build/release/Get-PackageDigest.ps1` | Says which release is in `Releases`, for those lines and for the script below |
+| `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit and the files to publish do not have three green runs from each shell |
 
 The picture that GitHub shows with a link to the repository is `assets/social-preview.png`. GitHub has no command for it: the owner uploads it in the settings of the repository when it changed.
 

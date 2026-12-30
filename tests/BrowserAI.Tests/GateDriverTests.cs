@@ -95,8 +95,8 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
-    /// A run of a release counts for the package that lies in <c>Releases</c>, so without one it counts for nothing, and the
-    /// driver says so.
+    /// A run of a release counts for the files that lie in <c>Releases</c>, so without a package it counts for nothing, and
+    /// the driver says so.
     /// </summary>
     [Test]
     [Property("Ring", "Scripts")]
@@ -658,7 +658,7 @@ internal sealed class GateDriverTests
         /// <summary>How many runs a release half is asked for. An ordinary half makes one. Set before the driver runs.</summary>
         public int Runs { get; set; } = 1;
 
-        /// <summary>Whether a full package lies in <c>Releases</c>. Set before the driver runs.</summary>
+        /// <summary>Whether the files of a release lie in <c>Releases</c>. Set before the driver runs.</summary>
         public bool HasPackage { get; set; } = true;
 
         /// <summary>
@@ -806,8 +806,7 @@ internal sealed class GateDriverTests
 
             if (HasPackage)
             {
-                _ = Directory.CreateDirectory(PathOf("Releases"));
-                await File.WriteAllTextAsync(PathOf("Releases", "BrowserAI.app-9.9.9-full.nupkg"), Package);
+                await ReleaseRunsTests.WriteAReleaseAsync(PathOf("Releases"), Package);
             }
 
             await File.WriteAllTextAsync(ScriptIn("InstallerLock.ps1"), """
