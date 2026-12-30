@@ -65,6 +65,7 @@ internal sealed class SessionOpening(
         SessionLock? acquired = null;
         ChildConnection? child = null;
         LiveSession? session = null;
+        string? configFile = null;
 
         // What the calls wait for while a resume starts the browser. Completed on every path.
         TaskCompletionSource? browserStart = null;
@@ -132,7 +133,7 @@ internal sealed class SessionOpening(
                 await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), untilOpen.Token).ConfigureAwait(false);
             }
 
-            var configFile = Path.Combine(
+            configFile = Path.Combine(
                 _environment.InstanceDirectory,
                 $"playwright-mcp-{location.Hash[..16]}.json");
 
@@ -408,6 +409,11 @@ internal sealed class SessionOpening(
                     if (child is not null)
                     {
                         await child.DisposeAsync().ConfigureAwait(false);
+                    }
+
+                    if (configFile is not null)
+                    {
+                        await ChildLaunch.DeleteFilesAsync(configFile).ConfigureAwait(false);
                     }
 
                     // A failed open must not leave the folder owned. The record stays on disk, so

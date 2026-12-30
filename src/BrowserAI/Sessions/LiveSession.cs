@@ -273,6 +273,9 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         // The child's end ends every call it had, and each still writes how it ended.
         await WaitForTheCallsToEndAsync().ConfigureAwait(false);
 
+        // Before the folder is let go, because the next opening of it writes files of these names.
+        await ChildLaunch.DeleteFilesAsync(ConfigFile).ConfigureAwait(false);
+
         await Lock.DisposeAsync().ConfigureAwait(false);
 
         // After the child: a reinstall may delete the browsers as soon as this claim is gone.
@@ -282,21 +285,6 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         // folder that holds the file.
         Logging.Dispose();
 
-        await TryDeleteConfigAsync().ConfigureAwait(false);
-
         _cutShort.Dispose();
-    }
-
-    private async Task TryDeleteConfigAsync()
-    {
-        try
-        {
-            await ChildLaunch.DeleteFilesAsync(ConfigFile).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // // A leftover config is litter in a per-run folder that the next run sweeps.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-        }
     }
 }

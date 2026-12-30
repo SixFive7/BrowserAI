@@ -187,13 +187,100 @@ internal sealed partial class LinkGuardTests
 
         await using (await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
         {
-            await Assert.That(filesOfLaunches()).Count().IsEqualTo(2).Because("the config file and the module lie beside each other");
+            await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2).Because("the config file and the module lie beside each other");
         }
 
-        await Assert.That(filesOfLaunches()).IsEmpty();
-
-        IEnumerable<string> filesOfLaunches() => Directory.EnumerateFiles(sessions.Environment.InstanceDirectory);
+        await Assert.That(FilesOfLaunches(sessions)).IsEmpty();
     }
+
+    /// <summary>
+    /// The next opening of a folder writes files of the same names, and one that comes as soon as the folder is free would
+    /// lose them to a deletion that is still to come. So they go while the folder is held.
+    /// </summary>
+    [Test]
+    public async Task TheFilesOfALaunchAreGoneBeforeItsFolderIsLetGo()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        var location = SessionPath.For(Path.Combine(sessions.Root, "let-go"));
+        var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+        Task ending;
+
+        await Assert.That((bool?)(await OpenAsync(rig, location))["isError"]).IsNotEqualTo(true);
+        await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2);
+
+        using (var gate = MachineMutex.Create(location.MutexName))
+        {
+            // The folder is let go inside this section, so nobody gets it while the section is held here.
+            var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
+
+            try
+            {
+                ending = rig.DisposeAsync().AsTask();
+
+                await Assert.That(await Waits.WaitForAsync(() => !FilesOfLaunches(sessions).Any())).IsTrue();
+                await Assert.That(ending.IsCompleted).IsFalse();
+            }
+            finally
+            {
+                await hold.DisposeAsync();
+            }
+        }
+
+        await ending;
+    }
+
+    [Test]
+    public async Task ASessionWhoseBrowserServerDoesNotStartLeavesNoFileOfItsLaunch()
+    {
+        await using var sessions = await RigSessionEnvironment.FailingAsync("spawn EFTYPE");
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "cannot-start"))))["isError"]).IsTrue();
+        await Assert.That(FilesOfLaunches(sessions)).IsEmpty();
+    }
+
+    /// <summary>A virus scanner that has one of the two files open keeps neither the other one nor the session.</summary>
+    [Test]
+    public async Task AFileOfALaunchThatAProgramHoldsCostsOnlyItself()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("link-guard-held");
+
+        foreach (var heldIsTheModule in new[] { false, true })
+        {
+            var config = Path.Combine(scratch.Path, $"config-{heldIsTheModule}.json");
+            var module = await LinkGuard.WriteAsync(config);
+
+            await File.WriteAllTextAsync(config, "{}");
+
+            var (held, other) = heldIsTheModule ? (module, config) : (config, module);
+
+            await using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous))
+            {
+                await ChildLaunch.DeleteFilesAsync(config);
+
+                await Assert.That(File.Exists(held)).IsTrue();
+                await Assert.That(File.Exists(other)).IsFalse();
+            }
+        }
+    }
+
+    private static IEnumerable<string> FilesOfLaunches(RigSessionEnvironment sessions) => Directory.EnumerateFiles(sessions.Environment.InstanceDirectory);
+
+    private static Task<JsonObject> OpenAsync(McpTestHarness rig, SessionPath location) =>
+        rig.Client.RoundTripAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = new JsonObject
+            {
+                ["directory"] = location.FullPath,
+                ["purpose"] = "a launch and its files",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            },
+        });
 
     /// <summary>A launch as the product makes one, with a script in Playwright's place and a link in its working folder.</summary>
     private static async Task<(ChildProcessOptions Options, string Away)> LaunchAsync(ScratchDirectory scratch, string script)

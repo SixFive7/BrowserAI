@@ -150,11 +150,26 @@ internal static class ChildLaunch
         };
     }
 
-    /// <summary>Deletes what <see cref="CreateAsync"/> wrote for one child, once that child has ended.</summary>
+    /// <summary>Deletes what <see cref="CreateAsync"/> wrote for one child, once that child has ended. Never throws.</summary>
+    /// <remarks>
+    /// Before the session's folder is let go: the next launch for that folder has the same names, and would lose its files
+    /// to a deletion that comes later. Each file by itself, because one that another program holds must cost neither the
+    /// other nor the session. What stays is litter in the folder of this run, which the next run sweeps.
+    /// </remarks>
     /// <param name="configFile">The config file that the child was started with.</param>
     public static async Task DeleteFilesAsync(string configFile)
     {
-        await FileSystemThread.DeleteFileAsync(configFile).ConfigureAwait(false);
-        await FileSystemThread.DeleteFileAsync(LinkGuard.BesideOf(configFile)).ConfigureAwait(false);
+        foreach (var file in (string[])[configFile, LinkGuard.BesideOf(configFile)])
+        {
+            try
+            {
+                await FileSystemThread.DeleteFileAsync(file).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // It runs while a session is taken apart, and what comes after it has to run too.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+        }
     }
 }
