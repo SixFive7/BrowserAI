@@ -971,7 +971,8 @@ internal static class SessionErrors
             .Append(session switch
             {
                 ResumeFinds.LiveWithItsBrowserUp => "The call closes the session's browser and opens it again with these settings, and a clean close keeps its logins, cookies, storage, tabs and history.\n",
-                ResumeFinds.LiveWithNoBrowserYet => $"The session's browser has not started yet, so it starts with these settings: at the call that goes through in {SessionAnswers.StartsAtTheResume}, and at the first browser call after it in any other.\n",
+                ResumeFinds.LiveWithNoBrowserYet => $"The session's browser has not started yet, so it starts with these settings: at the call that goes through in {SessionAnswers.StartsAtTheResume}, and at the first browser call after it in any other. "
+                    + "If it has started by the time the call comes again, the call closes it first, and a clean close keeps its logins, cookies, storage, tabs and history.\n",
                 _ => "The call opens the session with these settings.\n",
             })
             .Append("To keep the last run's settings, send them instead: ").Append(SettingsHoldBack.LastRunAsACall(lastRun)).Append(".\n")
