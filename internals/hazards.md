@@ -340,20 +340,6 @@ The five that can cost a user the most:
 - **Why it stays:** Windows has no call that deletes a file only while its folder is still the same one. Holding every folder in turn would need a walk of its own beside the one that all deletes share, for the milliseconds of one folder.
 - **What softens it:** `DestroyTool` asks about each folder as it comes to it and keeps every one that has a record's name in it. Nobody can move the folder of the session itself while it deletes, because it holds that one. A copy's original is still there. A destroy that was stopped says that it had closed the browser.
 
-### The answer that a session is in use can give an old purpose
-
-- **You notice:** the right holder, with the purpose the session had before.
-- **When:** a conversation asks in the very moment in which the same BrowserAI process takes the session again.
-- **Why it stays:** accepted. Closing it would take a time stamp on the holder's record that matches the lock file.
-- **What softens it:** asked again, it is right.
-
-### The log can show a call as running that has just been answered
-
-- **You notice:** `browserai_catch_up` shows the last call as `in-flight`, although its answer was received.
-- **When:** the log is read in the moment between the answer and the note about it.
-- **Why it stays:** the other order would write down a success for an answer that never arrived.
-- **What softens it:** a moment later the log is right.
-
 ## Building and testing
 
 ### A review of an upstream can be signed without a judgement
@@ -384,20 +370,6 @@ The five that can cost a user the most:
 - **Why it stays:** the setting is not documented, and showing the page on purpose to test it would put it on somebody's screen.
 - **What softens it:** `OnboardedClientConfig.SeedAsync` writes the setting before each start, and `HouseRuleTests.EveryScratchClientConfigurationIsSeededAsOnboardedBeforeTheClientRuns` holds that no test forgets it.
 
-### A script of your own can put a console window on the screen
-
-- **You notice:** a terminal window that comes and goes, even when the script runs on a hidden desktop.
-- **When:** a script or a small test program outside this repository's code starts a console program without `CREATE_NO_WINDOW`. Windows Terminal shows its window on the visible desktop, whatever desktop the program is on.
-- **Why it stays:** `HouseRuleTests.EveryProcessLaunchInTheTreeSuppressesTheConsoleWindow` reads what git holds, and scratch work is not in git.
-- **What softens it:** set the flag yourself, each time.
-
-### A test run that is cut off can leave a suspended PowerShell
-
-- **You notice:** a `pwsh.exe` that never runs, uses no processor time and holds a folder.
-- **When:** a test host is ended in the few milliseconds in which it starts a PowerShell from the Microsoft Store. Such a program is made first and put in the job after that (`JobLauncher`).
-- **Why it stays:** Windows does not start a Store program directly in a job.
-- **What softens it:** it does no harm; end it by its process id. BrowserAI itself starts no Store programs.
-
 ### Small things to know
 
 | What | Why, and what to do |
@@ -413,3 +385,7 @@ The five that can cost a user the most:
 | The first start of Firefox, and one each month, takes a third of a second longer | Playwright checks the files of Firefox then, and remembers it for 30 days. |
 | A BrowserAI process that is suspended while it writes the last log file for ordinary lines keeps those lines of every other process out of the log for the rest of that day | It holds the file's lock. Trying again would cost every line two seconds. Warnings and errors still go into the files behind it. End or resume the process. |
 | Every version of Firefox leaves five values under `HKCU\Software\Mozilla\Firefox\Launcher` | Firefox writes them, for each folder it was started from. They are small, and the key is not BrowserAI's to clean. |
+| The answer that a session is in use can give the purpose it had before | For the moment in which the same BrowserAI process takes the session again. The holder it names is right. Closing it would take a time stamp on the holder's record that matches the lock file. Ask again. |
+| `browserai_catch_up` can show a call as `in-flight` that was just answered | The log is written after the answer. The other order would write down a success for an answer that never arrived. A moment later it is right. |
+| A script or test program outside this repository's code can put a terminal window on the screen, also from a hidden desktop | Windows Terminal shows the window of a console program that was started without `CREATE_NO_WINDOW` on the visible desktop. `HouseRuleTests.EveryProcessLaunchInTheTreeSuppressesTheConsoleWindow` reads only what git holds, so set the flag yourself. |
+| A test run that is cut off can leave a `pwsh.exe` that never runs and holds a folder | A PowerShell from the Microsoft Store is made first and put in the job after that (`JobLauncher`), because Windows does not start a Store program directly in one. End it by its process id. BrowserAI itself starts no Store programs. |
