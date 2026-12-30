@@ -96,26 +96,37 @@ internal sealed class ManualClockTests
     /// <remarks>
     /// Code under test makes its timers on threads of its own, and a test moves the clock once it sees that one
     /// was made. That step would be lost on a timer without a due time, and nobody makes a second one. No order
-    /// can be forced here, so many timers are made beside a look that never stops: a clock that breaks this is
-    /// caught nearly always, and one that holds it always passes.
+    /// can be forced here, so timers are made until another thread has looked many times just after a new one was: a
+    /// clock that breaks this is caught nearly always, and one that holds it always passes.
     /// </remarks>
     [Test]
     public async Task ATimerThatTheClockKnowsOfHasItsDueTime()
     {
-        const int Timers = 20_000;
+        const int Looks = 2_000;
 
         var clock = new ManualClock();
         using var first = clock.CreateTimer(static _ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
 
-        var making = Task.Run(() => Enumerable.Range(0, Timers).Select(_ => clock.CreateTimer(static _ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan)).ToArray());
+        var looks = 0;
+        var seen = clock.TimersCreated;
         var withoutADueTime = 0;
+        var making = Task.Run(() => Enumerable.Range(0, int.MaxValue)
+            .TakeWhile(_ => Volatile.Read(ref looks) < Looks)
+            .Select(_ => clock.CreateTimer(static _ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan))
+            .ToArray());
 
         while (!making.IsCompleted)
         {
             withoutADueTime += clock.UntilTheNewestTimerFires() is null ? 1 : 0;
+
+            if (clock.TimersCreated is var made && made != seen)
+            {
+                seen = made;
+                _ = Interlocked.Increment(ref looks);
+            }
         }
 
-        await Assert.That((await making).Length).IsEqualTo(Timers);
+        await Assert.That((await making).Length).IsGreaterThanOrEqualTo(Looks);
         await Assert.That(withoutADueTime).IsEqualTo(0);
     }
 
