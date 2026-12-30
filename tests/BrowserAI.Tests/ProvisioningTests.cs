@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
+using BrowserAI.Interop;
 using BrowserAI.Protocol;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -526,6 +527,75 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains($"was not downloaded: there is a BrowserAI session in '{directory}'");
         await Assert.That(installs).IsEqualTo(0);
         await Assert.That(File.Exists(session)).IsTrue();
+    }
+
+    /// <summary>
+    /// A browser that runs and whose folder lost the file that marks it complete keeps its files. Nothing is deleted or
+    /// downloaded until it has ended, and the next call downloads it then.
+    /// </summary>
+    [Test]
+    public async Task ABrowserThatStillRunsKeepsItsFilesUntilItHasEnded()
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-under-a-running-browser");
+        using var scope = new JobObjectScope();
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var directory = Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName);
+        var resource = Path.Combine(directory, "opened-later.pak");
+        var installs = 0;
+
+        await InstallationMarker.WriteHelpersAsync(root);
+
+        var (running, _) = await PlantedProcess.StartInAsync(scope, Path.Combine(directory, "chrome-win64"), directory);
+
+        await File.WriteAllTextAsync(resource, "what a browser reads when it needs it");
+
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick() with { RetryPause = TimeSpan.Zero })
+        {
+            StartInstaller = (_, _) =>
+            {
+                installs++;
+                return Task.FromResult<IInstallerRun>(FakeInstaller.Succeeding(directory, TimeSpan.Zero));
+            },
+            PruneRevisions = static _ => Task.CompletedTask,
+        };
+
+        var refused = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(refused.State).IsEqualTo(ProvisioningState.Failed).Because(refused.Detail);
+        await Assert.That(refused.Detail).Contains($"was not downloaded: something still runs from '{directory}' (pid {running.Id})");
+        await Assert.That(File.Exists(resource)).IsTrue();
+        await Assert.That(installs).IsEqualTo(0);
+
+        ProcessIdentity.Terminate(running.Id, ProcessIdentity.CreationTimeOf(running.Id));
+        await Assert.That(await running.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+
+        // Tells the failure, after which the next call may start again.
+        _ = await provisioner.EnsureAsync(ProvisionedBrowsers.Chromium);
+
+        var after = await provisioner.WaitAsync(ProvisionedBrowsers.Chromium);
+
+        await Assert.That(after.State).IsEqualTo(ProvisioningState.Installed).Because(after.Detail);
+        await Assert.That(File.Exists(resource)).IsFalse();
+        await Assert.That(installs).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A process that Windows does not name, or a list that it does not give, keeps no browser from being downloaded: it
+    /// could stay like that for as long as the PC runs.
+    /// </summary>
+    [Test]
+    public async Task WhatWindowsDoesNotSayAboutAProcessStopsNoDownload()
+    {
+        const string Folder = @"C:\browsers\chromium-1";
+
+        var unknown = new RunningImage(4, 0, RunningImage.UnknownProgram);
+        var known = new RunningImage(1234, 1, Folder + @"\chrome-win64\chrome.exe");
+
+        await Assert.That(BrowserProvisioner.WhoRunsFrom(Folder, _ => [unknown])).IsNull();
+        await Assert.That(BrowserProvisioner.WhoRunsFrom(Folder, static _ => throw new System.ComponentModel.Win32Exception(5))).IsNull();
+        await Assert.That(BrowserProvisioner.WhoRunsFrom(Folder, _ => [unknown, known])!).Contains("(pid 1234)");
     }
 
     /// <summary>

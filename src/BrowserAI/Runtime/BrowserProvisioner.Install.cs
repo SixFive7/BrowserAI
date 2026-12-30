@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
@@ -330,6 +332,11 @@ internal sealed partial class BrowserProvisioner
         }
         else
         {
+            if (WhoRunsFrom(directory, BrowserProcesses.RunningFrom) is { } inUse)
+            {
+                return new ProvisioningResult(false, $"{revision.Description} was not downloaded: {inUse}");
+            }
+
             await RemoveLeftoversAsync(browser, directory).ConfigureAwait(false);
             ProvisioningLog.Downloading(_logger, browser, revision.Revision, BrowsersDirectory);
         }
@@ -414,6 +421,37 @@ internal sealed partial class BrowserProvisioner
         await FileSystemThread.RunAsync(() => SessionLayout.HoldsASessionHere(directory)).ConfigureAwait(false)
             ? $"there is a BrowserAI session in '{directory}', or that folder could not be looked through, and an install empties it. The session's folder has to be moved to another place first, such as the project it belongs to."
             : null;
+
+    /// <summary>
+    /// Why a browser's folder that counts as incomplete may not be emptied, because a program runs from it, or
+    /// <see langword="null"/> when it may.
+    /// </summary>
+    /// <remarks>
+    /// A browser goes on when its folder loses the marker, and Windows would let every file go that it does not hold
+    /// open. A process that Windows does not name stops a reinstall and not this: there is no browser here yet, and one
+    /// such process would keep it away for as long as it runs. The same goes for a question that Windows does not answer.
+    /// </remarks>
+    /// <param name="directory">The browser's folder.</param>
+    /// <param name="census">What finds the programs that run from a folder: <see cref="BrowserProcesses.RunningFrom"/>, or a test's own.</param>
+    internal static string? WhoRunsFrom(string directory, Func<string, IReadOnlyList<RunningImage>> census)
+    {
+        List<RunningImage> running;
+
+        try
+        {
+            running = [.. census(directory).Where(static one => one.ImagePath is not RunningImage.UnknownProgram)];
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+
+        var pids = string.Join(", ", running.Select(static one => one.ProcessId.ToString(CultureInfo.InvariantCulture)));
+
+        return running.Count is 0
+            ? null
+            : $"something still runs from '{directory}' (pid {pids}), and an install empties that folder first. When it is the browser of an open session, call {SessionToolSurface.Close} on that session. Anything else has to be closed by the person.";
+    }
 
     /// <summary>Removes the folder an earlier install that broke off left for a browser, before the next one downloads.</summary>
     /// <remarks>
