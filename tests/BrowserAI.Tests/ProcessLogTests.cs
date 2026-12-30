@@ -1127,6 +1127,40 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
+    /// A line that finds as many files held as it may try goes back to the one that was held before, and so do the lines
+    /// after it. Not one is lost while a file is free.
+    /// </summary>
+    [Test]
+    public async Task AFileThatIsFreeAgainTakesTheLinesWhileTheOnesBehindItAreHeld()
+    {
+        const int FileBytes = 4096;
+
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-behind-held");
+
+        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 2).Select(index => TodaysFile(scratch.Path, index)).ToList();
+
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        {
+            using (new FileStream(files[0], FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                // With the time before it and the line end behind it, it leaves room for no other line.
+                writer.Write(LogLevel.Information, "fills the second file" + new string('.', FileBytes - 64));
+            }
+
+            var held = files[2..]
+                .Select(static file => new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                .ToList();
+
+            writer.Write(LogLevel.Information, "an ordinary line once the first file is free");
+            writer.Write(LogLevel.Warning, "a warning after that, with the others still held");
+            held.ForEach(static stream => stream.Dispose());
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(files[1])).Contains("fills the second file");
+        await Assert.That(await File.ReadAllTextAsync(files[0])).Contains("an ordinary line once the first file is free").And.Contains("a warning after that");
+    }
+
+    /// <summary>
     /// A record goes into the next file when today's is open in a program that shares it with nobody, and
     /// once that program is gone, a new process uses the first file again.
     /// </summary>

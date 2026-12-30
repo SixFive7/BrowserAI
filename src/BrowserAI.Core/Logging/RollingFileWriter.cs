@@ -51,7 +51,10 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// <summary>How many files a day takes in all. Those past <see cref="FilesForEverything"/> are for warnings and errors.</summary>
     internal const int FilesForWarnings = 16;
 
-    /// <summary>How many files in a row one record may find that cannot be opened. After that it is dropped, and the next one starts over.</summary>
+    /// <summary>
+    /// How many files in a row one record may find that cannot be opened. After that it tries the file that a record
+    /// went past before, and is dropped when there is none or that one does not take it. The next record starts over.
+    /// </summary>
     internal const int FilesTried = 3;
 
     /// <summary>How long a file is kept.</summary>
@@ -377,10 +380,16 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
                 _handle = NativeFile.OpenForLockedAppend(candidate, shareDelete: false);
                 _lockHandle = NativeFile.OpenForTheGate(_handle);
             }
-            catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException) && ++refused < FilesTried)
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
                 // Another program has it open for itself alone, or it may only be read. The next number will do.
                 Close();
+
+                if (++refused == FilesTried)
+                {
+                    return null;
+                }
+
                 firstRefused ??= index;
                 continue;
             }
