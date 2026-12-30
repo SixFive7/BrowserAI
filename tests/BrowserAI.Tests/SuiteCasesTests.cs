@@ -208,6 +208,13 @@ internal sealed class SuiteCasesTests
         }
 
         await Assert.That(SuiteEnvironment.StateOfABrowser(directory, executable)).IsEqualTo(CapabilityState.Present);
+
+        // What a run says to do about it is what the page about the tests says. No run of the suite brings a browser
+        // where a person's own are.
+        var page = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "internals", "testing.md"));
+
+        await Assert.That(page).Contains($"| `Chromium`, `Firefox` | The browsers in `%LocalAppData%\\BrowserAI` | {SuiteEnvironment.RemedyFor(SuiteCapability.ProvisionedChromium).TrimEnd('.')} |");
+        await Assert.That(SuiteEnvironment.RemedyFor(SuiteCapability.ProvisionedFirefox)).IsEqualTo(SuiteEnvironment.RemedyFor(SuiteCapability.ProvisionedChromium));
     }
 
     /// <summary>

@@ -933,8 +933,7 @@ internal static class SuiteEnvironment
     {
         SuiteCapability.PublishedSlice => $"Run: {PublishedSlice.PublishCommand}",
         SuiteCapability.RepositoryPayload => "Run: pwsh -File build/payload/Build-Payload.ps1 -FromLock",
-        SuiteCapability.ProvisionedChromium => "Provision it: BrowserAI downloads it on first use, or run the suite once with a payload present.",
-        SuiteCapability.ProvisionedFirefox => "Provision it: BrowserAI downloads it on first use of a Firefox session.",
+        SuiteCapability.ProvisionedChromium or SuiteCapability.ProvisionedFirefox => "Open a session in BrowserAI with that browser. It downloads what is missing.",
         SuiteCapability.ClientCommandLine => $"Install the MCP client, so that '{ClaudeProgram}' is on PATH. Nothing is written to it: the real-client arms point it at a scratch configuration directory.",
         SuiteCapability.CodexCommandLine => "Install the Codex CLI. Nothing is written to it: the real-client arms force CODEX_HOME at a scratch directory and never read the user's own.",
         SuiteCapability.ReleaseInstaller => $"Publish the program, then run: pwsh -File build/release/New-Release.ps1 -TestPackOnly, which every gate driver does; or set {ReleaseLayout.FeedVariable} to a directory one has packed into. Nothing is installed by the suite outside a scratch directory: the arm that uses it passes --installto and a scratch data root, and uninstalls what it installed.",
