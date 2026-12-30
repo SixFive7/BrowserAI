@@ -27,6 +27,9 @@ internal static class ReplacedProgramFolder
     /// <summary>How long the extension is that an installer gives the old install folder, with its dot.</summary>
     private const int LengthOfTheNewExtension = 17;
 
+    /// <summary>What Velopack writes beside the program about the version that is there.</summary>
+    private const string VersionFileName = "sq.version";
+
     /// <summary>
     /// Moves every session back to the same place in the new folder. What Windows refuses is tried again until the
     /// patience is over. What stays then is a line in the log, and the hook goes on.
@@ -78,8 +81,22 @@ internal static class ReplacedProgramFolder
             left.Add(new Left(replaced, failure, IsTriedAgain: true));
         }
 
-        foreach (var old in found.Where(folder => isUpdate || IsTheOldInstall(folder, installRoot)))
+        foreach (var old in found)
         {
+            try
+            {
+                if (!isUpdate && !IsTheOldInstall(old, installRoot))
+                {
+                    continue;
+                }
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                // It has the name, and what is in it is not known.
+                left.Add(new Left(replaced, failure, IsTriedAgain: true));
+                continue;
+            }
+
             var (sessions, unread) = InstallFolderLook.SessionsUnder(old, CancellationToken.None);
 
             left.AddRange(unread.Select(one => new Left(placeOf(one.Folder), one.Why, IsTriedAgain: true)));
@@ -108,13 +125,33 @@ internal static class ReplacedProgramFolder
     }
 
     /// <summary>
-    /// Whether a folder beside the install folder is what an installer has moved aside: the same name with another
-    /// extension. A person can give a folder of sessions such a name, so it counts only with the updater in it.
+    /// Whether a folder beside the install folder is what an installer has moved aside: the same name with an extension
+    /// of random letters and digits. A person can give a folder of sessions such a name, so it counts only with a file in
+    /// it that nothing but an install has. One is enough, because an install that has lost the others is what a person
+    /// repairs with the installer.
     /// </summary>
     private static bool IsTheOldInstall(string folder, string installRoot) =>
         Path.GetExtension(folder) is { Length: LengthOfTheNewExtension } extension
+        && extension.Skip(1).All(char.IsAsciiLetterOrDigit)
         && string.Equals(Path.ChangeExtension(installRoot, extension), folder, StringComparison.OrdinalIgnoreCase)
-        && File.Exists(Path.Combine(folder, BrowserProcesses.UpdaterFileName));
+        && (Holds(folder, BrowserProcesses.UpdaterFileName)
+            || Holds(Path.Combine(folder, RegistrationTarget.CurrentDirectoryName), RegistrationTarget.AppFileName, VersionFileName));
+
+    /// <summary>
+    /// Whether one of these files is in a folder. By its listing, because <c>File.Exists</c> also says no when Windows
+    /// refuses to answer, and then nobody would look again.
+    /// </summary>
+    private static bool Holds(string folder, params string[] names)
+    {
+        try
+        {
+            return FileSystemThread.Here.Files(folder).Any(file => names.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>A session that is not back, or a folder that could not be looked at and can hold one.</summary>
     /// <param name="Place">Where it was before the folder was replaced.</param>

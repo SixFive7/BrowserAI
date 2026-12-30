@@ -49,6 +49,17 @@ internal sealed record RegistrationTarget
     /// </summary>
     public required string InstallRoot { get; init; }
 
+    /// <summary>
+    /// The install root that a running image's path names, or <see langword="null"/> for a path outside a <c>current</c>
+    /// directory. It reads no file, so it says nothing about what a client may be pointed at.
+    /// </summary>
+    public static string? InstallRootOf(string? imagePath) =>
+        Path.IsPathFullyQualified(imagePath ?? string.Empty)
+        && Path.GetDirectoryName(imagePath) is { } directory
+        && string.Equals(Path.GetFileName(directory), CurrentDirectoryName, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(directory)
+            : null;
+
     /// <summary>Decides what to register from the running image's path.</summary>
     /// <param name="imagePath">
     /// The path of the binary being asked about, normally <see cref="Environment.ProcessPath"/>

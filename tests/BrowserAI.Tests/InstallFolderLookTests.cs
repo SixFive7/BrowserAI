@@ -137,15 +137,7 @@ internal sealed class InstallFolderLookTests
         await saveAsync(Path.Combine(old, "taken", SessionLayout.DataFileName), "of the session");
         await saveAsync(Path.Combine(install.Current, "taken", "mine.txt"), "of the new version");
 
-        _ = await HookRegistration.RunAsync(
-            intent,
-            "9.9.9",
-            image,
-            new FakeRegisterAi(),
-            new LocalAppDataPaths(install.Data),
-            new ScratchUserPath(),
-            new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId);
+        _ = await RunTheHookAsync(intent, install, image);
 
         await Assert.That(await readAsync(Path.Combine(install.Current, "work", "one", SessionLayout.ProfileFolderName, "Cookies"))).IsEqualTo("a login");
         await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.LockFileName))).IsTrue();
@@ -167,6 +159,137 @@ internal sealed class InstallFolderLookTests
         }
 
         static async Task<string?> readAsync(string path) => File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+    }
+
+    /// <summary>
+    /// Where the hook runs is all it needs to put a session back. A new program that something holds for a moment costs
+    /// the registration, which a later start makes, and never the session.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Update)]
+    [Arguments(RegistrationIntent.Install)]
+    public async Task TheSessionsGoBackAlsoWhenTheNewProgramCannotBeRead(RegistrationIntent intent)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-unread");
+        var install = await PlantAsync(scratch);
+        var image = await InstalledLayout.CreateAsync(install.Root);
+        var old = await MovedAwayAsync(install, intent);
+
+        _ = await MovedSession.LayDownAsync(Path.Combine(old, "work", "one"));
+
+        using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            await Assert.That((await RegistrationTarget.ResolveAsync(image)).Resolved).IsFalse().Because("the control: the program cannot be read");
+
+            _ = await RunTheHookAsync(intent, install, image);
+        }
+
+        await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.DataFileName))).IsTrue();
+    }
+
+    /// <summary>
+    /// A copy outside the standard folder is not set up, and the installer replaces and deletes its program all the same.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Update)]
+    [Arguments(RegistrationIntent.Install)]
+    public async Task ACopyThatIsNotSetUpPutsItsSessionsBackToo(RegistrationIntent intent)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-elsewhere");
+        var install = await PlantAsync(scratch);
+        var image = await InstalledLayout.CreateAsync(install.Root);
+        var old = await MovedAwayAsync(install, intent);
+
+        _ = await MovedSession.LayDownAsync(Path.Combine(old, "work", "one"));
+
+        var outcome = await RunTheHookAsync(intent, install, image, ReleaseLayout.PackId, standardRoot: Path.Combine(scratch.Path, "standard"));
+
+        await Assert.That(outcome.NotSetUp).IsNotNull();
+        await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(Directory.EnumerateFileSystemEntries(install.Data)).IsEmpty();
+    }
+
+    /// <summary>
+    /// An install that has lost a part of itself is what a person repairs with the installer. One file that only an
+    /// install has is enough to know it by.
+    /// </summary>
+    [Test]
+    [Arguments("Update.exe")]
+    [Arguments(@"current\BrowserAI.exe")]
+    [Arguments(@"current\sq.version")]
+    public async Task AnOldInstallIsKnownByWhatIsLeftOfIt(string left)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-damaged");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var aside = install.Root + ".0123456789abcdef";
+
+        _ = await MovedSession.LayDownAsync(Path.Combine(aside, RegistrationTarget.CurrentDirectoryName, "work", "one"));
+        await File.WriteAllTextAsync(Path.Combine(aside, left), "of the old install");
+
+        _ = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TimeSpan.Zero, logs.CreateLogger("hook"));
+
+        await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.DataFileName))).IsTrue();
+    }
+
+    /// <summary>
+    /// Folders of a person's own beside the install, which nobody has replaced: one with sessions under a name like the
+    /// one that an installer gives, and a copy of an install under a name that no installer gives.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatAPersonMadeIsNeverTakenForAnOldInstall()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-theirs");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var copy = install.Root + ".backup-2026-1230";
+
+        MovedSession[] theirs =
+        [
+            await MovedSession.LayDownAsync(Path.Combine(install.Root + ".mysessionsfolder", "shop")),
+            await MovedSession.LayDownAsync(Path.Combine(install.Root + ".mysessionsfolder", RegistrationTarget.CurrentDirectoryName, "bank")),
+            await MovedSession.LayDownAsync(Path.Combine(copy, RegistrationTarget.CurrentDirectoryName, "work", "one")),
+        ];
+
+        await File.WriteAllTextAsync(Path.Combine(copy, BrowserProcesses.UpdaterFileName), "a copy of the updater");
+
+        _ = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TimeSpan.Zero, logs.CreateLogger("hook"));
+
+        await Assert.That(theirs.Count(static session => session.IsWhole)).IsEqualTo(theirs.Length);
+        await Assert.That(logs.Records).IsEmpty();
+    }
+
+    /// <summary>
+    /// A folder with the name of an old install that Windows does not show at the first try can be one, so it is looked
+    /// at again.
+    /// </summary>
+    [Test]
+    public async Task AnOldInstallThatCannotBeKnownAtFirstIsTriedAgain()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-unknown");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var closed = Path.GetDirectoryName(await MovedAwayAsync(install, RegistrationIntent.Install))!;
+        var open = install.Root + ".fedcba9876543210";
+
+        _ = await MovedSession.LayDownAsync(Path.Combine(closed, "one"));
+        _ = await MovedSession.LayDownAsync(Path.Combine(open, "two"));
+        await File.WriteAllTextAsync(Path.Combine(open, BrowserProcesses.UpdaterFileName), "the updater of an install before that");
+
+        // Neither the folder's listing nor the updater's own attributes: Windows answers from either of the two.
+        using (var refusal = DirectoryDenial.Apply(closed, FileSystemRights.ListDirectory | FileSystemRights.ReadAttributes, InheritanceFlags.ObjectInherit, PropagationFlags.None))
+        {
+            await Assert.That(File.Exists(Path.Combine(closed, BrowserProcesses.UpdaterFileName))).IsFalse().Because("the control: Windows does not show it");
+
+            // The first try moves the session of the other one, and that is the first line of the log.
+            logs.Written = _ => refusal.Dispose();
+
+            _ = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TestDefaults.InProcessHang, logs.CreateLogger("hook"));
+        }
+
+        await Assert.That(File.Exists(Path.Combine(install.Root, "two", SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(install.Root, "one", SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(logs.Records.Count(static record => record.EventId.Id is 10)).IsEqualTo(0);
     }
 
     /// <summary>
@@ -421,6 +544,19 @@ internal sealed class InstallFolderLookTests
 
         return old;
     }
+
+    /// <summary>Runs the hook of an update or an install on a scratch install, with stand-ins for all that is outside it.</summary>
+    private static Task<HookOutcome> RunTheHookAsync(RegistrationIntent intent, Install install, string image, string appId = ScratchLogonTasks.AppId, string? standardRoot = null) =>
+        HookRegistration.RunAsync(
+            intent,
+            "9.9.9",
+            image,
+            new FakeRegisterAi(),
+            new LocalAppDataPaths(install.Data),
+            new ScratchUserPath(),
+            new ScratchLogonTasks(),
+            appId,
+            standardRoot: standardRoot);
 
     private static async Task<Install> PlantAsync(ScratchDirectory scratch)
     {

@@ -359,7 +359,7 @@ puts each headline on the release page, with a link to its details.
   agent destroy the session, and the update goes on. Nothing is installed before BrowserAI has looked for
   such a session in the whole folder. BrowserAI 2.1.0 does not look yet, so the update to this version
   takes such a session along and puts it back in its place at once. The installer does the same when you
-  run it over the BrowserAI that is there.
+  run it over the BrowserAI that is there, also to repair one that misses files.
 
 - 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
   With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts

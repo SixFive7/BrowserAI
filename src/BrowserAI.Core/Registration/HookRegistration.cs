@@ -234,15 +234,16 @@ internal static class HookRegistration
                 RegistrationHookLog.HookRunning(logger, intent, version, imagePath ?? "<unknown>");
                 steps.Ended("start");
 
-                // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it.
+                // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it. It
+                // needs only where the hook runs: whatever else is wrong with the new program, the old one goes.
                 // What the tries take comes out of the wait for another pass, and at an install out of the run's budget.
                 var tries = TimeSpan.Zero;
 
-                if (intent is not RegistrationIntent.Uninstall && located is not null)
+                if (intent is not RegistrationIntent.Uninstall && RegistrationTarget.InstallRootOf(imagePath) is { } root)
                 {
                     var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWait : RegistrationBudget.UpdatePassWaitAfter(elapsed());
 
-                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
+                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, root, most, logger).ConfigureAwait(false);
                     steps.Ended("sessions");
                 }
 
@@ -463,8 +464,9 @@ internal static class HookRegistration
     }
 
     /// <summary>
-    /// A hook in a shipping copy outside the standard folder: it sets nothing up, and removes only what
-    /// belongs to this copy alone, its folder on the PATH and its logon task.
+    /// A hook in a shipping copy outside the standard folder: it sets nothing up, removes only what
+    /// belongs to this copy alone, its folder on the PATH and its logon task, and puts back the sessions
+    /// that lay in its program folder.
     /// </summary>
     /// <remarks>
     /// Nothing is written into the data root, and no app and no toast activator is touched: the
@@ -488,6 +490,11 @@ internal static class HookRegistration
             {
                 var pipe = BackgroundPipe.NameFor(target.InstallRoot, paths.RootAppDir);
                 _ = await BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(paths.RootAppDir, pipe), BackgroundStop.Bound).ConfigureAwait(false);
+            }
+            else
+            {
+                // The update hook has the shorter limit of the two, and the task below is all that comes after this.
+                _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.UpdatePassWaitAfter(TimeSpan.Zero), logger).ConfigureAwait(false);
             }
 
             var pathEntry = ChangeThePath(RegistrationIntent.Uninstall, target, userPath, logger);
