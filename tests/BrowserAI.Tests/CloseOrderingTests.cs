@@ -311,7 +311,8 @@ internal sealed class CloseOrderingTests
 
     /// <summary>
     /// A session can be closed by the same client while the call that opens it is still writing. The opening stands
-    /// before the close in the record all the same, or the next resume would tell of a BrowserAI that ended.
+    /// before the close in the record all the same, or the next resume would tell of a BrowserAI that ended. And the call
+    /// that opened it does not answer that the session is ready.
     /// </summary>
     [Test]
     public async Task ACloseDuringTheOpeningIsRecordedAfterTheOpening()
@@ -379,6 +380,13 @@ internal sealed class CloseOrderingTests
         }
 
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
+
+        var resumed = AnswerTo(rig.Client, resumeId)!["result"]?.AsObject();
+
+        await Assert.That((bool?)resumed?["isError"]).IsTrue();
+        await Assert.That(TextOf(resumed)).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again before this call was answered, so no browser is open in it. ");
+        await Assert.That(TextOf(resumed)).Contains("the suite closing it while it opens");
+        await Assert.That(TextOf(resumed)).DoesNotContain("Session ready");
 
         var record = (await SessionLock.ReadRecordAsync(path))!;
 

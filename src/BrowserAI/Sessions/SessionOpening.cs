@@ -308,11 +308,20 @@ internal sealed class SessionOpening(
             // found says nothing then, and the reason of the end is the answer. A destroy records
             // none, because the record goes with it.
             var answer = started?.Ended is { } end && !session.IsBeingDestroyed
-                ? new ToolOutcome(ClosedWhileItsBrowserStarted(location.FullPath, CloseReasons.Of(end, connection), notes), IsError: true)
+                ? new ToolOutcome(ClosedBeforeTheAnswer(location.FullPath, CloseReasons.Of(end, connection), notes), IsError: true)
                 : await DescribeAsync(
                     session,
                     started is { } start ? [.. notes, start.Note] : notes,
                     closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false);
+
+            // Nor is one that another call has closed since it was published. Where this call starts the
+            // browser, such a close waits for the start and comes after it. Asked last, because the answer
+            // is made from the disk, and that takes a while.
+            if (!startTheBrowser && !answer.IsError && session.Ended is { } closed)
+            {
+                session.NoticeGiven = noticeGiven;
+                answer = new ToolOutcome(ClosedBeforeTheAnswer(location.FullPath, CloseReasons.Of(closed, connection), notes), IsError: true);
+            }
 
             // Nothing is left to settle for a call that started no browser.
             await held.SettleOpeningAsync(

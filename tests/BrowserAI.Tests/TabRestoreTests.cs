@@ -807,7 +807,7 @@ internal sealed partial class TabRestoreTests
         var text = TextOf(resumed);
 
         await Assert.That((bool?)resumed["isError"]).IsTrue().Because(text);
-        await Assert.That(text).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. This session's browser server was found ended at ");
+        await Assert.That(text).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again before this call was answered, so no browser is open in it. This session's browser server was found ended at ");
         await Assert.That(text).DoesNotContain("Session ready");
 
         var rows = await RecordedSession.LogOfAsync(directory);
@@ -970,7 +970,7 @@ internal sealed partial class TabRestoreTests
         var path = SessionPath.For(directory).FullPath;
 
         await Assert.That((bool?)answer?["isError"]).IsTrue().Because(text);
-        await Assert.That(text).StartsWith($"The session at '{path}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. This session's browser exited on its own at ");
+        await Assert.That(text).StartsWith($"The session at '{path}' was opened, and it was closed again before this call was answered, so no browser is open in it. This session's browser exited on its own at ");
         await Assert.That(text).Contains($"Call {SessionToolSurface.Resume} with directory='{path}' again to open it.");
         await Assert.That(text).DoesNotContain("had come up after");
 

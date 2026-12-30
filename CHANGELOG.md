@@ -172,10 +172,10 @@ puts each headline on the release page, with a link to its details.
   and ended the session under the resume. Whoever comes back now finds it open, and is told that the browser
   can still be starting.
 
-- 🐛 **A session that was deleted, or lost its browser server, while it opened is not said to be ready.**
-  The next call on it was refused. A resume of an open session whose browser server ends at that moment now
-  starts a new one. And a `browserai_init` that was sent again meanwhile no longer makes the
-  session anew after somebody deleted it.
+- 🐛 **A session that is closed or deleted while it opens is not said to be ready.**
+  Nor is one that loses its browser server then. The next call on it was refused. A resume of an open
+  session whose browser server ends at that moment now starts a new one. And a `browserai_init` that was
+  sent again meanwhile no longer makes the session anew after somebody deleted it.
 
 - 🐛 **A resume that hides the window no longer says that the browser was kept.**
   After a restart of the AI app the answer said that nothing was closed, and also that a new browser server

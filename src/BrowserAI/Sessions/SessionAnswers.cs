@@ -238,14 +238,13 @@ internal static class SessionAnswers
     }
 
     /// <summary>
-    /// What a resume answers when the session was closed again while the resume was starting its
-    /// browser.
+    /// What a call that opened a session answers when the session was closed again before that.
     /// </summary>
     /// <param name="path">The session directory.</param>
     /// <param name="reason">Why it was closed, from <see cref="CloseReasons"/>.</param>
-    /// <param name="notes">The resume's own notes, each without its <c>NOTE: </c> prefix.</param>
-    public static string ClosedWhileItsBrowserStarted(string path, string reason, IReadOnlyList<string> notes) =>
-        $"The session at '{path}' was opened, and it was closed again while this resume was still starting its browser, so no browser is open in it. {reason} "
+    /// <param name="notes">The call's own notes, each without its <c>NOTE: </c> prefix.</param>
+    public static string ClosedBeforeTheAnswer(string path, string reason, IReadOnlyList<string> notes) =>
+        $"The session at '{path}' was opened, and it was closed again before this call was answered, so no browser is open in it. {reason} "
         + $"Call {SessionToolSurface.Resume} with directory='{path}' again to open it."
         + string.Concat(notes.Select(static note => $"\nNOTE: {note}"));
 
