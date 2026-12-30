@@ -581,7 +581,7 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
   The call is refused when the list of tabs does not say for certain which page is in front.
 
-- 🔒 **Other accounts, except administrators, can no longer open the browser profile of a new session.**
+- 🔒 **Other accounts, except administrators, can no longer open a browser profile that BrowserAI makes.**
   A session in a folder that others can read, such as one made on `C:\`, let them into the browser's
   profile: what sites keep there to know you, and in Firefox the cookies as well. The folder `profile`
   is now open to your account, Windows and the administrators only, on a drive that has permissions. What the
