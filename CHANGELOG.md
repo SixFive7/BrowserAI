@@ -297,7 +297,8 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **What BrowserAI's page answers to a click stays until your next one, and stays in view.**
   It stood at the top of the page, out of sight when you had scrolled down, and the next change on the
   page took it away. In a BrowserAI that you built yourself, the page also says there when Windows did
-  not open a folder.
+  not open a folder. When *Install now* at the bottom of the **Update** page is refused, the reason
+  also stands above that button.
 
 - 🐛 **The map on BrowserAI's page keeps the tabs of one VS Code window together.**
   When another conversation had connected between two of them, the window stood on the map twice. The list

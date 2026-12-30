@@ -532,6 +532,30 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
+    /// The card of the lower button says why its click was refused, because the top of the page can be out of sight there.
+    /// A screen reader reads the sentence out once, and both folds of the details keep an id of their own.
+    /// </summary>
+    [Test]
+    public async Task TheCardOfTheLowerButtonSaysWhyItsClickWasRefusedToo()
+    {
+        const string Refused = "BrowserAI 1.2.0 was not installed.";
+        const string Why = "The disk is full.";
+
+        static string render(PageNote? note) =>
+            UpdatePageContent.Render(new PageView(Facts(), SessionsSnapshot.Empty, note, Holds: Held()) { Now = Now }, Now);
+
+        var html = render(new PageNote(Refused, Why));
+        var card = Section(html, "install-now");
+
+        await Assert.That(card).Contains($"<p>{Refused}</p>").Because(card);
+        await Assert.That(card).Contains($"<pre>{Why}</pre>");
+        await Assert.That(html.Split($"<p>{Refused}</p>").Length - 1).IsEqualTo(2);
+        await Assert.That(html.Split("role=\"status\"").Length - 1).IsEqualTo(1);
+        await Assert.That(html.Split("id=\"d-note\"").Length - 1).IsEqualTo(1);
+        await Assert.That(render(null)).DoesNotContain("note said");
+    }
+
+    /// <summary>
     /// A newer version can arrive while the install of the one before it still looks for a program in its way. A click for
     /// the newer one is refused then, and its tab says so. It works once the first install has ended.
     /// </summary>

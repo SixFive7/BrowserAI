@@ -200,16 +200,19 @@ internal static class PageContent
         return groups;
     }
 
-    /// <summary>The last action's sentence, with its raw text folded under it.</summary>
-    internal static void AppendNote(StringBuilder html, PageNote? note)
+    /// <summary>
+    /// The last action's sentence, with its raw text folded under it. Where the page says it <paramref name="again"/>, the
+    /// fold has an id of its own, and a screen reader is not told a second time.
+    /// </summary>
+    internal static void AppendNote(StringBuilder html, PageNote? note, bool again = false)
     {
         if (note is null)
         {
             return;
         }
 
-        _ = html.Append("<div class=\"note said\" role=\"status\">").Append(PageIcons.Of("info")).Append("<div class=\"grow\"><p>").Append(Text(note.Sentence)).Append("</p>");
-        AppendDetails(html, "d-note", note.Details);
+        _ = html.Append("<div class=\"note said\"").Append(again ? string.Empty : " role=\"status\"").Append('>').Append(PageIcons.Of("info")).Append("<div class=\"grow\"><p>").Append(Text(note.Sentence)).Append("</p>");
+        AppendDetails(html, again ? "d-note-again" : "d-note", note.Details);
         _ = html.Append("</div></div>\n");
     }
 

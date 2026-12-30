@@ -284,8 +284,13 @@ internal static class UpdatePageContent
         AppendConversations(html, holds.Relays, now, view.Facts.RelayHold);
         AppendSessionsWithNoBrowser(html, holds.SessionsWithNoBrowser, now);
 
-        _ = html.Append("<section id=\"install-now\" class=\"card span-12\">").Append(PageContent.CardHead("bolt", "If you install it now"))
-            .Append("<p>").Append(PageContent.Text("Installing now does not wait for any of the above:")).Append("</p>\n<ul class=\"effects\">\n");
+        _ = html.Append("<section id=\"install-now\" class=\"card span-12\">").Append(PageContent.CardHead("bolt", "If you install it now"));
+
+        // Said here too, because whoever presses the button of this card may not have the top of the page in sight. At the
+        // top of the card and not at its button, because the note up there moves the button down, at times out of the window.
+        PageContent.AppendNote(html, view.Note, again: true);
+
+        _ = html.Append("<p>").Append(PageContent.Text("Installing now does not wait for any of the above:")).Append("</p>\n<ul class=\"effects\">\n");
 
         foreach (var effect in InstallNowEffects(version))
         {
