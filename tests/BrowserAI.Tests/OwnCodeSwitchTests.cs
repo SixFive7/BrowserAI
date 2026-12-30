@@ -351,6 +351,36 @@ internal sealed class OwnCodeSwitchTests
     }
 
     /// <summary>
+    /// A page is drawn without the switch when its file takes long to read. The tab gets the switch as soon as it is
+    /// read, and does not go without it until something else on the page changes.
+    /// </summary>
+    [Test]
+    public async Task ASwitchThatIsReadAfterThePageWasDrawnIsSentToTheTab()
+    {
+        var name = "browserai-tests-own-code-" + Guid.NewGuid().ToString("N");
+        var clock = new ManualClock();
+        var pushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(clock), new WritesInTurn(), NullLogger.Instance, static _ => { }, () => _ = pushed.TrySetResult());
+
+        await using var file = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        var beforeTheDraw = setting.ReadForAsync(PageKind.Setup);
+
+        await file.WaitForConnectionAsync().WaitAsync(TestDefaults.InProcessHang);
+        clock.Advance(ProcessBounds.PageReadPatience);
+        await beforeTheDraw.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(setting.Last).IsNull();
+
+        // The end of the pipe is the end of the file.
+        await file.WriteAsync("on"u8.ToArray());
+        await file.DisposeAsync();
+        await pushed.Task.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(setting.Last).IsEqualTo(new OwnCodeReading(On: true, Unread: null));
+    }
+
+    /// <summary>
     /// Code that runs when the switch goes off is left to end. A call that still waits for its session's browser
     /// then is refused in place of being run minutes after the click.
     /// </summary>

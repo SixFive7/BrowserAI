@@ -41,17 +41,17 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
 
     /// <summary>
     /// Reads the switch for the page that shows it, before that page is drawn. Without this a state that is sent
-    /// first would show the page without the switch.
+    /// first would show the page without the switch. A page that is drawn before the read is in gets a new state then.
     /// </summary>
     public async Task ReadForAsync(PageKind page)
     {
         if (page is PageKind.Setup)
         {
-            _ = await patience.EndsInTimeAsync(ReadAsync()).ConfigureAwait(false);
+            _ = await patience.EndsInTimeAsync(ReadAgainAsync()).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Reads the switch again for the button that reads the whole page again, and sends every tab what changed.</summary>
+    /// <summary>Reads the switch, and sends every tab a new state when it is not what the page showed.</summary>
     public async Task ReadAgainAsync()
     {
         var shown = Last;
