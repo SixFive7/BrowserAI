@@ -183,7 +183,7 @@ internal sealed class QuickCheckTests
             "CHANGELOG.md", "tool-verdicts.json", "upstream/snapshots/tools-list.json",
         ];
 
-        using var scratch = await ScratchDirectory.CreateAsync("quick-check-publish");
+        using var scratch = await ScratchDirectory.CreateAsync("quick-check-o'publish");
 
         var script = await File.ReadAllTextAsync(Script);
         var project = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "BrowserAI.csproj"));
@@ -227,8 +227,8 @@ internal sealed class QuickCheckTests
             }
 
             await writeAsync(tree + "build/test/Invoke-QuickCheck.ps1", script);
-            start.Add($"& '{pathOf(tree + "build/test/Invoke-QuickCheck.ps1")}' {one.Arguments} *> '{pathOf(tree + "said.txt")}'");
-            start.Add($"try {{ [System.IO.File]::Open('{pathOf(tree + ".work/suite/quick-check.lock")}', 'Open', 'ReadWrite', 'None').Dispose() }} catch {{ '{one.Name}: the lock is held' }}");
+            start.Add($"& {quoted(tree + "build/test/Invoke-QuickCheck.ps1")} {one.Arguments} *> {quoted(tree + "said.txt")}");
+            start.Add($"try {{ [System.IO.File]::Open({quoted(tree + ".work/suite/quick-check.lock")}, 'Open', 'ReadWrite', 'None').Dispose() }} catch {{ '{one.Name}: the lock is held' }}");
         }
 
         start.Insert(0, $"$env:{QuickCheck.Variable} = '1'");
@@ -253,6 +253,7 @@ internal sealed class QuickCheckTests
             });
 
         await Assert.That(run.Exited).IsTrue().Because(run.StandardOutput + run.StandardError);
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.StandardOutput + run.StandardError);
 
         var did = new List<string>();
         var said = new StringBuilder();
@@ -281,6 +282,8 @@ internal sealed class QuickCheckTests
         await Assert.That(untagged.Single()).DoesNotContain("MinVer").And.Contains("-p:EnableSourceLink=false");
 
         string pathOf(string path) => Path.Combine(scratch.Path, path.Replace('/', Path.DirectorySeparatorChar));
+
+        string quoted(string path) => Shells.Quoted(pathOf(path));
 
         async Task writeAsync(string path, string text)
         {

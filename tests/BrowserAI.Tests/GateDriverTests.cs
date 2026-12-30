@@ -703,7 +703,8 @@ internal sealed class GateDriverTests
                     ? "git is on the search path and no bin\\bash.exe was found beside it, so Git Bash's half of the gate cannot be run here"
                     : "no pwsh.exe is on the search path, and every PowerShell driver runs under it");
 
-            return new GateTree(await ScratchDirectory.CreateAsync(label), driver, shell!);
+            // With an apostrophe, because the name of a person and so the path of a checkout can have one.
+            return new GateTree(await ScratchDirectory.CreateAsync(label + "-o'tree"), driver, shell!);
         }
 
         /// <summary>A path in the tree.</summary>
@@ -732,7 +733,8 @@ internal sealed class GateDriverTests
                 ? new("BASH_ENV", PathOf("stand-ins.sh").Replace('\\', '/'))
                 : new("PATH", PathOf("bin") + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
 
-            var driver = PathOf(RepositoryLayout.ScriptPath(Script)).Replace('\\', '/');
+            // From the tree, where it starts: Git Bash takes an apostrophe on its command line for a quote.
+            var driver = RepositoryLayout.ScriptPath(Script).Replace('\\', '/');
 
             string[] arguments = (Bash, _driver.Release) switch
             {
@@ -893,33 +895,34 @@ internal sealed class GateDriverTests
         /// </summary>
         private Task WriteForBashAsync(string[] run)
         {
-            var root = _scratch.Path.Replace('\\', '/');
+            var tree = _scratch.Path.Replace('\\', '/').Replace("'", "'\\''", StringComparison.Ordinal);
             var snapshot = RealSnapshotOver is not null
                 ? "command pwsh \"$@\""
                 : "snapshot \"$5\"";
 
             string[] always =
             [
-                $"echo \"run ${InstallerLock.DeclarationVariable}\" >> '{root}/events.txt'",
-                .. Coverage is not null ? [$"cp '{root}/coverage.txt' '{root}/.work/suite-coverage.txt'"] : Array.Empty<string>(),
+                $"echo \"run ${InstallerLock.DeclarationVariable}\" >> \"$stand_ins/events.txt\"",
+                .. Coverage is not null ? ["cp \"$stand_ins/coverage.txt\" \"$stand_ins/.work/suite-coverage.txt\""] : Array.Empty<string>(),
             ];
 
             // LF only: bash reads a carriage return as part of the line.
             return File.WriteAllTextAsync(PathOf("stand-ins.sh"), $$"""
+                stand_ins='{{tree}}'
                 snapshot() {
-                  echo "snapshot $1" >> '{{root}}/events.txt'
-                  if [ -f "{{root}}/snapshots/$1.fails" ]; then echo '{{WhyThereIsNoSnapshot}}' >&2; return 1; fi
-                  local own="{{root}}/snapshots/$1.txt"
-                  [ -f "$own" ] || own='{{root}}/snapshots/clean.txt'
-                  mkdir -p '{{root}}/.work/clearance' && cp "$own" "{{root}}/.work/clearance/$1.txt"
+                  echo "snapshot $1" >> "$stand_ins/events.txt"
+                  if [ -f "$stand_ins/snapshots/$1.fails" ]; then echo '{{WhyThereIsNoSnapshot}}' >&2; return 1; fi
+                  local own="$stand_ins/snapshots/$1.txt"
+                  [ -f "$own" ] || own="$stand_ins/snapshots/clean.txt"
+                  mkdir -p "$stand_ins/.work/clearance" && cp "$own" "$stand_ins/.work/clearance/$1.txt"
                 }
                 pwsh() {
-                  if [ "$1 $2" = '-NoProfile -File' ] && [ "${3%\\build\\*}" -ef '{{root}}' ]; then
+                  if [ "$1 $2" = '-NoProfile -File' ] && [ "${3%\\build\\*}" -ef "$stand_ins" ]; then
                     case "${3##*\\build\\} ${*:4}" in
-                      'test\InstallerLock.ps1 -Take -HolderPid '[1-9]*) echo "take pid=$6 created=0" >> '{{root}}/events.txt'; echo "pid=$6 created=0"; return ;;
-                      'test\InstallerLock.ps1 -Release -HolderPid '[1-9]*) echo release >> '{{root}}/events.txt'; return ;;
-                      'release\New-Release.ps1 -TestPackOnly') echo pack >> '{{root}}/events.txt'; return ;;
-                      'release\New-Release.ps1 -TestPackOnly -FromReleasePublish') echo 'pack from the release publish' >> '{{root}}/events.txt'; return ;;
+                      'test\InstallerLock.ps1 -Take -HolderPid '[1-9]*) echo "take pid=$6 created=0" >> "$stand_ins/events.txt"; echo "pid=$6 created=0"; return ;;
+                      'test\InstallerLock.ps1 -Release -HolderPid '[1-9]*) echo release >> "$stand_ins/events.txt"; return ;;
+                      'release\New-Release.ps1 -TestPackOnly') echo pack >> "$stand_ins/events.txt"; return ;;
+                      'release\New-Release.ps1 -TestPackOnly -FromReleasePublish') echo 'pack from the release publish' >> "$stand_ins/events.txt"; return ;;
                       'release\Get-PackageDigest.ps1 ') {{(HasPackage ? $"printf '%s\\r\\n' {ReleaseRunsTests.Digest(Package)}; return" : "return 1")}} ;;
                       'test\Get-ClearanceSnapshot.ps1 -Tag '*) {{snapshot}}; return ;;
                     esac

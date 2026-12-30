@@ -37,7 +37,7 @@ internal sealed class UpstreamSnapshotTargetsTests
     [Property("Ring", "Scripts")]
     public async Task ADeletedSnapshotIsComparedInTheNextBuildAndAnUnchangedSetIsNot()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("snapshot-targets");
+        using var scratch = await ScratchDirectory.CreateAsync("snapshot-o'targets");
 
         string at(params string[] names) => Path.Combine([scratch.Path, .. names]);
 
@@ -54,9 +54,9 @@ internal sealed class UpstreamSnapshotTargetsTests
             at("build", "UpstreamSnapshots.targets"));
         await File.WriteAllTextAsync(RepositoryLayout.ScriptIn(scratch.Path, "Update-UpstreamSnapshots.ps1"), $$"""
             $gone = @('{{string.Join("', '", UpstreamSnapshotTests.TheFour)}}') |
-                Where-Object { -not (Test-Path -LiteralPath (Join-Path '{{at("upstream", "snapshots")}}' $_)) }
+                Where-Object { -not (Test-Path -LiteralPath (Join-Path {{Shells.Quoted(at("upstream", "snapshots"))}} $_)) }
             $found = $gone ? "without $gone" : 'all four'
-            Add-Content -LiteralPath '{{runs}}' -Value $found
+            Add-Content -LiteralPath {{Shells.Quoted(runs)}} -Value $found
             $found
             exit ($gone ? 1 : 0)
             """);

@@ -263,11 +263,11 @@ internal sealed class JobContainmentTests
 
         var hold = (TestDefaults.ProcessHang * 2).TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
         var start = how is "process-start"
-            ? $"$psi = [System.Diagnostics.ProcessStartInfo]::new('{ProbePath}'); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.ArgumentList.Add('registerai-holder'); $psi.ArgumentList.Add('{hold}'); $p = [System.Diagnostics.Process]::Start($psi)"
-            : $"$p = Start-Process -FilePath '{ProbePath}' -ArgumentList 'registerai-holder','{hold}' -NoNewWindow -PassThru";
+            ? $"$psi = [System.Diagnostics.ProcessStartInfo]::new({Shells.Quoted(ProbePath)}); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.ArgumentList.Add('registerai-holder'); $psi.ArgumentList.Add('{hold}'); $p = [System.Diagnostics.Process]::Start($psi)"
+            : $"$p = Start-Process -FilePath {Shells.Quoted(ProbePath)} -ArgumentList 'registerai-holder','{hold}' -NoNewWindow -PassThru";
         var script = $"[System.IO.File]::WriteAllText('{{ready}}', ''); {start}; Start-Sleep -Seconds 3; [System.IO.File]::WriteAllText('{{ready}}', (@{{ pwshPid = $PID; childPid = $p.Id }} | ConvertTo-Json -Compress)); $p.WaitForExit()";
 
-        var report = await RunAsync($"job-pwsh-{how}", shell!, ["-NoProfile", "-NonInteractive", "-Command", script], expectedMinimumProcesses: 3);
+        var report = await RunAsync($"job-pwsh-o'{how}", shell!, ["-NoProfile", "-NonInteractive", "-Command", script], expectedMinimumProcesses: 3);
         var child = report["childReport"]!;
 
         await Assert.That((int)child["pwshPid"]!).IsEqualTo((int)report["rootChildPid"]!).Because(report.ToJsonString());
@@ -341,7 +341,7 @@ internal sealed class JobContainmentTests
                 // The launcher waits for the ready file as long as this test waits for the launcher.
                 ReportPatience.TotalSeconds.ToString(CultureInfo.InvariantCulture),
                 command,
-                .. arguments.Select(argument => argument.Replace("{ready}", readyFile, StringComparison.Ordinal)),
+                .. arguments.Select(argument => argument.Replace("'{ready}'", Shells.Quoted(readyFile), StringComparison.Ordinal).Replace("{ready}", readyFile, StringComparison.Ordinal)),
             ]);
 
         // Recorded now, while the process is certainly the one we started. The pid and the creation time
