@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The driver of the Codex app-server, <c>Harness/RealApps/appserver.js</c>, says how the app-server ended and
-/// leaves with it.
+/// The scripts that <see cref="ClientReconnectTests"/> puts around a real AI app, in <c>Harness/RealApps</c>. The driver
+/// of the Codex app-server, <c>appserver.js</c>, says how the app-server ended and leaves with it. The one that stands
+/// between an app and BrowserAI, <c>shim.js</c>, starts the server as it was told.
 /// </summary>
 /// <remarks>
-/// <see cref="ClientReconnectTests"/> reads that end from the driver's log. The app-server here is a stand-in:
-/// the payload's node, which takes the driver's first argument, <c>app-server</c>, for the name of a script in
+/// <see cref="ClientReconnectTests"/> reads the end of the app-server from the driver's log. The app-server here is a
+/// stand-in: the payload's node, which takes the driver's first argument, <c>app-server</c>, for the name of a script in
 /// the working folder.
 /// </remarks>
 internal sealed class AppServerDriverTests
@@ -82,7 +84,7 @@ internal sealed class AppServerDriverTests
                 ["DRIVER_KILL_AFTER_MS"] = fallback.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture),
                 ["STAND_IN"] = shape,
             },
-            [Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "RealApps", "appserver.js"), steps]);
+            [Rig("appserver.js"), steps]);
 
         await Assert.That(await driver.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
             .Because($"the driver leaves when its app-server has gone, and at the latest after its fallback. {await driver.SaidAsync()}");
@@ -92,4 +94,41 @@ internal sealed class AppServerDriverTests
 
         await Assert.That(string.Join(", ", ends.Where(end => said.Contains(end, StringComparison.Ordinal)))).IsEqualTo(ending).Because(said);
     }
+
+    /// <summary>
+    /// A server behind the shim gets the arguments it was given, also where one has a space in it. Cut in two, the data
+    /// root of a relay would be another folder, and a relay deletes old logs in its own.
+    /// </summary>
+    [Test]
+    public async Task AServerBehindTheShimGetsItsArgumentsWhole()
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var work = await ScratchDirectory.CreateAsync("shim-arguments");
+
+        var got = Path.Combine(work.Path, "got.json");
+        var server = Path.Combine(work.Path, "server.js");
+        string[] arguments = ["--data-root", Path.Combine(work.Path, "a folder"), "--pipe", "a-pipe"];
+
+        await File.WriteAllTextAsync(server, "require('fs').writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)));");
+
+        using var shim = await ClientRun.StartAsync(
+            RepositoryPayload.Layout.NodeExecutable,
+            work.Path,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SHIM_SERVER"] = RepositoryPayload.Layout.NodeExecutable,
+                ["SHIM_SERVER_ARGS"] = JsonSerializer.Serialize<string[]>([server, got, .. arguments]),
+                ["SHIM_LOGDIR"] = work.Path,
+            },
+            [Rig("shim.js")]);
+
+        await Assert.That(await shim.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
+            .Because($"the shim leaves when its server has gone. {await shim.SaidAsync()}");
+        await Assert.That(File.Exists(got)).IsTrue().Because(await shim.SaidAsync());
+        await Assert.That(JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(got))!).IsEquivalentTo(arguments);
+    }
+
+    private static string Rig(string script) =>
+        Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests", "Harness", "RealApps", script);
 }

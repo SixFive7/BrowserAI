@@ -13,8 +13,8 @@ const fs = require('fs');
 const path = require('path');
 
 const SERVER = process.env.SHIM_SERVER;
-// The arguments of the server, with a space between them.
-const SERVER_ARGS = (process.env.SHIM_SERVER_ARGS || '').split(' ').filter(word => word.length > 0);
+// The arguments of the server, as a JSON array: a path in one of them can have a space.
+const SERVER_ARGS = JSON.parse(process.env.SHIM_SERVER_ARGS || '[]');
 const LOGDIR = process.env.SHIM_LOGDIR || '.';
 const TAG = process.env.SHIM_TAG || 'shim';
 // After how many answered calls the server ends. 0 is never.
@@ -43,7 +43,7 @@ if (!SERVER) {
 
 const child = spawn(SERVER, SERVER_ARGS, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
 
-note(`LAUNCH shim=${process.pid} server=${child.pid} exe=${SERVER} args=${SERVER_ARGS.join(' ')} dieAfterCalls=${DIE_AFTER}`);
+note(`LAUNCH shim=${process.pid} server=${child.pid} exe=${SERVER} args=${JSON.stringify(SERVER_ARGS)} dieAfterCalls=${DIE_AFTER}`);
 
 // The calls that wait for their answer. The answers are counted and not the calls, or the server would
 // end before it had answered.

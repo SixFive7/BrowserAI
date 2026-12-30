@@ -64,7 +64,7 @@ internal sealed class ClientReconnectTests
     {
         var client = await SuiteEnvironment.RequireClientCommandLineAsync();
 
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var run = $"suite-cc-{Guid.NewGuid():N}"[..20];
@@ -240,7 +240,7 @@ internal sealed class ClientReconnectTests
     {
         var codex = await SuiteEnvironment.RequireCodexCommandLineAsync();
 
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var run = $"suite-cx-{Guid.NewGuid():N}"[..20];
@@ -366,7 +366,7 @@ internal sealed class ClientReconnectTests
             .IsGreaterThan(ProcessBounds.RegisterAiBudget - McpRegistrar.ToolTimeout)
             .Because("a RegisterAI this arm stops while it starts Codex can leave Codex suspended, so RegisterAI's own --timeout has to end the run first, with more room than the product leaves");
 
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         var run = $"suite-cu-{Guid.NewGuid():N}"[..20];
@@ -881,11 +881,12 @@ internal sealed class ClientReconnectTests
         /// <summary>Its creation time, the other half of its identity.</summary>
         public long Created { get; }
 
-        /// <summary>Its data root, in a path without a space, because the shim splits its arguments on spaces.</summary>
+        /// <summary>Its data root.</summary>
         public string AppRoot { get; }
 
-        /// <summary>A relay's arguments, separated by spaces as the shim takes them.</summary>
-        public string RelayArguments => $"{Program.McpArgument} {BrowserAiPaths.DataRootArgument} {AppRoot} {BrowserAI.Background.BackgroundPipe.PipeArgument} {Pipe}";
+        /// <summary>A relay's arguments, as the JSON array that the shim takes.</summary>
+        public string RelayArguments =>
+            new JsonArray(Program.McpArgument, BrowserAiPaths.DataRootArgument, AppRoot, BrowserAI.Background.BackgroundPipe.PipeArgument, Pipe).ToJsonString();
 
         /// <summary>Starts one and waits for its pipe.</summary>
         public static async Task<ArmBackground> StartAsync(string appRoot, DirectoryInfo work)
