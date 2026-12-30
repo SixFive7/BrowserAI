@@ -203,22 +203,22 @@ internal sealed partial class LinkGuardTests
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
 
-        var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
         var atTheRelease = new ConcurrentQueue<int>();
 
-        await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "let-go"))))["isError"]).IsNotEqualTo(true);
-        await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2);
-
-        // The lock says that it lets the folder go just before it does.
-        rig.Logs.Written = record =>
+        await using (var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
         {
-            if (record.Message.StartsWith("Session lock released for ", StringComparison.Ordinal))
-            {
-                atTheRelease.Enqueue(FilesOfLaunches(sessions).Count());
-            }
-        };
+            await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "let-go"))))["isError"]).IsNotEqualTo(true);
+            await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2);
 
-        await rig.DisposeAsync();
+            // The lock says that it lets the folder go just before it does.
+            rig.Logs.Written = record =>
+            {
+                if (record.Message.StartsWith("Session lock released for ", StringComparison.Ordinal))
+                {
+                    atTheRelease.Enqueue(FilesOfLaunches(sessions).Count());
+                }
+            };
+        }
 
         await Assert.That(atTheRelease).IsEquivalentTo([0]);
     }

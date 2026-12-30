@@ -627,11 +627,17 @@ internal sealed partial class RealInstallerTests
         // Twice: the first install only makes a root for the second one to rename aside and delete.
         var first = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-1.log"));
 
+        await Assert.That(first).IsEqualTo(0);
+
+        // Each install has to write a record of its own. The first one's goes, because the second leaves it as it is when
+        // it cannot write.
+        _ = await WhatTheInstallRecordedAsync(place);
+        File.Delete(RegistrationRecord.PathFor(place.DataRoot));
+
         // In the program folder, which the second install renames aside with everything in it.
         var session = await MovedSession.LayDownAsync(Path.Combine(place.Current, "work", "one"));
         var second = await InstallAsync(setup, place, Path.Combine(logs.Path, "setup-2.log"));
 
-        await Assert.That(first).IsEqualTo(0);
         await Assert.That(second).IsEqualTo(0);
 
         // The control, from Velopack's own log: the root really was renamed aside. An installer that refused
@@ -745,10 +751,10 @@ internal sealed partial class RealInstallerTests
     private const string NothingIsKnown = "whether an AI app points at it is not known, and BrowserAI's next start tries again";
 
     /// <summary>
-    /// What RegisterAI 1.0.1 says of an app whose own program it stopped at the end of that time. RegisterAI starts it
-    /// to read or to write what the app has registered.
+    /// What RegisterAI 1.0.1 says of an app whose own program it stopped at the end of that time, and what the hook says of
+    /// RegisterAI in the same case. RegisterAI starts that program to read or to write what the app has registered.
     /// </summary>
-    private const string AnAppRanOutOfTime = "did not finish in time and was stopped";
+    private const string RanOutOfTime = "did not finish in time and was stopped";
 
     /// <summary>What the install hook had no time for, and leaves to BrowserAI's next start.</summary>
     /// <param name="Why">What the record says about it.</param>
@@ -761,8 +767,8 @@ internal sealed partial class RealInstallerTests
     /// <remarks>
     /// The record has one entry per app RegisterAI knows, in its order. Each is as it was asked for and names this
     /// install's executable, but for an app whose own program ran out of time: an app that was refused for any other
-    /// reason fails here. A record that says that nothing is known about any app has none. One with a problem
-    /// that promises no later start, or with a problem and an app, is neither, and fails.
+    /// reason fails here. A record that says that RegisterAI ran out of time, and that nothing is known about any app, has
+    /// none. One with another problem, or with a problem and an app, is neither, and fails.
     /// </remarks>
     /// <param name="place">The install.</param>
     /// <returns>What is left to the next start, or <see langword="null"/> when every app is registered.</returns>
@@ -783,7 +789,7 @@ internal sealed partial class RealInstallerTests
         var problem = root.GetProperty("problem").GetString();
         var apps = (await AppVariables.AppsAsync()).Select(app => app.Key).ToList();
 
-        if (clients.Count is 0 && problem?.Contains(NothingIsKnown, StringComparison.Ordinal) is true)
+        if (clients.Count is 0 && problem is not null && problem.Contains(NothingIsKnown, StringComparison.Ordinal) && problem.Contains(RanOutOfTime, StringComparison.Ordinal))
         {
             return new(problem, apps);
         }
@@ -806,7 +812,7 @@ internal sealed partial class RealInstallerTests
             : new(string.Join(" ", late.Select(client => client.GetProperty("error").GetString())), [.. late.Select(client => client.GetProperty("key").GetString()!)]);
 
         static bool ranOutOfTime(System.Text.Json.JsonElement client) =>
-            client.GetProperty("error").GetString()?.Contains(AnAppRanOutOfTime, StringComparison.Ordinal) is true;
+            client.GetProperty("error").GetString()?.Contains(RanOutOfTime, StringComparison.Ordinal) is true;
     }
 
     /// <summary>The scheme the suite pack's hooks register for the folder links, never the shipping one.</summary>
