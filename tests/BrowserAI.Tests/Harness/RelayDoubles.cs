@@ -51,12 +51,15 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     public const string TaskName = "BrowserAI sign-in relay-tests";
 
     private readonly Lock _gate = new();
-    private readonly Queue<FakeBackground> _offered = new();
     private readonly List<FakeBackground> _backgrounds = [];
     private readonly List<int?> _explained = [];
 
     private BackgroundAbsence _absence = new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null);
     private int _looks;
+
+    /// <summary>How many of the offered backgrounds the engine has connected to, in the order of the offers.</summary>
+    private int _connected;
+
     private bool _failsToLook;
     private bool _failsToExplain;
     private TaskCompletionSource? _release;
@@ -193,7 +196,6 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
 
         lock (_gate)
         {
-            _offered.Enqueue(background);
             _backgrounds.Add(background);
         }
 
@@ -212,7 +214,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
                 throw new IOException("The suite's finder failed to open the pipe.");
             }
 
-            return Task.FromResult<Stream?>(_offered.TryDequeue(out var background) ? background.RelaysEnd() : null);
+            return Task.FromResult<Stream?>(_connected < _backgrounds.Count ? _backgrounds[_connected++].RelaysEnd() : null);
         }
     }
 
