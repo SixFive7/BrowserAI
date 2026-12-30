@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -499,7 +501,10 @@ internal sealed class SessionLookTests
         }
     }
 
-    /// <summary>The record starts in the shape that 2.0.0 made, so the looks also race to add the column.</summary>
+    /// <summary>
+    /// The record starts in the shape that 2.0.0 made, so the looks also race to add the column. A look that another
+    /// writer keeps waiting for too long is answered without its row, and looks again once it is alone.
+    /// </summary>
     [Test]
     public async Task LooksAtTheSameMomentEachLeaveTheirOwnRow()
     {
@@ -528,13 +533,14 @@ internal sealed class SessionLookTests
         // Four chats at once, each with one look after another: a connection of the rig carries one call
         // at a time.
         var whys = Enumerable.Range(1, 16).Select(number => $"look number {number} of sixteen").ToArray();
+        var took = new ConcurrentDictionary<string, TimeSpan>(StringComparer.Ordinal);
         var refusals = await Task.WhenAll(lookers.Select(async (looker, chat) =>
         {
             var refused = new List<string>();
 
             foreach (var why in whys.Where((_, index) => index % lookers.Length == chat))
             {
-                var answer = await LookAsync(looker, directory, why);
+                var answer = await TimedLookAsync(looker, directory, why, took);
 
                 if ((bool?)answer["isError"] is true)
                 {
@@ -546,6 +552,11 @@ internal sealed class SessionLookTests
         }));
 
         await Assert.That(string.Join(Environment.NewLine, refusals.SelectMany(refused => refused))).IsEmpty();
+
+        foreach (var why in await LooksWithoutARowAsync(took, rig, other))
+        {
+            _ = await LookAsync(lookers[0], directory, why);
+        }
 
         var log = await RecordedSession.LogOfAsync(directory);
 
@@ -618,6 +629,7 @@ internal sealed class SessionLookTests
         var directory = await ClosedSessionAsync(rig, sessions, "opened-beside-looks");
         var path = SessionPath.For(directory);
         var refusals = new List<string>();
+        var took = new ConcurrentDictionary<string, TimeSpan>(StringComparer.Ordinal);
 
         HostConnection[] lookers =
         [
@@ -628,7 +640,7 @@ internal sealed class SessionLookTests
 
         for (var round = 0; round < Rounds; round++)
         {
-            var looks = lookers.Select((looker, number) => LookAsync(looker, directory, $"look {number} of round {round}")).ToArray();
+            var looks = lookers.Select((looker, number) => TimedLookAsync(looker, directory, $"look {number} of round {round}", took)).ToArray();
             var opened = await SessionLock.TryAcquireAsync(path, new SessionLockRequest { Browser = "chromium", Purpose = "opened beside looks" }, NullLogger.Instance);
 
             if (opened.Acquired is { } taken)
@@ -647,9 +659,47 @@ internal sealed class SessionLookTests
 
         await Assert.That(string.Join(Environment.NewLine, refusals)).IsEmpty();
 
-        var looked = (await RecordedSession.LogOfAsync(directory)).Count(row => row.Tool == SessionToolSurface.CatchUp);
+        var looked = (await RecordedSession.LogOfAsync(directory)).Where(row => row.Tool == SessionToolSurface.CatchUp).Select(row => row.Why);
+        var without = await LooksWithoutARowAsync(took, rig);
 
-        await Assert.That(looked).IsEqualTo(Rounds * lookers.Length).Because(string.Join(Environment.NewLine, rig.Logs.Records.Where(record => record.Message.Contains("could not be written", StringComparison.Ordinal)).Select(record => record.Message)));
+        await Assert.That(string.Join("\n", looked.Concat(without).Order(StringComparer.Ordinal))).IsEqualTo(string.Join("\n", took.Keys.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// The looks that were answered without a row in the session's record. The log of the BrowserAI that answered names
+    /// each of them, and each has waited for another writer first.
+    /// </summary>
+    /// <remarks>
+    /// Closing the last connection to a record writes it to the disk, and nobody else gets in meanwhile. On a busy
+    /// disk several looks after each other can keep one waiting for longer than <see cref="SessionTimes.LookRecordPatience"/>.
+    /// Half of that is asked for here, because Windows ends a short sleep up to a tick early and SQLite waits in many.
+    /// </remarks>
+    private static async Task<string[]> LooksWithoutARowAsync(ConcurrentDictionary<string, TimeSpan> took, params SessionHostRig[] rigs)
+    {
+        var said = rigs
+            .SelectMany(rig => rig.Logs.Records)
+            .Select(record => record.Message)
+            .Where(message => message.Contains("could not be written into the session's record", StringComparison.Ordinal))
+            .ToArray();
+        var without = took.Keys.Where(why => said.Any(message => message.Contains($"Their why: {why} ", StringComparison.Ordinal))).ToArray();
+
+        await Assert.That(without.Length).IsEqualTo(said.Length).Because(string.Join(Environment.NewLine, said));
+
+        foreach (var why in without)
+        {
+            await Assert.That(took[why]).IsGreaterThanOrEqualTo(SessionTimes.LookRecordPatience / 2).Because(why);
+        }
+
+        return without;
+    }
+
+    private static async Task<JsonObject> TimedLookAsync(HostConnection connection, string directory, string why, ConcurrentDictionary<string, TimeSpan> took)
+    {
+        var began = Stopwatch.GetTimestamp();
+        var answer = await LookAsync(connection, directory, why);
+
+        took[why] = Stopwatch.GetElapsedTime(began);
+        return answer;
     }
 
     private static Task<JsonObject> LookAsync(HostConnection connection, string directory, string why) =>

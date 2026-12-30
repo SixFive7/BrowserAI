@@ -471,7 +471,8 @@ internal sealed class UpdatePageTests
     /// </summary>
     /// <remarks>
     /// The page must not say it as well: both sentences would be sent at the same moment, and only the background's says
-    /// how to get the page back.
+    /// how to get the page back. The install is held until the page has shown its note, because a tab gets the newest
+    /// state only, and a note that is gone before the page is drawn is on none.
     /// </remarks>
     [Test]
     public async Task TheUpdatePageIsServedAndItsButtonAsksTheBackgroundToInstallNow()
@@ -501,12 +502,16 @@ internal sealed class UpdatePageTests
         await Assert.That(await StateContainingAsync(stream, "An agent&#x27;s call is still running, so nothing was installed.")).IsNotNull();
         await Assert.That(string.Join(",", holds.Asked)).IsEqualTo("1.2.0");
 
-        holds.Answer = null;
+        var install = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        holds.Later = install;
         _ = await rig.ActAsync("""{"action":"install-now","version":"1.2.0"}""");
 
         // The page's own note while the request runs, then a new state once the background has the install, and nothing
         // from the page to the tabs.
         await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.2.0: first a look whether another program is in its way, then every browser closes and every conversation is disconnected.")).IsNotNull();
+
+        install.SetResult(null);
 
         var handedOver = await stream.NextAsync();
 
@@ -565,8 +570,10 @@ internal sealed class UpdatePageTests
         const string Refused = "The update waiting is 1.3.0, not 1.2.0, so nothing was installed.";
 
         var first = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holds = new ScriptedHolds(Held()) { Later = first };
 
-        await using var rig = await PageRig.CreateAsync(holds: new ScriptedHolds(Held()) { Later = first });
+        await using var rig = await PageRig.CreateAsync(holds: holds);
 
         _ = await rig.HandOutAsync(PageKind.Update);
 
@@ -579,8 +586,14 @@ internal sealed class UpdatePageTests
         first.SetResult(Refused);
 
         await Assert.That(await StateContainingAsync(stream, Refused)).IsNotNull();
+
+        // Held until the page has shown it: a tab gets the newest state only.
+        holds.Later = second;
+
         await Assert.That(await pressedAsync("1.3.0")).IsEqualTo(204);
         await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.3.0: ")).IsNotNull();
+
+        second.SetResult(null);
 
         async Task<int> pressedAsync(string version) =>
             (await rig.ActAsync($$"""{"action":"install-now","version":"{{version}}"}""")).Status;
@@ -748,7 +761,7 @@ internal sealed class UpdatePageTests
         public string? Answer { get; set; }
 
         /// <summary>What answers every install in place of <see cref="Answer"/>, once a test ends it.</summary>
-        public TaskCompletionSource<string?>? Later { get; init; }
+        public TaskCompletionSource<string?>? Later { get; set; }
 
         public ConcurrentQueue<string> Asked { get; } = new();
 
