@@ -320,7 +320,9 @@ internal sealed class CallInHand
 
             _late = true;
 
-            // Before the value is given: from then on a call that comes is compared with this one.
+            // Before the value is given: from then on a call that comes is compared with this one. The same call that
+            // comes before the client has read still_running joins too, and its answer says so. Counted from later on, a
+            // repeat could run the work twice, and that is worse than one click where two were meant.
             Volatile.Write(ref _told, Connection.NextMoment());
             Value = _calls.Register(this);
 
