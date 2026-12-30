@@ -19,11 +19,15 @@
 #
 # internals/releasing.md says when it runs and internals/testing.md how.
 #
-# Usage: build/release/invoke-release-gate.sh [runs] [prefix]
+# Usage: build/release/invoke-release-gate.sh [runs] [prefix], the prefix in one word
 set -u
 
 runs="${1:-3}"
 prefix="${2:-rel-bash}"
+if [[ $prefix =~ [[:space:]] ]]; then
+  echo "The prefix '$prefix' is not one word, and Test-ReleaseRuns.ps1 would count none of its runs."
+  exit 1
+fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 cd "$root" || exit 1

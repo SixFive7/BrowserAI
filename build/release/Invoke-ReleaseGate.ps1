@@ -27,7 +27,8 @@
     How many. Three is the gate; one is for a run that is made again.
 
 .PARAMETER Prefix
-    Names the logs and the clearance snapshots. Defaults to `rel-ps`.
+    Names the logs, the clearance snapshots and the runs in the record, so it is one word.
+    Defaults to `rel-ps`.
 
 .EXAMPLE
     Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile','-File','build/release/Invoke-ReleaseGate.ps1' -RedirectStandardOutput .work/suite/rel-ps-driver.log
@@ -37,6 +38,11 @@ param([int] $Runs = 3, [string] $Prefix = 'rel-ps')
 
 $ErrorActionPreference = 'Continue'
 $PSStyle.OutputRendering = 'PlainText'
+
+if ($Prefix -match '\s') {
+    "The prefix '$Prefix' is not one word, and Test-ReleaseRuns.ps1 would count none of its runs."
+    exit 1
+}
 
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
 

@@ -450,6 +450,27 @@ internal sealed class GateDriverTests
     }
 
     /// <summary>
+    /// The record has a line of words for each run, and the script that counts them takes a name of two words for none. So
+    /// a release half refuses such a prefix before it runs anything.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    [Arguments("Invoke-ReleaseGate.ps1")]
+    [Arguments("invoke-release-gate.sh")]
+    public async Task AReleaseHalfRefusesAPrefixOfTwoWords(string driver)
+    {
+        using var tree = await GateTree.CreateAsync(driver, "gate-driver-prefix");
+
+        tree.Prefix = "release check";
+
+        var (_, exit, said) = await tree.RunAsync([]);
+
+        await Assert.That(exit).IsEqualTo(1).Because(said);
+        await Assert.That(said).Contains(tree.Prefix).Because(said);
+        await Assert.That(await tree.EventsAsync()).IsEmpty().Because(said);
+    }
+
+    /// <summary>
     /// A driver whose after snapshot was not made stops red, and so does one whose two snapshots differ in the case
     /// of one letter or in the order of two lines alone.
     /// </summary>
@@ -600,8 +621,6 @@ internal sealed class GateDriverTests
         /// <summary>What the stand-in snapshot says on its standard error when it ends with an error.</summary>
         public const string WhyThereIsNoSnapshot = "the stand-in could not read a settings file";
 
-        private const string Tag = "gate-arm";
-
         /// <summary>What the full package in the tree holds.</summary>
         private const string Package = "the package that ships";
 
@@ -649,8 +668,11 @@ internal sealed class GateDriverTests
         /// <summary>The line it ends with when the PC is not what it was before the run.</summary>
         public string ClearanceStop => $"{_driver.Word}-ABORTED-ON-CLEARANCE";
 
+        /// <summary>What the driver is told to name its logs after. Set before the driver runs.</summary>
+        public string Prefix { get; set; } = "gate-arm";
+
         /// <summary>What it names its first run.</summary>
-        public string RunTag => _driver.Release ? $"{Tag}-1" : Tag;
+        public string RunTag => _driver.Release ? $"{Prefix}-1" : Prefix;
 
         /// <summary>That run's log.</summary>
         public string RunLog => PathOf(".work", "suite", $"{RunTag}.log");
@@ -739,8 +761,8 @@ internal sealed class GateDriverTests
             string[] arguments = (Bash, _driver.Release) switch
             {
                 (false, _) => ["-NoProfile", "-NonInteractive", "-File", PathOf("start.ps1")],
-                (true, false) => ["--noprofile", "--norc", driver, Tag],
-                (true, true) => ["--noprofile", "--norc", driver, Runs.ToString(CultureInfo.InvariantCulture), Tag],
+                (true, false) => ["--noprofile", "--norc", driver, Prefix],
+                (true, true) => ["--noprofile", "--norc", driver, Runs.ToString(CultureInfo.InvariantCulture), Prefix],
             };
 
             var running = await _scope.LaunchWithAsync(_shell, _scratch.Path, ChildEnvironment.Build([standIns, .. Inherited]), arguments);
@@ -881,7 +903,7 @@ internal sealed class GateDriverTests
                     param([switch] $NoProfile, [switch] $NonInteractive, [string] $File, [string] $Tag, [switch] $TestPackOnly, [switch] $FromReleasePublish)
                     if ($Tag) { & $File -Tag $Tag } elseif ($File -like '*Get-PackageDigest.ps1') { & $File } else { & $File -TestPackOnly:$TestPackOnly -FromReleasePublish:$FromReleasePublish }
                 }
-                & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Tag}'" : $"-Tag '{Tag}'")}} 2>&1 | ForEach-Object {
+                & (Join-Path $PSScriptRoot '{{RepositoryLayout.ScriptPath(Script)}}') {{(_driver.Release ? $"-Runs {Runs.ToString(CultureInfo.InvariantCulture)} -Prefix '{Prefix}'" : $"-Tag '{Prefix}'")}} 2>&1 | ForEach-Object {
                     if ($_ -is [System.Management.Automation.ErrorRecord]) { "beside the log: $_" } else { $_ }
                 }
                 exit $LASTEXITCODE
