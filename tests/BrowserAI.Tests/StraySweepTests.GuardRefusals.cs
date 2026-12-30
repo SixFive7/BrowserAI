@@ -51,10 +51,13 @@ internal sealed partial class StraySweepTests
             session,
             async refusals =>
             {
-                if (refusals is 2)
+                if (refusals is not 2)
                 {
-                    await reader.DisposeAsync();
+                    return false;
                 }
+
+                await reader.DisposeAsync();
+                return true;
             });
 
         await Assert.That(second.LastPass.Terminated.Select(entry => entry.ProcessId)).Contains(pid).Because(second.Account);
@@ -98,11 +101,14 @@ internal sealed partial class StraySweepTests
             session,
             async refusals =>
             {
-                if (refusals is 1)
+                if (refusals is not 1)
                 {
-                    ProcessIdentity.Terminate(holder.Id, holderCreated);
-                    await WaitUntilGoneAsync(holder.Id, holderCreated);
+                    return false;
                 }
+
+                ProcessIdentity.Terminate(holder.Id, holderCreated);
+                await WaitUntilGoneAsync(holder.Id, holderCreated);
+                return true;
             });
 
         await Assert.That(second.LastPass.Terminated.Select(entry => entry.ProcessId)).Contains(pid).Because(second.Account);
@@ -203,7 +209,9 @@ internal sealed partial class StraySweepTests
     /// Bounded by <see cref="RenameWindow.Budget"/>, the product's own limit for a handle passing
     /// through this file. The bound counts the passes and the pauses, and not the account of each
     /// refusal: the Restart Manager walks every handle on the machine, which can take many seconds,
-    /// so a bound that counted it would end a test before the handle it planted had gone.
+    /// so a bound that counted it would end a test before the handle it planted had gone. For the same reason the
+    /// bound begins when a test has let its own handle go: on a busy PC one pass before that can take longer than the
+    /// whole bound, and no pass would be left to end the probe.
     /// </para>
     /// <para>
     /// The pause doubles after every refusal and has no ceiling. A handle that never lets go then
@@ -215,7 +223,7 @@ internal sealed partial class StraySweepTests
         int pid,
         long created,
         string session,
-        Func<int, Task>? afterARefusal = null,
+        Func<int, Task<bool>>? letsGoAfter = null,
         [CallerMemberName] string arm = "")
     {
         var location = SessionPath.For(session);
@@ -224,6 +232,7 @@ internal sealed partial class StraySweepTests
         var looking = Stopwatch.StartNew();
         var pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
         var passes = 0;
+        var itsOwnHandleIsThere = letsGoAfter is not null;
 
         while (true)
         {
@@ -249,12 +258,13 @@ internal sealed partial class StraySweepTests
             refusals.Add(account);
             AnnounceTheRefusal(location.LockFile, passes, arm, pid, why, holders);
 
-            if (afterARefusal is not null)
+            if (itsOwnHandleIsThere && await letsGoAfter!(refusals.Count))
             {
-                await afterARefusal(refusals.Count);
+                itsOwnHandleIsThere = false;
+                looking.Reset();
             }
 
-            if (looking.Elapsed >= RenameWindow.Budget)
+            if (!itsOwnHandleIsThere && looking.Elapsed >= RenameWindow.Budget)
             {
                 return new SecondHalf(
                     pass,
