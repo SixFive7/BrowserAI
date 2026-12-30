@@ -122,9 +122,10 @@ function Get-TestFile {
     if ($null -eq $script:testFiles) {
         $script:testFiles = @(foreach ($file in Get-ChildItem -LiteralPath $suite, (Join-Path $suite 'Harness') -Filter '*.cs' -File) {
             $text = [System.IO.File]::ReadAllText($file.FullName)
+            $path = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
             @{
-                Path = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
-                Shared = $file.Directory.Name -eq 'Harness'
+                Path = $path
+                Shared = $path -like '*/Harness/*'
                 Class = $file.BaseName.Split('.')[0]
                 Code = [regex]::Replace($text, '(?m)^\s*//.*$', '')
                 Rings = @([regex]::Matches($text, '\[Property\("Ring", "(\w+)"\)\]') | ForEach-Object { $_.Groups[1].Value })

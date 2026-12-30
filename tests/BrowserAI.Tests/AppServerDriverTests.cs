@@ -108,9 +108,15 @@ internal sealed class AppServerDriverTests
 
         var got = Path.Combine(work.Path, "got.json");
         var server = Path.Combine(work.Path, "server.js");
+        var app = Path.Combine(work.Path, "app.js");
         string[] arguments = ["--data-root", Path.Combine(work.Path, "a folder"), "--pipe", "a-pipe"];
 
         await File.WriteAllTextAsync(server, "require('fs').writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)));");
+
+        // The shim ends its server when its input closes, so an app that keeps that open stands before it.
+        await File.WriteAllTextAsync(
+            app,
+            "require('child_process').spawn(process.execPath, [process.argv[2]], { stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true }).on('exit', code => process.exit(code));");
 
         using var shim = await ClientRun.StartAsync(
             RepositoryPayload.Layout.NodeExecutable,
@@ -121,7 +127,7 @@ internal sealed class AppServerDriverTests
                 ["SHIM_SERVER_ARGS"] = JsonSerializer.Serialize<string[]>([server, got, .. arguments]),
                 ["SHIM_LOGDIR"] = work.Path,
             },
-            [Rig("shim.js")]);
+            [app, Rig("shim.js")]);
 
         await Assert.That(await shim.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue()
             .Because($"the shim leaves when its server has gone. {await shim.SaidAsync()}");

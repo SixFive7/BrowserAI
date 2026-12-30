@@ -92,7 +92,8 @@ internal sealed partial class SuiteCoverageTests
 
         await Assert.That(changed).Contains($"  {Home}: toolCallTimeoutMs: 10000\n  {Desktop}: - id: browserai");
 
-        // The row is taken away again.
+        // The rows are taken away again.
+        await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs);
         await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs);
         await Assert.That(await readingAsync()).IsEqualTo(before);
 
