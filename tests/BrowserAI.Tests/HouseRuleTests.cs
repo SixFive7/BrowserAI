@@ -514,23 +514,22 @@ internal sealed partial class HouseRuleTests
     }
 
     /// <summary>
-    /// A raw handle value that outlives the expression that read it is held by a reference count for as
-    /// long as it does.
+    /// A raw handle value is held by a reference count for as long as it is used. A call into Windows takes
+    /// the <c>SafeHandle</c> itself, which does that by itself.
     /// </summary>
     /// <remarks>
     /// <para>
     /// A <c>SafeHandle</c>'s protection ends at <c>DangerousGetHandle</c>. The number that comes back keeps
     /// nothing alive, does not stop another thread's <c>Dispose</c>, and Windows may give it to another
-    /// object. Used inside one expression that is fine. Written into native memory, or wrapped in a handle
-    /// that a thread pool reads later, it is used after it was closed.
+    /// object, also between the reading of it and the call in the same expression.
     /// </para>
     /// <para>
-    /// The scan holds that a file where a value escapes carries such a pair, and not that the pair stands
+    /// The scan holds that a file where a value is read carries such a pair, and not that the pair stands
     /// in the right place.
     /// </para>
     /// </remarks>
     [Test]
-    public async Task EveryRawHandleThatOutlivesItsExpressionIsRefCounted()
+    public async Task EveryRawHandleIsRefCounted()
     {
         var offenders = new List<string>();
         var escapes = 0;
@@ -544,37 +543,36 @@ internal sealed partial class HouseRuleTests
             if (Offends(code) is { } escaped)
             {
                 offenders.Add(
-                    $"{Relative(file)}: {escaped} -- the raw value outlives the expression that read it,"
-                    + $" and this file has no {AddRef}/{ReleaseRef} pair holding the handle open across it");
+                    $"{Relative(file)}: {escaped} -- another thread can close the handle whose raw value is read here,"
+                    + $" and this file has no {AddRef}/{ReleaseRef} pair holding it open. Hand the call the SafeHandle, or add the pair");
             }
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
 
-        // The control, for both shapes of an escape: a job handle written into the process attribute list, and
-        // a process handle wrapped for a wait of the thread pool.
+        // The control, for the three shapes: a job handle written into the process attribute list, a process
+        // handle wrapped for a wait of the thread pool, and a value passed straight into one call.
         var intoNativeStorage = "                " + Storage + "IntPtr(jobStorage, job.Handle." + Raw + "());";
         var intoANonOwningHandle = "            signal.SafeWaitHandle = new SafeWaitHandle(handle." + Raw + "(), " + NonOwning + ");";
 
-        await Assert.That(HandleEscapes([intoNativeStorage, intoANonOwningHandle]).Count).IsEqualTo(2);
-        await Assert.That(Offends(string.Join('\n', [intoNativeStorage, intoANonOwningHandle]))).IsNotNull();
+        var intoOneCall = "        if (!IsProcessInJob(process, Handle." + Raw + "(), out var result))";
 
-        // The same two shapes with the pair are not reported.
+        await Assert.That(HandleEscapes([intoNativeStorage, intoANonOwningHandle, intoOneCall]).Count).IsEqualTo(3);
+        await Assert.That(Offends(intoNativeStorage)).IsNotNull();
+        await Assert.That(Offends(intoANonOwningHandle)).IsNotNull();
+        await Assert.That(Offends(intoOneCall)).IsNotNull();
+
+        // The same shapes with the pair are not reported.
         string[] held =
         [
             "                job.Handle." + AddRef + "(ref counted);",
             intoNativeStorage,
             intoANonOwningHandle,
+            intoOneCall,
             "            _job." + ReleaseRef + "();",
         ];
 
         await Assert.That(Offends(string.Join('\n', held))).IsNull();
-
-        // A value passed straight into one call is no escape.
-        string[] inline = ["        if (!IsProcessInJob(process, Handle." + Raw + "(), out var result))"];
-
-        await Assert.That(HandleEscapes(inline).Count).IsEqualTo(0);
-        await Assert.That(Offends(string.Join('\n', inline))).IsNull();
 
         // Not vacuous: the tree has such escapes.
         await Assert.That(escapes).IsGreaterThanOrEqualTo(2);
@@ -1378,14 +1376,9 @@ internal sealed partial class HouseRuleTests
     private static bool IsInvented(string bound) =>
         BareNumber().IsMatch(bound) || WrappedNumber().IsMatch(bound);
 
-    /// <summary>Every line in which a raw handle value is stored and not used up.</summary>
+    /// <summary>Every line in which a raw handle value is read.</summary>
     private static List<string> HandleEscapes(string[] lines) =>
-    [
-        .. lines
-            .Where(line => line.Contains(Raw, StringComparison.Ordinal)
-                && (line.Contains(Storage, StringComparison.Ordinal) || line.Contains(NonOwning, StringComparison.Ordinal)))
-            .Select(line => line.Trim()),
-    ];
+        [.. lines.Where(static line => line.Contains(Raw, StringComparison.Ordinal)).Select(static line => line.Trim())];
 
     /// <summary>The struct's own name.</summary>
     private const string Struct = "Startup" + "Info";
@@ -1703,7 +1696,7 @@ internal sealed partial class HouseRuleTests
             : uint.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
 
     /// <summary>
-    /// The lines of one file in which a handle value escapes without the pair, or <see langword="null"/>.
+    /// The lines of one file in which a handle value is read without the pair, or <see langword="null"/>.
     /// </summary>
     private static string? Offends(string code)
     {

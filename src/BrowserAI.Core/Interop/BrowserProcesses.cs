@@ -351,7 +351,7 @@ internal static partial class BrowserProcesses
     /// <param name="job">The job.</param>
     /// <param name="processId">The pid.</param>
     /// <param name="image">The program's full path as Windows reported it, for another process of the same program.</param>
-    /// <returns><see langword="false"/> also when Windows would not say.</returns>
+    /// <returns><see langword="false"/> also when Windows would not say, and when the job is closed.</returns>
     /// <remarks>
     /// The process is held open while it is asked about, so that its pid cannot go to another one in
     /// between.
@@ -362,9 +362,17 @@ internal static partial class BrowserProcesses
 
         using var process = HoldConnected(processId);
 
-        return process is not null
-            && job.Holds(process.SafeWaitHandle)
-            && string.Equals(process.ImagePath, image, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            return process is not null
+                && job.Holds(process.SafeWaitHandle)
+                && string.Equals(process.ImagePath, image, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Closing the job ended all that was in it.
+            return false;
+        }
     }
 
     /// <summary>

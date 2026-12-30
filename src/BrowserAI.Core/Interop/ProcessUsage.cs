@@ -71,6 +71,7 @@ internal static partial class ProcessUsage
     /// not say whether it is, or when its figures could not be read. One member that Windows will not judge
     /// must not cost the reader all the others.
     /// </returns>
+    /// <exception cref="ObjectDisposedException">The job is closed. The members read before that are not all of them.</exception>
     public static JobMemberUse? ReadMember(JobObject job, int processId, Func<int, long, bool> wantsImage)
     {
         ArgumentNullException.ThrowIfNull(job);

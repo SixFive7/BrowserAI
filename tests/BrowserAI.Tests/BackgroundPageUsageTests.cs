@@ -77,15 +77,36 @@ internal sealed class BackgroundPageUsageTests
     [Test]
     public async Task AMemberThatWindowsWillNotJudgeIsLeftOutAndTheReadingGoesOn()
     {
-        var job = JobObject.CreateKillOnClose();
+        using var job = JobObject.CreateKillOnClose();
 
-        // The control: a process of another job is told apart while Windows answers.
+        // A process of another job is told apart while Windows answers.
         await Assert.That(ProcessUsage.ReadMember(job, Environment.ProcessId, static (_, _) => false)).IsNull();
 
-        // A job whose handle is closed is one that Windows answers no question about.
+        // Windows answers nothing through a handle that may only be waited on.
+        using var process = Kernel32.OpenProcess(Kernel32.Synchronize, bInheritHandle: false, (uint)Environment.ProcessId);
+
+        await Assert.That(process.IsInvalid).IsFalse();
+        await Assert.That(job.Holds(process)).IsFalse();
+    }
+
+    /// <summary>
+    /// A session that closes between two of its members ends its own reading: the members read before that would be
+    /// shown as all it uses. Whoever only asks whether a process is in the job hears no.
+    /// </summary>
+    [Test]
+    public async Task AJobThatClosesDuringItsReadingIsNoSmallerSession()
+    {
+        var system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+
+        using var job = JobObject.CreateKillOnClose();
+        using var elsewhere = JobObject.CreateKillOnClose();
+        using var member = await JobLauncher.Start(elsewhere, system, ["/d", "/q", "/k", "rem", "member"], Path.GetTempPath(), ChildEnvironment.Build());
+
+        // It runs on when the job that is asked about closes.
         job.Dispose();
 
-        await Assert.That(ProcessUsage.ReadMember(job, Environment.ProcessId, static (_, _) => false)).IsNull();
+        await Assert.That(() => ProcessUsage.ReadMember(job, member.Id, static (_, _) => false)).Throws<ObjectDisposedException>();
+        await Assert.That(BrowserProcesses.RunsIn(job, member.Id, system)).IsFalse();
     }
 
     [Test]

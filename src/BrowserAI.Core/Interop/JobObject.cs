@@ -270,14 +270,10 @@ internal sealed partial class JobObject : IDisposable
 
     /// <summary>
     /// Whether an open process is in this job, also while it is ending. <see langword="false"/> when Windows
-    /// would not say, as when this job is closed.
+    /// would not say.
     /// </summary>
-    internal bool Holds(SafeHandle process)
-    {
-        var holds = IsProcessInJob(process, Handle.DangerousGetHandle(), out var result) && result;
-        GC.KeepAlive(Handle);
-        return holds;
-    }
+    /// <exception cref="ObjectDisposedException">This job is closed.</exception>
+    internal bool Holds(SafeHandle process) => IsProcessInJob(process, Handle, out var result) && result;
 
     /// <summary>
     /// Closes the job handle, which ends every process still in it. The kernel does it at once, so a
@@ -389,7 +385,7 @@ internal sealed partial class JobObject : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsProcessInJob(
         SafeHandle processHandle,
-        nint jobHandle,
+        SafeJobHandle jobHandle,
         [MarshalAs(UnmanagedType.Bool)] out bool result);
 }
 
