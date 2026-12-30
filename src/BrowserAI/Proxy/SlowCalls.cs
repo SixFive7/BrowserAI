@@ -333,7 +333,7 @@ internal sealed class SlowCalls : IAsyncDisposable
     /// <remarks>
     /// It goes by the calls there are now and not by the folder: a session made later at the same path keeps its results. A
     /// call that still runs is among them, because it can have read the session and turn late after this. An <c>init</c> that
-    /// still runs is not: it waits for the folder, which the delete has, and makes a session of its own.
+    /// has not made its session yet is not: it waits for the folder, which the delete has, and makes one of its own.
     /// </remarks>
     private void ForgetTheResultsOf(SessionPath session)
     {
@@ -349,7 +349,7 @@ internal sealed class SlowCalls : IAsyncDisposable
             if (call.Session is { } about
                 && string.Equals(about.Key, session.Key, StringComparison.Ordinal)
                 && !string.Equals(call.Tool, SessionToolSurface.Destroy, StringComparison.Ordinal)
-                && (call.Ready.IsCompleted || !string.Equals(call.Tool, SessionToolSurface.Init, StringComparison.Ordinal)))
+                && (call.Ready.IsCompleted || call.MadeItsSession || !string.Equals(call.Tool, SessionToolSurface.Init, StringComparison.Ordinal)))
             {
                 _ = Release(call);
             }

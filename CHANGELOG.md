@@ -434,6 +434,7 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The result of a slow call is gone once its session is destroyed.**
   A call that had waited long for BrowserAI to start could keep its result for an hour. So could one that
   was still running when the session was destroyed, and one that wrote the session's folder in another way.
+  A slow `browserai_init` no longer says that its session is ready when that was destroyed meanwhile.
 
 - 🐛 **After a crash of BrowserAI the agent hears that it crashed, and which log file says so.**
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a

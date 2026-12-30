@@ -81,6 +81,13 @@ internal sealed class CallInHand
         set => Volatile.Write(ref field, value);
     }
 
+    /// <summary>Whether the session it names was made by it, so that a delete of that session takes its result along although it still runs.</summary>
+    public bool MadeItsSession
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
     /// <summary>Whether <c>still_running</c> may be said of the call itself. A wait and a repeat say it of the call they wait for.</summary>
     public bool MayTurnLate => !JoinsAnother && !string.Equals(Tool, SessionToolSurface.WaitForResult, StringComparison.Ordinal);
 

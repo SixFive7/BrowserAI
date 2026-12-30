@@ -687,6 +687,64 @@ internal sealed partial class SlowCallTests
         await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0);
     }
 
+    /// <summary>
+    /// An <c>init</c> has made its session some time before it answers. When that session is deleted in between, nobody
+    /// is told that it is ready.
+    /// </summary>
+    [Test]
+    public async Task AnInitWhoseSessionWasDeletedBeforeItAnsweredHasNoResult()
+    {
+        const string Said = "the session is ready";
+
+        var clock = new ManualClock();
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: await RigSessionEnvironment.CreateAsync(clock: clock));
+
+        var directory = SessionPath.For(rig.Session + "-deleted-before-its-init-answered").FullPath;
+
+        // Read back from its text, as a call that came over the wire is.
+        var asks = JsonNode.Parse(Init(directory, headed: false).ToJsonString())!.AsObject();
+        var made = new TaskCompletionSource<(CallInHand Call, ToolOutcome Outcome)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = new JsonRpcRequest { Id = new RequestId(9001), Method = RequestMethods.ToolsCall, Params = asks };
+
+        rig.Proxy.Connection.Arrived(request);
+
+        var served = rig.Host.SlowCalls.ServeAsync(
+            rig.Proxy.Connection,
+            rig.Server,
+            request,
+            async (call, token) =>
+            {
+                call.Names(directory);
+                made.SetResult((call, await rig.Host.Sessions.InvokeAsync(call, SessionToolSurface.Init, asks["arguments"]!.AsObject(), token)));
+                await goOn.Task;
+                await call.AnswerAsync(CallAnswer.Text(Said, isError: false));
+            },
+            CancellationToken.None);
+
+        // Whichever ends first, so that an init that throws says so.
+        await await Task.WhenAny(made.Task, served).WaitAsync(TestDefaults.InProcessHang);
+
+        var (late, outcome) = await made.Task;
+
+        await Assert.That(outcome.IsError).IsFalse().Because(outcome.Text);
+
+        clock.Advance(RelayConstants.AnswerWithin);
+        await served.WaitAsync(TestDefaults.InProcessHang);
+
+        var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(directory));
+
+        await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
+        await Assert.That(Directory.Exists(directory)).IsFalse();
+
+        goOn.SetResult();
+        await late.WorkIsDone.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(late.IsLate).IsTrue();
+        await Assert.That(TextOf(await rig.Client.RoundTripAsync("tools/call", Wait(late.Value!)))).IsEqualTo(SessionErrors.NoResultUnderThatCall());
+        await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0);
+    }
+
     /// <summary>The same holds for a wait whose client went.</summary>
     [Test]
     public async Task ACancelledWaitHasFetchedNothing()

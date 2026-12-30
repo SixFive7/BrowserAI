@@ -41,7 +41,7 @@ internal sealed class SessionOpening(
     private readonly ILogger _logger = logger;
 
     public async Task<ToolOutcome> OpenAsync(
-        CallerConnection connection,
+        CallInHand call,
         SessionPath location,
         SessionLockRequest request,
         SessionRunSettings settings,
@@ -55,6 +55,8 @@ internal sealed class SessionOpening(
         Statement<RecordedClose>? unrecorded = null,
         bool startTheBrowser = false)
     {
+        var connection = call.Connection;
+
         // Nobody owns what is made below until the session is in the dictionary, and the finally
         // disposes what is left. Otherwise a session that is half built could leave a locked
         // folder, a running child or an open log file.
@@ -107,6 +109,7 @@ internal sealed class SessionOpening(
             if (createdHere)
             {
                 connection.Created(location.Key, held.Record.Created);
+                call.MadeItsSession = true;
             }
 
             // The browser comes from the session's own record, because a profile belongs to the

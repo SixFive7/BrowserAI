@@ -500,7 +500,7 @@ internal sealed class SessionManager : IAsyncDisposable
             claim = null;
 
             var opened = await _opening.OpenAsync(
-                connection,
+                call,
                 location,
                 new SessionLockRequest
                 {
@@ -912,7 +912,7 @@ internal sealed class SessionManager : IAsyncDisposable
             claim = null;
 
             var opened = await _opening.OpenAsync(
-                connection,
+                call,
                 location,
                 new SessionLockRequest
                 {
