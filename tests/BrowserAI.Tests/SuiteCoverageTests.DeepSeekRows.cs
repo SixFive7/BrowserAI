@@ -5,15 +5,15 @@ using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
 
-/// <summary>The clearance snapshot's reading of the lines about BrowserAI in DeepSeek Harness's own settings.</summary>
+/// <summary>The clearance snapshot's reading of the rows about BrowserAI in DeepSeek Harness's own settings.</summary>
 internal sealed partial class SuiteCoverageTests
 {
-    private const string DeepSeekRowsHeading = "--- ~/.dsh, the lines naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---";
+    private const string DeepSeekRowsHeading = "--- ~/.dsh, the rows naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---";
 
     /// <summary>
-    /// The clearance names every line about BrowserAI in the user's own DeepSeek Harness settings,
-    /// so that a run which leaves one behind or takes one away shows as a difference, and it names
-    /// nothing else of those files.
+    /// The clearance names every row about BrowserAI in the user's own DeepSeek Harness settings,
+    /// so that a run which leaves one behind, takes one away or changes a setting in it shows as a
+    /// difference, and it names nothing else of those files.
     /// </summary>
     /// <remarks>
     /// RegisterAI 1.0.0 writes a row into <c>~/.dsh/cordis.patch.yml</c>, so a run that starts it
@@ -23,7 +23,7 @@ internal sealed partial class SuiteCoverageTests
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
-    public async Task TheClearanceNamesEveryLineAboutBrowserAiInDeepSeekHarnessesOwnSettings()
+    public async Task TheClearanceNamesEveryRowAboutBrowserAiInDeepSeekHarnessesOwnSettings()
     {
         const string Home = "cordis.patch.yml";
         const string Desktop = "profiles/desktop/cordis.patch.yml";
@@ -47,14 +47,14 @@ internal sealed partial class SuiteCoverageTests
 
         var before = await readingAsync();
 
-        await Assert.That(before).IsEqualTo($"  {Home}: no line naming browserai\n  {Desktop}: no line naming browserai");
+        await Assert.That(before).IsEqualTo($"  {Home}: no row naming browserai\n  {Desktop}: no row naming browserai");
 
         // A row left behind by a run, in the file RegisterAI writes.
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs + Row + "\n");
 
         var left = await readingAsync();
 
-        await Assert.That(left).IsEqualTo($"  {Home}: {Row}\n  {Desktop}: no line naming browserai");
+        await Assert.That(left).IsEqualTo($"  {Home}: {Row}\n  {Desktop}: no row naming browserai");
 
         // Everything around it changes, and the reading stays the same.
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Row + "\r\n" + Theirs + Theirs.Replace("theirs", "others", StringComparison.Ordinal));
@@ -64,18 +64,33 @@ internal sealed partial class SuiteCoverageTests
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs + Row.Replace("somewhere", "scratch", StringComparison.Ordinal) + "\n");
         await Assert.That(await readingAsync()).IsNotEqualTo(left);
 
-        // Broken over several lines, as the app writes it, and in the desktop app's own file.
+        // Broken over several lines, as the app writes it, and in the desktop app's own file. The user's own row stands on
+        // both sides of it.
+        const string Broken = "- id: browserai\n  config:\n    serverName: browserai\n    command: C:\\somewhere\\BrowserAI.exe\n    args:\n      - --mcp\n    toolCallTimeoutMs: 60000\n";
+
         await File.WriteAllTextAsync(Path.Combine(folder, Home), Theirs);
-        await File.WriteAllTextAsync(
-            Path.Combine(folder, "profiles", "desktop", Home),
-            Theirs + "- id: browserai\n  config:\n    serverName: browserai\n    command: C:\\somewhere\\BrowserAI.exe\n    toolCallTimeoutMs: 60000\n");
+        await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs + Broken + Theirs);
 
         await Assert.That(await readingAsync()).IsEqualTo(string.Join(
             "\n",
-            $"  {Home}: no line naming browserai",
+            $"  {Home}: no row naming browserai",
             $"  {Desktop}: - id: browserai",
+            $"  {Desktop}: config:",
             $"  {Desktop}: serverName: browserai",
-            $"  {Desktop}: command: C:\\somewhere\\BrowserAI.exe"));
+            $"  {Desktop}: command: C:\\somewhere\\BrowserAI.exe",
+            $"  {Desktop}: args:",
+            $"  {Desktop}: - --mcp",
+            $"  {Desktop}: toolCallTimeoutMs: 60000"));
+
+        // One setting changes, on a line that does not name BrowserAI. The same row stands in the other file, inside
+        // a list of a row of the user's.
+        await File.WriteAllTextAsync(
+            Path.Combine(folder, Home),
+            "- id: group\n  config:\n    - id: theirs\n      secret: a\n    " + Broken.TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal).Replace("60000", "10000", StringComparison.Ordinal) + "\n    - id: theirs\n      secret: b\n");
+
+        var changed = await readingAsync();
+
+        await Assert.That(changed).Contains($"  {Home}: toolCallTimeoutMs: 10000\n  {Desktop}: - id: browserai");
 
         // The row is taken away again.
         await File.WriteAllTextAsync(Path.Combine(folder, "profiles", "desktop", Home), Theirs);

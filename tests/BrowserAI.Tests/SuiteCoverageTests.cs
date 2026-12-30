@@ -1776,6 +1776,7 @@ internal sealed partial class SuiteCoverageTests
 
         (string Real, string Test, string? Removal) left;
         (string Real, string Test, string? Removal) gone;
+        (string Real, string Test, string? Removal) unmarked;
 
         try
         {
@@ -1793,6 +1794,14 @@ internal sealed partial class SuiteCoverageTests
             }
 
             gone = await SchemeReadingAsync(key);
+
+            // Without its one value the shipping scheme opens no link, and its command stands there as before.
+            using (var scheme = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($@"{key}\{Registration.LinkScheme.ShippingScheme}", writable: true))
+            {
+                scheme.DeleteValue(Registration.LinkScheme.UrlProtocolValue);
+            }
+
+            unmarked = await SchemeReadingAsync(key);
         }
         finally
         {
@@ -1800,6 +1809,11 @@ internal sealed partial class SuiteCoverageTests
         }
 
         var real = $"  browserai: starts=\"{Path.Combine(Shipping, "current", "BrowserAI.exe")}\" --link \"%1\"";
+
+        await Assert.That(unmarked.Real).IsEqualTo($"{real}, URL Protocol=ABSENT");
+        await Assert.That(unmarked.Test).IsEqualTo(gone.Test);
+
+        real += ", URL Protocol=present";
 
         await Assert.That(left.Real).IsEqualTo(real);
         await Assert.That(left.Test).IsEqualTo($"  browserai-test: PRESENT <<< MUST BE ABSENT (starts=\"{program}\" --link \"%1\")");

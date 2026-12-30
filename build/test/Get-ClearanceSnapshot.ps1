@@ -427,8 +427,11 @@ $out += Read-WhatMustBeAbsent {
 function Get-SchemeReading([string] $scheme) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$ClassesKey\$scheme")
     $command = $null
+    $marker = 'ABSENT'
     $present = $null -ne $key
     if ($key) {
+        # Without this value Windows takes no link to the program, whatever command stands there.
+        if ($null -ne $key.GetValue('URL Protocol', $null)) { $marker = 'present' }
         $open = $key.OpenSubKey('shell\open\command')
         if ($open) {
             $command = $open.GetValue('', $null)
@@ -436,13 +439,13 @@ function Get-SchemeReading([string] $scheme) {
         }
         $key.Dispose()
     }
-    [pscustomobject]@{ Present = $present; Command = $command }
+    [pscustomobject]@{ Present = $present; Command = $command; Marker = $marker }
 }
 
 $out += "--- HKCU\$ClassesKey, the folder links' scheme ---"
 $out += Read-WhatMustBeAbsent {
     $realScheme = Get-SchemeReading 'browserai'
-    ('  browserai: {0}' -f $(if ($realScheme.Present) { 'starts=' + $(if ($null -ne $realScheme.Command) { $realScheme.Command } else { 'ABSENT' }) } else { 'ABSENT' }))
+    ('  browserai: {0}' -f $(if ($realScheme.Present) { 'starts=' + $(if ($null -ne $realScheme.Command) { $realScheme.Command } else { 'ABSENT' }) + ", URL Protocol=$($realScheme.Marker)" } else { 'ABSENT' }))
     $testScheme = Get-SchemeReading 'browserai-test'
     ('  browserai-test: {0}' -f $(if ($testScheme.Present) { 'PRESENT <<< MUST BE ABSENT (starts=' + $(if ($null -ne $testScheme.Command) { $testScheme.Command } else { 'ABSENT' }) + ')' } else { 'ABSENT' }))
     if ($testScheme.Present) {
@@ -522,8 +525,26 @@ else {
 }
 
 # 13. DeepSeek Harness's settings, as lines and not as YAML: the app breaks a long row
-# over several lines when it writes the file.
-$out += '--- ~/.dsh, the lines naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---'
+# over several lines when it writes the file. A line that names browserai stands for its
+# whole row, because the other settings of that row are on lines without the name.
+function Get-RowNaming([string[]] $Lines) {
+    $taken = [System.Collections.Generic.SortedSet[int]]::new()
+    for ($at = 0; $at -lt $Lines.Count; $at++) {
+        if ($Lines[$at] -notlike '*browserai*') { continue }
+        $null = $taken.Add($at)
+        $first = $at
+        while ($first -ge 0 -and -not ($Lines[$first] -match '^ *- ' -and ($first -eq $at -or (Get-Indent $Lines[$first]) -lt (Get-Indent $Lines[$at])))) { $first-- }
+        if ($first -lt 0) { continue }
+        $last = $first
+        while ($last + 1 -lt $Lines.Count -and (Get-Indent $Lines[$last + 1]) -gt (Get-Indent $Lines[$first])) { $last++ }
+        $taken.UnionWith([int[]] ($first..$last))
+    }
+    $taken | ForEach-Object { $Lines[$_].Trim() }
+}
+
+function Get-Indent([string] $Line) { $Line.Length - $Line.TrimStart(' ').Length }
+
+$out += '--- ~/.dsh, the rows naming browserai in cordis.patch.yml and profiles/desktop/cordis.patch.yml ---'
 foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
     $file = Join-Path $env:USERPROFILE '.dsh' $name
     if (-not (Test-Path -LiteralPath $file)) {
@@ -534,12 +555,12 @@ foreach ($name in 'cordis.patch.yml', 'profiles/desktop/cordis.patch.yml') {
         $stream = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
         try {
             $reader = New-Object System.IO.StreamReader($stream)
-            $lines = @($reader.ReadToEnd() -split '\r?\n' | Where-Object { $_ -like '*browserai*' } | ForEach-Object { "  ${name}: $($_.Trim())" })
+            $lines = @(Get-RowNaming ($reader.ReadToEnd() -split '\r?\n') | ForEach-Object { "  ${name}: $_" })
         }
         finally {
             $stream.Dispose()
         }
-        $out += $(if ($lines.Count -gt 0) { $lines } else { "  ${name}: no line naming browserai" })
+        $out += $(if ($lines.Count -gt 0) { $lines } else { "  ${name}: no row naming browserai" })
     }
     catch {
         $unread.Add("~/.dsh/$name")
