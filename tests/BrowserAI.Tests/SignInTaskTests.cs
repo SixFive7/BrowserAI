@@ -773,13 +773,13 @@ internal sealed class SignInTaskTests
 
             await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsEqualTo(before);
 
-            var read = await ScheduledTasks.StateOfAsync(name, AnotherAccountsPipe.NobodyHere);
+            var read = await PatientScheduler.StateOfAsync(name, AnotherAccountsPipe.NobodyHere);
 
             await Assert.That(read.State).IsEqualTo(ScheduledTaskState.NotOurs).Because(read.Detail ?? "it said nothing");
             await Assert.That(read.Detail).StartsWith("That account is '");
 
             // The control: its own user reads it, and removes it below.
-            await Assert.That((await ScheduledTasks.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
+            await Assert.That((await PatientScheduler.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
         }
         finally
         {
@@ -843,7 +843,7 @@ internal sealed class SignInTaskTests
                 var replaced = await PatientScheduler.Real.ReplaceAsync(name, definition("--after", off: false), definition("--after", off: true));
 
                 await Assert.That(replaced.Change).IsEqualTo(TaskChange.Registered).Because(replaced.Detail);
-                await Assert.That((await ScheduledTasks.StateOfAsync(name)).State).IsEqualTo(disabled ? ScheduledTaskState.Disabled : ScheduledTaskState.Ready);
+                await Assert.That((await PatientScheduler.StateOfAsync(name)).State).IsEqualTo(disabled ? ScheduledTaskState.Disabled : ScheduledTaskState.Ready);
                 await Assert.That(ActionOf((await StoredTasks.DefinitionOfAsync(name))!)).IsEqualTo("--after");
             }
         }
@@ -865,7 +865,7 @@ internal sealed class SignInTaskTests
             var made = await PatientScheduler.Real.ReplaceAsync(name, none, none, orCreate: true);
 
             await Assert.That(made.Change).IsEqualTo(TaskChange.Registered).Because(made.Detail);
-            await Assert.That((await ScheduledTasks.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
+            await Assert.That((await PatientScheduler.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
         }
         finally
         {
@@ -875,8 +875,9 @@ internal sealed class SignInTaskTests
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
 
-        // Asked again when the scheduler answers late. There is no task here that a second ask could start twice.
-        await Assert.That(await WaitForAsync(async () => (await ScheduledTasks.Instance.RunAsync(name, Page.Start.PersonStart.StartedByPerson)).Change is TaskChange.NotRegistered)).IsTrue();
+        var unstarted = await PatientScheduler.Real.RunWhereNoneIsAsync(name, Page.Start.PersonStart.StartedByPerson);
+
+        await Assert.That(unstarted.Change).IsEqualTo(TaskChange.NotRegistered).Because(unstarted.Detail);
     }
 
     /// <summary>
@@ -912,8 +913,19 @@ internal sealed class SignInTaskTests
         await Assert.That(await new PatientScheduler(startedLate, clock).RunAsync("x", "--y")).IsEqualTo(late with { Change = TaskChange.Started });
         await Assert.That(startedLate.Left).IsEqualTo(1);
 
-        var notStarted = new SlowScheduler(clock, (TimeSpan.FromSeconds(1), refused));
+        // A refusal is one, however long it took.
+        var notStarted = new SlowScheduler(clock, (ScheduledTasks.CallBound, refused));
         await Assert.That(await new PatientScheduler(notStarted, clock).RunAsync("x", "--y")).IsEqualTo(refused);
+
+        // Where no task is, the first answer counts, and only a scheduler that was late is asked again.
+        var none = new TaskReport(TaskChange.NotRegistered, "x");
+        var lateThenNone = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, none));
+        await Assert.That(await new PatientScheduler(lateThenNone, clock).RunWhereNoneIsAsync("x", "--y")).IsEqualTo(none);
+
+        foreach (var wrong in new[] { refused, new TaskReport(TaskChange.Started, "x") })
+        {
+            await Assert.That(await new PatientScheduler(new SlowScheduler(clock, (TimeSpan.Zero, wrong), (TimeSpan.Zero, none)), clock).RunWhereNoneIsAsync("x", "--y")).IsEqualTo(wrong);
+        }
 
         // One that never answers is given up on, with its last answer.
         var never = new SlowScheduler(clock, [.. Enumerable.Repeat((TimeSpan.FromMinutes(4), late), 9)]);
@@ -933,12 +945,13 @@ internal sealed class SignInTaskTests
         const string SetupSaid = "the last line of the installer";
 
         var missing = new ScheduledTaskReading(ScheduledTaskState.Missing, null);
+        var ready = new ScheduledTaskReading(ScheduledTaskState.Ready, null);
 
         var refused = ScheduledTasks.Failed($"register '{Name}'", "0x80070005, Access is denied.").Detail;
         var tooLate = ScheduledTasks.Failed($"register '{Name}'", $"the scheduler did not answer within {ScheduledTasks.CallBound.TotalSeconds:F0} s").Detail;
 
         var there = new ScratchLogonTasks();
-        await InstalledTask.EnsureAsync(Name, new ScheduledTaskReading(ScheduledTaskState.Ready, null), hookSaid: null, saved: null, SetupSaid, there);
+        await InstalledTask.EnsureAsync(Name, ready, $"The task '{Name}' is registered.", saved: null, SetupSaid, there);
         await Assert.That(there.Calls).IsEmpty();
 
         var registering = new ScratchLogonTasks();
@@ -950,6 +963,7 @@ internal sealed class SignInTaskTests
             (missing, refused, Saved),
             (missing, null, Saved),
             (missing, tooLate, null),
+            (ready, null, Saved),
             (new ScheduledTaskReading(ScheduledTaskState.Disabled, null), tooLate, Saved),
         ])
         {

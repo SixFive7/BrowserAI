@@ -13,13 +13,18 @@ internal static class InstalledTask
     /// </summary>
     private const string TooLate = "the scheduler did not answer within ";
 
+    /// <summary>Whether a sentence of <see cref="ScheduledTasks"/> says that the scheduler took too long, and not that it refused.</summary>
+    /// <param name="said">The sentence.</param>
+    public static bool SaysTooLate(string said) => said.Contains(TooLate, StringComparison.Ordinal);
+
     /// <summary>
     /// Makes sure that an install has its task. One that the hook could not register because the scheduler answered
     /// too late is registered from the definition that the hook saved, as a person's start does it.
     /// </summary>
     /// <remarks>
     /// An installer ends with 0 whatever its hook could do. A task that is missing for any other reason fails here,
-    /// with what the hook said, because the install's folders are gone once the test has ended.
+    /// with what the hook said, because the install's folders are gone once the test has ended. So does an install whose
+    /// hook said nothing: a task that is there can be the one of the install before it.
     /// </remarks>
     /// <param name="name">The task's name.</param>
     /// <param name="found">Where the task stands after the install.</param>
@@ -29,14 +34,14 @@ internal static class InstalledTask
     /// <param name="tasks">The scheduler.</param>
     public static async Task EnsureAsync(string name, ScheduledTaskReading found, string? hookSaid, string? saved, string setupSaid, ILogonTasks tasks)
     {
-        if (found.State is ScheduledTaskState.Ready)
+        if (found.State is ScheduledTaskState.Ready && hookSaid is not null)
         {
             return;
         }
 
         var registered = "It was not registered here.";
 
-        if (found.State is ScheduledTaskState.Missing && saved is not null && hookSaid?.Contains(TooLate, StringComparison.Ordinal) is true)
+        if (found.State is ScheduledTaskState.Missing && saved is not null && hookSaid is not null && SaysTooLate(hookSaid))
         {
             var report = await tasks.RegisterAsync(name, saved);
 

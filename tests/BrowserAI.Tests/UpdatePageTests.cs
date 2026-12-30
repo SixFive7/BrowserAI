@@ -593,6 +593,10 @@ internal sealed class UpdatePageTests
         await Assert.That(await pressedAsync("1.3.0")).IsEqualTo(204);
         await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.3.0: ")).IsNotNull();
 
+        // The page says so before it asks.
+        await Assert.That(await WaitForAsync(() => holds.Asked.Count is 2)).IsTrue();
+        await Assert.That(string.Join(",", holds.Asked)).IsEqualTo("1.2.0,1.3.0");
+
         second.SetResult(null);
 
         async Task<int> pressedAsync(string version) =>

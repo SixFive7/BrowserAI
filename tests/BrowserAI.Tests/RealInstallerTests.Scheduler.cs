@@ -388,7 +388,7 @@ internal sealed partial class RealInstallerTests
         var (disabled, said) = await SchedulerToolAsync("/Change", "/TN", install.TaskName, "/DISABLE");
 
         await Assert.That(disabled).IsEqualTo(0).Because(said);
-        await Assert.That((await ScheduledTasks.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
+        await Assert.That((await PatientScheduler.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
 
         // A person's start is refused, and starts nothing.
         var start = await PersonStartAsync(install, "refused");
@@ -397,7 +397,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That(start.Address).IsNull().Because(start.Evidence);
         await Assert.That(start.Records).Contains(DisabledByTheScheduler).Because(start.Evidence);
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
-        await Assert.That((await ScheduledTasks.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
+        await Assert.That((await PatientScheduler.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
 
         // A relay's call is held for the hold bound, and then answered with the disabled task and how to
         // enable it.
@@ -416,7 +416,7 @@ internal sealed partial class RealInstallerTests
             .Because("a disabled task is said when the hold runs out, as every reason a background may still appear for is");
 
         // The task is as the person left it, and nothing was started.
-        await Assert.That((await ScheduledTasks.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
+        await Assert.That((await PatientScheduler.StateOfAsync(install.TaskName)).State).IsEqualTo(ScheduledTaskState.Disabled);
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
         await Assert.That(relay.JobProcessIds()).IsEquivalentTo([relay.ProcessId]);
     }

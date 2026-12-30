@@ -8,7 +8,7 @@ namespace BrowserAI.Tests.Harness;
 /// <summary>
 /// The Task Scheduler for tests that are not about its speed: it asks again as long as the
 /// scheduler does not answer within <see cref="ScheduledTasks.CallBound"/>. Any other answer
-/// is returned on the first ask.
+/// is returned on the first ask, also one that came late.
 /// </summary>
 internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : ILogonTasks
 {
@@ -41,24 +41,27 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
     /// </remarks>
     public async Task<TaskReport> RunAsync(string name, string argument)
     {
-        var from = clock.GetTimestamp();
         var report = await inner.RunAsync(name, argument);
 
-        return report.Change is TaskChange.Failed && clock.GetElapsedTime(from) >= ScheduledTasks.CallBound
-            ? report with { Change = TaskChange.Started }
-            : report;
+        return IsLate(report) ? report with { Change = TaskChange.Started } : report;
     }
 
+    /// <summary>What a start of a task that is not there says. Asked again, because a second ask has nothing to start either.</summary>
+    public async Task<TaskReport> RunWhereNoneIsAsync(string name, string argument) =>
+        (await AskAsync(() => inner.RunAsync(name, argument))).Report;
+
     /// <summary>Where a task of the real scheduler stands, read without changing it.</summary>
-    public static async Task<ScheduledTaskReading> StateOfAsync(string name)
+    /// <param name="name">The task's name.</param>
+    /// <param name="user">The SID to take for this user's, or <see langword="null"/> for the real one.</param>
+    public static async Task<ScheduledTaskReading> StateOfAsync(string name, string? user = null)
     {
         var reading = new ScheduledTaskReading(ScheduledTaskState.Unknown, null);
 
         _ = await Real.AskAsync(async () =>
         {
-            reading = await ScheduledTasks.StateOfAsync(name);
+            reading = await ScheduledTasks.StateOfAsync(name, user);
 
-            return new TaskReport(reading.State is ScheduledTaskState.Unknown ? TaskChange.Failed : TaskChange.Registered, name);
+            return new TaskReport(reading.State is ScheduledTaskState.Unknown ? TaskChange.Failed : TaskChange.Registered, reading.Detail ?? name);
         });
 
         return reading;
@@ -71,15 +74,15 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
 
         for (var asked = 1; ; asked++)
         {
-            var from = clock.GetTimestamp();
             var report = await ask();
 
-            if (report.Change is not TaskChange.Failed
-                || clock.GetElapsedTime(from) < ScheduledTasks.CallBound
-                || clock.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            if (!IsLate(report) || clock.GetElapsedTime(began) > TestDefaults.ProcessHang)
             {
                 return (report, asked);
             }
         }
     }
+
+    /// <summary>By the sentence and not by the clock: a refusal can take longer than the bound on a busy PC, and is one all the same.</summary>
+    private static bool IsLate(TaskReport report) => report.Change is TaskChange.Failed && InstalledTask.SaysTooLate(report.Detail);
 }

@@ -386,6 +386,7 @@ internal sealed partial class RealInstallerTests
     /// <returns>The exit code.</returns>
     private static async Task<int> InstallAsync(string setup, InstalledPlace place, string log)
     {
+        var before = (await WhatTheHooksSaidOfTheTaskAsync(place)).Length;
         var exitCode = await RunAsync(setup, ["--silent", "--log", log, "--installto", place.InstallRoot], place);
 
         if (exitCode is 0)
@@ -393,7 +394,7 @@ internal sealed partial class RealInstallerTests
             await InstalledTask.EnsureAsync(
                 place.TaskName,
                 await PatientScheduler.StateOfAsync(place.TaskName),
-                await WhatTheHookSaidOfTheTaskAsync(place),
+                (await WhatTheHooksSaidOfTheTaskAsync(place)).Skip(before).LastOrDefault(),
                 await SignInTask.SavedDefinitionAsync(place.InstallRoot),
                 await TestFiles.ReadSharedAsync(log),
                 PatientScheduler.Real);
@@ -403,13 +404,18 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// The last line that an install hook of this place wrote about its task into the installer's log, or
-    /// <see langword="null"/> when none did.
+    /// The lines that the install hooks of this place wrote about its task into the installer's log, one for each
+    /// install. The task's name holds this install root's key, so they are of this test and of no other run.
     /// </summary>
-    private static async Task<string?> WhatTheHookSaidOfTheTaskAsync(InstalledPlace place) =>
-        (await VelopackLogOfAsync(ReleaseLayout.TestPackId)).Split('\n').LastOrDefault(line =>
-            line.Contains($"-- sign-in task ({RegistrationIntent.Install}): ", StringComparison.Ordinal)
-            && line.Contains($"'{place.TaskName}'", StringComparison.Ordinal))?.TrimEnd('\r');
+    private static async Task<string[]> WhatTheHooksSaidOfTheTaskAsync(InstalledPlace place) =>
+        [
+            .. (await VelopackLogOfAsync(ReleaseLayout.TestPackId))
+                .Split('\n')
+                .Where(line =>
+                    line.Contains($"-- sign-in task ({RegistrationIntent.Install}): ", StringComparison.Ordinal)
+                    && line.Contains($"'{place.TaskName}'", StringComparison.Ordinal))
+                .Select(line => line.TrimEnd('\r')),
+        ];
 
     /// <summary>Uninstalls a place silently, and gives the exit code of its <c>Update.exe</c>.</summary>
     private static Task<int> UninstallAsync(InstalledPlace place) => RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);
@@ -685,10 +691,9 @@ internal sealed partial class RealInstallerTests
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
         }
 
-        // The hook's own lines reach the installer's log, although a hook ends as soon as it is done. The
-        // task's name holds this install root's key, so the line is of this test and of no other run.
-        await Assert.That(await VelopackLogOfAsync(ReleaseLayout.TestPackId))
-            .Contains($"-- sign-in task ({RegistrationIntent.Install}): The task '{place.TaskName}' is registered.");
+        // The hook's own lines reach the installer's log, although a hook ends as soon as it is done. What each of them
+        // has to say was asked for after its install.
+        await Assert.That(await WhatTheHooksSaidOfTheTaskAsync(place)).Count().IsEqualTo(2);
 
         // The hook could not say what the AI apps have registered, and its record promises that the next start
         // registers. So that is what counts.
