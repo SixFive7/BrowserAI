@@ -3,7 +3,8 @@
 
 <#
 .SYNOPSIS
-    Clears the feed of the suite's own installer, `Releases/test-pack/`.
+    Clears the feed of the suite's own installer, `Releases/test-pack/`, or that of its twin
+    in the folder `twin` under it.
 
 .DESCRIPTION
     vpk refuses to pack a version that is not higher than what a feed holds. Every gate
@@ -16,13 +17,13 @@
     absent or empty folder is no error.
 
 .PARAMETER Directory
-    The feed's folder, `Releases/test-pack` in a normal run.
+    The feed's folder, `Releases/test-pack` or `Releases/test-pack/twin` in a normal run.
 
 .PARAMETER PackId
-    The pack id of the suite's installer, `BrowserAI.app.test`.
+    The pack id of what is packed there: `BrowserAI.app.test`, or `BrowserAI.app` for the twin.
 
 .PARAMETER DownloadId
-    The name the two renamed files carry, `BrowserAI.test`.
+    The name the two renamed files carry: `BrowserAI.test`, or `BrowserAI` for the twin.
 
 .PARAMETER Channel
     The Velopack channel, which is part of two of the names.

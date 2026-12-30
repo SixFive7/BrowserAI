@@ -640,13 +640,14 @@ internal sealed class ReleaseScriptTests
     /// <summary>
     /// The packer looks into a folder that somebody named when it starts, and fills it minutes later. A file that came in
     /// between stays, and nothing is packed. Where none came, the folder is filled and packed. What lies beside the folder
-    /// stays as it is, and a test pack whose making changed a release ends in an error and leaves no twin.
+    /// stays as it is, and a test pack whose making changed a release ends in an error and leaves no twin. What somebody
+    /// left in the folder of the twin stays there.
     /// </summary>
     /// <remarks>
     /// The script runs for real in a scratch tree, with stand-ins for <c>vpk</c> and <c>dotnet</c>. One of them saves
     /// the file, while the script waits for it. The program that is packed is a small one with a version of its own. The
     /// stand-in for <c>vpk</c> packs in the row where the packing itself changes a file of the release, and refuses to in
-    /// the others.
+    /// the others. Like the real one, it packs nothing into a folder that holds another version.
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -673,6 +674,14 @@ internal sealed class ReleaseScriptTests
 
         await File.WriteAllTextAsync(beside, "mine");
 
+        // What the last test pack left, and what a person put beside it.
+        var twin = Path.Combine(releases, "test-pack", "twin");
+
+        _ = Directory.CreateDirectory(Path.Combine(twin, "my results"));
+        await File.WriteAllTextAsync(Path.Combine(twin, "my results", "sizes.txt"), "mine");
+        await File.WriteAllTextAsync(Path.Combine(twin, "my note.txt"), "mine");
+        await File.WriteAllTextAsync(Path.Combine(twin, $"{ReleaseLayout.PackId}-0.0.1-full.nupkg"), "the last one");
+
         // The folder is there and empty, or it comes with the file.
         if (savedBy is not "the publish")
         {
@@ -695,7 +704,7 @@ internal sealed class ReleaseScriptTests
             Path.Combine(standIn, "vpk.cmd"),
             $"@if \"%~1\"==\"pack\" echo the stand-in was asked to pack\r\n@if \"%~1\"==\"pack\" {(packs ? "goto pack" : "exit /b 1")}\r\n{(savedBy is "vpk" ? save : string.Empty)}@echo Velopack CLI 1.2.3, for distributing applications\r\n"
             + "@exit /b 0\r\n:pack\r\n@if \"%~1\"==\"--packId\" set id=%~2\r\n@if \"%~1\"==\"--outputDir\" set out=%~2\r\n@shift\r\n@if not \"%~1\"==\"\" goto pack\r\n"
-            + "@mkdir \"%out%\" 2>nul\r\n@>\"%out%\\%id%-win-Setup.exe\" echo packed\r\n@>\"%out%\\%id%-win-Portable.zip\" echo packed\r\n"
+            + "@mkdir \"%out%\" 2>nul\r\n@if exist \"%out%\\*.nupkg\" exit /b 1\r\n@>\"%out%\\%id%-9.9.9-full.nupkg\" echo packed\r\n@>\"%out%\\%id%-win-Setup.exe\" echo packed\r\n@>\"%out%\\%id%-win-Portable.zip\" echo packed\r\n"
             + $"@>\"{Path.Combine(releases, "RELEASES")}\" echo another release\r\n@exit /b 0\r\n");
         await File.WriteAllTextAsync(
             Path.Combine(standIn, "dotnet.cmd"),
@@ -721,12 +730,19 @@ internal sealed class ReleaseScriptTests
         var said = run.StandardOutput + run.StandardError;
 
         await Assert.That(run.ExitCode).IsEqualTo(1).Because(said);
-        await Assert.That(await File.ReadAllTextAsync(beside)).IsEqualTo("mine");
 
-        if (packs)
+        using (Assert.Multiple())
         {
-            await Assert.That(said).Contains("  new: RELEASES").Because(said);
-            await Assert.That(EntriesOf(Path.Combine(releases, "test-pack"))).IsEqualTo(Listed([$"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip"]));
+            await Assert.That(await File.ReadAllTextAsync(beside)).IsEqualTo("mine");
+
+            if (packs)
+            {
+                await Assert.That(said).Contains("  new: RELEASES").Because(said);
+                await Assert.That(EntriesOf(Path.Combine(releases, "test-pack")))
+                    .IsEqualTo(Listed([$"{ReleaseLayout.TestPackId}-9.9.9-full.nupkg", $"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip", "twin"]));
+                await Assert.That(EntriesOf(twin)).IsEqualTo(Listed(["my note.txt", "my results"]));
+                await Assert.That(File.Exists(Path.Combine(twin, "my results", "sizes.txt"))).IsTrue();
+            }
         }
 
         if (savedBy is "nobody" or "the packing")
@@ -1597,7 +1613,7 @@ internal sealed class ReleaseScriptTests
         {
             await (TestContext.Current?.OutputWriter.WriteLineAsync($"Looked at the pack under {ReleaseLayout.TestDirectory}, made from {made.From:O} to {made.To:O}, and made none.") ?? Task.CompletedTask);
 
-            await HoldsTheInstallerAndItsTwinAsync(ReleaseLayout.TestDirectory, ReleaseLayout.PackedBinaries);
+            await HoldsTheInstallerAndItsTwinAsync(ReleaseLayout.TestDirectory, ReleaseLayout.PackedBinaries, isFresh: false);
 
             // The run itself compared the files of a release from before it with those after it, and takes the twin
             // away when one changed. A release that was cut since may stand there, so they are not compared again.
@@ -1609,7 +1625,7 @@ internal sealed class ReleaseScriptTests
             string[] order =
             [
                 "$releaseFiles = & (Join-Path $PSScriptRoot 'Test-ShippingFiles.ps1') -Directory $OutputDir",
-                "'Clear-TestPackFeed.ps1')",
+                "'Clear-TestPackFeed.ps1') `",
                 "& vpk @testPackArgs",
                 "& vpk @twinPackArgs",
                 "Remove-Item -LiteralPath $path -Force",
@@ -1672,7 +1688,7 @@ internal sealed class ReleaseScriptTests
             .IsEqualTo(string.Join(", ", shipping.Where(file => Path.GetDirectoryName(file) == releases).Select(Path.GetFileName).Append("archive").Append("test-pack").Order(StringComparer.Ordinal)));
         await Assert.That(Directory.EnumerateFileSystemEntries(archive).Count()).IsEqualTo(1);
 
-        await HoldsTheInstallerAndItsTwinAsync(Path.Combine(releases, "test-pack"), ReleaseLayout.PackedBinariesFor(fromReleasePublish: false));
+        await HoldsTheInstallerAndItsTwinAsync(Path.Combine(releases, "test-pack"), ReleaseLayout.PackedBinariesFor(fromReleasePublish: false), isFresh: true);
 
         // It says how long each pack took.
         await Assert.That(output).Contains($"vpk pack of {ReleaseLayout.TestPackId} took");
@@ -1685,7 +1701,7 @@ internal sealed class ReleaseScriptTests
     /// </summary>
     /// <remarks>
     /// The script copies the publish, packs, and packs the twin, in that order. So the copy's folder and the
-    /// twin's folder give the two ends. The pack counts when it has this tree's version and the bytes of the
+    /// twin's package give the two ends. The pack counts when it has this tree's version and the bytes of the
     /// program this run tests, and when no script under <c>build</c> was changed after it.
     /// </remarks>
     private static async Task<(DateTime From, DateTime To)?> TheGatesPackAsync()
@@ -1693,7 +1709,7 @@ internal sealed class ReleaseScriptTests
         var root = RepositoryLayout.Root.FullName;
         var copy = new DirectoryInfo(Path.Combine(root, "artifacts", "publish-test-pack"));
         var package = new FileInfo(Path.Combine(ReleaseLayout.TestDirectory, $"{ReleaseLayout.TestPackId}-{PublishedSlice.BakedVersion()}-full.nupkg"));
-        var twin = new DirectoryInfo(ReleaseLayout.TwinDirectory);
+        var twin = new FileInfo(Path.Combine(ReleaseLayout.TwinDirectory, $"{ReleaseLayout.PackId}-{PublishedSlice.BakedVersion()}-full.nupkg"));
 
         if (!copy.Exists || !package.Exists || !twin.Exists)
         {
@@ -1715,19 +1731,30 @@ internal sealed class ReleaseScriptTests
     /// Holds what a test-pack-only run leaves in its folder: the suite's installer at this tree's version with
     /// these binaries, its twin, and nothing else.
     /// </summary>
-    private static async Task HoldsTheInstallerAndItsTwinAsync(string testPack, IReadOnlyList<(string Entry, string Published)> binaries)
+    /// <param name="testPack">The folder.</param>
+    /// <param name="binaries">What the package has to carry.</param>
+    /// <param name="isFresh">
+    /// Whether the run made the folder. In one that was there, a pack leaves alone what somebody put beside its
+    /// files, so only the names that a pack writes count.
+    /// </param>
+    private static async Task HoldsTheInstallerAndItsTwinAsync(string testPack, IReadOnlyList<(string Entry, string Published)> binaries, bool isFresh)
     {
         var version = PublishedSlice.BakedVersion();
         var package = $"{ReleaseLayout.TestPackId}-{version}-full.nupkg";
         string[] feed = ["RELEASES", $"assets.{ReleaseLayout.Channel}.json", $"releases.{ReleaseLayout.Channel}.json"];
 
-        await Assert.That(EntriesOf(testPack))
+        await Assert.That(packedIn(testPack))
             .IsEqualTo(Listed([.. feed, package, $"{ReleaseLayout.TestDownloadId}-installer.exe", $"{ReleaseLayout.TestDownloadId}-portable.zip", "twin"]));
         await Assert.That(await ReleaseLayout.MismatchBetweenAsync(Path.Combine(testPack, package), binaries)).IsNull();
 
         // The twin is under the shipping id, with nothing an installer could run.
-        await Assert.That(EntriesOf(Path.Combine(testPack, "twin")))
+        await Assert.That(packedIn(Path.Combine(testPack, "twin")))
             .IsEqualTo(Listed([.. feed, $"{ReleaseLayout.PackId}-{version}-full.nupkg"]));
+
+        string packedIn(string folder) =>
+            Listed(Directory.EnumerateFileSystemEntries(folder)
+                .Select(static entry => Path.GetFileName(entry))
+                .Where(name => isFresh || name is "twin" || feed.Contains(name, StringComparer.Ordinal) || name.StartsWith(ReleaseLayout.DownloadId, StringComparison.Ordinal)));
     }
 
     /// <summary>The files and folders directly in a folder, as one comparable string.</summary>

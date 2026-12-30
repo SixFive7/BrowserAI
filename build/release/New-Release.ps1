@@ -714,7 +714,9 @@ Write-Host "Packed the suite's own installer as $testDownloadId-installer.exe un
 # shipping id must not lie about after a gate.
 if ($TestPackOnly) {
     $twinOutputDir = Join-Path $testOutputDir 'twin'
-    if (Test-Path -LiteralPath $twinOutputDir) { Remove-Item -LiteralPath $twinOutputDir -Recurse -Force }
+    # A feed of its own, so cleared like the one above it: by the names that a pack writes.
+    $twinFeed = @{ Directory = $twinOutputDir; PackId = $packId; DownloadId = $downloadId; Channel = $Channel }
+    & (Join-Path $PSScriptRoot 'Clear-TestPackFeed.ps1') @twinFeed
 
     $twinPackArgs = @()
     for ($i = 0; $i -lt $packArgs.Count; $i++) {
@@ -744,7 +746,7 @@ if ($TestPackOnly) {
     if ($LASTEXITCODE -ne 0) {
         # The suite takes a pack without its twin for one that was never finished, so it does
         # not count this one as proof that a release is left alone.
-        Remove-Item -LiteralPath $twinOutputDir -Recurse -Force
+        & (Join-Path $PSScriptRoot 'Clear-TestPackFeed.ps1') @twinFeed
         exit 1
     }
 
