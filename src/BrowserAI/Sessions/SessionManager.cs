@@ -1185,6 +1185,12 @@ internal sealed class SessionManager : IAsyncDisposable
             ? $"Sizes were measured {Age(age)} ago, and are being measured again.\n"
             : string.Empty;
 
+        // An entry that another program has open does not say whose it is, so it can be one under this folder.
+        var missed = followed.Count(static entry => entry.State is SessionIndexEntryState.EntryUnreadable);
+        var incomplete = missed is 0
+            ? string.Empty
+            : $"BrowserAI could not read {(missed is 1 ? "1 entry" : $"{missed.ToString(CultureInfo.InvariantCulture)} entries")} of its own list of sessions just now, so a session can be missing here. Call {SessionToolSurface.List} again in a moment.";
+
         // Asked on the empty answer only, because a listing that found sessions has shown that the
         // folder is there. Nothing here is created, so no other message would tell a caller that
         // the drive letter is wrong. The path is known to be local by now, so this cannot wait on a
@@ -1200,10 +1206,10 @@ internal sealed class SessionManager : IAsyncDisposable
 
         return found is 0
             ? new ToolOutcome(
-                $"No BrowserAI sessions under '{root}'. Sessions live wherever a caller put them, and this tool reports only what is under the path you named.",
+                $"No BrowserAI sessions under '{root}'. Sessions live wherever a caller put them, and this tool reports only what is under the path you named.{(missed is 0 ? string.Empty : $" {incomplete}")}",
                 IsError: false)
             : new ToolOutcome(
-                $"{found.ToString(CultureInfo.InvariantCulture)} session(s) under '{root}':\n{sizesAre}\n" + string.Join("\n\n", lines),
+                $"{found.ToString(CultureInfo.InvariantCulture)} session(s) under '{root}':\n{sizesAre}{(missed is 0 ? string.Empty : $"{incomplete}\n")}\n" + string.Join("\n\n", lines),
                 IsError: false);
     }
 

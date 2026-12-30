@@ -191,7 +191,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **One session with a damaged record no longer hides all the others.**
   An agent that asked for the list of sessions got an error without a reason. Every call on the damaged
-  session did too, and it can now be opened and deleted like any other.
+  session did too, and it can now be opened and deleted like any other. And the list says so when a session
+  can be missing, because another program has BrowserAI's own note of it open.
 
 - 🐛 **A folder stays usable when BrowserAI is ended in the moment that it makes a session there.**
   A file was left beside the session's record, and every later `browserai_init` in that folder was refused.

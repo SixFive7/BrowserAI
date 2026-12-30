@@ -158,6 +158,45 @@ internal sealed class SessionListTests
     }
 
     /// <summary>
+    /// An entry of the index that another program has open does not tell whose it is. So the listing says that one can be
+    /// missing, also where it found none.
+    /// </summary>
+    [Test]
+    public async Task AListingSaysThatASessionCanBeMissingWhenAnEntryOfTheIndexCannotBeRead()
+    {
+        const string Incomplete = "BrowserAI could not read 1 entry of its own list of sessions just now, so a session can be missing here. Call browserai_list again in a moment.";
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
+        var alone = Path.Combine(sessions.Root, "alone");
+        var held = Path.Combine(alone, "its-entry-is-held");
+        var beside = Path.Combine(sessions.Root, "beside-it");
+
+        await PlantAsync(index, held, "a session whose entry another program opens");
+        await PlantAsync(index, beside, "a session whose entry can be read");
+
+        foreach (var isHeld in new[] { false, true, false })
+        {
+            await using var entry = isHeld
+                ? new FileStream(Path.Combine(index.Root, SessionPath.For(held).IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous)
+                : Stream.Null;
+
+            var there = await listAsync(alone);
+            var both = await listAsync(sessions.Root);
+
+            await Assert.That(there.StartsWith($"No BrowserAI sessions under '{alone}'", StringComparison.Ordinal)).IsEqualTo(isHeld).Because(there);
+            await Assert.That(there.Contains(Incomplete, StringComparison.Ordinal)).IsEqualTo(isHeld).Because(there);
+            await Assert.That(both).StartsWith($"{(isHeld ? 1 : 2)} session(s) under '{sessions.Root}':\n");
+            await Assert.That(both.Contains(Incomplete, StringComparison.Ordinal)).IsEqualTo(isHeld).Because(both);
+        }
+
+        async Task<string> listAsync(string directory) =>
+            TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = directory }));
+    }
+
+    /// <summary>
     /// A record is a file that anybody can write. A value in it that .NET cannot hand over costs its session that value
     /// and nothing else, and no other session anything.
     /// </summary>
