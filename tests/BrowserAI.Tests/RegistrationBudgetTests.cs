@@ -198,7 +198,7 @@ internal sealed class RegistrationBudgetTests
 
         var tool = new FakeRegisterAi();
         var tasks = new ScratchLogonTasks();
-        FileStream? program = null;
+        var program = new List<FileStream>();
         var asked = 0;
 
         _ = await HookRegistration.RunAsync(
@@ -216,19 +216,18 @@ internal sealed class RegistrationBudgetTests
                 // there to the next question a program has the settings, so a read that comes after it finds them closed.
                 if (!tasks.Registered.IsEmpty && ++asked is 2)
                 {
-                    program = new FileStream(RegistrationSettingsFile.In(data.Path).Where, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
+                    program.Add(new FileStream(RegistrationSettingsFile.In(data.Path).Where, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous));
                 }
                 else
                 {
-                    program?.Dispose();
+                    program.ForEach(static file => file.Dispose());
                 }
 
                 return TimeSpan.Zero;
             });
 
-        program?.Dispose();
-
-        await Assert.That(program).IsNotNull();
+        await Assert.That(program).Count().IsEqualTo(1);
+        await program[0].DisposeAsync();
         await Assert.That(tool.Verbs).Contains("register");
     }
 
@@ -308,7 +307,7 @@ internal sealed class RegistrationBudgetTests
             await Assert.That(RegistrationBudget.ForInstallAfter(spent).Wait).IsGreaterThanOrEqualTo(RegistrationBudget.Uninstall.Wait);
         }
 
-        // A file that a program has open is waited for in what is left then, and is tried once when that is nothing.
+        // Settings that a program has open are waited for in what is left then, and are tried once when that is nothing.
         await Assert.That(RegistrationBudget.InstallFilePatienceAfter(TimeSpan.Zero)).IsEqualTo(ProcessBounds.VelopackInstallHookLimit - margin);
         await Assert.That(RegistrationBudget.InstallFilePatienceAfter(ProcessBounds.VelopackInstallHookLimit)).IsEqualTo(TimeSpan.Zero);
 

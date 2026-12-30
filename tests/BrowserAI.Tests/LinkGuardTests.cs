@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -202,32 +203,24 @@ internal sealed partial class LinkGuardTests
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
 
-        var location = SessionPath.For(Path.Combine(sessions.Root, "let-go"));
         var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-        Task ending;
+        var atTheRelease = new ConcurrentQueue<int>();
 
-        await Assert.That((bool?)(await OpenAsync(rig, location))["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "let-go"))))["isError"]).IsNotEqualTo(true);
         await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2);
 
-        using (var gate = MachineMutex.Create(location.MutexName))
+        // The lock says that it lets the folder go just before it does.
+        rig.Logs.Written = record =>
         {
-            // The folder is let go inside this section, so nobody gets it while the section is held here.
-            var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
-
-            try
+            if (record.Message.StartsWith("Session lock released for ", StringComparison.Ordinal))
             {
-                ending = rig.DisposeAsync().AsTask();
-
-                await Assert.That(await Waits.WaitForAsync(() => !FilesOfLaunches(sessions).Any())).IsTrue();
-                await Assert.That(ending.IsCompleted).IsFalse();
+                atTheRelease.Enqueue(FilesOfLaunches(sessions).Count());
             }
-            finally
-            {
-                await hold.DisposeAsync();
-            }
-        }
+        };
 
-        await ending;
+        await rig.DisposeAsync();
+
+        await Assert.That(atTheRelease).IsEquivalentTo([0]);
     }
 
     [Test]

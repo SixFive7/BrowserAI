@@ -1317,8 +1317,9 @@ internal sealed class SettingsRegistrationTests
 
     /// <summary>
     /// The install hook writes the settings once it has taken BrowserAI out of an app that is switched off. A program that
-    /// has them open must not cost the steps after it: Velopack ends the hook at its limit, and nothing but the next
-    /// install makes the folder links again. The next start takes the note away.
+    /// has them open must not cost the other steps: Velopack ends the hook at its limit, and nothing but the next install
+    /// makes the folder links again. So the settings come behind them, and are not waited for past the hook's time. The next
+    /// start takes the note away.
     /// </summary>
     [Test]
     public async Task AProgramThatHasTheSettingsOpenKeepsTheInstallHookFromNoStep()
@@ -1331,6 +1332,9 @@ internal sealed class SettingsRegistrationTests
         var file = RegistrationSettingsFile.In(data.Path);
         var schemes = new List<string>();
         var spent = ProcessBounds.VelopackInstallHookLimit - ProcessBounds.HookMargin;
+
+        // The new settings are written beside the old ones first, and stay there while the old ones cannot be replaced.
+        var beside = file.Where + ".partial";
 
         await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
 
@@ -1350,7 +1354,7 @@ internal sealed class SettingsRegistrationTests
                 ScratchLogonTasks.AppId,
                 linkScheme: (_, root) =>
                 {
-                    schemes.Add(root);
+                    schemes.Add(File.Exists(beside) ? "after the settings" : root);
                     return "made";
                 },
                 elapsed: () => spent);
@@ -1360,6 +1364,7 @@ internal sealed class SettingsRegistrationTests
 
         await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register unregister");
         await Assert.That(schemes).IsEquivalentTo([install.Path]);
+        await Assert.That(File.Exists(beside)).IsTrue();
         await Assert.That(File.Exists(HookEnd.In(install.Path))).IsTrue();
         await Assert.That(took).IsLessThan(SessionTimes.RenameBudget);
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEquivalentTo(["codex"]);

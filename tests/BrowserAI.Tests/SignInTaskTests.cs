@@ -952,6 +952,7 @@ internal sealed class SignInTaskTests
 
         var there = new ScratchLogonTasks();
         await InstalledTask.EnsureAsync(Name, ready, $"The task '{Name}' is registered.", saved: null, SetupSaid, there);
+        await InstalledTask.EnsureAsync(Name, ready, tooLate, Saved, SetupSaid, there);
         await Assert.That(there.Calls).IsEmpty();
 
         var registering = new ScratchLogonTasks();
@@ -964,6 +965,7 @@ internal sealed class SignInTaskTests
             (missing, null, Saved),
             (missing, tooLate, null),
             (ready, null, Saved),
+            (ready, refused, Saved),
             (new ScheduledTaskReading(ScheduledTaskState.Disabled, null), tooLate, Saved),
         ])
         {

@@ -1168,7 +1168,7 @@ internal sealed class PersonStartTests
         using var scratch = await StartScratch.CreateAsync("person-start-late-answer");
         using var logs = new CapturingLoggerProvider();
 
-        BackgroundServerRig? started = null;
+        var started = new ConcurrentQueue<BackgroundServerRig>();
 
         try
         {
@@ -1179,7 +1179,7 @@ internal sealed class PersonStartTests
                 // The task is looked at once the run had no answer, and by then the background is there.
                 ReadTask = async _ =>
                 {
-                    started = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs());
+                    started.Enqueue(await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs()));
                     return new ScheduledTaskReading(ScheduledTaskState.Ready, null);
                 },
             };
@@ -1189,9 +1189,9 @@ internal sealed class PersonStartTests
         }
         finally
         {
-            if (started is not null)
+            foreach (var rig in started)
             {
-                await started.DisposeAsync();
+                await rig.DisposeAsync();
             }
         }
     }

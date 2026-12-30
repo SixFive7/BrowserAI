@@ -65,8 +65,8 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     }
 
     /// <summary>
-    /// How long the install hook goes on trying to replace a file that a program has open: what is left of Velopack's 30 s
-    /// after <see cref="ProcessBounds.HookMargin"/>. With nothing left it tries once.
+    /// How long the install hook goes on trying to replace the settings while a program has them open: what is left of
+    /// Velopack's 30 s after <see cref="ProcessBounds.HookMargin"/>. With nothing left it tries once.
     /// </summary>
     /// <param name="elapsed">How long the hook has run.</param>
     public static TimeSpan InstallFilePatienceAfter(TimeSpan elapsed)
