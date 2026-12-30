@@ -146,7 +146,7 @@ internal sealed partial class BrowserProxy
 
             if (isPageTool)
             {
-                resolved = await PageTools.ResolvePageToolAsync(live, arguments, cancellationToken).ConfigureAwait(false);
+                resolved = await PageTools.ResolvePageToolAsync(live, arguments, _host.SlowCalls.Time, cancellationToken).ConfigureAwait(false);
 
                 if (resolved.Refusal is { } unresolved)
                 {

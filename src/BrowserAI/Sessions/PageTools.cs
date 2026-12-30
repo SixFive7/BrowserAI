@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
@@ -173,6 +174,7 @@ internal static class PageTools
     public static async Task<PageToolResolution> ResolvePageToolAsync(
         LiveSession live,
         JsonObject? arguments,
+        TimeProvider clock,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(live);
@@ -204,16 +206,33 @@ internal static class PageTools
 
         if (page is { Length: > 0 } expected)
         {
-            var tabs = await live.Child.AskAsync(
-                RequestMethods.ToolsCall,
-                new JsonObject
-                {
-                    ["name"] = TabsTool,
-                    ["arguments"] = new JsonObject { ["action"] = TabsList },
-                },
-                cancellationToken).ConfigureAwait(false);
+            // Playwright asks every tab for its title, and a tab whose script never ends does not answer. The session's
+            // later calls wait behind this one, also the one that would close that tab.
+            using var limit = new CancellationTokenSource(SessionToolSurface.PageToolBudget, clock);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
 
-            var listing = WireJson.TextOf(tabs.Response?.Result);
+            string? listing;
+
+            try
+            {
+                var tabs = await live.Child.AskAsync(
+                    RequestMethods.ToolsCall,
+                    new JsonObject
+                    {
+                        ["name"] = TabsTool,
+                        ["arguments"] = new JsonObject { ["action"] = TabsList },
+                    },
+                    either.Token).ConfigureAwait(false);
+
+                listing = WireJson.TextOf(tabs.Response?.Result);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return PageToolResolution.Refused(SessionErrors.PageToolCurrentPageIsUnknown(
+                    name,
+                    expected,
+                    string.Create(CultureInfo.InvariantCulture, $"nothing within {SessionToolSurface.PageToolBudget.TotalSeconds:F0} seconds, so one of the tabs may hang")));
+            }
 
             if (CurrentTabUrl(listing) is not { } actual)
             {

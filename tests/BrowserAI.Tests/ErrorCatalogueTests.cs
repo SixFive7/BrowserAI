@@ -2869,6 +2869,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ThePageToolRowsAreEmittedByACallAgainstATabThatReallyOffersPageTools))]
     [DependsOn(nameof(EveryToolOfAPageCanBeCalledWhateverATitleAmongThemHolds))]
     [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead))]
+    [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingThatNeverComes))]
     [DependsOn(nameof(ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers))]
     [DependsOn(nameof(TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic))]
     [DependsOn(nameof(TheSwitchedOffRowIsEmittedByEveryCallOfAToolThatThePersonHasNotSwitchedOn))]
@@ -3190,6 +3191,74 @@ internal sealed partial class ErrorCatalogueTests
         {
             release.SetResult();
         }
+    }
+
+    /// <summary>
+    /// A tab that hangs keeps the tab listing of a page tool waiting. The call is refused after
+    /// <see cref="SessionToolSurface.PageToolBudget"/>, and the session's next call goes on.
+    /// </summary>
+    /// <remarks>Over a relay's connection, because only there a session's calls wait for their turn.</remarks>
+    [Test]
+    public async Task ThePageCouldNotBeEstablishedRowIsEmittedByATabListingThatNeverComes()
+    {
+        var clock = new ManualClock();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child =>
+            {
+                child.Tools["browser_tabs"] = new FakeToolBehaviour { HoldUntil = release.Task };
+                child.Tools["browser_snapshot"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the next one answered"}]}""" };
+            },
+            opensDefaultSession: false,
+            clock: clock);
+
+        await using var background = await BackgroundServerRig.StartAsync(sessions: sessions);
+        using var relay = await background.ConnectARelayAsync();
+
+        var directory = Path.Combine(sessions.Root, "tab-hangs");
+        var opened = await relay.RequestAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.Init, ["arguments"] = InitArguments(directory) });
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.ToolText);
+
+        var child = sessions.SessionChildren.Single();
+        var asks = PageToolArguments(directory, "alpha");
+
+        asks[SessionToolSurface.PageParameter] = "http://example.test/here";
+
+        try
+        {
+            await relay.SendAsync(call("asks", SessionToolSurface.PageTool, asks));
+
+            // The child has the question, so the limit already runs.
+            await WaitUntilAsync(() => child.ToolCallsReceived.Contains("browser_tabs"), "the child was never asked for its tabs");
+
+            await relay.SendAsync(call("next", "browser_snapshot", new JsonObject
+            {
+                [SessionToolSurface.SessionParameter] = directory,
+                [SessionToolSurface.WhyParameter] = "the suite exercising this call",
+            }));
+
+            clock.Advance(SessionToolSurface.PageToolBudget);
+
+            var unknown = (await relay.AnswerToAsync("asks")).Answer;
+
+            await Assert.That(unknown.IsToolError).IsTrue();
+
+            Match(
+                unknown.ToolText,
+                nameof(SessionErrors.PageToolCurrentPageIsUnknown),
+                SessionErrors.PageToolCurrentPageIsUnknown("alpha", "http://example.test/here", "nothing within 20 seconds, so one of the tabs may hang"));
+
+            await Assert.That((await relay.AnswerToAsync("next")).Answer.ToolText).Contains("the next one answered");
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        static string call(string id, string tool, JsonObject arguments) =>
+            new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments } }.ToJsonString();
     }
 
     private static JsonObject PageToolArguments(string session, string name) => new()

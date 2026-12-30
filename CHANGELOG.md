@@ -597,6 +597,11 @@ puts each headline on the release page, with a link to its details.
   `browserai_page_tool` then failed for every tool of that page and said only "An error occurred." Now each
   of them can be called, and a refusal lists the odd one by its name on the wire.
 
+- 🐛 **A tool of a web page no longer waits without end for a tab that hangs.**
+  An agent can say which page it means, and BrowserAI then asks the browser what is open. A tab whose
+  script never ends kept that question waiting. The agent is now told after 20 seconds, and its next
+  calls to the session go on.
+
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the
   call is missing from the log. And a closed session never gets a new purpose without the entry in its log
