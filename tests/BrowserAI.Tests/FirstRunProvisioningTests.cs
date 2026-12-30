@@ -179,11 +179,19 @@ internal sealed class FirstRunProvisioningTests
         // says what it waits for, and the client fetches the result with the value in it.
         var navigate = await navigating;
 
+        // Only while it downloads by itself does BrowserAI set a size against what it has. A fast
+        // download is being unpacked by then, and a cached tree is brought by somebody else.
+        string[] saysHowFarItIs =
+        [
+            BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser),
+            plan.Source is FirstRunSource.Cdn ? "the download has landed and is being unpacked" : "another BrowserAI process is installing",
+        ];
+
         foreach (var still in client.StillRunningAnswers)
         {
             if ((string?)JsonNode.Parse(TextOf(still["result"]!.AsObject()))!["waitingFor"] is { } waitsFor)
             {
-                await Assert.That(waitsFor).Contains(BrowserProvisioner.DownloadSizeFor(SessionManager.DefaultBrowser));
+                await Assert.That(saysHowFarItIs.Any(words => waitsFor.Contains(words, StringComparison.Ordinal))).IsTrue().Because(waitsFor);
             }
         }
 
