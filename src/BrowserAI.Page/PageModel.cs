@@ -89,6 +89,9 @@ internal sealed record SessionFolder(string Id, string Directory, long? Bytes)
 /// <summary>Every session folder BrowserAI knows of and its size, largest first, measured at one moment.</summary>
 internal sealed record FolderMeasure(DateTimeOffset MeasuredAt, IReadOnlyList<SessionFolder> Folders)
 {
+    /// <summary>The same moment by the clock's own count, for the age: the time of day can be set.</summary>
+    public long Timestamp { get; init; }
+
     public SessionFolder? ById(string id) =>
         Folders.FirstOrDefault(folder => string.Equals(folder.Id, id, StringComparison.Ordinal));
 }

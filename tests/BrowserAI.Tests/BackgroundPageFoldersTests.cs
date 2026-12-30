@@ -72,6 +72,33 @@ internal sealed partial class BackgroundPageFoldersTests
     }
 
     /// <summary>
+    /// The list of sessions says how old its sizes are, and has them measured again when they are not fresh. A clock that
+    /// is set back meanwhile changes neither.
+    /// </summary>
+    [Test]
+    public async Task TheAgeOfTheSizesIsTheTimeThatPassedAlsoWhenTheClockIsSetBack()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("page-folders-clock");
+
+        var clock = new ManualClock();
+        var directory = await SessionAsync(scratch.Path, "one", 3_000);
+        var folders = new BackgroundPageFolders(new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance), () => [directory], clock);
+        SessionPath[] asked = [SessionPath.For(directory)];
+
+        _ = await folders.ForAsync(asked, SessionTimes.FolderSizesFreshFor);
+        await File.WriteAllBytesAsync(Path.Combine(directory, "more.bin"), new byte[5_000]);
+
+        clock.SetTheWallClock(TimeSpan.FromHours(-1));
+        clock.Advance(TimeSpan.FromMinutes(3));
+
+        var listed = await folders.ForAsync(asked, SessionTimes.FolderSizesFreshFor);
+
+        await Assert.That(clock.GetUtcNow() - listed.MeasuredAt).IsEqualTo(TimeSpan.FromMinutes(3));
+        await Assert.That(listed.Folders.Single().Bytes).IsEqualTo(3_000 + Record.Length);
+        await Assert.That(await Waits.WaitForAsync(() => folders.Latest!.Folders.Single().Bytes == 8_000 + Record.Length)).IsTrue();
+    }
+
+    /// <summary>
     /// One item for all folders would keep the page, and a click on BrowserAI, waiting for all of them.
     /// </summary>
     [Test]

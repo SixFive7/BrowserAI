@@ -53,6 +53,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
     /// <paramref name="freshFor"/> a new one is started, for the next answer to read. It is waited for
     /// only when no measurement has met one of <paramref name="sessions"/> yet.
     /// </summary>
+    /// <returns>The measurement, with its moment by the time of day as it is set now: that moment and now are as far apart as the sizes are old.</returns>
     public async Task<FolderMeasure> ForAsync(IReadOnlyCollection<SessionPath> sessions, TimeSpan freshFor)
     {
         ArgumentNullException.ThrowIfNull(sessions);
@@ -64,7 +65,9 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
             return await MeasureAsync().ConfigureAwait(false);
         }
 
-        if (clock.GetUtcNow() - latest.MeasuredAt > freshFor)
+        var age = clock.GetElapsedTime(latest.Timestamp);
+
+        if (age > freshFor)
         {
             // Not awaited: the answer is the newest measurement, said with its age. Its failure is read here so
             // that it does not count as unobserved.
@@ -75,7 +78,7 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
                 TaskScheduler.Default);
         }
 
-        return latest;
+        return latest with { MeasuredAt = clock.GetUtcNow() - age };
     }
 
     /// <summary>Runs one measurement, keeps it, and lets the next asker start another.</summary>
@@ -132,7 +135,10 @@ internal sealed class BackgroundPageFolders(SessionIndex index, Func<IEnumerable
                 .. weighed
                     .OrderByDescending(static folder => folder.Bytes ?? -1)
                     .ThenBy(static folder => folder.Directory, StringComparer.OrdinalIgnoreCase),
-            ]);
+            ])
+        {
+            Timestamp = clock.GetTimestamp(),
+        };
     }
 
     /// <summary>
