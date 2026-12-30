@@ -366,6 +366,11 @@ internal sealed class RegistrationSettingsFile(string path)
 
             foreach (var client in clients.EnumerateObject())
             {
+                if (client.Name.Length is 0)
+                {
+                    return Unusable(where, "its setUpIn has an entry without a name, which says nothing about any app");
+                }
+
                 if (client.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 {
                     return Unusable(where, $"its setUpIn names '{client.Name}' with {client.Value.GetRawText()}, which is neither true nor false");

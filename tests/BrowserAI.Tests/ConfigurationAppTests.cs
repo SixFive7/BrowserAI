@@ -217,6 +217,27 @@ internal sealed class ConfigurationAppTests
     }
 
     /// <summary>
+    /// An app without a name is no app, so such settings cannot be used. The report, which a person makes when something
+    /// is wrong, is written all the same and says so.
+    /// </summary>
+    [Test]
+    public async Task SettingsThatNameAnAppWithoutANameAreReportedAsUnreadable()
+    {
+        using var data = await ScratchDirectory.CreateAsync("app-report-no-name");
+
+        var file = RegistrationSettingsFile.In(data.Path);
+        await File.WriteAllTextAsync(file.Where, """{"schemaVersion":1,"setUpIn":{"codex":false,"":false}}""");
+
+        var state = StateFor(data.Path, "server", null, RegistrationOwnership.Absent) with { Settings = await file.ReadAsync() };
+
+        using var report = JsonDocument.Parse(StatusReport.ToUtf8(state, ApartmentState.STA));
+        var settings = report.RootElement.GetProperty("settings");
+
+        await Assert.That(settings.TryGetProperty("setUpIn", out _)).IsFalse();
+        await Assert.That(settings.GetProperty("unreadable").GetString()).Contains("without a name");
+    }
+
+    /// <summary>
     /// A state with the given registration for Claude Code and an unregistered Codex beside it. Two apps, so that
     /// no test passes against a state with one.
     /// </summary>
