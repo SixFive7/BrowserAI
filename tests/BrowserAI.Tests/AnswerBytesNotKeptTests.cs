@@ -77,6 +77,24 @@ internal sealed class AnswerBytesNotKeptTests
     }
 
     /// <summary>
+    /// The caller and the session's record get an error in the browser server's own bytes. BrowserAI also reads it, and what it
+    /// cannot read costs the call nothing: .NET takes no value out of an object that has one name twice.
+    /// </summary>
+    [Test]
+    public async Task AnErrorWithOneNameTwiceStillReachesTheCaller()
+    {
+        const string Twice = """{"code":-32000,"message":"first","message":"second"}""";
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(static child =>
+            child.Tools["browser_navigate"] = new FakeToolBehaviour { RawMembers = $"\"error\":{Twice}" });
+
+        var answer = await rig.Client.SendAsync("tools/call", Navigate(rig));
+
+        await Assert.That(FrameChannel.TextOf(answer.Frame)).Contains(Twice);
+        await Assert.That((await RecordedSession.SettledRowAsync(rig.Session!, "browser_navigate")).Failure).IsEqualTo(Twice);
+    }
+
+    /// <summary>
     /// An answer that is no JSON-RPC message goes no further, because any part of it may be wrong. Its call ends with an
     /// error all the same: the browser server has answered and will not do so again. The next call is not touched.
     /// </summary>

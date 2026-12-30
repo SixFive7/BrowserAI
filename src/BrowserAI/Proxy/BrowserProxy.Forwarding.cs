@@ -478,16 +478,17 @@ internal sealed partial class BrowserProxy
             ? exception.Message[RemoteErrorPrefix.Length..]
             : exception.Message;
 
-    /// <summary>A typed error detail from the child's own error bytes. The caller normally gets the bytes themselves.</summary>
+    /// <summary>A typed error detail from the child's own error bytes. The caller gets the bytes themselves, unless a line has to go with them.</summary>
+    /// <remarks>So a part that .NET cannot read costs the call nothing.</remarks>
     private static JsonRpcErrorDetail DetailFrom(VerbatimPayload payload)
     {
-        var error = JsonNode.Parse(payload.Json)?.AsObject();
+        var error = JsonNode.Parse(payload.Json);
 
         return new JsonRpcErrorDetail
         {
-            Code = error?["code"]?.GetValue<int>() ?? (int)McpErrorCode.InternalError,
-            Message = error?["message"]?.GetValue<string>() ?? "The browser child reported an error carrying no message.",
-            Data = error?["data"],
+            Code = WireJson.Value<int>(WireJson.Member(error, "code")) ?? (int)McpErrorCode.InternalError,
+            Message = WireJson.Text(WireJson.Member(error, "message")) ?? "The browser child reported an error without a message that can be read.",
+            Data = WireJson.Member(error, "data"),
         };
     }
 

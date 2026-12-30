@@ -133,6 +133,44 @@ internal sealed class RecordAtItsLimitTests
     }
 
     /// <summary>
+    /// The first call after the clock was set back leaves a statement about that. In a record that is full it is left out,
+    /// because it would be the one too many, and the call still gets its row.
+    /// </summary>
+    [Test]
+    public async Task ACallAfterTheClockWasSetBackTakesNoRecordPastItsLimit()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-full-clock-back");
+        var file = Path.Combine(scratch.Path, SessionStore.DataFileName);
+        var now = DateTimeOffset.Now;
+
+        await using var store = await SessionStore.OpenForWritingAsync(file);
+
+        using (var beside = SqliteDatabase.OpenForWriting(file))
+        {
+            beside.Execute(
+                $"""
+                INSERT INTO statements (field, at, value)
+                WITH RECURSIVE numbered (number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM numbered WHERE number < {(SessionStore.MostStatements - 1).ToString(CultureInfo.InvariantCulture)})
+                SELECT 'filler', '{SessionRecordReader.Stamp(now.AddHours(1))}', '' FROM numbered;
+                """);
+        }
+
+        // Room for one: it is the statement about the clock, and the call after it finds nothing newer than itself.
+        await callAsync(now);
+        await Assert.That(await lastFieldAsync()).IsEqualTo(RecordFields.ClockSetBack);
+
+        // Set back once more, with no room left.
+        await callAsync(now.AddHours(-1));
+        await Assert.That(await store.RunAsync(static opened => opened.Statements().Count)).IsEqualTo(SessionStore.MostStatements);
+        await Assert.That(await store.LogLengthAsync()).IsEqualTo(2);
+
+        Task callAsync(DateTimeOffset at) =>
+            store.RunAsync(opened => opened.AppendLog(SessionRecordReader.Stamp(at), "browser_snapshot", "a call", SessionStore.InFlight));
+
+        Task<string> lastFieldAsync() => store.RunAsync(static opened => opened.Statements()[^1].Field);
+    }
+
+    /// <summary>
     /// At its limit a session takes no new purpose and says so, keeps the one it had, and can still be
     /// destroyed. Its close and the destroy both write a statement, and neither may pass the limit.
     /// </summary>

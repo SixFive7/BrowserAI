@@ -1590,15 +1590,20 @@ internal sealed class ReinstallBrowserTests
         return ((string)still["call"]!, (string)still["waitingFor"]!);
     }
 
-    /// <summary>Awaits an answer while the clock goes on, one look of the waiting call at a time.</summary>
+    /// <summary>
+    /// Awaits an answer while the clock goes on, one look of the waiting call at a time. It stands still once nothing looks
+    /// any more: an opening that then starts takes real time, and the clock would run out its limit.
+    /// </summary>
     private static async Task<JsonObject> AnswerAsync(ManualClock clock, Task<RawResponse> answering)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
 
         while (!answering.IsCompleted && waited.Elapsed < TestDefaults.ProcessHang)
         {
-            clock.Advance(SessionTimes.ProvisioningPoll);
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
+            if (!clock.FireTheNextWithin(SessionTimes.ProvisioningPoll))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20));
+            }
         }
 
         return (await answering).Result!;

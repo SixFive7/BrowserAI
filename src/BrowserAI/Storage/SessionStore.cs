@@ -500,9 +500,11 @@ internal sealed partial class SessionStoreConnection
             RefuseAFullLog(most);
 
             // Asked of the times as moments, because their text also holds the PC's distance from UTC.
-            if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at))
+            if (SessionRecordReader.Moment(NewestStatementAt()) > SessionRecordReader.Moment(at)
+                && new StoredStatement(RecordFields.ClockSetBack, at, string.Empty) is var mark
+                && HasRoomFor(mark))
             {
-                Insert(new StoredStatement(RecordFields.ClockSetBack, at, string.Empty));
+                Insert(mark);
             }
 
             using (var statement = _database.Prepare(
@@ -676,6 +678,18 @@ internal sealed partial class SessionStoreConnection
         using var statement = _database.Prepare("SELECT at FROM statements ORDER BY rowid LIMIT 1;");
 
         return statement.Step() ? OriginOf(statement.TextAt(0) ?? string.Empty) : string.Empty;
+    }
+
+    /// <summary>Whether a record can still be read with one statement more, by the two limits of <see cref="Statements"/>.</summary>
+    /// <remarks>For a statement that nobody asked for. Any other is written, and refused when the record cannot be read back.</remarks>
+    private bool HasRoomFor(StoredStatement statement)
+    {
+        // The bytes of a text are never fewer than its characters.
+        using var held = _database.Prepare("SELECT COUNT(*), SUM(OCTET_LENGTH(field) + OCTET_LENGTH(at) + OCTET_LENGTH(value)) FROM statements;");
+
+        return held.Step()
+            && held.Int64At(0) < SessionStore.MostStatements
+            && held.Int64At(1) + statement.Field.Length + statement.At.Length + statement.Value.Length <= SessionStore.MostReadAtOnce;
     }
 
     private string? NewestStatementAt()

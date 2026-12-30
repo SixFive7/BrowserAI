@@ -334,6 +334,29 @@ internal sealed class ManualClock : TimeProvider
         return true;
     }
 
+    /// <summary>
+    /// Moves the clock to the first timer that is due within a window and fires it. When there is none, the clock stays
+    /// where it is, so that it runs out no limit of code that waits for something real meanwhile.
+    /// </summary>
+    /// <param name="window">The longest delay of the timers that are meant.</param>
+    /// <returns>Whether a timer fired.</returns>
+    public bool FireTheNextWithin(TimeSpan window)
+    {
+        long target;
+
+        lock (_gate)
+        {
+            target = _now + window.Ticks;
+
+            if (!_timers.Any(timer => timer.DueAt <= target))
+            {
+                return false;
+            }
+        }
+
+        return FireTheNextDueBy(target);
+    }
+
     private void Forget(ManualTimer timer)
     {
         lock (_gate)
