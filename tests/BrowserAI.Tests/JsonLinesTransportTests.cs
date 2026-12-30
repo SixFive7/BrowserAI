@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -147,6 +148,27 @@ internal sealed class JsonLinesTransportTests
         await Assert.That(transport.TryTakePayload(ended, out _)).IsFalse();
     }
 
+    /// <summary>
+    /// The memory that a large answer took is not kept for the ones after it. A connection lives as long as its
+    /// conversation, and most answers are small.
+    /// </summary>
+    [Test]
+    public async Task ASmallAnswerAfterALargeOneDoesNotUseTheMemoryOfTheLargeOne()
+    {
+        await using var connection = new RecordingConnection(afterTheFirstWrite: static () => Task.CompletedTask);
+        await using var transport = new PipeServerTransport(connection, "the suite's stream");
+
+        await transport.SendMessageAsync(Answer(1, new string('x', LongAnswer)), CancellationToken.None);
+        await transport.SendMessageAsync(Answer(2, "a small one"), CancellationToken.None);
+
+        await Assert.That(IdsOf(connection.Written)).IsEqualTo("1 | 2");
+
+        // Each answer is two writes: its bytes, and the newline.
+        await Assert.That(connection.Lent.Count).IsEqualTo(4);
+        await Assert.That(connection.Lent[0]).IsGreaterThan(LongAnswer);
+        await Assert.That(connection.Lent[2]).IsLessThan(LongAnswer / 2);
+    }
+
     private static JsonRpcResponse Answer(int id, string text) =>
         new() { Id = new RequestId(id), Result = new JsonObject { ["text"] = text } };
 
@@ -217,6 +239,9 @@ internal sealed class JsonLinesTransportTests
 
         public IReadOnlyList<byte> Written => _written;
 
+        /// <summary>For each write, how large the array is that its bytes lie in.</summary>
+        public List<int> Lent { get; } = [];
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -235,6 +260,7 @@ internal sealed class JsonLinesTransportTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             _written.AddRange(buffer.Span);
+            Lent.Add(MemoryMarshal.TryGetArray(buffer, out var segment) ? segment.Array!.Length : -1);
 
             if (Interlocked.Increment(ref _writes) is 1)
             {

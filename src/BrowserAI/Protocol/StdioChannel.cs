@@ -186,8 +186,8 @@ internal sealed class StdioChannel : IDisposable
     {
         private readonly SemaphoreSlim _turn = new(1, 1);
         private readonly Lock _gate = new();
-        private readonly ArrayBufferWriter<byte> _pending = new();
         private readonly DedicatedThread _writer = new("BrowserAI standard output");
+        private ArrayBufferWriter<byte> _pending = new();
 
         public override bool CanRead => false;
 
@@ -235,7 +235,9 @@ internal sealed class StdioChannel : IDisposable
                 lock (_gate)
                 {
                     bytes = _pending.WrittenSpan.ToArray();
-                    _pending.ResetWrittenCount();
+
+                    // Not emptied for the next frame: it would stay as large as the largest answer that ever went through.
+                    _pending = new ArrayBufferWriter<byte>();
                 }
 
                 if (bytes.Length is 0)

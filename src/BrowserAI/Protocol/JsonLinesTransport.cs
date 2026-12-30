@@ -49,8 +49,6 @@ internal abstract class JsonLinesTransport : TransportBase
     /// <summary>How many bytes of a line that is thrown away stay for the next look, so that an id that two reads cut in half is found.</summary>
     private const int KeptForTheNextLook = 256;
 
-    private readonly ArrayBufferWriter<byte> _outgoing = new();
-    private readonly Utf8JsonWriter _writer;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ConcurrentDictionary<RequestId, VerbatimPayload?> _watched = new();
@@ -86,7 +84,6 @@ internal abstract class JsonLinesTransport : TransportBase
 
         // The logger of the SDK's TransportBase (2.2.0) cannot be reached from another assembly.
         Log = loggerFactory?.CreateLogger(GetType()) ?? NullLogger.Instance;
-        _writer = JsonLines.CreateWriter(_outgoing);
     }
 
     /// <summary>Cancelled once <see cref="DisposeAsync"/> has begun.</summary>
@@ -140,21 +137,21 @@ internal abstract class JsonLinesTransport : TransportBase
     {
         try
         {
-            // One buffer and one writer for the life of the session, reset per frame under the send lock.
-            _outgoing.ResetWrittenCount();
-            _writer.Reset();
+            // A buffer of its own for each frame: a shared one would stay as large as the largest answer that ever went through.
+            var frame = new ArrayBufferWriter<byte>();
+            using var writer = JsonLines.CreateWriter(frame);
 
             // A message marked verbatim is written from the bytes the child produced.
             if (Verbatim.TryGet(message, out var payload) && IdOf(message) is { } answering)
             {
-                JsonLines.WriteVerbatim(_writer, answering, payload, message is JsonRpcError);
+                JsonLines.WriteVerbatim(writer, answering, payload, message is JsonRpcError);
             }
             else
             {
-                JsonLines.Write(_writer, message);
+                JsonLines.Write(writer, message);
             }
 
-            await WriteFrameAsync(_outgoing.WrittenMemory, ending).ConfigureAwait(false);
+            await WriteFrameAsync(frame.WrittenMemory, ending).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Every send failure is reported the same way, and the inner exception carries what it was.
         catch (Exception ex)
@@ -222,7 +219,6 @@ internal abstract class JsonLinesTransport : TransportBase
         finally
         {
             _shutdown.Dispose();
-            _writer.Dispose();
             _sendLock.Dispose();
             SetDisconnected();
         }

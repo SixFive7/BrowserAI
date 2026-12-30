@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Buffers;
 using System.Globalization;
 using System.IO.Pipes;
+using System.Reflection;
 using System.Text;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
@@ -114,6 +116,28 @@ internal sealed class StdioChannelTests
 
         await Assert.That(received.AsSpan(0, stuck.Length).SequenceEqual(stuck)).IsTrue();
         await Assert.That(received.AsSpan(stuck.Length).SequenceEqual(after)).IsTrue();
+    }
+
+    /// <summary>
+    /// The memory that a large answer took is let go once the client has it. The output lives as long as the
+    /// conversation. Its buffer is read through reflection, because nothing on the wire shows what is kept.
+    /// </summary>
+    [Test]
+    public async Task ALargeFrameLeavesNoLargeBufferBehind()
+    {
+        const int Large = 2 * 1024 * 1024;
+
+        await using var recorder = new RecordingStream();
+        await using var output = StdioChannel.PumpWrites(recorder);
+
+        await output.WriteAsync(new byte[Large]);
+        await Assert.That(kept()).IsGreaterThanOrEqualTo(Large);
+
+        await output.FlushAsync();
+        await Assert.That(recorder.Bytes.Length).IsEqualTo(Large);
+        await Assert.That(kept()).IsLessThan(Large / 2);
+
+        int kept() => ((ArrayBufferWriter<byte>)output.GetType().GetField("_pending", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(output)!).Capacity;
     }
 
     /// <summary>Reads until <paramref name="count"/> bytes have come or the stream ends.</summary>

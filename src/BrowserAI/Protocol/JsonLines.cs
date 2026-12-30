@@ -39,7 +39,7 @@ internal static class JsonLines
         Indented = false,
     };
 
-    /// <summary>Creates the writer a transport reuses for the life of its session.</summary>
+    /// <summary>Creates the writer for one frame.</summary>
     public static Utf8JsonWriter CreateWriter(IBufferWriter<byte> destination) => new(destination, WriterOptions);
 
     /// <summary>Encodes one message into the writer's destination.</summary>

@@ -480,7 +480,9 @@ puts each headline on the release page, with a link to its details.
 
 - ⚡ **Very large answers of a page arrive sooner.**
   BrowserAI looked for the end of an answer from its first letter again at every piece that came in.
-  An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one.
+  An answer of 20 MB waited about seven seconds for that, and now it is a fraction of one. And the
+  memory that such an answer took is free again once your AI app has it. BrowserAI kept it until the
+  conversation ended.
 
 - 🐛 **`browserai_list` and BrowserAI's page give the sessions by the path of their folder.**
   Their order looked random, and on the page it could change when another session opened. The page
