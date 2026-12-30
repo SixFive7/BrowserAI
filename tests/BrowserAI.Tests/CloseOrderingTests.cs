@@ -319,6 +319,9 @@ internal sealed class CloseOrderingTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
+        // The control: a close that comes when the opening is over says the same, and has met nothing.
+        await Assert.That(await CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, "closed-when-it-was-open")), onceItIsOpen: true)).IsFalse();
+
         // The opening is held up for half a second only, and on a busy PC that can pass between two closes. Then
         // the same is done with another session.
         var tries = 1;
@@ -330,7 +333,7 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>Resumes a session and closes it meanwhile. Answers whether a close met it while it opened.</summary>
-    private static async Task<bool> CloseWhileItOpensAsync(RigSessionEnvironment sessions, McpTestHarness rig, SessionPath path)
+    private static async Task<bool> CloseWhileItOpensAsync(RigSessionEnvironment sessions, McpTestHarness rig, SessionPath path, bool onceItIsOpen = false)
     {
         var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
         int resumeId;
@@ -355,6 +358,11 @@ internal sealed class CloseOrderingTests
                 ["idleMinutes"] = 10,
             }));
 
+            if (onceItIsOpen)
+            {
+                await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
+            }
+
             string said;
 
             do
@@ -363,7 +371,8 @@ internal sealed class CloseOrderingTests
             }
             while (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal) && AnswerTo(rig.Client, resumeId) is null);
 
-            if (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal))
+            // A session that is open says the same. So the resume may not have been answered before the close was.
+            if (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal) || AnswerTo(rig.Client, resumeId) is not null)
             {
                 return false;
             }
