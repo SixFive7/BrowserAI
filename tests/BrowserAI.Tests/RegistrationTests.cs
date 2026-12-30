@@ -800,9 +800,14 @@ internal sealed class RegistrationTests
 
         await Assert.That(DataRootDisposal.Question(paths.RootAppDir, "1 KB", TimeSpan.FromSeconds(30))).Contains("A session you made inside this folder is deleted with it, its logins included.");
 
-        _ = await DataRootDisposal.RemoveAsync(
+        var removed = await DataRootDisposal.RemoveAsync(
             new DataRootDisposalReport(DataRootChoice.Remove, paths.RootAppDir, 1, Asked: true, []),
             delete: cutOff ? static (_, _) => Task.CompletedTask : null);
+
+        // An uninstall that gets to its end leaves nothing to a later install, which may never come.
+        await Assert.That(removed.LeftIn.Count).IsEqualTo(cutOff ? 1 : 0);
+        await Assert.That(Directory.EnumerateFiles(scratch.Path, SessionLayout.DataFileName, SearchOption.AllDirectories).Count()).IsEqualTo(cutOff ? 1 : 0);
+        await Assert.That(Directory.EnumerateFileSystemEntries(scratch.Path).Count()).IsEqualTo(cutOff ? 1 : 0);
 
         await DataRootDisposal.FinishAsync(paths.RootAppDir, log.CreateLogger("start"));
 
