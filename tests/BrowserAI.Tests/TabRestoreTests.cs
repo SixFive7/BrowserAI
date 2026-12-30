@@ -284,6 +284,52 @@ internal sealed partial class TabRestoreTests
         await Assert.That(text).Contains("Firefox had no tabs of this session to reopen, so the browser shows one blank page.");
     }
 
+    /// <summary>
+    /// Windows can fail for a moment to say which process is the browser itself. The browser is looked for once more when the
+    /// start is over: a person can work in its window without a call after it, and that has to count.
+    /// </summary>
+    [Test]
+    public async Task ABrowserThatIsNotFoundAsItComesUpIsLookedForOnceMore()
+    {
+        var looks = 0;
+
+        await using var sessions = await FirefoxRigAsync(new FakeFirefoxTabs([Reopened]).Behaviour());
+        await using var rig = await SessionHostRig.StartAsync(sessions, environment => environment with
+        {
+            WatchTheBrowser = (child, executable, ended) => Interlocked.Increment(ref looks) is 1 ? null : environment.WatchTheBrowser(child, executable, ended),
+        });
+
+        var client = await rig.ConnectAsync("the client that resumes a visible Firefox");
+        var directory = Path.Combine(sessions.Root, "looked-for-once-more");
+        var resume = ResumeArguments(directory);
+
+        resume["headed"] = true;
+
+        var init = (JsonObject)resume.DeepClone();
+
+        _ = init.Remove("why");
+        init["purpose"] = "a visible Firefox that a resume starts";
+        init["browser"] = ProvisionedBrowsers.Firefox;
+
+        foreach (var (tool, arguments) in new (string Tool, JsonObject Arguments)[]
+        {
+            (SessionToolSurface.Init, init),
+            (SessionToolSurface.Close, new JsonObject { ["session"] = directory, ["why"] = "the suite closing it, so that a resume starts the browser" }),
+            (SessionToolSurface.Resume, resume),
+        })
+        {
+            var answer = await client.CallAsync(tool, arguments);
+
+            await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+        }
+
+        await Assert.That(looks).IsEqualTo(2);
+        await Assert.That(sessions.SessionChildren[^1].IsWatched).IsTrue();
+
+        // It runs for a visible session whose browser is watched, and tells it that a person used its window.
+        await Assert.That(sessions.Desktop.CheckIsRunning).IsTrue();
+    }
+
     /// <summary>The start fails, as an error of the tool and as an error of the protocol.</summary>
     [Test]
     [Arguments(true)]

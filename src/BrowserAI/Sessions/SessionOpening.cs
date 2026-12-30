@@ -462,6 +462,13 @@ internal sealed class SessionOpening(
         {
             var note = await startAsync(limit.Token).ConfigureAwait(false);
 
+            // Once more for a browser that came up and could not be told from its helpers. A person can use
+            // its window from now on, and that counts only for one that is watched.
+            if (session.BrowserWasSeenUp)
+            {
+                session.WatchTheBrowser();
+            }
+
             // However the start ended, a session without a browser server can serve no call.
             if (session.Child.ChildHasGone)
             {
