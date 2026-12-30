@@ -431,22 +431,30 @@ internal sealed class SessionLock : IAsyncDisposable
         // DisposeAsync sets the same field, so whichever comes first does the release.
         ObjectDisposedException.ThrowIf(Interlocked.CompareExchange(ref _disposed, Releasing, 0) is not 0, this);
 
-        var held = await _gate.HoldAsync(patience ?? LockScopes.PerDirectoryGate).ConfigureAwait(false);
+        MutexHold? held = null;
 
         try
         {
-            Task closing;
-
-            lock (_inProcess)
+            try
             {
-                SessionLog.Released(Logger, Location.FullPath);
-
-                // The store first: closing its last connection removes the write-ahead log, so the delete meets one file.
-                closing = _store.CloseAsync();
+                held = await _gate.HoldAsync(patience ?? LockScopes.PerDirectoryGate).ConfigureAwait(false);
             }
+            finally
+            {
+                // Also when the wait for the gate failed: nobody else releases this lock any more.
+                Task closing;
 
-            await closing.ConfigureAwait(false);
-            _hold.Dispose();
+                lock (_inProcess)
+                {
+                    SessionLog.Released(Logger, Location.FullPath);
+
+                    // The store first: closing its last connection removes the write-ahead log, so the delete meets one file.
+                    closing = _store.CloseAsync();
+                }
+
+                await closing.ConfigureAwait(false);
+                _hold.Dispose();
+            }
 
             if (!held.Held)
             {
@@ -459,7 +467,10 @@ internal sealed class SessionLock : IAsyncDisposable
         }
         finally
         {
-            await held.DisposeAsync().ConfigureAwait(false);
+            if (held is not null)
+            {
+                await held.DisposeAsync().ConfigureAwait(false);
+            }
 
             Interlocked.Exchange(ref _callerScope, null)?.Dispose();
             _logScope?.Dispose();

@@ -295,10 +295,11 @@ internal sealed class MutexHold : IAsyncDisposable
             Name = $"BrowserAI mutex owner {name}",
         };
 
-        owner.Start();
-
         try
         {
+            // Windows can refuse a thread.
+            owner.Start();
+
             var acquisition = await acquired.Task.ConfigureAwait(false);
 
             if (acquisition is MutexAcquisition.NotAcquired)

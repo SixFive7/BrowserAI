@@ -1394,6 +1394,37 @@ internal sealed class SessionLockTests
     }
 
     /// <summary>
+    /// A release whose wait for the gate fails outright, as when Windows refuses the thread that waits, says so. The
+    /// directory is let go all the same, because nobody else does that until this process ends.
+    /// </summary>
+    [Test]
+    public async Task AReleaseWhoseWaitForTheGateFailsLetsTheDirectoryGo()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("session-release-without-a-wait");
+        var (_, path) = NewSession(scratch, "without-a-wait");
+        var taken = await SessionLock.TryAcquireAsync(path, Request("released with a wait that Windows refuses"), NullLogger.Instance);
+        var asked = false;
+
+        // No wait of Windows takes this time.
+        await Assert.That(() => taken.Acquired!.ReleaseAndDeleteAsync(
+            () =>
+            {
+                asked = true;
+                return Task.CompletedTask;
+            },
+            TimeSpan.FromMilliseconds(-2))).Throws<ArgumentOutOfRangeException>();
+
+        await Assert.That(asked).IsFalse();
+        await Assert.That(await NothingHoldsTheLockFileAsync(path.LockFile)).IsTrue();
+
+        // The control: the same session can be taken again.
+        var again = await SessionLock.TryTakeWithoutWritingAsync(path, NullLogger.Instance);
+
+        await Assert.That(again.Acquired).IsNotNull();
+        await again.Acquired!.DisposeAsync();
+    }
+
+    /// <summary>
     /// A call can wait for minutes before it takes a directory. When the session it looked at was deleted
     /// meanwhile, and another was made in the same directory, that one is not taken and not written into.
     /// </summary>
