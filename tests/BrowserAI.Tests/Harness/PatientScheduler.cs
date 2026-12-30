@@ -46,8 +46,11 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
         return IsLate(report) ? report with { Change = TaskChange.Started } : report;
     }
 
-    /// <summary>What a start of a task that is not there says. Asked again, because a second ask has nothing to start either.</summary>
-    public async Task<TaskReport> RunWhereNoneIsAsync(string name, string argument) =>
+    /// <summary>
+    /// What a start says that has nothing to start: of a task that is not there, or that is another account's. Asked again,
+    /// because a second ask has nothing to start either.
+    /// </summary>
+    public async Task<TaskReport> RunThatStartsNothingAsync(string name, string argument) =>
         (await AskAsync(() => inner.RunAsync(name, argument))).Report;
 
     /// <summary>Where a task of the real scheduler stands, read without changing it.</summary>

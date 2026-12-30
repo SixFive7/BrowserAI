@@ -286,7 +286,7 @@ The five that can cost a user the most:
 
 ### On a Windows without the guard against links, an agent can write outside its closed space
 
-- **You notice:** a warning in the session's log at every start, that Windows does not refuse links. A file of the agent's own making can then stand in a folder that its app keeps it out of, such as the file of the switch for `browser_run_code_unsafe`.
+- **You notice:** a warning in BrowserAI's log at every start of a session, that Windows does not refuse links. A file of the agent's own making can then stand in a folder that its app keeps it out of, such as the file of the switch for `browser_run_code_unsafe`.
 - **When:** this Windows does not have the guard that `link-guard.cjs` switches on, or something on the PC stops Node from calling Windows for it. And an AI app lets its agent run commands that may write in the session's folder and in little else. The agent asks a tool for a file in a folder under `output`, and puts a folder link in the place of that folder after Playwright has checked the name and before it writes.
 - **Why it stays:** a session that does not open would be worse for everybody else on such a PC. A look by BrowserAI before the call would only make the moment shorter.
 - **What softens it:** Windows 11 build 26300 has the guard. An agent that has only BrowserAI's tools cannot make a link, and neither can a web page.

@@ -186,7 +186,7 @@ internal sealed class RecordWithoutASessionTests
         await Assert.That((bool?)answer["isError"]).IsTrue();
         await Assert.That(TextOf(answer)).IsEqualTo(
             $"Nothing is recorded in the 'browserai.data' of '{directory}', and the 'browserai.lock' that a browserai_init puts beside it is not there, so nothing shows that BrowserAI made this folder, and {so}. "
-            + "browserai_destroy will not delete it, however often it is called. Call browserai_init on it to make a session of it, which can be destroyed, or have the person delete the folder.");
+            + "browserai_destroy will not delete it, however often it is called. Call browserai_init on it to make a session of it, which can be destroyed, or have the person delete the folder. Look through it first: a 'browserai.data' or a 'browserai.json' in a folder below it belongs to another session, whose logins would go too.");
         await Assert.That(File.Exists(path.DataFile)).IsTrue();
 
         // The way out that it names.

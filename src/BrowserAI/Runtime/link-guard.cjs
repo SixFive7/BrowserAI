@@ -10,7 +10,7 @@
 // commands in the project folder could put a link in between, and the file would land where that agent may not write.
 //
 // On a Windows that does not know this, a session opens without it. The line on stderr begins with a word that makes it a
-// warning in the session's log.
+// warning in BrowserAI's log.
 
 try {
   const { dlopen } = require('node:ffi');

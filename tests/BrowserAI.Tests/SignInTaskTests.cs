@@ -754,11 +754,12 @@ internal sealed class SignInTaskTests
 
         try
         {
-            // The name is free, so anybody registers it.
-            await Assert.That((await elsewhere.RegisterAsync(name, definition)).Change).IsEqualTo(TaskChange.Registered);
+            // Its own user makes it: a registration that Windows answers too late is made again, and the other account
+            // would be refused then.
+            await Assert.That((await PatientScheduler.Real.RegisterAsync(name, definition)).Change).IsEqualTo(TaskChange.Registered);
 
             var before = await StoredTasks.DefinitionOfAsync(name);
-            var started = await elsewhere.RunAsync(name, Page.Start.PersonStart.StartedByPerson);
+            var started = await elsewhere.RunThatStartsNothingAsync(name, Page.Start.PersonStart.StartedByPerson);
             var changed = definition.Replace("sign in", "sign in, changed", StringComparison.Ordinal);
             var registered = await elsewhere.RegisterAsync(name, changed);
             var replaced = await elsewhere.ReplaceAsync(name, changed, changed);
@@ -875,7 +876,7 @@ internal sealed class SignInTaskTests
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
 
-        var unstarted = await PatientScheduler.Real.RunWhereNoneIsAsync(name, Page.Start.PersonStart.StartedByPerson);
+        var unstarted = await PatientScheduler.Real.RunThatStartsNothingAsync(name, Page.Start.PersonStart.StartedByPerson);
 
         await Assert.That(unstarted.Change).IsEqualTo(TaskChange.NotRegistered).Because(unstarted.Detail);
     }
@@ -920,11 +921,11 @@ internal sealed class SignInTaskTests
         // Where no task is, the first answer counts, and only a scheduler that was late is asked again.
         var none = new TaskReport(TaskChange.NotRegistered, "x");
         var lateThenNone = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, none));
-        await Assert.That(await new PatientScheduler(lateThenNone, clock).RunWhereNoneIsAsync("x", "--y")).IsEqualTo(none);
+        await Assert.That(await new PatientScheduler(lateThenNone, clock).RunThatStartsNothingAsync("x", "--y")).IsEqualTo(none);
 
         foreach (var wrong in new[] { refused, new TaskReport(TaskChange.Started, "x") })
         {
-            await Assert.That(await new PatientScheduler(new SlowScheduler(clock, (TimeSpan.Zero, wrong), (TimeSpan.Zero, none)), clock).RunWhereNoneIsAsync("x", "--y")).IsEqualTo(wrong);
+            await Assert.That(await new PatientScheduler(new SlowScheduler(clock, (TimeSpan.Zero, wrong), (TimeSpan.Zero, none)), clock).RunThatStartsNothingAsync("x", "--y")).IsEqualTo(wrong);
         }
 
         // One that never answers is given up on, with its last answer.

@@ -146,7 +146,7 @@ internal static class SessionErrors
     /// </summary>
     public static string NothingShowsWhoMadeTheFolder(string path, string so) =>
         $"Nothing is recorded in the '{SessionLayout.DataFileName}' of '{path}', and the '{SessionLayout.LockFileName}' that a {SessionToolSurface.Init} puts beside it is not there, so nothing shows that BrowserAI made this folder, and {so}. "
-        + $"{SessionToolSurface.Destroy} will not delete it, however often it is called. Call {SessionToolSurface.Init} on it to make a session of it, which can be destroyed, or have the person delete the folder.";
+        + $"{SessionToolSurface.Destroy} will not delete it, however often it is called. Call {SessionToolSurface.Init} on it to make a session of it, which can be destroyed, or have the person delete the folder. Look through it first: a '{SessionLayout.DataFileName}' or a '{SessionLayout.LegacyRecordFileName}' in a folder below it belongs to another session, whose logins would go too.";
 
     /// <summary>
     /// The path is a session, and this process is not driving it. <c>lastClose</c> says why its
