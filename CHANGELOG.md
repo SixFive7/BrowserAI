@@ -32,6 +32,23 @@ puts each headline on the release page, with a link to its details.
 
 ## [Unreleased]
 
+This version repairs more than a hundred faults, most of them rare. The whole program was read again
+for it, from end to end.
+
+**Two things can need you, once.** BrowserAI's own page has a new address, so a link that you saved to
+it no longer opens: open the page from the Start Menu. And an agent can no longer run code of its own
+on your PC, outside the web page, until you allow it with the switch *Let agents run their own code on
+this PC*, under *Your AI apps*. Everything else that an agent does in the browser works as before.
+
+**BrowserAI no longer stops on a fault in .NET** that could end it, and every browser with it, while it
+was busy.
+
+**It takes better care of your sessions.** Other people's accounts on your PC cannot read the logins of
+a new session, wherever its folder is. Deleting a session leaves the other sessions in its folder alone.
+An agent is stopped once before it opens a session folder that somebody else made.
+
+The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions keep their logins.
+
 ### Changed
 
 - 📝 **The documentation is written anew: shorter pages, in plain words, one subject each.**
