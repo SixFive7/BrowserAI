@@ -293,7 +293,19 @@ internal sealed class CloseOrderingTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var path = SessionPath.For(Path.Combine(sessions.Root, "closed-while-it-opens"));
+        // The opening is held up for half a second only, and on a busy PC that can pass between two closes. Then
+        // the same is done with another session.
+        var tries = 1;
+
+        while (!await CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, $"closed-while-it-opens-{tries}"))))
+        {
+            await Assert.That(tries++).IsLessThan(20).Because("no close met a session that was still opening");
+        }
+    }
+
+    /// <summary>Resumes a session and closes it meanwhile. Answers whether a close met it while it opened.</summary>
+    private static async Task<bool> CloseWhileItOpensAsync(RigSessionEnvironment sessions, McpTestHarness rig, SessionPath path)
+    {
         var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
         int resumeId;
 
@@ -325,11 +337,16 @@ internal sealed class CloseOrderingTests
             }
             while (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal) && AnswerTo(rig.Client, resumeId) is null);
 
-            await Assert.That(said).IsEqualTo(SessionAnswers.ClosedWithNoBrowserUp);
+            if (!string.Equals(said, SessionAnswers.ClosedWithNoBrowserUp, StringComparison.Ordinal))
+            {
+                return false;
+            }
         }
 
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
         await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastClose!.Value.Cause).IsEqualTo(SessionCloseCause.Caller);
+
+        return true;
     }
 
     /// <summary>The caller's own close is answered as a clean close, although a resume is waiting behind it.</summary>
