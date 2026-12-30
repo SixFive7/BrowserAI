@@ -299,6 +299,10 @@ puts each headline on the release page, with a link to its details.
   page took it away. In a BrowserAI that you built yourself, the page also says there when Windows did
   not open a folder.
 
+- 🐛 **The map on BrowserAI's page keeps the tabs of one VS Code window together.**
+  When another conversation had connected between two of them, the window stood on the map twice. The list
+  in a narrow window had it right.
+
 - 🐛 **A conversation no longer stays marked *Working* on BrowserAI's page after its call has ended.**
   That happened when you loaded the page during a call that was over within a second.
 

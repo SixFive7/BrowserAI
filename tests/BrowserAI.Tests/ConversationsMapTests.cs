@@ -514,6 +514,26 @@ internal sealed class ConversationsMapTests
         await Assert.That(connected).Contains(PageContent.Text(PageWords.ConversationOf(null, "claude-code", @"C:\Code\market-notes")));
     }
 
+    /// <summary>
+    /// The tabs of one VS Code window stand together on the map, under one heading, also when another conversation
+    /// connected between them.
+    /// </summary>
+    [Test]
+    public async Task TheTabsOfOneWindowStandTogetherOnTheMap()
+    {
+        var connected = PageBoardTests.Snapshot(
+            [],
+            [
+                PageBoardTests.Connection(401, "claude-code") with { Window = FirstWindow },
+                PageBoardTests.Connection(402, "claude-code"),
+                PageBoardTests.Connection(403, "claude-code") with { Window = FirstWindow },
+            ]);
+        var map = MapOf(ConversationsContent.Render(new PageView(Facts(), connected, null) { Tab = 1, Now = Now }));
+
+        await Assert.That(map.Split("class=\"group-label\"").Length - 1).IsEqualTo(1).Because(map);
+        await Assert.That(string.Join(' ', Regex.Matches(map, "<div class=\"left\" data-row=\"([^\"]+)\"").Select(static row => row.Groups[1].Value))).IsEqualTo("c-401-0 c-403-0 c-402-0");
+    }
+
     /// <summary>The facts for a test that draws a page straight from a view.</summary>
     private static PageFacts Facts() => new()
     {

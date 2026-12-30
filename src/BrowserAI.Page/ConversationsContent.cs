@@ -197,7 +197,8 @@ internal static class ConversationsContent
 
         string? lastWindow = null;
 
-        foreach (var conversation in board.Conversations)
+        // In the order of the list, where the tabs of one VS Code window stand together.
+        foreach (var conversation in PageContent.ByWindow(board.Conversations, conversation => conversation.Connection.Window).SelectMany(static group => group.Items))
         {
             var label = conversation.Connection.Window is { } window && !string.Equals(window.Key, lastWindow, StringComparison.Ordinal)
                 ? "<div class=\"group-label\">" + PageIcons.Of("code") + PageContent.Text(window.Label()) + "</div>"
