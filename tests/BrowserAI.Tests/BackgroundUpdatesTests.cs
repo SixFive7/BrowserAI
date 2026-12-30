@@ -903,8 +903,10 @@ internal sealed class BackgroundUpdatesTests
 
         await AssertNothingEnded(rig);
 
-        // Nothing holds the update now, and both are asked again at the next check. The page says so.
+        // Nothing holds the update now, and both are asked again at the next check. The page says so, and the
+        // notification gives no moment.
         await Assert.That(updates.ReadCountdown().WaitAt(rig.Clock.GetUtcNow()).Wait).IsEqualTo(UpdateWait.NothingHolds);
+        await Assert.That(UpdateToastContent.ReadyData(updates.ReadCountdown(), rig.Clock.GetUtcNow(), TimeZoneInfo.Utc, default).Values[UpdateToastContent.WhenField]).IsEqualTo("no countdown");
         await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
 
         rig.Clock.Advance(BackgroundUpdates.CheckInterval - BackgroundUpdates.ReadyToEndBound);
