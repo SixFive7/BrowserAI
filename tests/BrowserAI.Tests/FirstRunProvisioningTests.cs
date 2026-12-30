@@ -198,6 +198,18 @@ internal sealed class FirstRunProvisioningTests
         await Assert.That((bool?)navigate["isError"]).IsNotEqualTo(true);
         await Assert.That(TextOf(navigate)).Contains("Page URL: data:text/html");
 
+        // The session is open, so a reinstall is refused. It is asked for here and nowhere else over the published program,
+        // because a session can close before the call arrives, and these are browsers that nobody else uses.
+        // Before the waits for the helpers: one of those can last longer than the session's idle time.
+        var reinstall = await CallAsync(client, SessionToolSurface.ReinstallBrowser, new JsonObject
+        {
+            ["browser"] = SessionManager.DefaultBrowser,
+        });
+
+        await Assert.That((bool?)reinstall["isError"]).IsTrue();
+        await Assert.That(TextOf(reinstall)).Contains(session);
+        await Assert.That(TextOf(reinstall)).Contains("no force option");
+
         // Each helper gets its own wait: upstream installs one component at a time, and Chromium's
         // marker lands when ffmpeg's download begins. An install that leaves one out has failed. The
         // headless shell stands before both in browsers.json, so one that was coming would be there by
@@ -208,17 +220,6 @@ internal sealed class FirstRunProvisioningTests
 
             await Assert.That(came).IsTrue().Because($"{helper}: {failed ?? "the marker did not land within the patience, and BrowserAI's log reported no failure"}");
         }
-
-        // The session is open, so a reinstall is refused. It is asked for here and nowhere else over the published program,
-        // because a session can close before the call arrives, and these are browsers that nobody else uses.
-        var reinstall = await CallAsync(client, SessionToolSurface.ReinstallBrowser, new JsonObject
-        {
-            ["browser"] = SessionManager.DefaultBrowser,
-        });
-
-        await Assert.That((bool?)reinstall["isError"]).IsTrue();
-        await Assert.That(TextOf(reinstall)).Contains(session);
-        await Assert.That(TextOf(reinstall)).Contains("no force option");
 
         // What landed is what the payload pins, without the headless shell.
         await Assert.That(File.Exists(Path.Combine(installed, "chrome-win64", "chrome.exe"))).IsTrue();
