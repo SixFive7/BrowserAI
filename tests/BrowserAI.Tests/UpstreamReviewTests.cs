@@ -59,14 +59,17 @@ internal sealed class UpstreamReviewTests
         await Assert.That(string.Join(Environment.NewLine, defective)).IsEmpty();
     }
 
-    /// <summary>An upstream in one file and not in the other moves unwatched, or is watched and never reviewed.</summary>
+    /// <summary>
+    /// An upstream in one file and not in the other moves unwatched, or is watched and never reviewed. And the version that
+    /// the daily check calls reviewed is the one of the review, or the check compares upstream with something else.
+    /// </summary>
     [Test]
     public async Task TheReviewedUpstreamsAreTheOnesTheDriftCheckResolves()
     {
         using var drift = JsonDocument.Parse(await ReadAsync("upstream/check.json"));
 
-        var watched = drift.RootElement.GetProperty("resolved").EnumerateObject().Select(upstream => upstream.Name).Order(StringComparer.Ordinal);
-        var reviewed = (await UpstreamsAsync()).Select(upstream => upstream.Name).Order(StringComparer.Ordinal);
+        var watched = drift.RootElement.GetProperty("resolved").EnumerateObject().Select(static upstream => $"{upstream.Name} {upstream.Value.GetProperty("reviewed").GetString()}").Order(StringComparer.Ordinal);
+        var reviewed = (await UpstreamsAsync()).Select(static upstream => $"{upstream.Name} {upstream.Reviewed}").Order(StringComparer.Ordinal);
 
         await Assert.That(string.Join(", ", reviewed)).IsEqualTo(string.Join(", ", watched));
     }
