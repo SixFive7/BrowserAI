@@ -527,6 +527,37 @@ internal sealed class UpdatePageTests
     }
 
     /// <summary>
+    /// A newer version can arrive while the install of the one before it still looks for a program in its way. A click for
+    /// the newer one is refused then, and its tab says so. It works once the first install has ended.
+    /// </summary>
+    [Test]
+    public async Task AClickForANewerVersionIsNotTakenForTheInstallThatRuns()
+    {
+        const string Refused = "The update waiting is 1.3.0, not 1.2.0, so nothing was installed.";
+
+        var first = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = await PageRig.CreateAsync(holds: new ScriptedHolds(Held()) { Later = first });
+
+        _ = await rig.HandOutAsync(PageKind.Update);
+
+        using var stream = await rig.StreamAsync(rig.Gate.Root, 1, "update");
+
+        await Assert.That(await pressedAsync("1.2.0")).IsEqualTo(204);
+        await Assert.That(await pressedAsync("1.2.0")).IsEqualTo(204).Because("this is the install that runs");
+        await Assert.That(await pressedAsync("1.3.0")).IsEqualTo(404).Because("nothing would remember this click");
+
+        first.SetResult(Refused);
+
+        await Assert.That(await StateContainingAsync(stream, Refused)).IsNotNull();
+        await Assert.That(await pressedAsync("1.3.0")).IsEqualTo(204);
+        await Assert.That(await StateContainingAsync(stream, "Installing BrowserAI 1.3.0: ")).IsNotNull();
+
+        async Task<int> pressedAsync(string version) =>
+            (await rig.ActAsync($$"""{"action":"install-now","version":"{{version}}"}""")).Status;
+    }
+
+    /// <summary>
     /// Every tab gets a new state once what keeps the update waiting has changed, which is read once a second.
     /// </summary>
     [Test]
@@ -687,6 +718,9 @@ internal sealed class UpdatePageTests
         /// <summary>What <see cref="InstallNowAsync"/> answers: <see langword="null"/> once the install started.</summary>
         public string? Answer { get; set; }
 
+        /// <summary>What answers every install in place of <see cref="Answer"/>, once a test ends it.</summary>
+        public TaskCompletionSource<string?>? Later { get; init; }
+
         public ConcurrentQueue<string> Asked { get; } = new();
 
         public Task<UpdateHoldSnapshot> ReadAsync() => Task.FromResult(Snapshot);
@@ -696,7 +730,7 @@ internal sealed class UpdatePageTests
         public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken)
         {
             Asked.Enqueue(version);
-            return Task.FromResult(Answer);
+            return Later?.Task ?? Task.FromResult(Answer);
         }
     }
 }

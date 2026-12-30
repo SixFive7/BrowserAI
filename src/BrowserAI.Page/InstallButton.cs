@@ -12,7 +12,10 @@ namespace BrowserAI.Page;
 internal sealed class InstallButton(IUpdateHolds holds, TimeProvider clock, Action push)
 {
     private readonly Lock _gate = new();
-    private bool _installing;
+
+    /// <summary>The version whose install runs, or <see langword="null"/>.</summary>
+    private string? _installing;
+
     private PageNote? _note;
 
     /// <summary>What the update page says about the install that runs or was refused, or <see langword="null"/>.</summary>
@@ -35,11 +38,14 @@ internal sealed class InstallButton(IUpdateHolds holds, TimeProvider clock, Acti
     {
         lock (_gate)
         {
-            _note = _installing ? _note : null;
+            _note = _installing is null ? null : _note;
         }
     }
 
-    /// <summary>Installs the version that the page showed.</summary>
+    /// <summary>
+    /// Installs the version that the page showed. While an install runs, a second click for that version counts as taken.
+    /// One for another version does not, and its tab says so, because nothing remembers it.
+    /// </summary>
     public bool Press(string? version)
     {
         if (version is not { Length: > 0 })
@@ -49,12 +55,12 @@ internal sealed class InstallButton(IUpdateHolds holds, TimeProvider clock, Acti
 
         lock (_gate)
         {
-            if (_installing)
+            if (_installing is { } running)
             {
-                return true;
+                return string.Equals(running, version, StringComparison.OrdinalIgnoreCase);
             }
 
-            _installing = true;
+            _installing = version;
 
             _note = new PageNote($"Installing BrowserAI {version}: first a look whether another program is in its way, then every browser closes and every conversation is disconnected.");
         }
@@ -88,7 +94,7 @@ internal sealed class InstallButton(IUpdateHolds holds, TimeProvider clock, Acti
         // and how to get the page back.
         lock (_gate)
         {
-            _installing = false;
+            _installing = null;
             _note = refused;
         }
 
