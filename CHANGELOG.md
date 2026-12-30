@@ -43,9 +43,11 @@ this PC*, under *Your AI apps*. Everything else that an agent does in the browse
 **BrowserAI goes around a fault in .NET 11**, the software of Microsoft that it is built with. When very
 much was going on at once, that fault could end BrowserAI, and every browser with it.
 
-**It takes better care of your sessions.** Other people's accounts on your PC cannot read the logins of
-a new session, wherever its folder is. Deleting a session leaves the other sessions in its folder alone.
-An agent is stopped once before it opens a session folder that somebody else made.
+**It takes better care of your sessions.** Other people's accounts on your PC cannot open the browser
+profile of a new session, where its logins are. Keep the whole session in your own user folder all the
+same: a recording that an agent asks for lies beside the profile and can hold a login too. Deleting a
+session leaves the other sessions in its folder alone. An agent is stopped once before it opens a session
+folder that somebody else made.
 
 The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions keep their logins.
 
@@ -70,8 +72,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🔒 **BrowserAI's page has a longer address, and a link that you saved to it no longer opens.**
   The new part is a random name that belongs to your PC. Your browser sends the page's cookie to
   addresses with that name only, so no other server on this PC can catch it, not even one that
-  another Windows user runs. Open the page from the Start Menu once. The new address stays the same
-  after a restart of BrowserAI, as the old one did.
+  another Windows user runs. Open the page from the Start Menu, and do so again whenever a link that you
+  saved to it does not open: the key that opens the page is new each time BrowserAI starts.
 
 - 🔒 **The BrowserAI that you download takes its updates from GitHub and from nowhere else.**
   At an install you could name another place, with `BROWSERAI_UPDATE_FEED`. A program that sets such a
@@ -81,8 +83,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   Whoever made such a folder also chose its browser profile, which can hold an add-on or a proxy that
   reads what is typed. BrowserAI sees it when it never opened the folder and the session's record
   names another one, or none. A session of your own that you copied opens as before. One that you moved does so
-  until BrowserAI starts again, and is held back once after that. A session in which the profile, the
-  output or the downloads are a link to another place is refused.
+  until BrowserAI starts again, and is held back once after that. A session in which one of the folders
+  that BrowserAI makes there, such as the profile, the output or the downloads, is a link to another place
+  is refused.
 
 - 🔒 **An agent cannot run code of its own on your PC until you switch that on.**
   The tool `browser_run_code_unsafe` runs code outside the page, as a program of yours, with all your files
@@ -97,7 +100,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   moment, that agent could have BrowserAI write a file anywhere in your user folder. Windows now refuses
   these links to the browser and to all that runs with it. You can meet this yourself, when you save or
   open a file in the window of a session's browser and go through a link that you made: choose the folder
-  that it leads to. A session, and BrowserAI's own folders, may still lie behind a link.
+  that it leads to. A session, and BrowserAI's own folders, may still lie behind a link. On a Windows that
+  does not have this protection the session opens without it, and its log has a warning.
 
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. In a folder with more than 10,000 files and
@@ -424,11 +428,12 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   and your AI apps got no browser. The task now comes first, and an app that was not reached in time is set
   up when BrowserAI starts.
 
-- 🐛 **An update waits for a session that was made inside BrowserAI's own program folder.**
-  An install empties that folder, `%LocalAppData%\BrowserAI.app`, and the logins of such a session went
-  with it. The **Update** page now names the session's folder. Move that folder to another place or let an
-  agent destroy the session, and the update goes on. Nothing is installed before BrowserAI has looked for
-  such a session in the whole folder. BrowserAI 2.1.0 does not look yet, so the update to this version
+- 🐛 **An update waits for a session that was made inside the program folder that it replaces.**
+  An install empties that folder, `%LocalAppData%\BrowserAI.app\current`, and the logins of such a session
+  went with it. The **Update** page now names the session's folder. Move that folder to another place, once
+  its browser is closed and the conversation that used it has ended, or let an agent destroy the session,
+  and the update goes on. Nothing is installed before BrowserAI has looked for such a session in the whole
+  folder. BrowserAI 2.1.0 does not look yet, so the update to this version
   takes such a session along and puts it back in its place at once. The installer does the same when you
   run it over the BrowserAI that is there, also to repair one that misses files.
 
@@ -460,11 +465,14 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   is not stored as text stays as it is too, and a folder with a semicolon in its name is no longer added
   again at each update.
 
-- 🐛 **Removing BrowserAI leaves `browserai:` links alone when they belong to another program by then.**
-  It took parts of that program's registration away. The same goes for the clicks on notifications.
+- 🐛 **BrowserAI leaves `browserai:` links alone when they belong to another program by then.**
+  Installing and updating took them over, and removing BrowserAI took parts of that program's registration
+  away. A folder button on BrowserAI's page may then open nothing: open the folder that stands beside it in
+  Explorer yourself. Removing BrowserAI leaves the clicks on notifications alone in the same way.
 
-- 🐛 **Install now installs the version that you see, also when a newer one has just been downloaded.**
-  The older package was gone by then, and the install failed.
+- 🐛 **Install now no longer fails when a newer version has just taken the place of the one you see.**
+  The older package was gone by then. The click now installs nothing and closes nothing, and the answer
+  names the version that waits: click again to install that one.
 
 - 🐛 **A notification of BrowserAI no longer stays or comes back after it stopped being true.**
   *Ready to install* could take the place of the one that says that the install failed. The one that asks
@@ -568,12 +576,13 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🔒 **A web page can no longer pass for another one through its title when a tool of a page is called.**
   The call is refused when the list of tabs does not say for certain which page is in front.
 
-- 🔒 **Other accounts on your PC can no longer read the logins of a session in a new folder.**
+- 🔒 **Other accounts on your PC can no longer open the browser profile of a session in a new folder.**
   A session in a folder that others can read, such as one made on `C:\`, let them into the browser's
   profile: what sites keep there to know you, and in Firefox the cookies as well. The folder `profile`
-  is now open to your account, Windows and the administrators only. What the session writes for the
-  agent, such as screenshots and downloads, keeps the permissions of the folder around it. A session
-  you already have stays as it is, and so does a folder `profile` that was there before the session: to
+  is now open to your account, Windows and the administrators only, on a drive that has permissions. What the
+  session writes for the agent, such as screenshots and downloads, keeps the permissions of the folder around
+  it. That can be a login too, in a network recording or in a login that an agent saved to a file, so keep
+  the whole session in your own user folder when other people use the PC. A session you already have stays as it is, and so does a folder `profile` that was there before the session: to
   protect those logins, copy the session's folder into your own user folder and delete the old one.
 
 - 🐛 **A session on a drive that is not connected stays in the list.**
