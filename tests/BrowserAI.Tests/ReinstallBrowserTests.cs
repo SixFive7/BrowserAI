@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
@@ -86,17 +87,23 @@ internal sealed class ReinstallBrowserTests
     }
 
     /// <summary>
-    /// A BrowserAI whose own files are incomplete could delete a browser and not install one, so it deletes nothing and
-    /// names the file.
+    /// A BrowserAI whose own files are incomplete, or that cannot write where a browser is downloaded to, could delete a
+    /// browser and not install one. So it deletes nothing and names the file or the folder.
     /// </summary>
     /// <param name="target">What is to be installed again.</param>
-    /// <param name="emptyNode">Whether <c>node.exe</c> is there and empty. Else <c>cli.js</c> is not there.</param>
+    /// <param name="fault">What stops an installer.</param>
     [Test]
-    [Arguments(ProvisionedBrowsers.Chromium, false)]
-    [Arguments(ProvisionedBrowsers.Shared, false)]
-    [Arguments(ProvisionedBrowsers.Chromium, true)]
-    [Arguments(ProvisionedBrowsers.Shared, true)]
-    public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target, bool emptyNode)
+    [Arguments(ProvisionedBrowsers.Chromium, "no cli.js")]
+    [Arguments(ProvisionedBrowsers.Shared, "no cli.js")]
+    [Arguments(ProvisionedBrowsers.Chromium, "an empty cli.js")]
+    [Arguments(ProvisionedBrowsers.Shared, "an empty cli.js")]
+    [Arguments(ProvisionedBrowsers.Chromium, "an empty node.exe")]
+    [Arguments(ProvisionedBrowsers.Shared, "an empty node.exe")]
+    [Arguments(ProvisionedBrowsers.Chromium, "a file where the downloads go")]
+    [Arguments(ProvisionedBrowsers.Shared, "a file where the downloads go")]
+    [Arguments(ProvisionedBrowsers.Chromium, "no right to write a download")]
+    [Arguments(ProvisionedBrowsers.Shared, "no right to write a download")]
+    public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target, string fault)
     {
         using var scratch = await ScratchDirectory.CreateAsync("reinstall-incomplete-payload");
 
@@ -123,25 +130,52 @@ internal sealed class ReinstallBrowserTests
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        if (emptyNode)
+        var downloads = BrowserProvisioner.DownloadDirectoryOf(browsers, target is ProvisionedBrowsers.Shared ? ProvisionedBrowsers.SharedInstallTarget : target);
+        var kept = Path.Combine(downloads, "of-another-download.zip");
+        var named = payload.PlaywrightMcpCli;
+
+        switch (fault)
         {
-            // In the payload that folder is a link to the real one.
-            Directory.Delete(Path.GetDirectoryName(payload.NodeExecutable)!);
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.NodeExecutable)!);
-            await File.WriteAllBytesAsync(payload.NodeExecutable, []);
+            case "no cli.js":
+                File.Delete(payload.PlaywrightMcpCli);
+                break;
+
+            case "an empty cli.js":
+                await File.WriteAllBytesAsync(payload.PlaywrightMcpCli, []);
+                break;
+
+            case "an empty node.exe":
+                // In the payload that folder is a link to the real one.
+                named = payload.NodeExecutable;
+                Directory.Delete(Path.GetDirectoryName(named)!);
+                _ = Directory.CreateDirectory(Path.GetDirectoryName(named)!);
+                await File.WriteAllBytesAsync(named, []);
+                break;
+
+            case "a file where the downloads go":
+                named = downloads;
+                await File.WriteAllTextAsync(Path.GetDirectoryName(downloads)!, "not a folder");
+                break;
+
+            default:
+                named = downloads;
+                _ = Directory.CreateDirectory(downloads);
+                await File.WriteAllTextAsync(kept, "half an archive");
+                break;
         }
-        else
-        {
-            File.Delete(payload.PlaywrightMcpCli);
-        }
+
+        using var denial = fault is "no right to write a download"
+            ? DirectoryDenial.Apply(downloads, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None)
+            : null;
 
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
         var text = TextOf(answer);
 
         await Assert.That((bool?)answer["isError"]).IsTrue().Because(text);
         await Assert.That(text).StartsWith("browserai_reinstall_browser was not run and nothing was changed: ");
-        await Assert.That(text).Contains(emptyNode ? payload.NodeExecutable : payload.PlaywrightMcpCli);
+        await Assert.That(text).Contains(named);
         await Assert.That(Volatile.Read(ref installs)).IsEqualTo(0);
+        await Assert.That(File.Exists(kept)).IsEqualTo(denial is not null);
 
         foreach (var directory in directories)
         {
@@ -216,6 +250,9 @@ internal sealed class ReinstallBrowserTests
         await InstallationMarker.WriteAsync(sessions.ChromiumDirectory);
 
         var held = Path.Combine(sessions.ChromiumDirectory, "held-open.bin");
+        var free = Path.Combine(sessions.ChromiumDirectory, "held-by-nobody.bin");
+
+        await File.WriteAllTextAsync(free, "goes with the rest");
 
         var before = Volatile.Read(ref installs);
 
@@ -228,6 +265,11 @@ internal sealed class ReinstallBrowserTests
 
             await Assert.That((bool?)answer["isError"]).IsTrue();
             await Assert.That(text).Contains(held);
+            await Assert.That(text).Contains("was only partly removed");
+
+            // What is left counts as no install, so that a later call downloads the browser again.
+            await Assert.That(File.Exists(free)).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsFalse();
 
             // Downloading on top of a tree that would not delete leaves a directory half old and half new
             // with an INSTALLATION_COMPLETE over it, and every later check stops at that marker.

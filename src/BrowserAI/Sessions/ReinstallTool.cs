@@ -179,7 +179,7 @@ internal sealed class ReinstallTool(
         var running = new List<RunningImage>();
 
         // Before anything is deleted, because there would be no browser after it.
-        if (await provisioner.WhyNoInstallCouldFollowAsync(directories).ConfigureAwait(false) is { } noInstall)
+        if (await provisioner.WhyNoInstallCouldFollowAsync(target, directories).ConfigureAwait(false) is { } noInstall)
         {
             return new ToolOutcome($"{SessionToolSurface.ReinstallBrowser} was not run and nothing was changed: {noInstall}", IsError: true);
         }

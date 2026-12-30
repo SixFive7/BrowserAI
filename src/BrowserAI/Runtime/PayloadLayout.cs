@@ -34,16 +34,17 @@ internal sealed class PayloadLayout(string? root = null)
     public string TraceViewer =>
         Path.Combine(Root, "mcp", "node_modules", "playwright-core", "lib", "vite", "traceViewer");
 
-    /// <summary>Checks that the payload's two required files exist, so that an incomplete payload names what is missing.</summary>
-    /// <exception cref="FileNotFoundException">One of them is missing.</exception>
+    /// <summary>Checks that the payload's two required files are there and not empty, so that an incomplete payload names what is missing.</summary>
+    /// <remarks>Node runs an empty script without an error, so nothing else would say so.</remarks>
+    /// <exception cref="FileNotFoundException">One of them is missing or empty.</exception>
     public void Verify()
     {
         foreach (var file in new[] { NodeExecutable, PlaywrightMcpCli })
         {
-            if (!File.Exists(file))
+            if (new FileInfo(file) is not { Exists: true, Length: > 0 })
             {
                 throw new FileNotFoundException(
-                    $"The payload is incomplete: '{file}' does not exist. Run build/payload/Build-Payload.ps1 -FromLock, or install BrowserAI again.",
+                    $"The payload is incomplete: '{file}' does not exist or is empty. Run build/payload/Build-Payload.ps1 -FromLock, or install BrowserAI again.",
                     file);
             }
         }

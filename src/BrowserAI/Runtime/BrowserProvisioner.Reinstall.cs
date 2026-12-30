@@ -93,20 +93,43 @@ internal sealed partial class BrowserProvisioner
     /// Why no install could follow when these folders were deleted, or <see langword="null"/> when one could. Asked before a
     /// reinstall deletes anything, and it asks all that an install is refused for.
     /// </summary>
+    /// <param name="target">What is installed again: a family, or <see cref="ProvisionedBrowsers.Shared"/>.</param>
     /// <param name="directories">The folders that the reinstall deletes.</param>
-    public async Task<string?> WhyNoInstallCouldFollowAsync(IReadOnlyList<string> directories)
+    public async Task<string?> WhyNoInstallCouldFollowAsync(string target, IReadOnlyList<string> directories)
     {
+        var downloads = DownloadDirectoryOf(BrowsersDirectory, ProvisionedBrowsers.IsShared(target) ? ProvisionedBrowsers.SharedInstallTarget : target);
+
         try
         {
-            await FileSystemThread.RunAsync(_payload.Verify).ConfigureAwait(false);
+            await FileSystemThread.RunAsync(() =>
+            {
+                _payload.Verify();
+                TryToWriteInHere(downloads);
+            }).ConfigureAwait(false);
         }
         catch (FileNotFoundException incomplete)
         {
             return incomplete.Message;
         }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return $"a browser is downloaded into '{downloads}', and no file can be made there. {refused.Message}";
+        }
 
         return await JobLauncher.WhyNotAProgramAsync(_payload.NodeExecutable).ConfigureAwait(false)
             ?? await ASessionInTheWayAsync(await ManifestAsync().ConfigureAwait(false), directories).ConfigureAwait(false);
+    }
+
+    /// <summary>Makes a folder, and a file in it that goes at once, which is how the start of an installer begins.</summary>
+    /// <remarks>
+    /// What is in the folder stays, because another process may be downloading into it. The file is empty: a full disk is
+    /// no reason to refuse, because the delete makes room.
+    /// </remarks>
+    private static void TryToWriteInHere(string directory)
+    {
+        _ = FileSystemThread.Here.CreateDirectory(directory);
+
+        File.OpenHandle(Path.Combine(directory, $"{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.Asynchronous | FileOptions.DeleteOnClose).Dispose();
     }
 
     /// <summary>Where each shared component is, or would be, in the order of <see cref="ProvisionedBrowsers.SharedComponents"/>.</summary>
