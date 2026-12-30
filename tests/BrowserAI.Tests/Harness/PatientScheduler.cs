@@ -38,6 +38,21 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
     /// <remarks>Asked once: a start that ran past the bound can still come, and a second ask would be a second start.</remarks>
     public Task<TaskReport> RunAsync(string name, string argument) => inner.RunAsync(name, argument);
 
+    /// <summary>Where a task of the real scheduler stands, read without changing it.</summary>
+    public static async Task<ScheduledTaskReading> StateOfAsync(string name)
+    {
+        var reading = new ScheduledTaskReading(ScheduledTaskState.Unknown, null);
+
+        _ = await Real.AskAsync(async () =>
+        {
+            reading = await ScheduledTasks.StateOfAsync(name);
+
+            return new TaskReport(reading.State is ScheduledTaskState.Unknown ? TaskChange.Failed : TaskChange.Registered, name);
+        });
+
+        return reading;
+    }
+
     /// <summary>Asks until the scheduler answers or <see cref="TestDefaults.ProcessHang"/> has passed.</summary>
     private async Task<(TaskReport Report, int Asked)> AskAsync(Func<Task<TaskReport>> ask)
     {

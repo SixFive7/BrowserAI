@@ -375,13 +375,40 @@ internal sealed partial class RealInstallerTests
             || PipeState.HasFreeInstanceNow(Pipe);
     }
 
-    /// <summary>Installs the suite's pack silently into a place, and gives the exit code of <c>Setup.exe</c>.</summary>
+    /// <summary>
+    /// Installs the suite's pack silently into a place, and gives the exit code of <c>Setup.exe</c>. After a 0 the
+    /// install has its task, or this fails with why not (<see cref="InstalledTask"/>).
+    /// </summary>
     /// <param name="setup">The suite's installer.</param>
     /// <param name="place">Where it goes, and what the installer is handed.</param>
     /// <param name="log">The file Velopack writes its own log to.</param>
     /// <returns>The exit code.</returns>
-    private static Task<int> InstallAsync(string setup, InstalledPlace place, string log) =>
-        RunAsync(setup, ["--silent", "--log", log, "--installto", place.InstallRoot], place);
+    private static async Task<int> InstallAsync(string setup, InstalledPlace place, string log)
+    {
+        var exitCode = await RunAsync(setup, ["--silent", "--log", log, "--installto", place.InstallRoot], place);
+
+        if (exitCode is 0)
+        {
+            await InstalledTask.EnsureAsync(
+                place.TaskName,
+                await PatientScheduler.StateOfAsync(place.TaskName),
+                await WhatTheHookSaidOfTheTaskAsync(place),
+                await SignInTask.SavedDefinitionAsync(place.InstallRoot),
+                await TestFiles.ReadSharedAsync(log),
+                PatientScheduler.Real);
+        }
+
+        return exitCode;
+    }
+
+    /// <summary>
+    /// The last line that an install hook of this place wrote about its task into the installer's log, or
+    /// <see langword="null"/> when none did.
+    /// </summary>
+    private static async Task<string?> WhatTheHookSaidOfTheTaskAsync(InstalledPlace place) =>
+        (await VelopackLogOfAsync(ReleaseLayout.TestPackId)).Split('\n').LastOrDefault(line =>
+            line.Contains($"-- sign-in task ({RegistrationIntent.Install}): ", StringComparison.Ordinal)
+            && line.Contains($"'{place.TaskName}'", StringComparison.Ordinal))?.TrimEnd('\r');
 
     /// <summary>Uninstalls a place silently, and gives the exit code of its <c>Update.exe</c>.</summary>
     private static Task<int> UninstallAsync(InstalledPlace place) => RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);

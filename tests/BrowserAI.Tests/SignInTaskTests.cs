@@ -883,6 +883,52 @@ internal sealed class SignInTaskTests
         await Assert.That(never.Left).IsEqualTo(6);
     }
 
+    /// <summary>
+    /// An installer test gets the task that a busy scheduler kept from the hook, from the definition that the hook
+    /// saved. A task that is missing for any other reason fails that test, with the hook's own line.
+    /// </summary>
+    [Test]
+    public async Task ATestsInstallGetsTheTaskThatTheSchedulerWasTooLateForAndNoOther()
+    {
+        const string Name = "BrowserAI.app.scratch sign-in installed-task-tests";
+        const string Saved = "<Task />";
+        const string SetupSaid = "the last line of the installer";
+
+        var missing = new ScheduledTaskReading(ScheduledTaskState.Missing, null);
+
+        var refused = ScheduledTasks.Failed($"register '{Name}'", "0x80070005, Access is denied.").Detail;
+        var tooLate = ScheduledTasks.Failed($"register '{Name}'", $"the scheduler did not answer within {ScheduledTasks.CallBound.TotalSeconds:F0} s").Detail;
+
+        var there = new ScratchLogonTasks();
+        await InstalledTask.EnsureAsync(Name, new ScheduledTaskReading(ScheduledTaskState.Ready, null), hookSaid: null, saved: null, SetupSaid, there);
+        await Assert.That(there.Calls).IsEmpty();
+
+        var registering = new ScratchLogonTasks();
+        await InstalledTask.EnsureAsync(Name, missing, tooLate, Saved, SetupSaid, registering);
+        await Assert.That(registering.Registered[Name]).IsEqualTo(Saved);
+
+        foreach (var (found, hookSaid, saved) in ((ScheduledTaskReading, string?, string?)[])
+        [
+            (missing, refused, Saved),
+            (missing, null, Saved),
+            (missing, tooLate, null),
+            (new ScheduledTaskReading(ScheduledTaskState.Disabled, null), tooLate, Saved),
+        ])
+        {
+            var tasks = new ScratchLogonTasks();
+            var failure = await Assert.That(() => InstalledTask.EnsureAsync(Name, found, hookSaid, saved, SetupSaid, tasks)).Throws<InvalidOperationException>();
+
+            await Assert.That(failure!.Message).Contains(hookSaid ?? "<none").And.Contains(SetupSaid).And.Contains($"'{Name}' is {found.State}");
+            await Assert.That(tasks.Calls).IsEmpty();
+        }
+
+        // One that will not take the definition either is said too.
+        var refusing = new ScratchLogonTasks { FailWith = "It still refuses." };
+        var still = await Assert.That(() => InstalledTask.EnsureAsync(Name, missing, tooLate, Saved, SetupSaid, refusing)).Throws<InvalidOperationException>();
+
+        await Assert.That(still!.Message).Contains("It still refuses.");
+    }
+
     /// <summary>A scheduler that gives one answer after another, and moves its clock by the time each one took.</summary>
     private sealed class SlowScheduler(ManualClock clock, params (TimeSpan Took, TaskReport Report)[] answers) : ILogonTasks
     {
