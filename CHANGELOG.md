@@ -455,7 +455,8 @@ puts each headline on the release page, with a link to its details.
   session do. An answer about a session that is in use, or the history of one, no longer says which
   program started it: that was a program of Windows. And a question that BrowserAI asks once before it
   goes on, such as whether to use a folder that holds files, counts as asked for the conversation that
-  read it.
+  read it. The description of `browser_tabs` says that a session with `captureNetwork` takes no
+  `isolatedContext` but `default`.
 
 - 🐛 **BrowserAI ends at once when a session's browser server has already ended.** At its end, an
   update and an uninstall it asked that server to close the browser, and waited a whole minute for
