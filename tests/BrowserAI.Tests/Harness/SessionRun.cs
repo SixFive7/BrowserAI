@@ -41,11 +41,11 @@ internal sealed record SessionRun
     public required bool HeldFileSurvivedTheDestroy { get; init; }
 
     /// <summary>The one capture, made at most once per test process.</summary>
-    public static Task<SessionRun> SharedAsync()
+    public static async Task<SessionRun> SharedAsync()
     {
-        SuiteRings.HoldABrowser();
+        await SuiteEnvironment.RequireWhatASharedRunStartsAsync().ConfigureAwait(false);
 
-        return Shared.Value;
+        return await Shared.Value.ConfigureAwait(false);
     }
 
     /// <summary>The text of a tool's answer.</summary>
@@ -61,8 +61,6 @@ internal sealed record SessionRun
 
     private static async Task<SessionRun> CaptureAsync()
     {
-        PublishedSlice.EnsureFresh();
-
         var root = Path.Combine(await ScratchRoot.PathAsync(), $"sessions-{Guid.NewGuid():N}");
         _ = Directory.CreateDirectory(root);
 

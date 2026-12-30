@@ -157,6 +157,52 @@ internal sealed class SuiteCasesTests
         }
     }
 
+    /// <summary>A run that many tests share is not started where its browser is not whole: the program would download one.</summary>
+    /// <remarks>On made-up readings. A browser that is not there at all skips the test, or fails it in a release run.</remarks>
+    [Test]
+    [Property("Ring", "Browser")]
+    public async Task ASharedRunAsksForItsBrowserBeforeItStarts()
+    {
+        SuiteEnvironment.InsteadOfTheMachine = MadeUpReadings.WholeMachine with
+        {
+            Capabilities = new Dictionary<SuiteCapability, (CapabilityState State, string Witness)>(MadeUpReadings.WholeMachine.Capabilities)
+            {
+                [SuiteCapability.ProvisionedChromium] = (CapabilityState.Partial, "a made-up reading"),
+            },
+            Publish = new PublishFreshnessReading(DateTime.UnixEpoch, Inputs: 1, Changed: [], Absence: null),
+        };
+
+        foreach (var share in new Func<Task>[] { SliceRun.SharedAsync, SessionRun.SharedAsync, PageToolRun.SharedAsync })
+        {
+            await Assert.That(share)
+                .Throws<InvalidOperationException>()
+                .WithMessageContaining("Chromium: a made-up reading. ", StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A test asks for the published program through <see cref="SuiteEnvironment"/>, which skips it where there is none and
+    /// has the run name it. <see cref="PublishedSlice.EnsureFresh"/> alone fails there, and the run does not know that the
+    /// test read the program.
+    /// </summary>
+    [Test]
+    public async Task ATestAsksForThePublishedProgramWhereTheRunKeepsTheList()
+    {
+        const string Bare = nameof(PublishedSlice) + "." + nameof(PublishedSlice.EnsureFresh) + "(";
+
+        var callers = new List<string>();
+
+        foreach (var file in RepositoryLayout.SourceFilesUnder(["tests"], ["*.cs"]))
+        {
+            if ((await RepositoryLayout.ReadCodeAsync(file)).Contains(Bare, StringComparison.Ordinal))
+            {
+                callers.Add(Path.GetRelativePath(Path.Combine(RepositoryLayout.Root.FullName, "tests", "BrowserAI.Tests"), file.FullName));
+            }
+        }
+
+        await Assert.That(callers).IsEquivalentTo([@"Harness\PublishedBackground.cs", @"Harness\SuiteEnvironment.cs"]);
+    }
+
     private static IEnumerable<MethodInfo> TestMethods() =>
         typeof(SuiteCasesTests).Assembly.GetTypes()
             .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))

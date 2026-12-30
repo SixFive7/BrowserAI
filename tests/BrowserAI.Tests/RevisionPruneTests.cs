@@ -801,7 +801,7 @@ internal sealed class RevisionPruneTests
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
 
         using var dataRoot = await ScratchDirectory.CreateUnderProfileAsync("prune-background-start");
 

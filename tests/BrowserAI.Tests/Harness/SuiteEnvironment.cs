@@ -142,6 +142,17 @@ internal static class SuiteEnvironment
         await RequireAsync(SuiteCapability.ProvisionedChromium, test);
     }
 
+    /// <summary>
+    /// Requires what a run needs that many tests share: the published program and a Chromium. Every test that shares one asks,
+    /// because the first of them starts it for all, and without a Chromium the program would download one.
+    /// </summary>
+    public static async Task RequireWhatASharedRunStartsAsync([CallerMemberName] string test = "")
+    {
+        SuiteRings.HoldABrowser();
+        await RequirePublishedSliceAsync(test);
+        await RequireProvisionedChromiumAsync(test);
+    }
+
     /// <summary>Requires a provisioned Firefox and the payload that drives it.</summary>
     public static async Task RequireProvisionedFirefoxAsync([CallerMemberName] string test = "")
     {
@@ -911,7 +922,7 @@ internal static class SuiteEnvironment
     internal static string RemedyFor(SuiteCapability capability) => capability switch
     {
         SuiteCapability.PublishedSlice => $"Run: {PublishedSlice.PublishCommand}",
-        SuiteCapability.RepositoryPayload => "Run: pwsh -File build/payload/Build-Payload.ps1",
+        SuiteCapability.RepositoryPayload => "Run: pwsh -File build/payload/Build-Payload.ps1 -FromLock",
         SuiteCapability.ProvisionedChromium => "Provision it: BrowserAI downloads it on first use, or run the suite once with a payload present.",
         SuiteCapability.ProvisionedFirefox => "Provision it: BrowserAI downloads it on first use of a Firefox session.",
         SuiteCapability.ClientCommandLine => $"Install the MCP client, so that '{ClaudeProgram}' is on PATH. Nothing is written to it: the real-client arms point it at a scratch configuration directory.",

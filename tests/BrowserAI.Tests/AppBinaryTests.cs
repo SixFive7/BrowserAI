@@ -24,19 +24,14 @@ internal sealed class AppBinaryTests
     /// console window on the person's screen. A Windows-subsystem binary never gets one.
     /// </summary>
     /// <remarks>
-    /// It reads the copy beside the test host, because the subsystem is the same in every configuration, and the
-    /// published binary when there is one, which catches a link that did not honour it.
+    /// It reads the copy beside the test host, because the subsystem is the same in every configuration.
+    /// <see cref="ThePublishedExecutableIsAWindowsSubsystemBinaryWithTheSameManifest"/> catches a link that did not honour it.
     /// </remarks>
     [Test]
     public async Task TheOneExecutableIsAWindowsSubsystemBinary()
     {
         await Assert.That(await PeSubsystem.OfAsync(BuiltBesideTheTestHost()))
             .IsEqualTo(PeSubsystem.WindowsGui);
-
-        if (File.Exists(PublishedSlice.Executable))
-        {
-            await Assert.That(await PeSubsystem.OfAsync(PublishedSlice.Executable)).IsEqualTo(PeSubsystem.WindowsGui);
-        }
 
         // The configuration app is a library, so its assembly has no entry point. This looks at the assembly and
         // not for a BrowserAI.exe in the project's output, where an old build's file stays behind.
@@ -65,7 +60,7 @@ internal sealed class AppBinaryTests
     [Property("Ring", "Program")]
     public async Task ThePublishedExecutableNamesNoFolderOfTheMachineItWasBuiltOn()
     {
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
 
         await Assert.That(await PdbPathsOfAsync(PublishedSlice.Executable)).IsEquivalentTo(["BrowserAI.pdb"]);
 
@@ -91,7 +86,7 @@ internal sealed class AppBinaryTests
     [Property("Ring", "Program")]
     public async Task ThePublishedExecutableRunsOnTheThreadPoolOfDotNet()
     {
-        PublishedSlice.EnsureFresh();
+        await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var binary = await File.ReadAllBytesAsync(PublishedSlice.Executable);
 
@@ -312,28 +307,7 @@ internal sealed class AppBinaryTests
     [Test]
     public async Task TheOneExecutablesEmbeddedManifestDeclaresCommonControlsLongPathsAndPerMonitorV2()
     {
-        foreach (var binary in Candidates(PublishedSlice.Executable))
-        {
-            var manifest = EmbeddedManifest.Of(binary);
-
-            await Assert.That(manifest is null ? $"{binary} carries no RT_MANIFEST at all" : string.Empty).IsEmpty();
-
-            // By name and by version: a 5.0.0.0 entry would satisfy a name-only check and bind the wrong library.
-            var declared = manifest!;
-
-            await Assert.That(declared).Contains("Microsoft.Windows.Common-Controls");
-            await Assert.That(declared).Contains("6.0.0.0");
-            await Assert.That(declared).Contains("6595b64144ccf1df");
-
-            await Assert.That(declared).Contains("<longPathAware");
-            await Assert.That(declared).Contains("true</longPathAware>");
-
-            await Assert.That(declared).Contains("<dpiAwareness");
-            await Assert.That(declared).Contains("PerMonitorV2</dpiAwareness>");
-
-            // Never elevation: BrowserAI installs per user, so nothing it does needs a UAC prompt.
-            await Assert.That(declared).Contains("asInvoker");
-        }
+        await DeclaresWhatItsWindowsNeedAsync(BuiltBesideTheTestHost());
 
         // The control: the probe's manifest is found and declares no common controls.
         var probe = EmbeddedManifest.Of(Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe"));
@@ -341,6 +315,40 @@ internal sealed class AppBinaryTests
         await Assert.That(probe is null ? "the test probe carries no RT_MANIFEST" : string.Empty).IsEmpty();
         await Assert.That(probe!).Contains("<assembly");
         await Assert.That(probe!.Contains("Microsoft.Windows.Common-Controls", StringComparison.Ordinal)).IsFalse();
+    }
+
+    /// <summary>The published program is linked anew, so it is read as well.</summary>
+    [Test]
+    [Property("Ring", "Program")]
+    public async Task ThePublishedExecutableIsAWindowsSubsystemBinaryWithTheSameManifest()
+    {
+        await SuiteEnvironment.RequirePublishedSliceAsync();
+
+        await Assert.That(await PeSubsystem.OfAsync(PublishedSlice.Executable)).IsEqualTo(PeSubsystem.WindowsGui);
+        await DeclaresWhatItsWindowsNeedAsync(PublishedSlice.Executable);
+    }
+
+    private static async Task DeclaresWhatItsWindowsNeedAsync(string binary)
+    {
+        var manifest = EmbeddedManifest.Of(binary);
+
+        await Assert.That(manifest is null ? $"{binary} carries no RT_MANIFEST at all" : string.Empty).IsEmpty();
+
+        // By name and by version: a 5.0.0.0 entry would satisfy a name-only check and bind the wrong library.
+        var declared = manifest!;
+
+        await Assert.That(declared).Contains("Microsoft.Windows.Common-Controls");
+        await Assert.That(declared).Contains("6.0.0.0");
+        await Assert.That(declared).Contains("6595b64144ccf1df");
+
+        await Assert.That(declared).Contains("<longPathAware");
+        await Assert.That(declared).Contains("true</longPathAware>");
+
+        await Assert.That(declared).Contains("<dpiAwareness");
+        await Assert.That(declared).Contains("PerMonitorV2</dpiAwareness>");
+
+        // Never elevation: BrowserAI installs per user, so nothing it does needs a UAC prompt.
+        await Assert.That(declared).Contains("asInvoker");
     }
 
     /// <summary>
@@ -417,17 +425,6 @@ internal sealed class AppBinaryTests
         }
 
         await Assert.That(string.Join("; ", elsewhere)).IsEmpty();
-    }
-
-    /// <summary>The executable the build puts beside the test host, and the published one where there is one.</summary>
-    private static IEnumerable<string> Candidates(string published)
-    {
-        yield return BuiltBesideTheTestHost();
-
-        if (File.Exists(published))
-        {
-            yield return published;
-        }
     }
 
     /// <summary>

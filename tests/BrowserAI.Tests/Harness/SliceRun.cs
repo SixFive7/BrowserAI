@@ -51,11 +51,11 @@ internal sealed record SliceRun(
     public const string OfferedProtocolVersion = "2025-11-25";
 
     /// <summary>The one capture, made at most once per test process.</summary>
-    public static Task<SliceRun> SharedAsync()
+    public static async Task<SliceRun> SharedAsync()
     {
-        SuiteRings.HoldABrowser();
+        await SuiteEnvironment.RequireWhatASharedRunStartsAsync().ConfigureAwait(false);
 
-        return Shared.Value;
+        return await Shared.Value.ConfigureAwait(false);
     }
 
     /// <summary>Every process that runs the Chromium under a browsers root, the browser and its children.</summary>
@@ -106,8 +106,6 @@ internal sealed record SliceRun(
 
     private static async Task<SliceRun> CaptureAsync()
     {
-        PublishedSlice.EnsureFresh();
-
         using var scratch = await ScratchDirectory.CreateAsync("slice");
 
         // The client's job also contains what is started here: when anything below throws, the

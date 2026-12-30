@@ -382,11 +382,11 @@ internal sealed class PageToolRun : IAsyncDisposable
     public string BetaUrl { get; private set; } = string.Empty;
 
     /// <summary>The one conversation, begun at most once per test process.</summary>
-    public static Task<PageToolRun> SharedAsync()
+    public static async Task<PageToolRun> SharedAsync()
     {
-        SuiteRings.HoldABrowser();
+        await SuiteEnvironment.RequireWhatASharedRunStartsAsync().ConfigureAwait(false);
 
-        return Shared.Value;
+        return await Shared.Value.ConfigureAwait(false);
     }
 
     /// <summary>Ends the shared conversation when there was one. One that did not start has cleaned up after itself.</summary>
@@ -428,8 +428,6 @@ internal sealed class PageToolRun : IAsyncDisposable
 
     private static async Task<PageToolRun> StartAsync()
     {
-        PublishedSlice.EnsureFresh();
-
         var scratch = await ScratchDirectory.CreateAsync("page-tools").ConfigureAwait(false);
         LoopbackSite? site = null;
         RawStdioClient? client = null;
