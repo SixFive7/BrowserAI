@@ -78,6 +78,9 @@ internal sealed partial class InstallerGuardTests
         var let = Between(module, "const sites = [", "];").Split(',').Select(static site => site.Trim(' ', '\''));
 
         await Assert.That(let).IsEquivalentTo(mirrors.Union(chromiums));
+
+        // Windows is asked about these, and about the place where the first sends every Chromium.
+        await Assert.That(InstallerNetwork.DownloadSites).IsEquivalentTo(mirrors.Union(chromiums).Append(new Uri(ChromiumsPlace).Host));
     }
 
     private static string Between(string text, string first, string last)

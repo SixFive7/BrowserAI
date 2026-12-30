@@ -186,7 +186,7 @@ internal static class SessionTimes
     public static TimeSpan ProvisioningLongestLook { get; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// How long the start of a browser's installer waits for Windows to say which proxy it uses. With a
+    /// How long the start of a browser's installer waits for Windows to say which proxy it uses for one site. With a
     /// proxy script Windows fetches and runs that first, and on a network without an answer it may look
     /// for one for a long time.
     /// </summary>

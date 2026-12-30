@@ -31,6 +31,9 @@ internal sealed partial record InstallerNetwork
     /// <summary>The variable it falls back to.</summary>
     private const string ProxyForAllVariable = "ALL_PROXY";
 
+    /// <summary>The variable that names the sites which are reached without the proxy.</summary>
+    private const string ExceptionsVariable = "NO_PROXY";
+
     /// <summary>What <see cref="InstallerGuard"/> says when a proxy wants to know who is asking.</summary>
     private const string SignInWanted = "answered by itself, with code 407";
 
@@ -40,8 +43,11 @@ internal sealed partial record InstallerNetwork
     /// <summary>What stands in the place of what is not repeated.</summary>
     private const string LeftOut = "(left out)";
 
-    /// <summary>The first of Playwright's mirrors. Windows can have another proxy per address, so it is asked about this one.</summary>
-    public static Uri DownloadSite { get; } = new("https://cdn.playwright.dev/");
+    /// <summary>
+    /// The sites that a download comes from: Playwright's own two, and after the first the one where that sends every
+    /// Chromium. Windows can have another way out for each of them.
+    /// </summary>
+    public static IReadOnlyList<string> DownloadSites { get; } = ["cdn.playwright.dev", "storage.googleapis.com", "playwright.download.prss.microsoft.com"];
 
     /// <summary>An installer that goes out without a proxy.</summary>
     public static InstallerNetwork Direct { get; } = new();
@@ -63,8 +69,14 @@ internal sealed partial record InstallerNetwork
 
     /// <summary>Finds the way out for one install.</summary>
     /// <remarks>
+    /// <para>
     /// A proxy in the environment wins, because somebody chose it for programs like this one. Windows is
     /// asked on a thread of its own: with a proxy script it may have to fetch and run that first.
+    /// </para>
+    /// <para>
+    /// Playwright looks for a proxy again at each redirect, so every site that Windows reaches without one becomes an
+    /// exception. The environment holds one proxy: where Windows names two, the first serves both.
+    /// </para>
     /// </remarks>
     /// <param name="environment">The environment the installer gets without this.</param>
     /// <param name="logger">Told what was found.</param>
@@ -86,24 +98,31 @@ internal sealed partial record InstallerNetwork
             }
         }
 
-        Uri? proxy;
+        var ways = new List<(string Site, Uri? Proxy)>();
 
         try
         {
             using var asking = new DedicatedThread("BrowserAI Windows proxy");
 
-            proxy = await asking.RunAsync(() => (windowsProxyFor ?? WindowsProxyFor)(DownloadSite))
-                .WaitAsync(SessionTimes.WindowsProxyAnswer).ConfigureAwait(false);
+            foreach (var site in DownloadSites)
+            {
+                var proxy = await asking.RunAsync(() => (windowsProxyFor ?? WindowsProxyFor)(new Uri($"https://{site}/")))
+                    .WaitAsync(SessionTimes.WindowsProxyAnswer).ConfigureAwait(false);
+
+                ways.Add((site, proxy));
+            }
         }
-#pragma warning disable CA1031 // Without an answer the installer goes out as it did before anybody asked.
+#pragma warning disable CA1031 // What Windows did say holds, and without any answer the installer goes out by itself.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
             ProvisioningLog.WindowsProxyIsUnknown(logger, failure);
-            return Direct;
         }
 
-        var network = Through(proxy);
+        var direct = ways.Where(static way => way.Proxy is null).Select(static way => way.Site);
+        var network = Through(
+            ways.Select(static way => way.Proxy).FirstOrDefault(static proxy => proxy is not null),
+            environment.GetValueOrDefault(ExceptionsVariable) is { Length: > 0 } own ? direct.Prepend(own) : direct);
 
         if (network.Proxy is { } used)
         {
@@ -122,13 +141,15 @@ internal sealed partial record InstallerNetwork
     /// The proxy goes along with its scheme. Playwright puts the address's own scheme before a value without
     /// one, and would then speak TLS to a proxy that speaks plain HTTP.
     /// </remarks>
-    internal static InstallerNetwork Through(Uri? proxy) =>
+    /// <param name="proxy">The proxy, or <see langword="null"/>.</param>
+    /// <param name="exceptions">What is reached without it, as <c>NO_PROXY</c> has it. Nothing at all stands for no exceptions.</param>
+    private static InstallerNetwork Through(Uri? proxy, IEnumerable<string> exceptions) =>
         proxy switch
         {
             null => Direct,
             _ when proxy.Scheme == Uri.UriSchemeHttp || proxy.Scheme == Uri.UriSchemeHttps => new InstallerNetwork
             {
-                Variables = [.. Direct.Variables, new(ProxyVariable, proxy.AbsoluteUri)],
+                Variables = [.. Direct.Variables, new(ProxyVariable, proxy.AbsoluteUri), new(ExceptionsVariable, string.Join(',', exceptions))],
                 Proxy = proxy.Authority,
             },
             _ => new InstallerNetwork { OfNoUse = $"{proxy.Scheme}://{proxy.Authority}" },

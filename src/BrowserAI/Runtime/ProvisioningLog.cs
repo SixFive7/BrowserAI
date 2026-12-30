@@ -132,11 +132,11 @@ internal static partial class ProvisioningLog
         Message = "Windows is set to the proxy {Proxy}, which the browser installer cannot use; it goes out without a proxy.")]
     public static partial void WindowsProxyIsOfNoUse(ILogger logger, string proxy);
 
-    /// <summary>Windows did not say which proxy it is set to, so the installer goes out without one.</summary>
+    /// <summary>Windows did not say for each site which proxy it is set to, so the installer goes out with what it did say, or without a proxy.</summary>
     [LoggerMessage(
         EventId = 78,
         Level = LogLevel.Warning,
-        Message = "Windows did not say which proxy it is set to; the browser installer goes out without one.")]
+        Message = "Windows did not say which proxy it is set to for every site of a browser's download; the installer goes out with what it did say, or without a proxy.")]
     public static partial void WindowsProxyIsUnknown(ILogger logger, Exception failure);
 
     /// <summary>What an install that broke off left would not all go, so the installer starts beside it and removes it itself.</summary>

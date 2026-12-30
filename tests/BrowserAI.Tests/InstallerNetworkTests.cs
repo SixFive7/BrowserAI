@@ -42,8 +42,69 @@ internal sealed class InstallerNetworkTests
         await Assert.That(network.Variables).Contains(new KeyValuePair<string, string>("NODE_USE_SYSTEM_CA", "1"));
         await Assert.That(network.Proxy).IsEqualTo("proxy.example:8080");
 
-        // Windows can have exceptions and a script, so it is asked about the address that is downloaded from.
-        await Assert.That(asked.Single().Host).IsEqualTo("cdn.playwright.dev");
+        // Windows can have exceptions and a script, so it is asked about every site that a download comes from.
+        await Assert.That(string.Join(" ", asked)).IsEqualTo("https://cdn.playwright.dev/ https://storage.googleapis.com/ https://playwright.download.prss.microsoft.com/");
+    }
+
+    /// <summary>
+    /// Each site of a download is reached the way Windows has for it, also the one where the first sends every Chromium.
+    /// What a person set as an exception stays one. Playwright's own code says which way it takes, from the environment
+    /// that its installer gets.
+    /// </summary>
+    /// <remarks>
+    /// The sites stand in the order of <see cref="InstallerNetwork.DownloadSites"/>: <c>one</c> and <c>two</c> are proxies,
+    /// <c>-</c> is no proxy, and <c>?</c> is a question that Windows does not answer.
+    /// </remarks>
+    /// <param name="windows">What Windows says of each site.</param>
+    /// <param name="exceptions">The person's own <c>NO_PROXY</c>, or <see langword="null"/>.</param>
+    /// <param name="taken">The way that Playwright takes to each site.</param>
+    [Test]
+    [Arguments("one one one", null, "one one one")]
+    [Arguments("one - one", null, "one - one")]
+    [Arguments("one - one", "localhost playwright.download.prss.microsoft.com", "one - -")]
+    [Arguments("one - one", "*", "- - -")]
+    [Arguments("- one -", null, "- one -")]
+    [Arguments("one - -", "localhost,.example", "one - -")]
+    [Arguments("- - -", "localhost", "- - -")]
+    [Arguments("one two -", null, "one one -")]
+    [Arguments("one ? -", null, "one one one")]
+    public async Task EverySiteIsReachedTheWayWindowsHasForIt(string windows, string? exceptions, string taken)
+    {
+        await SuiteEnvironment.RequireRepositoryPayloadAsync();
+
+        using var without = EnvironmentScope.WithoutProxies();
+        using var ofThePerson = new EnvironmentScope("NO_PROXY", exceptions);
+        using var scratch = await ScratchDirectory.CreateAsync("installer-ways");
+
+        var utilities = RepositoryPayload.Layout.PlaywrightFiles.Single(static file => file.EndsWith("utilsBundle.js", StringComparison.Ordinal));
+        var payload = await ScriptedPayload.CreateAsync(
+            Path.Combine(scratch.Path, "payload"),
+            $$"""
+            const { getProxyForUrl } = require('{{utilities.Replace('\\', '/')}}');
+            const sites = ['{{string.Join("', '", InstallerNetwork.DownloadSites)}}'];
+            console.log('ways: ' + sites.map(site => getProxyForUrl(`https://${site}/a.zip`) || '-').join(' '));
+            """);
+
+        var says = InstallerNetwork.DownloadSites.Zip(windows.Split(' ')).ToDictionary(static way => way.First, static way => way.Second);
+
+        using var run = await NodeInstallerRun.StartAsync(
+            payload,
+            ProvisionedBrowsers.Chromium,
+            Path.Combine(scratch.Path, "browsers"),
+            NullLogger.Instance,
+            address => says[address.Host] switch
+            {
+                "-" => null,
+                "?" => throw new InvalidOperationException("no answer"),
+                var name => new Uri($"http://{name}.example:8080"),
+            });
+
+        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
+        await run.OutputEndedAsync();
+
+        var ways = string.Join(" ", taken.Split(' ').Select(static way => way is "-" ? way : $"http://{way}.example:8080/"));
+
+        await Assert.That(run.Output.Trim()).IsEqualTo($"ways: {ways}");
     }
 
     [Test]

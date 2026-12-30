@@ -127,9 +127,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A browser can be downloaded behind a company's proxy, or with a company's own certificate.**
   The download now uses the proxy and the certificates that are set in Windows, also a proxy that a script
-  chooses. It knew neither, so on such a PC no browser arrived at all. When the proxy asks for a name and a
-  password, the answer says what to set. A proxy or a network that gives another file in the place of the
-  browser is refused, and the answer names it.
+  chooses, and goes past the proxy where Windows does. It knew neither, so on such a PC no browser arrived
+  at all. When the proxy asks for a name and a password, the answer says what to set. A proxy or a network
+  that gives another file in the place of the browser is refused, and the answer names it.
 
 - 🔒 **The password of a proxy is not repeated when a browser cannot be downloaded.**
   A password in `HTTPS_PROXY` with a character such as `#` or `/` stopped the download, and the whole
