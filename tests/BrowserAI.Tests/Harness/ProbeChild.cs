@@ -33,6 +33,9 @@ internal sealed class ProbeChild : IAsyncDisposable
 
     public ChildProcessSession Session { get; }
 
+    /// <summary>The folder that the transport was told to start the child in.</summary>
+    public string WorkingDirectory => _scratch.Path;
+
     /// <summary>What the child said about itself once it was running.</summary>
     public JsonObject Report { get; }
 

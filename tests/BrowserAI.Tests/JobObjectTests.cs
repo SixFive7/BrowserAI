@@ -181,23 +181,17 @@ internal sealed partial class JobObjectTests
     private static unsafe partial int NtQueryObject(nint handle, int objectInformationClass, void* objectInformation, uint objectInformationLength, uint* returnLength);
 
     [Test]
-    public async Task TheTransportsOwnJobIsConfiguredTheSameWay()
+    public async Task TheTransportsOwnJobHoldsItsChildAndIsConfiguredTheSameWay()
     {
         // The job a real transport creates, because one built by a test could drift from it.
         await using var child = await ProbeChild.StartAsync("job-transport");
 
+        // The pid the child reported about itself, so that a process in between cannot satisfy this.
+        await Assert.That(child.Session.Job.ProcessIds()).Contains(child.ReportedProcessId);
+
         await Assert.That(child.Session.Job.LimitFlags).IsEqualTo(KillOnJobCloseAndPriorityClass);
         await Assert.That(child.Session.Job.UiRestrictions).IsEqualTo(0u);
         await Assert.That(child.Session.Job.HandleIsInheritable).IsFalse();
-    }
-
-    [Test]
-    public async Task AChildIsAMemberOfTheJobBeforeItCanRunAnything()
-    {
-        await using var child = await ProbeChild.StartAsync("job-membership");
-
-        // The pid the child reported about itself, so that a process in between cannot satisfy this.
-        await Assert.That(child.Session.Job.ProcessIds()).Contains(child.ReportedProcessId);
     }
 
     [Test]

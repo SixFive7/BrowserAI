@@ -6,13 +6,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using BrowserAI.Protocol;
-using BrowserAI.Proxy;
-using BrowserAI.Runtime;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
@@ -38,7 +33,7 @@ internal sealed class DirectStdioClientTransportTests
     private const string AwkwardText = "back`tick it's <angled> café -- ünïcødé";
 
     [Test]
-    public async Task TheChildsDirectParentIsThisProcess()
+    public async Task TheChildRunsUnderThisProcessInTheFolderItWasTold()
     {
         await using var child = await ProbeChild.StartAsync("client-parent");
 
@@ -49,17 +44,10 @@ internal sealed class DirectStdioClientTransportTests
         // So the process the transport holds is the child itself, and its exit code, stderr and job are the
         // child's.
         await Assert.That(child.ReportedProcessId).IsEqualTo(child.Session.ProcessId);
-    }
 
-    [Test]
-    public async Task TheChildIsGivenTheWorkingDirectoryItWasTold()
-    {
-        await using var child = await ProbeChild.StartAsync("client-cwd");
-
-        // Without a working directory .NET passes null to CreateProcess, and the child silently starts in the
-        // test host's directory, where its relative paths would land.
-        var reported = (string)child.Report["workingDirectory"]!;
-        await Assert.That(reported).IsNotEqualTo(Environment.CurrentDirectory);
+        // In the folder that the transport was given. In any other the child's relative paths land somewhere else,
+        // and without a folder that is the test host's own.
+        await Assert.That(((string)child.Report["workingDirectory"]!).ToUpperInvariant()).IsEqualTo(child.WorkingDirectory.ToUpperInvariant());
     }
 
     [Test]
@@ -227,30 +215,7 @@ internal sealed class DirectStdioClientTransportTests
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         using var scratch = await ScratchDirectory.CreateAsync("child-ended-twice");
-        var work = Path.Combine(scratch.Path, "work");
-        _ = Directory.CreateDirectory(work);
-
-        var options = await ChildLaunch.CreateAsync(
-            RepositoryPayload.Layout,
-            BrowserAiPaths.BrowsersDirectory,
-            work,
-            Path.Combine(work, "playwright-mcp.config.json"),
-            BrowserConfiguration.Generate(new BrowserConfigurationRequest
-            {
-                Browser = ProvisionedBrowsers.Chromium,
-                Headless = true,
-                UserDataDirectory = Path.Combine(work, SessionLayout.ProfileFolderName),
-                OutputDirectory = Path.Combine(work, SessionLayout.OutputFolderName),
-                DownloadsDirectory = Path.Combine(work, SessionLayout.DownloadsFolderName),
-                Capabilities = BrowserConfiguration.GrantedCapabilities,
-            }),
-            name: "playwright-mcp[ended-twice]");
-
-        await using var child = await ChildConnection.ConnectAsync(
-            new DirectStdioClientTransport(options, NullLoggerFactory.Instance),
-            NullLoggerFactory.Instance,
-            "ended-twice/",
-            (_, _) => ValueTask.CompletedTask);
+        await using var child = await BrowserlessChild.ConnectAsync(scratch.Path, "ended-twice");
         using var held = await HeldAtItsEnd.StartAsync(child.Job!, scratch.Path);
 
         var first = child.DisposeAsync().AsTask();

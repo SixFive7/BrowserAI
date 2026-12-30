@@ -4,10 +4,8 @@
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
-using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -159,30 +157,7 @@ internal sealed class ProtocolSplitTests
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         using var scratch = await ScratchDirectory.CreateAsync("child-revision");
-        var work = Path.Combine(scratch.Path, "work");
-        _ = Directory.CreateDirectory(work);
-
-        var options = await ChildLaunch.CreateAsync(
-            RepositoryPayload.Layout,
-            BrowserAiPaths.BrowsersDirectory,
-            work,
-            Path.Combine(work, "playwright-mcp.config.json"),
-            BrowserConfiguration.Generate(new BrowserConfigurationRequest
-            {
-                Browser = ProvisionedBrowsers.Chromium,
-                Headless = true,
-                UserDataDirectory = Path.Combine(work, SessionLayout.ProfileFolderName),
-                OutputDirectory = Path.Combine(work, SessionLayout.OutputFolderName),
-                DownloadsDirectory = Path.Combine(work, SessionLayout.DownloadsFolderName),
-                Capabilities = BrowserConfiguration.GrantedCapabilities,
-            }),
-            name: "playwright-mcp[child-revision]");
-
-        await using var child = await ChildConnection.ConnectAsync(
-            new DirectStdioClientTransport(options, NullLoggerFactory.Instance),
-            NullLoggerFactory.Instance,
-            "child-revision/",
-            (_, _) => ValueTask.CompletedTask);
+        await using var child = await BrowserlessChild.ConnectAsync(scratch.Path, "child-revision");
 
         return child.NegotiatedProtocolVersion;
     }

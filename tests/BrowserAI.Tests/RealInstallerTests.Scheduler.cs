@@ -95,24 +95,6 @@ internal sealed partial class RealInstallerTests
         // A copy of the suite's own Chromium, so that the session below downloads nothing.
         await SeedTheProvisionedChromiumAsync(install.DataRoot);
 
-        // The way Setup.exe starts what it installed: a console, a launcher that is gone and the installer's variable.
-        // Velopack reads and clears that variable in an installed program only, so a copy outside an install
-        // still has it. Both end.
-        using (var elsewhere = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-copy"))
-        {
-            var copy = Path.Combine(elsewhere.Path, Path.GetFileName(install.App));
-
-            await TestFiles.CopyAsync(install.App, copy);
-
-            foreach (var program in (string[])[install.App, copy])
-            {
-                using var data = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-console");
-                await using var run = await OrphanedConsoleStart.BeginAsync(program, data.Path, startedByTheInstaller: true, TestDefaults.ProcessHang);
-
-                await run.HoldThatItEndsWithNobodyToServeAsync();
-            }
-        }
-
         // No background runs, so a person's start asks the scheduler for one.
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
 
@@ -243,7 +225,8 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>
     /// With no background a relay holds a call and then names why there is none: the task is missing, or it is
-    /// disabled. A person's start registers a missing task again, and is refused by a disabled one.
+    /// disabled. A person's start registers a missing task again, and is refused by a disabled one. The start that
+    /// Setup.exe makes ends by itself.
     /// </summary>
     /// <remarks>
     /// Two installs, so that the two holds, which last as long as a client's patience allows, run at the same
@@ -260,6 +243,24 @@ internal sealed partial class RealInstallerTests
 
         await Assert.That(missing.SetupExitCode).IsEqualTo(0).Because(await missing.EvidenceAsync());
         await Assert.That(disabled.SetupExitCode).IsEqualTo(0).Because(await disabled.EvidenceAsync());
+
+        // The way Setup.exe starts what it installed: a console, a launcher that is gone and the installer's variable.
+        // Velopack reads and clears that variable in an installed program only, so a copy outside an install
+        // still has it. Both end.
+        using (var elsewhere = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-copy"))
+        {
+            var copy = Path.Combine(elsewhere.Path, Path.GetFileName(missing.App));
+
+            await TestFiles.CopyAsync(missing.App, copy);
+
+            foreach (var program in (string[])[missing.App, copy])
+            {
+                using var data = await ScratchDirectory.CreateUnderProfileAsync("real-scheduler-console");
+                await using var run = await OrphanedConsoleStart.BeginAsync(program, data.Path, startedByTheInstaller: true, TestDefaults.ProcessHang);
+
+                await run.HoldThatItEndsWithNobodyToServeAsync();
+            }
+        }
 
         await SideBySideAsync(TheMissingTaskAsync(missing), TheDisabledTaskAsync(disabled));
     }

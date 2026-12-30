@@ -21,7 +21,7 @@ A process may break away only from a job with `JOB_OBJECT_LIMIT_BREAKAWAY_OK` or
 Between `Process.Start` and `AssignProcessToJobObject` the child runs, and what it starts then is in no job. `PROC_THREAD_ATTRIBUTE_JOB_LIST` puts it in the job at its creation. .NET has no way to ask for that, which is why BrowserAI calls `CreateProcessW` itself.
 - **Holds for:** build 26300
 - **Relied on by:** `JobLauncher.Start`
-- **Check again:** `JobObjectTests.AChildIsAMemberOfTheJobBeforeItCanRunAnything`.
+- **Check again:** `JobObjectTests.TheProductAssignsThroughTheAttributeListAndNeverAfterTheFact` and `JobObjectTests.TheTransportsOwnJobHoldsItsChildAndIsConfiguredTheSameWay`.
 
 ### A child inherits every inheritable handle in the process, unless the start lists them
 Redirected streams need `bInheritHandles`, and that hands over all inheritable handles, also the pipe ends of another start on another thread. A child with a copy of a sibling's pipe keeps that pipe open, and one with the job's handle keeps the job alive after BrowserAI has ended. `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` makes the set exact.

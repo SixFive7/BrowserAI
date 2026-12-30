@@ -7,7 +7,6 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using System.Text.RegularExpressions;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -21,10 +20,9 @@ namespace BrowserAI.Tests;
 /// installer runs in most of these tests, behind a proxy of the test's own on this PC, so nothing is downloaded.
 /// </summary>
 /// <remarks>
-/// They run beside nothing, because two of them have Node trust a certificate of the test's own, which takes a
-/// variable in this process's environment.
+/// The tests in this file run beside nothing, because they change this process's environment: they take the proxies of
+/// whoever runs them away, and most have Node trust a certificate of the test's own.
 /// </remarks>
-[NotInParallel]
 internal sealed partial class InstallerGuardTests
 {
     /// <summary>
@@ -37,6 +35,7 @@ internal sealed partial class InstallerGuardTests
     /// </remarks>
     /// <param name="ways">How the proxy answers.</param>
     [Test]
+    [NotInParallel]
     [Arguments("a redirect")]
     [Arguments("a whole download")]
     public async Task AProxyThatAnswersForTheDownloadSiteGetsNoBrowserInstalled(string ways)
@@ -67,6 +66,7 @@ internal sealed partial class InstallerGuardTests
     /// sends the installer, as it does for every Chromium.
     /// </summary>
     [Test]
+    [NotInParallel]
     public async Task ABrowserComesFromThePlaceThatItsOwnSiteNames()
     {
         using var scratch = await ScratchDirectory.CreateAsync("installer-guard-sites");
@@ -94,6 +94,7 @@ internal sealed partial class InstallerGuardTests
 
     /// <summary>A site of Playwright's that sends the installer to an address without encryption is not followed there.</summary>
     [Test]
+    [NotInParallel]
     public async Task ASiteThatSendsTheInstallerToAnAddressWithoutEncryptionIsNotFollowed()
     {
         using var scratch = await ScratchDirectory.CreateAsync("installer-guard-plain");
@@ -119,6 +120,7 @@ internal sealed partial class InstallerGuardTests
     /// then nothing of BrowserAI's own runs but the module.
     /// </remarks>
     [Test]
+    [NotInParallel]
     [Arguments(true)]
     [Arguments(false)]
     public async Task ASessionMovedInDuringTheDownloadIsThereAfterIt(bool succeeds)
@@ -152,90 +154,6 @@ internal sealed partial class InstallerGuardTests
         await Assert.That(File.Exists(Path.Combine(to, SessionLayout.ProfileFolderName, "Default", "Login Data"))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(directory, "chrome-win64", "chrome.exe"))).IsEqualTo(succeeds);
     }
-
-    /// <summary>Whatever runs in the installer's process, no request goes out to another site or past the module.</summary>
-    /// <remarks>A script stands in the installer's place, on the payload's own Node.</remarks>
-    [Test]
-    public async Task NoOtherRequestLeavesTheInstaller()
-    {
-        await SuiteEnvironment.RequireRepositoryPayloadAsync();
-
-        using var scratch = await ScratchDirectory.CreateAsync("installer-guard-others");
-        await using var stranger = LocalServer.Answering(Download());
-
-        var payload = new PayloadLayout(Path.Combine(scratch.Path, "payload"));
-
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(payload.PlaywrightMcpCli)!);
-        await PathAliases.JunctionAsync(Path.GetDirectoryName(payload.NodeExecutable)!, Path.GetDirectoryName(RepositoryPayload.Layout.NodeExecutable)!);
-
-        await File.WriteAllTextAsync(
-            payload.PlaywrightMcpCli,
-            $$"""
-            const { fork } = require('node:child_process');
-            const plain = '{{stranger.Address}}';
-            const ways = {
-              'http.request': () => require('node:http').request(plain),
-              'http.get': () => require('node:http').get(plain),
-              'https.get': () => require('node:https').get('https://cdn.playwright.dev/'),
-              'https.request': () => require('node:https').request('https://127.0.0.1:9/', {}, () => {}),
-              'another port': () => require('node:https').request('https://cdn.playwright.dev:444/', {}, () => {}),
-              'http2': () => require('node:http2').connect(plain),
-              'fetch': () => fetch(plain),
-            };
-            for (const [name, ask] of Object.entries(ways)) {
-              let said = 'went out';
-              try { ask(); } catch (failure) { said = failure.message; }
-              console.log(`${process.argv[2] === 'again' ? 'its child' : 'itself'}, ${name}: ${said}`);
-            }
-            if (process.argv[2] !== 'again') fork(__filename, ['again']);
-            """);
-
-        using var run = await NodeInstallerRun.StartAsync(payload, ProvisionedBrowsers.Chromium, Path.Combine(scratch.Path, "browsers"), NullLogger.Instance, _ => null);
-
-        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
-        await run.OutputEndedAsync();
-
-        var said = run.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-
-        await Assert.That(said.Length).IsEqualTo(14).Because(run.Output);
-        await Assert.That(said.Where(static line => !line.Contains(": BrowserAI refused this download: ", StringComparison.Ordinal))).IsEmpty();
-        await Assert.That(stranger.Asked).IsEmpty();
-    }
-
-    /// <summary>The module lets out what the Playwright in the payload asks for, and nothing beside it.</summary>
-    /// <remarks>An upgrade of Playwright that downloads from another site fails here, before a user finds no browser.</remarks>
-    [Test]
-    public async Task TheSitesAreThoseOfThePlaywrightInThePayload()
-    {
-        await SuiteEnvironment.RequireRepositoryPayloadAsync();
-
-        var bundle = await File.ReadAllTextAsync(Path.Combine(RepositoryPayload.Layout.Root, "mcp", "node_modules", "playwright-core", "lib", "coreBundle.js"));
-        var module = await File.ReadAllTextAsync(RepositoryLayout.ProductFile("Runtime", InstallerGuard.FileName).FullName);
-
-        var mirrors = Sites(Between(bundle, "PLAYWRIGHT_CDN_MIRRORS = [", "];"));
-        var chromiums = Sites(Between(Between(bundle, "function cftUrl(", "\n}"), "mirrors: [", "]"));
-
-        // The control: both lists were found.
-        await Assert.That(mirrors).IsNotEmpty();
-        await Assert.That(chromiums).IsNotEmpty();
-
-        var let = Between(module, "const sites = [", "];").Split(',').Select(static site => site.Trim(' ', '\''));
-
-        await Assert.That(let).IsEquivalentTo(mirrors.Union(chromiums));
-    }
-
-    private static string Between(string text, string first, string last)
-    {
-        var from = text.IndexOf(first, StringComparison.Ordinal);
-
-        return from < 0 ? string.Empty : text[(from + first.Length)..text.IndexOf(last, from + first.Length, StringComparison.Ordinal)];
-    }
-
-    private static List<string> Sites(string list) =>
-        [.. Address().Matches(list).Select(static found => new Uri(found.Value).Authority).Distinct()];
-
-    [GeneratedRegex(@"https?://[^""\s]+")]
-    private static partial Regex Address();
 
     /// <summary>Where Playwright's own site sends every download of Chromium.</summary>
     private const string ChromiumsPlace = "https://storage.googleapis.com/chrome-for-testing-public/1.2.3.4/win64/chrome-win64.zip";

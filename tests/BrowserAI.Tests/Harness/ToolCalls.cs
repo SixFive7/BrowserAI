@@ -68,10 +68,12 @@ internal static class ToolCalls
 
     /// <summary>The merged configuration of a Playwright server, as <c>browser_get_config</c> reports it.</summary>
     /// <remarks>Playwright puts a heading around every text, so the JSON is cut out of the answer.</remarks>
-    public static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child)
-    {
-        var text = TextOf(await CallAsync(child, "browser_get_config", []));
+    public static async Task<JsonObject> ResolvedConfigAsync(RawStdioClient child) =>
+        ResolvedConfigIn(TextOf(await CallAsync(child, "browser_get_config", [])));
 
+    /// <summary>The configuration in the text of an answer of <c>browser_get_config</c>.</summary>
+    public static JsonObject ResolvedConfigIn(string text)
+    {
         var start = text.IndexOf('{', StringComparison.Ordinal);
         var end = text.LastIndexOf('}', StringComparison.Ordinal);
 

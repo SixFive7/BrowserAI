@@ -788,30 +788,6 @@ internal sealed partial class StraySweepTests
     /// </remarks>
     [Test]
     [NotInParallel(SweepGroup)]
-    public async Task TwoSweepersContendingForOneMachineWideNameSerialiseRatherThanBothRunning()
-    {
-        using var scratch = await ScratchDirectory.CreateAsync("sweep-two-sweepers");
-
-        await Assert.That(LockScopes.Sweep).StartsWith(@"Global\");
-        await Assert.That(LockScopes.Sweep).DoesNotContain(@"Local\");
-
-        var ready = Path.Combine(scratch.Path, "held.json");
-        using var scope = new JobObjectScope();
-
-        _ = await scope.LaunchAsync(ProbeExecutable, scratch.Path, "session-hold-named", LockScopes.Sweep, ready);
-        var report = await ProbeReport.ReadAsync(ready, Patience);
-
-        await Assert.That((string?)report["acquisition"]).IsNotEqualTo(nameof(MutexAcquisition.NotAcquired));
-        await Assert.That((string?)report["mutexName"]).IsEqualTo(LockScopes.Sweep);
-
-        // A second sweeper, in this process, sees the first one's mutex.
-        var mine = await Sweep();
-
-        await Assert.That(mine.Outcome).IsEqualTo(StraySweepOutcome.Skipped);
-    }
-
-    [Test]
-    [NotInParallel(SweepGroup)]
     public async Task ASweepAlreadyRunningMakesTheNextOneDoNothingAtAllRatherThanWait()
     {
         using var scratch = await ScratchDirectory.CreateAsync("sweep-skip");
@@ -823,7 +799,11 @@ internal sealed partial class StraySweepTests
 
         var ready = Path.Combine(scratch.Path, "held.json");
         _ = await scope.LaunchAsync(ProbeExecutable, scratch.Path, "session-hold-named", LockScopes.Sweep, ready);
-        _ = await ProbeReport.ReadAsync(ready, Patience);
+        var report = await ProbeReport.ReadAsync(ready, Patience);
+
+        await Assert.That(LockScopes.Sweep).StartsWith(@"Global\");
+        await Assert.That((string?)report["acquisition"]).IsNotEqualTo(nameof(MutexAcquisition.NotAcquired));
+        await Assert.That((string?)report["mutexName"]).IsEqualTo(LockScopes.Sweep);
 
         var skipped = await Sweep();
 

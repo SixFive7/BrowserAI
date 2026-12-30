@@ -5,8 +5,6 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
-using BrowserAI.Runtime;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 
@@ -120,7 +118,7 @@ internal sealed class StandardErrorClassifierTests
 
         // The product's own launch options with one unknown option added. The child ends before it starts a
         // browser, so no browser is needed.
-        var options = WithArguments(await LaunchOptionsAsync(scratch.Path, saveSession: false), DeadFlag);
+        var options = WithArguments(await BrowserlessChild.OptionsAsync(scratch.Path, "stderr", saveSession: false), DeadFlag);
         var transport = new DirectStdioClientTransport(options, factory);
         var session = (ChildProcessSession)await transport.ConnectAsync();
 
@@ -160,7 +158,7 @@ internal sealed class StandardErrorClassifierTests
 
         // Upstream writes the line only with saveSession on, and only when it opens a browser context. So this
         // starts a real browser.
-        var options = await LaunchOptionsAsync(scratch.Path, saveSession: true);
+        var options = await BrowserlessChild.OptionsAsync(scratch.Path, "stderr", saveSession: true);
         var transport = new DirectStdioClientTransport(options, factory);
 
         await using (var child = await ChildConnection.ConnectAsync(
@@ -213,29 +211,6 @@ internal sealed class StandardErrorClassifierTests
             _ = builder.SetMinimumLevel(LogLevel.Trace);
             _ = builder.AddProvider(capture);
         });
-
-    private static async Task<ChildProcessOptions> LaunchOptionsAsync(string root, bool saveSession)
-    {
-        var work = Path.Combine(root, "work");
-        _ = Directory.CreateDirectory(work);
-
-        return await ChildLaunch.CreateAsync(
-            RepositoryPayload.Layout,
-            BrowserAiPaths.BrowsersDirectory,
-            work,
-            Path.Combine(work, "playwright-mcp.config.json"),
-            BrowserConfiguration.Generate(new BrowserConfigurationRequest
-            {
-                Browser = ProvisionedBrowsers.Chromium,
-                Headless = true,
-                UserDataDirectory = Path.Combine(work, SessionLayout.ProfileFolderName),
-                OutputDirectory = Path.Combine(work, SessionLayout.OutputFolderName),
-                DownloadsDirectory = Path.Combine(work, SessionLayout.DownloadsFolderName),
-                Capabilities = BrowserConfiguration.GrantedCapabilities,
-                SaveSession = saveSession,
-            }),
-            name: "playwright-mcp[stderr]");
-    }
 
     private static ChildProcessOptions WithArguments(ChildProcessOptions options, IEnumerable<string> extra) =>
         new()

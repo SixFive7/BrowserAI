@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
+
 namespace BrowserAI.Tests;
 
 /// <summary>
@@ -26,7 +28,7 @@ internal static class RepositoryLayout
     /// </para>
     /// <para>
     /// This field has to stay above every member that reads it. Static field initializers run in
-    /// textual order, so below <see cref="LinkBearingFiles"/> it would still be empty when that walk
+    /// textual order, so below <see cref="AllFiles"/> it would still be empty when that walk
     /// runs, and every scan would read <c>.work\</c> too without a word.
     /// </para>
     /// </remarks>
@@ -138,23 +140,6 @@ internal static class RepositoryLayout
     public static IReadOnlyList<FileInfo> SourceAndScriptFiles { get; } =
         SourceFilesUnder(["src", "tests", "build"], ["*.cs", "*.ps1", "*.psm1", "*.mjs", "*.cjs", "*.js", "*.sh"]);
 
-    /// <summary>
-    /// Every hand-written file in the repository that can carry a Markdown link: the prose, the
-    /// scripts, and the code whose doc comments are prose.
-    /// </summary>
-    /// <remarks>
-    /// The whole tree is walked and not a list of directory names, or a scan would silently stop
-    /// seeing a file that moved. The list is not taken from git, because the suite has to run on an
-    /// export without it. <see cref="HouseRuleTests.TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds"/>
-    /// compares the two where git is there.
-    /// </remarks>
-    public static IReadOnlyList<FileInfo> LinkBearingFiles { get; } =
-    [
-        .. Walk(Root, atRoot: true)
-            .Where(file => IsLinkBearing(file.Name))
-            .OrderBy(file => file.FullName, StringComparer.OrdinalIgnoreCase),
-    ];
-
     /// <summary>Every file the walk reaches, of every kind.</summary>
     /// <remarks>
     /// For rules about bytes, such as
@@ -167,6 +152,19 @@ internal static class RepositoryLayout
         .. Walk(Root, atRoot: true)
             .OrderBy(file => file.FullName, StringComparer.OrdinalIgnoreCase),
     ];
+
+    /// <summary>
+    /// Every hand-written file in the repository that can carry a Markdown link: the prose, the
+    /// scripts, and the code whose doc comments are prose.
+    /// </summary>
+    /// <remarks>
+    /// The whole tree is walked and not a list of directory names, or a scan would silently stop
+    /// seeing a file that moved. The list is not taken from git, because the suite has to run on an
+    /// export without it. <see cref="HouseRuleTests.TheScannedCorpusIsExactlyWhatGitSaysTheRepositoryHolds"/>
+    /// compares the two where git is there.
+    /// </remarks>
+    public static IReadOnlyList<FileInfo> LinkBearingFiles { get; } =
+        [.. AllFiles.Where(file => IsLinkBearing(file.Name))];
 
     /// <summary>
     /// Whether a path names one of the file kinds <see cref="LinkBearingFiles"/> is made of.
@@ -209,13 +207,23 @@ internal static class RepositoryLayout
     /// code and not the prose that explains the ban.
     /// </summary>
     /// <remarks>
-    /// A comment at the end of a line of code stays, because a suppression would stand there.
+    /// A comment at the end of a line of code stays, because a suppression would stand there. Dozens of rules
+    /// read all of the same files, which do not change during a run, so each of those files is read once.
     /// </remarks>
-    public static async Task<string> ReadCodeAsync(FileInfo file)
+    public static Task<string> ReadCodeAsync(FileInfo file)
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        var lines = await File.ReadAllLinesAsync(file.FullName);
+        return Path.GetRelativePath(Root.FullName, file.FullName).Split(Path.DirectorySeparatorChar)[0] is "src" or "tests" or "build"
+            ? Code.GetOrAdd(file.FullName, ReadWithoutCommentsAsync)
+            : ReadWithoutCommentsAsync(file.FullName);
+    }
+
+    private static readonly ConcurrentDictionary<string, Task<string>> Code = new(StringComparer.OrdinalIgnoreCase);
+
+    private static async Task<string> ReadWithoutCommentsAsync(string file)
+    {
+        var lines = await File.ReadAllLinesAsync(file);
 
         return string.Join(
             '\n',

@@ -28,7 +28,7 @@ internal sealed class ConfigRoundTripTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var run = await SessionRun.SharedAsync();
-        var resolved = ResolvedConfig(run);
+        var resolved = ToolCalls.ResolvedConfigIn(run.Text("getConfig"));
         var missing = new List<string>();
 
         // A hidden Chromium carries the user agent of a window, which the server reads off the installed browser.
@@ -152,7 +152,7 @@ internal sealed class ConfigRoundTripTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var run = await SessionRun.SharedAsync();
-        var resolved = ResolvedConfig(run);
+        var resolved = ToolCalls.ResolvedConfigIn(run.Text("getConfig"));
         var session = Path.Combine(run.Root, "alpha");
 
         // The channel as the child reports it, which the process list cannot tell: Playwright picks the
@@ -189,7 +189,7 @@ internal sealed class ConfigRoundTripTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var run = await SessionRun.SharedAsync();
-        var resolved = ResolvedConfig(run);
+        var resolved = ToolCalls.ResolvedConfigIn(run.Text("getConfig"));
 
         await Assert.That((string?)Follow(resolved, "filePaths"))
             .IsEqualTo(BrowserConfiguration.FilePaths)
@@ -279,22 +279,6 @@ internal sealed class ConfigRoundTripTests
             transcript: false,
             RunOptions.Default,
             hiddenUserAgent);
-
-    /// <summary>
-    /// The child's own merged configuration, as <c>browser_get_config</c> reports it. Playwright puts a Markdown
-    /// heading above the JSON, so this takes the text from the first brace to the last.
-    /// </summary>
-    private static JsonObject ResolvedConfig(SessionRun run)
-    {
-        var text = run.Text("getConfig");
-        var start = text.IndexOf('{', StringComparison.Ordinal);
-        var end = text.LastIndexOf('}', StringComparison.Ordinal);
-
-        return (start >= 0 && end > start
-            ? JsonNode.Parse(text[start..(end + 1)])?.AsObject()
-            : null)
-            ?? throw new InvalidOperationException($"browser_get_config returned no JSON object: {text}");
-    }
 
     private static JsonNode? Follow(JsonObject root, string path)
     {
