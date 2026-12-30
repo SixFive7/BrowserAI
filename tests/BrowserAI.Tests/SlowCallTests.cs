@@ -340,6 +340,33 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
+    /// A name that comes twice further down in the arguments is the browser server's to judge. Such a call is a repeat
+    /// like any other, and the comparison with the first one does not end the connection.
+    /// </summary>
+    [Test]
+    public async Task ACallWithANameTwiceFurtherDownIsRepeatedLikeAnyOther()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "name-twice");
+
+        await relay.SendAsync(call("slow"));
+        await WaitUntilAsync(() => rig.Received(Navigate) is 1, "the call never reached the session's browser server");
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+        _ = ValueIn((await relay.AnswerToAsync("slow")).Answer);
+
+        await relay.SendAsync(call("again"));
+        await rig.WaitIsArmedAsync();
+        rig.Release(Navigate);
+
+        await Assert.That((await relay.AnswerToAsync("again")).Answer.Text).IsEqualTo(FrameOf("again", OfTheCallBefore(RawAnswer)));
+        await Assert.That(rig.Received(Navigate)).IsEqualTo(1);
+
+        string call(string id) => Call(id, directory, Navigate, "twice").Replace("\"twice\"", """{"a":1,"a":2}""", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The sentence that a repeat reads is a block behind a tool's own error. A JSON-RPC error has no blocks, so
     /// there it stands in the message.
     /// </summary>

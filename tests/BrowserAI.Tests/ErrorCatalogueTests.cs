@@ -548,7 +548,8 @@ internal sealed partial class ErrorCatalogueTests
 
     /// <summary>
     /// One name twice is found in each object of a call that BrowserAI looks into, the call's own metadata among them.
-    /// Found later, the call would stand in the session's record without an end. Deeper ones are nobody's here.
+    /// Found later, the call would stand in the session's record without an end. Deeper ones are nobody's here. A call in
+    /// which one is found is no repeat of another one either: it would take that one's result, and is refused itself.
     /// </summary>
     /// <remarks>
     /// Asked of the check and not over a connection. While something listens to the tracing of the SDK (2.5.0), as TUnit
@@ -565,6 +566,7 @@ internal sealed partial class ErrorCatalogueTests
         var call = new JsonRpcRequest { Id = new RequestId(1), Method = RequestMethods.ToolsCall, Params = JsonNode.Parse(parameters) };
 
         await Assert.That(BrowserProxy.WhatCannotBeRead(call)).IsEqualTo(isFound ? new JsonFault(NameTwice: true, Member: null) : null);
+        await Assert.That(CallInHand.WhatItAsks(call) is null).IsEqualTo(isFound);
     }
 
     /// <summary>

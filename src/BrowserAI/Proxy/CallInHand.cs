@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
-using BrowserAI.Protocol;
 using BrowserAI.Sessions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -136,20 +136,22 @@ internal sealed class CallInHand
         && (!_ready.Task.IsCompleted || lastCall <= Came);
 
     /// <summary>Whether it asks for the same as another call (<see cref="WhatItAsks"/>). Not when either cannot be read.</summary>
+    /// <remarks>As elements, because the comparison of nodes throws at a name that comes twice further down, and that would end the connection.</remarks>
     public bool Asks(JsonObject? asks) =>
-        _asks is not null && asks is not null && JsonNode.DeepEquals(_asks, asks);
+        _asks is not null && asks is not null && JsonElement.DeepEquals(JsonElement.Parse(_asks.ToJsonString()), JsonElement.Parse(asks.ToJsonString()));
 
     /// <summary>A copy of a call's arguments without <c>why</c>, or <see langword="null"/> for a call that cannot be read.</summary>
     public static JsonObject? WhatItAsks(JsonRpcRequest request)
     {
-        if (request.Params is not JsonObject parameters || WireJson.Fault(parameters) is not null)
+        // The look that the call itself gets: one that is refused must not have another call's result.
+        if (request.Params is not JsonObject parameters || BrowserProxy.WhatCannotBeRead(request) is not null)
         {
             return null;
         }
 
         var given = parameters["arguments"];
 
-        if (given is not (null or JsonObject) || WireJson.Fault(given) is not null)
+        if (given is not (null or JsonObject))
         {
             return null;
         }
