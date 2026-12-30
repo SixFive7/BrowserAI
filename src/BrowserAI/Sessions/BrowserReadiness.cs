@@ -100,9 +100,9 @@ internal sealed class BrowserReadiness(SessionEnvironment environment, ILogger l
 
         // Not for a resume that closed it for other settings: that resume opens it again itself, and the answer
         // below says so.
-        if (session.Closed is { Cause: not SessionCloseCause.SettingsChanged } closure)
+        if (session.Closed is { Cause: not SessionCloseCause.SettingsChanged })
         {
-            return SessionErrors.SessionWasClosed(tool, path, closure, caller);
+            return session.RefusalOfAClosedSession(tool, caller);
         }
 
         // A resume opened it again, or a destroy took it.

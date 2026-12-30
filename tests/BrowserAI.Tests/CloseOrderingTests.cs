@@ -115,7 +115,8 @@ internal sealed class CloseOrderingTests
 
     /// <summary>
     /// An idle close marks the session closed when it begins. A close that comes then waits for the browser as every
-    /// other call does, because only the browser's answer says whether a login or a capture is on disk.
+    /// other call does, because only the browser's answer says whether a login or a capture is on disk. A browser call is
+    /// refused at once, and is promised no tabs before that answer.
     /// </summary>
     /// <param name="confirms">Whether the browser answers in time.</param>
     [Test]
@@ -143,6 +144,7 @@ internal sealed class CloseOrderingTests
 
         await IdleUntilTheCloseIsHeldAsync(clock, child);
 
+        var meanwhile = await lookAtThePageAsync();
         var closing = CallAsync(harness, SessionToolSurface.Close, new JsonObject
         {
             ["session"] = harness.Session!,
@@ -173,7 +175,31 @@ internal sealed class CloseOrderingTests
         await Assert.That(TextOf(closed).Contains(CloseReasons.NotConfirmed, StringComparison.Ordinal)).IsEqualTo(!confirms).Because(TextOf(closed));
         await Assert.That(child.ToolCallsReceived.Count(static tool => tool == LiveSession.BrowserCloseTool)).IsEqualTo(1);
 
+        await Assert.That(meanwhile).Contains("The browser is still closing. The resume waits for it, and says so when the browser did not confirm that it closed");
+        await Assert.That(meanwhile).Contains("Kept after a close that went well: the profile on disk");
+        await Assert.That(meanwhile).DoesNotContain(CloseReasons.NotConfirmed);
+
+        // The control: once the close is over, its end is known.
+        var after = await lookAtThePageAsync();
+
+        await Assert.That(after).DoesNotContain("The browser is still closing.");
+        await Assert.That(after.Contains(" Kept: the profile on disk", StringComparison.Ordinal)).IsEqualTo(confirms).Because(after);
+        await Assert.That(after.Contains(CloseReasons.NotConfirmed, StringComparison.Ordinal)).IsEqualTo(!confirms).Because(after);
+
         _ = answer.TrySetResult();
+
+        async Task<string> lookAtThePageAsync()
+        {
+            var refused = await CallAsync(harness, "browser_snapshot", new JsonObject
+            {
+                ["session"] = harness.Session!,
+                ["why"] = "the suite asking for the page of a session that was closed for being idle",
+            });
+
+            await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
+
+            return TextOf(refused);
+        }
     }
 
     /// <summary>

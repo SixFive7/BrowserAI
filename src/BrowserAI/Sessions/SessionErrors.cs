@@ -848,14 +848,20 @@ internal static class SessionErrors
     /// <param name="asking">
     /// The connection the refusal answers, so that a close it made itself reads as its own.
     /// </param>
-    public static string SessionWasClosed(string tool, string path, SessionClosure closure, Proxy.CallerConnection? asking = null)
+    /// <param name="isClosing">
+    /// Whether the browser has not answered the close yet. Nobody knows until then what is kept.
+    /// </param>
+    public static string SessionWasClosed(string tool, string path, SessionClosure closure, Proxy.CallerConnection? asking = null, bool isClosing = false)
     {
         ArgumentNullException.ThrowIfNull(closure);
 
         var kept = closure.Cause switch
         {
             _ when CloseReasons.WasACleanClose(closure) =>
-                "Kept: the profile on disk, with its persistent cookies, localStorage and IndexedDB, and the tabs that were open, with their history, sessionStorage, typed text and session cookies. "
+                (isClosing
+                    ? "The browser is still closing. The resume waits for it, and says so when the browser did not confirm that it closed: what it had not yet written to disk may be lost then. Kept after a close that went well: "
+                    : "Kept: ")
+                + "the profile on disk, with its persistent cookies, localStorage and IndexedDB, and the tabs that were open, with their history, sessionStorage, typed text and session cookies. "
                 + $"The tabs reopen when the browser starts again: at the resume in {SessionAnswers.StartsAtTheResume}, at the first browser call after it in any other. "
                 + "Lost: refs from earlier snapshots, so call browser_tabs and browser_snapshot before you act; which tab was selected; and a page that was the answer to a form POST, which does not come back as it was.",
 

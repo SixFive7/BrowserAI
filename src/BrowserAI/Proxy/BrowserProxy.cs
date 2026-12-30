@@ -513,9 +513,9 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         // browser that the person closed counts too; the watch on it can be later than this call.
         live.SeeWhetherTheBrowserWent();
 
-        if (live.Closed is { } closure)
+        if (live.Closed is not null)
         {
-            var closed = SessionErrors.SessionWasClosed(tool, live.Location.FullPath, closure, Connection);
+            var closed = live.RefusalOfAClosedSession(tool, Connection);
 
             ProxyLog.SessionWasClosed(live.Logger, tool, live.Location.FullPath);
             await RecordAndRefuseAsync(live, call, tool, why, closed).ConfigureAwait(false);

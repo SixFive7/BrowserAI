@@ -180,7 +180,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A browser that crashes while it is being closed is no longer said to have closed well.**
   The answer was that no browser had started and nothing was lost. It now says that the last logins may be
-  lost, and so does the next resume.
+  lost, and so does the next resume. A call that comes while the browser is still closing is no longer
+  promised that its tabs were kept.
 
 - 🐛 **A session's log says how it ended when an agent stops waiting or its app goes away.**
   An opening that was cancelled stood there as still running. A close that was cancelled before it began

@@ -54,6 +54,13 @@ internal sealed partial class LiveSession
     private readonly CancellationToken _cutShortToken;
 
     private SessionClosure? _closed;
+
+    /// <summary>
+    /// Whether it is known how the close ended. That is before the close is over: the browser server is ended after its
+    /// browser has answered.
+    /// </summary>
+    private bool _knowsHowItEnded;
+
     private readonly TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Func<LiveSession, Task>? _afterIdle;
 
@@ -108,6 +115,17 @@ internal sealed partial class LiveSession
                 return _closesInFlight.Exists(close => !close.IsCompleted);
             }
         }
+    }
+
+    /// <summary>What a browser call is answered once this session is closed, also while its browser is still closing.</summary>
+    /// <param name="tool">The tool that was not forwarded.</param>
+    /// <param name="asking">The connection the refusal answers.</param>
+    public string RefusalOfAClosedSession(string tool, CallerConnection asking)
+    {
+        // Asked before the close is read, which says how it ended by the time this is no longer so.
+        var isClosing = CloseIsInFlight && HasHadABrowser && !Volatile.Read(ref _knowsHowItEnded);
+
+        return SessionErrors.SessionWasClosed(tool, Location.FullPath, Closed!, asking, isClosing);
     }
 
     /// <summary>
@@ -607,13 +625,17 @@ internal sealed partial class LiveSession
             return;
         }
 
+        if (!confirmed)
+        {
+            _ = Interlocked.CompareExchange(ref _closed, closure with { Unconfirmed = true }, closure);
+        }
+
+        Volatile.Write(ref _knowsHowItEnded, true);
+
         if (confirmed)
         {
             await RecordAsync(closure, writeRow: false).ConfigureAwait(false);
-            return;
         }
-
-        _ = Interlocked.CompareExchange(ref _closed, closure with { Unconfirmed = true }, closure);
     }
 
     /// <summary>
